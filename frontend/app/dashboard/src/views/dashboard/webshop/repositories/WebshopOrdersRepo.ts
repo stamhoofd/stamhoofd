@@ -286,11 +286,38 @@ export class WebshopOrdersRepo {
         return this.store.get(id);
     }
 
+    paymentSnapshot() {
+        return this.store.paymentSnapshot();
+    }
+
+    async refreshUnsavedPayments(orders: PrivateOrder[]) {
+        for (const order of orders) {
+            if (this.store.needsPaymentRefresh(order.id)) {
+                const fresh = await this.fetchById(order.id);
+                if (!fresh || this.store.needsPaymentRefresh(order.id)) {
+                    throw stalePaymentError();
+                }
+                order.balanceItems = fresh.balanceItems;
+            }
+        }
+    }
+
     /** Reconcile the PATCH response with the stored versions, also updating the map used by the displayed rows. */
-    async updatePayments(ids: string[], payments: Map<string, PrivatePayment>) {
-        const changed = await this.store.updatePayments(ids, payments);
+    async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
+        const { changed, conflicts } = await this.store.updatePayments(ids, payments, snapshot);
         if (changed.length) {
             await this.eventBus.sendEvent('fetched', changed);
+        }
+        // Response order alone cannot tell which concurrent PATCH the server processed last.
+        for (const id of conflicts) {
+            const fresh = await this.fetchById(id);
+            for (const item of fresh?.balanceItems ?? []) {
+                for (const { payment } of item.payments) {
+                    if (payments.has(payment.id)) {
+                        payments.set(payment.id, payment);
+                    }
+                }
+            }
         }
     }
 
@@ -358,6 +385,18 @@ type PaymentSnapshot = {
     unsaved: Map<string, Map<string, PrivatePayment>>;
     cleared?: Map<string, Map<string, PrivatePayment>>;
 };
+
+async function paymentRevisions(transaction: IDBTransaction, id: string) {
+    const settings = transaction.objectStore(WebshopSettingsStore.storeName);
+    const saved = await requestResult<Map<string, number> | number | undefined>(settings.get([WebshopSettingsKeys.OrdersPaymentRevision, id]));
+    // Older versions only recorded a single revision for the order.
+    return saved instanceof Map ? saved : new Map<string, number>();
+}
+
+function canReplacePayment(snapshot: PaymentSnapshot | undefined, revisions: Map<string, number>, orderId: string, paymentId: string, pending?: PrivatePayment) {
+    return (revisions.get(paymentId) ?? 0) <= (snapshot?.revision ?? 0)
+        && (!pending || snapshot?.unsaved.get(orderId)?.get(paymentId) === pending);
+}
 
 function isStoredOrder(record: unknown): record is StoredOrder {
     if (!record || typeof record !== 'object' || !('value' in record)) {
@@ -768,25 +807,29 @@ export class OrdersStore {
         }
     }
 
-    async updatePayments(ids: string[], payments: Map<string, PrivatePayment>) {
+    needsPaymentRefresh(id: string) {
+        return this.database.unsavedPayments.has(id);
+    }
+
+    async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
         try {
-            return await this.applyStoredUpdate(ids, payments);
+            return await this.applyStoredUpdate(ids, payments, snapshot);
         } catch (error) {
             // Retry only the local transaction, reading any concurrent sync again. The PATCH already succeeded.
             reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
             try {
-                return await this.applyStoredUpdate(ids, payments);
+                return await this.applyStoredUpdate(ids, payments, snapshot);
             } catch (retryError) {
                 // A grouped action must not copy an outdated payment back onto the displayed row.
                 for (const id of ids) {
-                    this.database.unsavedPayments.set(id, payments);
+                    this.database.setUnsavedPayments(id, payments);
                 }
                 throw retryError;
             }
         }
     }
 
-    private reconcilePayments(order: PrivateOrder, payments: Map<string, PrivatePayment>, preferIncoming = false, pending?: Map<string, PrivatePayment>) {
+    private reconcilePayments(order: PrivateOrder, payments: Map<string, PrivatePayment>, preferOrder: (id: string) => boolean, pending?: Map<string, PrivatePayment>) {
         let changed = false;
         // order.payments omits failed payments, which can also supersede an earlier confirmation.
         for (const item of order.balanceItems) {
@@ -797,7 +840,7 @@ export class OrdersStore {
                 if (!confirmed) {
                     continue;
                 }
-                if (payment.updatedAt > confirmed.updatedAt || (preferIncoming && payment.updatedAt.getTime() === confirmed.updatedAt.getTime())) {
+                if (payment.updatedAt > confirmed.updatedAt || (payment.updatedAt.getTime() === confirmed.updatedAt.getTime() && preferOrder(payment.id))) {
                     payments.set(payment.id, payment.clone());
                     continue;
                 }
@@ -811,20 +854,29 @@ export class OrdersStore {
         return changed;
     }
 
-    private async applyStoredUpdate(ids: string[], payments: Map<string, PrivatePayment>) {
+    private async applyStoredUpdate(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
         const db = await this.database.get();
         const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
-        const orders = await Promise.all(ids.map(id => this.readOrder(id, transaction)));
+        const conflicts = new Set<string>();
         const changed: PrivateOrder[] = [];
-        for (const order of orders) {
-            if (order && this.reconcilePayments(order, payments)) {
+        await Promise.all(ids.map(async (id) => {
+            const [order, revisions] = await Promise.all([this.readOrder(id, transaction), paymentRevisions(transaction, id)]);
+            const pending = this.database.unsavedPayments.get(id);
+            const preferStored = (paymentId: string) => {
+                const conflict = !canReplacePayment(snapshot, revisions, id, paymentId, pending?.get(paymentId));
+                if (conflict) {
+                    conflicts.add(id);
+                }
+                return conflict;
+            };
+            if (order && this.reconcilePayments(order, payments, preferStored)) {
                 changed.push(order);
             }
-        }
+        }));
         if (changed.length) {
-            await this.putAll(changed, { paymentTransaction: transaction });
+            await this.putAll(changed, { paymentTransaction: transaction, payments });
         }
-        return changed;
+        return { changed, conflicts };
     }
 
     private async readPayments(id: string, transaction: IDBTransaction) {
@@ -846,17 +898,15 @@ export class OrdersStore {
         if (order.status === OrderStatus.Deleted || !order.balanceItems.some(item => item.payments.length)) {
             return;
         }
-        const settings = transaction.objectStore(WebshopSettingsStore.storeName);
-        const lastPatch = await requestResult<number | undefined>(settings.get([WebshopSettingsKeys.OrdersPaymentRevision, order.id]));
-        if (!lastPatch && !pending) {
+        const revisions = await paymentRevisions(transaction, order.id);
+        if (!revisions.size && !pending) {
             return;
         }
         const latest = await this.readPayments(order.id, transaction) ?? snapshot?.cleared?.get(order.id) ?? new Map<string, PrivatePayment>();
-        const preferIncoming = !!snapshot && snapshot.revision >= (lastPatch ?? 0) && (!pending || snapshot.unsaved.get(order.id) === pending);
-        this.reconcilePayments(order, latest, preferIncoming, pending);
+        this.reconcilePayments(order, latest, id => canReplacePayment(snapshot, revisions, order.id, id, pending?.get(id)), pending);
     }
 
-    async putAll(orders: PrivateOrder[], { paymentTransaction, snapshot }: { paymentTransaction?: IDBTransaction; snapshot?: PaymentSnapshot } = {}) {
+    async putAll(orders: PrivateOrder[], { paymentTransaction, payments, snapshot }: { paymentTransaction?: IDBTransaction; payments?: Map<string, PrivatePayment>; snapshot?: PaymentSnapshot } = {}) {
         const transaction = paymentTransaction ?? (await this.database.get()).transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
         const settings = transaction.objectStore(WebshopSettingsStore.storeName);
         const key = WebshopSettingsKeys.OrdersPaymentRevision;
@@ -867,10 +917,19 @@ export class OrdersStore {
         }
         const confirmed = paymentTransaction ? orders : orders.filter(order => unsaved.has(order.id));
         if (confirmed.length) {
+            await Promise.all(confirmed.map(async (order) => {
+                const revisions = await paymentRevisions(transaction, order.id);
+                const updates = payments ?? unsaved.get(order.id);
+                for (const item of order.balanceItems) {
+                    for (const { payment } of item.payments) {
+                        if (updates?.has(payment.id)) {
+                            revisions.set(payment.id, revision + 1);
+                        }
+                    }
+                }
+                settings.put(revisions, [key, order.id]);
+            }));
             settings.put(revision + 1, key);
-            for (const order of confirmed) {
-                settings.put(revision + 1, [key, order.id]);
-            }
         }
         return new Promise<void>((resolve, reject) => {
             this.replaceChangeToken(transaction, () => {
@@ -881,8 +940,8 @@ export class OrdersStore {
 
             transaction.oncomplete = () => {
                 for (const order of confirmed) {
-                    if (unsaved.get(order.id) === this.database.unsavedPayments.get(order.id)) {
-                        this.database.unsavedPayments.delete(order.id);
+                    if (unsaved.has(order.id) && unsaved.get(order.id) === this.database.unsavedPayments.get(order.id)) {
+                        this.database.setUnsavedPayments(order.id, null);
                     }
                 }
                 resolve();

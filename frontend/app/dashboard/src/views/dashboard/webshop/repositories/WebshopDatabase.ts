@@ -6,14 +6,17 @@ import { Version } from '@stamhoofd/structures';
 import { OrderIndexedDBIndex } from '../ordersIndexedDBSorters';
 
 type ObjectStoreInitFunction = (options: { oldVersion: number; database: IDBDatabase; transaction: IDBTransaction | null }) => void;
+type UnsavedPayments = Map<string, Map<string, PrivatePayment>>;
+const noUnsavedPayments: UnsavedPayments = new Map();
 
 /**
  * Offline database for storing webshop data (separate database for each webshop).
  */
 export class WebshopDatabase {
     readonly databaseName: string;
-    /** Confirmed payments that could not be saved, by order ID. Shared by stores using this database. */
-    readonly unsavedPayments = new Map<string, Map<string, PrivatePayment>>();
+    // When IndexedDB itself rejects writes, other connections to this webshop still need to
+    // know which orders cannot be used until their payment data has been refreshed.
+    private static readonly failedWrites = new Map<string, UnsavedPayments>();
 
     private getPromise: Promise<IDBDatabase> | null = null;
     private _database: IDBDatabase | null = null;
@@ -21,6 +24,20 @@ export class WebshopDatabase {
 
     constructor({ webshopId }: { webshopId: string }) {
         this.databaseName = 'webshop-' + webshopId;
+    }
+
+    get unsavedPayments(): ReadonlyMap<string, Map<string, PrivatePayment>> {
+        return WebshopDatabase.failedWrites.get(this.databaseName) ?? noUnsavedPayments;
+    }
+
+    setUnsavedPayments(id: string, payments: Map<string, PrivatePayment> | null) {
+        const orders: UnsavedPayments = WebshopDatabase.failedWrites.get(this.databaseName) ?? new Map();
+        if (payments) {
+            orders.set(id, payments);
+            WebshopDatabase.failedWrites.set(this.databaseName, orders);
+        } else if (orders.delete(id) && !orders.size) {
+            WebshopDatabase.failedWrites.delete(this.databaseName);
+        }
     }
 
     /**
@@ -200,6 +217,7 @@ export class WebshopDatabase {
             });
 
             await deletePromise;
+            WebshopDatabase.failedWrites.delete(this.databaseName);
             this.isDeleting = false;
             return true;
         } catch (e) {

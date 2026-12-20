@@ -446,6 +446,11 @@ export class OrderActionBuilder {
     }
 
     async markPaid(orders: PrivateOrder[], paid = true) {
+        const session = this.organizationManager.$context;
+        const listEnabled = manualFeatureFlag('table-list-view', session, this.platform);
+        if (listEnabled) {
+            await this.webshopManager.orders.refreshUnsavedPayments(orders);
+        }
         const data: PatchableArrayAutoEncoder<Payment> = new PatchableArray();
         let willSendEmail = false;
 
@@ -484,9 +489,8 @@ export class OrderActionBuilder {
             })) {
                 return;
             }
-            const session = this.organizationManager.$context;
-
             try {
+                const snapshot = listEnabled ? await this.webshopManager.orders.paymentSnapshot() : null;
                 const response = await session.authenticatedServer.request({
                     method: 'PATCH',
                     path: '/organization/payments',
@@ -496,13 +500,12 @@ export class OrderActionBuilder {
                     shouldRetry: false,
                 });
 
-                const listEnabled = manualFeatureFlag('table-list-view', session, this.platform);
                 const latest = new Map<string, PrivatePayment>(response.data.map(payment => [payment.id, payment]));
-                if (listEnabled) {
+                if (snapshot) {
                     // Grouping can be enabled after this action, before the next sync.
                     const ids = orders.filter(order => order.payments.some(payment => latest.has(payment.id))).map(order => order.id);
                     if (ids.length) {
-                        await this.webshopManager.orders.updatePayments(ids, latest)
+                        await this.webshopManager.orders.updatePayments(ids, latest, snapshot)
                             .catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
                     }
                 }
@@ -521,6 +524,10 @@ export class OrderActionBuilder {
                     }
                 }
                 for (const payment of response.data) {
+                    const current = latest.get(payment.id);
+                    if (current && current !== payment) {
+                        payment.set(current);
+                    }
                     GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
                 }
                 new Toast($t('%Mb'), 'success').setHide(1000).show();
