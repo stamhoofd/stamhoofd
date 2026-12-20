@@ -12,10 +12,10 @@
         </p>
 
         <p v-if="parentConfiguration && editingConfiguration" class="warning-box">
-            {{ $t('%1Ir') }}
+            {{ $t('Je kan de standaardinstelling enkel uitbreiden: wie de vraag daardoor al krijgt of moet invullen, blijft dat doen.') }}
         </p>
 
-        <PropertyFilterInput v-model="editingConfiguration" :builder="builder" :default-configuration="parentConfiguration" :texts="texts" />
+        <PropertyFilterInput v-model="editingConfiguration" :builder="builder" :default-configuration="parentConfiguration" :texts="texts" :validator="errors.validator" />
     </SaveView>
 </template>
 
@@ -25,6 +25,7 @@ import type { PropertyFilter } from '@stamhoofd/structures';
 import { Version } from '@stamhoofd/structures';
 import { shallowRef } from 'vue';
 
+import { useErrors } from '../errors/useErrors';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import PropertyFilterInput from './PropertyFilterInput.vue';
 import type { PropertyFilterTexts } from './PropertyFilterTexts';
@@ -45,9 +46,13 @@ const props = withDefaults(defineProps<{
 });
 
 const dismiss = useDismiss();
+const errors = useErrors();
 const editingConfiguration = shallowRef<PropertyFilter | null>(props.configuration);
 
 async function save() {
+    if (!await errors.validator.validate()) {
+        return;
+    }
     props.setConfiguration(editingConfiguration.value);
     await dismiss({ force: true });
 }

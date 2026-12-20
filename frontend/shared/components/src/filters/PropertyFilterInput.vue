@@ -1,13 +1,15 @@
 <template>
     <STList data-testid="property-filter-input">
         <STCheckboxListItem v-if="defaultConfiguration" v-model="deviating" :title="$t('Afwijken van de standaardinstelling')">
-            <template #footer>
+            <template v-if="showsDefault" #footer>
                 <PropertyFilterPills :filter="defaultConfiguration" :builder="builder" />
             </template>
         </STCheckboxListItem>
 
         <STCheckboxListItem v-if="groupBuilder && (hasFilters || shown.onlySome)" v-model="onlySome" :title="texts.onlySomeTitle" :description="texts.onlySomeDescription" :disabled="locked">
-            <UIFilterConditionList v-if="!locked" v-model="enabledConditions" :builder="groupBuilder" :label="texts.onlySomeTitle" />
+            <STErrorsInput v-if="!locked" error-fields="enabledWhen" :error-box="errorBox">
+                <UIFilterConditionList v-model="enabledConditions" :builder="groupBuilder" :label="texts.onlySomeTitle" />
+            </STErrorsInput>
         </STCheckboxListItem>
 
         <STCheckboxListItemDropdown
@@ -21,23 +23,30 @@
             :disabled="locked"
         >
             <template v-if="groupBuilder && !locked && shown.optionalFor === OptionalFor.Some" #default>
-                <UIFilterConditionList v-model="optionalConditions" :builder="groupBuilder" :label="texts.optionalForSome" />
+                <STErrorsInput error-fields="requiredWhen" :error-box="errorBox">
+                    <UIFilterConditionList v-model="optionalConditions" :builder="groupBuilder" :label="texts.optionalForSome" />
+                </STErrorsInput>
             </template>
         </STCheckboxListItemDropdown>
     </STList>
 </template>
 
 <script lang="ts" setup>
+import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { PropertyFilter } from '@stamhoofd/structures';
+import { isEqualFilter, PropertyFilter } from '@stamhoofd/structures';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import STCheckboxListItemDropdown from '@stamhoofd/ui/inputs/STCheckboxListItemDropdown.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
-import { computed, shallowReactive, watch } from 'vue';
+import { computed, shallowReactive, shallowRef, watch } from 'vue';
+import { ErrorBox } from '../errors/ErrorBox';
+import STErrorsInput from '../errors/STErrorsInput.vue';
+import { useValidation } from '../errors/useValidation';
+import type { Validator } from '../errors/Validator';
 import PropertyFilterPills from './components/PropertyFilterPills.vue';
 import UIFilterConditionList from './components/UIFilterConditionList.vue';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
-import { buildPropertyFilter, OptionalFor, readPropertyFilter } from './PropertyFilterChoices';
+import { buildPropertyFilter, hasConditions, OptionalFor, readPropertyFilter } from './PropertyFilterChoices';
 import type { PropertyFilterTexts } from './PropertyFilterTexts';
 import { getPropertyFilterTexts } from './PropertyFilterTexts';
 import type { UIFilterBuilder } from './UIFilter';
@@ -53,13 +62,16 @@ const props = withDefaults(defineProps<{
     allowOptional?: boolean;
     /**
      * The standard setting that applies while the model is null. Shows “Afwijken van de standaardinstelling” with the
-     * standard as read-only pills; the other checkboxes only work while it is on.
+     * standard as read-only pills until it is checked; the other checkboxes only work while it is on.
      */
     defaultConfiguration?: PropertyFilter | null;
     texts?: PropertyFilterTexts;
+    /** Refuses to save a checked “Enkel voor sommige leden” or “Optioneel – Voor sommige leden” without conditions. Read once, when the input is created. */
+    validator?: Validator | null;
 }>(), {
     allowOptional: true,
     defaultConfiguration: null,
+    validator: null,
     texts: () => getPropertyFilterTexts('questionnaire', 'members'),
 });
 
@@ -72,6 +84,11 @@ const initial = model.value ?? props.defaultConfiguration?.clone() ?? PropertyFi
 const choices = shallowReactive(readPropertyFilter(initial));
 
 const locked = computed(() => !!props.defaultConfiguration && model.value === null);
+
+// A deviation that starts as a copy of the standard shows the standard in its own conditions, so the read-only pills would repeat it.
+// A stored deviation with other conditions keeps the pills: the standard still applies on top of it.
+const startsFromDefault = model.value === null || (!!props.defaultConfiguration && isEqualFilter(model.value.enabledWhen, props.defaultConfiguration.enabledWhen) && isEqualFilter(model.value.requiredWhen, props.defaultConfiguration.requiredWhen));
+const showsDefault = computed(() => model.value === null || !startsFromDefault);
 const shown = computed(() => locked.value && props.defaultConfiguration ? readPropertyFilter(props.defaultConfiguration) : choices);
 
 function save() {
@@ -83,9 +100,36 @@ function save() {
     model.value = filter;
 }
 
+const errorBox = shallowRef<ErrorBox | null>(null);
+
+// Without conditions, a checked box would be saved as unchecked
+function validate() {
+    const errors = new SimpleErrors();
+    if (!locked.value) {
+        const message = 'Add at least one condition or uncheck this';
+        const human = $t('Voeg minstens één voorwaarde toe of vink dit uit.');
+        if (choices.onlySome && !hasConditions(choices.enabledConditions)) {
+            errors.addError(new SimpleError({ code: 'missing_conditions', field: 'enabledWhen', message, human }));
+        }
+        if (props.allowOptional && choices.optionalFor === OptionalFor.Some && !hasConditions(choices.optionalConditions)) {
+            errors.addError(new SimpleError({ code: 'missing_conditions', field: 'requiredWhen', message, human }));
+        }
+    }
+    errorBox.value = errors.errors.length > 0 ? new ErrorBox(errors) : null;
+    return errors.errors.length === 0;
+}
+
+if (props.validator) {
+    useValidation(props.validator, validate);
+}
+
 watch(() => [choices.onlySome, choices.enabledConditions, choices.optionalFor, choices.optionalConditions], () => {
     if (!locked.value) {
         save();
+    }
+    // An error disappears as soon as it is fixed
+    if (errorBox.value) {
+        validate();
     }
 });
 

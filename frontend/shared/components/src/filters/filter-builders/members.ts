@@ -8,7 +8,7 @@ import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
-import type { Group, GroupCategoryTree, MemberResponsibility, Organization, RecordCategory, StamhoofdCompareValue, StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
+import type { Group, GroupCategoryTree, MemberPropertyWithFilter, MemberResponsibility, Organization, RecordCategory, StamhoofdCompareValue, StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { Language } from '@stamhoofd/types/Language';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -1288,10 +1288,13 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
  * These are used for the inherited records configuration (don't include filters for record answers)
  * These filters are only used in memory - should not really be supported in our sql filters, but should be in-memory.
  * Should match memberWithRegistrationsBlobInMemoryFilterCompilers
+ *
+ * @param property - The property whose conditions are edited. A question can't depend on its own answer, so its filters
+ * (and what follows directly from it, such as Leeftijd for Geboortedatum) can't be added. They still read a stored condition.
  */
-export const getMemberFilterBuildersForInheritedRecords: () => UIFilterBuilders = () => {
+export const getMemberFilterBuildersForInheritedRecords: (property?: MemberPropertyWithFilter) => UIFilterBuilders = (property) => {
     const builders: UIFilterBuilders = [
-        ...getMemberBaseFilters(),
+        ...getMemberBaseFilters(undefined, { withoutProperty: property }),
         new GroupUIFilterBuilder({
             name: $t('%1EI'),
             icon: 'links',
@@ -1342,8 +1345,12 @@ export const getMemberFilterBuildersForInheritedRecords: () => UIFilterBuilders 
     return [root, ...root.builders];
 };
 
-export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsConfiguration, options: { groupNameFilters?: boolean } = { groupNameFilters: true }) {
+/**
+ * @param options.withoutProperty - Hides the filters of this property from the list of filters to add. They still read a stored filter.
+ */
+export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsConfiguration, options: { groupNameFilters?: boolean; withoutProperty?: MemberPropertyWithFilter } = {}) {
     const all: UIFilterBuilders = [];
+    const groupNameFilters = options.groupNameFilters ?? true;
 
     const nameFilters: UIFilterBuilders = [
         new StringFilterBuilder({
@@ -1363,7 +1370,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
         }),
     ];
 
-    if (options.groupNameFilters) {
+    if (groupNameFilters) {
         all.push(new GroupUIFilterBuilder({
             name: $t('%1Os'),
             icon: 'text-style',
@@ -1378,6 +1385,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
             name: $t('%17w'),
             icon: 'calendar',
             key: 'birthDay',
+            allowCreation: options.withoutProperty !== 'birthDay',
         }));
 
         all.push(new NumberFilterBuilder({
@@ -1385,6 +1393,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
             icon: 'history',
             key: 'age',
             defaultMode: UINumberFilterMode.GreaterThanOrEqual,
+            allowCreation: options.withoutProperty !== 'birthDay',
         }));
     }
 
@@ -1392,6 +1401,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
         all.push(new MultipleChoiceFilterBuilder({
             name: $t('%1d'),
             icon: 'user',
+            allowCreation: options.withoutProperty !== 'gender',
             options: [
                 new MultipleChoiceUIFilterOption($t('%XM'), Gender.Female),
                 new MultipleChoiceUIFilterOption($t('%XK'), Gender.Male),

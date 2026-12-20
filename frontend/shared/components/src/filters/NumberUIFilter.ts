@@ -141,6 +141,7 @@ export class NumberFilterBuilder implements UIFilterBuilder<NumberUIFilter> {
     unwrapFilter?: UIFilterUnwrapper | null;
     wrapper?: WrapperFilter;
     additionalUnwrappers?: WrapperFilter[];
+    allowCreation?: boolean;
     icon?: string;
 
     floatingPoint = false;
@@ -151,13 +152,14 @@ export class NumberFilterBuilder implements UIFilterBuilder<NumberUIFilter> {
      */
     defaultMode: UINumberFilterMode;
 
-    constructor(data: { key: string; name: string; icon?: string; type?: NumberFilterFormat; defaultMode?: UINumberFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; additionalUnwrappers?: WrapperFilter[] }) {
+    constructor(data: { key: string; name: string; icon?: string; type?: NumberFilterFormat; defaultMode?: UINumberFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; additionalUnwrappers?: WrapperFilter[]; allowCreation?: boolean }) {
         this.key = data.key;
         this.wrapFilter = data.wrapFilter;
         this.unwrapFilter = data.unwrapFilter;
         this.name = data.name;
         this.wrapper = data.wrapper;
         this.additionalUnwrappers = data.additionalUnwrappers;
+        this.allowCreation = data.allowCreation;
         this.icon = data.icon;
         if (data.type !== undefined) {
             this.type = data.type;

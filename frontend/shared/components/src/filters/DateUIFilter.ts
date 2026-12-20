@@ -159,6 +159,7 @@ export class DateFilterBuilder implements UIFilterBuilder<DateUIFilter> {
     wrapFilter?: UIFilterWrapper | null;
     unwrapFilter?: UIFilterUnwrapper | null;
     wrapper?: WrapperFilter;
+    allowCreation?: boolean;
     icon?: string;
 
     /**
@@ -166,7 +167,7 @@ export class DateFilterBuilder implements UIFilterBuilder<DateUIFilter> {
      */
     defaultMode: UIDateFilterMode;
 
-    constructor(data: { key: string; name: string; icon?: string; nullable?: boolean; defaultMode?: UIDateFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter }) {
+    constructor(data: { key: string; name: string; icon?: string; nullable?: boolean; defaultMode?: UIDateFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean }) {
         this.key = data.key;
         this.defaultMode = data.defaultMode ?? UIDateFilterMode.GreaterThan;
         this.nullable = data.nullable ?? false;
@@ -175,6 +176,7 @@ export class DateFilterBuilder implements UIFilterBuilder<DateUIFilter> {
         this.name = data.name;
         this.icon = data.icon;
         this.wrapper = data.wrapper;
+        this.allowCreation = data.allowCreation;
     }
 
     fromFilter(filter: StamhoofdFilter): UIFilter | null {

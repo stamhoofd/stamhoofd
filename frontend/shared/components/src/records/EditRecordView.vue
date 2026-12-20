@@ -218,7 +218,7 @@
 
         <div v-if="hasFilters" class="container">
             <hr>
-            <PropertyFilterInput v-model="filter" :allow-optional="false" :builder="filterBuilder" :texts="propertyFilterTexts" />
+            <PropertyFilterInput v-model="filter" :allow-optional="false" :builder="filterBuilder" :texts="propertyFilterTexts" :validator="errors.validator" />
         </div>
     </SaveView>
 </template>
@@ -244,9 +244,9 @@ import { PatchableArray } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import type { ObjectWithRecords, RecordCategory, TranslatedString } from '@stamhoofd/structures';
+import type { ObjectWithRecords, TranslatedString } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { FileType, PropertyFilter, RecordAnswerDecoder, RecordChoice, RecordSettings, RecordType, RecordWarning, RecordWarningType } from '@stamhoofd/structures';
+import { FileType, PropertyFilter, RecordAnswerDecoder, RecordCategory, RecordChoice, RecordSettings, RecordType, RecordWarning, RecordWarningType } from '@stamhoofd/structures';
 
 import { computed } from 'vue';
 
@@ -277,7 +277,8 @@ const pop = usePop();
 const present = usePresent();
 const editorType = computed(() => props.settings.type);
 
-const filterBuilder = computed(() => props.settings.filterBuilder(props.rootCategories));
+// A question can't depend on its own answer
+const filterBuilder = computed(() => props.settings.filterBuilder(RecordCategory.filterRecordsWith(props.rootCategories, record => record.id !== props.record.id)));
 const propertyFilterTexts = getPropertyFilterTexts('question', getPropertyFilterAudience(props.settings.type));
 
 const hasFilters = computed(() => {

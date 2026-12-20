@@ -306,7 +306,7 @@ async function editPropertyFilterConfiguration(property: MemberPropertyWithFilte
                 configuration: patched.value[property] ?? (props.inheritedRecordsConfiguration?.[property] ? null : PropertyFilter.createDefault()), // do not use inherits when editing a configuration
                 title,
                 options,
-                builder: settings.filterBuilder([]),
+                builder: getMemberFilterBuildersForInheritedRecords(property)[0],
                 texts: getPropertyFilterTexts('question', 'members'),
                 setConfiguration: (configuration: PropertyFilter | null) => {
                     addPatch({
