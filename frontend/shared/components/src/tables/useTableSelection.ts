@@ -64,18 +64,24 @@ export function useTableSelection<Value extends TableListable>(
     const grouped = computed(() => !!props.tableObjectFetcher.objectFetcher.getBulkSort?.(getActionSort()));
     const selectedInGroup = ref(false);
     const partialSelectionCount = ref<number | null>(null);
-    let countController: AbortController | undefined;
+    let pendingCheck: { controller: AbortController; queryChanged: boolean } | undefined;
+    watch([markedRows.map, markedRowsAreSelected], () => {
+        pendingCheck?.controller.abort();
+        pendingCheck = undefined;
+        partialSelectionCount.value = null;
+    }, { flush: 'sync' });
     watch([
-        markedRows.map,
-        markedRowsAreSelected,
         () => props.tableObjectFetcher.filter,
         () => props.tableObjectFetcher.searchQuery,
     ], () => {
-        countController?.abort();
-        countController = undefined;
-        partialSelectionCount.value = null;
+        // Only a new selection can supersede the last manual exclusion in the original query.
+        if (pendingCheck) {
+            pendingCheck.queryChanged = true;
+        } else if (partialSelectionCount.value !== 0) {
+            partialSelectionCount.value = null;
+        }
     }, { flush: 'sync' });
-    onScopeDispose(() => countController?.abort());
+    onScopeDispose(() => pendingCheck?.controller.abort());
 
     // Choices made before grouping must still respect the filter after returning to columns.
     watch(grouped, (active) => {
@@ -125,7 +131,7 @@ export function useTableSelection<Value extends TableListable>(
             if (markedRowsAreSelected.value) {
                 return count > 0 && count === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);
             } else {
-                return count === 0;
+                return partialSelectionCount.value !== 0 && count === 0;
             }
         },
         set: (selected: boolean) => {
@@ -146,6 +152,9 @@ export function useTableSelection<Value extends TableListable>(
             return null;
         }
 
+        if (partialSelectionCount.value === 0) {
+            return 0;
+        }
         // Exclusions can outlive a filter. Only subtract those known to be in the current result.
         const total = props.tableObjectFetcher.totalFilteredCount ?? values.value.length;
         if (matchingMarkedRows.value) {
@@ -171,7 +180,7 @@ export function useTableSelection<Value extends TableListable>(
         }
 
         const total = props.tableObjectFetcher.totalFilteredCount ?? values.value.length;
-        return total > markedRows.value.size || (groupedSelectionCount.value ?? 0) > 0;
+        return (groupedSelectionCount.value ?? (total - markedRows.size)) > 0;
     });
 
     function setShowSelection(s: boolean) {
@@ -433,7 +442,7 @@ export function useTableSelection<Value extends TableListable>(
         if (markedRowsAreSelected.value) {
             return found;
         } else {
-            return !found;
+            return partialSelectionCount.value !== 0 && !found;
         }
     }
 
@@ -470,32 +479,42 @@ export function useTableSelection<Value extends TableListable>(
         row.cachedSelectionValue = selected;
     }
 
-    async function checkLastExclusion(total: number) {
-        const table = props.tableObjectFetcher;
-        const controller = new AbortController();
-        countController = controller;
-        // Keep selection-only actions disabled until the full query confirms a remaining order.
+    async function checkLastExclusion(total: number | null) {
+        const check = { controller: new AbortController(), queryChanged: false };
+        pendingCheck = check;
+        const { signal } = check.controller;
+        // Pending and failed checks must never select rows revealed by widening the filter.
         partialSelectionCount.value = 0;
-        // Count the exclusions against the original total, so a new order cannot revive an empty selection.
-        const request = buildSelectionObject([...markedRows.value.values()], true).filter;
+        // Prefer the original total so a new order cannot revive an empty selection.
+        // Without a total, count the remaining matches directly.
+        const request = buildSelectionObject([...markedRows.value.values()], total !== null).filter;
         try {
-            const excluded = await table.objectFetcher.fetchCount(request, { signal: controller.signal });
-            if (controller.signal.aborted) {
+            const count = await props.tableObjectFetcher.objectFetcher.fetchCount(request, { signal });
+            if (signal.aborted) {
                 return;
             }
-            if (excluded === total) {
+            const remaining = total === null ? count : total - count;
+            if (remaining === 0) {
                 isAllSelected.value = false;
-            } else {
-                partialSelectionCount.value = Math.max(0, total - excluded);
+            } else if (remaining > 0) {
+                partialSelectionCount.value = check.queryChanged ? null : remaining;
             }
         } catch (error) {
-            if (!controller.signal.aborted) {
+            if (!signal.aborted) {
                 reportCaughtException('browser.table.selection_count')(error);
+            }
+        } finally {
+            if (pendingCheck === check) {
+                pendingCheck = undefined;
             }
         }
     }
 
     function setInvisibleSelectionValue(value: Value, selected: boolean) {
+        if (partialSelectionCount.value === 0 && (!pendingCheck || pendingCheck.queryChanged || !markedRows.value.has(value.id))) {
+            // Start a fresh explicit selection instead of reviving an unconfirmed inverse selection.
+            isAllSelected.value = false;
+        }
         if (selected) {
             if (markedRowsAreSelected.value) {
                 markedRows.set(value.id, value);
@@ -507,7 +526,7 @@ export function useTableSelection<Value extends TableListable>(
                 markedRows.set(value.id, value);
                 // Only a manual deselection can restore automatic select-all. A filter may just hide the selection.
                 const total = props.tableObjectFetcher.totalFilteredCount;
-                if ((grouped.value || selectedInGroup.value) && total !== null && markedRows.size >= total) {
+                if ((grouped.value || selectedInGroup.value) && (total === null || markedRows.size >= total)) {
                     if (matchingMarkedRows.value?.length === total) {
                         isAllSelected.value = false;
                         return;
