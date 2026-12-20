@@ -235,9 +235,12 @@ export class TableObjectFetcher<O extends { id: string }> {
         // Debounce when editing sort
         this.delayFetchUntil = new Date(new Date().getTime() + 100);
 
-        this.groupedIds = sort === rowSort ? null : new Set();
+        // A retained zero skips even the first page, so there is no version check on that read.
+        const grouped = sort !== rowSort;
+        const recount = this.totalFilteredCount === 0 && (grouped || this.groupedIds !== null);
+        this.groupedIds = grouped ? new Set() : null;
         this.sort = sort;
-        this.reset(false, false);
+        this.reset(recount, recount);
     }
 
     setVisible(startIndex: number, endIndex: number) {

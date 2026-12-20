@@ -120,6 +120,32 @@ describe('grouped table sort', () => {
         },
     });
 
+    test('rechecks an empty grouped result after a sort change', async () => {
+        const orders: Item[] = [];
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: {
+                fetch: async () => ({ results: [...orders] }),
+                fetchCount: async () => orders.length,
+            },
+        });
+        const sort = [{ key: 'number', order: DESC }];
+        table.searchQuery = 'Anne';
+        table.setSort(sort, { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 9);
+        await flushPromises();
+        expect(table.totalFilteredCount).toBe(0);
+        orders.push({ id: 'new' });
+        table.setSort(sort, { column, direction: DESC });
+        table.delayFetchUntil = null;
+        await table.fetchIfNeeded();
+        await flushPromises();
+        expect(table.objects).toEqual(orders);
+        expect(table.totalFilteredCount).toBe(1);
+        expect(table.totalCount).toBe(1);
+        table.destroy();
+    });
+
     test('stops after one automatic restart when grouped pages keep overlapping', async () => {
         const fetch = vi.fn(async () => ({ results: [{ id: 'a' }, { id: 'a' }] }));
         const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount: async () => 2 } });

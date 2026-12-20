@@ -3,7 +3,7 @@ import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { SortItemDirection } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterAll, afterEach, expect, expectTypeOf, test, vi } from 'vitest';
-import { createApp, effectScope, reactive, ref } from 'vue';
+import { createApp, effectScope, reactive, ref, shallowReactive } from 'vue';
 import { Column } from '#tables/classes/Column';
 import type { TableSlots } from '#tables/hooks/useTableViewPreferences';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
@@ -45,6 +45,24 @@ function useTestTableView(hasSlot = true, id = 'test-a', initiallyEnabled = fals
     const view = scope.run(() => app.runWithContext(() => useTableViewPreferences(id, columns, mobile, hasSlot ? { 'list-row': () => [] } : {}, listConfigurationId)))!;
     return { ...view, mobile, flags };
 }
+
+test('clears unavailable grouping when refreshed fields no longer support it', async () => {
+    const fields = shallowReactive([status, hidden]);
+    const view = useTestTableView(true, 'test-a', true, fields);
+    await flushPromises();
+    view.setGrouping({ column: status, direction: SortItemDirection.DESC });
+    expect(view.grouping.value?.column).toBe(status);
+    const replacement = new Column<Row, number>({ name: 'status', getValue: row => row.status });
+    fields.splice(0, 1, replacement);
+    await flushPromises();
+    expect(view.grouping.value).toBeNull();
+    expect(view.listColumns.value[0]).toBe(replacement);
+    fields.splice(0, 1, status);
+    await flushPromises();
+    expect(view.grouping.value).toBeNull();
+    view.setGrouping({ column: status, direction: SortItemDirection.ASC });
+    expect(view.grouping.value?.column).toBe(status);
+});
 
 test('group keys use the same ordering as rows', () => {
     const key = status.group!.getKey({ status: 1 });

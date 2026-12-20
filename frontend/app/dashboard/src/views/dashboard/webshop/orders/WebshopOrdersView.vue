@@ -48,7 +48,7 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { Formatter, Sorter } from '@stamhoofd/utility';
-import { computed, onBeforeUnmount } from 'vue';
+import { computed, onBeforeUnmount, shallowReactive, watch } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
 import { createTicketPresenter } from '../tickets/createTicketPresenter';
 import { OrderActionBuilder } from './OrderActionBuilder';
@@ -140,7 +140,7 @@ const actions = computed(() => {
     return results;
 });
 
-const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
+const configuredColumns = computed((): Column<PrivateOrderWithTickets, any>[] => {
     const cols: Column<PrivateOrderWithTickets, any>[] = [
         new Column<PrivateOrder, number>({
             id: 'number',
@@ -546,9 +546,14 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
     }
 
     return cols;
-})();
+});
 
-const listFields = getOrderListFields(allColumns, preview.value.meta.checkoutMethods);
+// Keep the table's column objects and their saved widths when the cached webshop is refreshed.
+const allColumns = configuredColumns.value;
+const listFields = shallowReactive(getOrderListFields(allColumns, preview.value.meta.checkoutMethods));
+watch(configuredColumns, (columns) => {
+    listFields.splice(0, listFields.length, ...getOrderListFields(columns, preview.value.meta.checkoutMethods));
+});
 
 function openOrder(order: PrivateOrder) {
     const getCurrentIndex = (order: PrivateOrder): number => {
