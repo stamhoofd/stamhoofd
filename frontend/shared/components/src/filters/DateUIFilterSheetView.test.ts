@@ -161,7 +161,7 @@ describe('DateUIFilterSheetView', () => {
         await expect.poll(calendar).toBeNull();
     });
 
-    test('closes the open calendar with Escape first, and the sheet with a second Escape', async () => {
+    test('closes the open calendar with Escape first, goes back to the filters with the next Escape, and closes the sheet with a third', async () => {
         const filter = readFilter(null);
         await openFilterSheet(filter);
         await choose('Geboortedatum');
@@ -171,29 +171,17 @@ describe('DateUIFilterSheetView', () => {
         await userEvent.keyboard('14032016{Escape}');
 
         await expect.poll(calendar).toBeNull();
+        expect(page.getByRole('heading', { name: 'Geboortedatum' }).query()).not.toBeNull();
+
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(() => page.getByRole('heading', { name: 'Geboortedatum' }).query()).toBeNull();
         expect(sheetIsOpen()).toBe(true);
+        await expect.element(page.getByRole('option', { name: 'Geboortedatum', exact: true })).toHaveAttribute('aria-selected', 'true');
 
         await userEvent.keyboard('{Escape}');
         await expect.poll(sheetIsOpen).toBe(false);
         expect(calendar()).toBeNull();
         expect(filter.filters).toHaveLength(0);
-    });
-
-    test('closes only the calendar with Escape, and goes back to the filters with the next Escape', async () => {
-        await openFilterSheet(readFilter(null));
-        await choose('Geboortedatum');
-
-        await day().click();
-        await expect.poll(calendar).not.toBeNull();
-        await userEvent.keyboard('{Escape}');
-        await expect.poll(calendar).toBeNull();
-        expect(page.getByRole('heading', { name: 'Geboortedatum' }).query()).not.toBeNull();
-
-        document.querySelector<HTMLInputElement>('.st-menu-field input')!.focus();
-        await userEvent.keyboard('{Escape}');
-        await expect.poll(() => page.getByRole('heading', { name: 'Geboortedatum' }).query()).toBeNull();
-        expect(sheetIsOpen()).toBe(true);
-        await expect.element(page.getByRole('option', { name: 'Geboortedatum', exact: true })).toHaveAttribute('aria-selected', 'true');
     });
 
     test('goes back to the filters with Backspace in an empty date, and only erases while the date has text', async () => {
