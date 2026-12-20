@@ -832,7 +832,7 @@ test('exports the filtered orders after manually clearing the last match with a 
     expect(selection.hasSelection.value).toBe(false);
 });
 
-async function mountSortedOrders(search = '', getRevision = () => 0) {
+async function mountSortedOrders(search = '', getRevision = () => 0, selectionMode: 'exclude' | 'select' = 'exclude') {
     const table = await mountList(120);
     const { fetcher, grouping, items, selection, find, viewport } = table;
     const orders = items.slice(0, 120).reverse();
@@ -857,20 +857,59 @@ async function mountSortedOrders(search = '', getRevision = () => 0) {
         const groupedPage = !options?.bulk && fetcher.objectFetcher.getBulkSort?.(request.sort);
         return { results, next, isCurrent: groupedPage ? async () => revision === getRevision() : undefined };
     };
-    selection.isAllSelected.value = true;
+    selection.isAllSelected.value = selectionMode === 'exclude';
     await toggleFirstRows(table, 119);
-    expect(selection.getExpectedSelectionLength()).toBe(1);
+    expect(selection.getExpectedSelectionLength()).toBe(selectionMode === 'exclude' ? 1 : 119);
     viewport.scrollTop = 0;
     await afterScroll();
     grouping.value = { column: groupColumn, direction: SortItemDirection.DESC };
     fetcher.currentEndIndex = 9;
     fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping.value);
     expect(fetcher.objectFetcher.getBulkSort(fetcher.sort)).toEqual(fetcher.sort);
-    await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
+    await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(selectionMode === 'exclude');
     expect(fetcher.objects).toHaveLength(10);
     expect(fetcher.nextRequest).not.toBeNull();
     return { fetcher, grouping, selection, find, orders, stored, actions: table.actions, present: table.present };
 }
+
+test('reuses confirmed Shift selections across pages until the order version or filter changes', async () => {
+    let revision = 0;
+    const { fetcher, selection, orders } = await mountSortedOrders('Peeters', () => revision, 'select');
+    const selected = () => [...selection.buildSelectionObject().markedRows.keys()];
+    const original = orders.slice(1).reverse().map(order => order.id);
+    await afterScroll();
+    expect(selected()).toEqual(original);
+    const fetch = vi.spyOn(fetcher.objectFetcher, 'fetch');
+    const bulkRequests = () => fetch.mock.calls.filter(([, options]) => options?.bulk);
+    for (const end of [19, 29]) {
+        fetcher.currentEndIndex = end;
+        await fetcher.fetchIfNeeded();
+        await afterScroll();
+        expect(fetcher.objects).toHaveLength(end + 1);
+        expect(selected()).toEqual(original);
+    }
+    expect(bulkRequests()).toHaveLength(0);
+
+    // The total stays the same, but the previously confirmed order on the last page is gone.
+    orders[119] = { id: 'new' };
+    revision++;
+    fetcher.currentEndIndex = 39;
+    await fetcher.fetchIfNeeded();
+    await expect.poll(selected).toEqual(original.slice(1));
+    expect(bulkRequests()).toHaveLength(1);
+
+    fetch.mockClear();
+    fetcher.currentEndIndex = 49;
+    await fetcher.fetchIfNeeded();
+    await afterScroll();
+    expect(fetcher.objects).toHaveLength(50);
+    expect(selected()).toEqual(original.slice(1));
+    expect(bulkRequests()).toHaveLength(0);
+
+    fetcher.setFilter({ $not: { id: '1' } });
+    await expect.poll(selected).toEqual(original.slice(2));
+    expect(bulkRequests()).toHaveLength(1);
+});
 
 test.each([
     { entry: 'general', layout: 'grouped' },

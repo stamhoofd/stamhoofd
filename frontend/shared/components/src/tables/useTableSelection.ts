@@ -157,38 +157,37 @@ export function useTableSelection<Value extends TableListable>(
         }
     }, { flush: 'sync' });
 
-    // A sync can replace an excluded order without changing the total. Count the refreshed
-    // selection once both the first page and the filtered total are available.
-    watch(() => {
-        if (!markedRows.size || partialSelectionCount.value !== null || (!grouped.value && !selectedInGroup.value)) {
-            return;
-        }
-        const total = props.tableObjectFetcher.totalFilteredCount;
-        if (total === null || !values.value.length || total <= values.value.length) {
+    // Appending pages keeps the same load signal. A version change resets it even when the total stays the same.
+    const partialLoad = computed(() => {
+        const { totalFilteredCount: total, objects, loadSignal } = props.tableObjectFetcher;
+        return total !== null && objects.length > 0 && objects.length < total ? loadSignal : null;
+    });
+    watch([
+        partialLoad, markedRows.map, markedRowsAreSelected, grouped, selectedInGroup, partialSelectionCount,
+        () => props.tableObjectFetcher.filter,
+        () => props.tableObjectFetcher.searchQuery,
+    ], async ([loadSignal], _, onCleanup) => {
+        hiddenMatches.value = null;
+        if (!loadSignal || !markedRows.size || partialSelectionCount.value !== null || (!grouped.value && !selectedInGroup.value)) {
             return;
         }
         const marked = [...markedRows.value.values()];
-        if (markedRowsAreSelected.value) {
-            const loaded = new Set(values.value.map(row => row.id));
-            const hidden = marked.filter(row => !loaded.has(row.id));
-            return hidden.length ? buildSelectionObject(hidden, true) : undefined;
-        }
-        return buildSelectionObject(marked, false);
-    }, async (selection, _, onCleanup) => {
-        hiddenMatches.value = null;
-        if (!selection) {
-            return;
-        }
         const controller = new AbortController();
         onCleanup(() => controller.abort());
         try {
-            if (selection.markedRowsAreSelected) {
+            if (markedRowsAreSelected.value) {
                 // Resolve only the choices outside the loaded page, keeping the original marks for later searches.
+                const loaded = new Set(values.value.map(row => row.id));
+                const hidden = marked.filter(row => !loaded.has(row.id));
+                if (!hidden.length) {
+                    return;
+                }
+                const selection = buildSelectionObject(hidden, true);
                 const ids = new Set<string>();
                 let request: LimitedFilteredRequest | undefined = selection.filter;
                 while (request) {
                     const page: Awaited<ReturnType<typeof selection.fetcher.fetch>> = await selection.fetcher.fetch(request, { bulk: true, signal: controller.signal });
-                    if (controller.signal.aborted) {
+                    if (controller.signal.aborted || loadSignal.aborted) {
                         return;
                     }
                     for (const row of page.results) {
@@ -199,8 +198,9 @@ export function useTableSelection<Value extends TableListable>(
                 hiddenMatches.value = ids;
                 return;
             }
+            const selection = buildSelectionObject(marked, false);
             const remaining = await selection.fetcher.fetchCount(selection.filter, { signal: controller.signal });
-            if (!controller.signal.aborted && partialSelectionCount.value === null) {
+            if (!controller.signal.aborted && !loadSignal.aborted && partialSelectionCount.value === null) {
                 partialSelectionCount.value = remaining;
             }
         } catch (error) {
