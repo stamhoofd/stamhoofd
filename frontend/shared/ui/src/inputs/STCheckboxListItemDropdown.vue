@@ -1,7 +1,7 @@
 <template>
     <STCheckboxListItem v-model="model" :title="title" :description="description" :disabled="disabled" :class="{ 'smartphone-wrap': model }">
         <template v-if="model" #right>
-            <STDropdown v-model="choice" :label="dropdownLabel" :disabled="disabled">
+            <STDropdown v-model="choice" :label="dropdownLabel" :disabled="disabled" :size="isMobile ? 'large' : 'small'">
                 <option v-for="(option, index) of options" :key="index" :value="option.value">
                     {{ option.label }}
                 </option>
@@ -17,11 +17,18 @@
 </template>
 
 <script setup lang="ts" generic="T">
+import { useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
 import STCheckboxListItem from './STCheckboxListItem.vue';
 import STDropdown from './STDropdown.vue';
 
 // The row gets smartphone-wrap (dropdown below the text on a phone) only while the dropdown shows,
 // because smartphone-wrap moves the bottom padding of the text to the right slot.
+
+// On desktop the dropdown is small, like other controls in the right slot of a row.
+// On a phone it gets the height of the large pills of STConditionList below it. It uses the same useIsMobile() check as
+// STConditionList, not the 450 px breakpoint of smartphone-wrap: between 451 and 550 px, or on a phone in landscape,
+// it stays next to the text at 40 px, like the large pills below it.
+const isMobile = useIsMobile();
 
 /** Whether the checkbox is on. The dropdown only shows while it is. */
 const model = defineModel<boolean>({ default: false });

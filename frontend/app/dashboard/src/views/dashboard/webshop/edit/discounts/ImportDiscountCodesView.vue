@@ -40,14 +40,14 @@
                     </p>
 
                     <template #right>
-                        <Dropdown v-model="mapping[field.id]">
+                        <STDropdown v-model="mapping[field.id]" size="small" :label="field.name">
                             <option value="">
                                 {{ $t('%Zwk') }}
                             </option>
                             <option v-for="column of columns" :key="column.key" :value="column.key">
                                 {{ column.name }}
                             </option>
-                        </Dropdown>
+                        </STDropdown>
                     </template>
                 </STListItem>
             </STList>
@@ -87,7 +87,7 @@ import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { useDiscountCodesObjectFetcher } from '@stamhoofd/components/fetchers/useDiscountCodesObjectFetcher.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
-import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
+import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';

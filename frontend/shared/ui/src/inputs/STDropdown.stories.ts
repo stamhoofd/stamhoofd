@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
+import STList from '../layout/STList.vue';
+import STListItem from '../layout/STListItem.vue';
 import STDropdown from './STDropdown.vue';
 import STFilterPill from './STFilterPill.vue';
 
@@ -84,4 +86,37 @@ export const SmallFullWidth: Story = {
 export const LargeFullWidth: Story = {
     args: { size: 'large', width: 'full' },
     render: FullWidth.render,
+};
+
+/** small in the right slot of a list row, the size for dropdowns next to the text of a row. */
+export const InListItem: Story = {
+    render: () => ({
+        components: { STDropdown, STList, STListItem },
+        setup: () => ({ optional: ref('everyone'), column: ref('b') }),
+        template: `
+            <STList>
+                <STListItem data-testid="one-line">
+                    <h3 class="style-title-list">Optioneel</h3>
+                    <template #right>
+                        <STDropdown v-model="optional" size="small" label="Voor wie?">
+                            <option value="everyone">Voor iedereen</option>
+                            <option value="some">Voor sommige leden</option>
+                        </STDropdown>
+                    </template>
+                </STListItem>
+                <STListItem data-testid="two-lines">
+                    <h3 class="style-title-list">E-mailadres</h3>
+                    <p class="style-description-small">De kolom met het e-mailadres van het lid</p>
+                    <template #right>
+                        <STDropdown v-model="column" size="small" label="Kolom">
+                            <option value="a">Kolom A</option>
+                            <option value="b">Kolom B</option>
+                        </STDropdown>
+                    </template>
+                </STListItem>
+                <STListItem>
+                    <h3 class="style-title-list">Zonder keuzelijst</h3>
+                </STListItem>
+            </STList>`,
+    }),
 };
