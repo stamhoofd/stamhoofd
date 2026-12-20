@@ -624,11 +624,17 @@ describe('Local webshop order sorting', () => {
         const serverOrder = reversal.clone();
 
         let startSecond!: () => void;
-        const firstRead = new Promise<void>((resolve) => { startSecond = resolve; });
+        const firstRead = new Promise<void>((resolve) => {
+            startSecond = resolve;
+        });
         let releaseFirst!: () => void;
-        const secondRead = new Promise<void>((resolve) => { releaseFirst = resolve; });
+        const secondRead = new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+        });
         let releaseLast!: () => void;
-        const firstSaved = new Promise<void>((resolve) => { releaseLast = resolve; });
+        const firstSaved = new Promise<void>((resolve) => {
+            releaseLast = resolve;
+        });
         vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
             startSecond();
             await (reversalFirst ? firstSaved : secondRead);
