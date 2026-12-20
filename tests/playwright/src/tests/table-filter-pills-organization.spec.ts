@@ -351,7 +351,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await relation.getByRole('button', { name: /Werkjaar is/ }).click();
         const conditions = page.getByTestId('condition-pill');
         await expect(conditions).toHaveText([/Werkjaar\s*is\s*Werkjaar 2022 - 2023/]);
-        await page.getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
         const filterSheet = sheet.last();
         await filterSheet.getByRole('option', { name: 'Inschrijvingsgroep', exact: true }).click();
         // Groups of every period are listed, because the historical registration has no period
@@ -406,7 +406,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
 
         // Its popover adds a subgroup, which combines with “of” in the group
         await pills.first().getByRole('button', { name: 'Gemeente bevat Antwerpen' }).click();
-        await page.getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
         await sheet.last().getByRole('option', { name: 'Filtergroep (en/of)' }).click();
         await sheet.last().getByRole('listbox', { name: 'Filtergroep (en/of)' }).getByRole('option', { name: 'Straatnaam', exact: true }).click();
         await sheet.last().getByTestId('menu-field').fill('Kerkstraat');
