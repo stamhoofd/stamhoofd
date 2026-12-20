@@ -475,8 +475,9 @@ export class WebshopOrdersRepo {
         return unresolved;
     }
 
-    async refreshInvalidatedCandidates(ids: ReadonlySet<string>, signal?: AbortSignal) {
-        for (const id of ids) {
+    async refreshInvalidatedCandidates(ids: ReadonlySet<string> | null, signal?: AbortSignal) {
+        const candidates = ids ?? await this.store.getIndexedOrderIds();
+        for (const id of candidates) {
             signal?.throwIfAborted();
             const marker = await this.store.paymentInvalidation(id);
             if (marker || this.store.needsPaymentRefresh(id)) {
@@ -892,6 +893,11 @@ export class OrdersStore {
     /**
      * @param token the current change token, which the cached values have to match
      */
+    async getIndexedOrderIds() {
+        const ids = await this.getIndexValues('id', await this.getChangeToken());
+        return ids.keys();
+    }
+
     private async getIndexValues(index: OrderIndexKey, token: string): Promise<Map<string, IDBValidKey>> {
         const cached = this.indexValues.get(index);
         if (cached && this.indexValuesToken === token) {
@@ -1120,7 +1126,7 @@ export class OrdersStore {
                     conflicts.add(id);
                 }
                 const unverified = ids.filter(id => !conflicts.has(id));
-                await this.invalidatePayments(unverified, { baseRevision: snapshot.revision, payments });
+                await this.invalidatePayments(unverified, { baseRevision: snapshot.revision, payments: new Map(payments) });
                 if (conflicts.size) {
                     await this.invalidatePayments([...conflicts], { baseRevision: snapshot.revision, payments: new Map() });
                 }

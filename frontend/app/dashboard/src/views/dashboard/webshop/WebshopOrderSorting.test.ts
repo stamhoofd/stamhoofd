@@ -16,6 +16,7 @@ import { StringCompare } from '@stamhoofd/utility';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApp, ref } from 'vue';
 import { IndexBoxDecoder } from './IndexBox';
+import { getTicketOrder } from './tickets/getTicketOrder';
 import { WebshopManager } from './WebshopManager';
 import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
@@ -1299,6 +1300,13 @@ describe('Local webshop order sorting', () => {
             expect.soft(published).toEqual([[displayed.payments[0].id, PaymentStatus.Created]]);
             await expect(store.get(other.id)).rejects.toMatchObject({ code: 'loading_failed' });
             expect((await store.get(displayed.id))!.openBalance).toBe(100);
+            const stale = other.clone();
+            stale.payments[0].updatedAt = new Date(0);
+            vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+                await onResultsReceived([stale]);
+            });
+            await manager.orders.fetchAllUpdated();
+            expect((await store.get(other.id))!.openBalance).toBe(0);
         } else {
             for (const order of orders) {
                 expect(order.openBalance).toBe(0);
@@ -2214,6 +2222,39 @@ describe('Local webshop order sorting', () => {
             expect(current.payments[0].status).toBe(PaymentStatus.Pending);
             expect(current.openBalance).toBe(100);
         }
+    });
+
+    it('recovers the order before checking a cached ticket with a stale payment', async () => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        const fresh = displayed.clone();
+        fresh.status = OrderStatus.Canceled;
+        const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(fresh);
+        const order = await getTicketOrder(manager.orders, displayed.id, async fetch => ({ result: await fetch() }));
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(order?.status).toBe(OrderStatus.Canceled);
+    });
+
+    it('keeps stale payment data unavailable when a ticket is checked offline', async () => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        const refresh = vi.spyOn(manager.orders.apiClient, 'getById');
+        await expect(getTicketOrder(manager.orders, displayed.id, async () => 'offline')).rejects.toMatchObject({ code: 'loading_failed' });
+        expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it('sorts an unfiltered grouped export after recovering a changed status', async () => {
+        const { manager, displayed, fetcher, selection, store } = await usePaymentSelection(true);
+        const other = PrivateOrderWithTickets.create({ id: 'b', number: 2, webshopId: displayed.webshopId, status: OrderStatus.Created });
+        await store.putAll([other]);
+        await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        const fresh = displayed.clone();
+        fresh.status = OrderStatus.Completed;
+        const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(fresh);
+        const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
+        const items = await action.fetchAll(new LimitedFilteredRequest({ limit: 1, sort: selection(true).filter.sort }), fetcher);
+        expect(items.map(item => item.id)).toEqual([other.id, displayed.id]);
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
     });
 
     it('reads only the target payment marker for each individual order recovery', async () => {
