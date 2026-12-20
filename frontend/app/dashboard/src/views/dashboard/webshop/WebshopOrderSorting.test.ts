@@ -439,7 +439,9 @@ describe('Local webshop order sorting', () => {
         }
 
         const fetched: PrivateOrder[] = [];
-        manager.orders.eventBus.addListener(fetched, 'fetched', orders => { fetched.push(...orders); });
+        manager.orders.eventBus.addListener(fetched, 'fetched', (orders) => {
+            fetched.push(...orders);
+        });
         onTestFinished(() => manager.orders.eventBus.removeListener(fetched));
         await sync(snapshot.clone());
         for (const current of [fetched[0], (await manager.orders.get(displayed.id))!]) {

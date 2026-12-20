@@ -351,6 +351,14 @@ type GroupedEntry = [IDBValidKey, IDBValidKey, string];
 type SortEntry = { value: IDBValidKey; id: string };
 type StoredOrder = { value: { id: string } };
 
+function isStoredOrder(record: unknown): record is StoredOrder {
+    if (!record || typeof record !== 'object' || !('value' in record)) {
+        return false;
+    }
+    const value = record.value;
+    return !!value && typeof value === 'object' && 'id' in value && typeof value.id === 'string';
+}
+
 /**
  * Responsible for offline storage of webshop orders.
  */
@@ -926,7 +934,11 @@ export class OrdersStore {
                 return false;
             };
 
-            const handleValue = (value: StoredOrder, next: () => void) => {
+            const handleValue = (value: unknown, next: () => void) => {
+                if (!isStoredOrder(value)) {
+                    reject(new Error('Invalid stored order'));
+                    return;
+                }
                 if (this.staleOrderIds.has(value.value.id)) {
                     reject(stalePaymentError());
                     return;
