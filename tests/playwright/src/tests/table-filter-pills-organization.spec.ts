@@ -312,7 +312,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await sheet.getByRole('option', { name: 'Leeftijd', exact: true }).click();
 
         // The field has the focus, with the most used operator of the filter checked
-        const field = sheet.getByTestId('menu-field');
+        const field = sheet.getByRole('textbox', { name: 'Leeftijd' });
         await expect(field).toBeFocused();
         await expect(sheet.getByRole('option', { name: 'Groter dan of gelijk aan' })).toHaveAttribute('aria-checked', 'true');
         await page.keyboard.type('7');
@@ -340,6 +340,30 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(pills).toHaveText([/Leeftijd\s*<\s*7/]);
         await expect(count).toHaveText('2 van 4');
         await expect(page.getByTestId('table').locator('[data-testid="table-row"]:visible').filter({ hasText: 'Jan Janssens' })).toHaveCount(1);
+    });
+
+    test('adds an amount filter with the price field, and shows the amount as a price in its pill', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await openAllMembers(page, await seed());
+        await expect(page.locator('.title-suffix')).toHaveText('4');
+
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        const sheet = page.locator('.positionable-sheet');
+        await page.keyboard.type('Openstaand');
+        await sheet.getByRole('option', { name: 'Openstaand bedrag', exact: true }).click();
+
+        const field = sheet.getByRole('textbox', { name: 'Openstaand bedrag' });
+        await expect(field).toBeFocused();
+        await expect(sheet.getByRole('option', { name: 'Groter dan', exact: true })).toHaveAttribute('aria-checked', 'true');
+        await page.keyboard.type('15');
+        await expect(sheet.locator('.float-input')).toHaveText(/15\s*€/);
+        await page.keyboard.press('Enter');
+        await expect(sheet).toHaveCount(0);
+
+        await expect(page.getByTestId('filter-pill')).toHaveText([/Openstaand bedrag\s*>\s*€\s*15/]);
+        // No member has an open balance, so the backend accepts the filter and finds none
+        await expect(page.locator('.title-suffix')).toHaveText('0 van 4');
     });
 
     test('adds a date filter by typing the date, and changes the operator with the keyboard', async ({ page }) => {

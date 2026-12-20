@@ -3,6 +3,7 @@ import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { reactive } from 'vue';
@@ -181,6 +182,52 @@ describe('NumberUIFilterSheetView', () => {
         await choose('Startuur');
         await userEvent.keyboard('9:30{Enter}');
         await expect.poll(() => filter.build()).toEqual({ $and: [{ balance: { $gt: 5_5000 } }, { startTime: { $eq: 9 * 60 + 30 } }] });
+    });
+
+    test('shows an amount filter as a price field with €, and the pill as a price', async () => {
+        const filter = readFilter(null);
+        await openFilterSheet(filter);
+        await choose('Openstaand bedrag');
+
+        await userEvent.keyboard('15');
+        expect(document.querySelector('.st-menu-field .float-input')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('15 €');
+        await expect.element(field('Openstaand bedrag')).toHaveAttribute('inputmode', 'decimal');
+        await userEvent.keyboard('{Enter}');
+
+        await expect.poll(() => filter.build()).toEqual({ balance: { $gt: 15_0000 } });
+        const pillValue = filter.filters[0].styledDescription.at(-1)!.text;
+        expect(pillValue).toBe(Formatter.price(15_0000));
+        expect(pillValue).toContain('€');
+    });
+
+    describe('keeps the filter of an amount that is not a number in the table', () => {
+        const ways: { name: string; apply: () => Promise<void> }[] = [
+            { name: 'Enter in the field', apply: () => userEvent.keyboard('{Enter}') },
+            { name: 'a click on Toepassen', apply: () => page.getByRole('button', { name: 'Toepassen' }).click() },
+            // Arrow down three times reaches the checked default operator, Groter dan
+            { name: 'Enter on the checked operator', apply: () => userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}') },
+        ];
+
+        for (const { name, apply } of ways) {
+            test(`applied with ${name}`, async () => {
+                const filter = readFilter({ balance: { $gt: 5_0000 } });
+                await openFilterSheet(filter);
+                await choose('Openstaand bedrag');
+
+                await field('Openstaand bedrag').fill('abc');
+                await apply();
+
+                await expect.element(field('Openstaand bedrag')).toHaveAttribute('aria-invalid', 'true');
+                await expect.element(field('Openstaand bedrag')).toHaveValue('abc');
+                expect(sheetIsOpen()).toBe(true);
+                expect(filter.build()).toEqual({ balance: { $gt: 5_0000 } });
+
+                // Typing again removes the error, also when the number does not change
+                await field('Openstaand bedrag').click();
+                await userEvent.keyboard('{Backspace}');
+                await expect.element(field('Openstaand bedrag')).not.toHaveAttribute('aria-invalid');
+            });
+        }
     });
 
     test('edits a filter on one value without operators', async () => {
