@@ -559,6 +559,80 @@ test.describe('Webshop order list @table-list-view', () => {
         await expect(page.getByTestId('order-view')).toContainText('Jane Janssens');
     });
 
+    test('restores an unpaid order in its group after reversing a payment and reloading', async ({ page }) => {
+        test.slow();
+        const organization = await createWebshopOrganization('OrderListPayment');
+        organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'table-list-view'];
+        await organization.save();
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Grouped payments ${WorkerData.id}`,
+            price: 15_0000,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+        await loginAs({ page, user: await createAdmin(organization) });
+        await openWebshopOrders(page, organization, webshop.meta.name);
+        const orders = new WebshopOrdersView(page);
+        await orders.addOrder({
+            firstName: 'Anne',
+            lastName: 'Janssens',
+            email: 'anne@test.be',
+            product: webshop.products[0],
+            amount: 2,
+            paymentMethod: PaymentMethod.PointOfSale,
+        });
+        await orders.addOrder({
+            firstName: 'Bob',
+            lastName: 'Peeters',
+            email: 'bob@test.be',
+            product: webshop.products[0],
+            paymentMethod: PaymentMethod.PointOfSale,
+        });
+
+        const table = new TableHelper(page);
+        const list = page.getByTestId('table-list');
+        const rows = list.getByTestId('table-row');
+        const headings = list.getByRole('heading', { level: 2 });
+        const anne = rows.filter({ hasText: 'Anne Janssens' });
+
+        async function showUnpaidOrdersByStatus() {
+            await expect(rows).toHaveCount(2);
+            await page.getByRole('button', { name: 'Weergave', exact: true }).click();
+            await page.getByRole('combobox', { name: 'Groeperen op' }).selectOption('status');
+            await page.keyboard.press('Escape');
+            await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+            const sheet = page.locator('.positionable-sheet');
+            await sheet.getByRole('option', { name: 'Betaalstatus', exact: true }).click();
+            await sheet.getByRole('option', { name: /Nog te betalen/ }).click();
+            await expect(page.getByTestId('filter-pill')).toContainText('Nog te betalen');
+            await page.mouse.click(10, 10);
+            await expect(sheet).toHaveCount(0);
+        }
+
+        await showUnpaidOrdersByStatus();
+        await expect(headings).toHaveText(['Nieuw']);
+        await expect(anne).toContainText('Niet betaald');
+        await anne.getByRole('checkbox').check();
+        await table.clickActions(['Wijzig betaalstatus', 'Betaald']);
+        await expect(table.getResultCount()).toHaveText('1 van 2');
+        await expect(rows).toHaveText([/Bob Peeters/]);
+        await expect(headings).toHaveText(['Nieuw']);
+
+        await page.getByRole('button', { name: 'Betaalstatus verwijderen' }).click();
+        await expect(anne).toBeVisible();
+        await expect(anne).not.toContainText('Niet betaald');
+        await anne.getByRole('checkbox').check();
+        await table.clickActions(['Wijzig betaalstatus', 'Niet betaald']);
+        await expect(anne).toContainText('Niet betaald');
+
+        await openWebshopOrders(page, organization, webshop.meta.name);
+        await showUnpaidOrdersByStatus();
+        await expect(headings).toHaveText(['Nieuw']);
+        await expect(rows).toHaveCount(2);
+        await expect(anne).toContainText('Niet betaald');
+        await expect(anne).toContainText(Formatter.price(30_0000));
+    });
+
     test('exports all filtered orders after unchecking every grouped order but keeps status changes disabled', async ({ page }) => {
         test.slow();
         const organization = await createWebshopOrganization('OrderListExport');
