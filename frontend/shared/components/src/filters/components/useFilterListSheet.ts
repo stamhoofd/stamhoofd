@@ -1,4 +1,4 @@
-import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { AsyncComponent, loadAsyncComponent } from '#containers/AsyncComponent.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
@@ -25,7 +25,8 @@ export function useFilterListSheet() {
             return;
         }
         if (deviceWidth.value < filterBottomSheetWidth) {
-            await present({ components: [createPhoneFilterSheet(filter)], modalDisplayStyle: 'bottom-sheet' });
+            // The bottom sheet slides up at the height of its first view, so load that view first
+            await present({ components: [await loadAsyncComponent(createPhoneFilterSheet(filter))], modalDisplayStyle: 'bottom-sheet' });
             return;
         }
         const component = new ComponentWithProperties(NavigationController, {

@@ -1,3 +1,4 @@
+import { loadAsyncComponent } from '#containers/AsyncComponent.ts';
 import type { PushOptions } from '@stamhoofd/browser-navigation';
 import { usePresent } from '@stamhoofd/browser-navigation';
 
@@ -102,13 +103,20 @@ export function usePositionableSheet() {
     const present = usePresent();
 
     return {
+        /**
+         * Opens the components below the element that was clicked. An AsyncComponent loads first, so the sheet opens
+         * at the size of its view instead of at the size of a loading view.
+         */
         presentPositionableSheet: async (event: MouseEvent, options: PushOptions, positionOptions?: PositionableSheetOptions) => {
+            // Before waiting: the event has no currentTarget anymore once it was handled
             const position = calculateModalPosition(event, positionOptions);
+            const components = await Promise.all(options.components.map(component => loadAsyncComponent(component)));
             await present({
                 modalDisplayStyle: 'popup',
                 modalClass: 'positionable-sheet ' + position.class,
                 modalCssStyle: position.style,
                 ...options,
+                components,
             });
         },
     };

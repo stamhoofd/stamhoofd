@@ -1,5 +1,5 @@
 import type { ImportRetryMethod } from '@stamhoofd/browser-navigation';
-import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { isModuleImportError } from '@stamhoofd/frontend-notifications/isModuleImportError';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
@@ -202,6 +202,9 @@ export function PromiseComponent(component: () => Promise<ComponentWithPropertie
     });
 }
 
+/** Components created by AsyncComponent, which only load a module (unlike a PromiseComponent, which can load data). */
+const asyncComponents = new WeakSet<ComponentWithProperties>();
+
 export function AsyncComponent(
     component: () => Promise<any>,
     properties = {},
@@ -211,5 +214,37 @@ export function AsyncComponent(
         const c = (await importWithRetry(component, []));
         return new ComponentWithProperties('default' in c ? c.default : c, properties, options);
     };
-    return PromiseComponent(load);
+    const promiseComponent = PromiseComponent(load);
+    asyncComponents.add(promiseComponent);
+    return promiseComponent;
+}
+
+/**
+ * Loads the view of an AsyncComponent, also when it is the root of a NavigationController, before it is presented.
+ * A sheet that sizes itself to its view then opens at that size, instead of at the size of a loading view that it
+ * animates away from once the view loaded.
+ *
+ * Returns the loaded view instead of an AsyncComponent, with the other properties that were set on the AsyncComponent,
+ * such as vnode hooks. The root of a NavigationController is replaced in place, so references to the controller stay
+ * valid. When loading fails, the AsyncComponent is kept and shows the error.
+ */
+export async function loadAsyncComponent(component: ComponentWithProperties): Promise<ComponentWithProperties> {
+    if (component.component === NavigationController) {
+        const root: unknown = component.properties.root;
+        if (root instanceof ComponentWithProperties) {
+            component.properties.root = await loadAsyncComponent(root);
+        }
+        return component;
+    }
+    if (!asyncComponents.has(component)) {
+        return component;
+    }
+    const { promise, ...properties } = component.properties as { promise: () => Promise<ComponentWithProperties> };
+    try {
+        const view = await promise();
+        Object.assign(view.properties, properties);
+        return view;
+    } catch {
+        return component;
+    }
 }
