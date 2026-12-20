@@ -3,6 +3,7 @@ import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { GroupUIFilter } from '../GroupUIFilter';
+import { createPhoneFilterSheet } from '../phoneFilterSheet';
 import type { UIFilter } from '../UIFilter';
 
 /** Below this width the active filters open in a bottom sheet, and a table shows no filter pills. */
@@ -10,7 +11,8 @@ export const filterBottomSheetWidth = 800;
 
 /**
  * Opens the active filters of a list without filter pills, with Wissen and + Filter: in a bottom sheet on a phone,
- * otherwise below the filter button that was clicked.
+ * otherwise below the filter button that was clicked. On a phone without active filters, the bottom sheet opens the
+ * list of filters right away (see createPhoneFilterSheet).
  */
 export function useFilterListSheet() {
     const present = usePresent();
@@ -22,13 +24,13 @@ export function useFilterListSheet() {
         if (!(filter instanceof GroupUIFilter)) {
             return;
         }
+        if (deviceWidth.value < filterBottomSheetWidth) {
+            await present({ components: [createPhoneFilterSheet(filter)], modalDisplayStyle: 'bottom-sheet' });
+            return;
+        }
         const component = new ComponentWithProperties(NavigationController, {
             root: AsyncComponent(() => import('../UIFilterListSheetView.vue'), { filter }),
         });
-        if (deviceWidth.value < filterBottomSheetWidth) {
-            await present({ components: [component], modalDisplayStyle: 'bottom-sheet' });
-            return;
-        }
         await presentPositionableSheet(event, { components: [component] });
     }
 

@@ -91,7 +91,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await page.getByTestId('context-menu-item-title').filter({ hasText: 'Alle leden (alle werkjaren)' }).click();
     }
 
-    test('adds, edits and removes filters in the bottom sheet, with Toepassen for choice filters', async ({ page }) => {
+    test('opens the filter list without active filters, and adds, edits and removes filters in the bottom sheet', async ({ page }) => {
         test.setTimeout(90_000);
         await openAllMembers(page, await seed());
 
@@ -102,23 +102,37 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         const dot = filterButton.locator('.icon.dot');
         await expect(dot).toHaveCount(0);
 
-        await filterButton.click();
+        // Without active filters, the filter button opens the list of filters right away. Closing it adds nothing.
         const sheet = page.getByRole('dialog');
-        await expect(sheet.getByRole('group', { name: 'Filters' })).toBeVisible();
-        const pills = sheet.getByTestId('filter-pill');
-        await expect(pills).toHaveCount(0);
+        const filterList = sheet.getByRole('combobox', { name: 'Filter op…' });
+        const activeFilters = sheet.getByRole('group', { name: 'Filters' });
+        await filterButton.click();
+        await expect(filterList).toBeVisible();
+        await expect(activeFilters).toHaveCount(0);
+        await page.goBack();
+        await expect(sheet).toHaveCount(0);
+        await expect(dot).toHaveCount(0);
 
-        // A choice filter only changes the table with Toepassen, which comes back to the list of filters
-        await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
+        // A choice filter only changes the table with Toepassen, which shows the active filters with the new pill
+        const pills = sheet.getByTestId('filter-pill');
+        await filterButton.click();
         await sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
         await sheet.getByRole('option', { name: /Kapoenen/ }).click();
         await expect(sheet.getByRole('option', { name: /Kapoenen/ })).toHaveAttribute('aria-checked', 'true');
         await expect(count).toHaveText('4');
         await sheet.getByRole('button', { name: 'Toepassen' }).click();
 
-        await expect(sheet.getByRole('group', { name: 'Filters' })).toBeVisible();
+        await expect(activeFilters).toBeVisible();
         await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
         await expect(count).toHaveText('2 van 4');
+
+        // The active filters replaced the list and the editor: back in the browser closes the sheet
+        await page.goBack();
+        await expect(sheet).toHaveCount(0);
+        await expect(count).toHaveText('2 van 4');
+        await filterButton.click();
+        await expect(activeFilters).toBeVisible();
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
 
         await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
         await sheet.getByRole('option', { name: 'Straatnaam', exact: true }).click();
@@ -146,10 +160,14 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(dot).toHaveCount(1);
         await expect(page.getByTestId('filter-pill')).toHaveCount(0);
 
+        // With active filters, the filter button opens them. Wissen keeps the empty list of active filters.
         await filterButton.click();
+        await expect(pills).toHaveCount(1);
         await sheet.getByRole('button', { name: 'Wissen' }).click();
         await expect(pills).toHaveCount(0);
         await expect(count).toHaveText('4');
+        await expect(activeFilters).toBeVisible();
+        await expect(sheet.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
     });
 
     test('builds a filter group (en/of) in the bottom sheet: Toepassen of a condition comes back to the group, Toepassen of the group to the filters', async ({ page }) => {
@@ -159,9 +177,9 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         const count = page.locator('.title-suffix');
         await expect(count).toHaveText('4');
 
+        // Without active filters, the filter button opens the list of filters right away
         await page.locator('.input-with-buttons button:has(.icon.filter)').click();
         const sheet = page.getByRole('dialog');
-        await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
         await sheet.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
 
         // The group starts empty, with only + Filter
