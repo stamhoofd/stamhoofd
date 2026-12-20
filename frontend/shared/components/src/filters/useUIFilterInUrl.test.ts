@@ -217,7 +217,7 @@ describe('useUIFilterInUrl', () => {
         otherPopupFilter.value = root.fromFilter({ age: { $gte: 18 } });
         await nextTick();
 
-        expect(writtenUrls).toEqual([`/leden/alle?filter=(city:($contains:Gent))`]);
+        expect(writtenUrls).toEqual(['/leden/alle?filter=(city:($contains:Gent))']);
     });
 
     test('a view with the same URL syncs again once the previous one is gone', async () => {
@@ -228,6 +228,6 @@ describe('useUIFilterInUrl', () => {
         const selected = setup();
         selected.value = root.fromFilter({ city: { $contains: 'Gent' } });
         await nextTick();
-        expect(writtenUrls).toEqual([`/leden/alle?filter=(city:($contains:Gent))`]);
+        expect(writtenUrls).toEqual(['/leden/alle?filter=(city:($contains:Gent))']);
     });
 });

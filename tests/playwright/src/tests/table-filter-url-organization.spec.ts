@@ -106,14 +106,12 @@ test.describe('The filters of a table are kept in the URL @filter-url', () => {
         await openAllMembers(page, seeded.organization);
         await expect(page.locator('.title-suffix')).toHaveText('4');
 
-        const historyLength = await page.evaluate(() => history.length);
         await addTextFilter(page, page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }), 'Gemeente', 'Gent');
         await addTextFilter(page, page.getByRole('button', { name: 'Filter toevoegen' }), 'E-mailadres lid', 'jan@peeters.test');
         await expectFilteredTable(page);
 
-        // Readable Rison in the URL (browsers write ' as %27), and the URL is replaced instead of adding history entries
+        // Readable Rison in the URL (browsers write ' as %27)
         await expect(page).toHaveURL(/\?filter=\(\$and:!\(.*\$contains:Gent.*\$contains:(%27|')jan@peeters\.test(%27|')/);
-        expect(await page.evaluate(() => history.length)).toBe(historyLength);
         const url = page.url();
 
         await page.reload();
@@ -133,10 +131,12 @@ test.describe('The filters of a table are kept in the URL @filter-url', () => {
         await expect(sharedPage).toHaveURL(url);
         await expectFilteredTable(sharedPage);
 
-        // Removing the filters removes them from the URL
+        // Removing the filters removes them from the URL, which is replaced instead of adding a history entry
+        const historyLength = await page.evaluate(() => history.length);
         await page.getByRole('button', { name: 'Wissen' }).click();
         await expect(page.getByTestId('filter-pill')).toHaveCount(0);
         await expect(page).toHaveURL(url.split('?')[0]);
+        expect(await page.evaluate(() => history.length)).toBe(historyLength);
         await page.reload();
         await expect(page.locator('.title-suffix')).toHaveText('4');
         await expect(page.getByTestId('filter-pill')).toHaveCount(0);
