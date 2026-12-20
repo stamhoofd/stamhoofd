@@ -68,17 +68,17 @@ const hasFilters = computed(() => !!groupBuilder.value && groupBuilder.value.bui
 
 // A new deviation starts from the standard setting, so turning it on changes nothing yet
 const initial = model.value ?? props.defaultConfiguration?.clone() ?? PropertyFilter.createDefault();
-// Kept while the checkboxes are off, so turning them on again brings the conditions back
+// Kept while a checkbox is off, so the conditions come back when it is turned on again or “Voor sommige leden” is chosen again
 const choices = shallowReactive(readPropertyFilter(initial));
-const keptRequiredWhen = initial.requiredWhen;
 
 const locked = computed(() => !!props.defaultConfiguration && model.value === null);
 const shown = computed(() => locked.value && props.defaultConfiguration ? readPropertyFilter(props.defaultConfiguration) : choices);
 
 function save() {
     const filter = buildPropertyFilter(choices);
+    // Without “Optioneel” the view keeps requiredWhen as it is, also when allowOptional changed while editing
     if (!props.allowOptional) {
-        filter.requiredWhen = keptRequiredWhen;
+        filter.requiredWhen = model.value ? model.value.requiredWhen : initial.requiredWhen;
     }
     model.value = filter;
 }

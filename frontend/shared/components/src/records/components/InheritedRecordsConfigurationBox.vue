@@ -389,6 +389,7 @@ async function editInheritedFilterConfiguration(categoryId: string) {
                 configuration: props.recordsConfiguration.inheritedRecordCategories.get(categoryId) ?? PropertyFilter.createDefault(),
                 title: category.name,
                 builder: settings.filterBuilder([]),
+                texts: getPropertyFilterTexts('questionnaire', 'members'),
                 setConfiguration: (configuration: PropertyFilter) => {
                     const patchMap = new PatchMap() as PatchMap<string, PropertyFilter | null>;
                     patchMap.set(

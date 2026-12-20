@@ -7,6 +7,7 @@ import { NumberFilterBuilder } from './NumberUIFilter';
 import type { PropertyFilterChoices } from './PropertyFilterChoices';
 import { buildPropertyFilter, OptionalFor, readPropertyFilter } from './PropertyFilterChoices';
 import { UIFilter } from './UIFilter';
+import { UnknownUIFilter } from './UnknownUIFilter';
 import { getUIFilterPills } from './UIFilterPillData';
 
 const ageGroup: StamhoofdFilter = { groupId: { $in: ['givers', 'jins'] } };
@@ -128,6 +129,28 @@ describe('PropertyFilterChoices', () => {
             const pills = builder.fromFilter(read.optionalConditions!)!;
             const saved = buildPropertyFilter({ ...read, optionalConditions: pills.build() });
             expect(saved.requiredWhen).toEqual(requiredWhen);
+        });
+
+        test('reads conditions on a question and on the member as one group “Niet”, also with nested questionnaires', () => {
+            // Like the filters of a member: each questionnaire is a group of its questions, without a relation
+            const question = new MultipleChoiceFilterBuilder({
+                name: 'Allergieën',
+                options: [new MultipleChoiceUIFilterOption('Aangevinkt', true)],
+                wrapper: { recordAnswers: { q1: { selected: { $in: FilterWrapperMarker } } } },
+            });
+            const questionnaire = new GroupUIFilterBuilder({ name: 'Medische fiche', builders: [question] });
+            const memberBuilder = new GroupUIFilterBuilder({ builders: [...builder.builders, questionnaire] });
+            const checked: StamhoofdFilter = { recordAnswers: { q1: { selected: { $in: [true] } } } };
+            const requiredWhen: StamhoofdFilter = { $and: [adult, checked] };
+
+            const read = readPropertyFilter(new PropertyFilter(null, requiredWhen));
+            const root = memberBuilder.fromFilter(read.optionalConditions!) as GroupUIFilter;
+            expect(root.filters).toHaveLength(1);
+            const group = root.filters[0] as GroupUIFilter;
+            expect(group.isInverted).toBe(true);
+            expect(group.filters).toHaveLength(2);
+            expect(group.filters.some(f => f instanceof UnknownUIFilter)).toBe(false);
+            expect(buildPropertyFilter({ ...read, optionalConditions: root.build() }).requiredWhen).toEqual(requiredWhen);
         });
 
         test('reads a group “Niet” as an inverted filter group that keeps its filters', () => {

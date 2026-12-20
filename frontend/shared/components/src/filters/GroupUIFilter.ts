@@ -166,6 +166,10 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
     }
 }
 
+function containsUnknownFilter(group: GroupUIFilter): boolean {
+    return group.filters.some(f => f instanceof UnknownUIFilter || (f instanceof GroupUIFilter && containsUnknownFilter(f)));
+}
+
 type GroupUIFilterBuilderOptions = {
     name?: string;
     icon?: string;
@@ -310,7 +314,9 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
             return null;
         }
         const group = this.andOrGroupBuilder.fromFilter((filter as StamhoofdNotFilter).$not);
-        if (!(group instanceof GroupUIFilter) || group.filters.length === 0 || group.filters.every(f => f instanceof UnknownUIFilter)) {
+        // A group that only knows some of the filters, such as one questionnaire inside the filters of a member, leaves
+        // the filter to a group that knows all of them
+        if (!(group instanceof GroupUIFilter) || group.filters.length === 0 || containsUnknownFilter(group)) {
             return null;
         }
         group.isInverted = !group.isInverted;

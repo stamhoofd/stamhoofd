@@ -35,7 +35,6 @@ import { CenteredMessage } from '../overlays/CenteredMessage';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import PropertyFilterInput from './PropertyFilterInput.vue';
 import type { PropertyFilterTexts } from './PropertyFilterTexts';
-import { getPropertyFilterTexts } from './PropertyFilterTexts';
 import type { UIFilterBuilder } from './UIFilter';
 
 const props = withDefaults(defineProps<{
@@ -45,12 +44,11 @@ const props = withDefaults(defineProps<{
     parentConfiguration?: PropertyFilter | null;
     configuration: PropertyFilter | null;
     setConfiguration: (configuration: PropertyFilter | null) => void;
-    texts?: PropertyFilterTexts;
+    texts: PropertyFilterTexts;
 }>(), {
     title: '',
     options: () => ({}),
     parentConfiguration: null,
-    texts: () => getPropertyFilterTexts('questionnaire', 'members'),
 });
 
 const dismiss = useDismiss();
