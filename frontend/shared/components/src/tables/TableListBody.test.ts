@@ -845,7 +845,7 @@ async function mountSortedOrders(search = '', getRevision = () => 0) {
     fetcher.totalFilteredCount = orders.length;
     fetcher.totalCount = stored.length;
     fetcher.objectFetcher.fetchCount = async request => (request.search ? orders : stored).filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
-    fetcher.objectFetcher.fetch = async (request) => {
+    fetcher.objectFetcher.fetch = async (request, options) => {
         const matches = (request.search ? orders : stored).filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers));
         const cursor = request.pageFilter;
         const offset = cursor && typeof cursor === 'object' && 'id' in cursor ? matches.findIndex(item => item.id === cursor.id) + 1 : 0;
@@ -854,7 +854,8 @@ async function mountSortedOrders(search = '', getRevision = () => 0) {
             ? new LimitedFilteredRequest({ ...request, pageFilter: { id: results.at(-1)!.id } })
             : undefined;
         const revision = getRevision();
-        return { results, next, isCurrent: async () => revision === getRevision() };
+        const groupedPage = !options?.bulk && fetcher.objectFetcher.getBulkSort?.(request.sort);
+        return { results, next, isCurrent: groupedPage ? async () => revision === getRevision() : undefined };
     };
     selection.isAllSelected.value = true;
     await toggleFirstRows(table, 119);
@@ -966,12 +967,18 @@ test.each([
     await menu.unmount();
 });
 
-test.each(['refresh', 'sort'])('recounts grouped exclusions after replacing an excluded order beyond the first page (%s)', async (change) => {
+test.each(['refresh', 'sort', 'regroup'])('recounts grouped exclusions after replacing an excluded order beyond the first page (%s)', async (change) => {
     let revision = 0;
     const { fetcher, grouping, selection, orders, find } = await mountSortedOrders('Peeters', () => revision);
+    if (change === 'regroup') {
+        grouping.value = null;
+        fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
+        await expect.poll(() => fetcher.objects[0]?.id).toBe('119');
+        expect(selection.getExpectedSelectionLength()).toBe(1);
+    }
     orders[119] = { id: 'new' };
     revision++;
-    if (change === 'sort') {
+    if (change !== 'refresh') {
         grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
         fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping.value);
     } else {

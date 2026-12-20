@@ -238,9 +238,9 @@ export class TableObjectFetcher<O extends { id: string }> {
         // Debounce when editing sort
         this.delayFetchUntil = new Date(new Date().getTime() + 100);
 
-        // A retained zero skips even the first page, so there is no version check on that read.
+        // A retained zero skips the first page, and columns supply no version to validate on regrouping.
         const grouped = sort !== rowSort;
-        const recount = this.totalFilteredCount === 0 && (grouped || this.groupedIds !== null);
+        const recount = (this.totalFilteredCount === 0 || !this.isFirstPageCurrent) && (grouped || this.groupedIds !== null);
         this.groupedIds = grouped ? new Set() : null;
         this.sort = sort;
         this.reset(recount, recount);
