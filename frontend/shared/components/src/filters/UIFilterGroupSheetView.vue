@@ -69,6 +69,7 @@ onActivated(focusAdd);
 onBeforeUnmount(() => {
     cleanUpFiltersInGroup(group);
     props.saveHandler(group);
+    props.closeHandler?.();
 });
 
 function remove(filter: UIFilter) {

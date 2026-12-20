@@ -87,12 +87,13 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
      * relation its filters. Both are saved once they have their first condition. The en/of of a relation is chosen
      * in the popover of its pill.
      */
-    override getSheetComponent({ saveHandler, appliedHandler }: UIFilterSheetHandlers): ComponentWithProperties {
+    override getSheetComponent({ saveHandler, appliedHandler, closeHandler }: UIFilterSheetHandlers): ComponentWithProperties {
         if (!this.builder.isRelation) {
             return AsyncComponent(() => import('./UIFilterGroupSheetView.vue'), {
                 filter: this,
                 saveHandler,
                 appliedHandler,
+                closeHandler,
             });
         }
         return AsyncComponent(() => import('./UIFilterSheetRootView.vue'), {

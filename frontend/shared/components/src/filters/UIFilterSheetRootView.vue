@@ -182,10 +182,14 @@ const sections = computed<FilterSheetSection[]>(() => {
 
 /**
  * A filter that is already in the table and can be edited instead of adding a second one. Relations can be added more
- * than once, and a filter inside an "or" group is part of the filter group pill.
+ * than once, and a filter inside an "or" group is part of the filter group pill. In a relation or filter group with
+ * “of”, the same filter is often added again with another value, such as Gemeente is Gent of Gemeente is Brussel.
  */
 function findExistingFilter(item: FilterSheetItem): UIFilter | undefined {
     if (item.relation || item.builder instanceof GroupUIFilterBuilder || combinesWithOr(props.filter)) {
+        return undefined;
+    }
+    if (followsMode && props.filter.mode === GroupUIFilterMode.Or) {
         return undefined;
     }
     // The filters of a reactive group return their builder as a reactive proxy
