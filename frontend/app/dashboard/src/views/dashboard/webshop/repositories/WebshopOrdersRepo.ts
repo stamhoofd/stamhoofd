@@ -1088,17 +1088,23 @@ export class OrdersStore {
     }
 
     async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
+        const conflicts = new Set<string>();
         try {
-            return await this.applyStoredUpdate(ids, payments, snapshot);
+            return await this.applyStoredUpdate(ids, payments, snapshot, conflicts);
         } catch (error) {
             // Retry only the local transaction, reading any concurrent sync again. The PATCH already succeeded.
             reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
             try {
-                return await this.applyStoredUpdate(ids, payments, snapshot);
+                return await this.applyStoredUpdate(ids, payments, snapshot, conflicts);
             } catch (retryError) {
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(retryError);
-                await this.invalidatePayments(ids, { baseRevision: snapshot.revision, payments });
-                return { changed: [], conflicts: new Set<string>(), accepted: new Map<string, PrivateOrder>() };
+                // A failed transaction must not turn a known reversal back into a confirmed PATCH.
+                const unverified = ids.filter(id => !conflicts.has(id));
+                await this.invalidatePayments(unverified, { baseRevision: snapshot.revision, payments });
+                if (conflicts.size) {
+                    await this.invalidatePayments([...conflicts], { baseRevision: snapshot.revision, payments: new Map() });
+                }
+                return { changed: [], conflicts, accepted: new Map<string, PrivateOrder>() };
             }
         }
     }
@@ -1131,12 +1137,11 @@ export class OrdersStore {
         return changed;
     }
 
-    private async applyStoredUpdate(ids: string[], confirmed: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
+    private async applyStoredUpdate(ids: string[], confirmed: Map<string, PrivatePayment>, snapshot: PaymentSnapshot, conflicts: Set<string>) {
         // Reconciliation replaces map entries. A retry must start from the original PATCH response.
         const payments = new Map(confirmed);
         const db = await this.database.get();
         const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
-        const conflicts = new Set<string>();
         const changed: PrivateOrder[] = [];
         const accepted = new Map<string, PrivateOrder>();
         const syncRevisions = new Map<string, number>();
