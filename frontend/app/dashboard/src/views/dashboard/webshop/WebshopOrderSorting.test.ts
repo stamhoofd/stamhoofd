@@ -198,7 +198,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    function groupedSelection() {
+    function useGroupedSelection() {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
         onTestFinished(async () => {
@@ -213,7 +213,7 @@ describe('Local webshop order sorting', () => {
     }
 
     it.each([true, false])('refreshes grouped orders before updating the retained balance (loaded: %s)', async (loaded) => {
-        const { store, fetcher, sort, order } = groupedSelection();
+        const { store, fetcher, sort, order } = useGroupedSelection();
         const synced = order('a', OrderStatus.Prepared, 1);
         synced.data = OrderData.create({ administrationFee: 100 });
         synced.balanceItems = [BalanceItemWithPrivatePayments.create({
@@ -248,8 +248,8 @@ describe('Local webshop order sorting', () => {
         expect(retained.payments[0].status).toBe(PaymentStatus.Succeeded);
     });
 
-    async function paymentSelection(listEnabled: boolean) {
-        const { manager, store, sort, order } = groupedSelection();
+    async function usePaymentSelection(listEnabled: boolean) {
+        const { manager, store, sort, order } = useGroupedSelection();
         const platform = Platform.create({});
         if (listEnabled) {
             platform.config.featureFlags.push('table-list-view');
@@ -286,7 +286,7 @@ describe('Local webshop order sorting', () => {
     }
 
     it('refreshes the unpaid list after payment so the next grouped row can be opened', async () => {
-        const { manager, store, fetcher, displayed, payment, request, paid } = await paymentSelection(true);
+        const { manager, store, fetcher, displayed, payment, request, paid } = await usePaymentSelection(true);
         const other = PrivateOrderWithTickets.create({
             id: 'b', number: 2, webshopId: displayed.webshopId, status: OrderStatus.Created,
             data: OrderData.create({ administrationFee: 100 }),
@@ -338,7 +338,7 @@ describe('Local webshop order sorting', () => {
         { listEnabled: true, grouped: false },
         { listEnabled: false, grouped: false },
     ])('keeps confirmed payments across consecutive actions (list enabled: $listEnabled, initially grouped: $grouped)', async ({ listEnabled, grouped }) => {
-        const { store, displayed, payment, request, paid, unpaid, selection } = await paymentSelection(listEnabled);
+        const { store, displayed, payment, request, paid, unpaid, selection } = await usePaymentSelection(listEnabled);
         request.mockImplementationOnce(async () => {
             // A sync finishes while the payment request is in flight.
             const synced = (await store.get(displayed.id))!;
@@ -360,7 +360,7 @@ describe('Local webshop order sorting', () => {
     });
 
     it('reverses a confirmed payment immediately after a rejected local write without repeating the PATCH', async () => {
-        const { store, displayed, payment, request, paid, unpaid, selection } = await paymentSelection(true);
+        const { store, displayed, payment, request, paid, unpaid, selection } = await usePaymentSelection(true);
         const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValueOnce(new Error('Write failed'));
         onTestFinished(() => write.mockRestore());
         request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] })
@@ -377,7 +377,7 @@ describe('Local webshop order sorting', () => {
     });
 
     it('does not reuse a stale payment while local writes keep failing', async () => {
-        const { manager, displayed, payment, request, paid, unpaid, selection } = await paymentSelection(true);
+        const { manager, displayed, payment, request, paid, unpaid, selection } = await usePaymentSelection(true);
         const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValue(new Error('Write failed'));
         onTestFinished(() => write.mockRestore());
         request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] })
@@ -411,7 +411,7 @@ describe('Local webshop order sorting', () => {
         { writeFails: false, syncFirst: true },
         { writeFails: true, syncFirst: true },
     ])('keeps the newest payment across sync and a confirmed PATCH (write fails: $writeFails, sync first: $syncFirst)', async ({ writeFails, syncFirst }) => {
-        const { manager, store, displayed, payment, request, paid, selection } = await paymentSelection(true);
+        const { manager, store, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
         const snapshot = (await store.get(displayed.id))!;
         snapshot.status = OrderStatus.Prepared;
         const getAllUpdated = vi.spyOn(manager.orders.apiClient, 'getAllUpdated');
@@ -466,8 +466,96 @@ describe('Local webshop order sorting', () => {
         expect(request).toHaveBeenCalledOnce();
     });
 
+    it.each([
+        { writeFails: false, isFetchAll: false },
+        { writeFails: true, isFetchAll: false },
+        { writeFails: false, isFetchAll: true },
+    ])('orders same-second payments by the start of the sync (write fails: $writeFails, full sync: $isFetchAll)', async ({ writeFails, isFetchAll }) => {
+        const { manager, store, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
+        const snapshot = (await store.get(displayed.id))!;
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll');
+        onTestFinished(() => write.mockRestore());
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
+
+        const sync = vi.spyOn(manager.orders.apiClient, 'getAllUpdated');
+        sync.mockImplementationOnce(async ({ onResultsReceived }) => {
+            if (writeFails) {
+                write.mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+            }
+            await paid.handle(selection(true));
+            expect(displayed.openBalance).toBe(0);
+            await onResultsReceived([snapshot.clone()]);
+        });
+        await manager.orders.fetchAllUpdated({ isFetchAll });
+        expect((await manager.orders.get(displayed.id))!.openBalance).toBe(0);
+
+        // A reversal on another device can have the same timestamp as the PATCH.
+        sync.mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived([snapshot.clone()]);
+        });
+        await manager.orders.fetchAllUpdated();
+        const stored = (await manager.orders.get(displayed.id))!;
+        expect(stored.payments[0].status).toBe(PaymentStatus.Created);
+        expect(stored.openBalance).toBe(100);
+        expect(request).toHaveBeenCalledOnce();
+    });
+
+    it('accepts a same-second reversal fetched after both local payment writes failed', async () => {
+        const { manager, store, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
+        const reversal = (await store.get(displayed.id))!;
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll')
+            .mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+        onTestFinished(() => write.mockRestore());
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
+        await paid.handle(selection(true));
+        expect(displayed.openBalance).toBe(0);
+        await expect(manager.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(reversal);
+        expect((await manager.orders.fetchById(displayed.id))!.openBalance).toBe(100);
+        expect((await manager.orders.get(displayed.id))!.openBalance).toBe(100);
+    });
+
+    it.each([false, true])('protects a payment against an older write from a second store (write fails: %s)', async (writeFails) => {
+        const { manager, store, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
+        const stale = (await store.get(displayed.id))!;
+        stale.status = OrderStatus.Prepared;
+        const other = stale.clone();
+        other.id = 'b';
+        other.number = 2;
+        other.payments[0].id = 'unrelated';
+        await store.putAll([other]);
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll');
+        onTestFinished(() => write.mockRestore());
+        if (writeFails) {
+            write.mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+        }
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded, updatedAt: new Date(2000) })] });
+        await paid.handle(selection(true));
+        expect(displayed.openBalance).toBe(0);
+
+        const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+        onTestFinished(() => reads.mockRestore());
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        try {
+            // After a successful write even a separate connection must see the stored confirmation.
+            const writer = writeFails ? store : new OrdersStore({ database: second.database });
+            await writer.putAll([stale, other]);
+        } finally {
+            second.database.close();
+        }
+        const orderReads = reads.mock.calls.flatMap(([id], i) => {
+            const source = reads.mock.contexts[i] as IDBObjectStore;
+            return source.name === OrdersStore.storeName ? [[id, source.transaction.mode]] : [];
+        });
+        const stored = (await manager.orders.get(displayed.id))!;
+        expect(stored.status).toBe(OrderStatus.Prepared);
+        expect(stored.payments[0].status).toBe(PaymentStatus.Succeeded);
+        expect(stored.openBalance).toBe(0);
+        expect(orderReads).toEqual([[displayed.id, 'readwrite']]);
+    });
+
     it.each([true, false])('keeps a newer synced payment when a delayed response arrives (display refreshed: %s)', async (refreshed) => {
-        const { store, displayed, payment, request, paid, selection } = await paymentSelection(true);
+        const { store, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
         request.mockImplementationOnce(async () => {
             const synced = (await store.get(displayed.id))!;
             synced.payments[0].status = PaymentStatus.Pending;
@@ -490,7 +578,7 @@ describe('Local webshop order sorting', () => {
     });
 
     it('skips grouped selection handlers when the marked order no longer matches', async () => {
-        const { store, fetcher, sort, order } = groupedSelection();
+        const { store, fetcher, sort, order } = useGroupedSelection();
         const displayed = order('a', OrderStatus.Created, 1);
         await store.putAll([order('a', OrderStatus.Completed, 1)]);
         const selection = {
@@ -507,7 +595,7 @@ describe('Local webshop order sorting', () => {
     });
 
     it('exports every grouped order once when overlapping cached pages have the expected count', async () => {
-        const { store, fetcher, sort, order } = groupedSelection();
+        const { store, fetcher, sort, order } = useGroupedSelection();
         await store.putAll([
             order('a', OrderStatus.Created, 1),
             order('b', OrderStatus.Created, 2),
@@ -530,7 +618,7 @@ describe('Local webshop order sorting', () => {
     });
 
     it('still uses cached results and calls handlers on empty ungrouped selections', async () => {
-        const { fetcher } = groupedSelection();
+        const { fetcher } = useGroupedSelection();
         const fetch = vi.spyOn(fetcher, 'fetch');
         const handler = vi.fn();
         await new InMemoryTableAction<PrivateOrderWithTickets>({ handler }).handle({

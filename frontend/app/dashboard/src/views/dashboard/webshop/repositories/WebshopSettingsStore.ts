@@ -15,6 +15,8 @@ export enum WebshopSettingsKeys {
      * Replaced by a new random value on every write to the orders store.
      */
     OrdersChangeToken = 'ordersChangeToken',
+    /** Latest local payment revision. [OrdersPaymentRevision, orderId] holds the last revision for that order. */
+    OrdersPaymentRevision = 'ordersPaymentRevision',
 }
 
 type WebshopSettingsKey = `${WebshopSettingsKeys}`;

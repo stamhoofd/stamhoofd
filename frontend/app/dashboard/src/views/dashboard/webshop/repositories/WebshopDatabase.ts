@@ -1,6 +1,7 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import type { PrivatePayment } from '@stamhoofd/structures';
 import { Version } from '@stamhoofd/structures';
 import { OrderIndexedDBIndex } from '../ordersIndexedDBSorters';
 
@@ -11,6 +12,8 @@ type ObjectStoreInitFunction = (options: { oldVersion: number; database: IDBData
  */
 export class WebshopDatabase {
     readonly databaseName: string;
+    /** Confirmed payments that could not be saved, by order ID. Shared by stores using this database. */
+    readonly unsavedPayments = new Map<string, Map<string, PrivatePayment>>();
 
     private getPromise: Promise<IDBDatabase> | null = null;
     private _database: IDBDatabase | null = null;
