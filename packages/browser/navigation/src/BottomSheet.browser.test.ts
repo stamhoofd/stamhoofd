@@ -437,7 +437,7 @@ describe('BottomSheet', () => {
         await waitUntilClosed();
     });
 
-    test('scrolls the content to its top first, then moves the sheet in the same movement', async () => {
+    test('scrolls the content to its top first, then bounces the sheet with resistance in the same movement', async () => {
         const stack = await mount();
         await presentSheet(stack);
         const scroller = query('scroller')!;
@@ -447,9 +447,9 @@ describe('BottomSheet', () => {
 
         const y = await swipe(start, 200, 20);
         expect(scroller.scrollTop).toBe(0);
-        // The finger moved 200px: the first 120px scrolled the content, the rest (minus the slop) moved the sheet
-        expect(getOffset()).toBeGreaterThan(50);
-        expect(getOffset()).toBeLessThanOrEqual(80);
+        // The finger moved 200px: the first 120px scrolled the content, the rest (minus the slop) bounces the sheet
+        expect(getOffset()).toBeGreaterThan(10);
+        expect(getOffset()).toBeLessThan((200 - 120 - 8) * 0.6);
 
         await sleep(150);
         await touch('touchEnd', start.x, y);
@@ -466,7 +466,7 @@ describe('BottomSheet', () => {
         const start = pointIn('scroller', 50);
 
         let y = await swipe(start, 200, 20);
-        expect(getOffset()).toBeGreaterThan(50);
+        expect(getOffset()).toBeGreaterThan(20);
         for (let step = 1; step <= 4; step++) {
             y -= 10;
             await touch('touchMove', start.x, y);

@@ -19,6 +19,11 @@ export type BottomSheetGestureOptions = {
     maxStretch: number;
     /** Only touch samples this recent (in ms) count for the release velocity. */
     velocityWindow: number;
+    /**
+     * Time in ms after a touch that scrolled the content during which a new touch on scrolling content cannot move the
+     * sheet directly, as on iOS (0.4 s). Swiping the content up again and again stays scrolling.
+     */
+    scrollLock: number;
     /** Curve of the animation after release. */
     spring: BottomSheetSpring;
 };
@@ -29,6 +34,7 @@ export const defaultBottomSheetGestureOptions: Readonly<BottomSheetGestureOption
     slop: 8,
     maxStretch: 40,
     velocityWindow: 100,
+    scrollLock: 400,
     spring: Object.freeze({ stiffness: 300, dampingRatio: 0.7 }),
 });
 
@@ -93,6 +99,11 @@ const restDistance = 0.5;
  * to its top and then moves the sheet down. Pulling up first moves the sheet back up, then
  * scrolls the content to its end and then stretches the sheet with resistance.
  *
+ * Like a sheet on iOS, a touch that scrolled the content before it reached its top never closes the sheet (a scroll
+ * hand-off). The sheet bounces with rubber band resistance instead, like a scroll view at its top, and springs back on
+ * release. The same goes for a touch on the content that starts within `scrollLock` ms after a touch that scrolled it.
+ * A later touch with the content at its top moves the sheet directly.
+ *
  * A close is final: once `end` returns it, later touches are ignored.
  */
 export class BottomSheetGesture {
@@ -112,6 +123,10 @@ export class BottomSheetGesture {
     private captured = false;
     /** The content scrolled during this touch. */
     private scrolled = false;
+    /** The sheet took over after the content scrolled: it bounces with resistance and does not close. */
+    private handOff = false;
+    /** End time of the last touch that scrolled the content. */
+    private scrollEnd = -Infinity;
     private closed = false;
     private samples: { time: number; y: number }[] = [];
     private animation: Animation | null = null;
@@ -119,7 +134,7 @@ export class BottomSheetGesture {
     constructor(options: Partial<BottomSheetGestureOptions> = {}) {
         const spring = { ...(options.spring ?? defaultBottomSheetGestureOptions.spring) };
         this.options = { ...defaultBottomSheetGestureOptions, ...options, spring };
-        const { closeDistance, closeVelocity, slop, maxStretch, velocityWindow } = this.options;
+        const { closeDistance, closeVelocity, slop, maxStretch, velocityWindow, scrollLock } = this.options;
         if (!(closeDistance > 0 && closeDistance <= 1)) {
             throw new RangeError('closeDistance must be between 0 and 1');
         }
@@ -128,8 +143,8 @@ export class BottomSheetGesture {
                 throw new RangeError('Gesture options must be positive');
             }
         }
-        if (!(slop >= 0 && Number.isFinite(slop))) {
-            throw new RangeError('slop must not be negative');
+        if (!(slop >= 0 && Number.isFinite(slop)) || !(scrollLock >= 0 && Number.isFinite(scrollLock))) {
+            throw new RangeError('slop and scrollLock must not be negative');
         }
     }
 
@@ -188,8 +203,14 @@ export class BottomSheetGesture {
         this.maxScrollTop = maxScrollTop;
         this.position = Math.min(this.position, sheetHeight);
         this.content = Math.max(0, Math.min(scrollTop, maxScrollTop));
+        // Shortly after a scroll, a touch on the content still counts as scrolling (see `scrollLock`)
+        this.scrolled = maxScrollTop > 0 && touch.time - this.scrollEnd < this.options.scrollLock;
+        // Catching the sheet while it springs back from a bounce keeps bouncing
+        this.handOff = this.scrolled && this.position > 0;
 
-        if (this.position > 0) {
+        if (this.handOff) {
+            this.startTravel = this.unbounce(this.position);
+        } else if (this.position > 0) {
             this.startTravel = this.position;
         } else if (this.position < 0 && this.content === maxScrollTop) {
             this.startTravel = -maxScrollTop - this.unstretch(-this.position);
@@ -202,7 +223,6 @@ export class BottomSheetGesture {
         this.startY = touch.y;
         this.axis = 'unknown';
         this.captured = this.position !== 0;
-        this.scrolled = false;
         this.samples = [{ time: touch.time, y: touch.y }];
     }
 
@@ -229,27 +249,27 @@ export class BottomSheetGesture {
             return 'ignore';
         }
 
-        const travel = Math.min(this.startTravel + sample.y - this.startY, this.sheetHeight);
+        const travel = this.startTravel + sample.y - this.startY;
         const content = this.content;
-        if (travel > 0) {
-            this.position = travel;
-            this.content = 0;
-        } else if (travel >= -this.maxScrollTop) {
-            this.position = 0;
-            this.content = -travel;
-        } else {
-            this.position = -this.stretchFor(-travel - this.maxScrollTop);
-            this.content = this.maxScrollTop;
-        }
+        this.content = Math.max(0, Math.min(-travel, this.maxScrollTop));
         if (this.content !== content) {
             this.scrolled = true;
         }
-        if (this.position !== 0 && !this.captured) {
+        if ((travel > 0 || travel < -this.maxScrollTop) && !this.captured) {
             this.captured = true;
+            this.handOff = this.scrolled && travel > 0;
             if (this.scrolled) {
                 // The release speed is the speed of the sheet, not of the scrolling content before it
                 this.samples = [{ time: sample.time, y: sample.y }];
             }
+        }
+
+        if (travel > 0) {
+            this.position = this.handOff ? this.bounce(travel) : Math.min(travel, this.sheetHeight);
+        } else if (travel >= -this.maxScrollTop) {
+            this.position = 0;
+        } else {
+            this.position = -this.stretchFor(-travel - this.maxScrollTop);
         }
         return this.captured ? 'drag' : 'scroll';
     }
@@ -264,7 +284,8 @@ export class BottomSheetGesture {
         const endsUpward = velocity < -upwardVelocity || this.turnedUp(sample);
         const dragged = this.captured && this.axis !== 'horizontal';
         const offset = this.offset;
-        const close = dragged && offset > 0 && !endsUpward && (
+        this.endScroll(sample.time);
+        const close = dragged && offset > 0 && !endsUpward && !this.handOff && (
             (velocity >= this.options.closeVelocity && !this.scrolled)
             || offset >= this.options.closeDistance * this.sheetHeight
         );
@@ -281,6 +302,7 @@ export class BottomSheetGesture {
             return { decision: 'settle', dragged: false, velocity: 0 };
         }
         const dragged = this.captured && this.axis !== 'horizontal';
+        this.endScroll(time);
         this.release(time, false, 0);
         return { decision: 'settle', dragged, velocity: 0 };
     }
@@ -386,6 +408,24 @@ export class BottomSheetGesture {
             return 0;
         }
         return (last.y - first.y) / (last.time - first.time) * 1000;
+    }
+
+    private endScroll(time: number) {
+        if (this.scrolled) {
+            this.scrollEnd = time;
+        }
+    }
+
+    /** Offset of the sheet for a pull of `distance` px after a scroll hand-off, like the bounce of an iOS scroll view. */
+    private bounce(distance: number) {
+        const height = this.sheetHeight;
+        return height * (1 - 1 / (distance * rubberBand / height + 1));
+    }
+
+    private unbounce(offset: number) {
+        const height = this.sheetHeight;
+        const ratio = Math.min(offset / height, 0.99);
+        return height / rubberBand * (1 / (1 - ratio) - 1);
     }
 
     private stretchFor(distance: number) {

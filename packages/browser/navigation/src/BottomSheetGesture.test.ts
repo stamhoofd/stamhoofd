@@ -64,14 +64,59 @@ describe('BottomSheetGesture', () => {
         expect(gesture.isAnimating).toBe(false);
     });
 
-    test('moves the sheet in the same movement once the content reaches the top', () => {
+    test('moves the sheet with resistance in the same movement once the content reaches the top', () => {
         const gesture = begin({}, { scrollTop: 30, maxScrollTop: 600 });
         const { actions } = drag(gesture, sheet, 80);
 
         expect(actions.slice(1, 3)).toEqual(['scroll', 'scroll']);
         expect(actions.at(-1)).toBe('drag');
         expect(gesture.scrollTop).toBe(0);
-        expect(gesture.offset).toBeCloseTo(80 - slop - 30);
+        expect(gesture.offset).toBeGreaterThan(0);
+        expect(gesture.offset).toBeLessThan((80 - slop - 30) * 0.6);
+    });
+
+    test('resists more the further the sheet is pulled after a scroll hand-off', () => {
+        const gesture = begin({}, { scrollTop: 30, maxScrollTop: 600 });
+        let from = drag(gesture, sheet, 30 + slop);
+        expect(gesture.offset).toBe(0);
+        const offsets: number[] = [];
+        for (let i = 0; i < 40; i++) {
+            from = drag(gesture, from, 20);
+            offsets.push(gesture.offset);
+        }
+        const steps = offsets.map((offset, i) => offset - (offsets[i - 1] ?? 0));
+        expect(steps.every(step => step > 0 && step < 20 * 0.6)).toBe(true);
+        expect(steps.every((step, i) => i === 0 || step <= steps[i - 1])).toBe(true);
+        // 800px of finger travel stays well inside the sheet
+        expect(offsets.at(-1)).toBeLessThan(sheet.sheetHeight * 0.6);
+    });
+
+    test('moves the sheet directly when the touch starts with the content at its top', () => {
+        const gesture = begin({}, { maxScrollTop: 600 });
+        expect(drag(gesture, sheet, 80).actions.slice(1)).toEqual(expect.arrayContaining(['drag']));
+        expect(gesture.offset).toBeCloseTo(80 - slop);
+    });
+
+    test('resists after the touch scrolled the content down first and then pulls down', () => {
+        const gesture = begin({}, { maxScrollTop: 600 });
+        const up = drag(gesture, sheet, -50);
+        expect(gesture.scrollTop).toBeCloseTo(50 - slop);
+        drag(gesture, up, 150);
+        expect(gesture.scrollTop).toBe(0);
+        expect(gesture.offset).toBeGreaterThan(0);
+        expect(gesture.offset).toBeLessThan((150 - 50 + slop) * 0.6);
+    });
+
+    test('keeps the resistance without a jump when the finger moves back into the content and down again', () => {
+        const gesture = begin({}, { scrollTop: 30, maxScrollTop: 600 });
+        const down = drag(gesture, sheet, 130);
+        const offset = gesture.offset;
+        const up = drag(gesture, down, -150);
+        expect(gesture.offset).toBe(0);
+        expect(gesture.scrollTop).toBeCloseTo(150 - (130 - slop - 30));
+        drag(gesture, up, 150);
+        expect(gesture.scrollTop).toBe(0);
+        expect(gesture.offset).toBeCloseTo(offset);
     });
 
     test('keeps the gesture after dragging the sheet back up into the content', () => {
@@ -182,11 +227,89 @@ describe('BottomSheetGesture', () => {
         expect(release).toMatchObject({ decision: 'settle', dragged: true });
     });
 
-    test('still closes after scrolling to the top when pulled past the distance threshold', () => {
+    test('settles after scrolling to the top and a slow pull that closes when it starts at the top', () => {
+        const fromTop = begin({}, { maxScrollTop: 600 });
+        const pull = drag(fromTop, sheet, 160, 50);
+        expect(fromTop.end({ x: 100, y: pull.y, time: pull.time + 16 }).decision).toBe('close');
+
         const gesture = begin({}, { scrollTop: 60, maxScrollTop: 600 });
-        const { y, time } = drag(gesture, sheet, 250, 50);
+        const { y, time } = drag(gesture, sheet, 60 + 160, 50);
+        expect(gesture.offset).toBeLessThan(defaultBottomSheetGestureOptions.closeDistance * sheet.sheetHeight);
+        expect(gesture.end({ x: 100, y, time: time + 16 })).toMatchObject({ decision: 'settle', dragged: true });
+        expect(animate(gesture, time + 16).positions.at(-1)).toBe(0);
+    });
+
+    test('settles after scrolling to the top and a fast, long pull', () => {
+        const gesture = begin({}, { scrollTop: 60, maxScrollTop: 600 });
+        const { y, time } = drag(gesture, sheet, 60 + 200, 8);
+        const release = gesture.end({ x: 100, y, time: time + 8 });
+        expect(release.velocity).toBeGreaterThan(defaultBottomSheetGestureOptions.closeVelocity);
+        expect(release).toMatchObject({ decision: 'settle', dragged: true });
+    });
+
+    test('never closes after scrolling to the top, also on a very long pull', () => {
+        const gesture = begin({}, { scrollTop: 60, maxScrollTop: 600 });
+        const { y, time } = drag(gesture, sheet, 60 + 1200, 50);
         expect(gesture.offset).toBeGreaterThan(defaultBottomSheetGestureOptions.closeDistance * sheet.sheetHeight);
-        expect(gesture.end({ x: 100, y, time: time + 16 }).decision).toBe('close');
+        expect(gesture.offset).toBeLessThan(sheet.sheetHeight);
+        expect(gesture.end({ x: 100, y, time: time + 16 })).toMatchObject({ decision: 'settle', dragged: true });
+        expect(animate(gesture, time + 16).positions.at(-1)).toBe(0);
+    });
+
+    test('a new touch after a pause moves the sheet directly and closes on a flick', () => {
+        const { scrollLock } = defaultBottomSheetGestureOptions;
+        const gesture = begin({}, { scrollTop: 60, maxScrollTop: 600 });
+        const first = drag(gesture, sheet, 60 + 100, 8);
+        expect(gesture.end({ x: 100, y: first.y, time: first.time + 8 }).decision).toBe('settle');
+        const rest = animate(gesture, first.time + 8);
+        const start = Math.max(rest.time, first.time + 8 + scrollLock);
+
+        gesture.start({ ...sheet, maxScrollTop: 600, time: start });
+        const second = drag(gesture, { y: sheet.y, time: start }, 50, 8);
+        expect(gesture.offset).toBeCloseTo(50 - slop);
+        expect(gesture.end({ x: 100, y: second.y, time: second.time + 8 }).decision).toBe('close');
+    });
+
+    test('a quick swipe right after scrolling the content to its top only bounces', () => {
+        const gesture = begin({}, { scrollTop: 60, maxScrollTop: 600 });
+        const scroll = drag(gesture, sheet, 60 + slop, 8);
+        expect(gesture.scrollTop).toBe(0);
+        expect(gesture.end({ x: 100, y: scroll.y, time: scroll.time + 8 })).toMatchObject({ decision: 'settle', dragged: false });
+
+        // Within the scroll lock, the next swipe from the top still counts as scrolling
+        const start = scroll.time + 200;
+        gesture.start({ ...sheet, maxScrollTop: 600, time: start });
+        const swipe = drag(gesture, { y: sheet.y, time: start }, 120, 8);
+        expect(gesture.offset).toBeGreaterThan(0);
+        expect(gesture.offset).toBeLessThan((120 - slop) * 0.6);
+        expect(gesture.end({ x: 100, y: swipe.y, time: swipe.time + 8 }).decision).toBe('settle');
+    });
+
+    test('catching the sheet while it springs back from a bounce keeps bouncing, without a jump', () => {
+        const gesture = begin({}, { scrollTop: 60, maxScrollTop: 600 });
+        const first = drag(gesture, sheet, 60 + 200, 8);
+        gesture.end({ x: 100, y: first.y, time: first.time + 8 });
+        gesture.frame(first.time + 60);
+        const caught = gesture.offset;
+        expect(caught).toBeGreaterThan(10);
+
+        gesture.start({ ...sheet, maxScrollTop: 600, time: first.time + 60 });
+        expect(gesture.offset).toBeCloseTo(caught);
+        const swipe = drag(gesture, { y: sheet.y, time: first.time + 60 }, 100, 8);
+        expect(gesture.offset).toBeGreaterThan(caught);
+        expect(gesture.offset).toBeLessThan(caught + (100 - slop) * 0.6);
+        expect(gesture.end({ x: 100, y: swipe.y, time: swipe.time + 8 }).decision).toBe('settle');
+    });
+
+    test('the scroll lock does not apply to touches outside scrolling content, such as the handle', () => {
+        const gesture = begin({}, { scrollTop: 60, maxScrollTop: 600 });
+        const scroll = drag(gesture, sheet, 60 + slop, 8);
+        gesture.end({ x: 100, y: scroll.y, time: scroll.time + 8 });
+
+        gesture.start({ ...sheet, time: scroll.time + 100 });
+        const swipe = drag(gesture, { y: sheet.y, time: scroll.time + 100 }, 50, 8);
+        expect(gesture.offset).toBeCloseTo(50 - slop);
+        expect(gesture.end({ x: 100, y: swipe.y, time: swipe.time + 8 }).decision).toBe('close');
     });
 
     test('ignores the speed after the finger rests', () => {
@@ -469,6 +592,7 @@ describe('BottomSheetGesture', () => {
         expect(() => new BottomSheetGesture({ closeVelocity: -1 })).toThrow(RangeError);
         expect(() => new BottomSheetGesture({ spring: { stiffness: 0, dampingRatio: 1 } })).toThrow(RangeError);
         expect(() => new BottomSheetGesture({ slop: -1 })).toThrow(RangeError);
+        expect(() => new BottomSheetGesture({ scrollLock: -1 })).toThrow(RangeError);
         expect(() => begin({}, { sheetHeight: 0 })).toThrow(RangeError);
         expect(() => begin({}, { maxScrollTop: -1 })).toThrow(RangeError);
         expect(() => begin({}, { scrollTop: NaN })).toThrow(RangeError);
