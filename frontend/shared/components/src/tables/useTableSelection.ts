@@ -66,7 +66,13 @@ export function useTableSelection<Value extends TableListable>(
     const hiddenMatches = shallowRef<Set<string> | null>(null);
     // A confirmed zero belongs to the current query. An unconfirmed last exclusion blocks later queries too.
     const partialSelectionCount = ref<number | null | 'blocked'>(null);
-    let pendingCheck: { controller: AbortController; queryChanged: boolean } | undefined;
+    type ExclusionCheck = {
+        controller: AbortController;
+        queryChanged: boolean;
+        total: number | null;
+        counts?: { remaining: number; excluded: number };
+    };
+    let pendingCheck: ExclusionCheck | undefined;
     watch([() => markedRows.size, markedRowsAreSelected], ([size, explicit], [previousSize]) => {
         hiddenMatches.value = null;
         pendingCheck?.controller.abort();
@@ -141,9 +147,12 @@ export function useTableSelection<Value extends TableListable>(
             partialSelectionCount.value = remaining > 0 ? remaining : null;
         }
     }, { flush: 'sync' });
-    watch(() => props.tableObjectFetcher.totalFilteredCount, () => {
+    watch(() => props.tableObjectFetcher.totalFilteredCount, (total) => {
         if (partialSelectionCount.value !== 'blocked') {
             partialSelectionCount.value = null;
+        } else if (pendingCheck && !pendingCheck.queryChanged && pendingCheck.total === null && total !== null) {
+            pendingCheck.total = total;
+            finishExclusionCheck(pendingCheck);
         }
     }, { flush: 'sync' });
 
@@ -595,15 +604,32 @@ export function useTableSelection<Value extends TableListable>(
         row.cachedSelectionValue = selected;
     }
 
+    function finishExclusionCheck(check: ExclusionCheck) {
+        if (pendingCheck !== check || check.controller.signal.aborted || !check.counts) {
+            return;
+        }
+        const { remaining, excluded } = check.counts;
+        if (remaining > 0 && check.total === null) {
+            return;
+        }
+        pendingCheck = undefined;
+        // If every original match was excluded, the remaining orders arrived during the check.
+        if (remaining === 0 || (check.total !== null && excluded >= check.total)) {
+            isAllSelected.value = false;
+        } else {
+            partialSelectionCount.value = check.queryChanged ? null : remaining;
+        }
+    }
+
     async function checkLastExclusion(total: number | null) {
-        const check = { controller: new AbortController(), queryChanged: false };
+        const check: ExclusionCheck = { controller: new AbortController(), queryChanged: false, total };
         pendingCheck = check;
         const { signal } = check.controller;
         // Pending and failed checks must never select rows revealed by widening the filter.
         partialSelectionCount.value = 'blocked';
         const exclusions = [...markedRows.value.values()];
         const remainingRequest = buildSelectionObject(exclusions, false).filter;
-        const excludedRequest = total === null ? null : buildSelectionObject(exclusions, true).filter;
+        const excludedRequest = buildSelectionObject(exclusions, true).filter;
         const fetcher = props.tableObjectFetcher.objectFetcher;
         try {
             // A deleted exclusion makes the previous total unreliable. Count the remaining matches directly.
@@ -611,21 +637,13 @@ export function useTableSelection<Value extends TableListable>(
             if (signal.aborted) {
                 return;
             }
-            // If all original matches were excluded, any remaining orders were added during the check.
-            const cleared = remaining === 0 || (excludedRequest && await fetcher.fetchCount(excludedRequest, { signal }) === total);
-            if (signal.aborted) {
-                return;
-            }
-            if (cleared) {
-                isAllSelected.value = false;
-            } else {
-                partialSelectionCount.value = check.queryChanged ? null : remaining;
-            }
+            const excluded = remaining === 0 ? 0 : await fetcher.fetchCount(excludedRequest, { signal });
+            check.counts = { remaining, excluded };
+            finishExclusionCheck(check);
         } catch (error) {
             if (!signal.aborted) {
                 reportCaughtException('browser.table.selection_count')(error);
             }
-        } finally {
             if (pendingCheck === check) {
                 pendingCheck = undefined;
             }

@@ -1076,7 +1076,15 @@ test.each(['known total', 'unknown total', 'failed count', 'new choice', 'delete
     expect(exported).toHaveBeenCalledExactlyOnceWith(stored, true);
 });
 
-test.each(['remaining order', 'new choice', 'failed count', 'new order'])('checks a potentially empty partial selection without expanding it (%s)', async (scenario) => {
+test.each([
+    'remaining order',
+    'remaining order before total',
+    'new choice',
+    'failed count',
+    'new order',
+    'new order before total',
+    'new order after total',
+])('checks a potentially empty partial selection without expanding it (%s)', async (scenario) => {
     const { fetcher, selection, find, items } = await mountList(3);
     setGroupedSort(fetcher);
     fetcher.totalFilteredCount = 3;
@@ -1085,7 +1093,7 @@ test.each(['remaining order', 'new choice', 'failed count', 'new order'])('check
     find('0')!.querySelector('input')!.click();
     fetcher.objects = [items[1]];
     fetcher.totalFilteredCount = 2;
-    fetcher.baseFilter = scenario === 'remaining order' ? { id: { $in: ['1', '2'] } } : { $not: { id: '2' } };
+    fetcher.baseFilter = scenario.startsWith('remaining order') ? { id: { $in: ['1', '2'] } } : { $not: { id: '2' } };
     fetcher.searchQuery = 'Peeters';
     await afterScroll();
     let finish!: () => void;
@@ -1095,9 +1103,12 @@ test.each(['remaining order', 'new choice', 'failed count', 'new order'])('check
         if (scenario === 'failed count') {
             throw new Error('Count unavailable');
         }
-        const stored = items.slice(0, scenario === 'new order' ? 4 : 3);
+        const stored = items.slice(0, scenario.startsWith('new order') ? 4 : 3);
         return stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
     });
+    if (scenario.endsWith('total')) {
+        fetcher.totalFilteredCount = null;
+    }
     find('1')!.querySelector('input')!.click();
     await nextTick();
     expect(count).toHaveBeenCalledOnce();
@@ -1106,16 +1117,25 @@ test.each(['remaining order', 'new choice', 'failed count', 'new order'])('check
     if (scenario === 'new choice') {
         find('1')!.querySelector('input')!.click();
     }
+    if (scenario === 'new order after total') {
+        fetcher.totalFilteredCount = 2;
+    }
     finish();
     await afterScroll();
+    if (scenario.endsWith('before total')) {
+        expect(selection.hasSelection.value).toBe(false);
+        fetcher.totalFilteredCount = 2;
+        await afterScroll();
+    }
     const current = selection.buildSelectionObject();
     if (scenario === 'failed count') {
         expect(current.markedRowsAreSelected).toBe(true);
         expect(current.markedRows.size).toBe(0);
-    } else if (scenario === 'new order') {
+    } else if (scenario.startsWith('new order')) {
         expect(current.markedRowsAreSelected).toBeNull();
         expect(selection.hasSelection.value).toBe(false);
     } else {
+        expect(selection.hasSelection.value).toBe(true);
         expect(current.markedRowsAreSelected).toBe(false);
         expect([...current.markedRows.keys()]).toEqual(scenario === 'new choice' ? ['0'] : ['0', '1']);
     }
