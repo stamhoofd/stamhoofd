@@ -165,13 +165,14 @@ test.describe('Audit log type filter @audit', () => {
         await expect(sheet.getByRole('option', { name: 'Leden', exact: true })).toBeVisible();
         await expect(sheet.getByRole('option', { name: 'Aansluitingen', exact: true })).toHaveCount(0);
         await sheet.getByRole('option', { name: 'Categorie', exact: true }).click();
-        await expect(sheet.getByRole('option', { name: 'Leden', exact: true })).toBeVisible();
-        await expect(sheet.getByRole('option', { name: 'Aansluitingen', exact: true })).toHaveCount(0);
-        await expect(sheet.getByRole('option', { name: 'Lokale groepen', exact: true })).toHaveCount(0);
+        const categories = sheet.getByRole('listbox', { name: 'Categorie' });
+        await expect(categories.getByRole('option', { name: 'Leden' })).toBeVisible();
+        await expect(categories.getByRole('option', { name: 'Aansluitingen' })).toHaveCount(0);
+        await expect(categories.getByRole('option', { name: 'Lokale groepen' })).toHaveCount(0);
 
         // Several categories in one filter show the logs of any of them
-        await sheet.getByRole('option', { name: 'Leden', exact: true }).click();
-        await sheet.getByRole('option', { name: 'Webshops en bestellingen', exact: true }).click();
+        await categories.getByRole('option', { name: 'Leden' }).click();
+        await categories.getByRole('option', { name: 'Webshops en bestellingen' }).click();
         await sheet.getByRole('button', { name: 'Toepassen' }).click();
         await expect(pills).toHaveText([/Categorie\s*is\s*Leden, Webshops en bestellingen/]);
 
