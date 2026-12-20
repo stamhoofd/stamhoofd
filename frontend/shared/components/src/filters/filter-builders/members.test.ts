@@ -6,14 +6,16 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent } from 'vue';
+import { DateFilterBuilder, DateUIFilter } from '../DateUIFilter';
 import { GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
 import type { MultipleChoiceUIFilter } from '../MultipleChoiceUIFilter';
 import { MultipleChoiceFilterBuilder } from '../MultipleChoiceUIFilter';
 import type { RelationUIFilter } from '../RelationUIFilter';
+import { NumberUIFilter } from '../NumberUIFilter';
 import { RelationFilterBuilder } from '../RelationUIFilter';
 import type { UIFilter, UIFilterBuilder } from '../UIFilter';
 import type { MemberTableScope } from './members';
-import { getMemberTableScope, useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from './members';
+import { getMemberFilterBuildersForInheritedRecords, getMemberTableScope, useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from './members';
 
 const kapoenen = DefaultAgeGroup.create({ names: ['Kapoenen'] });
 const groepsleiding = MemberResponsibility.create({ name: 'Groepsleiding' });
@@ -493,5 +495,44 @@ describe('quick filters for members on the platform', () => {
         const read = readFilter(root, filter) as MultipleChoiceUIFilter;
         expect(read.builder).toBe(findBuilder(builders, $t('%7E'), MultipleChoiceFilterBuilder));
         expect(read.selectedOptions.map(o => o.value)).toEqual(['Active', 'Trial', 'Expiring']);
+    });
+});
+
+describe('conditions of member data', () => {
+    function creatableNames(builder: UIFilterBuilder) {
+        if (!(builder instanceof GroupUIFilterBuilder)) {
+            throw new Error('Expected a filter group');
+        }
+        return builder.creatableBuilderGroups.flatMap(group => group.builders).map(b => b.name);
+    }
+
+    test('Geboortedatum does not offer itself or Leeftijd, but still reads a stored condition on them', () => {
+        const [root] = getMemberFilterBuildersForInheritedRecords('birthDay');
+
+        expect(creatableNames(root)).not.toContain($t('%17w'));
+        expect(creatableNames(root)).not.toContain($t('%9S'));
+        expect(readFilter(root as GroupUIFilterBuilder, { age: { $gte: 12 } })).toBeInstanceOf(NumberUIFilter);
+        const birthDay = findBuilder(getMemberFilterBuildersForInheritedRecords('birthDay'), $t('%17w'), DateFilterBuilder).create().build()!;
+        expect(readFilter(root as GroupUIFilterBuilder, birthDay)).toBeInstanceOf(DateUIFilter);
+    });
+
+    test('Gender does not offer itself', () => {
+        expect(creatableNames(getMemberFilterBuildersForInheritedRecords('gender')[0])).not.toContain($t('%1d'));
+    });
+
+    test('other member data still offers Geboortedatum, Leeftijd and Gender', () => {
+        const names = creatableNames(getMemberFilterBuildersForInheritedRecords('address')[0]);
+
+        expect(names).toEqual(expect.arrayContaining([$t('%17w'), $t('%9S'), $t('%1d')]));
+    });
+
+    test('Naam has the same structure as in the members table', () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const { builders: tableBuilders } = getFilterBuilders({ platform: createPlatform(), organization: Organization.create({ name: 'Scouts Gent' }), app: 'dashboard' });
+        const table = findBuilder(tableBuilders, $t('%1Os'), GroupUIFilterBuilder);
+        const conditions = findBuilder(getMemberFilterBuildersForInheritedRecords('birthDay'), $t('%1Os'), GroupUIFilterBuilder);
+
+        expect(creatableNames(conditions)).toEqual(creatableNames(table));
+        expect(creatableNames(table)).toEqual([$t('%1MS'), $t('%1MT'), $t('%1MU')]);
     });
 });

@@ -10,6 +10,7 @@ import { render } from 'vitest-browser-vue';
 import { defineComponent, h, shallowRef } from 'vue';
 import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
+import { Validator } from '../errors/Validator';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import { getFilterBuildersForRecordCategories } from './filter-builders/record-categories';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
@@ -41,7 +42,7 @@ function createBuilder() {
     });
 }
 
-async function renderInput(initial: PropertyFilter | null, props: { allowOptional?: boolean; defaultConfiguration?: PropertyFilter | null } = {}) {
+async function renderInput(initial: PropertyFilter | null, props: { allowOptional?: boolean; defaultConfiguration?: PropertyFilter | null; validator?: Validator } = {}) {
     // On a desktop, the filter sheet opens next to the button instead of as a bottom sheet
     await page.viewport(1000, 800);
     const model = shallowRef<PropertyFilter | null>(initial);
@@ -211,5 +212,57 @@ describe('PropertyFilterInput', () => {
 
         await checkbox('Afwijken van de standaardinstelling').click();
         await expect.poll(() => model.value).toBeNull();
+    });
+
+    test('shows the standard setting once: the read-only pills hide while deviating, because the conditions start from it', async () => {
+        await renderInput(null, { defaultConfiguration: new PropertyFilter(adult, null) });
+        expect(pills()).toEqual([]);
+
+        await checkbox('Afwijken van de standaardinstelling').click();
+        await expect.poll(pills).toEqual(['Leeftijd ≥ 18']);
+        expect(page.getByTestId('property-filter-pills').query()).toBeNull();
+    });
+
+    test('keeps showing the standard setting for a stored deviation with other conditions, because the standard still applies', async () => {
+        await renderInput(new PropertyFilter(kapoenen, null), { defaultConfiguration: new PropertyFilter(adult, null) });
+
+        expect(pills()).toEqual(['Leeftijdsgroep is Kapoenen']);
+        await expect.element(page.getByTestId('property-filter-pills')).toBeVisible();
+    });
+
+    test('refuses to save “Enkel voor sommige leden” without conditions, with the error at the checkbox', async () => {
+        const validator = new Validator();
+        await renderInput(PropertyFilter.createDefault(), { validator });
+
+        await checkbox('Enkel voor sommige leden').click();
+        expect(await validator.validate()).toBe(false);
+        await expect.element(page.getByText('Voeg minstens één voorwaarde toe of vink dit uit.')).toBeVisible();
+
+        // The error disappears once it is fixed
+        await checkbox('Enkel voor sommige leden').click();
+        await expect.poll(() => page.getByText('Voeg minstens één voorwaarde toe of vink dit uit.').query()).toBeNull();
+        expect(await validator.validate()).toBe(true);
+    });
+
+    test('refuses to save “Optioneel – Voor sommige leden” without conditions', async () => {
+        const validator = new Validator();
+        await renderInput(PropertyFilter.createDefault(), { validator });
+
+        await checkbox('Optioneel').click();
+        await page.getByRole('combobox', { name: 'Voor wie is dit optioneel?' }).selectOptions('Some');
+        expect(await validator.validate()).toBe(false);
+        await expect.element(page.getByText('Voeg minstens één voorwaarde toe of vink dit uit.')).toBeVisible();
+
+        await addCondition(0, 'Leeftijdsgroep');
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await closeSheet();
+        expect(await validator.validate()).toBe(true);
+    });
+
+    test('does not validate the checkboxes while the standard setting applies', async () => {
+        const validator = new Validator();
+        await renderInput(null, { defaultConfiguration: new PropertyFilter(adult, null), validator });
+
+        expect(await validator.validate()).toBe(true);
     });
 });

@@ -24,7 +24,7 @@ export type PropertyFilterChoices = {
     optionalConditions: StamhoofdFilter | null;
 };
 
-function hasConditions(filter: StamhoofdFilter | null): filter is StamhoofdFilter {
+export function hasConditions(filter: StamhoofdFilter | null): filter is StamhoofdFilter {
     return filter !== null && !isEmptyFilter(filter);
 }
 
