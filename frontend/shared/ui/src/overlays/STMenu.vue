@@ -429,6 +429,8 @@ function onKeydown(event: KeyboardEvent) {
     max-height: var(--popup-height, var(--st-bottom-sheet-content-max-height, 100%));
     min-height: 0;
     color: $color-dark;
+    // A menu slides over the previous one in a navigation controller, which should not show through it
+    background: var(--color-current-background, #{$color-background});
 
     > .header {
         display: flex;
