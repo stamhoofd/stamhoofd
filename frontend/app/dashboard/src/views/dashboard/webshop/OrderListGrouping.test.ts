@@ -75,6 +75,10 @@ test('preserves row details and visibility independently of the group key', () =
     const time = list.find(field => field.id === 'timeSlot')!;
     const method = list.find(field => field.id === 'checkoutMethod')!;
     const paid = list.find(field => field.id === 'paymentMethod')!;
+    expect(list.find(field => field.id === 'status')!.group!.getDirectionLabels?.()).toEqual({ ASC: 'Nieuw eerst', DESC: 'Geannuleerd eerst' });
+    for (const field of [paid, method]) {
+        expect(field.group!.getDirectionLabels?.()).toEqual({ ASC: 'A tot Z', DESC: 'Z tot A' });
+    }
     expect(paid.enabled).toBe(false);
     expect(paid.getFormattedValue(first)).toBe('Bancontact, iDEAL');
     expect(time.getFormattedValue(empty)).toBe('');

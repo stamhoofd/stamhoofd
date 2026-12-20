@@ -61,6 +61,10 @@ function timeRange(index: string | null) {
     return Number(index.slice(0, 2)) + ':' + index.slice(2, 4) + ' - ' + Number(index.slice(4, 6)) + ':' + index.slice(6);
 }
 
+function alphabeticalDirections() {
+    return { ASC: $t('A tot Z'), DESC: $t('Z tot A') };
+}
+
 function groupedField(column: OrderColumn): OrderColumn {
     const { id, name, icon, enabled } = column;
     if (id === 'status') {
@@ -70,6 +74,7 @@ function groupedField(column: OrderColumn): OrderColumn {
             compare: (a, b) => Sorter.byEnumValue(a, b, OrderStatus),
             group: {
                 ...orderStatusGroup,
+                getDirectionLabels: () => ({ ASC: $t('Nieuw eerst'), DESC: $t('Geannuleerd eerst') }),
                 getFilter: status => ({ status: { $eq: status } }),
             },
         }, order => column.getFormattedValue(order));
@@ -81,6 +86,7 @@ function groupedField(column: OrderColumn): OrderColumn {
             getStyleForObject: order => column.getStyleFor(order),
             compare: comparePaymentMethods,
             group: {
+                getDirectionLabels: alphabeticalDirections,
                 getName: key => PaymentMethodHelper.getNameCapitalized(key),
                 getFilter: key => ({ paymentMethod: { $eq: key } }),
             },
@@ -121,6 +127,7 @@ export function getOrderListFields(columns: readonly OrderColumn[]): OrderColumn
             getValue: order => order.data.checkoutMethod?.type ?? null,
             compare: (a, b) => a && b ? compareCheckoutMethods(a, b) : compareIndexStrings(a, b),
             group: {
+                getDirectionLabels: alphabeticalDirections,
                 getName: key => key === null ? $t('Geen methode') : CheckoutMethodTypeHelper.getName(key),
                 getFilter: key => ({ checkoutMethod: { $eq: key } }),
             },

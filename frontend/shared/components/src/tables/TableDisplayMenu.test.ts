@@ -292,6 +292,8 @@ test('keeps grouping independent of visible fields and row order, only in list m
     await field('Status').click();
     await group.selectOptions('status');
     await expect.element(direction).toHaveValue('ASC');
+    await expect.element(direction.getByRole('option', { name: 'Oplopend' })).toBeInTheDocument();
+    await expect.element(direction.getByRole('option', { name: 'Aflopend' })).toBeInTheDocument();
     await direction.selectOptions('DESC');
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
     await expect.element(dropdown('Volgorde rijen')).toHaveValue('ASC');

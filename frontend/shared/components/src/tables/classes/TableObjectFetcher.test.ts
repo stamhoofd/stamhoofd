@@ -120,6 +120,23 @@ describe('grouped table sort', () => {
         },
     });
 
+    test('stops after one automatic restart when grouped pages keep overlapping', async () => {
+        const fetch = vi.fn(async () => ({ results: [{ id: 'a' }, { id: 'a' }] }));
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount: async () => 2 } });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 1);
+        await expect.poll(() => table.errorState).toBeInstanceOf(Error);
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(table.objects).toEqual([]);
+
+        fetch.mockResolvedValueOnce({ results: [{ id: 'a' }, { id: 'b' }] });
+        table.reset();
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['a', 'b']);
+        expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
     test('only active list grouping reaches the query and changing direction resets pagination', async () => {
         const scope = effectScope();
         const flags = reactive<string[]>([]);

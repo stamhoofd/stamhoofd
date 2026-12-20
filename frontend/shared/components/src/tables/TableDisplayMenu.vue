@@ -208,15 +208,7 @@ function setGroupDirection(direction: SortItemDirection) {
 }
 
 function groupDirections(column: Field) {
-    switch (column.id) {
-        case 'status':
-            return { ASC: $t('Nieuw eerst'), DESC: $t('Geannuleerd eerst') };
-        case 'checkoutMethod':
-        case 'paymentMethod':
-            return { ASC: $t('A tot Z'), DESC: $t('Z tot A') };
-        default:
-            return directions(column);
-    }
+    return column.group?.getDirectionLabels?.() ?? directions(column);
 }
 
 function setSort(id: string) {

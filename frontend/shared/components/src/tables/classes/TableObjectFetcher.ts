@@ -41,6 +41,8 @@ export class TableObjectFetcher<O extends { id: string }> {
      */
     _objectReferenceCache: Map<string, O & AutoEncoder> = new Map();
     objects: O[] = [];
+    private groupedIds: Set<string> | null = null;
+    private recoveringOverlap = false;
     baseFilter: StamhoofdFilter | null = null;
     searchQuery = '';
 
@@ -145,6 +147,8 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     reset(total = false, filteredCount = false) {
         console.info('Reset');
+        this.groupedIds?.clear();
+        this.recoveringOverlap = false;
 
         this.abortRunningFetches();
 
@@ -228,6 +232,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         // Debounce when editing sort
         this.delayFetchUntil = new Date(new Date().getTime() + 100);
 
+        this.groupedIds = sort === rowSort ? null : new Set();
         this.sort = sort;
         this.reset(false, false);
     }
@@ -361,6 +366,23 @@ export class TableObjectFetcher<O extends { id: string }> {
 
                 this.resetRetryCount();
 
+                const groupedIds = this.groupedIds;
+                if (groupedIds) {
+                    // A sync can move an order across the cursor. Skipping its second occurrence would leave a different order missing.
+                    const ids = new Set(data.results.map(o => o.id));
+                    if (ids.size !== data.results.length || data.results.some(o => groupedIds.has(o.id))) {
+                        if (this.recoveringOverlap) {
+                            throw new Error('Overlapping grouped pages after refresh');
+                        }
+                        this.reset(true, true);
+                        this.recoveringOverlap = true;
+                        return;
+                    }
+                    for (const id of ids) {
+                        groupedIds.add(id);
+                    }
+                }
+
                 const objects = data.results.map((o) => {
                     const cachedReference = this._objectReferenceCache.get(o.id);
                     if (cachedReference && isUpdatableObject(cachedReference) && Object.getPrototypeOf(cachedReference) === Object.getPrototypeOf(o)) {
@@ -374,7 +396,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                 });
                 this.nextRequest = data.next ?? null;
 
-                if (STAMHOOFD.environment === 'development') {
+                if (!this.groupedIds && STAMHOOFD.environment === 'development') {
                     for (const o of this.objects) {
                         for (const oo of objects) {
                             if (oo.id === o.id) {

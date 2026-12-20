@@ -16,7 +16,7 @@ import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import ModernTableView from '#tables/ModernTableView.vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { type LimitedFilteredRequest, SortItemDirection, Version } from '@stamhoofd/structures';
+import { LimitedFilteredRequest, SortItemDirection, Version } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -343,6 +343,36 @@ test('starts a new Shift range after reversing groups and keeps the selected IDs
     await expect.poll(selected).toEqual(['B', 'A']);
     shiftClick(2);
     await expect.poll(selected).toEqual(['C', 'B', 'A']);
+});
+
+test('restores grouped navigation after a sync moves an order across the page boundary', async () => {
+    vi.stubGlobal('PromiseComponent', PromiseView);
+    const items = ['A', 'B', 'C', 'D'].map(id => ({ id }));
+    const { extra, present, tableObjectFetcher: table } = await useTable(true, { enabled: true, routed: true, items });
+    table.limit = 2;
+    table.minimumLimit = 2;
+    table.fetchMargin = 4;
+    const [a, b, c, d] = items;
+    const pages = [[a, b], [d, a], [b, c], [d, a]];
+    table.objectFetcher.fetch = async () => {
+        const results = pages.shift()!;
+        return { results, next: pages.length % 2 ? new LimitedFilteredRequest({ limit: 2 }) : undefined };
+    };
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['B', 'C', 'D', 'A']);
+    document.querySelector<HTMLButtonElement>('[data-testid=table-list] [data-testid=table-row] button')!.click();
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    const root = present.mock.calls[0][0].components[0].properties.root;
+    const { properties } = await root.properties.promise();
+    expect(properties.item).toEqual(b);
+    expect(properties.getPrevious(b)).toBeNull();
+    expect(properties.getNext(b)).toEqual(c);
+    expect(properties.getNext(c)).toEqual(d);
+    expect(properties.getNext(d)).toEqual(a);
+    expect(properties.getNext(a)).toBeNull();
+    expect(properties.getPrevious(a)).toEqual(d);
+    expect(properties.getPrevious(d)).toEqual(c);
+    expect(properties.getPrevious(c)).toEqual(b);
 });
 
 test('navigates through grouped orders in both directions without opening headings', async () => {

@@ -3,6 +3,7 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 export interface ColumnGroup<Key> {
     /** Query key when the stored list field ID differs from the sort index. */
     readonly sortKey?: string;
+    getDirectionLabels?: () => { ASC: string; DESC: string };
     getName: (key: Key) => string;
     getFilter: (key: Key) => StamhoofdFilter;
     getStyle?: (key: Key) => { icon?: string; color?: string };
@@ -95,6 +96,7 @@ export class Column<T, ValueType> {
         if (group) {
             this.group = {
                 sortKey: group.sortKey,
+                getDirectionLabels: group.getDirectionLabels?.bind(group),
                 getKey: row => this.getValue(row),
                 getName: key => group.getName(key),
                 getFilter: key => group.getFilter(key),
