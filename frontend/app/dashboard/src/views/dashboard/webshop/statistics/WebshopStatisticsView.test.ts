@@ -1,0 +1,71 @@
+import { SimpleError } from '@stamhoofd/common-errors';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { OrderData, Platform, PrivateOrder, PrivateWebshop, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import { WebshopManager } from '../WebshopManager';
+import { OrdersStore, StalePaymentError } from '../repositories/WebshopOrdersRepo';
+import WebshopStatisticsView from './WebshopStatisticsView.vue';
+
+test.each(['stale order', 'failed ticket stream', 'complete cache'])('only publishes complete offline statistics (%s)', async (scenario) => {
+    const context = new SessionContext(null, Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    preview.meta.ticketType = WebshopTicketType.SingleTicket;
+    const manager = new WebshopManager(context, preview);
+    const store = new OrdersStore({ database: manager.database });
+    const toasts: Toast[] = [];
+    Toast.addListener(toasts, toast => toasts.push(toast));
+    onTestFinished(async () => {
+        Toast.removeListener(toasts);
+        await Storage.keyValue.removeItem(`${manager.database.databaseName}:payment-refresh:b`);
+        await manager.database.delete();
+    });
+
+    await store.putAll(['a', 'b'].map((id, i) => PrivateOrder.create({
+        id, number: i + 1, webshopId: preview.id, data: OrderData.create({ administrationFee: (i + 1) * 1_0000 }),
+    })));
+    if (scenario === 'stale order') {
+        await store.invalidatePayments(['b'], { baseRevision: 0, payments: new Map() });
+    }
+
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    const ticketError = new SimpleError({ code: 'loading_failed', message: 'Failed to read tickets', human: 'Tickets niet beschikbaar' });
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockRejectedValue(offline);
+    const stream = vi.spyOn(manager.orders, 'stream');
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockRejectedValue(offline);
+    vi.spyOn(manager.tickets, 'streamAll').mockImplementation(async (callback) => {
+        callback(TicketPrivate.create({ orderId: 'a', secret: 'ticket', index: 1, total: 1, scannedAt: new Date() }));
+        if (scenario === 'failed ticket stream') {
+            throw ticketError;
+        }
+    });
+
+    render(WebshopStatisticsView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true, GraphView: true },
+        },
+    });
+
+    await expect.poll(() => stream.mock.calls.length).toBe(1);
+    if (scenario === 'stale order') {
+        await expect(stream.mock.results[0].value).rejects.toMatchObject({ orderId: 'b', delivered: 1 });
+    }
+    const complete = scenario === 'complete cache';
+    const error = scenario === 'stale order' ? new StalePaymentError('b') : complete ? offline : ticketError;
+    await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(error).message);
+    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent(complete ? '2' : '-');
+    await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent(complete ? '€ 1,50 / bestelling' : '-');
+    await expect.element(page.getByTestId('statistics-tickets-count')).toHaveTextContent(complete ? '1' : '-');
+    await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent(complete ? '1 gescand' : '-');
+    expect(toasts).toHaveLength(1);
+    if (complete) {
+        expect(toasts[0].testId).toBe('statistics-fetch-error-toast');
+    }
+});
