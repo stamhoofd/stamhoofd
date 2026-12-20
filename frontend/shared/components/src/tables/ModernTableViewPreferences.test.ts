@@ -14,6 +14,7 @@ import ColumnSortingContextMenu from '#tables/ColumnSortingContextMenu.vue';
 import { TableObjectFetcher } from '#tables/classes/TableObjectFetcher';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import ModernTableView from '#tables/ModernTableView.vue';
+import TableActionsContextMenu from '#tables/TableActionsContextMenu.vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { compileToInMemoryFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection, Version } from '@stamhoofd/structures';
@@ -37,7 +38,7 @@ afterEach(async () => {
     await Promise.all([modeKey, visibilityKey, legacyKey].map(key => Storage.keyValue.removeItem(key)));
 });
 
-async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null, routed = false, items = [{ id: 'existing row' }] } = {}) {
+async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null, routed = false, items = [{ id: 'existing row' }], actions = [] as TableAction<Item>[] } = {}) {
     await page.viewport(initialWidth, 800);
     const width = useDeviceWidth();
     await expect.poll(() => width.value).toBe(initialWidth);
@@ -64,6 +65,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
     render(ModernTableView<Item>, {
         props: {
             title: 'Items',
+            actions,
             ...(routed ? { route: { component: async () => defineComponent({ name: 'Detail' }), objectKey: 'item' } } : { onClick: open }),
             filterBuilders,
             allColumns: [column, extra],
@@ -432,6 +434,62 @@ test.each([
     }
     expect(fetch).toHaveBeenCalledTimes(change === 'unchanged' ? 1 : 2);
     await expectDetailNavigation(present, expected);
+});
+
+test.each(['general', 'row'])('offers single-order actions in the %s menu only for the last selected grouped order', async (entry) => {
+    const items = Array.from({ length: 11 }, (_, i) => ({ id: String(i), status: 'New' }));
+    const names = ['Open', 'Bewerken', 'Kopieer'];
+    const handled = vi.fn();
+    const actions = names.map(name => new InMemoryTableAction<Item>({
+        name, singleSelection: true, allowAutoSelectAll: false,
+        handler: orders => handled(name, orders.map(order => order.id)),
+    }));
+    const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, items, actions });
+    table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
+    fetch.mockImplementation(async request => ({
+        results: items.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)),
+    }));
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    await expect.element(page.getByRole('heading', { name: 'Group New' })).toBeVisible();
+    const more = document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!;
+    const menuProps = () => present.mock.calls.at(-1)![0].components[0].properties;
+    more.click();
+    const all = menuProps();
+    await all.actions.find((action: TableAction<Item>) => action.name === $t('%eH')).handle(all.selection);
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-row]')];
+    await expect.poll(() => rows().length).toBe(11);
+    for (const row of rows().slice(0, 10)) {
+        row.querySelector('input')!.click();
+    }
+
+    for (const remaining of [1, 2]) {
+        await expect.poll(() => rows().filter(row => row.querySelector('input')?.checked).length).toBe(remaining);
+        if (entry === 'general') {
+            more.click();
+        } else {
+            rows()[10].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        }
+        const props = menuProps();
+        expect(props.selection.markedRowsAreSelected).toBe(false);
+        expect(props.selection.markedRows.size).toBe(11 - remaining);
+        const menu = render(TableActionsContextMenu, {
+            props,
+            global: {
+                config: { globalProperties: { $t, STAMHOOFD } as any },
+                provide: { reactive_navigation_pop: vi.fn().mockResolvedValue(undefined) },
+            },
+        });
+        const titles = [...document.querySelectorAll<HTMLElement>('[data-testid=context-menu-item-title]')];
+        expect(titles.map(title => title.textContent).filter(name => names.includes(name!))).toEqual(remaining === 1 ? names : []);
+        if (remaining === 1) {
+            await page.getByRole('button', { name: 'Open', exact: true }).click();
+            await expect.poll(() => handled.mock.calls).toEqual([['Open', ['10']]]);
+        }
+        await menu.unmount();
+        if (remaining === 1) {
+            rows()[0].querySelector('input')!.click();
+        }
+    }
 });
 
 test.each([false, true])('offers deselect all when filtering hides the only exclusion (columns: %s)', async (columns) => {

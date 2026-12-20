@@ -336,6 +336,18 @@ export function useTableSelection<Value extends TableListable>(
         }
     }
 
+    function buildMenuSelection() {
+        const selection = buildSelectionObject();
+        // Pin single-row actions to the remaining order while bulk actions keep the inverse filter.
+        if (grouped.value && selection.markedRowsAreSelected === false && props.tableObjectFetcher.totalFilteredCount === values.value.length && groupedSelectionCount.value === 1) {
+            const remaining = values.value.find(row => !selection.markedRows.has(row.id));
+            if (remaining) {
+                return { selection, singleSelection: buildSelectionObject([remaining], true) };
+            }
+        }
+        return { selection };
+    }
+
     async function onRightClickRow(row: VisibleRow<Value>, event: MouseEvent | TouchEvent) {
         if (!row.value) {
             return;
@@ -350,16 +362,10 @@ export function useTableSelection<Value extends TableListable>(
 
         isRightClicking.value = true;
         const filteredActions = props.actions.filter(a => a.needsSelection);
-        let selection: TableActionSelection<Value>;
-        let singleSelection: TableActionSelection<Value> | undefined;
+        const useSelection = row.cachedSelectionValue && showSelection.value;
+        const menuSelection = useSelection ? buildMenuSelection() : { selection: buildSelectionObject([row.value], true) };
 
-        if (row.cachedSelectionValue && showSelection.value) {
-            selection = buildSelectionObject();
-            // Pin single-row actions to the clicked order while bulk actions keep the inverse filter.
-            if (grouped.value && !markedRowsAreSelected.value && props.tableObjectFetcher.totalFilteredCount === values.value.length && groupedSelectionCount.value === 1) {
-                singleSelection = buildSelectionObject([row.value], true);
-            }
-
+        if (useSelection) {
             filteredActions.push(new AsyncTableAction({
                 name: $t('%12A'),
                 groupIndex: 1,
@@ -372,8 +378,6 @@ export function useTableSelection<Value extends TableListable>(
 
             customFocusedRows.value = null;
         } else {
-            selection = buildSelectionObject([row.value!], true);
-
             // Only focus this row
             // Add select action
             filteredActions.push(new AsyncTableAction({
@@ -397,8 +401,7 @@ export function useTableSelection<Value extends TableListable>(
             onDismiss: () => {
                 isRightClicking.value = false;
             },
-            selection,
-            singleSelection,
+            ...menuSelection,
         });
 
         await present(displayedComponent.setDisplayStyle('overlay'));
@@ -479,7 +482,7 @@ export function useTableSelection<Value extends TableListable>(
 
     return {
         showSelection, selectsOnClick, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected,
-        buildSelectionObject, getExpectedSelectionLength,
+        buildSelectionObject, buildMenuSelection, getExpectedSelectionLength,
         visibleRows, getSelectionValue, isRowFocused, resetRange, toggleRow, onClickRow, onRightClickRow,
     };
 }

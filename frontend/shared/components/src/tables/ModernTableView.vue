@@ -467,7 +467,7 @@ async function showActions(isOnTop: boolean, event: MouseEvent) {
         xPlacement: 'left',
         yPlacement: isOnTop ? 'bottom' : 'top',
         actions,
-        selection: buildSelectionObject(),
+        ...selection.buildMenuSelection(),
     });
     // displayedComponent.forceCanHaveFocus = true;
     await present(displayedComponent.setDisplayStyle('overlay'));
