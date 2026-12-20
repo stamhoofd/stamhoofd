@@ -520,11 +520,18 @@ describe('Local webshop order sorting', () => {
         await manager.orders.fetchAllUpdated({ isFetchAll });
         expect((await manager.orders.get(displayed.id))!.openBalance).toBe(0);
 
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(snapshot.clone());
+        if (writeFails) {
+            // The first page predates the failed writes and cannot clear their marker.
+            expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
+        }
         // A reversal on another device can have the same timestamp as the PATCH.
         sync.mockImplementationOnce(async ({ onResultsReceived }) => {
             await onResultsReceived([snapshot.clone()]);
         });
         await manager.orders.fetchAllUpdated();
+        expect(verify).toHaveBeenCalledTimes(writeFails ? 1 : 0);
+        expect(await store.paymentInvalidation(displayed.id)).toBeNull();
         const stored = (await manager.orders.get(displayed.id))!;
         expect(stored.payments[0].status).toBe(PaymentStatus.Created);
         expect(stored.openBalance).toBe(100);
@@ -585,32 +592,76 @@ describe('Local webshop order sorting', () => {
         expect(orderReads).toEqual([[displayed.id, 'readwrite']]);
     });
 
-    it('keeps a same-second reversal when two stores finish syncing in reverse order', async () => {
+    it.each([
+        { reversalFirst: false, fails: false, timestamp: 2000 },
+        { reversalFirst: true, fails: false, timestamp: 2000 },
+        { reversalFirst: false, fails: true, timestamp: 2000 },
+        { reversalFirst: true, fails: true, timestamp: 2000 },
+        { reversalFirst: true, fails: false, timestamp: 1000 },
+        { reversalFirst: false, fails: false, timestamp: 1000 },
+    ])('verifies same-second sync conflicts across stores (reversal saved first: $reversalFirst, GET fails: $fails, timestamp: $timestamp)', async ({ reversalFirst, fails, timestamp }) => {
         const { manager, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const reversal = displayed.clone();
         request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
         await paid.handle(selection(true));
-        const delayed = displayed.clone();
-        expect(delayed.openBalance).toBe(0);
-        expect(delayed.payments[0].updatedAt).toEqual(reversal.payments[0].updatedAt);
+        const confirmation = displayed.clone();
+        confirmation.payments[0].updatedAt = new Date(timestamp);
+        reversal.payments[0].updatedAt = new Date(timestamp);
+        const serverOrder = reversal.clone();
 
+        let startSecond!: () => void;
+        const firstRead = new Promise<void>((resolve) => { startSecond = resolve; });
+        let releaseFirst!: () => void;
+        const secondRead = new Promise<void>((resolve) => { releaseFirst = resolve; });
+        let releaseLast!: () => void;
+        const firstSaved = new Promise<void>((resolve) => { releaseLast = resolve; });
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            startSecond();
+            await (reversalFirst ? firstSaved : secondRead);
+            await onResultsReceived([confirmation]);
+        });
         vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            releaseFirst();
+            if (!reversalFirst) {
+                await firstSaved;
+            }
             await onResultsReceived([reversal]);
         });
-        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
-            await second.orders.fetchAllUpdated();
-            expect((await second.orders.get(displayed.id))!.openBalance).toBe(100);
-            await onResultsReceived([delayed]);
+        const last = reversalFirst ? manager : second;
+        const fetched: PrivateOrder[] = [];
+        last.orders.eventBus.addListener(fetched, 'fetched', (orders) => {
+            fetched.push(...orders);
         });
+        onTestFinished(() => last.orders.eventBus.removeListener(fetched));
+        const verify = vi.spyOn(last.orders.apiClient, 'getById');
+        if (fails) {
+            verify.mockRejectedValueOnce(new Error('Verification failed'));
+        } else {
+            verify.mockResolvedValueOnce(serverOrder);
+        }
         try {
             expect(await second.database.get()).not.toBe(await manager.database.get());
-            await manager.orders.fetchAllUpdated();
-            for (const order of [delayed, (await second.orders.get(displayed.id))!]) {
-                expect(order.payments[0].status).toBe(PaymentStatus.Created);
-                expect(order.openBalance).toBe(100);
+            const first = manager.orders.fetchAllUpdated();
+            await firstRead;
+            const next = second.orders.fetchAllUpdated();
+            await (reversalFirst ? next : first);
+            releaseLast();
+            const remaining = reversalFirst ? first : next;
+            if (fails) {
+                await expect(remaining).rejects.toThrow('Verification failed');
+                expect(fetched).toEqual([]);
+                expect(last.orders.apiClient.state.syncCursor).toBeNull();
+            } else {
+                await remaining;
+                expect(fetched.map(order => order.openBalance)).toEqual([100]);
             }
+            const stored = (await second.orders.get(displayed.id))!;
+            expect(stored.openBalance).toBe(fails && !reversalFirst ? 0 : 100);
+            expect(stored.payments[0].status).toBe(fails && !reversalFirst ? PaymentStatus.Succeeded : PaymentStatus.Created);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
         } finally {
+            releaseLast();
             second.database.close();
         }
     });
@@ -768,6 +819,59 @@ describe('Local webshop order sorting', () => {
             await read;
             expect(balances).toEqual([0]);
             expect(await store.paymentInvalidation(displayed.id)).toBeNull();
+        }
+    });
+
+    it.each(['success', 'newer marker', 'failed GET'])('verifies persistent payment markers for statistics after reload (%s)', async (outcome) => {
+        const { manager, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
+        const stalePage = displayed.clone();
+        const key = `${manager.database.databaseName}:payment-refresh:${displayed.id}`;
+        onTestFinished(() => Storage.keyValue.removeItem(key));
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll')
+            .mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+        onTestFinished(() => write.mockRestore());
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
+        await paid.handle(selection(true));
+        const original = await Storage.keyValue.getItem(key);
+        expect(original).toBeTruthy();
+        manager.database.close();
+        manager.database.setUnsavedPayments(displayed.id, null);
+
+        const reloaded = new WebshopManager({} as SessionContext, manager.preview);
+        const replacement = crypto.randomUUID();
+        try {
+            expect(reloaded.database.unsavedPayments.size).toBe(0);
+            vi.spyOn(reloaded.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+                await onResultsReceived([outcome === 'success' ? displayed.clone() : stalePage]);
+            });
+            const verify = vi.spyOn(reloaded.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+                if (outcome === 'failed GET') {
+                    throw new Error('Verification failed');
+                }
+                if (outcome === 'newer marker') {
+                    await Storage.keyValue.setItem(key, replacement);
+                }
+                return displayed.clone();
+            });
+            const sync = reloaded.orders.fetchAllUpdated();
+            if (outcome === 'failed GET') {
+                await expect(sync).rejects.toThrow('Verification failed');
+            } else {
+                await sync;
+            }
+            const balances: number[] = [];
+            const read = reloaded.orders.stream({ callback: order => balances.push(order.openBalance) });
+            if (outcome !== 'success') {
+                await expect(read).rejects.toMatchObject({ code: 'loading_failed' });
+                expect(await Storage.keyValue.getItem(key)).toBe(outcome === 'newer marker' ? replacement : original);
+            } else {
+                await read;
+                expect(balances).toEqual([0]);
+                expect(await Storage.keyValue.getItem(key)).toBeNull();
+            }
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        } finally {
+            reloaded.database.close();
         }
     });
 
