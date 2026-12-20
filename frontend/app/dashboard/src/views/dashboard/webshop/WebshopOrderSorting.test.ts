@@ -1,4 +1,5 @@
-import { EncodeMedium } from '@stamhoofd/common-encoding';
+import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import { EncodeMedium, PatchableArray } from '@stamhoofd/common-encoding';
 import { Column } from '@stamhoofd/components/tables/classes/Column';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
@@ -885,6 +886,63 @@ describe('Local webshop order sorting', () => {
         expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
     });
 
+    it.each([
+        { method: 'GET', paymentFirst: true },
+        { method: 'GET', paymentFirst: false },
+        { method: 'PATCH', paymentFirst: true },
+        { method: 'PATCH', paymentFirst: false },
+    ])('keeps a same-second reversal from an overlapping order $method (payment saved first: $paymentFirst)', async ({ method, paymentFirst }) => {
+        const { manager, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const reversal = displayed.clone();
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async () => reversal.clone());
+        const read = vi.spyOn(second.orders.apiClient, 'getById').mockImplementation(async () => reversal.clone());
+        const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+        let started!: () => void;
+        const orderStarted = new Promise<void>((resolve) => {
+            started = resolve;
+        });
+        let action: Promise<void>;
+        const respond = async () => {
+            started();
+            if (paymentFirst) {
+                await action;
+            }
+            return reversal.clone();
+        };
+        if (method === 'GET') {
+            read.mockImplementationOnce(respond);
+        } else {
+            reversal.status = OrderStatus.Prepared;
+            patches.addPatch(PrivateOrder.patch({ id: displayed.id, status: reversal.status }));
+            vi.spyOn(second.tickets, 'fetchAllUpdated').mockResolvedValue();
+            vi.spyOn(second.orders.apiClient, 'putPatches').mockImplementationOnce(async () => [await respond()]);
+        }
+        let orderResponse!: Promise<PrivateOrder | undefined>;
+        request.mockImplementationOnce(async () => {
+            orderResponse = method === 'GET'
+                ? second.orders.fetchById(displayed.id)
+                : second.orders.putPatches(patches).then(orders => orders[0]);
+            await (paymentFirst ? orderStarted : orderResponse);
+            return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] };
+        });
+        try {
+            expect(await second.database.get()).not.toBe(await manager.database.get());
+            action = paid.handle(selection(true));
+            await action;
+            for (const order of [await orderResponse, await manager.orders.get(displayed.id)]) {
+                expect(order!.payments[0].status).toBe(PaymentStatus.Created);
+                expect(order!.openBalance).toBe(100);
+                expect(order!.status).toBe(reversal.status);
+            }
+            expect(request).toHaveBeenCalledOnce();
+            expect(verify).toHaveBeenCalledTimes(paymentFirst ? 0 : 1);
+            expect(read).toHaveBeenCalledTimes((method === 'GET' ? 1 : 0) + (paymentFirst ? 1 : 0));
+        } finally {
+            second.database.close();
+        }
+    });
+
     it.each([false, true])('checks a same-second reversal when two connections receive PATCH responses in reverse order (GET fails: %s)', async (fails) => {
         const { manager, displayed, payment, request, paid, unpaid, selection, platform, show } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
@@ -1127,6 +1185,22 @@ describe('Local webshop order sorting', () => {
             expect(download).toHaveBeenCalledTimes(2);
             expect(download.mock.calls[1][0].map(order => order.openBalance)).toEqual([balance]);
             expect((await second.orders.get(displayed.id))!.payments[0].status).toBe(reversed ? PaymentStatus.Created : PaymentStatus.Succeeded);
+
+            if (!reversed) {
+                // Tab A still has the failed write in memory, but B already cleared the shared marker.
+                expect(manager.database.unsavedPayments.has(displayed.id)).toBe(true);
+                vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockResolvedValueOnce();
+                await manager.orders.fetchAllUpdated();
+                const recover = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+                const original = paymentActions(manager, platform).builder;
+                const exportAgain = vi.spyOn(original, 'exportToExcel').mockResolvedValue();
+                await original.getActions().find(item => item.icon === 'download')!.handle(selection(true));
+                expect(exportAgain).toHaveBeenCalledOnce();
+                expect(exportAgain.mock.calls[0][0].map(order => order.openBalance)).toEqual([0]);
+                expect(manager.database.unsavedPayments.has(displayed.id)).toBe(false);
+                expect((await manager.orders.get(displayed.id))!.openBalance).toBe(0);
+                expect(recover).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            }
         } finally {
             second.database.close();
         }

@@ -351,7 +351,7 @@ export class WebshopManager {
                 options.callback(order);
             },
         }).catch(async (error: unknown) => {
-            if (error instanceof StalePaymentError && error.orderId && error.invalidation && !options.signal?.aborted) {
+            if (error instanceof StalePaymentError && error.orderId && !options.signal?.aborted) {
                 // A network refresh ends the cursor transaction. Only restart if no rows were delivered.
                 const fresh = await this.orders.fetchById(error.orderId, error.invalidation);
                 if (fresh && retry) {

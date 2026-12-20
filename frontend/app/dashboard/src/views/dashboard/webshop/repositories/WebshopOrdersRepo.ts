@@ -181,6 +181,10 @@ export class WebshopOrdersRepo {
             }
         }
         await this.store.putAll(orders, { snapshot: { ...snapshot, verify } });
+        await this.verifyOrders(verify, verified);
+    }
+
+    private async verifyOrders(verify: Map<string, string | null>, verified: Map<string, PrivateOrder>) {
         for (const [id, marker] of verify) {
             const fresh = await this.fetchAndStoreOrder(id, marker);
             if (!fresh) {
@@ -195,7 +199,11 @@ export class WebshopOrdersRepo {
      * @returns undefined if the order does not exist or is deleted
      */
     async fetchById(id: string, invalidation?: string | null): Promise<PrivateOrder | undefined> {
-        const order = await this.fetchAndStoreOrder(id, invalidation);
+        const verify = new Map<string, string | null>();
+        let order = await this.fetchAndStoreOrder(id, invalidation, verify);
+        if (verify.has(id)) {
+            order = await this.fetchAndStoreOrder(id, invalidation);
+        }
         if (!order) {
             return undefined;
         }
@@ -208,7 +216,7 @@ export class WebshopOrdersRepo {
         return order;
     }
 
-    private async fetchAndStoreOrder(id: string, invalidation?: string | null) {
+    private async fetchAndStoreOrder(id: string, invalidation?: string | null, verify?: Map<string, string | null>) {
         const payments = await this.store.paymentSnapshot();
         if (invalidation === undefined) {
             invalidation = await this.store.paymentInvalidation(id);
@@ -221,7 +229,7 @@ export class WebshopOrdersRepo {
             return undefined;
         }
 
-        await this.store.putAll([order], { snapshot: payments });
+        await this.store.putAll([order], { snapshot: { ...payments, verify } });
         return order;
     }
 
@@ -241,11 +249,10 @@ export class WebshopOrdersRepo {
      */
     async putPatches(patches: PatchableArrayAutoEncoder<PrivateOrder>) {
         const payments = await this.store.paymentSnapshot();
-        const patched = await this.apiClient.putPatches(patches);
-
-        // Move all data to original order
+        let patched = await this.apiClient.putPatches(patches);
+        const verify = new Map<string, string | null>();
         try {
-            await this.store.putAll(patched, { snapshot: payments });
+            await this.store.putAll(patched, { snapshot: { ...payments, verify } });
         } catch (e) {
             console.error(e);
             // No db support or other error. Should ignore
@@ -258,6 +265,11 @@ export class WebshopOrdersRepo {
             console.error(e);
         }
 
+        if (verify.size) {
+            const verified = new Map<string, PrivateOrder>();
+            await this.verifyOrders(verify, verified);
+            patched = patched.map(order => verified.get(order.id) ?? order);
+        }
         this.eventBus.sendEvent('fetched', patched).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
         return patched;
     }
@@ -443,7 +455,7 @@ type PaymentSnapshot = {
     revision: number;
     unsaved: Map<string, UnsavedPaymentUpdate>;
     invalidations: Map<string, string>;
-    /** For a sync page, defer these orders to a fresh GET outside the write transaction. */
+    /** Defer conflicting responses to a fresh GET outside the write transaction. Omit for verification GETs. */
     verify?: Map<string, string | null>;
     cleared?: Map<string, Map<string, PrivatePayment>>;
 };
@@ -851,12 +863,14 @@ export class OrdersStore {
     }
 
     private async assertPaymentCurrent(id: string) {
-        if (this.needsPaymentRefresh(id)) {
+        const marker = await this.paymentInvalidation(id);
+        const pending = this.needsPaymentRefresh(id);
+        if (pending && marker) {
             throw new StalePaymentError();
         }
-        const marker = await this.paymentInvalidation(id);
-        if (marker) {
-            throw new StalePaymentError(id, marker);
+        // Another tab can clear the marker but not our in-memory failure. Allow a targeted refresh.
+        if (marker || pending) {
+            throw new StalePaymentError(id, marker ?? undefined);
         }
     }
 
@@ -1045,8 +1059,7 @@ export class OrdersStore {
         const stored = await this.readOrder(order.id, transaction);
         const latest = stored ? this.orderPayments(stored.order) : snapshot?.cleared?.get(order.id) ?? new Map<string, PrivatePayment>();
         if (snapshot?.verify) {
-            // A later page can observe a reversal after a PATCH made during this sync.
-            // On a same-second tie neither the page nor the stored status proves which came last.
+            // On a same-second tie neither the response nor the stored status proves which came last.
             const synced = (stored?.syncRevision ?? 0) > snapshot.revision;
             for (const [id, payment] of this.orderPayments(order)) {
                 const revision = revisions.get(id);
