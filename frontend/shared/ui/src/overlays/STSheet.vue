@@ -29,11 +29,11 @@
 
 <script setup lang="ts">
 import { BottomSheetGesture } from '@stamhoofd/browser-navigation';
-import STSheetHandle from './STSheetHandle.vue';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { nextTick, onBeforeUnmount, useTemplateRef, watchPostEffect } from 'vue';
 import STButton from '#actions/STButton.vue';
 import STTitle from '#typography/STTitle.vue';
+import STSheetHandle from './STSheetHandle.vue';
 
 const props = defineProps<{
     title: string;
@@ -129,6 +129,12 @@ function drawDrag(time: number) {
     frame = moving ? requestAnimationFrame(drawDrag) : undefined;
     if (!moving && !drag.isTouching && drag.isClosed) {
         open.value = false;
+        // A controlled sheet can refuse dismissal. Keep the handle reachable for another attempt.
+        void nextTick(() => {
+            if (open.value && drag?.isClosed) {
+                resetDrag();
+            }
+        });
     }
 }
 
@@ -137,11 +143,14 @@ function sample(event: PointerEvent) {
 }
 
 function startDrag(event: PointerEvent) {
-    if (event.button !== 0 || pointer !== undefined || drag?.isClosed || !dialog.value) {
+    if (!event.isPrimary || event.button !== 0 || pointer !== undefined || drag?.isClosed || !dialog.value) {
         return;
     }
     event.preventDefault();
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    // Touch pointers already have implicit capture on the touched element.
+    if (event.pointerType !== 'touch') {
+        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    }
     pointer = event.pointerId;
     drag ??= new BottomSheetGesture();
     drag.start({ ...sample(event), sheetHeight: dialog.value.offsetHeight, scrollTop: 0, maxScrollTop: 0 });
@@ -154,7 +163,13 @@ function moveDrag(event: PointerEvent) {
 }
 
 function endDrag(event: PointerEvent) {
-    if (event.pointerId !== pointer || !drag) {
+    if (event.pointerId === pointer) {
+        releaseDrag(event);
+    }
+}
+
+function releaseDrag(event: PointerEvent) {
+    if (!drag) {
         return;
     }
     pointer = undefined;
@@ -172,6 +187,10 @@ function endDrag(event: PointerEvent) {
 let startedOutside = false;
 
 function onPointerDown(event: PointerEvent) {
+    if (pointer !== undefined && event.pointerId !== pointer) {
+        releaseDrag(event);
+        return;
+    }
     startedOutside = outside(event);
 }
 

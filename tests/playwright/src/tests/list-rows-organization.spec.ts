@@ -129,41 +129,6 @@ for (const mobile of [false, true]) {
             await WorkerData.resetDatabase();
         });
 
-        if (mobile) {
-            test('drags the display menu without losing the selected member fields', async ({ page }) => {
-                test.slow();
-                const { organization, user } = await seedMember();
-                await loginAs(page, user);
-                await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/leden/allemaal`);
-                const row = await enableList(page, 'Nora Peeters');
-                await openDisplay(page, mobile);
-                const display = page.getByRole('dialog', { name: 'Weergave' });
-                const handle = display.getByTestId('sheet-handle');
-                await expect(handle).toBeVisible();
-                const bar = (await handle.boundingBox())!;
-                const x = bar.x + bar.width / 2;
-                const y = bar.y + bar.height / 2;
-                const top = () => handle.evaluate(element => element.getBoundingClientRect().top);
-
-                await page.mouse.move(x, y);
-                await page.mouse.down();
-                await page.mouse.move(x, y + 40);
-                await expect.poll(top).toBeCloseTo(bar.y + 40);
-                await page.mouse.move(x, y + 10);
-                await page.mouse.up();
-                await expect.poll(top).toBeCloseTo(bar.y);
-
-                await field(page, 'Geboortedatum').tap();
-                await page.mouse.move(x, y);
-                await page.mouse.down();
-                await page.mouse.move(x, y + 350, { steps: 5 });
-                await page.mouse.up();
-                await expect(display).toHaveCount(0);
-                await expect(page.getByRole('button', { name: 'Weergave', exact: true })).toBeFocused();
-                await expect(row).toContainText('Geboortedatum: 10/03/1992');
-            });
-        }
-
         for (const table of ['members', 'registrations']) {
             test(`restores only permitted fields in the ${table} list after losing access`, async ({ page }) => {
                 test.slow();

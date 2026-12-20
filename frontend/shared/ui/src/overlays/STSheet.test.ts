@@ -249,6 +249,30 @@ test('restores the modal when the parent rejects a native form dismissal', async
     expect(screen.getByRole('dialog').element().matches(':modal')).toBe(true);
 });
 
+test('returns the phone menu to its position when the parent refuses a drag dismissal', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(390, 844);
+    setTestDevice({ platform: 'iOS', phone: true });
+    try {
+        const update = vi.fn();
+        const screen = render(STSheet, {
+            props: { 'open': true, 'variant': 'menu', 'title': 'Weergave', 'closeLabel': 'Sluiten', 'onUpdate:open': update },
+            slots: { default: 'Zichtbare gegevens' },
+        });
+        const dialog = screen.getByRole('dialog');
+        const handle = screen.getByTestId('sheet-handle');
+        const top = () => handle.element().getBoundingClientRect().top;
+        const initial = top();
+        for (const attempt of [1, 2]) {
+            await userEvent.dragAndDrop(handle, dialog, { targetPosition: { x: 180, y: 380 } });
+            await expect.poll(() => update.mock.calls.length).toBe(attempt);
+            await expect.poll(top).toBeCloseTo(initial);
+        }
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
 test('keeps menu controls clear of landscape phone insets', async () => {
     const { innerWidth, innerHeight } = window;
     await page.viewport(844, 390);

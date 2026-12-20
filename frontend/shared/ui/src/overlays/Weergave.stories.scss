@@ -3,8 +3,12 @@
 .display-settings {
     display: grid;
     gap: 12px;
-    padding: 14px 14px 8px;
+    padding: 8px 14px;
     border-bottom: $border-width-thin solid $color-border-lighter;
+
+    &:has(> [role='radiogroup']) {
+        padding-top: 14px;
+    }
 
     .display-fields {
         display: grid;

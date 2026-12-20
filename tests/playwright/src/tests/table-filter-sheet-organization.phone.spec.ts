@@ -9,7 +9,7 @@ import { GroupService } from '@stamhoofd/backend/services/GroupService';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Organization, User } from '@stamhoofd/models';
-import { GroupFactory, MemberFactory, OrganizationFactory, RegistrationFactory, UserFactory } from '@stamhoofd/models';
+import { GroupFactory, MemberFactory, OrganizationFactory, Platform, RegistrationFactory, UserFactory } from '@stamhoofd/models';
 import { Address, appToUri, MemberDetails, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
@@ -90,6 +90,68 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await membersMenu.locator('button.menu-button', { hasText: 'Meer' }).click();
         await page.getByTestId('context-menu-item-title').filter({ hasText: 'Alle leden (alle werkjaren)' }).click();
     }
+
+    test('drags the display menu by touch without moving it when scrolling the fields', async ({ page }) => {
+        test.setTimeout(90_000);
+        const platform = await Platform.getForEditing();
+        const flags = platform.config.featureFlags;
+        platform.config.featureFlags = [...flags, 'table-list-view'];
+        await platform.save();
+        try {
+            await page.setViewportSize({ width: 390, height: 480 });
+            await openAllMembers(page, await seed());
+            const trigger = page.getByRole('button', { name: 'Weergave', exact: true });
+            await trigger.tap();
+            const sheet = page.getByRole('dialog', { name: 'Weergave' });
+            const handle = sheet.getByTestId('sheet-handle');
+            await expect(handle).toBeVisible();
+            const top = () => handle.evaluate(element => element.getBoundingClientRect().top);
+            const initial = await top();
+            const touch = (type: string, distance: number, pointerId = 1) => handle.dispatchEvent(type, {
+                pointerType: 'touch', pointerId, isPrimary: pointerId === 1,
+                clientX: 195, clientY: initial + 2 + distance, button: 0,
+            });
+
+            await touch('pointerdown', 0);
+            await touch('pointermove', 40);
+            // The first 8 px determine the direction of the gesture.
+            await expect.poll(top).toBeCloseTo(initial + 32);
+            await touch('pointermove', 10);
+            await touch('pointerup', 10);
+            await expect.poll(top).toBeCloseTo(initial);
+
+            for (const cancel of ['pointercancel', 'second finger']) {
+                await touch('pointerdown', 0);
+                await touch('pointermove', 200);
+                await expect.poll(top).toBeGreaterThan(initial + 100);
+                if (cancel === 'pointercancel') {
+                    await touch('pointercancel', 200);
+                } else {
+                    await touch('pointerdown', 0, 2);
+                    await touch('pointerup', 0, 2);
+                    await touch('pointerup', 200);
+                }
+                await expect.poll(top).toBeCloseTo(initial);
+            }
+
+            const fields = sheet.getByRole('listbox');
+            await fields.getByRole('option').last().scrollIntoViewIfNeeded();
+            await expect.poll(() => fields.evaluate(element => element.parentElement!.scrollTop)).toBeGreaterThan(0);
+            expect(await top()).toBeCloseTo(initial);
+            const birthday = fields.getByRole('option', { name: 'Geboortedatum', exact: true });
+            await birthday.tap();
+            await touch('pointerdown', 0);
+            await touch('pointermove', 220);
+            await touch('pointerup', 220);
+            await expect(sheet).toHaveCount(0);
+            await expect(trigger).toBeFocused();
+            await trigger.tap();
+            await expect(birthday).toHaveAttribute('aria-checked', 'true');
+        } finally {
+            platform.config.featureFlags = flags;
+            await platform.save();
+        }
+    });
 
     test('opens the filter list without active filters, and adds, edits and removes filters in the bottom sheet', async ({ page }) => {
         test.setTimeout(90_000);
