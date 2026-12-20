@@ -791,7 +791,7 @@ async function mountSortedOrders(search = '') {
     return { fetcher, selection, find, orders, stored, actions: table.actions, present: table.present };
 }
 
-test.each(['general', 'context'])('offers single-order actions in the %s menu after sorting 119 exclusions onto multiple pages', async (entry) => {
+test.each(['general', 'context'])('offers single-order actions in the %s menu after sorting and refreshing 119 exclusions on multiple pages', async (entry) => {
     const { fetcher, selection, find, actions, present, orders } = await mountSortedOrders('Peeters');
     expect(selection.getExpectedSelectionLength()).toBe(1);
     const other = find('118')!.querySelector('input')!;
@@ -803,6 +803,12 @@ test.each(['general', 'context'])('offers single-order actions in the %s menu af
     await nextTick();
     expect(fetcher.objects).toHaveLength(10);
     expect(selection.getExpectedSelectionLength()).toBe(1);
+
+    fetcher.reset(true, true);
+    await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
+    await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
+    expect(fetcher.objects).toHaveLength(10);
+    expect(fetcher.nextRequest).not.toBeNull();
 
     const names = ['Open', 'Bewerken', 'Kopieer'];
     const handled = vi.fn();
@@ -833,6 +839,22 @@ test.each(['general', 'context'])('offers single-order actions in the %s menu af
     await userEvent.click(titles.find(title => title.textContent === 'Open')!);
     await expect.poll(() => handled.mock.calls).toEqual([[[orders[0]], true]]);
     await menu.unmount();
+});
+
+test('recounts grouped exclusions when a sync replaces an excluded order beyond the first page', async () => {
+    const { fetcher, selection, orders, find } = await mountSortedOrders('Peeters');
+    orders[119] = { id: 'new' };
+    fetcher.reset(true, true);
+    await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
+    await expect.poll(() => selection.getExpectedSelectionLength()).toBe(2);
+    expect(fetcher.totalFilteredCount).toBe(120);
+    expect(fetcher.objects).toHaveLength(10);
+    const menu = selection.buildMenuSelection();
+    expect(menu.singleSelection).toBeUndefined();
+    expect(menu.selection.markedRows.size).toBe(119);
+    const handler = vi.fn();
+    await new InMemoryTableAction<Item>({ handler }).handle(menu.selection);
+    expect(handler).toHaveBeenCalledExactlyOnceWith([orders[0], orders[119]], true);
 });
 
 test('clears the last grouped selection on the first page after sorting 120 orders again', async () => {

@@ -63,7 +63,8 @@ export function useTableSelection<Value extends TableListable>(
     const markedRowsAreSelected = ref(true);
     const grouped = computed(() => !!props.tableObjectFetcher.objectFetcher.getBulkSort?.(getActionSort()));
     const selectedInGroup = ref(false);
-    const partialSelectionCount = ref<number | null>(null);
+    // A confirmed zero belongs to the current query. An unconfirmed last exclusion blocks later queries too.
+    const partialSelectionCount = ref<number | null | 'blocked'>(null);
     let pendingCheck: { controller: AbortController; queryChanged: boolean } | undefined;
     watch([() => markedRows.size, markedRowsAreSelected], ([size, explicit], [previousSize]) => {
         pendingCheck?.controller.abort();
@@ -71,7 +72,7 @@ export function useTableSelection<Value extends TableListable>(
         // Toggled rows match the current query, even when other exclusions are on unloaded pages.
         // Leave the last deselection to checkLastExclusion.
         const count = partialSelectionCount.value;
-        const remaining = !explicit && size > 0 && count ? count + previousSize - size : 0;
+        const remaining = !explicit && size > 0 && typeof count === 'number' ? count + previousSize - size : 0;
         partialSelectionCount.value = remaining > 0 ? remaining : null;
     }, { flush: 'sync' });
     watch([
@@ -81,7 +82,7 @@ export function useTableSelection<Value extends TableListable>(
         // Only a new selection can supersede the last manual exclusion in the original query.
         if (pendingCheck) {
             pendingCheck.queryChanged = true;
-        } else if (partialSelectionCount.value !== 0) {
+        } else if (partialSelectionCount.value !== 'blocked') {
             partialSelectionCount.value = null;
         }
     }, { flush: 'sync' });
@@ -128,16 +129,45 @@ export function useTableSelection<Value extends TableListable>(
 
     // Sorting discards the loaded pages, but keeps the same query and selection.
     watch(() => props.tableObjectFetcher.sort, () => {
-        if (!markedRowsAreSelected.value && matchingMarkedRows.value && partialSelectionCount.value !== 0) {
+        if (!markedRowsAreSelected.value && matchingMarkedRows.value && partialSelectionCount.value !== 'blocked') {
             const remaining = values.value.length - matchingMarkedRows.value.length;
             partialSelectionCount.value = remaining > 0 ? remaining : null;
         }
     }, { flush: 'sync' });
     watch(() => props.tableObjectFetcher.totalFilteredCount, () => {
-        if (partialSelectionCount.value !== 0) {
+        if (partialSelectionCount.value !== 'blocked') {
             partialSelectionCount.value = null;
         }
     }, { flush: 'sync' });
+
+    // A sync can replace an excluded order without changing the total. Count the refreshed
+    // selection once both the first page and the filtered total are available.
+    watch(() => {
+        if (!grouped.value || markedRowsAreSelected.value || !markedRows.size || partialSelectionCount.value !== null) {
+            return;
+        }
+        const total = props.tableObjectFetcher.totalFilteredCount;
+        if (total === null || !values.value.length || total <= values.value.length) {
+            return;
+        }
+        return buildSelectionObject([...markedRows.value.values()], false);
+    }, async (selection, _, onCleanup) => {
+        if (!selection) {
+            return;
+        }
+        const controller = new AbortController();
+        onCleanup(() => controller.abort());
+        try {
+            const remaining = await selection.fetcher.fetchCount(selection.filter, { signal: controller.signal });
+            if (!controller.signal.aborted && partialSelectionCount.value === null) {
+                partialSelectionCount.value = remaining;
+            }
+        } catch (error) {
+            if (!controller.signal.aborted) {
+                reportCaughtException('browser.table.selection_count')(error);
+            }
+        }
+    });
 
     const isAllSelected = computed({
         get: () => {
@@ -148,7 +178,7 @@ export function useTableSelection<Value extends TableListable>(
             if (markedRowsAreSelected.value) {
                 return count > 0 && count === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);
             } else {
-                return partialSelectionCount.value !== 0 && count === 0;
+                return partialSelectionCount.value !== 'blocked' && count === 0;
             }
         },
         set: (selected: boolean) => {
@@ -169,7 +199,7 @@ export function useTableSelection<Value extends TableListable>(
             return null;
         }
 
-        if (partialSelectionCount.value === 0) {
+        if (partialSelectionCount.value === 'blocked') {
             return 0;
         }
         // Exclusions can outlive a filter. Only subtract those known to be in the current result.
@@ -459,7 +489,7 @@ export function useTableSelection<Value extends TableListable>(
         if (markedRowsAreSelected.value) {
             return found;
         } else {
-            return partialSelectionCount.value !== 0 && !found;
+            return partialSelectionCount.value !== 'blocked' && !found;
         }
     }
 
@@ -501,7 +531,7 @@ export function useTableSelection<Value extends TableListable>(
         pendingCheck = check;
         const { signal } = check.controller;
         // Pending and failed checks must never select rows revealed by widening the filter.
-        partialSelectionCount.value = 0;
+        partialSelectionCount.value = 'blocked';
         const exclusions = [...markedRows.value.values()];
         const remainingRequest = buildSelectionObject(exclusions, false).filter;
         const excludedRequest = total === null ? null : buildSelectionObject(exclusions, true).filter;
@@ -534,7 +564,7 @@ export function useTableSelection<Value extends TableListable>(
     }
 
     function setInvisibleSelectionValue(value: Value, selected: boolean) {
-        if (partialSelectionCount.value === 0 && (!pendingCheck || pendingCheck.queryChanged || !markedRows.value.has(value.id))) {
+        if (partialSelectionCount.value === 'blocked' && (!pendingCheck || pendingCheck.queryChanged || !markedRows.value.has(value.id))) {
             // Start a fresh explicit selection instead of reviving an unconfirmed inverse selection.
             isAllSelected.value = false;
         }
