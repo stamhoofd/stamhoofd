@@ -163,7 +163,7 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
         await page.getByRole('option', { name: 'Selecteer Aangevinkt', exact: true }).click();
         // A click next to the filter sheet closes it
         await page.locator('.positionable-sheet').last().click({ position: { x: 5, y: 5 } });
-        await expect(page.locator('.st-menu')).toHaveCount(0);
+        await expect(page.locator('.positionable-sheet')).toHaveCount(0);
 
         const pill = topView(page).getByTestId('condition-pill');
         await expect(pill).toHaveCount(1);
