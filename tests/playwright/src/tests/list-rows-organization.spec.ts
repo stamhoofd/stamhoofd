@@ -118,11 +118,14 @@ for (const mobile of [false, true]) {
 
         test.beforeEach(async () => {
             const platform = await Platform.getForEditing();
-            platform.config.featureFlags = [judicialRecordFeatureFlag];
+            platform.config.featureFlags = [...platform.config.featureFlags.filter(flag => flag !== 'table-list-view' && flag !== judicialRecordFeatureFlag), judicialRecordFeatureFlag];
             await platform.save();
         });
 
         test.afterEach(async () => {
+            const platform = await Platform.getForEditing();
+            platform.config.featureFlags = platform.config.featureFlags.filter(flag => flag !== 'table-list-view' && flag !== judicialRecordFeatureFlag);
+            await platform.save();
             await WorkerData.resetDatabase();
         });
 

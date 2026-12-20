@@ -132,7 +132,7 @@ export class Column<T, ValueType> {
         if (this.isListValueEmpty?.(value) ?? (value == null || value === '' || (Array.isArray(value) && !value.length))) {
             return;
         }
-        const label = this.format(value, this.renderWidth ?? this.recommendedWidth).trim();
+        const label = this.format(value, this.recommendedWidth).trim();
         if (label) {
             return { label, style: this.getStyleForObject?.(row, false) ?? this.getStyle?.(value, false) };
         }

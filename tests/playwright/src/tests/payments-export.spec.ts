@@ -4,7 +4,7 @@ setup();
 
 // other imports
 import type { Download, Page } from '@playwright/test';
-import { expect } from '@playwright/test';
+import { devices, expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { Group, Member, Organization, User } from '@stamhoofd/models';
@@ -157,45 +157,68 @@ function getCell(headers: Row, row: Row, header: string): string | number | Date
     return row[index];
 }
 
-test.describe('Payments list @table-list-view', () => {
-    test.beforeAll(() => {
-        TestUtils.setPermanentEnvironment('userMode', 'organization');
-    });
+for (const mobile of [false, true]) {
+    test.describe(`Payments list on ${mobile ? 'mobile' : 'desktop'} @table-list-view`, () => {
+        if (mobile) {
+            const { viewport, userAgent, isMobile, hasTouch } = devices['iPhone 13'];
+            test.use({ viewport, userAgent, isMobile, hasTouch });
+        }
 
-    test('shows the payment method icon only while its list field is enabled', async ({ page }) => {
-        const organization = await createOrganization('PaymentsList');
-        organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'table-list-view'];
-        await organization.save();
-        const group = await new GroupFactory({ organization, name: new TranslatedString('Kapoenen'), price: 40_0000 }).create();
-        const member = await new MemberFactory({ organization, firstName: 'Eva', lastName: 'Peeters' }).create();
-        await createPaidRegistration({ organization, member, group, price: 40_0000 });
-        const user = await new UserFactory({
-            organization,
-            permissions: Permissions.create({ level: PermissionLevel.Full }),
-        }).create();
-        await loginAs({ page, user });
-        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/boekhouding/betalingen`);
-        const row = page.getByTestId('table-list').getByTestId('table-row');
-        const icon = row.locator('.st-thumbnail .location');
-        await expect(row).toContainText('Ter plaatse');
-        await expect(icon).toBeVisible();
-        await page.getByRole('button', { name: 'Weergave', exact: true }).click();
-        const method = page.getByRole('listbox').getByRole('option', { name: 'Betaalmethode', exact: true });
-        await method.click();
-        await expect(method).toHaveAttribute('aria-checked', 'false');
-        await page.keyboard.press('Escape');
-        await expect(row).not.toContainText('Ter plaatse');
-        await expect(icon).toHaveCount(0);
-        await page.reload();
-        await expect(row).toBeVisible();
-        await expect(icon).toHaveCount(0);
-        await page.getByRole('button', { name: 'Weergave', exact: true }).click();
-        await method.click();
-        await page.keyboard.press('Escape');
-        await expect(row).toContainText('Ter plaatse');
-        await expect(icon).toBeVisible();
+        test.beforeAll(() => {
+            TestUtils.setPermanentEnvironment('userMode', 'organization');
+        });
+
+        test('shows the payment method icon only while its list field is enabled', async ({ page }) => {
+            test.slow();
+            const organization = await createOrganization(mobile ? 'PaymentsListPhone' : 'PaymentsList');
+            const group = await new GroupFactory({ organization, name: new TranslatedString('Kapoenen'), price: 40_0000 }).create();
+            const member = await new MemberFactory({ organization, firstName: 'Eva', lastName: 'Peeters' }).create();
+            await createPaidRegistration({ organization, member, group, price: 40_0000 });
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            await loginAs({ page, user });
+            await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/boekhouding/betalingen`);
+            const display = page.getByRole('button', { name: 'Weergave', exact: true });
+            await expect(page.getByTestId('table-row').filter({ hasText: 'Ter plaatse' })).toBeVisible();
+            await expect(page.getByTestId('table-head')).toHaveCount(1);
+            await expect(page.getByTestId('table-list')).toHaveCount(0);
+            await expect(display).toHaveCount(0);
+
+            organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'table-list-view'];
+            await organization.save();
+            await page.reload();
+            const row = page.getByTestId('table-list').getByTestId('table-row');
+            const icon = row.locator('.st-thumbnail .location');
+            async function closeDisplay() {
+                if (mobile) {
+                    await page.touchscreen.tap(10, 10);
+                } else {
+                    await page.keyboard.press('Escape');
+                }
+                await expect(page.getByRole('dialog', { name: 'Weergave' })).toHaveCount(0);
+            }
+            await expect(row).toContainText('Ter plaatse');
+            await expect(icon).toBeVisible();
+            await display.click();
+            const method = page.getByRole('listbox').getByRole('option', { name: 'Betaalmethode', exact: true });
+            await method.click();
+            await expect(method).toHaveAttribute('aria-checked', 'false');
+            await closeDisplay();
+            await expect(row).not.toContainText('Ter plaatse');
+            await expect(icon).toHaveCount(0);
+            await page.reload();
+            await expect(row).toBeVisible();
+            await expect(icon).toHaveCount(0);
+            await display.click();
+            await method.click();
+            await closeDisplay();
+            await expect(row).toContainText('Ter plaatse');
+            await expect(icon).toBeVisible();
+        });
     });
-});
+}
 
 test.describe('Payments Excel export @payments-export', () => {
     test.beforeAll(() => {

@@ -6,6 +6,7 @@
     </STTableRowTitle>
     <STSecondaryText v-if="fields.description" :label="fields.description" />
     <STSecondaryText v-if="fields.method" :label="fields.method" />
+    <STSecondaryText v-for="detail in fields.details" :key="detail.id" :label="detail.label" />
     <STTableRowFooter v-if="fields.tags.length">
         <STTag v-for="tag in fields.tags" :key="tag.id" :icon="tag.icon" :variant="tag.variant" :label="tag.label" />
     </STTableRowFooter>
@@ -50,7 +51,8 @@ const method = computed<{ src?: string; icon: string }>(() => {
 const fields = computed(() => {
     const { payment, columns } = props;
     const tags: { id: string; icon: string; label: string; variant?: IconVariant }[] = [];
-    const result = { id: '', description: '', price: '', method: '', tags };
+    const details: { id: string; label: string }[] = [];
+    const result = { id: '', description: '', price: '', method: '', details, tags };
     for (const column of columns) {
         const id = column.id;
         const label = column.getListField(payment)?.label;
@@ -69,8 +71,10 @@ const fields = computed(() => {
             }
         } else if (id === 'description') {
             result.description = label;
-        } else {
+        } else if (id === 'type' || id === 'hasInvoice') {
             tags.push({ id, icon: column.icon ?? 'label', label: column.name + ': ' + label });
+        } else {
+            details.push({ id, label: column.name + ': ' + label });
         }
     }
     return result;

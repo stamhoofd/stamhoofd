@@ -6,10 +6,38 @@ import { PaymentCustomer, PaymentGeneral, PaymentMethod, PaymentMethodHelper, Pa
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { afterEach, expect, test } from 'vitest';
+import { page } from 'vitest/browser';
 import { Column } from '#tables/classes/Column';
 import PaymentListRow from './PaymentListRow.vue';
 
 enableAutoUnmount(afterEach);
+
+test('wraps a full transfer reference on a phone', async () => {
+    await page.viewport(390, 844);
+    const reference = 'Betaling voor het zomerkamp van de jongste leden en hun begeleiders met busvervoer heen en terug';
+    const transfer = new Column<PaymentGeneral, string>({
+        id: 'transferDescription', name: 'Mededeling', getValue: () => reference,
+    });
+    const wrapper = mount(PaymentListRow, {
+        props: { payment: PaymentGeneral.create({ method: PaymentMethod.Transfer }), columns: [transfer] },
+        attachTo: document.body,
+    });
+    const text = wrapper.findAll('span').find(el => el.element.childElementCount === 0 && el.text().includes(reference))!.element;
+    expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+    expect(text.getBoundingClientRect().height).toBeGreaterThan(parseFloat(getComputedStyle(text).lineHeight));
+});
+
+test('keeps the year in the list after narrowing the date column', () => {
+    const date = new Column<PaymentGeneral, string>({
+        id: 'createdAt', name: 'Datum', getValue: () => '10/03/2026',
+        recommendedWidth: 200, format: (value, width) => width < 140 ? value.slice(0, 5) : value,
+    });
+    date.renderWidth = 100;
+    const payment = PaymentGeneral.create({ method: PaymentMethod.Transfer });
+    const wrapper = mount(PaymentListRow, { props: { payment, columns: [date] } });
+    expect(date.getFormattedValue(payment)).toBe('10/03');
+    expect(wrapper.text()).toContain('10/03/2026');
+});
 
 const method = new Column<PaymentGeneral, PaymentMethod>({
     id: 'method', name: 'Betaalmethode',
