@@ -90,3 +90,20 @@ test('shows actions that the parent only adds later, such as Wissen once there a
     expect(screen.container.querySelector('h2 button')?.textContent).toBe('Wissen');
     expect(screen.container.querySelector('h2')!.classList.contains('style-with-button')).toBe(true);
 });
+
+test('centers the actions on the first line of a title that wraps', () => {
+    const screen = render(() => h('div', { class: 'st-view', style: 'width: 240px' }, [
+        h('main', [
+            h(STTitle, { level: 2, size: 'large' }, {
+                default: () => 'Actieve filters van deze lijst',
+                actions: () => h('button', { type: 'button' }, 'Wissen'),
+            }),
+        ]),
+    ]));
+    const title = screen.container.querySelector('h2 > div:first-child')!;
+    const lineHeight = parseFloat(getComputedStyle(title).lineHeight);
+    const button = screen.getByRole('button', { name: 'Wissen' }).element().getBoundingClientRect();
+
+    expect(title.getBoundingClientRect().height).toBeGreaterThan(lineHeight * 1.5);
+    expect((button.top + button.bottom) / 2).toBeCloseTo(title.getBoundingClientRect().top + lineHeight / 2, 0);
+});

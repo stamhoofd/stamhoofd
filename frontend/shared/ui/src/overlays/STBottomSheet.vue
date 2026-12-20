@@ -231,6 +231,17 @@ defineExpose({
                 max-height: calc(var(--vh) * 100);
                 contain: content;
             }
+
+            // A navigation bar without buttons only shows the title once the view scrolls, so the title of the view
+            // starts right below the handle instead of below an empty bar. The background of that bar then lies over
+            // the title, so it lets taps through to buttons next to the title.
+            :deep(.st-navigation-bar-container.collapsed + main) {
+                --st-navigation-bar-correction: var(--current-view-safe-area-top, 0px);
+            }
+
+            :deep(.st-navigation-bar-container.collapsed > .st-navigation-bar-background) {
+                pointer-events: none;
+            }
         }
     }
 }

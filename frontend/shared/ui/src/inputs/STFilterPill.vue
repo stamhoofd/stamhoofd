@@ -187,11 +187,12 @@ const growingSegment = computed<FilterPillSegment | null>(() => {
     return segments.value.at(-1) ?? null;
 });
 
-// Name and value share the free space equally, so a short value stays complete while a long name is truncated.
+// A growing value is a flexible track: the name first gets its natural width, the value the rest. The value keeps at
+// least 6em, so a short value stays complete and a long one partly visible when the name alone is too long.
 const columns = computed(() => {
     const columns: string[] = segments.value.map((segment) => {
         if (segment === growingSegment.value) {
-            return 'minmax(0, auto)';
+            return segment === 'value' ? 'minmax(min(6em, 100%), 1fr)' : 'minmax(0, auto)';
         }
         return segment === 'operator' ? 'max-content' : 'minmax(0, max-content)';
     });
