@@ -222,6 +222,7 @@ async function choose(item: FilterSheetItem) {
                     list: item.builder,
                     followMode: props.followMode,
                     saveHandler: props.saveHandler,
+                    appliedHandler: props.appliedHandler,
                 }),
             ],
         });

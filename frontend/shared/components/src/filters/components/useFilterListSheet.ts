@@ -5,8 +5,8 @@ import { ComponentWithProperties, NavigationController, usePresent } from '@stam
 import { GroupUIFilter } from '../GroupUIFilter';
 import type { UIFilter } from '../UIFilter';
 
-/** Below this width the active filters open in a bottom sheet, like the filter button of a table on a phone. */
-const bottomSheetWidth = 800;
+/** Below this width the active filters open in a bottom sheet, and a table shows no filter pills. */
+export const filterBottomSheetWidth = 800;
 
 /**
  * Opens the active filters of a list without filter pills, with Wissen and + Filter: in a bottom sheet on a phone,
@@ -25,7 +25,7 @@ export function useFilterListSheet() {
         const component = new ComponentWithProperties(NavigationController, {
             root: AsyncComponent(() => import('../UIFilterListSheetView.vue'), { filter }),
         });
-        if (deviceWidth.value < bottomSheetWidth) {
+        if (deviceWidth.value < filterBottomSheetWidth) {
             await present({ components: [component], modalDisplayStyle: 'bottom-sheet' });
             return;
         }

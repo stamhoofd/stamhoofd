@@ -135,7 +135,7 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
 import UIFilterPills from '#filters/components/UIFilterPills.vue';
 import { filterSheetWidth } from '#filters/components/useEditFilterInGroup.ts';
-import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
+import { filterBottomSheetWidth, useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import { GroupUIFilter } from '#filters/GroupUIFilter.ts';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -569,7 +569,7 @@ const canFilter = computed(() => {
 });
 
 // Below this width (phones) the table only shows a dot on the filter button, and the filter button opens the active filters in a bottom sheet
-const showFilterPills = computed(() => canFilter.value && deviceWidth.value >= 800);
+const showFilterPills = computed(() => canFilter.value && deviceWidth.value >= filterBottomSheetWidth);
 const selectedGroupUIFilter = computed(() => selectedUIFilter.value instanceof GroupUIFilter ? selectedUIFilter.value : null);
 
 async function editFilter(event: MouseEvent) {
