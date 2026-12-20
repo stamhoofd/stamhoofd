@@ -219,6 +219,38 @@ test('keeps a short value complete and truncates a long name at full width', () 
     expect(value.scrollWidth).toBe(value.clientWidth);
 });
 
+test('gives the name its natural width at full width and the value the rest', () => {
+    // Too narrow for the name and the value together, like a phone
+    const { container } = render(() => [
+        h('div', { style: 'width: 480px' }, [h(STFilterPill, { ...ageGroup, size: 'large' })]),
+        h('div', { style: 'width: 320px' }, [h(STFilterPill, { ...ageGroup, size: 'large', width: 'full' })]),
+    ]);
+    const [auto, full] = [...container.querySelectorAll<HTMLElement>('.st-filter-pill')];
+    const nameWidth = (pill: HTMLElement) => pill.querySelector('.name-segment')!.getBoundingClientRect().width;
+    const name = full.querySelector<HTMLElement>('.name-segment .text')!;
+    const value = full.querySelector('.value-segment')!.getBoundingClientRect();
+    const operator = full.querySelector('.operator-segment')!.getBoundingClientRect();
+    const remove = full.querySelector('.remove-segment')!.getBoundingClientRect();
+
+    expect(name.scrollWidth).toBe(name.clientWidth);
+    expect(nameWidth(full)).toBeCloseTo(nameWidth(auto), 1);
+    expect(value.left).toBe(operator.right);
+    expect(value.right).toBe(remove.left);
+});
+
+test('keeps part of a long value visible when the name alone is too long at full width', () => {
+    const { container } = render(() => h('div', { style: 'width: 320px' }, [
+        h(STFilterPill, { icon: 'warning', name: 'Ontbrekende gegevens van het lid en de ouders', operator: 'is', value: 'Adres, Noodcontact, Huisarts', size: 'large', width: 'full' }),
+    ]));
+    const name = container.querySelector<HTMLElement>('.name-segment .text')!;
+    const value = container.querySelector<HTMLElement>('.value-segment .text')!;
+
+    expect(container.querySelector('.st-filter-pill')!.getBoundingClientRect().width).toBe(320);
+    expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    expect(value.clientWidth).toBeGreaterThan(50);
+    expect(container.querySelector('.remove-segment')!.getBoundingClientRect().width).toBe(40);
+});
+
 const relation: PillProps = { icon: 'links', operator: 'Heeft', name: 'historische inschrijving', connector: 'en', conditions: [{ name: 'werkjaar', operator: 'is', value: '2025-2026' }] };
 const group: PillProps = { connector: 'of', conditions: [{ name: 'Leeftijdsgroep', operator: 'is', value: 'Givers' }, { name: '(…)' }] };
 

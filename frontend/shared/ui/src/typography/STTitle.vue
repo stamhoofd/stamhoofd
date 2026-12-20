@@ -12,7 +12,7 @@
                     <slot name="suffix" />
                 </span>
             </div>
-            <div>
+            <div class="title-actions">
                 <slot name="actions" />
             </div>
         </template>
@@ -50,7 +50,7 @@ defineSlots<{
     prefix?(): any;
     /** Shown after the title in a smaller font, e.g. an id or a count. */
     suffix?(): any;
-    /** Buttons aligned to the right of the title. Only for level 2: other levels have no styles for it. */
+    /** Buttons aligned to the right of the title, centered on its first line. Only for level 2: other levels have no styles for it. */
     actions?(): any;
 }>();
 
@@ -81,5 +81,14 @@ function headingClass() {
 <style scoped>
 .title-suffix {
     margin-inline-start: 5px;
+}
+
+/* The actions sit centered on the first line of the title, instead of the raised position of .style-with-button */
+.style-with-button > .title-actions:not(:first-child) {
+    align-self: flex-start;
+    /* The line height of the title styles, for browsers without the lh unit */
+    height: 1.3em;
+    height: 1lh;
+    margin-top: 0;
 }
 </style>
