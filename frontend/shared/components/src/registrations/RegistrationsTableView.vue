@@ -67,6 +67,7 @@ import { GroupType, mergeFilters, SortItemDirection } from '@stamhoofd/structure
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { useRegistrationsObjectFetcher } from '../fetchers/useRegistrationsObjectFetcher';
+import { getTablePeriodId } from '../filters/filter-builders/members';
 import { useAdvancedRegistrationWithMemberUIFilterBuilders } from '../filters/filter-builders/registrations-with-member';
 import { getRegistrationColumns } from '../members/helpers/getRegistrationColumns';
 import { useDirectRegistrationActions } from './classes/RegistrationActionBuilder';
@@ -103,6 +104,7 @@ const waitingList = computed(() => props.group && props.group.type === GroupType
 const { filterBuilders, loading: isLoadingFilters } = useAdvancedRegistrationWithMemberUIFilterBuilders({
     multipleGroups: props.organization === null || props.category !== null,
     currentGroup: props.group,
+    periodId: getTablePeriodId({ periodId: props.periodId, group: props.group }),
 });
 
 const actions: Ref<TableAction<ObjectType>[]> = ref([]);

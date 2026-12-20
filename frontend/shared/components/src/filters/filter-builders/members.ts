@@ -37,24 +37,43 @@ import { useAdvancedRegistrationsUIFilterBuilders } from './registrations';
  * - registered: every member registered for an age group in this period
  * - limited-registered: a part of the registered members, such as one age group
  * - limited: another part of the members, such as a waiting list or an activity
+ *
+ * The quick filters list the groups and activities of the period of the table, or of the current period when it has none.
  */
-export type MemberTableScope = { type: 'all' } | { type: 'registered'; periodId: string } | { type: 'limited-registered' } | { type: 'limited' };
+export type MemberTableScope = { type: 'all' } | { type: 'registered'; periodId: string } | { type: 'limited-registered'; periodId: string | null } | { type: 'limited'; periodId: string | null };
+
+/**
+ * The period of a members or registrations table, whose groups and activities the quick filters list.
+ * An activity belongs to the period of its start date, which is not always the period its members are registered in,
+ * so an activity table uses the current period (null).
+ */
+export function getTablePeriodId({ periodId, group }: { periodId: string | null; group: Group | null }): string | null {
+    if (periodId) {
+        return periodId;
+    }
+    if (group && group.type !== GroupType.EventRegistration) {
+        return group.periodId;
+    }
+    return null;
+}
 
 /**
  * The scope of the members table, from the same properties that decide its required filter.
  */
 export function getMemberTableScope({ customFilter, group, category, periodId, hasOrganization }: { customFilter: StamhoofdFilter | null; group: Group | null; category: GroupCategoryTree | null; periodId: string | null; hasOrganization: boolean }): MemberTableScope {
+    const tablePeriodId = getTablePeriodId({ periodId, group });
+
     if (customFilter) {
-        return { type: 'limited' };
+        return { type: 'limited', periodId: tablePeriodId };
     }
     if (category || group?.type === GroupType.Membership) {
-        return { type: 'limited-registered' };
+        return { type: 'limited-registered', periodId: tablePeriodId };
     }
     if (group) {
-        return { type: 'limited' };
+        return { type: 'limited', periodId: tablePeriodId };
     }
     if (periodId) {
-        return hasOrganization ? { type: 'registered', periodId } : { type: 'limited' };
+        return hasOrganization ? { type: 'registered', periodId } : { type: 'limited', periodId };
     }
     return { type: 'all' };
 }
@@ -117,6 +136,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
     const isPlatform = STAMHOOFD.userMode === 'platform';
     const hasPlatformPermissions = !!user?.permissions?.forPlatform(platform, user?.email ?? null);
     const currentPeriodId = isPlatform ? platform.period.id : organization.value?.period.period.id;
+    const tablePeriodId = scope.type === 'all' ? null : scope.periodId;
 
     const filterResponsibilities = (responsibilities: MemberResponsibility[]) => {
         return responsibilities.filter((r) => {
@@ -150,13 +170,14 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
     // that matches a quick filter exactly is shown as that quick filter.
     // A group (age group, waiting list or activity) belongs to one period, so the quick filters
     // on a group have no period condition.
-    if (currentPeriodId) {
+    const quickFilterPeriodId = tablePeriodId ?? currentPeriodId;
+    if (quickFilterPeriodId) {
         if (organization.value) {
             // The groups of the period the organization uses, which can differ from the platform period
-            const organizationPeriodId = organization.value.period.period.id;
+            const groupsPeriodId = tablePeriodId ?? organization.value.period.period.id;
 
             // In a table with the registered members of this period, a group has as many rows as members
-            const showAgeGroupCount = scope.type === 'all' || (scope.type === 'registered' && scope.periodId === organizationPeriodId);
+            const showAgeGroupCount = scope.type === 'all' || scope.type === 'registered';
 
             quickFilters.push(new RelationFilterBuilder({
                 name: $t('%wH'),
@@ -164,7 +185,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 type: GroupType.Membership,
                 key: 'groupId',
                 wrapper: registrationWrapper,
-                relationFetcher: groupsRelationFetcher({ periodId: organizationPeriodId, type: GroupType.Membership, showCount: showAgeGroupCount }),
+                relationFetcher: groupsRelationFetcher({ periodId: groupsPeriodId, type: GroupType.Membership, showCount: showAgeGroupCount }),
             }));
 
             // Members on a waiting list are mostly not registered, so this would find no one in a table with only registered members
@@ -175,7 +196,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                     type: GroupType.WaitingList,
                     key: 'groupId',
                     wrapper: registrationWrapper,
-                    relationFetcher: groupsRelationFetcher({ periodId: organizationPeriodId, type: GroupType.WaitingList, showCount: scope.type === 'all' }),
+                    relationFetcher: groupsRelationFetcher({ periodId: groupsPeriodId, type: GroupType.WaitingList, showCount: scope.type === 'all' }),
                 }));
             }
         } else if (isPlatform && platform.config.defaultAgeGroups.length > 0) {
@@ -186,7 +207,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 options: platform.config.defaultAgeGroups.map((group) => {
                     return new MultipleChoiceUIFilterOption(group.name, group.id);
                 }),
-                wrapper: currentRegistrationWrapper(currentPeriodId, {
+                wrapper: currentRegistrationWrapper(platform.period.id, {
                     group: {
                         defaultAgeGroupId: {
                             $in: FilterWrapperMarker,
@@ -202,7 +223,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             type: GroupType.EventRegistration,
             key: 'groupId',
             wrapper: registrationWrapper,
-            relationFetcher: eventGroupsRelationFetcher({ periodId: currentPeriodId, showCount: scope.type === 'all' }),
+            relationFetcher: eventGroupsRelationFetcher({ periodId: quickFilterPeriodId, showCount: scope.type === 'all' }),
         }));
     }
 
@@ -749,7 +770,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 name: $t('%c0'),
                 icon: 'links',
                 description: $t('Enkel het huidige werkjaar'),
-                builderGroups: getRegistrationFilters({ periodId: currentPeriodId }).value,
+                builderGroups: getRegistrationFilters({ periodId: currentPeriodId, showCount: scope.type === 'all' }).value,
                 wrapper: currentRegistrationWrapper(currentPeriodId, FilterWrapperMarker),
             }),
         );
@@ -762,7 +783,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 name: $t('%BU'),
                 icon: 'links',
                 description: $t('Ook vorige werkjaren'),
-                builderGroups: getRegistrationFilters().value,
+                builderGroups: getRegistrationFilters({ showCount: scope.type === 'all' }).value,
                 wrapper: registrationWrapper,
             }),
         );
