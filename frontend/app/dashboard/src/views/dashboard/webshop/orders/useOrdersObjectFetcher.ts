@@ -10,6 +10,7 @@ import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import type { OrderSortItem } from '../ordersIndexedDBSorters';
 import { getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
+import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 
 /**
@@ -166,7 +167,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 throw new Error('No sort items set');
             }
 
-            const grouped = data.sort.length === 3 && featureEnabled('table-list-view') ? groupedSort(data.sort) : null;
+            const listEnabled = featureEnabled('table-list-view');
+            const grouped = data.sort.length === 3 && listEnabled ? groupedSort(data.sort) : null;
             if (!grouped && data.sort.length > 2) {
                 throw new Error('Too many sort items set');
             }
@@ -200,6 +202,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             };
 
             let groupedCursor: IDBValidKey[] | null = null;
+            // A selection made in a group can still be active on the first page in columns.
+            const versionedColumns = listEnabled && !grouped && !options?.bulk && !data.pageFilter;
             let isCurrent: (() => Promise<boolean>) | undefined;
             let bulk = resume?.bulk;
             if (grouped && options?.bulk) {
@@ -236,9 +240,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 const page = grouped
                     ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null)
                     : null;
-                if (page) {
+                if (page || versionedColumns) {
                     // Sorting can see a newer version than the filter, even when it found no candidates.
-                    isCurrent = candidates?.isCurrent ?? page.isCurrent;
+                    isCurrent = candidates?.isCurrent ?? page?.isCurrent;
                 }
                 const sortedIds = page?.ids ?? await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter);
 
@@ -253,6 +257,10 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     groupedCursor = page.cursorFor(results[results.length - 1].id);
                 }
             } else {
+                if (versionedColumns) {
+                    const token = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
+                    isCurrent = async () => token === await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
+                }
                 await manager.streamOrdersWithPatchedTickets({
                     ...pageOptions,
                     filter,

@@ -832,7 +832,7 @@ test('exports the filtered orders after manually clearing the last match with a 
     expect(selection.hasSelection.value).toBe(false);
 });
 
-async function mountSortedOrders(search = '', getRevision = () => 0, selectionMode: 'exclude' | 'select' = 'exclude') {
+async function mountSortedOrders(search = '', getRevision = () => 0, selectionMode: 'exclude' | 'select' = 'exclude', versionedColumns = true) {
     const table = await mountList(120);
     const { fetcher, grouping, items, selection, find, viewport } = table;
     const orders = items.slice(0, 120).reverse();
@@ -854,8 +854,8 @@ async function mountSortedOrders(search = '', getRevision = () => 0, selectionMo
             ? new LimitedFilteredRequest({ ...request, pageFilter: { id: results.at(-1)!.id } })
             : undefined;
         const revision = getRevision();
-        const groupedPage = !options?.bulk && fetcher.objectFetcher.getBulkSort?.(request.sort);
-        return { results, next, isCurrent: groupedPage ? async () => revision === getRevision() : undefined };
+        const versioned = !options?.bulk && ((versionedColumns && !request.pageFilter) || fetcher.objectFetcher.getBulkSort?.(request.sort));
+        return { results, next, isCurrent: versioned ? async () => revision === getRevision() : undefined };
     };
     selection.isAllSelected.value = selectionMode === 'exclude';
     await toggleFirstRows(table, 119);
@@ -1006,10 +1006,10 @@ test.each([
     await menu.unmount();
 });
 
-test.each(['refresh', 'sort', 'regroup'])('recounts grouped exclusions after replacing an excluded order beyond the first page (%s)', async (change) => {
+test.each(['refresh', 'sort', 'regroup', 'regroup without column version'])('recounts grouped exclusions after replacing an excluded order beyond the first page (%s)', async (change) => {
     let revision = 0;
-    const { fetcher, grouping, selection, orders, find } = await mountSortedOrders('Peeters', () => revision);
-    if (change === 'regroup') {
+    const { fetcher, grouping, selection, orders, find } = await mountSortedOrders('Peeters', () => revision, 'exclude', change !== 'regroup without column version');
+    if (change.startsWith('regroup')) {
         grouping.value = null;
         fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
         await expect.poll(() => fetcher.objects[0]?.id).toBe('119');
@@ -1058,10 +1058,17 @@ test('clears the last grouped selection on the first page after sorting 120 orde
 
 test.each([
     'known total', 'unknown total', 'failed count', 'new choice', 'deleted exclusion',
-    'replaced exclusion', 'replaced exclusion before clearing search',
+    'replaced exclusion', 'replaced exclusion in columns', 'replaced exclusion before clearing search',
 ])('keeps the last exclusion tied to the original search (%s)', async (scenario) => {
     let revision = 0;
-    const { fetcher, selection, find, stored, orders } = await mountSortedOrders('Peeters', () => revision);
+    const { fetcher, grouping, selection, find, stored, orders } = await mountSortedOrders('Peeters', () => revision);
+    if (scenario === 'replaced exclusion in columns') {
+        grouping.value = null;
+        fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
+        await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
+        expect(fetcher.objects).toHaveLength(10);
+        expect(selection.getExpectedSelectionLength()).toBe(1);
+    }
     const originalCount = fetcher.objectFetcher.fetchCount;
     let finish!: () => void;
     const delayed = new Promise<void>(resolve => finish = resolve);
@@ -1091,7 +1098,8 @@ test.each([
         revision++;
         fetcher.totalCount = stored.length;
     }
-    if (scenario !== 'replaced exclusion') {
+    const clearSearch = !replaced || scenario === 'replaced exclusion before clearing search';
+    if (clearSearch) {
         fetcher.setSearchQuery('');
         await expect.poll(() => find('121')?.querySelector('input')?.checked).toBe(false);
     }
@@ -1099,8 +1107,12 @@ test.each([
     const cancel = new InMemoryTableAction<Item>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
     const checkDisabled = async () => {
         const { selection: current } = selection.buildMenuSelection();
-        await cancel.handle(current);
-        expect(cancel.handler).not.toHaveBeenCalled();
+        if (scenario === 'replaced exclusion in columns') {
+            expect((await cancel.getSelection(current, {})).items).toEqual([]);
+        } else {
+            await cancel.handle(current);
+            expect(cancel.handler).not.toHaveBeenCalled();
+        }
         expect(selection.hasSelection.value).toBe(false);
         expect(cancel.isDisabled(selection.hasSelection.value, current)).toBe(true);
     };
@@ -1118,7 +1130,7 @@ test.each([
         return;
     }
     await checkDisabled();
-    expect(find(scenario === 'replaced exclusion' ? '119' : '120')!.querySelector('input')!.checked).toBe(false);
+    expect(find(clearSearch ? '120' : '119')!.querySelector('input')!.checked).toBe(false);
     if (scenario === 'failed count' || replaced) {
         expect(current.markedRowsAreSelected).toBe(true);
         expect(current.markedRows.size).toBe(0);

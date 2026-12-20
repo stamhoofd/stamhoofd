@@ -11,7 +11,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { StringCompare } from '@stamhoofd/utility';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApp, ref } from 'vue';
@@ -19,6 +19,7 @@ import { IndexBoxDecoder } from './IndexBox';
 import { WebshopManager } from './WebshopManager';
 import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
+import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 
@@ -237,6 +238,43 @@ describe('Local webshop order sorting', () => {
         // The ticket filter also checks the decoded candidates, after the index lookup.
         const comparisons = normalize.mock.calls.filter(([value]) => value.startsWith('order-'));
         expect(comparisons.length).toBeLessThanOrEqual(orders.length + ids.length + (tickets ? ids.length * 2 : 0));
+    });
+
+    it.each([false, true])('checks the order version in columns after leaving a group (indexed filter: %s)', async (indexed) => {
+        const { manager, store, fetcher, order } = useGroupedSelection();
+        const initial = Array.from({ length: 12 }, (_, i) => order(String(i + 1), OrderStatus.Created, i + 1));
+        await store.putAll(initial);
+        const filter = indexed ? excluded : OrderRequiredFilterHelper.getDefault(manager.preview.id);
+        const table = new TableObjectFetcher({ objectFetcher: fetcher, maxLimit: 10 });
+        onTestFinished(() => table.destroy());
+        table.baseFilter = filter;
+        const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
+        const column = getOrderListFields([status]).find(field => field.id === 'status')!;
+        const sort: SortList = [{ key: 'number', order: DESC }];
+        table.setSort(sort, { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.currentEndIndex = 9;
+        await table.fetchIfNeeded();
+        expect(table.objects).toHaveLength(10);
+        await expect.poll(() => table.totalFilteredCount).toBe(12);
+        table.currentEndIndex = -1;
+        table.setSort(sort);
+        table.delayFetchUntil = null;
+        table.currentEndIndex = 9;
+        await table.fetchIfNeeded();
+        expect(table.objects).toHaveLength(10);
+        const check = table.firstPageVersionCheck;
+        expect(await check?.()).toBe(true);
+
+        const legacy = useOrdersObjectFetcher(manager, {}, () => false);
+        const page = await legacy.fetch(new LimitedFilteredRequest({ limit: 10, sort: legacy.extendSort!(sort), filter }), { signal: new AbortController().signal });
+        expect(page.isCurrent).toBeUndefined();
+        expect(page.results.map(row => row.id)).toEqual(table.objects.map(row => row.id));
+
+        await store.delete('1');
+        await store.putAll([order('new', OrderStatus.Created, 1)]);
+        expect(await fetcher.fetchCount(new CountFilteredRequest({ filter }))).toBe(12);
+        expect(await check?.()).toBe(false);
     });
 
     it('restarts grouped pagination when a move and an insertion mask a missing order', async () => {
