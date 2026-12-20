@@ -9,6 +9,7 @@
                 :key="item.key"
                 :value="item.key"
                 :label="item.label"
+                :description="item.description"
                 :icon="item.icon"
                 :highlight="query"
                 arrow
@@ -68,6 +69,7 @@ type FilterSheetItem = {
     /** The relation the builder is part of, for a search result inside a relation. */
     relation?: GroupUIFilterBuilder;
     label: string;
+    description?: string;
     icon: string;
 };
 
@@ -119,6 +121,7 @@ function toItem(filterBuilder: UIFilterBuilder, relation?: GroupUIFilterBuilder)
         builder: filterBuilder,
         relation,
         label: Formatter.capitalizeFirstLetter(props.list ? withoutNamePrefix(filterBuilder) : filterBuilder.name),
+        description: filterBuilder.description || undefined,
         icon: filterBuilder.icon ?? 'filter',
     };
 }

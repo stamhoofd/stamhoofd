@@ -146,6 +146,39 @@ describe('UIFilterSheetRootView', () => {
         expect([...document.querySelectorAll('.st-menu-item mark')].map(mark => mark.textContent)).toEqual(['Wel']);
     });
 
+    test('shows the explanation of a filter below its name, also in search results and inside a relation', async () => {
+        const lastAgeGroup = new MultipleChoiceFilterBuilder({
+            name: 'Laatste leeftijdsgroep',
+            description: 'De leeftijdsgroep van de laatste inschrijving',
+            icon: 'group',
+            options: ['Kapoenen', 'Welpen'].map(name => new MultipleChoiceUIFilterOption(name, name.toLowerCase())),
+            wrapper: { groupId: { $in: FilterWrapperMarker } },
+        });
+        const history = new GroupUIFilterBuilder({
+            name: 'historische inschrijving',
+            description: 'Een inschrijving in eender welk werkjaar',
+            icon: 'links',
+            builders: [lastAgeGroup],
+            wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
+        });
+        await open(reactive<object>(new GroupUIFilterBuilder({ builders: [age, history] }).create()) as GroupUIFilter);
+
+        const descriptions = () => [...document.querySelectorAll('.st-menu-item')].map(item => [
+            item.querySelector('.label')!.textContent!.trim(),
+            item.querySelector('.description')?.textContent?.trim() ?? null,
+        ]);
+        expect(descriptions()).toEqual([
+            ['Leeftijd', null],
+            ['Historische inschrijving', 'Een inschrijving in eender welk werkjaar'],
+            ['Filtergroep (en/of)', null],
+        ]);
+
+        await userEvent.keyboard('leeftijdsgroep');
+        await expect.poll(descriptions).toEqual([
+            ['Laatste leeftijdsgroep', 'De leeftijdsgroep van de laatste inschrijving'],
+        ]);
+    });
+
     test('adds a filter found inside a relation wrapped in that relation', async () => {
         const filter = readFilter({ age: { $gte: 7 } });
         await open(filter);
