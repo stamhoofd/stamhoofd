@@ -505,8 +505,7 @@ export class OrderActionBuilder {
                     // Grouping can be enabled after this action, before the next sync.
                     const ids = orders.filter(order => order.payments.some(payment => latest.has(payment.id))).map(order => order.id);
                     if (ids.length) {
-                        await this.webshopManager.orders.updatePayments(ids, latest, snapshot)
-                            .catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+                        await this.webshopManager.orders.updatePayments(ids, latest, snapshot);
                     }
                 }
                 for (const order of orders) {

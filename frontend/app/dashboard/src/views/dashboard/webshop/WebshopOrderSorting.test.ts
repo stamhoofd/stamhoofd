@@ -277,7 +277,7 @@ describe('Local webshop order sorting', () => {
             markedRows: new Map([[displayed.id, displayed]]),
             markedRowsAreSelected: true,
         });
-        return { manager, store, fetcher, displayed, payment, request, paid, unpaid, selection, platform };
+        return { manager, store, fetcher, displayed, payment, request, paid, unpaid, selection, platform, show };
     }
 
     function paymentActions(manager: WebshopManager, platform: Platform) {
@@ -560,14 +560,41 @@ describe('Local webshop order sorting', () => {
         expect(orderReads).toEqual([[displayed.id, 'readwrite']]);
     });
 
-    it('keeps a same-second reversal when two connections receive PATCH responses in reverse order', async () => {
-        const { manager, displayed, payment, request, paid, selection, platform } = await usePaymentSelection(true);
+    it.each([PaymentStatus.Created, PaymentStatus.Succeeded])('checks a same-second sync before a delayed PATCH response (server status: %s)', async (status) => {
+        const { manager, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
+        const synced = displayed.clone();
+        const serverOrder = synced.clone();
+        serverOrder.payments[0].status = status;
+        serverOrder.updatePricePaid();
+        const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(serverOrder);
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            // Both a stale page and a reversal can look exactly like the order before the PATCH.
+            await onResultsReceived([synced]);
+        });
+        request.mockImplementationOnce(async () => {
+            await manager.orders.fetchAllUpdated();
+            return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] };
+        });
+        await paid.handle(selection(true));
+        expect(request).toHaveBeenCalledOnce();
+        for (const order of [displayed, (await manager.orders.get(displayed.id))!]) {
+            expect(order.payments[0].status).toBe(status);
+            expect(order.openBalance).toBe(status === PaymentStatus.Created ? 100 : 0);
+        }
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
+    });
+
+    it.each([false, true])('checks a same-second reversal when two connections receive PATCH responses in reverse order (GET fails: %s)', async (fails) => {
+        const { manager, displayed, payment, request, paid, unpaid, selection, platform, show } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const reversal = paymentActions(second, platform);
         const serverOrder = displayed.clone();
         serverOrder.payments[0].status = PaymentStatus.Succeeded;
         serverOrder.updatePricePaid();
         const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async () => serverOrder.clone());
+        if (fails) {
+            refresh.mockRejectedValueOnce(new Error('Verification failed'));
+        }
         reversal.request.mockImplementationOnce(async () => {
             serverOrder.payments[0].status = PaymentStatus.Created;
             serverOrder.updatePricePaid();
@@ -576,6 +603,7 @@ describe('Local webshop order sorting', () => {
         request.mockImplementationOnce(async () => {
             const row = serverOrder.clone();
             await reversal.unpaid.handle({ ...selection(false), markedRows: new Map([[row.id, row]]), getLoadedRows: () => [row] });
+            show.mockClear();
             return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] };
         });
         try {
@@ -584,6 +612,16 @@ describe('Local webshop order sorting', () => {
             expect(request).toHaveBeenCalledOnce();
             expect(reversal.request).toHaveBeenCalledOnce();
             expect(refresh).toHaveBeenCalledWith(displayed.id);
+            if (fails) {
+                expect(show.mock.contexts).toMatchObject([{ icon: 'error red' }]);
+                await expect(second.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+                refresh.mockResolvedValueOnce(undefined);
+                await expect(unpaid.handle(selection(false))).rejects.toMatchObject({ code: 'loading_failed' });
+                expect(request).toHaveBeenCalledOnce();
+                await unpaid.handle(selection(false));
+                expect(refresh).toHaveBeenCalledTimes(3);
+                expect(request).toHaveBeenCalledOnce();
+            }
             for (const order of [displayed, (await second.orders.get(displayed.id))!]) {
                 expect(order.payments[0].status).toBe(PaymentStatus.Created);
                 expect(order.openBalance).toBe(100);
