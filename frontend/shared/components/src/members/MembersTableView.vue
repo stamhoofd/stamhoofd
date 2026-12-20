@@ -60,7 +60,7 @@ import { GroupType } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { useMembersObjectFetcher } from '../fetchers/useMembersObjectFetcher';
-import { useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from '../filters/filter-builders/members';
+import { getMemberTableScope, useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from '../filters/filter-builders/members';
 import { useRegistrationInvitationEventListener } from '#registrations/classes/useRegistrationInvitationEventListener.ts';
 import { useDirectMemberActions } from './classes/MemberActionBuilder';
 import { getMemberColumns } from '#members/helpers/getMemberColumns.ts';
@@ -92,7 +92,11 @@ const props = withDefaults(
 
 const waitingList = computed(() => props.group && props.group.type === GroupType.WaitingList);
 
-const { filterBuilders, loading: isLoadingFilters } = useAdvancedMemberWithRegistrationsBlobUIFilterBuilders();
+const organization = useOrganization();
+
+const { filterBuilders, loading: isLoadingFilters } = useAdvancedMemberWithRegistrationsBlobUIFilterBuilders({
+    scope: getMemberTableScope({ customFilter: props.customFilter, group: props.group, category: props.category, periodId: props.periodId, hasOrganization: !!organization.value }),
+});
 const actions: Ref<TableAction<ObjectType>[]> = ref([]);
 const isLoading = computed(() => isLoadingFilters.value && actions.value.length === 0);
 
@@ -123,7 +127,6 @@ const app = useAppContext();
 
 const modernTableView = ref(null) as Ref<null | ComponentExposed<typeof ModernTableView>>;
 const auth = useAuth();
-const organization = useOrganization();
 const platform = usePlatform();
 const filterPeriodId = props.periodId ?? props.group?.periodId ?? organization?.value?.period?.period?.id ?? platform.value.period.id;
 const isPlatform = STAMHOOFD.userMode === 'platform';

@@ -8,7 +8,7 @@ import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
-import type { MemberResponsibility, Organization, RecordCategory, StamhoofdCompareValue, StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
+import type { Group, GroupCategoryTree, MemberResponsibility, Organization, RecordCategory, StamhoofdCompareValue, StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { Language } from '@stamhoofd/types/Language';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -29,7 +29,37 @@ import { getFilterBuildersForRecordCategories } from './record-categories';
 import type { RegistrationFilterBuilderFactory } from './registrations';
 import { useAdvancedRegistrationsUIFilterBuilders } from './registrations';
 
-export function useAdvancedMemberWithRegistrationsBlobUIFilterBuilders() {
+/**
+ * Which members a members table can return. Quick filters that cannot match in the table are left out,
+ * and the number of members per group is only shown when the table returns all of them.
+ *
+ * - all: every member
+ * - registered: every member registered for an age group in this period
+ * - limited-registered: a part of the registered members, such as one age group
+ * - limited: another part of the members, such as a waiting list or an activity
+ */
+export type MemberTableScope = { type: 'all' } | { type: 'registered'; periodId: string } | { type: 'limited-registered' } | { type: 'limited' };
+
+/**
+ * The scope of the members table, from the same properties that decide its required filter.
+ */
+export function getMemberTableScope({ customFilter, group, category, periodId, hasOrganization }: { customFilter: StamhoofdFilter | null; group: Group | null; category: GroupCategoryTree | null; periodId: string | null; hasOrganization: boolean }): MemberTableScope {
+    if (customFilter) {
+        return { type: 'limited' };
+    }
+    if (category || group?.type === GroupType.Membership) {
+        return { type: 'limited-registered' };
+    }
+    if (group) {
+        return { type: 'limited' };
+    }
+    if (periodId) {
+        return hasOrganization ? { type: 'registered', periodId } : { type: 'limited' };
+    }
+    return { type: 'all' };
+}
+
+export function useAdvancedMemberWithRegistrationsBlobUIFilterBuilders({ scope = { type: 'all' } }: { scope?: MemberTableScope } = {}) {
     const $platform = usePlatform();
     const $user = useUser();
 
@@ -47,7 +77,7 @@ export function useAdvancedMemberWithRegistrationsBlobUIFilterBuilders() {
         filterBuilders: computed(() => {
             const root = new GroupUIFilterBuilder({
                 icon: 'category',
-                builderGroups: createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters, groupsRelationFetcher, eventGroupsRelationFetcher }),
+                builderGroups: createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters, groupsRelationFetcher, eventGroupsRelationFetcher, scope }),
             });
             return [root, ...root.builders];
         }),
@@ -81,7 +111,7 @@ const registrationWrapper: WrapperFilter = {
     },
 };
 
-export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters, groupsRelationFetcher, eventGroupsRelationFetcher }: { organization: Ref<Organization | null, Organization | null>; $platform: ReturnType<typeof usePlatform>; $user: ReturnType<typeof useUser>; financialSupportSettings: ReturnType<typeof useFinancialSupportSettings>; auth: ReturnType<typeof useAuth>; getRegistrationFilters: RegistrationFilterBuilderFactory; membershipFilters: ComputedRef<UIFilterBuilderGroup[]>; groupsRelationFetcher: ReturnType<typeof useGroupsRelationFetcher>; eventGroupsRelationFetcher: ReturnType<typeof useEventGroupsRelationFetcher> }): UIFilterBuilderGroup[] {
+export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters, groupsRelationFetcher, eventGroupsRelationFetcher, scope = { type: 'all' } }: { organization: Ref<Organization | null, Organization | null>; $platform: ReturnType<typeof usePlatform>; $user: ReturnType<typeof useUser>; financialSupportSettings: ReturnType<typeof useFinancialSupportSettings>; auth: ReturnType<typeof useAuth>; getRegistrationFilters: RegistrationFilterBuilderFactory; membershipFilters: ComputedRef<UIFilterBuilderGroup[]>; groupsRelationFetcher: ReturnType<typeof useGroupsRelationFetcher>; eventGroupsRelationFetcher: ReturnType<typeof useEventGroupsRelationFetcher>; scope?: MemberTableScope }): UIFilterBuilderGroup[] {
     const platform = $platform.value;
     const user = $user.value;
     const isPlatform = STAMHOOFD.userMode === 'platform';
@@ -125,23 +155,29 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             // The groups of the period the organization uses, which can differ from the platform period
             const organizationPeriodId = organization.value.period.period.id;
 
+            // In a table with the registered members of this period, a group has as many rows as members
+            const showAgeGroupCount = scope.type === 'all' || (scope.type === 'registered' && scope.periodId === organizationPeriodId);
+
             quickFilters.push(new RelationFilterBuilder({
                 name: $t('%wH'),
                 icon: 'group',
                 type: GroupType.Membership,
                 key: 'groupId',
                 wrapper: registrationWrapper,
-                relationFetcher: groupsRelationFetcher({ periodId: organizationPeriodId, type: GroupType.Membership }),
+                relationFetcher: groupsRelationFetcher({ periodId: organizationPeriodId, type: GroupType.Membership, showCount: showAgeGroupCount }),
             }));
 
-            quickFilters.push(new RelationFilterBuilder({
-                name: $t('%1IQ'),
-                icon: 'hourglass',
-                type: GroupType.WaitingList,
-                key: 'groupId',
-                wrapper: registrationWrapper,
-                relationFetcher: groupsRelationFetcher({ periodId: organizationPeriodId, type: GroupType.WaitingList }),
-            }));
+            // Members on a waiting list are mostly not registered, so this would find no one in a table with only registered members
+            if (scope.type !== 'registered' && scope.type !== 'limited-registered') {
+                quickFilters.push(new RelationFilterBuilder({
+                    name: $t('%1IQ'),
+                    icon: 'hourglass',
+                    type: GroupType.WaitingList,
+                    key: 'groupId',
+                    wrapper: registrationWrapper,
+                    relationFetcher: groupsRelationFetcher({ periodId: organizationPeriodId, type: GroupType.WaitingList, showCount: scope.type === 'all' }),
+                }));
+            }
         } else if (isPlatform && platform.config.defaultAgeGroups.length > 0) {
             // A default age group is used in every period, so this one keeps the period condition
             quickFilters.push(new MultipleChoiceFilterBuilder({
@@ -166,7 +202,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             type: GroupType.EventRegistration,
             key: 'groupId',
             wrapper: registrationWrapper,
-            relationFetcher: eventGroupsRelationFetcher({ periodId: currentPeriodId }),
+            relationFetcher: eventGroupsRelationFetcher({ periodId: currentPeriodId, showCount: scope.type === 'all' }),
         }));
     }
 
