@@ -220,20 +220,35 @@ describe('UIFilterListSheetView', () => {
         await expect.element(pills().nth(0)).toHaveTextContent(/Leeftijd/);
     });
 
-    test('adds a filter group (en/of) with a condition, applies it with Toepassen and comes back to the filters', async () => {
+    test('builds a filter group (en/of) in the sheet: each Toepassen of a condition comes back to the group, its Toepassen to the filters', async () => {
         const filter = readFilter(null);
         await open(filter);
 
         await openFilterList();
         await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
-        await expect.element(page.getByRole('heading', { name: 'Filtergroep (en/of)' }), { timeout: 5000 }).toBeVisible();
-        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
-        await page.getByRole('option', { name: 'Welpen' }).click();
-        expect(filter.filters).toHaveLength(0);
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        const group = page.getByRole('group', { name: 'Filtergroep' });
+        await expect.element(group, { timeout: 5000 }).toBeVisible();
+        await expect.element(page.getByRole('heading', { name: 'Filtergroep' })).toBeVisible();
 
+        const toepassen = page.getByRole('button', { name: 'Toepassen' });
+        await group.getByRole('button', { name: 'Filter', exact: true }).click();
+        await page.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await toepassen.click();
+        await expect.element(group.getByTestId('condition-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
+
+        await group.getByRole('button', { name: 'Filter', exact: true }).click();
+        await page.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Gemeente' }).click();
+        await page.getByTestId('menu-field').fill('Gent');
+        await toepassen.click();
+        await expect.element(group.getByTestId('condition-pill').nth(1)).toHaveTextContent(/Gemeente\s*bevat\s*Gent/);
+        await expect.element(group.getByRole('combobox', { name: 'Combineer de voorwaarden met' })).toHaveValue('or');
+
+        // The group view and the editor it came from each have Toepassen while the sheet slides
+        await expect.poll(() => toepassen.elements()).toHaveLength(1);
+        await toepassen.click();
         await expect.element(filtersList()).toBeVisible();
-        await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['welpen'] } });
+        await expect.poll(() => filter.build()).toEqual({ $or: [{ groupId: { $in: ['welpen'] } }, { city: { $contains: 'Gent' } }] });
     });
 
     test('a pill opens the editor of its filter, and Toepassen comes back to the filters with the edited pill', async () => {

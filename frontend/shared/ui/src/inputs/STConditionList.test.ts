@@ -4,7 +4,7 @@ import '@stamhoofd/scss/components/inputs.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { h } from 'vue';
+import { h, ref } from 'vue';
 import { setTestDevice } from '../../tests/environment.ts';
 import { loadLegacyStylesLast } from '../../tests/legacyStyles.ts';
 import STConditionList from './STConditionList.vue';
@@ -75,6 +75,14 @@ test('emits add with the clicked button and uses the given label', () => {
     add.click();
     expect(onAdd).toHaveBeenCalledOnce();
     expect(targets).toEqual([add]);
+});
+
+test('focuses the add button', () => {
+    const list = ref<InstanceType<typeof STConditionList> | null>(null);
+    const { container } = render(() => h(STConditionList, { ref: list, variant: 'popover' }, () => []));
+
+    list.value!.focusAdd();
+    expect(document.activeElement).toBe(container.querySelector('.st-button'));
 });
 
 test('puts the conditions of an embedded list side by side, without a word before the add button', () => {

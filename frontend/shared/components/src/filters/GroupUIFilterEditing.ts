@@ -41,7 +41,7 @@ export type AddFilterOptions = {
     followMode?: boolean;
     /**
      * For a new filter group (en/of): keep it as a group, also with one condition, so its pill opens the popover to add
-     * the next one. It is cleaned up once that popover closes (`cleanUpFilterInGroup`).
+     * the next one. It is cleaned up once that popover or the view of the group closes (`cleanUpFilterInGroup`).
      */
     keepGroup?: boolean;
 };
@@ -155,7 +155,8 @@ export type FilterEditOptions = Pick<AddFilterOptions, 'followMode' | 'keepGroup
 /**
  * Handlers for the editor of one filter in a group: a new filter, or `existing` when it is already in the group.
  * A live editor saves after every change: the first save adds the filter and later saves replace it. A filter that
- * became empty is removed, and a next save puts it back at the same position.
+ * became empty is removed, and a next save puts it back at the same position. For a filter group kept with
+ * `keepGroup`, `closeHandler` cleans it up in `group` once its view closes.
  */
 export function createFilterEditHandlers(group: GroupUIFilter, existing: UIFilter | undefined, { followMode, keepGroup, wrap, onChange }: FilterEditOptions = {}): UIFilterSheetHandlers {
     // An en/of group that combines like `group` is saved as several filters
@@ -184,5 +185,13 @@ export function createFilterEditHandlers(group: GroupUIFilter, existing: UIFilte
                     onChange?.();
                 }
             : null,
+        closeHandler: () => {
+            const [saved] = current;
+            // A group with one condition stays a group, so its pill opens the popover to add the next one
+            if (current.length === 1 && saved instanceof GroupUIFilter && saved.filters.length > 1 && group.filters.includes(saved)) {
+                cleanUpFilterInGroup(group, saved);
+                onChange?.();
+            }
+        },
     };
 }
