@@ -138,6 +138,39 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
+    test('recovers again after a second independent change while paging grouped orders', async () => {
+        let version = 0;
+        const fetchCount = vi.fn(async () => 6);
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async (request) => {
+            const snapshot = version;
+            const cursor = request.pageFilter;
+            const start = cursor && typeof cursor === 'object' && 'offset' in cursor ? Number(cursor.offset) : 0;
+            return {
+                results: [start, start + 1].map(index => ({ id: snapshot + '-' + index })),
+                next: start < 4 ? new LimitedFilteredRequest({ limit: 2, pageFilter: { offset: start + 2 } }) : undefined,
+                isCurrent: async () => snapshot === version,
+            };
+        });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+        table.minimumLimit = 2;
+        table.limit = 2;
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 1);
+        await flushPromises();
+        expect(table.objects).toHaveLength(2);
+
+        for (const end of [3, 5]) {
+            version++;
+            table.setVisible(0, end);
+            await flushPromises();
+            expect(table.errorState).toBeNull();
+            expect(table.objects.map(item => item.id)).toEqual(Array.from({ length: end + 1 }, (_, index) => version + '-' + index));
+        }
+        expect(fetchCount).toHaveBeenCalledTimes(3);
+        table.destroy();
+    });
+
     test('keeps the expected count and allows retry when a grouped page is still short after refreshing', async () => {
         const first = () => ({ results: [{ id: 'a' }, { id: 'b' }], next: new LimitedFilteredRequest({ limit: 2 }) });
         const last = { results: [{ id: 'd' }] };

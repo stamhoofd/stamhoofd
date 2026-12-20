@@ -266,13 +266,26 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.recoveringGroupedPages = true;
     }
 
+    private finishGroupedRecovery() {
+        if (!this.recoveringGroupedPages || this.fetchingFilteredCount || this.totalFilteredCount === null) {
+            return;
+        }
+        // A valid first page alone doesn't prove the failed window has been restored.
+        // At the count boundary the cursor must also have been checked.
+        if (!this.nextRequest || (this.objects.length < this.totalFilteredCount && this.objects.length >= this.currentEndIndex + 1 + this.fetchMargin)) {
+            this.recoveringGroupedPages = false;
+        }
+    }
+
     private receiveFilteredCount(count: number) {
         this.totalFilteredCount = count;
         this.fetchingFilteredCount = false;
         // A sync between the count and the page read can add or remove rows.
         if (this.groupedIds && (this.objects.length > count || (!this.nextRequest && this.objects.length < count))) {
             this.recoverGroupedPages();
+            return;
         }
+        this.finishGroupedRecovery();
     }
 
     async fetchIfNeeded() {
@@ -445,6 +458,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     }
                 }
                 this.objects.push(...objects);
+                this.finishGroupedRecovery();
 
                 if (objects.length < limit && (this.totalFilteredCount === null || this.objects.length < this.totalFilteredCount)) {
                     console.warn('Unexpected end of data');
