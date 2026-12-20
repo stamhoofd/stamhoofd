@@ -120,12 +120,12 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
             await touch('pointerup', 10);
             await expect.poll(top).toBeCloseTo(initial);
 
-            for (const cancel of ['pointercancel', 'second finger']) {
+            for (const cancel of ['pointercancel', 'lostpointercapture', 'second finger']) {
                 await touch('pointerdown', 0);
                 await touch('pointermove', 200);
                 await expect.poll(top).toBeGreaterThan(initial + 100);
-                if (cancel === 'pointercancel') {
-                    await touch('pointercancel', 200);
+                if (cancel !== 'second finger') {
+                    await touch(cancel, 200);
                 } else {
                     await touch('pointerdown', 0, 2);
                     await touch('pointerup', 0, 2);
@@ -190,9 +190,10 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
             }
             await expect(sheet).toHaveCount(0);
             await expect(trigger).toBeFocused();
-            await page.emulateMedia({ reducedMotion: 'reduce' });
             await trigger.tap();
+            await expect(trigger).toHaveAttribute('aria-expanded', 'true');
             await expect(birthday).toHaveAttribute('aria-checked', 'true');
+            await page.emulateMedia({ reducedMotion: 'reduce' });
             await touch('pointerdown', 0);
             await touch('pointermove', 200);
             await expect.poll(top).toBeGreaterThan(initial + 100);

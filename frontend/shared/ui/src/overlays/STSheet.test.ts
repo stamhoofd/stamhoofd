@@ -249,6 +249,37 @@ test('restores the modal when the parent rejects a native form dismissal', async
     expect(screen.getByRole('dialog').element().matches(':modal')).toBe(true);
 });
 
+test('clears an interrupted drag when switching away from the phone menu', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(390, 844);
+    setTestDevice({ platform: 'iOS', phone: true });
+    try {
+        const screen = render(STSheet, {
+            props: { open: true, variant: 'menu', title: 'Weergave', closeLabel: 'Sluiten' },
+            slots: { default: 'Zichtbare gegevens' },
+        });
+        const handle = screen.getByTestId('sheet-handle');
+        const dialog = screen.getByRole('dialog').element() as HTMLDialogElement;
+        const touch = (type: string, clientY: number) => handle.element().dispatchEvent(new PointerEvent(type, {
+            bubbles: true, isPrimary: true, pointerId: 1, pointerType: 'touch', clientX: 195, clientY, button: 0,
+        }));
+        touch('pointerdown', 60);
+        touch('pointermove', 220);
+        await expect.poll(() => dialog.style.transform).toBe('translateY(152px)');
+        await screen.rerender({ variant: 'default' });
+        expect(dialog.style.transform).toBe('');
+        await screen.rerender({ variant: 'menu' });
+        touch('pointerdown', 60);
+        touch('pointermove', 110);
+        await expect.poll(() => dialog.style.transform).toBe('translateY(42px)');
+        touch('lostpointercapture', 110);
+        await expect.poll(() => dialog.style.transform).toBe('translateY(0px)');
+        expect(dialog.open).toBe(true);
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
 test('returns the phone menu to its position when the parent refuses a drag dismissal', async () => {
     const { innerWidth, innerHeight } = window;
     await page.viewport(390, 844);
