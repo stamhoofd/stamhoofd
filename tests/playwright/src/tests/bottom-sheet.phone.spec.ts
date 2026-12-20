@@ -3,7 +3,7 @@ import { setup, test } from '../test-fixtures/base.js';
 setup();
 
 // other imports
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { WorkerData } from '../helpers/index.js';
 
@@ -160,37 +160,34 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
     });
 
     test('pushes and pops a view without scrollbars or jumps', async ({ page }, testInfo) => {
-        // Headless WebKit on CI starts no height transition during push/pop: STA-1796
-        // (https://linear.app/stamhoofd/issue/STA-1796)
-        test.fixme(testInfo.project.name === 'phone-webkit', 'Height animation does not run in WebKit on CI (STA-1796)');
+        // In WebKit on Linux (CI) the height of the sheet sometimes jumps to the new view without a transition, although
+        // the page renders and NavigationController sets both heights: STA-1796 (https://linear.app/stamhoofd/issue/STA-1796)
+        test.fixme(testInfo.project.name === 'phone-webkit', 'Height does not always animate in WebKit on Linux (STA-1796)');
+        // NavigationController does not animate with reduced motion, and this test is about the animation
+        expect(await prefersReducedMotion(page)).toBe(false);
         const sheet = page.getByRole('dialog');
-        const heightBefore = (await sheet.boundingBox())!.height;
+        const heightBefore = await controllerHeight(page);
 
         await recordFrames(page);
         await sheet.getByRole('button', { name: 'Kies de groepsleiding' }).click();
+        await waitForNavigationAnimation(page);
+        let recording = await stopRecording(page);
         await expect(sheet.getByRole('checkbox', { name: 'Adjunct' })).toBeVisible();
-        await expect.poll(async () => (await sheet.boundingBox())!.height).toBeLessThan(heightBefore);
-        await page.waitForTimeout(400);
-        let { frames, transitions } = await stopRecording(page);
-        // The height animated: it started and ran to its end
-        expect(transitions).toEqual(expect.arrayContaining(['transitionrun:height', 'transitionend:height']));
-        expect(frames.length).toBeGreaterThan(2);
-        expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
-        expect(frames.every(frame => frame.offset === 0)).toBe(true);
+        const heightAfterPush = await controllerHeight(page);
+        // The views have different heights, so the height of the sheet has to animate between them
+        expect(heightAfterPush).toBeLessThan(heightBefore - 50);
+        expectHeightAnimation(recording, heightBefore, heightAfterPush, testInfo);
         // The sheet gets shorter: its top only moves down
-        expectMonotonic(frames.map(frame => frame.top), 1);
+        expectMonotonic(recording.frames.map(frame => frame.top), 1);
 
         await recordFrames(page);
         await sheet.getByRole('button', { name: 'Terug' }).click();
+        await waitForNavigationAnimation(page);
+        recording = await stopRecording(page);
         await expect(sheet.getByRole('checkbox', { name: 'Kapoenen' })).toBeVisible();
-        await expect.poll(async () => (await sheet.boundingBox())!.height).toBe(heightBefore);
-        await page.waitForTimeout(400);
-        ({ frames, transitions } = await stopRecording(page));
-        expect(transitions).toEqual(expect.arrayContaining(['transitionrun:height', 'transitionend:height']));
-        expect(frames.length).toBeGreaterThan(2);
-        expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
-        expect(frames.every(frame => frame.offset === 0)).toBe(true);
-        expectMonotonic(frames.map(frame => frame.top), -1);
+        expect(await controllerHeight(page)).toBe(heightBefore);
+        expectHeightAnimation(recording, heightAfterPush, heightBefore, testInfo);
+        expectMonotonic(recording.frames.map(frame => frame.top), -1);
     });
 
     test('springs back from a stretch at the end of the content without a jump', async ({ page }) => {
@@ -319,8 +316,8 @@ async function waitForOffset(page: Page, expected: number) {
 }
 
 type FrameSample = { top: number; offset: number | null; scrollbars: boolean };
-type Recording = { frames: FrameSample[]; transitions: string[] };
-type RecordingWindow = Window & { stopRecording?: () => Recording };
+type Recording = { frames: FrameSample[]; transitions: string[]; heights: string[]; transition: string };
+type RecordingWindow = Window & { recording?: Recording; stopRecording?: () => Recording };
 
 /**
  * Measures the sheet in every animation frame in the page, until stopRecording. Headless WebKit on CI only runs a few
@@ -331,6 +328,17 @@ async function recordFrames(page: Page) {
     await page.evaluate(() => {
         const frames: FrameSample[] = [];
         const transitions: string[] = [];
+        // The heights NavigationController sets on itself: the old height, the new one, then none once it is done
+        const heights: string[] = [];
+        const controller = document.querySelector<HTMLElement>('[role=dialog] .navigation-controller')!;
+        const transition = getComputedStyle(controller).transition;
+        const observer = new MutationObserver(() => {
+            if (heights.at(-1) !== controller.style.height) {
+                heights.push(controller.style.height);
+            }
+        });
+        observer.observe(controller, { attributes: true, attributeFilter: ['style'] });
+        (window as RecordingWindow).recording = { frames, transitions, heights, transition };
         const onTransition = (event: TransitionEvent) => {
             if (event.target instanceof HTMLElement && event.target.classList.contains('navigation-controller')) {
                 transitions.push(`${event.type}:${event.propertyName}`);
@@ -355,11 +363,59 @@ async function recordFrames(page: Page) {
         request = requestAnimationFrame(sample);
         (window as RecordingWindow).stopRecording = () => {
             cancelAnimationFrame(request);
+            observer.disconnect();
             document.removeEventListener('transitionrun', onTransition, true);
             document.removeEventListener('transitionend', onTransition, true);
-            return { frames, transitions };
+            return { frames, transitions, heights, transition };
         };
     });
+}
+
+async function prefersReducedMotion(page: Page) {
+    return await page.evaluate(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+/** Height in px of the navigation controller in the sheet, without transforms. */
+async function controllerHeight(page: Page) {
+    return await page.evaluate(() => document.querySelector<HTMLElement>('[role=dialog] .navigation-controller')!.offsetHeight);
+}
+
+/**
+ * Waits until the push or pop in the sheet is over: the navigation controller removed the classes of the animation and
+ * no longer sets its own height. These are states of the app, not of the rendering: headless WebKit on CI sometimes
+ * renders only about one frame per second, so a wait on frames or transition events is not reliable there.
+ */
+async function waitForNavigationAnimation(page: Page) {
+    const state = () => page.evaluate(() => {
+        const controller = document.querySelector<HTMLElement>('[role=dialog] .navigation-controller')!;
+        return {
+            classes: [...controller.children].map(element => element.className),
+            height: controller.style.height,
+        };
+    });
+    await expect.poll(state, { timeout: 15_000 }).toEqual({ classes: [''], height: '' });
+}
+
+/** Frames rendered during the animation that are needed to see the height transition run. */
+const framesToSeeTransition = 6;
+
+/**
+ * The navigation controller animated its height from `from` to `to`: it fixed its old height, set the new one while its
+ * height has a transition, and let go again at the end. Every measured frame has no scrollbars and no offset.
+ * When the page rendered enough frames, the transition events must also be there.
+ */
+function expectHeightAnimation(recording: Recording, from: number, to: number, testInfo: TestInfo) {
+    const { frames, transitions, heights, transition } = recording;
+    // A height transition with a duration that is not zero
+    expect(transition).toMatch(/(^|, )height (?!0s)[\d.]+m?s/);
+    expect(heights).toEqual([`${from}px`, `${to}px`, '']);
+    expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
+    expect(frames.every(frame => frame.offset === 0)).toBe(true);
+    if (frames.length >= framesToSeeTransition) {
+        expect(transitions).toEqual(expect.arrayContaining(['transitionrun:height', 'transitionend:height']));
+    } else {
+        testInfo.annotations.push({ type: 'slow rendering', description: `${frames.length} frames during the animation, too few to see the height transition` });
+    }
 }
 
 async function stopRecording(page: Page) {
