@@ -617,6 +617,83 @@ test('refreshes a live row that first appears while fetching the second grouped 
     expect(second.status).toBe('paid');
 });
 
+test.each([false, true])('resolves explicit choices across partial search results in both menus (columns: %s)', async (columns) => {
+    const { fetcher, grouping, items, selection, find, present, actions } = await mountList(10);
+    const orders = items.slice(0, 122);
+    const names = ['Open', 'Bewerken', 'Kopieer'];
+    const handler = vi.fn();
+    for (const name of names) {
+        actions.push(new InMemoryTableAction<Item>({ name, singleSelection: true, allowAutoSelectAll: false, handler }));
+    }
+    const matches = (search: string | null) => {
+        if (search === 'Anne') {
+            return [orders[0], ...orders.slice(2, 121)];
+        }
+        return search ? orders.slice(2) : orders;
+    };
+    fetcher.objectFetcher.fetch = async request => ({
+        results: matches(request.search).filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).slice(0, request.limit),
+    });
+    fetcher.objectFetcher.fetchCount = async request => matches(request.search).filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
+    setGroupedSort(fetcher);
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    fetcher.totalFilteredCount = orders.length;
+    await afterScroll();
+    find('0')!.querySelector('input')!.click();
+    find('1')!.querySelector('input')!.click();
+
+    async function search(query: string) {
+        fetcher.searchQuery = query;
+        fetcher.objects = matches(query).slice(0, 10);
+        fetcher.totalFilteredCount = matches(query).length;
+        await afterScroll();
+    }
+
+    await search('Anne');
+    if (columns) {
+        grouping.value = null;
+        fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
+        await afterScroll();
+    }
+    expect(fetcher.totalFilteredCount).toBe(120);
+    expect(fetcher.objects).toHaveLength(10);
+    await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
+    for (const context of [false, true]) {
+        if (context) {
+            find('0')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+            await expect.poll(() => present.mock.calls.length).toBe(1);
+        }
+        const props = context ? present.mock.calls[0][0].components[0].properties : { actions, ...await selection.buildMenuSelection() };
+        expect([...props.selection.markedRows.keys()]).toEqual(['0']);
+        const menu = render(TableActionsContextMenu, {
+            props,
+            global: {
+                config: { globalProperties: { $t, STAMHOOFD } as any },
+                provide: { reactive_navigation_pop: vi.fn().mockResolvedValue(undefined) },
+            },
+        });
+        await nextTick();
+        const titles = [...document.querySelectorAll<HTMLElement>('[data-testid=context-menu-item-title]')];
+        expect(titles.map(title => title.textContent)).toEqual(expect.arrayContaining(names));
+        await userEvent.click(titles.find(title => title.textContent === 'Open')!);
+        await expect.poll(() => handler.mock.calls.length).toBe(context ? 2 : 1);
+        expect(handler).toHaveBeenLastCalledWith([orders[0]], true);
+        await menu.unmount();
+    }
+
+    await search('Bob');
+    await expect.poll(() => selection.getExpectedSelectionLength()).toBe(0);
+    expect(selection.hasSelection.value).toBe(false);
+    const empty = (await selection.buildMenuSelection())!;
+    expect(empty.selection.markedRowsAreSelected).toBe(true);
+    expect(empty.selection.markedRows.size).toBe(0);
+    expect(empty.singleSelection).toBeUndefined();
+
+    await search('');
+    await expect.poll(() => [...selection.buildSelectionObject().markedRows.keys()]).toEqual(['0', '1']);
+    expect(find('1')!.querySelector('input')!.checked).toBe(true);
+});
+
 test('offers single-order actions for the matching selection and restores hidden choices after filtering', async () => {
     const { fetcher, grouping, items, selection, find, present } = await mountList(3);
     setGroupedSort(fetcher);
