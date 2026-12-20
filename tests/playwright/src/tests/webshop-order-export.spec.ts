@@ -596,7 +596,7 @@ test.describe('Webshop order list @table-list-view', () => {
             await page.getByTestId('more-button').click();
             const menu = page.locator('.context-menu');
             for (const name of ['Wijzig status', 'Verwijderen']) {
-                await expect(menu.getByRole('button', { name, exact: true })).toHaveClass(/\bdisabled\b/);
+                await expect(menu.getByTestId('context-menu-item').filter({ has: page.getByText(name, { exact: true }) })).toHaveClass(/\bdisabled\b/);
             }
             await page.keyboard.press('Escape');
             await expect(menu).toBeHidden();
