@@ -161,6 +161,11 @@ export class WebshopOrdersRepo {
                 continue;
             }
 
+            // A failed payment write invalidates an earlier page without advancing
+            // the database revision. Leave that order out until it is refreshed.
+            if (await this.store.paymentInvalidation(order.id) || this.store.needsPaymentRefresh(order.id)) {
+                continue;
+            }
             fetchedOrders.push(order);
         }
 

@@ -959,9 +959,18 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each([false, true])('publishes a payment confirmed between sync pages (other connection: %s)', async (otherConnection) => {
+    it.each([
+        { otherConnection: false, writeFails: false },
+        { otherConnection: true, writeFails: false },
+        { otherConnection: false, writeFails: true },
+        { otherConnection: true, writeFails: true },
+    ])('only publishes reliable orders after a payment between sync pages (other connection: $otherConnection, write fails: $writeFails)', async ({ otherConnection, writeFails }) => {
         const { manager, displayed, store, payment, request, paid, selection } = await usePaymentSelection(true);
         const syncing = otherConnection ? new WebshopManager({} as SessionContext, manager.preview) : manager;
+        if (otherConnection) {
+            // Separate tabs only share the persistent invalidation marker.
+            vi.spyOn(syncing.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+        }
         const firstPage = [
             displayed.clone(),
             ...Array.from({ length: 99 }, (_, i) => PrivateOrder.create({
@@ -978,6 +987,11 @@ describe('Local webshop order sorting', () => {
             await onResultsReceived(firstPage);
             // The first page is stored in parallel with fetching the next one.
             await expect.poll(() => syncing.orders.apiClient.state.syncCursor?.itemUpdatedAt).toEqual(displayed.updatedAt);
+            if (writeFails) {
+                const write = vi.spyOn(OrdersStore.prototype, 'putAll')
+                    .mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+                onTestFinished(() => write.mockRestore());
+            }
             await paid.handle(selection(true));
             await onResultsReceived([secondPage]);
         });
@@ -985,6 +999,14 @@ describe('Local webshop order sorting', () => {
             await syncing.orders.fetchAllUpdated();
             expect(request).toHaveBeenCalledOnce();
             const published = events.at(-1)!;
+            if (writeFails) {
+                expect(displayed.openBalance).toBe(0);
+                expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
+                await expect(syncing.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+                expect(events).toHaveLength(1);
+                expect(published.map(order => order.id)).toEqual([...firstPage.slice(1).map(order => order.id), secondPage.id]);
+                return;
+            }
             expect(published.map(order => order.id)).toEqual([...firstPage.map(order => order.id), secondPage.id]);
             for (const order of [(await store.get(displayed.id))!, published[0]]) {
                 expect(order.payments[0].status).toBe(PaymentStatus.Succeeded);
@@ -1245,6 +1267,32 @@ describe('Local webshop order sorting', () => {
             finish();
             await action;
             second.database.close();
+        }
+    });
+
+    it.each([PaymentMethod.Transfer, PaymentMethod.PointOfSale])('verifies a delayed successful PATCH when a same-second sync used a different method (server method: %s)', async (method) => {
+        const { manager, displayed, store, payment, request, paid, selection } = await usePaymentSelection(true);
+        const synced = displayed.clone();
+        synced.payments[0].status = PaymentStatus.Succeeded;
+        synced.payments[0].method = PaymentMethod.Transfer;
+        synced.updatePricePaid();
+        const fresh = synced.clone();
+        fresh.payments[0].method = method;
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(fresh);
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived([synced]);
+        });
+        request.mockImplementationOnce(async () => {
+            await manager.orders.fetchAllUpdated();
+            return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] };
+        });
+
+        await paid.handle(selection(true));
+        expect(request).toHaveBeenCalledOnce();
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        for (const order of [displayed, (await store.get(displayed.id))!]) {
+            expect(order.payments[0]).toMatchObject({ method, status: PaymentStatus.Succeeded, updatedAt: payment.updatedAt });
+            expect(order.openBalance).toBe(0);
         }
     });
 
