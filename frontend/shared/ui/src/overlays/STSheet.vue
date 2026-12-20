@@ -139,15 +139,20 @@ function dismiss(event: MouseEvent) {
     &.menu {
         --sheet-width: 320px;
         border-radius: $border-radius;
+
+        &[open] {
+            display: flex;
+            flex-direction: column;
+        }
     }
 
     .menu-close {
-        position: absolute;
-        bottom: calc(8px + var(--safe-bottom, 0px));
-        right: calc(8px + var(--safe-right, 0px));
-        background: $color-background;
+        flex: none;
+        align-self: flex-end;
+        margin: 0 8px calc(8px + var(--safe-bottom, 0px));
 
         &:not(:focus-visible) {
+            position: absolute;
             clip-path: inset(50%);
         }
     }
