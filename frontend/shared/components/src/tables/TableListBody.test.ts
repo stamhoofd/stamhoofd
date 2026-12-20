@@ -412,7 +412,7 @@ function setGroupedSort(fetcher: TableObjectFetcher<Item>) {
     fetcher.objectFetcher.getBulkSort = sort => sort[0]?.key === 'group' ? sort : undefined;
 }
 
-test('keeps ten explicit selections after opening the grouped menu, widening the filter and syncing', async () => {
+test.each([false, true])('keeps ten explicit selections after opening the menu, widening the filter and syncing (switch to columns: %s)', async (columns) => {
     const { fetcher, grouping, items, selection, find, viewport, present } = await mountList(11);
     fetcher.baseFilter = { id: { $in: items.slice(0, 11).map(item => item.id) } };
     fetcher.totalFilteredCount = 11;
@@ -429,6 +429,11 @@ test('keeps ten explicit selections after opening the grouped menu, widening the
     find('9')!.querySelector('label')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
     await nextTick();
     expect(selection.getExpectedSelectionLength()).toBe(10);
+    if (columns) {
+        grouping.value = null;
+        fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
+        await afterScroll();
+    }
     find('9')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     present.mock.calls.at(-1)![0].components[0].properties.onDismiss();
 
@@ -440,7 +445,35 @@ test('keeps ten explicit selections after opening the grouped menu, widening the
     const action = new InMemoryTableAction<Item>({ handler: vi.fn() });
     const { items: selected } = await action.getSelection(selection.buildSelectionObject(), {});
     expect(selected).toEqual(items.slice(0, 10));
-    expect(selected[0]).toBe(fetcher.objects[0]);
+    if (!columns) {
+        expect(selected[0]).toBe(fetcher.objects[0]);
+    }
+});
+
+test('does not revert a live row updated while fetching the second grouped page', async () => {
+    const first = { id: 'a', status: 'new' };
+    const second = { id: 'b', status: 'new' };
+    const action = new InMemoryTableAction<typeof first>({ handler: vi.fn() });
+    const sort = [{ key: 'group', order: SortItemDirection.ASC }];
+    const { items } = await action.getSelection({
+        filter: new LimitedFilteredRequest({ sort, limit: 1 }),
+        fetcher: {
+            getBulkSort: list => list,
+            fetchCount: async () => 2,
+            fetch: async (request) => {
+                if (!request.pageFilter) {
+                    return { results: [{ ...first }], next: new LimitedFilteredRequest({ limit: 1, pageFilter: { id: 'a' } }) };
+                }
+                first.status = 'paid';
+                return { results: [{ ...second }] };
+            },
+        },
+        getLoadedRows: () => [first, second],
+        markedRows: new Map(),
+        markedRowsAreSelected: null,
+    }, {});
+    expect(items[0]).toBe(first);
+    expect(first.status).toBe('paid');
 });
 
 test('offers single-order actions for the matching selection and restores hidden choices after filtering', async () => {

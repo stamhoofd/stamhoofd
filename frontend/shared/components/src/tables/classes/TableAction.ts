@@ -201,23 +201,30 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         if (items) {
             return { items, wereItemsFetched: false };
         }
-        const fetched = await this.fetchAll(selection.filter, selection.fetcher, options);
         if (selection.fetcher.getBulkSort?.(selection.filter.sort)) {
-            // The query determines membership and order. Actions such as marking payments mutate the displayed rows.
             const live = new Map(selection.markedRows);
             for (const row of selection.getLoadedRows?.() ?? selection.cachedAllValues ?? []) {
                 live.set(row.id, row);
             }
-            const reconciled = fetched.map((item) => {
-                const row = live.get(item.id);
-                if (!row) {
-                    return item;
-                }
-                deepSet(row, item);
-                return row;
+            // Reconcile each page immediately. A later sync can update those rows while the next page loads.
+            const fetched = await this.fetchAll(selection.filter, selection.fetcher, {
+                ...options,
+                onResultsReceived(page) {
+                    for (const item of page) {
+                        const row = live.get(item.id);
+                        if (row && item !== row) {
+                            deepSet(row, item);
+                        }
+                    }
+                    return options.onResultsReceived?.(page);
+                },
             });
-            return { items: reconciled, wereItemsFetched: true };
+            for (const row of selection.getLoadedRows?.() ?? []) {
+                live.set(row.id, row);
+            }
+            return { items: fetched.map(item => live.get(item.id) ?? item), wereItemsFetched: true };
         }
+        const fetched = await this.fetchAll(selection.filter, selection.fetcher, options);
         return { items: fetched, wereItemsFetched: true };
     }
 

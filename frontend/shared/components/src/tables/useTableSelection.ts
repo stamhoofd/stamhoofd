@@ -60,11 +60,11 @@ export function useTableSelection<Value extends TableListable>(
      */
     const markedRowsAreSelected = ref(true);
     const grouped = computed(() => !!props.tableObjectFetcher.objectFetcher.getBulkSort?.(getActionSort()));
-    const selectedAllInGroup = ref(false);
+    const selectedInGroup = ref(false);
 
     // A partial page cannot tell us whether a marked row is hidden by the filter or still to be loaded.
     const matchingExplicitRows = computed(() => {
-        if (!markedRowsAreSelected.value || !markedRows.size || !grouped.value || props.tableObjectFetcher.totalFilteredCount !== values.value.length) {
+        if (!markedRowsAreSelected.value || !markedRows.size || (!grouped.value && !selectedInGroup.value) || props.tableObjectFetcher.totalFilteredCount !== values.value.length) {
             return null;
         }
         const ids = new Set(values.value.map(row => row.id));
@@ -75,7 +75,7 @@ export function useTableSelection<Value extends TableListable>(
     });
 
     const matchingSelection = computed(() => {
-        if (grouped.value || selectedAllInGroup.value) {
+        if (grouped.value || selectedInGroup.value) {
             return null;
         }
         const total = props.tableObjectFetcher.totalFilteredCount;
@@ -108,7 +108,7 @@ export function useTableSelection<Value extends TableListable>(
         },
         set: (selected: boolean) => {
             markedRowsAreSelected.value = !selected;
-            selectedAllInGroup.value = selected && grouped.value;
+            selectedInGroup.value = selected && grouped.value;
             markedRows.clear();
 
             for (const visibleRow of visibleRows.value) {
@@ -120,7 +120,7 @@ export function useTableSelection<Value extends TableListable>(
         if (markedRowsAreSelected.value) {
             return matchingExplicitRows.value?.length ?? null;
         }
-        if (!grouped.value && !selectedAllInGroup.value) {
+        if (!grouped.value && !selectedInGroup.value) {
             return null;
         }
 
@@ -162,7 +162,7 @@ export function useTableSelection<Value extends TableListable>(
         const fetcher = props.tableObjectFetcher.objectFetcher;
         const sort = getActionSort();
         // Grouped pages can overlap after a sync even when the row count looks complete.
-        const canUseCache = !grouped.value && !selectedAllInGroup.value && props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length;
+        const canUseCache = !grouped.value && !selectedInGroup.value && props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length;
         const getLoadedRows = grouped.value ? () => props.tableObjectFetcher.objects : undefined;
         let forceFilter = true;
         if (customMarkedRows === undefined) {
@@ -433,6 +433,10 @@ export function useTableSelection<Value extends TableListable>(
             } else {
                 markedRows.delete(value.id);
             }
+        }
+
+        if (markedRowsAreSelected.value) {
+            selectedInGroup.value = markedRows.size > 0 && (grouped.value || selectedInGroup.value);
         }
     }
 
