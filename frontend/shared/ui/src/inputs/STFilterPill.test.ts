@@ -90,6 +90,8 @@ test('shows the operator of a relation first, then its name and its conditions a
     expect(conditions.querySelector('.text')!.getAttribute('title')).toBe('werkjaar is 2025-2026 en prijs > € 10,00');
     expect([...conditions.querySelectorAll('.muted')].map(token => token.textContent!.trim())).toEqual(['is', 'en', '>']);
 
+    expect(container.querySelector('.remove-segment')!.getAttribute('aria-label')).toBe('Heeft historische inschrijving verwijderen');
+
     operator.click();
     name.click();
     conditions.click();

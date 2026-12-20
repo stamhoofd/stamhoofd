@@ -76,7 +76,7 @@ const props = withDefaults(defineProps<{
     name?: string;
     /** Gray text before the name, such as the questionnaire of a question: “Medische fiche › Allergieën”. */
     namePrefix?: string;
-    /** Short operator, such as “is” or “≥”. With `conditions`, the operator of a relation (“Heeft”, “Heeft geen”), shown first. */
+    /** Short operator, such as “is” or “≥”. Only a relation passes an operator together with `conditions` (“Heeft”, “Heeft geen”); it is then shown first. */
     operator?: string;
     /** Value text. With more than two values, pass a count such as “4 groepen”. */
     value?: string;
@@ -119,7 +119,9 @@ defineSlots<{
 }>();
 
 const $t = useTranslate();
-const removeLabel = computed(() => props.name ? $t('{filter} verwijderen', { filter: props.name }) : $t('Filter verwijderen'));
+// A relation reads as a sentence with its operator: “Heeft historische inschrijving verwijderen”
+const sentenceName = computed(() => props.conditions && props.operator && props.name ? `${props.operator} ${props.name}` : props.name);
+const removeLabel = computed(() => sentenceName.value ? $t('{filter} verwijderen', { filter: sentenceName.value }) : $t('Filter verwijderen'));
 
 const layout = inject(filterPillLayoutKey, null);
 const pillSize = computed(() => props.size ?? layout?.value.size ?? 'medium');
@@ -144,8 +146,6 @@ function select(segment: FilterPillSegment, event: MouseEvent) {
     emit('click', segment, event);
 }
 
-// Name and value share the free space equally, so a short value stays complete while a long name is truncated.
-// At full width the value also takes the space that is left.
 const showRemove = computed(() => !props.readonly);
 
 // A relation reads as a sentence: “Heeft” · historische inschrijving · werkjaar is 2025-2026
@@ -160,6 +160,8 @@ const segments = computed<FilterPillSegment[]>(() => {
     });
 });
 
+// Name and value share the free space equally, so a short value stays complete while a long name is truncated.
+// At full width the value also takes the space that is left.
 const columns = computed(() => {
     const columns: string[] = segments.value.map((segment) => {
         switch (segment) {
