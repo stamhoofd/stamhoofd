@@ -7,9 +7,11 @@
             :filter-builders="filterBuilders"
             :title="title"
             :column-configuration-id="configurationId"
+            :list-configuration-id="getMemberListConfigurationId(configurationId, props)"
             :default-filter="defaultFilter"
             :actions="actions"
             :all-columns="allColumns"
+            :list-fields="listFields"
             :estimated-rows="estimatedRows"
             :route
         >
@@ -24,6 +26,9 @@
                 </button>
             </p>
 
+            <template #list-row="{ row, columns }">
+                <MemberListRow :row="row" :columns="columns" />
+            </template>
             <template #empty>
                 {{ $t('%e3') }}
             </template>
@@ -32,6 +37,7 @@
 </template>
 
 <script lang="ts" setup>
+import { getMemberListConfigurationId } from '#members/helpers/getMemberListConfigurationId';
 import { reportCaughtException } from '#errors/reportCaughtException';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import { useAppContext } from '#context/appContext.ts';
@@ -58,6 +64,7 @@ import { useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from '../filte
 import { useRegistrationInvitationEventListener } from '#registrations/classes/useRegistrationInvitationEventListener.ts';
 import { useDirectMemberActions } from './classes/MemberActionBuilder';
 import { getMemberColumns } from '#members/helpers/getMemberColumns.ts';
+import MemberListRow from '#members/MemberListRow.vue';
 
 type ObjectType = PlatformMember;
 
@@ -262,6 +269,8 @@ const allColumns = getMemberColumns({
     waitingList: waitingList.value,
     financialRead: financialRead.value,
 });
+
+const listFields = allColumns.filter(column => column.id !== 'name');
 
 const route = {
     component: async () => (await import('./MemberSegmentedView.vue')).default,

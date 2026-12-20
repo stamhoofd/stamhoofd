@@ -7,9 +7,12 @@
             :filter-builders="filterBuilders"
             :title="title"
             :column-configuration-id="configurationId"
+            :list-configuration-id="getMemberListConfigurationId(configurationId, props)"
             :default-filter="defaultFilter"
             :actions="actions"
             :all-columns="allColumns"
+            :list-fields="listFields"
+            :list-row-name="registration => registration.member.member.name"
             :estimated-rows="estimatedRows"
             :route
             :default-sort-column="defaultSortColumn"
@@ -27,6 +30,9 @@
                     {{ $t('%1XD') }}
                 </button>
             </p>
+            <template #list-row="{ row, columns }">
+                <MemberListRow :row="row" :columns="columns" />
+            </template>
             <template #empty>
                 {{ $t('%173') }}
             </template>
@@ -35,6 +41,7 @@
 </template>
 
 <script lang="ts" setup>
+import { getMemberListConfigurationId } from '#members/helpers/getMemberListConfigurationId';
 import { reportCaughtException } from '#errors/reportCaughtException';
 import type { ComponentExposed } from '#VueGlobalHelper.ts';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
@@ -44,6 +51,7 @@ import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useChooseOrganizationMembersForGroup } from '#members/checkout/useCheckoutRegisterItem.ts';
+import MemberListRow from '#members/MemberListRow.vue';
 import { useRequiredRegistrationsFilter } from '#registrations/classes/getRequiredRegistrationsFilter.ts';
 import { useRegistrationInvitationEventListener } from '#registrations/classes/useRegistrationInvitationEventListener.ts';
 import ModernTableView from '#tables/ModernTableView.vue';
@@ -337,6 +345,7 @@ const allColumns: Column<ObjectType, any>[] = getRegistrationColumns({
     financialRead: financialRead.value,
 });
 
+const listFields = allColumns.filter(column => column.id !== 'member.name');
 const defaultSortColumn = allColumns.find(c => c.id === 'registeredAt') ?? null;
 const defaultSortDirection = defaultSortColumn ? SortItemDirection.DESC : null;
 

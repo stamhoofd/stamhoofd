@@ -39,13 +39,13 @@ async function readPreference(key: string): Promise<unknown> {
  * Call before restoring column widths, order and visibility, with the original column definitions.
  * The table must keep the same slots for its lifetime. Vue setup slots are not reactive.
  */
-export function useTableViewPreferences<T>(configurationId: string, columns: readonly Column<T, any>[], isMobile: Ref<boolean>, slots: TableSlots<T>) {
+export function useTableViewPreferences<T>(configurationId: string, columns: readonly Column<T, any>[], isMobile: Ref<boolean>, slots: TableSlots<T>, listConfigurationId = configurationId) {
     const hasListRow = !!slots['list-row'];
     const enabled = useFeatureFlagComputed('table-list-view');
     // Separate keys prevent another open table instance from overwriting unrelated choices.
     const keys = {
         mode: 'table-view-mode-' + configurationId,
-        listColumnIds: 'table-list-columns-' + configurationId,
+        listColumnIds: 'table-list-columns-' + listConfigurationId,
     };
     const defaults = columns.filter(column => column.enabled);
     const preferences = shallowRef<Preferences>();

@@ -69,7 +69,7 @@
                 v-if="list && preferences"
                 :fetcher="tableObjectFetcher"
                 :selection="selection"
-                :name="rowName"
+                :name="props.listRowName ?? rowName"
             >
                 <template #default="{ row }">
                     <slot name="list-row" :row="row" :columns="preferences.listColumns.value" />
@@ -179,11 +179,15 @@ const props = withDefaults(
         tableObjectFetcher: TableObjectFetcher<Value>;
         filterBuilders?: UIFilterBuilders | null;
         columnConfigurationId: string;
+        /** Scope list fields separately when multiple groups share a column layout. */
+        listConfigurationId?: string;
 
         // warning: do not use as these are not reactive
         allColumns: Column<Value, any>[];
         /** Configurable fields of the custom row, independent of the legacy column configuration. */
         listFields?: readonly Column<Value, any>[];
+        /** Accessible row name when there is no name column. */
+        listRowName?: (row: Value) => string;
         prefixColumn?: Column<Value, any> | null;
         defaultSortColumn?: Column<Value, any> | null;
         defaultSortDirection?: SortItemDirection | null;
@@ -286,7 +290,7 @@ const deviceWidth = useDeviceWidth();
 const isMobile = computed(() => deviceWidth.value < 600);
 const slots = defineSlots<TableSlots<Value>>();
 const listFields = props.listFields ?? reactiveColumns;
-const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, slots) : null;
+const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, slots, props.listConfigurationId) : null;
 const displayPreferences = computed(() => slots['list-row'] && preferences?.mode.value ? preferences : null);
 const list = computed(() => !!slots['list-row'] && preferences?.mode.value === 'list');
 function rowName(row: Value) {
@@ -420,13 +424,14 @@ async function showActions(isOnTop: boolean, event: MouseEvent) {
         }));
     }
 
-    // Add action to change visible columns
-    actions.push(new MenuTableAction({
-        name: wrapColumns.value ? $t('%127') : $t('%128'),
-        groupIndex: -1,
-        priority: 8,
-        childMenu: getColumnContextMenu(),
-    }));
+    if (!list.value) {
+        actions.push(new MenuTableAction({
+            name: wrapColumns.value ? $t('%127') : $t('%128'),
+            groupIndex: -1,
+            priority: 8,
+            childMenu: getColumnContextMenu(),
+        }));
+    }
 
     actions.push(new MenuTableAction({
         name: $t('%129'),

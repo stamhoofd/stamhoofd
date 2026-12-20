@@ -1,5 +1,6 @@
 <template>
     <div class="st-table-row-title">
+        <slot name="left" />
         <div class="title" :title="suffix ? `${title} ${suffix}` : title">
             <strong>{{ title }}</strong>
             <span v-if="suffix" class="suffix">{{ suffix }}</span>
@@ -19,6 +20,8 @@ defineProps<{
 }>();
 
 defineSlots<{
+    /** A decorative thumbnail before the title. */
+    left?: () => unknown;
     /** Optional context before the value. */
     right?: () => unknown;
 }>();

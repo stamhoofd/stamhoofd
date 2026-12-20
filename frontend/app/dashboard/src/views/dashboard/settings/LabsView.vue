@@ -119,10 +119,10 @@
             </STListItem>
 
             <STCheckboxListItem
-                v-if="STAMHOOFD.domains.webshop && !platform.config.featureFlags.includes('table-list-view')"
+                v-if="!platform.config.featureFlags.includes('table-list-view')"
                 data-testid="table-list-view-checkbox"
-                :title="$t('Lijstweergave voor bestellingen')"
-                :description="$t('Bekijk bestellingen als lijst. Op de computer kan je via Weergave wisselen tussen lijst en kolommen.')"
+                :title="$t('Lijstweergave voor tabellen')"
+                :description="$t('Bekijk bestellingen, betalingen, leden en inschrijvingen als lijst. Op de computer kan je via Weergave wisselen tussen lijst en kolommen.')"
                 :model-value="getFeatureFlag('table-list-view')"
                 @update:model-value="setFeatureFlag('table-list-view', $event)"
             />

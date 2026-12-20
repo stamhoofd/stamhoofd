@@ -478,7 +478,7 @@ test.describe('Webshop order list @table-list-view', () => {
         await selectTab(page, 'settings');
         await page.getByText('Experimenten', { exact: true }).first().click();
         const labs = page.locator('div.popup.focused').last().getByTestId('save-view');
-        await labs.getByTestId('table-list-view-checkbox').getByText('Lijstweergave voor bestellingen').click();
+        await labs.getByTestId('table-list-view-checkbox').getByText('Lijstweergave voor tabellen').click();
         await labs.getByTestId('save-button').click();
         await expect(labs).toHaveCount(0);
 
