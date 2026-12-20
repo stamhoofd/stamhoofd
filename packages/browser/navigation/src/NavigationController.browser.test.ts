@@ -95,7 +95,7 @@ describe('NavigationController size animations', () => {
             animated: true,
             adjustHistory: false,
         });
-        const loadingFrames = await sampleHeights(element, NAVIGATION_ANIMATION_DURATION + 200);
+        const loadingFrames = await sampleSizes(element, NAVIGATION_ANIMATION_DURATION + 200);
         await pushPromise;
 
         expect(Math.min(...loadingFrames.map(frame => frame.height))).toBeGreaterThanOrEqual(INITIAL_HEIGHT - 1);
@@ -103,7 +103,7 @@ describe('NavigationController size animations', () => {
         expect(element.getBoundingClientRect().height).toBeCloseTo(INITIAL_HEIGHT, 0);
 
         await revealContent();
-        const revealFrames = await sampleHeights(element, CONTENT_ANIMATION_DURATION + 150);
+        const revealFrames = await sampleSizes(element, CONTENT_ANIMATION_DURATION + 150);
         const revealHeights = revealFrames.map(frame => frame.height);
 
         expect(Math.min(...revealHeights)).toBeGreaterThanOrEqual(INITIAL_HEIGHT - 1);
@@ -160,7 +160,7 @@ describe('NavigationController size animations', () => {
         expect(heightBeforeRetarget).toBeLessThan(MID_NAVIGATION_HEIGHT);
 
         await animateToRetargetedHeight();
-        const retargetedFrames = await sampleHeights(element, CONTENT_ANIMATION_DURATION + 150);
+        const retargetedFrames = await sampleSizes(element, CONTENT_ANIMATION_DURATION + 150);
         const retargetedHeights = retargetedFrames.map(frame => frame.height);
         await pushPromise;
 
@@ -196,7 +196,7 @@ describe('NavigationController size animations', () => {
             animated: true,
             adjustHistory: false,
         });
-        const frames = await sampleHeights(element, NAVIGATION_ANIMATION_DURATION + 300);
+        const frames = await sampleSizes(element, NAVIGATION_ANIMATION_DURATION + 300);
         await pushPromise;
         await waitUntilUnfrozen(element);
         frames.push(measureFrame(element, frames[frames.length - 1].time + 1));
@@ -232,7 +232,7 @@ describe('NavigationController size animations', () => {
         });
         // Items that load while the view slides in
         setTimeout(() => grow(), NAVIGATION_ANIMATION_DURATION / 2);
-        const frames = await sampleHeights(element, NAVIGATION_ANIMATION_DURATION + CONTENT_ANIMATION_DURATION + 300);
+        const frames = await sampleSizes(element, NAVIGATION_ANIMATION_DURATION + CONTENT_ANIMATION_DURATION + 300);
         await pushPromise;
         await waitUntilUnfrozen(element);
         frames.push(measureFrame(element, frames[frames.length - 1].time + 1));
@@ -241,6 +241,33 @@ describe('NavigationController size animations', () => {
         expectEndsAtUnfrozenSize(frames);
         expect(frames.some(frame => frame.height > CONTENT_HEIGHT + 10 && frame.height < RESIZED_HEIGHT - 10), frames.map(frame => `${frame.time.toFixed(0)}: ${frame.height.toFixed(1)}`).join(', ')).toBe(true);
         expect(element.getBoundingClientRect().height).toBeCloseTo(RESIZED_HEIGHT, 0);
+    });
+    test('animates from where it is when a pop interrupts a push, without a jump', async () => {
+        const controller = await mountController(new ComponentWithProperties(fixedHeightView('Initial view', INITIAL_HEIGHT)));
+        const element = getControllerElement();
+
+        const pushPromise = controller.push({
+            components: [new ComponentWithProperties(fixedHeightView('Pushed view', CONTENT_HEIGHT))],
+            animated: true,
+            adjustHistory: false,
+        });
+        await sleep(NAVIGATION_ANIMATION_DURATION / 2);
+        const heightBeforePop = element.getBoundingClientRect().height;
+        expect(heightBeforePop).toBeGreaterThan(INITIAL_HEIGHT + 10);
+        expect(heightBeforePop).toBeLessThan(CONTENT_HEIGHT - 10);
+
+        const popPromise = controller.pop({ animated: true });
+        const frames = await sampleSizes(element, NAVIGATION_ANIMATION_DURATION + 300);
+        await pushPromise;
+        await popPromise;
+        await waitUntilUnfrozen(element);
+        frames.push(measureFrame(element, frames[frames.length - 1].time + 1));
+
+        expectMonotonic(frames.map(frame => frame.height), -1);
+        // Linear from where it was to the initial height takes about 0.06 px per ms
+        expectNoJumps(frames, 0.5);
+        expectEndsAtUnfrozenSize(frames);
+        expect(element.getBoundingClientRect().height).toBeCloseTo(INITIAL_HEIGHT, 0);
     });
 });
 
@@ -390,7 +417,7 @@ function measureFrame(element: HTMLElement, time: number): SizeFrame {
 }
 
 /** Measures the controller in every animation frame, timed with the time of the frame so a slow test runner does not show jumps that are not there. */
-async function sampleHeights(element: HTMLElement, duration: number) {
+async function sampleSizes(element: HTMLElement, duration: number) {
     const frames: SizeFrame[] = [measureFrame(element, 0)];
     let startedAt: number | null = null;
     let time = 0;
@@ -422,6 +449,14 @@ function expectEndsAtUnfrozenSize(frames: SizeFrame[]) {
 /** The controller no longer pins its size, so its size is the one its views give it. */
 async function waitUntilUnfrozen(element: HTMLElement) {
     await expect.poll(() => element.style.height === '' && element.style.width === '', { timeout: CONTENT_ANIMATION_DURATION * 3 }).toBe(true);
+}
+
+/** The height never changes faster than `max` px per ms between two frames. */
+function expectNoJumps(frames: SizeFrame[], max: number) {
+    for (let i = 1; i < frames.length; i++) {
+        const speed = Math.abs(frames[i].height - frames[i - 1].height) / Math.max(1, frames[i].time - frames[i - 1].time);
+        expect(speed, `frame ${i} of ${frames.map(frame => `${frame.time.toFixed(0)}: ${frame.height.toFixed(1)}`).join(', ')}`).toBeLessThanOrEqual(max);
+    }
 }
 
 /** The values only increase (1) or only decrease (-1), allowing for subpixel rounding. */

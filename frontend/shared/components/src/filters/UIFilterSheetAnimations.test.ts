@@ -4,15 +4,11 @@ import 'virtual:vite-svg-2-webfont.css';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
-import { Formatter } from '@stamhoofd/utility';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
-import { render } from 'vitest-browser-vue';
 import type { Component } from 'vue';
 import { defineComponent, h, reactive } from 'vue';
-import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
-import STErrorsDefault from '../errors/STErrorsDefault.vue';
-import STNavigationBar from '../navigation/STNavigationBar.vue';
+import { renderInModalStack } from '../../tests/helpers/openFilterSheet';
 import { usePositionableSheet } from '../tables/usePositionableSheet';
 import { filterSheetWidth, useEditFilterInGroup } from './components/useEditFilterInGroup';
 import type { GroupUIFilter } from './GroupUIFilter';
@@ -205,17 +201,7 @@ async function renderApp(opener: Component, filter: GroupUIFilter) {
         import('./MultipleChoiceUIFilterSheetView.vue'),
         import('./components/UIFilterGroupPopover.vue'),
     ]);
-    await page.viewport(1000, 800);
-    render(TestAppWithModalStackComponent, {
-        props: { root: new ComponentWithProperties(opener, { filter }) },
-        global: {
-            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text), STAMHOOFD } as any },
-            components: { STErrorsDefault, STNavigationBar },
-            directives: { autofocus: {}, tooltip: {} },
-            // The animations are what this test measures
-            stubs: { 'transition': false, 'transition-group': false },
-        },
-    });
+    await renderInModalStack(new ComponentWithProperties(opener, { filter }), { animations: true });
 }
 
 describe('Animations of the compact filter sheet', () => {

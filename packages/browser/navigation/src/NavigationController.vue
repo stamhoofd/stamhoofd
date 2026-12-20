@@ -9,7 +9,6 @@
             @leave="leave"
             @after-leave="afterLeave"
             @after-enter="afterEnter"
-            @enter-cancelled="enterCancelled"
         >
             <FramedComponent
                 :key="mainComponent.key"
@@ -306,6 +305,7 @@ const NavigationController = defineComponent({
             const el = this.$el as HTMLElement;
             el.style.width = '';
             el.style.height = '';
+            this.settleAttempts = 0;
             // Intentionally keep --frozen-height: it is only read by placeholder/loading views and
             // keeping the last known height avoids a flash if such a view appears while unfrozen.
         },
@@ -346,7 +346,6 @@ const NavigationController = defineComponent({
             const el = this.$el as HTMLElement;
             const { width, height } = this.measureNaturalSize();
             if (this.settleAttempts >= 3 || (Math.abs(width - el.offsetWidth) <= 1 && Math.abs(height - el.offsetHeight) <= 1)) {
-                this.settleAttempts = 0;
                 this.unfreezeSize();
                 return;
             }
@@ -1060,6 +1059,10 @@ const NavigationController = defineComponent({
 
             element.className = '';
         },
+        /**
+         * Not called when a newer push or pop interrupts the enter animation: that navigation already froze
+         * (animated) or unfroze (not animated) the size, and its own enter animation settles it.
+         */
         afterEnter(element: any) {
             if (this.transitionName == 'none') {
                 return;
@@ -1073,15 +1076,6 @@ const NavigationController = defineComponent({
                 return;
             }
             this.settleSize();
-        },
-        enterCancelled(_element: any) {
-            // Mirror afterEnter: keep the size frozen while the main component has no content yet,
-            // or while a content-height animation is running, so a cancelled enter (e.g. during
-            // rapid push/pop) does not collapse the loading view mid-transition.
-            if (!this.hasContent() || this.animatingContent) {
-                return;
-            }
-            this.unfreezeSize();
         },
     },
 });
@@ -1241,7 +1235,7 @@ export function wrapWithNavigationController(component: ComponentWithProperties)
             & > div {
                 will-change: transform;
                 flex: 1 0 auto;
-                background: var(--color-current-background, white);
+                background: var(--color-current-background, var(--color-background, white));
             }
         }
 
@@ -1347,7 +1341,7 @@ export function wrapWithNavigationController(component: ComponentWithProperties)
                 will-change: transform;
                 contain: strict;
                 // The view that slides away covers the view below it, also below its own content
-                background: var(--color-current-background, white);
+                background: var(--color-current-background, var(--color-background, white));
             }
         }
 
