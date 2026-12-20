@@ -158,6 +158,13 @@ function startDrag(event: PointerEvent) {
     if (event.pointerType !== 'touch') {
         (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     }
+    // A second touch can catch the spring between two frames.
+    if (drag?.isAnimating) {
+        drag.frame(event.timeStamp);
+        if (drag.offset === 0) {
+            resetDrag();
+        }
+    }
     pointer = event.pointerId;
     drag ??= new BottomSheetGesture();
     drag.start({ ...sample(event), sheetHeight: dialog.value.offsetHeight, scrollTop: 0, maxScrollTop: 0 });

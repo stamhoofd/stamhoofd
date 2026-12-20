@@ -249,7 +249,10 @@ test('restores the modal when the parent rejects a native form dismissal', async
     expect(screen.getByRole('dialog').element().matches(':modal')).toBe(true);
 });
 
-test('starts a new drag at the visible top during the spring back after lost capture', async () => {
+test.each([
+    { frame: 360, start: 361 },
+    { frame: 298, start: 312 },
+])('starts a new drag at the visible top after lost capture at $start ms', async ({ frame, start }) => {
     const { innerWidth, innerHeight } = window;
     await page.viewport(390, 844);
     setTestDevice({ platform: 'iOS', phone: true });
@@ -280,11 +283,10 @@ test('starts a new drag at the visible top during the spring back after lost cap
             draw(100);
             expect(top() - initial).toBeCloseTo(212);
             touch('lostpointercapture', 280, 110);
-            draw(360);
-            expect(top()).toBeCloseTo(initial);
-            touch('pointerdown', 60, 361);
-            touch('pointermove', 160, 390);
-            draw(395);
+            draw(frame);
+            touch('pointerdown', 60, start);
+            touch('pointermove', 160, start + 30);
+            draw(start + 35);
             expect(top() - initial).toBeCloseTo(92);
         } finally {
             frames.mockRestore();
@@ -314,6 +316,7 @@ test('clears an interrupted drag when switching away from the phone menu', async
         await screen.rerender({ variant: 'default' });
         expect(dialog.style.transform).toBe('');
         await screen.rerender({ variant: 'menu' });
+        await new Promise(resolve => requestAnimationFrame(resolve));
         touch('pointerdown', 60);
         touch('pointermove', 110);
         await expect.poll(() => dialog.style.transform).toBe('translateY(42px)');
