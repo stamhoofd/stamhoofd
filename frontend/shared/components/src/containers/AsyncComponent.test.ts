@@ -64,13 +64,13 @@ describe('loadAsyncComponent', () => {
 
 describe('usePresentLoaded', () => {
     test('ignores a second call while the first one still loads, so a double click opens one sheet', async () => {
-        let results: Promise<boolean[]> | null = null;
+        const results: Promise<boolean[]>[] = [];
         const Opener = defineComponent({
             setup() {
                 const presentLoaded = usePresentLoaded();
                 const open = () => {
                     const options = () => ({ components: [loaded()], modalDisplayStyle: 'popup' as const });
-                    results = Promise.all([presentLoaded(options()), presentLoaded(options())]);
+                    results.push(Promise.all([presentLoaded(options()), presentLoaded(options())]));
                 };
                 return () => h('button', { type: 'button', onClick: open }, 'Open');
             },
@@ -79,7 +79,8 @@ describe('usePresentLoaded', () => {
 
         await page.getByRole('button', { name: 'Open' }).click();
 
-        expect(await results).toEqual([true, false]);
+        expect(results).toHaveLength(1);
+        expect(await results[0]).toEqual([true, false]);
         await expect.element(page.getByTestId('loaded')).toBeVisible();
         expect(document.querySelectorAll('[data-testid="loaded"]')).toHaveLength(1);
     });

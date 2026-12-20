@@ -131,7 +131,8 @@ test('shows an info action with the VAT details when there are multiple VAT rate
     const button = box.querySelector<HTMLButtonElement>('button.info-circle');
     expect(button).not.toBeNull();
     await userEvent.click(button!);
-    expect(present).toHaveBeenCalled();
+    // The sheet opens once its view loaded
+    await expect.poll(() => present.mock.calls.length).toBeGreaterThan(0);
 });
 
 test('does not add VAT rows when there are no VAT rates', () => {

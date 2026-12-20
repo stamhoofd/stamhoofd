@@ -3,9 +3,11 @@ import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
+import type { Locator } from 'vitest/browser';
 import { page } from 'vitest/browser';
 import type { Component } from 'vue';
 import { defineComponent, h, reactive } from 'vue';
@@ -306,7 +308,7 @@ describe('Animations of the compact filter sheet', () => {
         expectOpenAtFinalSize(stop());
     });
 
-    test.each([
+    test.each<{ part: string; filter: StamhoofdFilter; segment: FilterPillSegment; content: () => Locator }>([
         { part: 'the operators of a filter', filter: { status: { $in: ['nieuw'] } }, segment: 'operator', content: () => page.getByRole('option').first() },
         { part: 'the value of a filter', filter: { status: { $in: ['nieuw'] } }, segment: 'value', content: () => page.getByRole('heading', { name: 'Status' }) },
         { part: 'the operators of a relation', filter: { registrations: { $elemMatch: { status: { $in: ['nieuw'] } } } }, segment: 'operator', content: () => page.getByRole('option').first() },
