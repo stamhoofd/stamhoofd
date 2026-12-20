@@ -50,6 +50,7 @@
                     v-for="(column, index) in fields"
                     :key="list ? column.id : index"
                     :label="column.name"
+                    :aria-label="column.name"
                     check="checkbox"
                     :checked="list ? visibleListIds.has(column.id) : column.enabled"
                     :disabled="!list && column.enabled && enabledCount === 1"

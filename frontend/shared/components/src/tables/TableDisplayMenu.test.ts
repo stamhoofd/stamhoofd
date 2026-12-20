@@ -49,7 +49,7 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
     return { trigger, onSort, name, number, pop };
 }
 
-const field = (name: string) => page.getByRole('listbox').getByRole('option', { name });
+const field = (name: string) => page.getByRole('listbox').getByRole('option', { name, exact: true });
 const dropdown = (name: string) => page.getByRole('combobox', { name });
 
 test('keeps list fields independent of column visibility when switching and reopening', async () => {
