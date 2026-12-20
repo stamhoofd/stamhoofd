@@ -823,9 +823,13 @@ export function getAuditLogUIFilterBuilders(context: AuditLogFilterContext) {
         },
     }));
 
+    // Categorie is used most, so it comes first. The filters on separate types come in a group after it.
     const root = new GroupUIFilterBuilder({
         icon: 'category',
-        builders: [getAuditLogCategoryFilterBuilder(categories), ...typeFilters],
+        builderGroups: [
+            { builders: [getAuditLogCategoryFilterBuilder(categories)] },
+            { title: $t('Types per categorie'), builders: typeFilters },
+        ],
     });
     return [root, ...root.builders];
 }

@@ -50,6 +50,8 @@ describe('audit log type filters', () => {
         expect(filter.mode).toBe(GroupUIFilterMode.And);
         expect(category.name).toBe('Categorie');
         expect(category.multipleChoiceOptions.map(o => o.name)).toEqual(categoryBuilders.map(b => b.name));
+        expect(root.builderGroups.map(group => group.title)).toEqual([undefined, 'Types per categorie']);
+        expect(root.builderGroups[0].builders).toEqual([category]);
 
         const categoryFilter = category.create();
         categoryFilter.selectedOptions = [first, second];
