@@ -1326,6 +1326,36 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each([true, false])('recalculates the balance when a sync already saw the PATCH status but not its paid amount (paying: %s)', async (paying) => {
+        const { manager, store, displayed, payment, request, paid, unpaid, selection } = await usePaymentSelection(true);
+        displayed.payments[0].status = paying ? PaymentStatus.Created : PaymentStatus.Succeeded;
+        displayed.updatePricePaid();
+        await store.putAll([displayed]);
+        const status = paying ? PaymentStatus.Succeeded : PaymentStatus.Created;
+        const updatedAt = new Date(2000);
+        const synced = displayed.clone();
+        synced.payments[0].status = status;
+        synced.payments[0].updatedAt = updatedAt;
+        const balances: number[] = [];
+        manager.orders.eventBus.addListener(balances, 'fetched', (orders) => {
+            balances.push(orders[0].openBalance);
+        });
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived([synced]);
+        });
+        request.mockImplementationOnce(async () => {
+            await manager.orders.fetchAllUpdated();
+            return { data: [PaymentGeneral.create({ ...payment, status, updatedAt })] };
+        });
+
+        await (paying ? paid : unpaid).handle(selection(true));
+        expect(request).toHaveBeenCalledOnce();
+        const expected = paying ? 0 : 100;
+        expect.soft(balances.at(-1)).toBe(expected);
+        expect.soft((await store.get(displayed.id))!.openBalance).toBe(expected);
+        expect(displayed.openBalance).toBe(expected);
+    });
+
     it.each([PaymentMethod.Transfer, PaymentMethod.PointOfSale])('verifies a delayed successful PATCH when a same-second sync used a different method (server method: %s)', async (method) => {
         const { manager, displayed, store, payment, request, paid, selection } = await usePaymentSelection(true);
         const synced = displayed.clone();

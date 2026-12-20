@@ -1134,7 +1134,12 @@ export class OrdersStore {
                 }
                 return true;
             };
-            if (this.reconcilePayments(order, payments, preferStored) || alreadyConfirmed) {
+            const updated = this.reconcilePayments(order, payments, preferStored);
+            if (alreadyConfirmed && !updated) {
+                // A concurrent sync can see the new payment status before the balance item's paid amount changes.
+                order.updatePricePaid();
+            }
+            if (updated || alreadyConfirmed) {
                 changed.push(order);
                 syncRevisions.set(id, syncRevision);
             }
