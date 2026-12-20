@@ -230,6 +230,28 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
+    test('preserves the page error when a grouped count fails before the rows', async () => {
+        const error = new Error('Rows unavailable');
+        let rejectRows!: (reason: Error) => void;
+        const rows = new Promise<{ results: Item[] }>((_, reject) => {
+            rejectRows = reject;
+        });
+        const fetch = vi.fn(() => rows);
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch, fetchCount: vi.fn().mockRejectedValue(new Error('Count unavailable')) },
+        });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.currentEndIndex = 9;
+        const pending = table.fetchIfNeeded();
+        await flushPromises();
+        rejectRows(error);
+        await expect(pending).rejects.toBe(error);
+        expect(table.errorState).toBe(error);
+        expect(fetch).toHaveBeenCalledTimes(1);
+        table.destroy();
+    });
+
     test('stops after one automatic restart when grouped pages keep overlapping', async () => {
         const fetch = vi.fn(async () => ({ results: [{ id: 'a' }, { id: 'a' }] }));
         const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount: async () => 2 } });

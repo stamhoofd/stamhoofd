@@ -336,13 +336,19 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.fetchingData = true;
         const currentClearIndex = this._clearIndex;
         const signal = this._abortController.signal;
+        let pagePending = false;
+        let countFailed = false;
         const onCountError = (e: unknown) => {
             if (!signal.aborted) {
                 reportBrowserException('browser.table.count', e);
                 console.error(e);
-                // A short page can only establish the filtered count. The cached total may be older.
-                if (this.groupedIds) {
-                    this.recoverGroupedPages();
+                // A failed page has its own retry. Only restart for the count if the page succeeds.
+                if (this.groupedIds && !this.errorState && !this.retryTimer) {
+                    if (pagePending) {
+                        countFailed = true;
+                    } else {
+                        this.recoverGroupedPages();
+                    }
                 }
             }
         };
@@ -414,6 +420,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                 // Same for sorting
                 this.nextRequest.sort = this.objectFetcher.extendSort ? this.objectFetcher.extendSort([...this.sort]) : this.sort;
 
+                pagePending = true;
                 const data = await this.objectFetcher.fetch(this.nextRequest, { signal });
                 // A swap before the cursor can leave both the count and the next page unchanged.
                 // All pages must still match the version from the first candidate lookup.
@@ -425,7 +432,8 @@ export class TableObjectFetcher<O extends { id: string }> {
                     return;
                 }
 
-                if (!stillCurrent) {
+                pagePending = false;
+                if (!stillCurrent || countFailed) {
                     this.recoverGroupedPages();
                     return;
                 }
