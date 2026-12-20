@@ -1,4 +1,5 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { CountFilteredRequest, LimitedFilteredRequest, isEmptyFilter, isEqualFilter, mergeFilters } from '@stamhoofd/structures';
@@ -249,6 +250,29 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.fetchIfNeeded().catch(reportPageFetchFailure);
     }
 
+    private recoverGroupedPages() {
+        if (this.recoveringGroupedPages) {
+            this.fetchingData = false;
+            this.scheduleRetry(new SimpleError({
+                code: 'inconsistent_grouped_pages',
+                message: 'Inconsistent grouped pages after refresh',
+                human: $t('Niet alle rijen konden worden geladen. Probeer opnieuw.'),
+            }));
+            return;
+        }
+        this.reset(true, true);
+        this.recoveringGroupedPages = true;
+    }
+
+    private receiveFilteredCount(count: number) {
+        this.totalFilteredCount = count;
+        this.fetchingFilteredCount = false;
+        // The last page can arrive before its count, leaving no cursor for the missing rows.
+        if (this.groupedIds && !this.nextRequest && this.objects.length < count) {
+            this.recoverGroupedPages();
+        }
+    }
+
     async fetchIfNeeded() {
         if (this.fetchingData) {
             console.warn('Already fetching data');
@@ -317,8 +341,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     this.fetchingCount = false;
 
                     if (!hasFilter) {
-                        this.totalFilteredCount = c;
-                        this.fetchingFilteredCount = false;
+                        this.receiveFilteredCount(c);
                     }
 
                     this.fetchIfNeeded().catch(reportPageFetchFailure);
@@ -334,8 +357,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                         // Discard old requests
                         return;
                     }
-                    this.totalFilteredCount = c;
-                    this.fetchingFilteredCount = false;
+                    this.receiveFilteredCount(c);
                 }).catch(logUnlessAborted);
             }
 
@@ -374,11 +396,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     const expected = this.totalFilteredCount;
                     const endsEarly = !data.next && this.objects.length > 0 && expected !== null && this.objects.length + data.results.length < expected;
                     if (overlaps || endsEarly) {
-                        if (this.recoveringGroupedPages) {
-                            throw new Error('Inconsistent grouped pages after refresh');
-                        }
-                        this.reset(true, true);
-                        this.recoveringGroupedPages = true;
+                        this.recoverGroupedPages();
                         return;
                     }
                     for (const id of ids) {

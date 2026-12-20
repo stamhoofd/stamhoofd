@@ -128,6 +128,7 @@ describe('grouped table sort', () => {
         table.setVisible(0, 1);
         await expect.poll(() => table.errorState).toBeInstanceOf(Error);
         expect(fetch).toHaveBeenCalledTimes(2);
+        expect(table.errorState).toMatchObject({ human: 'Niet alle rijen konden worden geladen. Probeer opnieuw.' });
         expect(table.objects).toEqual([]);
 
         fetch.mockResolvedValueOnce({ results: [{ id: 'a' }, { id: 'b' }] });
@@ -160,6 +161,41 @@ describe('grouped table sort', () => {
         table.reset();
         await expect.poll(() => table.objects.map(item => item.id)).toEqual(['a', 'b', 'c', 'd']);
         expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
+    test.each([false, true])('checks short grouped pages when both counts arrive late (filtered: %s)', async (filtered) => {
+        const counts: ((count: number) => void)[] = [];
+        let page = 0;
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async () => {
+            page++;
+            if (page % 2 === 1) {
+                return { results: [{ id: 'a' }, { id: 'b' }], next: new LimitedFilteredRequest({ limit: 2 }) };
+            }
+            return { results: [{ id: 'd' }] };
+        });
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: {
+                fetch,
+                fetchCount: request => filtered && !request.search ? Promise.resolve(6) : new Promise<number>(resolve => counts.push(resolve)),
+            },
+        });
+        table.minimumLimit = 2;
+        table.limit = 2;
+        table.searchQuery = filtered ? 'Lotte' : '';
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 3);
+        await flushPromises();
+        expect(fetch).toHaveBeenCalledTimes(2);
+        counts[0](4);
+        await flushPromises();
+        expect(fetch).toHaveBeenCalledTimes(4);
+        counts[1](4);
+        await flushPromises();
+        expect(table.totalFilteredCount).toBe(4);
+        expect(table.errorState).toMatchObject({ human: 'Niet alle rijen konden worden geladen. Probeer opnieuw.' });
+        expect(fetch).toHaveBeenCalledTimes(4);
         table.destroy();
     });
 
