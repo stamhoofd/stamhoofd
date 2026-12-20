@@ -403,7 +403,8 @@ const framesToSeeTransition = 6;
  */
 function expectHeightAnimation(recording: Recording, from: number, to: number, testInfo: TestInfo) {
     const { frames, transitions, heights, transition } = recording;
-    expect(transition).toMatch(/height [1-9]/);
+    // A height transition with a duration that is not zero
+    expect(transition).toMatch(/(^|, )height (?!0s)[\d.]+m?s/);
     expect(heights).toEqual([`${from}px`, `${to}px`, '']);
     expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
     expect(frames.every(frame => frame.offset === 0)).toBe(true);
