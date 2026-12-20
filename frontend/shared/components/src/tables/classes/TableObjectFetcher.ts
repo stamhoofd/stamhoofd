@@ -373,9 +373,9 @@ export class TableObjectFetcher<O extends { id: string }> {
                     const overlaps = ids.size !== data.results.length || data.results.some(o => groupedIds.has(o.id));
                     const expected = this.totalFilteredCount;
                     const endsEarly = !data.next && this.objects.length > 0 && expected !== null && this.objects.length + data.results.length < expected;
-                    if (overlaps || (endsEarly && !this.recoveringGroupedPages)) {
+                    if (overlaps || endsEarly) {
                         if (this.recoveringGroupedPages) {
-                            throw new Error('Overlapping grouped pages after refresh');
+                            throw new Error('Inconsistent grouped pages after refresh');
                         }
                         this.reset(true, true);
                         this.recoveringGroupedPages = true;
