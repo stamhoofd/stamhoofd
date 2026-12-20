@@ -687,6 +687,45 @@ test('offers single-order menu actions for the remaining grouped order without c
     await checkMenu('10');
 });
 
+test('exports the filtered orders after manually clearing the last match with a hidden exclusion', async () => {
+    const { fetcher, grouping, items, selection, find, rows } = await mountList(3, false, 'enabled');
+    const orders = items.slice(0, 3);
+    setGroupedSort(fetcher);
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    fetcher.totalFilteredCount = orders.length;
+    fetcher.objectFetcher.fetch = async request => ({
+        results: orders.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)),
+    });
+    selection.isAllSelected.value = true;
+    await afterScroll();
+    find('2')!.querySelector('input')!.click();
+
+    fetcher.baseFilter = { id: { $in: ['0', '1'] } };
+    fetcher.objects = orders.slice(0, 2);
+    fetcher.totalFilteredCount = 2;
+    await afterScroll();
+    find('0')!.querySelector('input')!.click();
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+    find('1')!.querySelector('input')!.click();
+
+    const exported = vi.fn();
+    const cancel = new InMemoryTableAction<Item>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
+    const menu = selection.buildMenuSelection();
+    expect(selection.hasSelection.value).toBe(false);
+    expect(cancel.isDisabled(selection.hasSelection.value, menu.selection)).toBe(true);
+    await cancel.handle(menu.selection);
+    expect(cancel.handler).not.toHaveBeenCalled();
+    await new InMemoryTableAction<Item>({ handler: exported }).handle(menu.selection);
+    expect(exported).toHaveBeenCalledExactlyOnceWith(orders.slice(0, 2), true);
+
+    fetcher.baseFilter = null;
+    fetcher.objects = items.slice(0, 4);
+    fetcher.totalFilteredCount = 4;
+    await afterScroll();
+    expect(rows().map(row => row.querySelector('input')?.checked)).toEqual([false, false, false, false]);
+    expect(selection.hasSelection.value).toBe(false);
+});
+
 test('only ignores a hidden exclusion once all distinct grouped rows have loaded', async () => {
     const { fetcher, grouping, items, selection, find } = await mountList(3);
     setGroupedSort(fetcher);

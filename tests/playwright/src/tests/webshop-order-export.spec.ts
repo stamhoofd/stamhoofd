@@ -610,6 +610,26 @@ test.describe('Webshop order list @table-list-view', () => {
         await expectChangesDisabled();
         await table.search('Peeters');
         await expect(bob).toBeChecked();
+
+        await bob.click();
+        await table.search('');
+        await expect(rows).toHaveCount(3);
+        await table.clickAction('Selecteer alles');
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(3);
+        await rows.filter({ hasText: 'Anne Janssens' }).getByRole('checkbox').click();
+        await table.search('Peeters');
+        await expect(rows).toHaveText([/Bob Peeters/, /Jane Peeters/]);
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(2);
+        await bob.click();
+        await rows.filter({ hasText: 'Jane Peeters' }).getByRole('checkbox').click();
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0);
+        await expectChangesDisabled();
+        await expectSelectedOrdersExport(page, table, 'unchecked-orders-hidden-exclusion.xlsx');
+
+        await table.search('');
+        await expect(rows).toHaveCount(3);
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0);
+        await expectChangesDisabled();
     });
 
     test.describe('iPhone', () => {

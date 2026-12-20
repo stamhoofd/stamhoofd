@@ -464,7 +464,8 @@ export function useTableSelection<Value extends TableListable>(
             if (!markedRowsAreSelected.value) {
                 markedRows.set(value.id, value);
                 // Only a manual deselection can restore automatic select-all. A filter may just hide the selection.
-                if (markedRows.size === props.tableObjectFetcher.totalFilteredCount && matchingMarkedRows.value?.length === markedRows.size) {
+                const total = props.tableObjectFetcher.totalFilteredCount;
+                if (total !== null && markedRows.size >= total && matchingMarkedRows.value?.length === total) {
                     isAllSelected.value = false;
                     return;
                 }
