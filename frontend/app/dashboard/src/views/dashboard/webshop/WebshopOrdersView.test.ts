@@ -1,6 +1,6 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
-import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Address, Platform, PrivateOrder, SortItemDirection, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -16,7 +16,8 @@ vi.mock('./orders/useOrdersObjectFetcher', { spy: true });
 test('groups orders by distinct time ranges across dates and clears grouping when the webshop drops the second range', async () => {
     const platform = Platform.create({});
     platform.config.featureFlags.push('table-list-view');
-    const context = { platform, organization: null, auth: { canAccessWebshop: () => true } } as SessionContext;
+    const context = new SessionContext(null, platform);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
     const preview = WebshopPreview.create({});
     const [first, second] = ['A', 'B'].map(name => WebshopTakeoutMethod.create({ name, address: Address.create({}) }));
     const slots = [1, 2, 2].map((day, i) => WebshopTimeSlot.create({
@@ -27,7 +28,9 @@ test('groups orders by distinct time ranges across dates and clears grouping whe
     preview.meta.checkoutMethods = [first, second];
     const manager = new WebshopManager(context, reactive(preview) as WebshopPreview);
     vi.spyOn(manager, 'syncAll').mockResolvedValue();
-    onTestFinished(async () => { await manager.database.delete(); });
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
     await new OrdersStore({ database: manager.database }).putAll(slots.map((slot, i) => {
         const order = PrivateOrder.create({ id: String(i), number: i + 1, webshopId: preview.id });
         order.data.checkoutMethod = i === 2 ? second : first;
