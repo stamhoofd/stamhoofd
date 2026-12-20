@@ -253,6 +253,9 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
     }
 
     async handle(data: TableActionSelection<T>) {
+        if (this.needsSelection && !this.allowAutoSelectAll && data.markedRowsAreSelected === null && this.getRefreshSort(data)) {
+            return;
+        }
         const toast: Toast = new Toast($t('%jf'), 'spinner').setHide(null);
         const timer = setTimeout(() => {
             toast.show();

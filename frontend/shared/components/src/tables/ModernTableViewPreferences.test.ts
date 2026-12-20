@@ -498,6 +498,51 @@ test.each([
     await expect.poll(() => rows().length).toBe(10);
 });
 
+test('exports filtered orders after unchecking every grouped order individually', async () => {
+    const exported = vi.fn();
+    const actions = [
+        new InMemoryTableAction<Item>({ name: 'Excel', handler: exported }),
+        new InMemoryTableAction<Item>({ name: 'Annuleren', allowAutoSelectAll: false, destructive: true, handler: vi.fn() }),
+    ];
+    const { stored, more, rows, renderMenu } = await selectAllGroupedOrders(2, actions);
+    for (const row of rows()) {
+        row.querySelector('input')!.click();
+    }
+    stored.push({ id: 'hidden', status: 'Canceled' });
+    more.click();
+    const menu = renderMenu();
+    await expect.element(page.getByRole('button', { name: 'Annuleren', exact: true })).toHaveClass('disabled');
+    await page.getByRole('button', { name: 'Excel', exact: true }).click();
+    await expect.poll(() => exported.mock.calls).toEqual([[stored.slice(0, 2), true]]);
+    await menu.unmount();
+});
+
+test.each(['explicit', 'inverse'])('never expands a hidden %s selection to all matching orders', async (kind) => {
+    const handler = vi.fn();
+    const action = new InMemoryTableAction<Item>({ name: 'Excel', handler });
+    const cancel = new InMemoryTableAction<Item>({ name: 'Annuleren', allowAutoSelectAll: false, destructive: true, handler });
+    const { table, more, rows, menuProps, renderMenu } = await selectAllGroupedOrders(2, [action, cancel]);
+    if (kind === 'explicit') {
+        more.click();
+        const { actions, selection } = menuProps();
+        await actions.find((a: TableAction<Item>) => a.name === $t('%126')).handle(selection);
+        rows()[1].querySelector('input')!.click();
+    } else {
+        rows()[0].querySelector('input')!.click();
+    }
+    await expect.poll(() => rows().map(row => row.querySelector('input')?.checked)).toEqual([false, true]);
+    table.objectFetcher.requiredFilter = { id: '0' };
+    table.reset(true, true);
+    await expect.poll(() => table.objects.map(row => row.id)).toEqual(['0']);
+    more.click();
+    const menu = renderMenu();
+    await expect.element(page.getByRole('button', { name: 'Annuleren', exact: true })).toHaveClass('disabled');
+    await action.handle(menuProps().selection);
+    await cancel.handle(menuProps().selection);
+    expect(handler).not.toHaveBeenCalled();
+    await menu.unmount();
+});
+
 test('blocks status changes for an empty grouped selection when another order arrives', async () => {
     const cancel = new InMemoryTableAction<Item>({
         name: 'Annuleren', allowAutoSelectAll: false, destructive: true,

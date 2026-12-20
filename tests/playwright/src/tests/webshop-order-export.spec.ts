@@ -559,6 +559,59 @@ test.describe('Webshop order list @table-list-view', () => {
         await expect(page.getByTestId('order-view')).toContainText('Jane Janssens');
     });
 
+    test('exports all filtered orders after unchecking every grouped order but keeps status changes disabled', async ({ page }) => {
+        test.slow();
+        const organization = await createWebshopOrganization('OrderListExport');
+        organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'table-list-view'];
+        await organization.save();
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Grouped export ${WorkerData.id}`,
+            productCount: 1,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+        await new OrderFactory({ webshop, firstName: 'Bob', lastName: 'Peeters' }).create();
+        await new OrderFactory({ webshop, firstName: 'Jane', lastName: 'Peeters', status: OrderStatus.Completed }).create();
+        await new OrderFactory({ webshop, firstName: 'Anne', lastName: 'Janssens' }).create();
+        await loginAs({ page, user: await createAdmin(organization) });
+        await openWebshopOrders(page, organization, webshop.meta.name);
+
+        const table = new TableHelper(page);
+        const list = page.getByTestId('table-list');
+        const rows = list.getByTestId('table-row');
+        await expect(rows).toHaveCount(3);
+        await page.getByRole('button', { name: 'Weergave', exact: true }).click();
+        await page.getByRole('combobox', { name: 'Groeperen op' }).selectOption('status');
+        await page.getByRole('button', { name: 'Klaar' }).click();
+        await table.search('Peeters');
+        await expect(rows).toHaveText([/Bob Peeters/, /Jane Peeters/]);
+        await table.clickAction('Selecteer alles');
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(2);
+        const bob = rows.filter({ hasText: 'Bob Peeters' }).getByRole('checkbox');
+        await bob.click();
+        await rows.filter({ hasText: 'Jane Peeters' }).getByRole('checkbox').click();
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0);
+
+        async function expectChangesDisabled() {
+            await page.getByTestId('more-button').click();
+            const menu = page.locator('.context-menu');
+            for (const name of ['Wijzig status', 'Verwijderen']) {
+                await expect(menu.getByRole('button', { name, exact: true })).toHaveClass(/\bdisabled\b/);
+            }
+            await page.keyboard.press('Escape');
+            await expect(menu).toBeHidden();
+        }
+        await expectChangesDisabled();
+        await expectSelectedOrdersExport(page, table, 'unchecked-orders.xlsx');
+
+        await bob.click();
+        await table.search('Jane');
+        await expect(rows).toHaveText([/Jane Peeters/]);
+        await expectChangesDisabled();
+        await table.search('Peeters');
+        await expect(bob).toBeChecked();
+    });
+
     test.describe('iPhone', () => {
         const { viewport, userAgent, isMobile, hasTouch } = devices['iPhone 13'];
         test.use({ viewport, userAgent, isMobile, hasTouch });
