@@ -7,8 +7,8 @@ import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectF
 import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import type { CountFilteredRequest, InMemoryFilterRunner, PrivatePayment, SortItem, SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, privateOrderWithTicketsFilterCompilers, SortItemDirection, Version } from '@stamhoofd/structures';
+import type { CountFilteredRequest, InMemoryFilterRunner, SortItem, SortList, StamhoofdFilter } from '@stamhoofd/structures';
+import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, privateOrderWithTicketsFilterCompilers, PrivatePayment, SortItemDirection, Version } from '@stamhoofd/structures';
 import { IndexBoxDecoder } from '../IndexBox';
 import type { OrderIndexedDBIndex, OrderIndexKey, OrderIndexLookup, OrderSortItem } from '../ordersIndexedDBSorters';
 import { compareIndexKeys, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getIndexKeysOfFilter, getMethodRanks, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
@@ -147,6 +147,11 @@ export class WebshopOrdersRepo {
         await this.apiClient.getAllUpdated({ isFetchAll, onResultsReceived, onProgress });
 
         await stored;
+        if (lastPageDate) {
+            await this.apiClient.state.setCursor(lastPageDate, { isComplete: true });
+            await this.store.refreshSyncEvents(accepted, payments);
+        }
+
         const deletedOrders: PrivateOrder[] = [];
         const fetchedOrders: PrivateOrder[] = [];
 
@@ -157,10 +162,6 @@ export class WebshopOrdersRepo {
             }
 
             fetchedOrders.push(order);
-        }
-
-        if (lastPageDate) {
-            await this.apiClient.state.setCursor(lastPageDate, { isComplete: true });
         }
 
         if (fetchedOrders.length > 0) {
@@ -505,6 +506,19 @@ async function paymentRevisions(transaction: IDBTransaction, id: string) {
     const saved = await requestResult<Map<string, number> | number | undefined>(settings.get([WebshopSettingsKeys.OrdersPaymentRevision, id]));
     // Older versions only recorded a single revision for the order.
     return saved instanceof Map ? saved : new Map<string, number>();
+}
+
+function samePayment(a: PrivatePayment, b: PrivatePayment) {
+    if (a.status !== b.status || a.method !== b.method) {
+        return false;
+    }
+    // Payment PATCHes return PaymentGeneral. Compare only the fields stored on orders,
+    // using their stable encoding so dates and nested settlements compare by value.
+    const encode = (payment: PrivatePayment) => {
+        const stored = payment.static === PrivatePayment ? payment : PrivatePayment.create(payment);
+        return JSON.stringify(stored.encode({ version: Version, medium: EncodeMedium.Database }));
+    };
+    return encode(a) === encode(b);
 }
 
 function canReplacePayment(snapshot: PaymentSnapshot | undefined, revisions: Map<string, number>, orderId: string, paymentId: string, pending?: PrivatePayment) {
@@ -902,6 +916,37 @@ export class OrdersStore {
         return { order, syncRevision };
     }
 
+    /** A payment can change on an earlier page while the next page is still in flight. */
+    async refreshSyncEvents(accepted: Map<string, PrivateOrder>, snapshot: PaymentSnapshot) {
+        const db = await this.database.get();
+        const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readonly');
+        const settings = transaction.objectStore(WebshopSettingsStore.storeName);
+        const revision = await requestResult<number | undefined>(settings.get(WebshopSettingsKeys.OrdersPaymentRevision));
+        // Each uninterrupted page advanced the snapshot in its write transaction.
+        if ((revision ?? 0) <= snapshot.revision) {
+            return;
+        }
+
+        const ids = [...accepted.keys()];
+        const batchSize = 100;
+        for (let i = 0; i < ids.length; i += batchSize) {
+            await Promise.all(ids.slice(i, i + batchSize).map(async (id) => {
+                const stored = await this.readOrder(id, transaction);
+                if (stored) {
+                    accepted.set(id, stored.order);
+                    return;
+                }
+                const order = accepted.get(id)!;
+                if (order.status === OrderStatus.Deleted || await deletedSince(transaction, id, snapshot)) {
+                    order.status = OrderStatus.Deleted;
+                } else {
+                    // A concurrent full sync cleared the row.
+                    accepted.delete(id);
+                }
+            }));
+        }
+    }
+
     /** Payment timestamps only distinguish seconds. Take the revision before any request that can return payments. */
     async paymentSnapshot(beforePatch?: Map<string, string[]>): Promise<PaymentSnapshot> {
         const unsaved = new Map(this.database.unsavedPayments);
@@ -991,7 +1036,7 @@ export class OrdersStore {
         }
     }
 
-    private reconcilePayments(order: PrivateOrder, payments: Map<string, PrivatePayment>, preferOrder: (id: string, sameStatus: boolean) => boolean, onAccepted?: (id: string) => void) {
+    private reconcilePayments(order: PrivateOrder, payments: Map<string, PrivatePayment>, preferOrder: (id: string, unchanged: boolean) => boolean, onAccepted?: (id: string) => void) {
         let changed = false;
         // order.payments omits failed payments, which can also supersede an earlier confirmation.
         for (const item of order.balanceItems) {
@@ -1001,8 +1046,9 @@ export class OrdersStore {
                     continue;
                 }
                 const sameTime = payment.updatedAt.getTime() === confirmed.updatedAt.getTime();
-                if (payment.updatedAt > confirmed.updatedAt || (sameTime && preferOrder(payment.id, payment.status === confirmed.status))) {
-                    if (payment.status !== confirmed.status || payment.updatedAt > confirmed.updatedAt) {
+                const unchanged = sameTime && samePayment(payment, confirmed);
+                if (payment.updatedAt > confirmed.updatedAt || (sameTime && preferOrder(payment.id, unchanged))) {
+                    if (!unchanged) {
                         onAccepted?.(payment.id);
                     }
                     payments.set(payment.id, payment.clone());
@@ -1038,11 +1084,11 @@ export class OrdersStore {
             const { order, syncRevision } = stored;
             const pending = this.database.unsavedPayments.get(id)?.payments;
             let alreadyConfirmed = false;
-            const preferStored = (paymentId: string, sameStatus: boolean) => {
+            const preferStored = (paymentId: string, unchanged: boolean) => {
                 if (syncRevision <= snapshot.revision && canReplacePayment(snapshot, revisions, id, paymentId, pending?.get(paymentId))) {
                     return false;
                 }
-                if (sameStatus) {
+                if (unchanged) {
                     // Keep the synced details and still record the PATCH revision.
                     alreadyConfirmed = true;
                 } else {
@@ -1100,7 +1146,7 @@ export class OrdersStore {
                 }
                 const payment = incoming.get(id);
                 const other = latest.get(id);
-                if (!payment || !other || (payment.updatedAt.getTime() === other.updatedAt.getTime() && payment.status !== other.status)) {
+                if (!payment || !other || (payment.updatedAt.getTime() === other.updatedAt.getTime() && !samePayment(payment, other))) {
                     snapshot.verify.set(order.id, null);
                     return;
                 }

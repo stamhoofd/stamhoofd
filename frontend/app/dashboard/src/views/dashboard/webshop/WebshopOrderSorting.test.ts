@@ -287,7 +287,7 @@ describe('Local webshop order sorting', () => {
             await Storage.keyValue.removeItem(key);
             await Storage.keyValue.removeItem(key + ':recovered');
         });
-        const payment = { id: 'payment', method: PaymentMethod.PointOfSale, price: 100, updatedAt: new Date(1000) };
+        const payment = { id: 'payment', method: PaymentMethod.PointOfSale, price: 100, createdAt: new Date(0), updatedAt: new Date(1000) };
         displayed.data = OrderData.create({ administrationFee: 100 });
         displayed.balanceItems = [BalanceItemWithPrivatePayments.create({
             payments: [BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment: PrivatePayment.create(payment) })],
@@ -726,6 +726,48 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each([
+        { change: 'method', newFirst: false },
+        { change: 'method', newFirst: true },
+        { change: 'refundedAmount', newFirst: false },
+        { change: 'none', newFirst: true },
+    ])('verifies same-second payment details across syncs (change: $change, new version saved first: $newFirst)', async ({ change, newFirst }) => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const original = displayed.clone();
+        original.payments[0].status = PaymentStatus.Succeeded;
+        original.payments[0].method = PaymentMethod.Transfer;
+        original.updatePricePaid();
+        const latest = original.clone();
+        if (change === 'method') {
+            latest.payments[0].method = PaymentMethod.PointOfSale;
+        } else if (change === 'refundedAmount') {
+            latest.payments[0].refundedAmount = 50;
+        }
+        const expected = latest.payments[0].clone();
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(latest.clone());
+        vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived([newFirst ? latest : original]);
+        });
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await second.orders.fetchAllUpdated();
+            await onResultsReceived([newFirst ? original : latest]);
+        });
+        const fetched: PrivateOrder[] = [];
+        manager.orders.eventBus.addListener(fetched, 'fetched', (orders) => {
+            fetched.push(...orders);
+        });
+        try {
+            await manager.orders.fetchAllUpdated();
+            expect(fetched.map(order => order.payments[0])).toEqual([expected]);
+            expect((await store.get(displayed.id))!.payments[0]).toEqual(expected);
+            expect(verify).toHaveBeenCalledTimes(change === 'none' ? 0 : 1);
+        } finally {
+            manager.orders.eventBus.removeListener(fetched);
+            second.database.close();
+        }
+    });
+
     it.each(['reversal', 'newer payment', 'another conflict', 'failed retry'])('checks an overlapping verification GET before publishing a payment (%s)', async (outcome) => {
         const { manager, displayed, store } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
@@ -914,6 +956,45 @@ describe('Local webshop order sorting', () => {
             expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
         } finally {
             second.database.close();
+        }
+    });
+
+    it.each([false, true])('publishes a payment confirmed between sync pages (other connection: %s)', async (otherConnection) => {
+        const { manager, displayed, store, payment, request, paid, selection } = await usePaymentSelection(true);
+        const syncing = otherConnection ? new WebshopManager({} as SessionContext, manager.preview) : manager;
+        const firstPage = [
+            displayed.clone(),
+            ...Array.from({ length: 99 }, (_, i) => PrivateOrder.create({
+                id: String(i), number: i + 2, webshopId: displayed.webshopId, updatedAt: displayed.updatedAt,
+            })),
+        ];
+        const secondPage = PrivateOrder.create({ id: 'b', number: 101, webshopId: displayed.webshopId });
+        const events: PrivateOrder[][] = [];
+        syncing.orders.eventBus.addListener(events, 'fetched', (orders) => {
+            events.push(orders);
+        });
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
+        vi.spyOn(syncing.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived(firstPage);
+            // The first page is stored in parallel with fetching the next one.
+            await expect.poll(() => syncing.orders.apiClient.state.syncCursor?.itemUpdatedAt).toEqual(displayed.updatedAt);
+            await paid.handle(selection(true));
+            await onResultsReceived([secondPage]);
+        });
+        try {
+            await syncing.orders.fetchAllUpdated();
+            expect(request).toHaveBeenCalledOnce();
+            const published = events.at(-1)!;
+            expect(published.map(order => order.id)).toEqual([...firstPage.map(order => order.id), secondPage.id]);
+            for (const order of [(await store.get(displayed.id))!, published[0]]) {
+                expect(order.payments[0].status).toBe(PaymentStatus.Succeeded);
+                expect(order.openBalance).toBe(0);
+            }
+        } finally {
+            syncing.orders.eventBus.removeListener(events);
+            if (otherConnection) {
+                syncing.database.close();
+            }
         }
     });
 
