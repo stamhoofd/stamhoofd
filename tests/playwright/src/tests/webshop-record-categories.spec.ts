@@ -161,11 +161,9 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
         await expect(page.getByRole('heading', { name: 'Medische fiche', level: 2 })).toBeVisible();
         await page.getByRole('option', { name: 'Allergieën', exact: true }).click();
         await page.getByRole('option', { name: 'Selecteer Aangevinkt', exact: true }).click();
-        // Escape goes back one view in the filter sheet, and closes it on the first view
-        await expect(async () => {
-            await page.keyboard.press('Escape');
-            await expect(page.locator('.st-menu')).toHaveCount(0, { timeout: 500 });
-        }).toPass();
+        // A click next to the filter sheet closes it
+        await page.locator('.positionable-sheet').last().click({ position: { x: 5, y: 5 } });
+        await expect(page.locator('.st-menu')).toHaveCount(0);
 
         const pill = topView(page).getByTestId('condition-pill');
         await expect(pill).toHaveCount(1);
