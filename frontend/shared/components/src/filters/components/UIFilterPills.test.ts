@@ -341,7 +341,8 @@ describe('UIFilterPills', () => {
 
             expect(segment(0, 'Leeftijdsgroep').elements()).toHaveLength(0);
             await page.getByTestId('filter-pill').nth(0).getByText('Leeftijdsgroep', { exact: true }).click();
-            await nextTick();
+            // Opening a sheet takes a few frames, so wait before checking that none opened
+            await new Promise(resolve => setTimeout(resolve, 300));
             expect(document.querySelector('.positionable-sheet')).toBeNull();
 
             await segment(0, 'Welpen').click();

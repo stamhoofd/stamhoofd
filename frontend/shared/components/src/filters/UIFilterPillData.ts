@@ -7,7 +7,7 @@ import { GroupUIFilter, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceUIFilter, MultipleChoiceUIFilterMode } from './MultipleChoiceUIFilter';
 import { RelationUIFilter } from './RelationUIFilter';
 import type { UIFilter, UIFilterBuilder } from './UIFilter';
-import { filterNamePrefixSeparator, getOperatorChoices } from './UIFilter';
+import { filterNamePrefixSeparator, hasOperatorChoice } from './UIFilter';
 import { UnknownUIFilter } from './UnknownUIFilter';
 
 /**
@@ -85,7 +85,7 @@ function getInteractiveSegments(filter: UIFilter): FilterPillSegment[] {
     if (filter instanceof UnknownUIFilter) {
         return [];
     }
-    if (getOperatorChoices(filter).length > 1) {
+    if (hasOperatorChoice(filter)) {
         return ['operator', 'value'];
     }
     return ['value'];

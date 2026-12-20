@@ -6,7 +6,7 @@ import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { GroupUIFilter } from '../GroupUIFilter';
 import { cleanUpFilterInGroup, createFilterEditHandlers } from '../GroupUIFilterEditing';
 import type { UIFilter } from '../UIFilter';
-import { getOperatorChoices } from '../UIFilter';
+import { hasOperatorChoice } from '../UIFilter';
 import { UnknownUIFilter } from '../UnknownUIFilter';
 
 /** Width of the compact filter sheet, the same as next to the filter button of a table. */
@@ -22,7 +22,7 @@ type OpenPill = { filter: UIFilter; segment: FilterPillSegment };
  * - the operator of a relation pill opens the choice between “Heeft” and “Heeft geen”, of a filter group pill between “en” and “of”;
  * - the rest of a relation or filter group pill opens the popover with its conditions;
  * - the operator of another filter opens the list of its operators;
- * - the name and the value open the editor of the filter in the compact filter sheet, without a back arrow.
+ * - the value opens the editor of the filter in the compact filter sheet, without a back arrow.
  *
  * `openSegment` returns the part of a pill whose popover is open, for the `open` prop of the pill.
  * `presentGroupPopover` and `presentModeSheet` open the popover and the en/of choice of a filter group directly,
@@ -99,7 +99,7 @@ export function useEditFilterInGroup() {
             return;
         }
 
-        const root = segment === 'operator' && getOperatorChoices(filter).length
+        const root = segment === 'operator' && hasOperatorChoice(filter)
             ? AsyncComponent(() => import('../UIFilterOperatorSheetView.vue'), { filter, ...handlers })
             : sheetEditor;
         await presentForPill(filter, segment, event, new ComponentWithProperties(NavigationController, { root }), filterSheetWidth);

@@ -269,6 +269,19 @@ describe('UIFilterListSheetView', () => {
         expect(pills().elements()).toHaveLength(2);
     });
 
+    test('the operator of a pill opens the operators over the sheet, and a choice applies right away', async () => {
+        const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
+        await open(filter);
+
+        await pills().first().getByRole('button', { name: 'is', exact: true }).click();
+        await page.getByRole('option', { name: 'is niet', exact: true }).click();
+
+        await expect.poll(() => filter.build()).toEqual({ $and: [{ $not: { groupId: { $in: ['welpen'] } } }, { age: { $gte: 7 } }] });
+        await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+        await expect.element(filtersList()).toBeVisible();
+        await expect.element(pills().first()).toHaveTextContent(/Leeftijdsgroep\s*is niet\s*Welpen/);
+    });
+
     test('a pill of a filter that combines with “or” shows as one filter group', async () => {
         const filter = readFilter({ $or: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
         await open(filter);
