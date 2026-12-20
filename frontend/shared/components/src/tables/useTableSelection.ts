@@ -435,9 +435,8 @@ export function useTableSelection<Value extends TableListable>(
             }
         }
 
-        if (markedRowsAreSelected.value) {
-            selectedInGroup.value = markedRows.size > 0 && (grouped.value || selectedInGroup.value);
-        }
+        const hasChoices = !markedRowsAreSelected.value || markedRows.size > 0;
+        selectedInGroup.value = hasChoices && (grouped.value || selectedInGroup.value);
     }
 
     function getExpectedSelectionLength(): number {

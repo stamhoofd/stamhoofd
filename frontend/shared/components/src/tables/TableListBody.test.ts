@@ -510,9 +510,16 @@ test('offers single-order actions for the matching selection and restores hidden
     expect(find('0')!.querySelector('input')!.checked).toBe(true);
 });
 
-test.each([false, true])('keeps grouped exclusions when filtering (switch to columns: %s)', async (columns) => {
+test.each([
+    { columns: false, selectBeforeGrouping: false },
+    { columns: true, selectBeforeGrouping: false },
+    { columns: true, selectBeforeGrouping: true },
+])('keeps grouped exclusions when filtering (columns: $columns, select before grouping: $selectBeforeGrouping)', async ({ columns, selectBeforeGrouping }) => {
     const { fetcher, grouping, items, selection, find } = await mountList(3);
     const orders = items.slice(0, 3);
+    if (selectBeforeGrouping) {
+        selection.isAllSelected.value = true;
+    }
     setGroupedSort(fetcher);
     fetcher.totalFilteredCount = 3;
     fetcher.objectFetcher.fetch = async (request) => {
@@ -520,7 +527,9 @@ test.each([false, true])('keeps grouped exclusions when filtering (switch to col
         return { results: orders.filter(order => matches(order)) };
     };
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
-    selection.isAllSelected.value = true;
+    if (!selectBeforeGrouping) {
+        selection.isAllSelected.value = true;
+    }
     await afterScroll();
     find('0')!.querySelector('input')!.click();
     find('2')!.querySelector('input')!.click();
