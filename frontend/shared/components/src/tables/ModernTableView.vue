@@ -679,6 +679,11 @@ defineExpose({
 
     > main {
         overflow-y: auto;
+
+        > .container + .table-list-body {
+            // Align the padded row content with the search field.
+            margin: 12px -10px 0;
+        }
     }
 
     // When scrolling horizontally, make sure the container doesn't scroll
