@@ -15,7 +15,10 @@ withDefaults(defineProps<{
     disabled?: boolean;
     /** Accessible name for a dropdown without a visible label, such as in the right slot of a list item. */
     label?: string;
-    /** small (28 px) and large (40 px) have the height of medium and large filter pills, for a choice between pills. medium is the height of other inputs. Phones keep a 16 px font so iOS does not zoom. */
+    /**
+     * small (28 px) and large (40 px) have the height of medium and large filter pills, for a choice between pills.
+     * Use small in the right slot of a list row. medium is the height of other inputs. Phones keep a 16 px font so iOS does not zoom.
+     */
     size?: 'small' | 'medium' | 'large';
     /** full fills the width of the container, also in a flex row. default keeps the current width. */
     width?: 'default' | 'full';

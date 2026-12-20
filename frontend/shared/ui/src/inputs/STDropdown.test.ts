@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
+import STListItem from '../layout/STListItem.vue';
 import STDropdown from './STDropdown.vue';
 
 function renderDropdown(props: Record<string, unknown> = {}) {
@@ -51,4 +52,22 @@ test.each([['default', false], ['full', true]] as const)('with width %s, fills a
     const row = screen.getByTestId('row').element().getBoundingClientRect();
     const select = screen.getByRole('combobox').element().getBoundingClientRect();
     expect(select.width === row.width).toBe(fills);
+});
+
+test('fits the right slot of a list row with a title and description without making it taller', async () => {
+    await import('@stamhoofd/scss/components/inputs.scss');
+    await import('@stamhoofd/scss/base/text-styles-output.scss');
+    const text = () => [h('h3', { class: 'style-title-list' }, 'E-mailadres'), h('p', { class: 'style-description-small' }, 'De kolom met het e-mailadres')];
+    // A third row, so neither measured row is the last one without a divider
+    const screen = render(() => h('div', [
+        h(STListItem, { 'data-testid': 'with' }, {
+            default: text,
+            right: () => h(STDropdown, { size: 'small', label: 'Kolom' }, () => [h('option', 'Kolom A')]),
+        }),
+        h(STListItem, { 'data-testid': 'without' }, { default: text }),
+        h(STListItem, null, { default: text }),
+    ]));
+    const withDropdown = screen.getByTestId('with').element().getBoundingClientRect().height;
+    const without = screen.getByTestId('without').element().getBoundingClientRect().height;
+    expect(withDropdown).toBe(without);
 });

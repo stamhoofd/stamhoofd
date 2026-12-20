@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h, nextTick, ref } from 'vue';
+import { setTestDevice } from '../../tests/environment.ts';
 import STCheckboxListItemDropdown from './STCheckboxListItemDropdown.vue';
 
 // Native clicks: Playwright pointer actions hang while another test file resizes the viewport
@@ -77,4 +78,16 @@ test('on a phone, keeps the bottom padding of the text while unchecked', () => {
     expect(window.innerWidth).toBeLessThanOrEqual(450);
     const { screen } = renderRow(false);
     expect(parseFloat(getComputedStyle(screen.container.querySelector('.middle')!).paddingBottom)).toBeGreaterThan(0);
+});
+
+test.each([
+    ['desktop', 'small', 28, { platform: 'web', phone: false, width: 1280, height: 800 }],
+    ['phone', 'large', 40, { platform: 'iOS', phone: true, width: 390, height: 844 }],
+] as const)('on %s, uses a %s dropdown of %i px', async (_name, size, height, device) => {
+    await import('@stamhoofd/scss/components/inputs.scss');
+    setTestDevice(device);
+    const { screen } = renderRow(true);
+    const select = screen.getByRole('combobox').element();
+    expect(select.closest('[data-size]')?.getAttribute('data-size')).toBe(size);
+    expect(select.getBoundingClientRect().height).toBe(height);
 });
