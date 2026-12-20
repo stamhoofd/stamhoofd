@@ -60,17 +60,30 @@ export function useTableSelection<Value extends TableListable>(
      */
     const markedRowsAreSelected = ref(true);
 
-    const matchingSelectionCount = computed(() => {
-        if (!props.tableObjectFetcher.objectFetcher.preserveExplicitSelection || props.tableObjectFetcher.totalFilteredCount !== values.value.length) {
+    const matchingSelection = computed(() => {
+        if (!props.tableObjectFetcher.objectFetcher.preserveExplicitSelection) {
             return null;
         }
-        return values.value.filter(isValueSelected).length;
+        const total = props.tableObjectFetcher.totalFilteredCount;
+        const loaded = values.value;
+        if (total === loaded.length) {
+            const count = loaded.filter(isValueSelected).length;
+            return { count, all: count > 0 && count === total };
+        }
+
+        // Marks can belong to a different search. Keep possible matches until the action verifies them.
+        if (markedRowsAreSelected.value) {
+            return { count: markedRows.size, all: false };
+        }
+        const excluded = loaded.filter(row => markedRows.value.has(row.id)).length;
+        const count = total === null ? Math.max(1, loaded.length - excluded) : total - excluded;
+        return { count, all: markedRows.size === 0 };
     });
 
     const isAllSelected = computed({
         get: () => {
-            if (matchingSelectionCount.value !== null) {
-                return matchingSelectionCount.value > 0 && matchingSelectionCount.value === values.value.length;
+            if (matchingSelection.value) {
+                return matchingSelection.value.all;
             }
             if (markedRowsAreSelected.value) {
                 return markedRows.value.size > 0 && markedRows.value.size === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);
@@ -88,11 +101,8 @@ export function useTableSelection<Value extends TableListable>(
         },
     });
     const hasSelection = computed(() => {
-        if (matchingSelectionCount.value !== null) {
-            return matchingSelectionCount.value > 0;
-        }
-        if (props.tableObjectFetcher.objectFetcher.preserveExplicitSelection && !markedRowsAreSelected.value && values.value.some(isValueSelected)) {
-            return true;
+        if (matchingSelection.value) {
+            return matchingSelection.value.count > 0;
         }
         if (markedRowsAreSelected.value) {
             if (markedRows.value.size > 0) {
@@ -460,8 +470,8 @@ export function useTableSelection<Value extends TableListable>(
             return props.tableObjectFetcher.totalFilteredCount ?? values.value.length ?? 0;
         }
 
-        if (matchingSelectionCount.value !== null) {
-            return matchingSelectionCount.value;
+        if (matchingSelection.value) {
+            return matchingSelection.value.count;
         }
         if (markedRowsAreSelected.value) {
             return markedRows.value.size;

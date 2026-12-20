@@ -8,7 +8,7 @@ import type { Payment } from '@stamhoofd/structures';
 import { LimitedFilteredRequest, PaymentGeneral, PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { createApp, ref, shallowRef } from 'vue';
+import { createApp, reactive, ref, shallowRef } from 'vue';
 import { PaymentActionBuilder } from './PaymentActionBuilder';
 import { useMarkPaymentsPaid } from './hooks/useMarkPaymentsPaid';
 
@@ -19,9 +19,9 @@ function usePaymentTable(refund = false) {
     const request = vi.fn(async (_options: { body: PatchableArrayAutoEncoder<Payment> }) => ({ data: [] }));
     const context = shallowRef({ authenticatedServer: { request } } as unknown as SessionContext);
     const present = vi.fn<(options: { components: { properties: { promise: () => Promise<{ properties: { payments: PaymentGeneral[] } }> } }[] }) => Promise<void>>();
-    const table = new TableObjectFetcher<PaymentGeneral>({
+    const table = reactive(new TableObjectFetcher<PaymentGeneral>({
         objectFetcher: getPaymentsObjectFetcher(context, { fetch, fetchCount: async () => 1 }),
-    });
+    })) as TableObjectFetcher<PaymentGeneral>;
     table.totalFilteredCount = 120;
     table.objects = [previous];
     const reload = vi.fn();
@@ -225,6 +225,48 @@ test.each([true, false])('submits exactly the non-zero manual payments in a mixe
     expect(confirm.mock.calls[0][0].description).toBe($t('Je wijzigt 1 betaling van {amount}.', { amount: Formatter.price(12_5000) }));
     expect(request).toHaveBeenCalledOnce();
     expect(request.mock.calls[0][0].body.getPatches()).toMatchObject([{ id: payment.id, status: paid ? PaymentStatus.Succeeded : PaymentStatus.Created }]);
+});
+
+test('keeps exclusions for a partial search when only excluded payments are loaded', async () => {
+    const { actions, selection, table, fetch, match, markPaid } = usePaymentTable();
+    const excluded = Array.from({ length: 102 }, () => PaymentGeneral.create({ method: PaymentMethod.Transfer }));
+    table.objects = excluded;
+    table.totalFilteredCount = excluded.length;
+    selection.isAllSelected.value = true;
+    for (const [index, payment] of excluded.entries()) {
+        const row = new VisibleRow<PaymentGeneral>();
+        row.value = payment;
+        row.currentIndex = index;
+        selection.toggleRow(row, false);
+    }
+    expect(selection.hasSelection.value).toBe(false);
+    table.searchQuery = 'Kamp';
+    table.objects = excluded.slice(0, 20);
+    expect.soft(selection.hasSelection.value).toBe(true);
+    expect.soft(selection.getExpectedSelectionLength()).toBe(82);
+    const data = selection.buildSelectionObject();
+    expect(data.markedRowsAreSelected).toBe(false);
+    expect(data.markedRows.size).toBe(102);
+    fetch.mockResolvedValueOnce({ results: [excluded[0], excluded[101], match] });
+    await actions.find(item => item.name === $t('%1JQ'))!.handle(data);
+    expect(markPaid).toHaveBeenCalledExactlyOnceWith([match], true);
+    expect(fetch.mock.calls[0][0].search).toBe('Kamp');
+});
+
+test('does not select all partial search results with as many matches as explicit marks', () => {
+    const { selection, table, match, previous, select } = usePaymentTable();
+    const extra = Array.from({ length: 100 }, () => PaymentGeneral.create({ method: PaymentMethod.Transfer }));
+    table.objects = [previous, match, ...extra];
+    table.totalFilteredCount = 102;
+    for (const payment of extra) {
+        select(payment);
+    }
+    expect(selection.isAllSelected.value).toBe(true);
+    table.searchQuery = 'Kamp';
+    table.objects = Array.from({ length: 20 }, () => PaymentGeneral.create({ method: PaymentMethod.Transfer }));
+    expect(selection.isAllSelected.value).toBe(false);
+    selection.isAllSelected.value = true;
+    expect(selection.isAllSelected.value).toBe(true);
 });
 
 test('keeps an inverse selection actionable when the only exclusion is outside the search', async () => {
