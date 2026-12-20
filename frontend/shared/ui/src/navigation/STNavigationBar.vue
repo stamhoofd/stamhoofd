@@ -444,6 +444,12 @@ onDeactivated(() => {
         height: 50px;
         pointer-events: all;
 
+        // Without buttons the header only shows the title once the view scrolls. It is higher than the 50px the view
+        // reserves for it on Android and iOS, so it would catch taps on the top of the view, such as a button next to the title.
+        .st-navigation-bar-container.collapsed & {
+            pointer-events: none;
+        }
+
         body.native-android &, body.web-android & {
             height: 60px;
         }
