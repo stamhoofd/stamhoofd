@@ -23,7 +23,7 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
     const status = new Column<string, string>({
         id: 'status', name: 'Status', allowSorting: false, getValue: row => row,
         compare: (a, b) => a.localeCompare(b),
-        group: { label: 'Bestelstatus', getName: key => key, getFilter: key => ({ status: { $eq: key } }) },
+        group: { menuLabel: 'Bestelstatus', getName: key => key, getFilter: key => ({ status: { $eq: key } }) },
     });
     const onSort = vi.fn();
     const pop = vi.fn();

@@ -35,7 +35,7 @@
                                 <span>{{ $t('Groeperen op') }}</span>
                                 <STDropdown :label="$t('Groeperen op')" width="full" :disabled="!list" :model-value="grouping?.column.id ?? ''" @update:model-value="setGroup">
                                     <option value="">{{ $t('Niet groeperen') }}</option>
-                                    <option v-for="column in groupable" :key="column.id" :value="column.id">{{ column.group?.label ?? column.name }}</option>
+                                    <option v-for="column in groupable" :key="column.id" :value="column.id">{{ column.group?.menuLabel ?? column.name }}</option>
                                 </STDropdown>
                             </label>
                             <label class="display-field">

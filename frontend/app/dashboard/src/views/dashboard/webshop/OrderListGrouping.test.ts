@@ -103,7 +103,7 @@ test('preserves row details and visibility independently of the group key', () =
     expect(paid.enabled).toBe(false);
     first.data.paymentMethod = PaymentMethod.Transfer;
     expect(paid.group!.getKey(first)).toBe(PaymentMethod.Transfer);
-    expect(paid.group!.label).toBe('Oorspronkelijke betaalmethode');
+    expect(paid.group!.menuLabel).toBe('Oorspronkelijke betaalmethode');
     expect(paid.getFormattedValue(first)).toBe('Bancontact, iDEAL');
     expect(time.getFormattedValue(empty)).toBe('');
     expect(method.getFormattedValue(empty)).toBe('');
