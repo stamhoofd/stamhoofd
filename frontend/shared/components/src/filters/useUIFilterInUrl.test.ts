@@ -23,6 +23,7 @@ const root = new GroupUIFilterBuilder({
 
 describe('useUIFilterInUrl', () => {
     let writtenUrls: string[];
+    let writtenReactiveUrls: ReactiveUrl[];
     let viewUrl: ReactiveUrl | null;
     let unmounts: (() => Promise<void>)[];
     const toastError = vi.spyOn(Toast, 'error');
@@ -30,6 +31,7 @@ describe('useUIFilterInUrl', () => {
 
     beforeEach(() => {
         writtenUrls = [];
+        writtenReactiveUrls = [];
         unmounts = [];
         viewUrl = new ReactiveUrl({ url: 'leden/alle' });
         toastError.mockClear();
@@ -60,6 +62,7 @@ describe('useUIFilterInUrl', () => {
         });
         const component = new ComponentWithProperties(View, {}, { provide: viewUrl ? { reactive_navigation_url: viewUrl } : {} });
         vi.spyOn(component, 'overrideUrl').mockImplementation((url) => {
+            writtenReactiveUrls.push(url!);
             // Without the locale prefix of transformedHref
             writtenUrls.push('/' + url!.url + (url!.query ? '?' + formatSearchParams(url!.query) : ''));
         });
@@ -194,5 +197,37 @@ describe('useUIFilterInUrl', () => {
         selected.value = root.fromFilter({ city: { $contains: 'Brugge' } });
         await nextTick();
         expect(writtenUrls).toEqual([]);
+    });
+
+    test('a view that inherits the URL of the view that opened it leaves that URL alone', async () => {
+        openPage('/leden/alle', { city: { $contains: 'Gent' } });
+        setup();
+        expect(writtenUrls).toHaveLength(1);
+
+        // A popup without a URL of its own gets the URL of the table, with the filter that the table wrote
+        const tableUrl = viewUrl;
+        viewUrl = writtenReactiveUrls[0];
+        const popupFilter = setup();
+        popupFilter.value = root.fromFilter({ age: { $gte: 12 } });
+        await nextTick();
+
+        // Before the table writes a filter, the popup gets the original URL of the table
+        viewUrl = tableUrl;
+        const otherPopupFilter = setup();
+        otherPopupFilter.value = root.fromFilter({ age: { $gte: 18 } });
+        await nextTick();
+
+        expect(writtenUrls).toEqual([`/leden/alle?filter=(city:($contains:Gent))`]);
+    });
+
+    test('a view with the same URL syncs again once the previous one is gone', async () => {
+        openPage('/leden/alle');
+        setup();
+        await unmounts.pop()!();
+
+        const selected = setup();
+        selected.value = root.fromFilter({ city: { $contains: 'Gent' } });
+        await nextTick();
+        expect(writtenUrls).toEqual([`/leden/alle?filter=(city:($contains:Gent))`]);
     });
 });

@@ -52,6 +52,10 @@ function filterToRisonValue(filter: unknown): RisonValue {
     throw new RisonError(`Cannot write a value of type ${typeof filter} in a filter`);
 }
 
+/**
+ * Stricter than StamhoofdFilterDecoder (@stamhoofd/structures), which reads any object with `$: '$date'` and a
+ * `value` as a Date: here only the exact shape that encodeFilterForUrl writes is a Date, so no other object turns into one.
+ */
 function isDateObject(value: {
     [key: string]: RisonValue;
 }): value is { $: '$date'; value: number } {

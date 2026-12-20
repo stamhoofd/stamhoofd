@@ -15,7 +15,7 @@ Import by subpath, e.g. `@stamhoofd/common-filters/StamhoofdFilter`.
 /leden/alle?filter=($and:!((city:($contains:Gent)),(age:($gte:18))))
 ```
 
-The format is [Rison](https://github.com/Nanonid/rison) (`Rison.ts`): the same structure as JSON, with characters that need no escaping in a URL. Objects are `(key:value,...)`, arrays `!(...)`, `true`/`false`/`null` are `!t`/`!f`/`!n`, and strings are quoted with `'` only when they contain special characters or start with a digit or `-` (inside quotes, `!` escapes `'` and `!`). A Date is written as in the API JSON: `($:$date,value:<milliseconds>)`. Every filter reads back exactly the same, including the key order.
+The format is [Rison](https://github.com/Nanonid/rison) (`Rison.ts`): the same structure as JSON, with characters that need no escaping in a URL. Objects are `(key:value,...)`, arrays `!(...)`, `true`/`false`/`null` are `!t`/`!f`/`!n`, and strings are quoted with `'` only when they contain special characters or start with a digit or `-` (inside quotes, `!` escapes `'` and `!`). A Date is written as in the API JSON: `($:$date,value:<milliseconds>)`. Every filter reads back exactly the same, including the key order. As with JSON, `undefined` values are left out, `-0` reads back as `0`, `NaN` and `Infinity` as `null`, and an object that looks like a Date (exactly `$` and a numeric `value`) reads back as a Date.
 
 Two differences with rison.js: `$` is allowed in strings without quotes, so operators such as `$and` need no quotes (browsers write `'` in a query string as `%27`), and object keys keep their order. The decoder still reads standard Rison.
 

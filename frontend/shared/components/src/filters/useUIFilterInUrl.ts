@@ -4,7 +4,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter } from '@stamhoofd/structures';
 import type { MaybeRefOrGetter, Ref } from 'vue';
-import { toValue, watch } from 'vue';
+import { onScopeDispose, toValue, watch } from 'vue';
 
 import type { UIFilter, UIFilterBuilders } from './UIFilter';
 
@@ -12,6 +12,12 @@ import type { UIFilter, UIFilterBuilders } from './UIFilter';
  * Name of the query parameter that holds the filter, e.g. `/leden/alle?filter=(city:($contains:Gent))`.
  */
 export const filterUrlParameter = 'filter';
+
+/**
+ * URLs that a view with a filter already keeps its filter in. A view that is shown or presented without a URL of
+ * its own inherits the URL of the view that opened it: it must not put its filter in that URL.
+ */
+const claimedUrls = new WeakSet<ReactiveUrl>();
 
 function normalize(filter: StamhoofdFilter | null): StamhoofdFilter | null {
     return filter === null || isEmptyFilter(filter) ? null : filter;
@@ -45,9 +51,16 @@ function takeFilterFromPageUrl(url: ReactiveUrl): string | null {
 export function useUIFilterInUrl(selectedUIFilter: Ref<UIFilter | null>, builders: MaybeRefOrGetter<UIFilterBuilders | null | undefined>, options: { defaultFilter?: () => StamhoofdFilter | null } = {}) {
     const urlHelpers = useUrl();
     const viewUrl = urlHelpers.getUrl();
-    if (!viewUrl) {
+    if (!viewUrl || claimedUrls.has(viewUrl)) {
         return;
     }
+    const ownUrls = [viewUrl];
+    claimedUrls.add(viewUrl);
+    onScopeDispose(() => {
+        for (const url of ownUrls) {
+            claimedUrls.delete(url);
+        }
+    });
 
     const initialFilter = normalize(selectedUIFilter.value?.build() ?? null);
     const getDefaultFilter = () => normalize(options.defaultFilter ? options.defaultFilter() : initialFilter);
@@ -91,7 +104,10 @@ export function useUIFilterInUrl(selectedUIFilter: Ref<UIFilter | null>, builder
         } else {
             query.set(filterUrlParameter, text);
         }
-        urlHelpers.overrideUrl(new ReactiveUrl({ url: viewUrl!.url, matched: viewUrl!.matched, query: query.size > 0 ? query : null }));
+        const url = new ReactiveUrl({ url: viewUrl!.url, matched: viewUrl!.matched, query: query.size > 0 ? query : null });
+        ownUrls.push(url);
+        claimedUrls.add(url);
+        urlHelpers.overrideUrl(url);
     }
 
     // After reading the URL of the page, always write it: the view URL does not have the query string of the page
