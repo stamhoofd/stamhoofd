@@ -249,6 +249,51 @@ test('restores the modal when the parent rejects a native form dismissal', async
     expect(screen.getByRole('dialog').element().matches(':modal')).toBe(true);
 });
 
+test('starts a new drag at the visible top during the spring back after lost capture', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(390, 844);
+    setTestDevice({ platform: 'iOS', phone: true });
+    try {
+        const screen = render(STSheet, {
+            props: { open: true, variant: 'menu', title: 'Weergave', closeLabel: 'Sluiten' },
+            slots: { default: 'Zichtbare gegevens' },
+        });
+        const handle = screen.getByTestId('sheet-handle').element();
+        const dialog = screen.getByRole('dialog').element();
+        const top = () => dialog.getBoundingClientRect().top;
+        const initial = top();
+        const touch = (type: string, clientY: number, timeStamp: number) => {
+            const event = new PointerEvent(type, {
+                bubbles: true, isPrimary: true, pointerId: 1, pointerType: 'touch', clientX: 195, clientY, button: 0,
+            });
+            Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+            handle.dispatchEvent(event);
+        };
+        let draw!: FrameRequestCallback;
+        const frames = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+            draw = callback;
+            return 1;
+        });
+        try {
+            touch('pointerdown', 60, 0);
+            touch('pointermove', 280, 100);
+            draw(100);
+            expect(top() - initial).toBeCloseTo(212);
+            touch('lostpointercapture', 280, 110);
+            draw(360);
+            expect(top()).toBeCloseTo(initial);
+            touch('pointerdown', 60, 361);
+            touch('pointermove', 160, 390);
+            draw(395);
+            expect(top() - initial).toBeCloseTo(92);
+        } finally {
+            frames.mockRestore();
+        }
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
 test('clears an interrupted drag when switching away from the phone menu', async () => {
     const { innerWidth, innerHeight } = window;
     await page.viewport(390, 844);
@@ -273,7 +318,7 @@ test('clears an interrupted drag when switching away from the phone menu', async
         touch('pointermove', 110);
         await expect.poll(() => dialog.style.transform).toBe('translateY(42px)');
         touch('lostpointercapture', 110);
-        await expect.poll(() => dialog.style.transform).toBe('translateY(0px)');
+        await expect.poll(() => dialog.style.transform).toBe('');
         expect(dialog.open).toBe(true);
     } finally {
         await page.viewport(innerWidth, innerHeight);

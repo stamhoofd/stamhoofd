@@ -127,6 +127,11 @@ function drawDrag(time: number) {
         return;
     }
     const moving = drag.frame(time);
+    // This sheet does not render the upward stretch. A new drag starts at the visible top.
+    if (!drag.isTouching && !drag.isClosed && drag.offset === 0) {
+        resetDrag();
+        return;
+    }
     sheet.style.transform = `translateY(${drag.offset}px)`;
     frame = moving ? requestAnimationFrame(drawDrag) : undefined;
     if (!moving && !drag.isTouching && drag.isClosed) {
