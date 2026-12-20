@@ -1,18 +1,13 @@
 import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
-import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
-import STBottomSheet from '@stamhoofd/ui/overlays/STBottomSheet.vue';
-import { Formatter } from '@stamhoofd/utility';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { render } from 'vitest-browser-vue';
-import { defineComponent, h, reactive } from 'vue';
-import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
-import STErrorsDefault from '../errors/STErrorsDefault.vue';
-import STNavigationBar from '../navigation/STNavigationBar.vue';
+import { reactive } from 'vue';
+import { openInBottomSheet } from '../../tests/helpers/openInBottomSheet';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
@@ -45,31 +40,9 @@ function readFilter(filter: StamhoofdFilter | null) {
 
 /** Opens the view in a bottom sheet with a navigation controller on a phone, like the filter button of a table. */
 async function open(filter: GroupUIFilter) {
-    const Opener = defineComponent({
-        setup() {
-            const present = usePresent();
-            const openSheet = () => present({
-                // A test renders the view right away, without loading it asynchronously
-                // eslint-disable-next-line stamhoofd/async-component-with-properties
-                components: [new ComponentWithProperties(NavigationController, { root: new ComponentWithProperties(UIFilterListSheetView, { filter }) })],
-                modalDisplayStyle: 'bottom-sheet',
-            });
-            return () => h('button', { type: 'button', onClick: openSheet }, 'Open');
-        },
-    });
-
-    await page.viewport(390, 844);
-    render(TestAppWithModalStackComponent, {
-        props: { root: new ComponentWithProperties(Opener) },
-        // The editor views use globals that the app registers in VueGlobalHelper
-        global: {
-            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text) } as any },
-            components: { STErrorsDefault, STNavigationBar },
-            directives: { autofocus: {}, tooltip: {} },
-            provide: { navigation_bottomSheetSurface: STBottomSheet },
-        },
-    });
-    await page.getByRole('button', { name: 'Open' }).click();
+    // A test renders the view right away, without loading it asynchronously
+    // eslint-disable-next-line stamhoofd/async-component-with-properties
+    await openInBottomSheet(() => new ComponentWithProperties(NavigationController, { root: new ComponentWithProperties(UIFilterListSheetView, { filter }) }));
     await expect.element(filtersList()).toBeVisible();
 }
 
