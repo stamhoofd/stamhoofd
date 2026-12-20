@@ -38,6 +38,16 @@ const status = new MultipleChoiceFilterBuilder({
     wrapper: { status: { $in: FilterWrapperMarker } },
 });
 
+const groups = new MultipleChoiceFilterBuilder({
+    name: 'Groep',
+    icon: 'group',
+    options: [
+        new MultipleChoiceUIFilterOption('Jong Givers', 'jong-givers', { initials: { letters: 'JG', color: '#006622' } }),
+        new MultipleChoiceUIFilterOption('Welpen', 'welpen', { initials: { letters: 'W', color: null } }),
+    ],
+    wrapper: { groupIds: { $in: FilterWrapperMarker } },
+});
+
 const age = new NumberFilterBuilder({ key: 'age', name: 'Leeftijd', icon: 'history' });
 
 const email = new StringFilterBuilder({ key: 'email', name: 'E-mailadres', icon: 'email' });
@@ -53,7 +63,7 @@ const registration = new GroupUIFilterBuilder({
     wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
 });
 
-const root = new GroupUIFilterBuilder({ icon: 'category', builders: [registration, ageGroups, status, age, email, createdAt, groupAge] });
+const root = new GroupUIFilterBuilder({ icon: 'category', builders: [registration, ageGroups, status, groups, age, email, createdAt, groupAge] });
 
 // Reactive like the filter of a table, so the pills update when a filter is removed
 function readFilter(filter: StamhoofdFilter) {
@@ -111,6 +121,15 @@ describe('UIFilterPills', () => {
         expect(pill.querySelector('.name-segment .st-icon.flag')).not.toBeNull();
         const valueIcons = [...pill.querySelectorAll('.value-prefix .st-icon')];
         expect(valueIcons.map(icon => [icon.classList.contains('new'), icon.getAttribute('data-variant')])).toEqual([[true, 'primary']]);
+    });
+
+    test('shows the initials of values without an image in a small stack', () => {
+        const screen = renderPills(readFilter({ groupIds: { $in: ['jong-givers', 'welpen'] } }));
+        const [pill] = pills(screen);
+        const thumbnails = [...pill.querySelectorAll<HTMLElement>('.value-prefix .st-thumbnail-stack .st-thumbnail')];
+
+        expect(thumbnails.map(thumbnail => [thumbnail.dataset.kind, thumbnail.textContent])).toEqual([['initials', 'J'], ['initials', 'W']]);
+        expect(thumbnails.map(thumbnail => thumbnail.getBoundingClientRect().width)).toEqual([14, 14]);
     });
 
     test('shows two values in full and counts the others', () => {

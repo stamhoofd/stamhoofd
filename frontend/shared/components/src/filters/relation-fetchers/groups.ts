@@ -2,6 +2,7 @@ import { useFetchRegistrationPeriods } from '#hooks/networking/useFetchRegistrat
 import type { Group, GroupType, StamhoofdFilter } from '@stamhoofd/structures';
 import { SortItemDirection } from '@stamhoofd/structures';
 import { useGroupsObjectFetcher } from '../../fetchers/useGroupsObjectsFetcher';
+import { getGroupInitials } from '../../thumbnails/thumbnailInitials';
 import { RelationFetcher, RelationFetcherSubFilter } from '../RelationFetcher';
 
 type ObjectType = Group;
@@ -73,6 +74,7 @@ export function useGroupsRelationFetcher() {
             getValue: group => group.id,
             getDescription,
             getImage: group => group.settings.squarePhoto,
+            getInitials: getGroupInitials,
             getCount: group => group.getMemberCount(),
             filter,
             subFilter,

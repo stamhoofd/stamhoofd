@@ -1,7 +1,7 @@
 import type { InjectionKey, Ref } from 'vue';
 import { inject, provide } from 'vue';
 
-export type ThumbnailSize = 'small' | 'medium';
+export type ThumbnailSize = 'small' | 'medium' | 'large';
 
 type ThumbnailStackContext = {
     size: Readonly<Ref<ThumbnailSize | undefined>>;

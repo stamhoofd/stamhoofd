@@ -1,5 +1,5 @@
 <template>
-    <STThumbnail v-if="src" :src="src" />
+    <STThumbnail v-if="src || option.initials" :src="src ?? undefined" :initials="option.initials?.letters" :color="option.initials?.color" :icon="option.icon" :size="size" />
     <STIcon v-else-if="option.icon" :name="option.icon" :variant="option.color" size="small" />
 </template>
 
@@ -10,8 +10,10 @@ import { computed } from 'vue';
 import type { FilterOptionVisual } from '../FilterOptionVisual';
 
 const props = defineProps<{
-    /** Shows the image of the option, or else its icon. Shows nothing when the option has neither. */
+    /** Shows the image of the option, else its initials, else its icon. Shows nothing when the option has none of them. */
     option: FilterOptionVisual;
+    /** Size of an image or initials: small in a filter pill, medium (the default) in a list. Icons are always 16 px. */
+    size?: 'small' | 'medium';
 }>();
 
 const src = computed(() => props.option.image?.getPathForSize(16, 16) ?? null);

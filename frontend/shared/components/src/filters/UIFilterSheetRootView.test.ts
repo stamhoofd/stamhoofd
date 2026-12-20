@@ -2,12 +2,14 @@ import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { FilterWrapperMarker, isEqualFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { File, FilterWrapperMarker, Group, GroupSettings, Image, isEqualFilter, LimitedFilteredRequest, TranslatedString } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { reactive } from 'vue';
 import { openFilterSheet } from '../../tests/helpers/openFilterSheet';
 import type { ObjectFetcher } from '../tables/classes/ObjectFetcher';
+import { ColorHelper } from '../ColorHelper';
+import { getGroupInitials } from '../thumbnails/thumbnailInitials';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
@@ -797,5 +799,47 @@ describe('UIFilterSheetRootView with a relation filter', () => {
             { label: '2025-2026', checked: false },
             { label: '2024-2025', checked: true },
         ]);
+    });
+});
+
+describe('UIFilterSheetRootView with groups as values', () => {
+    const photo = Image.create({ source: new File({ id: 'photo', server: 'https://files.example.com', path: 'kapoenen.jpg', size: 1000 }) });
+    const groups = [
+        Group.create({ id: 'kapoenen', settings: GroupSettings.create({ name: new TranslatedString('Kapoenen'), squarePhoto: photo }) }),
+        Group.create({ id: 'jong-givers', settings: GroupSettings.create({ name: new TranslatedString('Jong Givers') }) }),
+    ];
+    // Like useGroupsRelationFetcher: the square photo, or else the initials of the group
+    const groupBuilder = new RelationFilterBuilder<string>({
+        key: 'groupId',
+        name: 'Leeftijdsgroep',
+        icon: 'group',
+        relationFetcher: new RelationFetcher<Group, string>({
+            fetcher: { fetch: async () => ({ results: groups }), fetchCount: async () => groups.length },
+            getName: group => group.settings.name.toString(),
+            getValue: group => group.id,
+            getImage: group => group.settings.squarePhoto,
+            getInitials: getGroupInitials,
+        }),
+    });
+
+    function thumbnail(label: string) {
+        const item = [...document.querySelectorAll('.st-menu-item')].find(item => item.querySelector('.label')?.textContent?.trim() === label);
+        return item?.querySelector<HTMLElement>('.st-thumbnail') ?? null;
+    }
+
+    test('shows the initials of a group without a photo, in the color of the group', async () => {
+        const filter = reactive<object>(new GroupUIFilterBuilder({ builders: [groupBuilder] }).create()) as GroupUIFilter;
+        await open(filter);
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+
+        await expect.poll(() => thumbnail('Jong Givers')?.dataset.kind, { timeout: 5000 }).toBe('initials');
+        const initials = thumbnail('Jong Givers')!;
+        expect(initials.textContent).toBe('J');
+        expect(initials.getBoundingClientRect().width).toBe(16);
+        expect(initials.hasAttribute('data-colored')).toBe(true);
+        expect(getGroupInitials(groups[1])?.color).toBe(ColorHelper.getColorForId('jong-givers'));
+
+        await page.getByRole('option', { name: 'Jong Givers' }).click();
+        await expect.poll(() => filter.build()).toEqual({ groupId: { $: '$rel', name: 'Jong Givers', value: 'jong-givers' } });
     });
 });

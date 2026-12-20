@@ -35,6 +35,35 @@ describe('RelationFetcher', () => {
         ]);
     });
 
+    test('adds the initials of an object to its option, next to its image, and none when it has no letters', () => {
+        const relationFetcher = new RelationFetcher<Item, string>({
+            fetcher: {} as ObjectFetcher<Item>,
+            getName: item => item.name,
+            getValue: item => item.id,
+            getImage: item => item.photo,
+            getInitials: item => item.name ? { letters: item.name[0], color: '#662200' } : null,
+        });
+
+        expect(relationFetcher.resultsToOptions([...items, { id: 'empty', name: '', photo: null }])).toEqual([
+            { name: 'Kapoenen', value: 'kapoenen', image: photo, initials: { letters: 'K', color: '#662200' } },
+            { name: 'Welpen', value: 'welpen', initials: { letters: 'W', color: '#662200' } },
+            { name: '', value: 'empty' },
+        ]);
+    });
+
+    test('the built filter does not store the initials of an option', () => {
+        const relationFetcher = new RelationFetcher<Item, string>({
+            fetcher: {} as ObjectFetcher<Item>,
+            getName: item => item.name,
+            getValue: item => item.id,
+            getInitials: () => ({ letters: 'W', color: '#662200' }),
+        });
+        const filter = new RelationFilterBuilder({ key: 'groupId', name: 'Leeftijdsgroep', relationFetcher }).create();
+        filter.values = relationFetcher.resultsToOptions([items[1]]);
+
+        expect(filter.build()).toEqual({ groupId: { $: '$rel', name: 'Welpen', value: 'welpen' } });
+    });
+
     test('adds the count of an object to its option, only when the object has one', () => {
         const relationFetcher = new RelationFetcher<Item & { count: number | null }, string>({
             fetcher: {} as ObjectFetcher<Item & { count: number | null }>,

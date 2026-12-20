@@ -1,10 +1,22 @@
 import { DarkMode } from '@stamhoofd/structures';
-import { Colors } from '@stamhoofd/utility';
+import { Colors, Formatter } from '@stamhoofd/utility';
 
 export class ColorHelper {
     static primaryColor: string | null;
     static hue: number;
     static saturation: number;
+
+    /**
+     * The color of a resource without its own color, such as a group or member, from its id: the same id always gets the same hue.
+     */
+    static getColorForId(id: string): string {
+        const hue = Formatter.stringToNumber(id, 360);
+        return Colors.hslToHex({
+            h: hue,
+            s: 100,
+            l: 20,
+        });
+    }
 
     static setColor(color: string, element?: HTMLElement) {
         const { h, s, l } = Colors.hexToHSL(color);

@@ -10,7 +10,7 @@ import type { ThumbnailSize } from './useThumbnailStack.ts';
 import { provideThumbnailStack } from './useThumbnailStack.ts';
 
 const props = defineProps<{
-    /** Size of every STThumbnail in the stack, also when a thumbnail sets its own size: small (14 px, in filter pills) or medium (16 px, in lists). Omit to let each STThumbnail use its own size (medium by default). */
+    /** Size of every STThumbnail in the stack, also when a thumbnail sets its own size: small (14 px, in filter pills), medium (16 px, in lists) or large (36 px). Omit to let each STThumbnail use its own size (medium by default). */
     size?: ThumbnailSize;
 }>();
 
@@ -29,17 +29,17 @@ provideThumbnailStack({ size: computed(() => props.size) });
     align-items: center;
     vertical-align: middle;
 
-    // Values without an image or icon render nothing, so the stack takes no space in its parent
+    // Values without an image, initials or icon render nothing, so the stack takes no space in its parent
     &:empty {
         display: none;
     }
 
-    // A fallback icon stands apart, an image partly covers the image before it
+    // A fallback icon stands apart, a square (image or initials) partly covers the square before it
     > :slotted(.st-thumbnail + .st-thumbnail) {
         margin-left: 2px;
     }
 
-    > :slotted(.st-thumbnail[data-kind='image'] + .st-thumbnail[data-kind='image']) {
+    > :slotted(.st-thumbnail:not([data-kind='icon']) + .st-thumbnail:not([data-kind='icon'])) {
         margin-left: -1px;
     }
 }

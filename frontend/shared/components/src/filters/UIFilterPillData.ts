@@ -11,7 +11,7 @@ import { filterNamePrefixSeparator, hasOperatorChoice } from './UIFilter';
 import { UnknownUIFilter } from './UnknownUIFilter';
 
 /**
- * What an STFilterPill shows for one filter: its texts, the icons or images of the selected values, and the parts with their own action.
+ * What an STFilterPill shows for one filter: its texts, the images, initials or icons of the selected values, and the parts with their own action.
  * What a click does and the open state are up to the caller.
  */
 export type UIFilterPillData = {
@@ -22,7 +22,7 @@ export type UIFilterPillData = {
     value?: string;
     conditions?: FilterPillCondition[];
     connector?: string;
-    /** Icons or images of the selected values, shown before the value text. */
+    /** Images, initials or icons of the selected values, shown before the value text. */
     visuals: FilterOptionVisual[];
     /** The parts of the pill with their own action. A part that would open the same as another part is only text. */
     interactive: FilterPillSegment[];
@@ -72,7 +72,7 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
         ...splitName(filter.builder.namePrefix, namePart?.text ?? filter.builder.name),
         operator: operator?.trim() || undefined,
         value: value.trim() || undefined,
-        visuals: options?.filter(option => option.icon || option.image) ?? [],
+        visuals: options?.filter(option => option.image || option.initials || option.icon) ?? [],
         interactive: getInteractiveSegments(filter),
     };
 }

@@ -1,5 +1,6 @@
 import type { Image, StamhoofdFilter } from '@stamhoofd/structures';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant.ts';
+import type { ThumbnailInitials } from '../thumbnails/thumbnailInitials';
 import type { FilterOptionVisual } from './FilterOptionVisual';
 
 export class MultipleChoiceUIFilterOption implements FilterOptionVisual {
@@ -8,6 +9,7 @@ export class MultipleChoiceUIFilterOption implements FilterOptionVisual {
     icon?: string;
     color?: IconVariant;
     image?: Image | null;
+    initials?: ThumbnailInitials | null;
 
     constructor(name: string, value: StamhoofdFilter, visual: FilterOptionVisual = {}) {
         this.name = name;
@@ -15,5 +17,6 @@ export class MultipleChoiceUIFilterOption implements FilterOptionVisual {
         this.icon = visual.icon;
         this.color = visual.color;
         this.image = visual.image;
+        this.initials = visual.initials;
     }
 }

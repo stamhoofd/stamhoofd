@@ -108,4 +108,18 @@ describe('getUIFilterPill', () => {
         expect([pill.icon, pill.name, pill.value]).toEqual(['group', 'Leeftijdsgroep', 'Kapoenen, Welpen +1']);
         expect(pill.visuals.map(visual => visual.icon)).toEqual(['group']);
     });
+
+    test('shows the initials of a value without an image', () => {
+        const builder = { name: 'Leeftijdsgroep', icon: 'group' } as RelationFilterBuilder<string>;
+        const initials = { letters: 'JG', color: '#006622' };
+        const filter = new RelationUIFilter<string>({
+            builder,
+            values: [
+                { name: 'Jong Givers', value: 'jong-givers', initials },
+                { name: 'Welpen', value: 'welpen' },
+            ],
+        });
+
+        expect(getUIFilterPill(filter).visuals).toEqual([{ name: 'Jong Givers', value: 'jong-givers', initials }]);
+    });
 });

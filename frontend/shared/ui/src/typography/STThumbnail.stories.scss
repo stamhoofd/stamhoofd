@@ -1,0 +1,96 @@
+@use '@stamhoofd/scss/base/variables' as *;
+
+// Copies of the global styles in GroupAvatar.vue and OrganizationAvatar.vue (@stamhoofd/components), so the story can
+// show the legacy avatars next to STThumbnail. Remove them once those components use STThumbnail.
+
+.group-avatar {
+    user-select: none;
+
+    .letter-logo {
+        width: var(--block-width, 40px);
+        height: var(--block-width, 40px);
+        border-radius: min($border-radius, var(--block-width, 40px) / 4);
+        text-align: center;
+        background: $color-primary-light;
+        color: $color-primary-dark;
+        text-transform: uppercase;
+        line-height: var(--block-width, 40px);
+        font-weight: $font-weight-bold;
+        font-size: min(calc(var(--block-width, 40px) / 2.5), 14px);
+
+        &[data-length='1'] {
+            font-size: min(calc(var(--block-width, 40px) / 2), 14px);
+        }
+    }
+
+    .logo {
+        width: var(--block-width, 40px);
+        height: var(--block-width, 40px);
+        border-radius: min($border-radius, var(--block-width, 40px) / 4);
+        overflow: hidden;
+
+        img {
+            width: var(--block-width, 40px);
+            height: var(--block-width, 40px);
+            object-fit: contain;
+        }
+    }
+}
+
+.organization-avatar {
+    .letter-logo {
+        width: var(--block-width, 40px);
+        height: var(--block-width, 40px);
+        border-radius: $border-radius;
+        text-align: center;
+        background: $color-primary-light;
+        color: $color-primary-dark;
+        text-transform: uppercase;
+        line-height: var(--block-width, 40px);
+        font-size: calc(var(--block-width, 40px) * 0.4);
+        font-weight: bold;
+
+        &[data-length='2'],
+        &[data-length='3'] {
+            font-size: calc(var(--block-width, 40px) * 0.32);
+        }
+
+        &[data-length='3'] {
+            letter-spacing: -0.5px;
+        }
+    }
+
+    .logo {
+        width: var(--block-width, 40px);
+        height: var(--block-width, 40px);
+        border-radius: $border-radius;
+        overflow: hidden;
+
+        img {
+            width: var(--block-width, 40px);
+            height: var(--block-width, 40px);
+            object-fit: contain;
+        }
+    }
+}
+
+.legacy-comparison {
+    display: grid;
+    grid-template-columns: max-content 100px 100px 1fr;
+    gap: 16px 24px;
+    align-items: center;
+    font-size: 14px;
+
+    // The legacy avatars place their aside in the corner of their own box, so it must not stretch to the column
+    > figure {
+        justify-self: start;
+    }
+
+    > .header {
+        font-weight: $font-weight-semibold;
+    }
+
+    > .note {
+        color: $color-gray-1;
+    }
+}
