@@ -14,7 +14,7 @@ import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModal
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import type { GroupUIFilter } from './GroupUIFilter';
-import { GroupUIFilterBuilder } from './GroupUIFilter';
+import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
@@ -151,6 +151,30 @@ describe('UIFilterListSheetView', () => {
         await expect.element(filtersList()).toBeVisible();
         await expect.poll(() => filter.build()).toEqual({ allergies: { $contains: 'noten' } });
         await expect.element(pills().nth(0)).toHaveTextContent(/Allergieën/);
+    });
+
+    test('a root that combines with “of” by default, like the audit log, adds a filter as one more “of” condition', async () => {
+        const orRoot = new GroupUIFilterBuilder({ icon: 'category', builders: [ageGroups, city], defaultMode: GroupUIFilterMode.Or });
+        const filter = reactive<object>(orRoot.create()) as GroupUIFilter;
+        await open(filter);
+
+        await openFilterList();
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await expect.element(filtersList()).toBeVisible();
+        expect(filter.mode).toBe(GroupUIFilterMode.Or);
+
+        await openFilterList();
+        await page.getByRole('option', { name: 'Gemeente' }).click();
+        await expect.element(page.getByRole('heading', { name: 'Gemeente' }), { timeout: 5000 }).toBeVisible();
+        await userEvent.keyboard('Gent');
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect.element(filtersList()).toBeVisible();
+        await expect.poll(() => filter.build()).toEqual({ $or: [{ groupId: { $in: ['kapoenen'] } }, { city: { $contains: 'Gent' } }] });
+        // One filter group pill, because the pills can only be combined with “en”
+        await expect.poll(() => pills().elements().length).toBe(1);
     });
 
     test('going back without Toepassen adds nothing', async () => {

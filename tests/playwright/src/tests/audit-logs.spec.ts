@@ -106,14 +106,6 @@ test.describe('Audit log navigation @audit', () => {
     }
 });
 
-function filterMenuRow(page: Page, title: string) {
-    return page.locator('h3.style-title-list:visible').filter({ hasText: new RegExp(`^\\s*${title}\\s*$`) }).last();
-}
-
-async function applyFilter(page: Page) {
-    await page.locator('button:visible').filter({ hasText: /^\s*Toepassen\s*$/ }).last().click();
-}
-
 test.describe('Audit log type filter @audit', () => {
     let organization: Organization;
     let user: User;
@@ -164,22 +156,28 @@ test.describe('Audit log type filter @audit', () => {
         }
 
         await main.locator('button').filter({ hasText: /^\s*Filter\s*$/ }).click();
+        const sheet = page.locator('.positionable-sheet');
+        const addFilter = () => sheet.getByRole('group', { name: 'Filters' }).getByRole('button', { name: 'Filter', exact: true }).click();
+        await addFilter();
 
         // Categories that never appear in the log of an organization outside a platform are left out
-        await expect(filterMenuRow(page, 'Leden')).toBeVisible();
-        await expect(filterMenuRow(page, 'Aansluitingen')).toHaveCount(0);
-        await expect(filterMenuRow(page, 'Lokale groepen')).toHaveCount(0);
+        await expect(sheet.getByRole('option', { name: 'Leden', exact: true })).toBeVisible();
+        await expect(sheet.getByRole('option', { name: 'Aansluitingen', exact: true })).toHaveCount(0);
+        await expect(sheet.getByRole('option', { name: 'Lokale groepen', exact: true })).toHaveCount(0);
 
-        await filterMenuRow(page, 'Leden').click();
-        await page.locator('h3:visible').filter({ hasText: /^\s*Selecteer alles\s*$/ }).click();
-        await applyFilter(page);
+        await sheet.getByRole('option', { name: 'Leden', exact: true }).click();
+        await sheet.getByRole('option', { name: 'Selecteer alles' }).click();
+        await sheet.getByRole('button', { name: 'Toepassen' }).click();
 
-        await filterMenuRow(page, 'Webshops en bestellingen').click();
-        await filterMenuRow(page, 'Nieuwe bestellingen').click();
-        await applyFilter(page);
+        await addFilter();
+        await sheet.getByRole('option', { name: 'Webshops en bestellingen', exact: true }).click();
+        await sheet.getByRole('option', { name: 'Nieuwe bestellingen' }).click();
+        await sheet.getByRole('button', { name: 'Toepassen' }).click();
 
-        // The filter menu applies changes immediately; click outside it to close it
-        await page.mouse.click(120, 500);
+        // The categories are combined with “of”, in one filter group pill
+        await expect(sheet.getByTestId('filter-pill')).toHaveCount(1);
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
 
         await expect(main.getByText(memberAdded, { exact: true })).toBeVisible();
         await expect(main.getByText(memberEdited, { exact: true })).toBeVisible();
