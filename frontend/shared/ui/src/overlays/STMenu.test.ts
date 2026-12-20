@@ -793,6 +793,8 @@ test('counts a custom field as empty without text in its inputs and editable tex
     await settle();
     expect(await press('Backspace')).toBe(true);
     expect(pop).toHaveBeenCalledTimes(1);
+});
+
 test('starts below the top safe area, such as the handle of a bottom sheet', async () => {
     const screen = render(defineComponent({
         setup: () => () => h('div', { style: '--st-safe-area-top: 20px' }, [
