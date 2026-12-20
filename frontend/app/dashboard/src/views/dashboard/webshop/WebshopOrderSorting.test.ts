@@ -245,10 +245,15 @@ describe('Local webshop order sorting', () => {
         expect(retained.payments[0].status).toBe(PaymentStatus.Succeeded);
     });
 
-    it.each([true, false])('keeps confirmed payments across consecutive actions (grouped: %s)', async (grouped) => {
-        const { manager, store, fetcher, sort, order } = groupedSelection();
+    async function paymentSelection(listEnabled: boolean) {
+        const { manager, store, sort, order } = groupedSelection();
+        const platform = Platform.create({});
+        if (listEnabled) {
+            platform.config.featureFlags.push('table-list-view');
+        }
+        const fetcher = useOrdersObjectFetcher(manager, {}, flag => platform.config.featureFlags.includes(flag));
         const displayed = order('a', OrderStatus.Created, 1);
-        const payment = { id: 'payment', method: PaymentMethod.PointOfSale, price: 100 };
+        const payment = { id: 'payment', method: PaymentMethod.PointOfSale, price: 100, updatedAt: new Date(1000) };
         displayed.data = OrderData.create({ administrationFee: 100 });
         displayed.balanceItems = [BalanceItemWithPrivatePayments.create({
             payments: [BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment: PrivatePayment.create(payment) })],
@@ -256,20 +261,14 @@ describe('Local webshop order sorting', () => {
         await store.putAll([displayed]);
         const show = vi.spyOn(Toast.prototype, 'show').mockReturnThis();
         onTestFinished(() => show.mockRestore());
-        const request = vi.fn().mockImplementationOnce(async () => {
-            // A sync finishes while the payment request is in flight.
-            const synced = (await store.get(displayed.id))!;
-            synced.status = OrderStatus.Prepared;
-            await store.putAll([synced]);
-            return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] };
-        }).mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Created })] });
+        const request = vi.fn();
         const [paid, unpaid] = new OrderActionBuilder({
             webshopManager: manager,
             organizationManager: new OrganizationManager({ authenticatedServer: { request } } as unknown as SessionContext),
-            platform: Platform.create({}),
+            platform,
             present: vi.fn(),
         }).getPaymentActions();
-        const selection = {
+        const selection = (grouped: boolean) => ({
             fetcher,
             filter: new LimitedFilteredRequest({
                 limit: 2,
@@ -279,18 +278,57 @@ describe('Local webshop order sorting', () => {
             getLoadedRows: () => [displayed],
             markedRows: new Map([[displayed.id, displayed]]),
             markedRowsAreSelected: true,
-        };
-        await paid.handle(selection);
+        });
+        return { store, displayed, payment, request, paid, unpaid, selection };
+    }
+
+    it.each([
+        { listEnabled: true, grouped: true },
+        { listEnabled: true, grouped: false },
+        { listEnabled: false, grouped: false },
+    ])('keeps confirmed payments across consecutive actions (list enabled: $listEnabled, initially grouped: $grouped)', async ({ listEnabled, grouped }) => {
+        const { store, displayed, payment, request, paid, unpaid, selection } = await paymentSelection(listEnabled);
+        request.mockImplementationOnce(async () => {
+            // A sync finishes while the payment request is in flight.
+            const synced = (await store.get(displayed.id))!;
+            synced.status = OrderStatus.Prepared;
+            await store.putAll([synced]);
+            return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] };
+        }).mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Created })] });
+        await paid.handle(selection(grouped));
         expect(displayed.openBalance).toBe(0);
         const stored = (await store.get(displayed.id))!;
         expect(stored.status).toBe(OrderStatus.Prepared);
-        expect(stored.openBalance).toBe(grouped ? 0 : 100);
+        expect(stored.openBalance).toBe(listEnabled ? 0 : 100);
 
-        await unpaid.handle(selection);
+        await unpaid.handle(selection(listEnabled));
         expect(request).toHaveBeenCalledTimes(2);
-        expect(displayed.status).toBe(grouped ? OrderStatus.Prepared : OrderStatus.Created);
+        expect(displayed.status).toBe(listEnabled ? OrderStatus.Prepared : OrderStatus.Created);
         expect(displayed.openBalance).toBe(100);
         expect((await store.get(displayed.id))!.payments[0].status).toBe(PaymentStatus.Created);
+    });
+
+    it.each([true, false])('keeps a newer synced payment when a delayed response arrives (display refreshed: %s)', async (refreshed) => {
+        const { store, displayed, payment, request, paid, selection } = await paymentSelection(true);
+        request.mockImplementationOnce(async () => {
+            const synced = (await store.get(displayed.id))!;
+            synced.payments[0].status = PaymentStatus.Pending;
+            synced.payments[0].updatedAt = new Date(3000);
+            await store.putAll([synced]);
+            if (refreshed) {
+                displayed.deepSet(synced);
+                displayed.payments[0].updatedAt = new Date(4000);
+            }
+            return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded, updatedAt: new Date(2000) })] };
+        });
+        await paid.handle(selection(true));
+        const stored = (await store.get(displayed.id))!;
+        expect(stored.payments[0].updatedAt).toEqual(new Date(3000));
+        expect(displayed.payments[0].updatedAt).toEqual(new Date(refreshed ? 4000 : 3000));
+        for (const current of [stored, displayed]) {
+            expect(current.payments[0].status).toBe(PaymentStatus.Pending);
+            expect(current.openBalance).toBe(100);
+        }
     });
 
     it('skips grouped selection handlers when the marked order no longer matches', async () => {

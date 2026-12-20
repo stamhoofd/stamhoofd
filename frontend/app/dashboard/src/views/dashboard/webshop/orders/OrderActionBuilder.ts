@@ -13,7 +13,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { AsyncTableAction, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
-import type { ExcelWorkbookFilter, Platform, PrivateOrderWithTickets } from '@stamhoofd/structures';
+import type { ExcelWorkbookFilter, Platform, PrivateOrderWithTickets, PrivatePayment } from '@stamhoofd/structures';
 import { EmailRecipientSubfilter, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { MailchimpSyncRequest, MailchimpSyncType } from '@stamhoofd/structures/mailchimp/MailchimpSyncRequest.js';
@@ -104,15 +104,10 @@ export class OrderActionBuilder {
     }
 
     getPaymentActions(): TableAction<PrivateOrder>[] {
-        return [true, false].map(paid => new AsyncTableAction<PrivateOrder>({
+        return [true, false].map(paid => new InMemoryTableAction<PrivateOrder>({
             name: paid ? $t('%1OD') : $t('%18v'),
             allowAutoSelectAll: false,
-            handler: async (selection) => {
-                const grouped = !!selection.fetcher.getBulkSort?.(selection.filter.sort);
-                await new InMemoryTableAction<PrivateOrder>({
-                    handler: orders => this.markPaid(orders, paid, grouped),
-                }).handle(selection);
-            },
+            handler: orders => this.markPaid(orders, paid),
         }));
     }
 
@@ -450,7 +445,7 @@ export class OrderActionBuilder {
         }
     }
 
-    async markPaid(orders: PrivateOrder[], paid = true, grouped = false) {
+    async markPaid(orders: PrivateOrder[], paid = true) {
         const data: PatchableArrayAutoEncoder<Payment> = new PatchableArray();
         let willSendEmail = false;
 
@@ -501,31 +496,38 @@ export class OrderActionBuilder {
                     shouldRetry: false,
                 });
 
-                const confirmed = new Map(response.data.map(payment => [payment.id, payment]));
+                const listEnabled = manualFeatureFlag('table-list-view', session, this.platform);
+                const latest = new Map<string, PrivatePayment>(response.data.map(payment => [payment.id, payment]));
                 const applyPayments = (order: PrivateOrder) => {
                     let changed = false;
                     for (const payment of order.payments) {
-                        const p = confirmed.get(payment.id);
-                        if (p) {
-                            payment.set(p);
-                            changed = true;
+                        const update = latest.get(payment.id);
+                        if (!update) {
+                            continue;
                         }
+                        // A sync may have reached IndexedDB before the displayed row or this response.
+                        if (listEnabled && payment.updatedAt > update.updatedAt) {
+                            latest.set(payment.id, payment);
+                            continue;
+                        }
+                        payment.set(update);
+                        changed = true;
                     }
                     if (changed) {
                         order.updatePricePaid();
                     }
                     return changed;
                 };
-                const changedIds: string[] = [];
-                for (const order of orders) {
-                    if (applyPayments(order)) {
-                        changedIds.push(order.id);
+                if (listEnabled) {
+                    // Grouping can be enabled after this action, before the next sync.
+                    const ids = orders.filter(order => order.payments.some(payment => latest.has(payment.id))).map(order => order.id);
+                    if (ids.length) {
+                        await this.webshopManager.orders.updateStoredOrders(ids, applyPayments)
+                            .catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
                     }
                 }
-                if (grouped && changedIds.length) {
-                    // The next grouped action refreshes even the displayed rows from IndexedDB.
-                    await this.webshopManager.orders.updateStoredOrders(changedIds, applyPayments)
-                        .catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+                for (const order of orders) {
+                    applyPayments(order);
                 }
                 for (const payment of response.data) {
                     GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
