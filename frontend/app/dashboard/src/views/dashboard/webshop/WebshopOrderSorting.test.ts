@@ -1,11 +1,14 @@
 import { EncodeMedium } from '@stamhoofd/common-encoding';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
+import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
+import { useTableSelection } from '@stamhoofd/components/tables/useTableSelection';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { createApp, ref } from 'vue';
 import { WebshopManager } from './WebshopManager';
 import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
@@ -279,8 +282,56 @@ describe('Local webshop order sorting', () => {
             markedRows: new Map([[displayed.id, displayed]]),
             markedRowsAreSelected: true,
         });
-        return { store, displayed, payment, request, paid, unpaid, selection };
+        return { manager, store, fetcher, displayed, payment, request, paid, unpaid, selection };
     }
+
+    it('refreshes the unpaid list after payment so the next grouped row can be opened', async () => {
+        const { manager, store, fetcher, displayed, payment, request, paid } = await paymentSelection(true);
+        const other = PrivateOrderWithTickets.create({
+            id: 'b', number: 2, webshopId: displayed.webshopId, status: OrderStatus.Created,
+            data: OrderData.create({ administrationFee: 100 }),
+        });
+        await store.putAll([other]);
+        const table = new TableObjectFetcher({ objectFetcher: fetcher });
+        const selection = createApp({}).runWithContext(() => useTableSelection(
+            { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
+        ));
+        const updated: string[] = [];
+        manager.orders.eventBus.addListener(table, 'fetched', (orders) => {
+            updated.push(...orders.map(item => item.id));
+            table.reset(true, true);
+        });
+        onTestFinished(() => {
+            manager.orders.eventBus.removeListener(table);
+            table.destroy();
+        });
+        table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: ASC }];
+        table.baseFilter = {
+            status: { $not: { $in: [OrderStatus.Canceled, OrderStatus.Deleted] } },
+            amountToPay: { $gt: 0 },
+        };
+        table.reset();
+        table.currentEndIndex = 1;
+        await table.fetchIfNeeded();
+        expect(table.objects.map(item => item.id)).toEqual(['a', 'b']);
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
+        await paid.handle(selection.buildSelectionObject([table.objects[0]], true));
+        await expect.poll(() => table.fetchingData).toBe(false);
+
+        const opened: string[] = [];
+        const open = new InMemoryTableAction<PrivateOrderWithTickets>({
+            singleSelection: true,
+            handler: ([item]) => {
+                opened.push(item.id);
+            },
+        });
+        await open.handle(selection.buildSelectionObject([table.objects[0]], true));
+        expect(opened).toEqual(['b']);
+        expect(updated).toEqual(['a']);
+        expect(table.objects.map(item => item.id)).toEqual(['b']);
+        expect(table.totalFilteredCount).toBe(1);
+        expect(table.totalCount).toBe(2);
+    });
 
     it.each([
         { listEnabled: true, grouped: true },

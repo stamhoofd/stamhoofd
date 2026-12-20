@@ -272,7 +272,10 @@ export class WebshopOrdersRepo {
     }
 
     async updateStoredOrders(ids: string[], update: (order: PrivateOrder) => boolean) {
-        await this.store.updateStoredOrders(ids, update);
+        const changed = await this.store.updateStoredOrders(ids, update);
+        if (changed.length) {
+            await this.eventBus.sendEvent('fetched', changed);
+        }
     }
 
     async getCandidateIds(indexFilter: StamhoofdFilter): Promise<{ ids: Set<string>; exact: boolean }> {
@@ -733,6 +736,7 @@ export class OrdersStore {
         if (changed.length) {
             await this.putAll(changed, transaction);
         }
+        return changed;
     }
 
     async putAll(orders: PrivateOrder[], openTransaction?: IDBTransaction) {
