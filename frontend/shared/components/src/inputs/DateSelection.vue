@@ -25,7 +25,7 @@ import { useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
 import { Formatter } from '@stamhoofd/utility';
 import { DateTime } from 'luxon';
 import type { ComputedRef } from 'vue';
-import { computed, onBeforeUnmount, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, useTemplateRef } from 'vue';
 import DateSelectionView from '../overlays/DateSelectionView.vue';
 
 const model = defineModel<Date | null>({ default: null });
@@ -254,8 +254,11 @@ function openContextMenu(autoDismiss = true) {
     displayedComponent = newDisplayedComponent;
 }
 
-// The field emits no blur when it disappears, e.g. when Enter closes the filter menu
-onBeforeUnmount(hideDisplayedComponent);
+// The field emits no blur when it disappears, e.g. when Enter closes the filter sheet.
+// Wait for the current render: the overlay stack does not render again for a calendar that is removed while it renders.
+onBeforeUnmount(() => {
+    nextTick(hideDisplayedComponent).catch(reportCaughtException('browser.navigation.dismiss'));
+});
 
 function hideDisplayedComponent() {
     const component = displayedComponent;

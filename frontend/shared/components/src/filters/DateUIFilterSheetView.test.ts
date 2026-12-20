@@ -147,6 +147,38 @@ describe('DateUIFilterSheetView', () => {
         await expect.poll(() => filter.build()).toEqual({ birthDay: { $gt: endOf14March } });
     });
 
+    test('closes the open calendar when a typed date is applied with Enter', async () => {
+        const filter = readFilter(null);
+        await openFilterSheet(filter);
+        await choose('Geboortedatum');
+
+        await day().click();
+        await expect.poll(calendar).not.toBeNull();
+        await userEvent.keyboard('14032016{Enter}');
+
+        await expect.poll(() => filter.build()).toEqual({ birthDay: { $gt: endOf14March } });
+        await expect.poll(sheetIsOpen).toBe(false);
+        await expect.poll(calendar).toBeNull();
+    });
+
+    test('closes the open calendar with Escape first, and the sheet with a second Escape', async () => {
+        const filter = readFilter(null);
+        await openFilterSheet(filter);
+        await choose('Geboortedatum');
+
+        await day().click();
+        await expect.poll(calendar).not.toBeNull();
+        await userEvent.keyboard('14032016{Escape}');
+
+        await expect.poll(calendar).toBeNull();
+        expect(sheetIsOpen()).toBe(true);
+
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(sheetIsOpen).toBe(false);
+        expect(calendar()).toBeNull();
+        expect(filter.filters).toHaveLength(0);
+    });
+
     test('edits the filter that is already in the table', async () => {
         const filter = readFilter({ birthDay: { $lt: startOf14March } });
         await openFilterSheet(filter);
