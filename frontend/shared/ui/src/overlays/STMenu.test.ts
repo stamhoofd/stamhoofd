@@ -441,6 +441,78 @@ test('takes the width a positionable sheet sets and at most the height of the mo
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
 });
 
+test('scrolls the content above the items with the items, while the header and the button stay in place', async () => {
+    const screen = render(defineComponent({
+        setup: () => () => h('div', { style: '--st-menu-sheet-width: 270px; --popup-height: 300px' }, [
+            h(STMenu, { title: 'Filtergroep', submitLabel: 'Toepassen' }, {
+                'list-prefix': () => Array.from({ length: 30 }, (_, index) => h('p', { key: index, style: 'height: 30px; margin: 0' }, `Voorwaarde ${index}`)),
+                'default': () => [h(STMenuItem, { label: 'Kapoenen' })],
+            }),
+        ]),
+    }));
+    await settle();
+    const menu = screen.container.querySelector('.st-menu') as HTMLElement;
+    const body = screen.container.querySelector('.st-menu .body') as HTMLElement;
+    const menuBounds = menu.getBoundingClientRect();
+
+    expect(menuBounds.height).toBe(300);
+    expect(body.querySelector('.list-prefix')?.textContent).toContain('Voorwaarde 29');
+    expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+
+    body.scrollTop = body.scrollHeight;
+    await expect.element(screen.getByRole('heading', { name: 'Filtergroep' })).toBeInViewport();
+    const header = screen.getByRole('heading', { name: 'Filtergroep' }).element().getBoundingClientRect();
+    const button = screen.getByRole('button', { name: 'Toepassen' }).element().getBoundingClientRect();
+    expect(header.top).toBeGreaterThanOrEqual(menuBounds.top);
+    expect(button.bottom).toBeLessThanOrEqual(menuBounds.bottom);
+    expect(body.getBoundingClientRect().bottom).toBeLessThanOrEqual(button.top);
+    expect(screen.getByRole('option', { name: 'Kapoenen' }).element().getBoundingClientRect().bottom).toBeLessThanOrEqual(button.top);
+});
+
+test('scrolls the menu to what gets the focus above the items, also when it is focused without scrolling', async () => {
+    const screen = render(defineComponent({
+        setup: () => () => h('div', { style: '--popup-height: 300px' }, [
+            h(STMenu, { title: 'Filtergroep' }, {
+                'list-prefix': () => [
+                    ...Array.from({ length: 30 }, (_, index) => h('p', { key: index, style: 'height: 30px; margin: 0' }, `Voorwaarde ${index}`)),
+                    h('button', { type: 'button' }, 'Filter'),
+                ],
+            }),
+        ]),
+    }));
+    await settle();
+    const body = screen.container.querySelector('.st-menu .body') as HTMLElement;
+    const button = screen.getByRole('button', { name: 'Filter' }).element() as HTMLElement;
+    expect(body.scrollTop).toBe(0);
+
+    button.focus({ preventScroll: true });
+    expect(button.getBoundingClientRect().bottom).toBeLessThanOrEqual(body.getBoundingClientRect().bottom);
+    expect(button.getBoundingClientRect().top).toBeGreaterThanOrEqual(body.getBoundingClientRect().top);
+
+    (screen.getByText('Voorwaarde 0').element() as HTMLElement).tabIndex = -1;
+    (screen.getByText('Voorwaarde 0').element() as HTMLElement).focus({ preventScroll: true });
+    expect(body.scrollTop).toBe(0);
+});
+
+test('a wide menu takes the wide width of a positionable sheet, and otherwise the width of the sheet or its container', async () => {
+    const widths: Record<string, string> = {
+        'wide sheet': '--st-menu-sheet-width: 270px; --st-menu-sheet-wide-width: 400px; width: 500px',
+        'sheet': '--st-menu-sheet-width: 270px; width: 500px',
+        'bottom sheet': 'width: 320px',
+    };
+    const screen = render(defineComponent({
+        setup: () => () => Object.entries(widths).map(([name, style]) => h('div', { key: name, style }, [
+            h(STMenu, { label: name, width: 'wide' }, () => [h(STMenuItem, { label: 'Kapoenen' })]),
+        ])),
+    }));
+    await settle();
+    const width = (name: string) => screen.getByRole('listbox', { name, exact: true }).element().closest('.st-menu')!.getBoundingClientRect().width;
+
+    expect(width('wide sheet')).toBe(400);
+    expect(width('sheet')).toBe(270);
+    expect(width('bottom sheet')).toBe(320);
+});
+
 test('ignores the sheet width of the app and the height of the viewport outside a positionable sheet', async () => {
     const screen = render(defineComponent({
         // The webshop sets a sheet width on the body

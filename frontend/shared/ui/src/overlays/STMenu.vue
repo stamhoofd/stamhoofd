@@ -1,5 +1,5 @@
 <template>
-    <div class="st-menu" @keydown="onKeydown">
+    <div class="st-menu" :data-width="width" @keydown="onKeydown">
         <header v-if="title" class="header" :data-plain="!showBack && !icon ? '' : undefined">
             <STButton v-if="showBack" variant="icon" icon="arrow-back" size="small" :label="backLabel" @click="pop()" />
             <span v-else-if="icon" class="header-icon">
@@ -15,6 +15,9 @@
         </div>
 
         <div ref="body" class="body">
+            <div v-if="$slots['list-prefix']" class="list-prefix" @focusin="revealFocused">
+                <slot name="list-prefix" />
+            </div>
             <div
                 :id="listId"
                 ref="list"
@@ -66,6 +69,11 @@ const props = defineProps<{
     label?: string;
     /** More items are on their way: a spinner below the items, instead of the text that nothing matches. */
     loading?: boolean;
+    /**
+     * Wide: wider than the other views in a positionable sheet, as wide as its default width (400px) when there is room
+     * for it, e.g. for a list of filter pills. In a bottom sheet, the menu always takes the full width.
+     */
+    width?: 'default' | 'wide';
 }>();
 
 const emit = defineEmits<{
@@ -77,9 +85,11 @@ const emit = defineEmits<{
 
 defineSlots<{
     /** Above the list, outside the scrolling area: an STMenuSearch or an STMenuField. */
-    prefix?(): any;
+    'prefix'?(): any;
+    /** Above the items, in the scrolling area: content that is not an item, such as an STConditionList. */
+    'list-prefix'?(): any;
     /** The items, optionally grouped in STMenuSection. */
-    default?(): any;
+    'default'?(): any;
 }>();
 
 const $t = useTranslate();
@@ -99,6 +109,24 @@ const listElement = useTemplateRef('list');
 const prefixElement = useTemplateRef('prefix');
 const bodyElement = useTemplateRef('body');
 const loaderElement = useTemplateRef('loader');
+
+/**
+ * Keeps what gets the focus above the items in view, such as an add button below a long list. Only the menu scrolls,
+ * also when the focus moved with `preventScroll`, such as in a view that slides in.
+ */
+function revealFocused(event: FocusEvent) {
+    const body = bodyElement.value;
+    if (!body || !(event.target instanceof Element)) {
+        return;
+    }
+    const bounds = body.getBoundingClientRect();
+    const target = event.target.getBoundingClientRect();
+    if (target.top < bounds.top) {
+        body.scrollTop -= bounds.top - target.top;
+    } else if (target.bottom > bounds.bottom) {
+        body.scrollTop += target.bottom - bounds.bottom;
+    }
+}
 
 let reachedEnd = false;
 function setReachedEnd(reached: boolean) {
@@ -423,14 +451,19 @@ function onKeydown(event: KeyboardEvent) {
     // the keyboard. Positionable sheets set these to 0.
     padding-top: var(--st-safe-area-top, 0px);
     padding-bottom: max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px));
-    // A positionable sheet sets the width of a menu in it. The menu is at most as high as the modal, or as the room an
-    // STBottomSheet gives its content, so the list scrolls and the header and button stay in place.
+    // A positionable sheet sets the width of a menu in it, and of a wide menu. The menu is at most as high as the
+    // modal, or as the room an STBottomSheet gives its content, so the list scrolls and the header and button stay in
+    // place.
     width: var(--st-menu-sheet-width, auto);
     max-height: var(--popup-height, var(--st-bottom-sheet-content-max-height, 100%));
     min-height: 0;
     color: $color-dark;
     // A menu slides over the previous one in a navigation controller, which should not show through it
     background: var(--color-current-background, #{$color-background});
+
+    &[data-width='wide'] {
+        width: var(--st-menu-sheet-wide-width, var(--st-menu-sheet-width, auto));
+    }
 
     > .header {
         display: flex;

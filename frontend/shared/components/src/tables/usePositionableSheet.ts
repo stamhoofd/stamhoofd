@@ -10,12 +10,15 @@ export type PositionableSheetOptions = {
     minimumHeight?: number;
 };
 
+/** Width of a positionable sheet without a width option, and of an STMenu with `width="wide"` in a narrower sheet. */
+const defaultWidth = 400;
+
 function calculateModalPosition(event: MouseEvent, options?: PositionableSheetOptions) {
     const padding = options?.padding ?? 15;
     const innerPadding = options?.innerPadding ?? 15;
     let yPlacement = options?.yPlacement ?? 'bottom';
 
-    let width = options?.width ?? 400;
+    let width = options?.width ?? defaultWidth;
     const button = event.currentTarget as HTMLElement;
     const bounds = button.getBoundingClientRect();
     const win = window,
@@ -27,7 +30,7 @@ function calculateModalPosition(event: MouseEvent, options?: PositionableSheetOp
 
     let left = bounds.left - innerPadding;
 
-    if (left + width > clientWidth + innerPadding) {
+    if (left + width > clientWidth - innerPadding) {
         left = clientWidth - innerPadding - width;
 
         if (left < innerPadding) {
@@ -35,6 +38,21 @@ function calculateModalPosition(event: MouseEvent, options?: PositionableSheetOp
             width = clientWidth - innerPadding * 2;
         }
     }
+
+    // A wide STMenu in the sheet grows to the right. Without room for it there, the sheet is anchored at its right
+    // edge, so the menu grows to the left. A sheet positioned absolutely only grows to the right.
+    let wideWidth = Math.max(width, Math.min(defaultWidth, clientWidth - innerPadding * 2));
+    let anchorRight = false;
+    if (left + wideWidth > clientWidth - innerPadding) {
+        if (options?.position === 'absolute') {
+            wideWidth = Math.max(width, clientWidth - innerPadding - left);
+        } else {
+            anchorRight = true;
+        }
+    }
+    const horizontalPosition = anchorRight
+        ? '--sheet-position-right: ' + (clientWidth - left - width).toFixed(1) + 'px'
+        : '--sheet-position-left: ' + left.toFixed(1) + 'px';
 
     let top = bounds.top + bounds.height + padding;
     let bottom = 0;
@@ -75,7 +93,7 @@ function calculateModalPosition(event: MouseEvent, options?: PositionableSheetOp
     }
 
     return {
-        style: '--sheet-position: ' + (options?.position ?? 'fixed') + '; --sheet-position-left: ' + left.toFixed(1) + 'px; --sheet-position-top: ' + top.toFixed(1) + 'px; --sheet-position-bottom: ' + bottom.toFixed(1) + 'px; --sheet-vertical-padding: 15px; --st-popup-width: ' + width.toFixed(1) + 'px; --st-sheet-width: ' + width.toFixed(1) + 'px; --st-menu-sheet-width: ' + width.toFixed(1) + 'px; ' + suffix,
+        style: '--sheet-position: ' + (options?.position ?? 'fixed') + '; ' + horizontalPosition + '; --sheet-position-top: ' + top.toFixed(1) + 'px; --sheet-position-bottom: ' + bottom.toFixed(1) + 'px; --sheet-vertical-padding: 15px; --st-popup-width: ' + width.toFixed(1) + 'px; --st-sheet-width: ' + width.toFixed(1) + 'px; --st-menu-sheet-width: ' + width.toFixed(1) + 'px; --st-menu-sheet-wide-width: ' + wideWidth.toFixed(1) + 'px; ' + suffix,
         class: 'y-' + yPlacement,
     };
 }
