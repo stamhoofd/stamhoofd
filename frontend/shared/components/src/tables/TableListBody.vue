@@ -75,7 +75,7 @@ const vBlurOnReuse: ObjectDirective<HTMLElement, string> = {
 function onLongPress(event: MouseEvent) {
     const element = event.currentTarget as HTMLElement;
     const row = rows.value.find(r => r.currentIndex === Number(element.dataset.index));
-    if (row?.value) {
+    if (row && !row.header && row.value) {
         return onRightClickRow(row, event);
     }
 }

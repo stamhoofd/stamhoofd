@@ -169,6 +169,13 @@ describe('Local webshop order sorting', () => {
             expect(await read(ascending)).toEqual(['5', '6', '1', '3', '2', '4', '0']);
             expect(await read([{ key: 'status', order: DESC }, { key: 'number', order: ASC }], excluded)).toEqual(['0', '2', '3', '1', '6', '5']);
             expect(await read([...legacy, { key: 'status', order: DESC }])).toEqual(['1', '5', '6', '3', '2', '4', '0']);
+            for (const order of [ASC, DESC]) {
+                const byStatus = [{ key: 'status', order }];
+                const expected = await read(byStatus);
+                for (const key of ['checkoutMethod', 'timeSlotTime']) {
+                    expect(await read([{ key, order: ASC }, ...byStatus])).toEqual(expected);
+                }
+            }
             await checkUngrouped();
             flags.clear();
             await checkUngrouped();

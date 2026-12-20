@@ -1,10 +1,11 @@
-import { LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
+import { compileToInMemoryFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
 import { defineComponent, type DirectiveBinding, h, nextTick, reactive, ref, shallowRef } from 'vue';
 import { Column } from './classes/Column';
 import type { TableGrouping } from './hooks/useTableViewPreferences';
+import { InMemoryTableAction } from './classes/TableAction';
 import { TableObjectFetcher } from './classes/TableObjectFetcher';
 import TableListBody from './TableListBody.vue';
 import { useTableSelection } from './useTableSelection';
@@ -290,6 +291,31 @@ test('virtualizes headings and requests object indices at the bottom of a groupe
     expect(setVisible.mock.calls.at(-1)![0]).toBeGreaterThan(9985);
 });
 
+test('restores a real row after a delayed count and several temporary page boundaries', async () => {
+    const { viewport, items, fetcher, grouping, top, list, setVisible } = await mountList(200);
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    fetcher.totalFilteredCount = 200;
+    await afterScroll();
+    viewport.scrollTop = 50 + 40 * 234 + 34 + 17;
+    await expect.poll(() => top('80')).toBe(-17);
+
+    fetcher.objects = [];
+    fetcher.totalFilteredCount = null;
+    await afterScroll();
+    expect(list.clientHeight).toBe(2000);
+    expect(viewport.scrollTop).toBe(viewport.scrollHeight - viewport.clientHeight);
+
+    fetcher.totalFilteredCount = 200;
+    await afterScroll();
+    expect(setVisible.mock.calls.at(-1)![1]).toBeLessThan(150);
+    const refreshed = [{ id: '-4' }, { id: '-3' }, { id: '-2' }, { id: '-1' }, ...items.slice(0, 196)];
+    for (const limit of [20, 60, 82, 120, 200]) {
+        fetcher.objects = refreshed.slice(0, limit);
+        await afterScroll();
+    }
+    expect(top('80')).toBe(-17);
+});
+
 test('keeps the bottom of a partially loaded grouped list through page arrivals and row measurements', async () => {
     const { viewport, list, items, fetcher, grouping, setVisible, find, heights } = await mountList(20);
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
@@ -335,4 +361,23 @@ test('drops measurements for filtered-out rows once all grouped objects have loa
     grouping.value = { column: groupColumn, direction: SortItemDirection.DESC };
     await afterScroll();
     expect(list.clientHeight).toBe(2340);
+});
+
+test('runs a bulk action on matching orders beyond the loaded groups, except deselected IDs', async () => {
+    const { fetcher, grouping, items, selection, find } = await mountList(4);
+    const orders = items.slice(0, 7);
+    fetcher.baseFilter = { id: { $in: ['0', '1', '2', '3', '4', '5'] } };
+    fetcher.totalFilteredCount = 6;
+    fetcher.objectFetcher.fetch = async (request) => {
+        const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
+        return { results: orders.filter(order => matches(order)) };
+    };
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    selection.isAllSelected.value = true;
+    await afterScroll();
+    find('1')!.querySelector('input')!.click();
+    const handler = vi.fn();
+    const action = new InMemoryTableAction<Item>({ handler });
+    await action.handle(selection.buildSelectionObject());
+    expect(handler).toHaveBeenCalledExactlyOnceWith([orders[0], orders[2], orders[3], orders[4], orders[5]], true);
 });

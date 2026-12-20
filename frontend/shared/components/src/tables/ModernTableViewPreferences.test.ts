@@ -296,7 +296,7 @@ test('only tracks nested order changes for column widths while columns are visib
 });
 
 test('groups by a hidden field and removes the group sort outside the active list', async () => {
-    const { flags, tableObjectFetcher } = await useTable(true, { enabled: true });
+    const { flags, tableObjectFetcher, column } = await useTable(true, { enabled: true });
     const rowSort = [{ key: 'name', order: SortItemDirection.ASC }];
     const groupSort = [{ key: 'groupIndex', order: SortItemDirection.DESC }, ...rowSort];
     const trigger = page.getByRole('button', { name: 'Weergave' });
@@ -308,7 +308,7 @@ test('groups by a hidden field and removes the group sort outside the active lis
     const header = page.getByRole('heading', { name: 'Group extra existing row' });
     await expect.element(header).toBeVisible();
     const preferences = mountedPreferences();
-    expect(preferences.listColumns.value.map(c => c.id)).toEqual(['name']);
+    expect(preferences.listColumns.value).toEqual([column]);
     preferences.setMode('columns');
     await expect.poll(() => tableObjectFetcher.sort).toEqual(rowSort);
     expect(header.query()).toBeNull();

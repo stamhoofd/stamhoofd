@@ -569,7 +569,7 @@ export class OrdersStore {
             ]);
             entries = [];
             for (const id of all.keys()) {
-                entries.push([groupedOrderKey(sort[0].key, groups.get(id), methodRanks), groupedOrderKey(sort[1].key, rows.get(id), null), id]);
+                entries.push([groupedOrderKey(sort[0].key, groups.get(id), methodRanks), rows.get(id) ?? [], id]);
             }
             entries.sort(compare);
             sortedIds = entries.map(entry => entry[2]);

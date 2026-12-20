@@ -77,6 +77,7 @@ export function useTableListScroll<Value extends TableListable>(
     let observer: ResizeObserver;
     let observed = new Set<Element>();
     let apply = scroll.beginFrame();
+    let pendingAnchor: string | undefined;
     let destination: { objectIndex: number; offset: number } | undefined;
     let keepBottom = false;
 
@@ -162,32 +163,42 @@ export function useTableListScroll<Value extends TableListable>(
         const offset = listOffset(root);
         if (Math.abs(offset - scroll.scrollTop) > 0.5) {
             apply = scroll.beginFrame(offset);
-            const first = scroll.visible[0];
+            pendingAnchor = undefined;
+            const visible = scroll.visible;
+            const first = visible[0];
             destination = first?.id.startsWith('loading:')
                 ? { objectIndex: items.value[first.index].objectIndex, offset: scroll.scrollTop - first.top }
                 : undefined;
-            keepBottom = false;
+            // A temporary clamp during refresh is not a request to follow the end.
+            keepBottom = fetcher().totalFilteredCount !== null
+                && scroll.totalHeight - viewportHeight - scroll.scrollTop <= 0.5
+                && visible.some(item => item.id.startsWith('loading:'));
             renderWindow();
         }
     }
 
     function reload() {
-        const atStart = scroll.scrollTop === 0;
+        const atStart = !pendingAnchor && scroll.scrollTop === 0;
         const { objects, totalFilteredCount } = fetcher();
-        keepBottom = !atStart && totalFilteredCount !== null
-            && scroll.totalHeight - viewportHeight - scroll.scrollTop <= 0.5
-            && scroll.visible.some(item => item.id.startsWith('loading:'));
-        // Keep the frame's original anchor while a reset temporarily shows skeletons.
-        if (!atStart && !scroll.visible[0]?.id.startsWith('loading:')) {
+        const visible = scroll.visible;
+        const first = visible[0];
+        keepBottom = keepBottom && totalFilteredCount !== null && visible.some(item => item.id.startsWith('loading:'));
+        // Intermediate pages can put a different row at the anchor's old position.
+        // Keep applying the same frame until its original ID is available again.
+        if (!atStart && !pendingAnchor && !keepBottom && first && !first.id.startsWith('loading:')) {
+            pendingAnchor = first.id;
             apply = scroll.beginFrame();
         }
         if (totalFilteredCount !== null && objects.length >= totalFilteredCount) {
+            pendingAnchor = undefined;
             const ids = new Set(items.value.map(item => item.id));
             for (const id of heights.keys()) {
                 if (!ids.has(id)) {
                     heights.delete(id);
                 }
             }
+        } else if (pendingAnchor && items.value.some(item => item.id === pendingAnchor)) {
+            pendingAnchor = undefined;
         }
         viewportHeight = viewport.clientHeight || window.innerHeight;
         apply({ items: items.value, viewportHeight, measurements: heights });
