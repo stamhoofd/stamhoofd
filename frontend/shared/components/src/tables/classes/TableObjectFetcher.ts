@@ -247,7 +247,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         // Debounce when editing sort
         this.delayFetchUntil = new Date(new Date().getTime() + 100);
 
-        // A retained zero skips the first page, and columns supply no version to validate on regrouping.
+        // A retained zero skips the first page. Unversioned pages cannot validate a retained count.
         const grouped = sort !== rowSort;
         const recount = (this.totalFilteredCount === 0 || !this.isFirstPageCurrent) && (grouped || this.groupedIds !== null);
         this.groupedIds = grouped ? new Set() : null;
@@ -289,19 +289,21 @@ export class TableObjectFetcher<O extends { id: string }> {
             return;
         }
         // A valid first page alone doesn't prove the failed window has been restored.
-        // At the count boundary the cursor must also have been checked.
-        if (!this.nextRequest || (this.objects.length < this.totalFilteredCount && this.objects.length >= this.currentEndIndex + 1 + this.fetchMargin)) {
+        // Only grouped pages probe the cursor at the count boundary.
+        const end = Math.min(this.totalFilteredCount, this.currentEndIndex + 1 + this.fetchMargin);
+        const needsProbe = this.groupedIds && this.objects.length >= this.totalFilteredCount;
+        if (!this.nextRequest || (!needsProbe && this.objects.length >= end)) {
             this.recoveringGroupedPages = false;
         }
     }
 
     private reconcileGroupedCounts() {
         const count = this.totalFilteredCount;
-        if (!this.groupedIds || count === null || this.fetchingFilteredCount) {
+        if (count === null || this.fetchingFilteredCount) {
             return;
         }
         // A sync between the count and the page read can add or remove rows.
-        if ((this.totalCount !== null && count > this.totalCount) || this.objects.length > count || (!this.nextRequest && this.objects.length < count)) {
+        if (this.groupedIds && ((this.totalCount !== null && count > this.totalCount) || this.objects.length > count || (!this.nextRequest && this.objects.length < count))) {
             this.recoverGroupedPages();
             return;
         }
@@ -411,8 +413,8 @@ export class TableObjectFetcher<O extends { id: string }> {
                     }
                     this.totalFilteredCount = c;
                     this.fetchingFilteredCount = false;
+                    this.reconcileGroupedCounts();
                     if (this.groupedIds) {
-                        this.reconcileGroupedCounts();
                         this.fetchIfNeeded().catch(reportPageFetchFailure);
                     }
                 }).catch(e => onCountError(e, 'filtered'));
