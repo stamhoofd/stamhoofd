@@ -199,11 +199,17 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
-    test('checks for more grouped orders when a full page ends at the original count', async () => {
+    test.each([false, true])('checks for more grouped orders when a page ends at the original count (late filtered count: %s)', async (late) => {
         const orders = Array.from({ length: 21 }, (_, i) => ({ id: String(i) }));
-        const fetchCount = vi.fn<ObjectFetcher<Item>['fetchCount']>().mockResolvedValueOnce(20).mockResolvedValue(21);
+        let release!: (count: number) => void;
+        const delayed = new Promise<number>((resolve) => {
+            release = resolve;
+        });
+        const matchingCount = vi.fn<() => Promise<number>>().mockResolvedValue(21).mockReturnValueOnce(late ? delayed : Promise.resolve(20));
+        const fetchCount: ObjectFetcher<Item>['fetchCount'] = request => late && !request.search ? Promise.resolve(30) : matchingCount();
         const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async (request) => {
-            const start = Number(request.pageFilter?.start ?? 0);
+            const cursor = request.pageFilter;
+            const start = cursor && typeof cursor === 'object' && 'start' in cursor ? Number(cursor.start) : 0;
             const results = orders.slice(start, start + request.limit);
             const next = results.length === request.limit
                 ? new LimitedFilteredRequest({ limit: request.limit, pageFilter: { start: start + request.limit } })
@@ -213,10 +219,17 @@ describe('grouped table sort', () => {
         const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
         table.minimumLimit = 10;
         table.limit = 10;
+        table.searchQuery = late ? 'Anne' : '';
         table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
         table.delayFetchUntil = null;
         table.setVisible(0, 19);
         await flushPromises();
+        if (late) {
+            expect(table.objects).toHaveLength(20);
+            expect(table.totalFilteredCount).toBeNull();
+            release(20);
+            await flushPromises();
+        }
         expect(table.totalFilteredCount).toBe(21);
         table.setVisible(0, 20);
         await flushPromises();

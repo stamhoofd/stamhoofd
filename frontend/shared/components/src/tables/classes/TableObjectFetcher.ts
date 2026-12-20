@@ -358,6 +358,9 @@ export class TableObjectFetcher<O extends { id: string }> {
                         return;
                     }
                     this.receiveFilteredCount(c);
+                    if (this.groupedIds) {
+                        this.fetchIfNeeded().catch(reportPageFetchFailure);
+                    }
                 }).catch(logUnlessAborted);
             }
 
