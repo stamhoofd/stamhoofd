@@ -30,6 +30,12 @@ export interface BaseUIFilterBuilder {
     icon?: string;
 
     /**
+     * Explanation of the filter, such as which registrations a relation looks at. Shown below the name in the list of
+     * filters of the compact filter sheet.
+     */
+    description?: string;
+
+    /**
      * Context shown gray before the name in a filter pill, such as the questionnaire of a question ("Medische fiche").
      * `name` starts with this prefix and `filterNamePrefixSeparator`, so lists and descriptions keep the full name.
      */
