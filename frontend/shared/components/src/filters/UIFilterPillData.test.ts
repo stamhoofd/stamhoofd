@@ -86,6 +86,10 @@ describe('getUIFilterPill', () => {
             conditions: [{ name: 'Stappen', operator: 'is', value: 'Aanmelden' }, { name: '(…)' }],
         });
         expect(getUIFilterPill(subgroup).operator).toBe('en');
+
+        // A filter group “Niet” shows its en/of only in its popover
+        subgroup.isInverted = true;
+        expect(getUIFilterPill(subgroup)).toMatchObject({ operator: undefined, name: 'Niet', connector: 'en' });
     });
 
     test('shows the values of a relation filter with their images and icons', () => {
