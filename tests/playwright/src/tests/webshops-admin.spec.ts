@@ -198,7 +198,9 @@ test.describe('Webshops admin', () => {
         await sheet.getByRole('option', { name: /Open$/ }).click();
         await sheet.getByRole('option', { name: /Gesloten$/ }).click();
 
-        // Close the filter panel
+        // Escape goes back to the list of filters, a second Escape closes the sheet
+        await page.keyboard.press('Escape');
+        await expect(sheet.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
 

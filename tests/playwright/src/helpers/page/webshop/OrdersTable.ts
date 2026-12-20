@@ -172,8 +172,12 @@ export class OrdersTable extends TableHelper {
             await this.applyFilterEditor();
             return;
         }
+        // Escape goes back to the list of filters, a second Escape closes the sheet
+        const sheet = this.page.locator('.positionable-sheet');
         await this.page.keyboard.press('Escape');
-        await expect(this.page.locator('.positionable-sheet')).toHaveCount(0);
+        await expect(sheet.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
+        await this.page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
     }
 
     /**
