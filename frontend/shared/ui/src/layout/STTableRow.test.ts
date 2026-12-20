@@ -99,6 +99,10 @@ test.each(['ctrlKey', 'metaKey'])('toggles once with %s and keeps the row inacti
         onClick,
     }, () => 'Lotte'));
     const checkbox = screen.getByRole('checkbox');
+    // Vue skips a listener when the event's Date.now() is not later than the moment the
+    // listener was attached, so a click in the same millisecond as the render misses the row.
+    const renderedAt = Date.now();
+    await expect.poll(() => Date.now()).toBeGreaterThan(renderedAt);
     // A native Control-click opens the context menu on macOS.
     checkbox.element().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, [modifier]: true }));
     expect(update).toHaveBeenCalledExactlyOnceWith(true);
