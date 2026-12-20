@@ -14,6 +14,8 @@ export class Column<T, ValueType> {
     enabled = true;
     index = 100;
     id: string;
+    /** Previous storage key, only used when restoring column preferences. */
+    readonly legacyId?: string;
     align?: 'left' | 'right' | 'center';
     allowSorting = true;
 
@@ -61,6 +63,7 @@ export class Column<T, ValueType> {
         icon?: string;
         description?: string;
         id?: string;
+        legacyId?: string;
         index?: number;
         align?: 'left' | 'right' | 'center';
         enabled?: boolean;
@@ -96,6 +99,7 @@ export class Column<T, ValueType> {
         this.name = settings.name;
         this.description = settings.description;
         this.id = settings.id ?? settings.name;
+        this.legacyId = settings.legacyId;
 
         this.getValue = settings.getValue;
         this.format = settings.format ?? (val => val + '');

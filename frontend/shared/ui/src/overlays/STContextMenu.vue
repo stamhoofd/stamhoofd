@@ -14,10 +14,10 @@
             @keydown.up.prevent="move(-1)"
         >
             <template v-for="action in actions" :key="action.id">
-                <hr v-if="action.separator" @mousedown.prevent>
+                <hr v-if="action.separator" class="context-menu-line" @mousedown.prevent>
                 <button type="button" class="context-menu-item" :class="{ destructive: action.destructive }" @click="select(action.id)">
-                    <STIcon :name="action.icon" size="medium" />
-                    <span>{{ action.label }}</span>
+                    <span class="left"><STIcon :name="action.icon" size="small" /></span>
+                    <span class="middle">{{ action.label }}</span>
                 </button>
             </template>
         </div>
@@ -132,14 +132,14 @@ function select(id: string) {
 }
 
 /** Set the active row and its actions before calling open during the click or contextmenu event. */
-function open(event: MouseEvent) {
+function open(event: MouseEvent, placement: 'pointer' | 'anchor' = event.type === 'contextmenu' ? 'pointer' : 'anchor') {
     const trigger = event.currentTarget as HTMLElement;
     const target = event.target instanceof Element ? event.target.closest<HTMLElement>('button, input, label, a[href], [tabindex]') : null;
     const control = target instanceof HTMLLabelElement ? target.control : target;
     const fallback = trigger.tabIndex >= 0 ? trigger : trigger.querySelector<HTMLButtonElement>('button:enabled') ?? trigger;
     const opener = control && trigger.contains(control) ? control : fallback;
     const rect = trigger.getBoundingClientRect();
-    const pointer = event.type === 'contextmenu' && (event.clientX !== 0 || event.clientY !== 0);
+    const pointer = placement === 'pointer' && (event.clientX !== 0 || event.clientY !== 0);
     const x = pointer ? event.clientX : rect.right;
     const y = pointer ? event.clientY : rect.bottom;
     // A row can supply its own actions in the same click handler.
@@ -187,56 +187,33 @@ defineExpose({ open });
 
 <style scoped lang="scss">
 @use '@stamhoofd/scss/base/variables' as *;
-@use '@stamhoofd/scss/base/text-styles' as *;
+@use './context-menu.scss' as menu;
 
 .st-context-menu {
-    @extend %style-overlay-shadow;
-    position: fixed;
-    z-index: 10000;
+    @include menu.panel;
+
     inset: var(--menu-top, 8px) auto auto;
     margin: 0;
-    box-sizing: border-box;
-    background: $color-background;
-    border: $border-width-thin solid $color-border;
-    padding: 8px 7px;
-    border-radius: $border-radius-modals;
     width: 230px;
+    min-width: min(230px, calc(100vw - 16px));
     max-width: calc(100vw - 16px);
     max-height: calc(100vh - var(--menu-top, 8px) - 8px);
     max-height: calc(100dvh - var(--menu-top, 8px) - 8px);
-    overflow: auto;
-
-    hr {
-        margin: 6px -7px;
-        border: none;
-        border-top: $border-width-thin solid $color-border;
-    }
 
     .context-menu-item {
-        @extend %style-context-menu-item;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        width: 100%;
-        box-sizing: border-box;
-        padding: 3px 8px;
-        min-height: 26px;
-        cursor: pointer;
-        color: $color-dark;
-        border-radius: $border-radius;
-        text-align: left;
-        overflow-wrap: anywhere;
+        > .middle {
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }
 
-        &.destructive { color: $color-error; }
-        &:hover, &:focus-visible { background: $color-background-shade-darker; }
+        &:hover {
+            background: $color-primary;
+            color: $color-primary-contrast;
+        }
 
         &:focus-visible {
             outline: 2px solid currentColor;
             outline-offset: -2px;
-        }
-
-        @media (max-width: 450px) {
-            min-height: 44px;
         }
     }
 }

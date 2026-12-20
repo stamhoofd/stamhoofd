@@ -6,6 +6,7 @@
     "sideEffects": false,
     "exports": {
         "./*.ts": "./src/*.ts",
+        "./*.scss": "./src/*.scss",
         "./*.vue": "./src/*.vue",
         "./*": "./src/*.ts"
     },

@@ -13,7 +13,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { reactive } from 'vue';
+import { h, reactive } from 'vue';
 
 vi.mock('#tables/hooks/useTableViewPreferences', { spy: true });
 
@@ -34,7 +34,8 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
     await expect.poll(() => width.value).toBe(initialWidth);
     const flags = reactive<string[]>(enabled ? ['table-list-view'] : []);
     const present = vi.fn();
-    const row = vi.fn(() => []);
+    const row = vi.fn(({ row, columns }: { row: Item; columns: readonly Column<Item, any>[] }) => [h('span', columns.map(c => c.getFormattedValue(row)).join(', '))]);
+    const open = vi.fn();
     const fetch = vi.fn(async () => ({ results: [{ id: 'existing row' }] }));
     const tableObjectFetcher = reactive(new TableObjectFetcher<Item>({
         objectFetcher: { fetch, fetchCount: async () => 1 },
@@ -44,7 +45,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
     render(ModernTableView<Item>, {
         props: {
             title: 'Items',
-            onClick: vi.fn(),
+            onClick: open,
             allColumns: [column, extra],
             columnConfigurationId: id,
             tableObjectFetcher,
@@ -62,7 +63,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
         },
     });
     const table = () => document.querySelector<HTMLElement>('.table-with-columns')!;
-    await expect.poll(() => table().querySelector('.table-row')?.textContent).toContain('existing row');
+    await expect.poll(() => document.querySelector('[data-testid=table-list]')?.textContent ?? table().querySelector('.table-row')?.textContent).toContain('existing row');
 
     const calls = fetch.mock.calls.length;
     function expectColumnBody(mobile: boolean) {
@@ -82,10 +83,10 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
             [7, ColumnSortingContextMenu],
         ]);
         present.mockClear();
-        expect(row).not.toHaveBeenCalled();
+        expect(document.querySelector('[data-testid="table-list"]')).toBeNull();
     }
 
-    return { flags, table, column, extra, expectColumnBody };
+    return { flags, table, column, extra, expectColumnBody, open, present, tableObjectFetcher, fetch };
 }
 
 function mountedPreferences() {
@@ -106,10 +107,12 @@ test('captures list defaults before restoring a different desktop selection', as
     const preferences = mountedPreferences();
     expect(preferences.mode.value).toBe('list');
     expect(preferences.listColumns.value).toEqual([column]);
-    expect(table().querySelector('.table-row .columns')?.textContent?.trim()).toBe('extra existing row');
+    expect(document.querySelector('[data-testid=table-list]')?.textContent).toContain('existing row');
+    preferences.setMode('columns');
+    await expect.poll(() => table().querySelector('.table-row .columns')?.textContent?.trim()).toBe('extra existing row');
 });
 
-test.each([true, false])('connects preferences without changing the table body (slot %s)', async (slot) => {
+test.each([true, false])('uses the list only for opted-in tables (slot %s)', async (slot) => {
     await Storage.keyValue.setItem(visibilityKey, JSON.stringify(['extra']));
     const { flags, column, extra, expectColumnBody } = await useTable(slot);
     const preferences = mountedPreferences();
@@ -121,11 +124,11 @@ test.each([true, false])('connects preferences without changing the table body (
     expect(preferences.listColumns.value).toEqual([extra]);
     expect(column.enabled).toBe(true);
     expect(extra.enabled).toBe(false);
-    expectColumnBody(false);
+    expect(!!document.querySelector('[data-testid=table-list]')).toBe(slot);
     preferences.setMode('columns');
     await page.viewport(390, 800);
     await expect.poll(() => preferences.mode.value).toBe('list');
-    expectColumnBody(true);
+    expect(!!document.querySelector('[data-testid=table-list]')).toBe(slot);
     preferences.setMode('list');
     flags.pop();
     await flushPromises();
@@ -149,11 +152,60 @@ test('starts on mobile with list preferences and the existing unselected table',
     const { flags, table, expectColumnBody } = await useTable(true, { initialWidth: 390, enabled: true });
     const preferences = mountedPreferences();
     await expect.poll(() => preferences.mode.value).toBe('list');
-    expect(table().querySelector('.table-row input')).toBeNull();
-    expectColumnBody(true);
+    expect(table().style.display).toBe('none');
+    expect(document.querySelector('[data-testid=table-list] input')).toBeNull();
     flags.pop();
     await flushPromises();
     expect(preferences.mode.value).toBeNull();
     expectColumnBody(true);
     expect(await Storage.keyValue.getItem(modeKey)).toBe(JSON.stringify('columns'));
+});
+
+test('uses the table action and selection handlers in list mode', async () => {
+    const { present, open, flags } = await useTable(true);
+    flags.push('table-list-view');
+    await flushPromises();
+    const list = document.querySelector<HTMLElement>('[data-testid=table-list]')!;
+    const action = list.querySelector('button')!;
+    action.click();
+    expect(open).toHaveBeenCalledExactlyOnceWith({ id: 'existing row' });
+    const checkbox = list.querySelector('input')!;
+    expect(checkbox.checked).toBe(false);
+    checkbox.click();
+    await flushPromises();
+    expect(open).toHaveBeenCalledOnce();
+    expect(checkbox.checked).toBe(true);
+    action.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 123, clientY: 87 }));
+    const menu = present.mock.calls.at(-1)![0].components[0].properties;
+    expect([menu.x, menu.y]).toEqual([123, 87]);
+    expect([...menu.selection.markedRows.keys()]).toEqual(['existing row']);
+});
+
+test('reloads a single list result after sorting', async () => {
+    const { flags, tableObjectFetcher, fetch, column } = await useTable(true);
+    flags.push('table-list-view');
+    await expect.poll(() => document.querySelector('[data-testid=table-list]')?.textContent).toContain('existing row');
+    fetch.mockClear();
+    tableObjectFetcher.setSort([{ key: column.id, order: SortItemDirection.DESC }]);
+    await expect.poll(() => fetch.mock.calls.length).toBeGreaterThan(0);
+    await expect.poll(() => document.querySelector('[data-testid=table-list]')?.textContent).toContain('existing row');
+});
+
+test('only tracks nested order changes for column widths while columns are visible', async () => {
+    const { tableObjectFetcher, table } = await useTable(true, { enabled: true });
+    const readDetails = vi.fn(() => 'details');
+    const order = {
+        id: 'new order',
+        get details() {
+            return readDetails();
+        },
+    };
+    tableObjectFetcher.objects = [order];
+    await flushPromises();
+    expect(document.querySelector('[data-testid=table-list]')?.textContent).toContain('new order');
+    expect(readDetails).not.toHaveBeenCalled();
+
+    mountedPreferences().setMode('columns');
+    await expect.poll(() => table().querySelector('.table-row')?.textContent).toContain('new order');
+    expect(readDetails).toHaveBeenCalled();
 });

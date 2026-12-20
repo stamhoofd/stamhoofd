@@ -118,6 +118,15 @@
                 </h3>
             </STListItem>
 
+            <STCheckboxListItem
+                v-if="STAMHOOFD.domains.webshop && !platform.config.featureFlags.includes('table-list-view')"
+                data-testid="table-list-view-checkbox"
+                :title="$t('Lijstweergave voor bestellingen')"
+                :description="$t('Bekijk bestellingen als lijst. Op de computer kan je via Weergave wisselen tussen lijst en kolommen.')"
+                :model-value="getFeatureFlag('table-list-view')"
+                @update:model-value="setFeatureFlag('table-list-view', $event)"
+            />
+
             <STListItem v-if="!!STAMHOOFD.domains.webshop" :selectable="true" element-name="label" data-testid="webshop-orders-excel-export-ui-checkbox">
                 <template #left>
                     <Checkbox :model-value="getFeatureFlag('webshop-orders-excel-export-ui')" @update:model-value="setFeatureFlag('webshop-orders-excel-export-ui', !!$event)" />
@@ -386,6 +395,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPrivateMetaData, PrivatePaymentConfiguration, Version } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import useIsStamhoofd from '../../../composables/useIsStamhoofd.ts';

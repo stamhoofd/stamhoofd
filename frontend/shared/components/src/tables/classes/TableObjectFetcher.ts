@@ -45,7 +45,7 @@ export class TableObjectFetcher<O extends { id: string }> {
     searchQuery = '';
 
     currentStartIndex = 0;
-    currentEndIndex = 0;
+    currentEndIndex = -1;
     fetchMargin = 0;
 
     totalCount: number | null = null;
@@ -255,7 +255,7 @@ export class TableObjectFetcher<O extends { id: string }> {
             return;
         }
 
-        if (this.currentEndIndex === 0) {
+        if (this.currentEndIndex < 0) {
             console.info('Skipped fetching: no visible index defined');
             return;
         }
