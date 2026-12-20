@@ -5,7 +5,7 @@ import { HistoryManager, type HistoryUrl } from '../HistoryManager.js';
 import NavigationController from '../NavigationController.vue';
 import type { PopOptions } from '../PopOptions.js';
 import type { PushOptions } from '../PushOptions.js';
-import { UrlHelper, mergeSearchParams, templateToUrl, type ParamsFromConstructors, type UrlMatchResult, type UrlParamsConstructors } from './UrlHelper.js';
+import { UrlHelper, formatSearchParams, mergeSearchParams, templateToUrl, type ParamsFromConstructors, type UrlMatchResult, type UrlParamsConstructors } from './UrlHelper.js';
 import { createTrackedSearchParams } from './createTrackedSearchParams.js';
 import { reportNavigationException } from './reportNavigationException.js';
 
@@ -49,7 +49,7 @@ export class ReactiveUrl {
     }
 
     get transformedHref() {
-        return '/' + UrlHelper.trim(UrlHelper.transformUrl(this.url)) + (this.query && this.query.size > 0 ? '?' + this.query.toString() : '');
+        return '/' + UrlHelper.trim(UrlHelper.transformUrl(this.url)) + (this.query && this.query.size > 0 ? '?' + formatSearchParams(this.query) : '');
     }
 }
 

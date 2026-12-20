@@ -33,3 +33,16 @@ test('preserves the port and live search parameters when changing an HTTPS host'
 
     expect(helper.getFullHref()).toBe('https://dashboard.stamhoofd.be:8443/settings?tab=stripe');
 });
+
+test('formats a query string that keeps Rison readable and reads back to the same values', async () => {
+    vi.stubGlobal('window', { location: new URL('https://stamhoofd.app/') });
+    const { formatSearchParams } = await import('./UrlHelper.js');
+
+    const filter = `('$and':!((city:('$contains':'Gent & Brugge')),(name:'it!'s 100% =#+?/@ café 🙂')))`;
+    const query = new URLSearchParams([['filter', filter], ['email', 'jan@stamhoofd.be'], ['a b', 'c+d']]);
+    const formatted = formatSearchParams(query);
+
+    expect(formatted).toBe(`filter=('$and':!((city:('$contains':'Gent+%26+Brugge')),(name:'it!'s+100%25+%3D%23%2B%3F/@+caf%C3%A9+%F0%9F%99%82')))&email=jan@stamhoofd.be&a+b=c%2Bd`);
+    expect([...new URLSearchParams(formatted)]).toEqual([...query]);
+    expect([...new URL('https://stamhoofd.app/leden?' + formatted).searchParams]).toEqual([...query]);
+});

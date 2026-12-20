@@ -70,6 +70,7 @@ import type { Ref } from 'vue';
 import { computed, ref, watch, watchEffect } from 'vue';
 import { useEventUIFilterBuilders } from '../filters/filterBuilders';
 import type { UIFilter } from '../filters/UIFilter';
+import { useUIFilterInUrl } from '../filters/useUIFilterInUrl';
 
 import { useAuth } from '#hooks/useAuth.ts';
 import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
@@ -105,6 +106,7 @@ const eventPermissions = useEventPermissions();
 
 const filterBuilders = useEventUIFilterBuilders({ platform: platform.value, organizations: organization.value ? [organization.value] : [], app: useAppContext() });
 const selectedUIFilter = ref(createDefaultUIFilter()) as Ref<null | UIFilter>;
+useUIFilterInUrl(selectedUIFilter, filterBuilders);
 
 const yearLabels = computed(() => {
     return years.value.map((y) => {

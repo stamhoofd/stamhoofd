@@ -133,6 +133,7 @@ import { filterSheetWidth } from '#filters/components/useEditFilterInGroup.ts';
 import { filterBottomSheetWidth, useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import { GroupUIFilter, GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
+import { useUIFilterInUrl } from '#filters/useUIFilterInUrl.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
@@ -334,6 +335,9 @@ function readDefaultFilter(): UIFilter | null {
     return builder instanceof GroupUIFilterBuilder ? builder.fromStoredFilter(props.defaultFilter) : builder.fromFilter(props.defaultFilter);
 }
 const selectedUIFilter = ref(readDefaultFilter()) as Ref<null | UIFilter>;
+if (props.filterBuilders?.length) {
+    useUIFilterInUrl(selectedUIFilter, props.filterBuilders);
+}
 
 watchEffect(() => {
     props.tableObjectFetcher.setSearchQuery(searchQuery.value);

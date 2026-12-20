@@ -44,6 +44,7 @@ import EventRow from '@stamhoofd/components/events/components/EventRow.vue';
 import { useEventsObjectFetcher } from '@stamhoofd/components/fetchers/useEventsObjectFetcher.ts';
 import { useEventUIFilterBuilders } from '@stamhoofd/components/filters/filterBuilders.ts';
 import type { UIFilter } from '@stamhoofd/components/filters/UIFilter.ts';
+import { useUIFilterInUrl } from '@stamhoofd/components/filters/useUIFilterInUrl.ts';
 
 import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
@@ -73,6 +74,7 @@ const filterBuilders = useEventUIFilterBuilders({ platform: platform.value, orga
 
 let recommendedFilter = filterBuilders.value[0].fromFilter(memberManager.family.getRecommendedEventsFilter());
 const selectedUIFilter = ref(recommendedFilter) as Ref<null | UIFilter>;
+useUIFilterInUrl(selectedUIFilter, filterBuilders, { defaultFilter: () => recommendedFilter?.build() ?? null });
 
 function updateRecommendedFilter() {
     const oldRecommendedFilter = recommendedFilter?.build() ?? null;
