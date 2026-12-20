@@ -65,10 +65,14 @@ export function useTableSelection<Value extends TableListable>(
     const selectedInGroup = ref(false);
     const partialSelectionCount = ref<number | null>(null);
     let pendingCheck: { controller: AbortController; queryChanged: boolean } | undefined;
-    watch([markedRows.map, markedRowsAreSelected], () => {
+    watch([() => markedRows.size, markedRowsAreSelected], ([size, explicit], [previousSize]) => {
         pendingCheck?.controller.abort();
         pendingCheck = undefined;
-        partialSelectionCount.value = null;
+        // Toggled rows match the current query, even when other exclusions are on unloaded pages.
+        // Leave the last deselection to checkLastExclusion.
+        const count = partialSelectionCount.value;
+        const remaining = !explicit && size > 0 && count ? count + previousSize - size : 0;
+        partialSelectionCount.value = remaining > 0 ? remaining : null;
     }, { flush: 'sync' });
     watch([
         () => props.tableObjectFetcher.filter,

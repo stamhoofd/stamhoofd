@@ -792,7 +792,18 @@ async function mountSortedOrders(search = '') {
 }
 
 test.each(['general', 'context'])('offers single-order actions in the %s menu after sorting 119 exclusions onto multiple pages', async (entry) => {
-    const { selection, find, actions, present, orders } = await mountSortedOrders('Peeters');
+    const { fetcher, selection, find, actions, present, orders } = await mountSortedOrders('Peeters');
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+    const other = find('118')!.querySelector('input')!;
+    other.click();
+    await nextTick();
+    expect.soft(selection.getExpectedSelectionLength()).toBe(2);
+    expect(selection.buildMenuSelection().singleSelection).toBeUndefined();
+    other.click();
+    await nextTick();
+    expect(fetcher.objects).toHaveLength(10);
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+
     const names = ['Open', 'Bewerken', 'Kopieer'];
     const handled = vi.fn();
     for (const name of names) {
