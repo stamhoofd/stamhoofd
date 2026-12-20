@@ -663,7 +663,7 @@ test.each([false, true])('resolves explicit choices across partial search result
             find('0')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
             await expect.poll(() => present.mock.calls.length).toBe(1);
         }
-        const props = context ? present.mock.calls[0][0].components[0].properties : { actions, ...await selection.buildMenuSelection() };
+        const props = context ? present.mock.calls[0][0].components[0].properties : { actions, ...selection.buildMenuSelection() };
         expect([...props.selection.markedRows.keys()]).toEqual(['0']);
         const menu = render(TableActionsContextMenu, {
             props,
@@ -684,7 +684,7 @@ test.each([false, true])('resolves explicit choices across partial search result
     await search('Bob');
     await expect.poll(() => selection.getExpectedSelectionLength()).toBe(0);
     expect(selection.hasSelection.value).toBe(false);
-    const empty = (await selection.buildMenuSelection())!;
+    const empty = selection.buildMenuSelection();
     expect(empty.selection.markedRowsAreSelected).toBe(true);
     expect(empty.selection.markedRows.size).toBe(0);
     expect(empty.singleSelection).toBeUndefined();
