@@ -336,6 +336,7 @@ const maxIdsToSortWithoutIndexValues = 100;
 type GroupedEntry = [IDBValidKey, IDBValidKey, string];
 
 type SortEntry = { value: IDBValidKey; id: string };
+type StoredOrder = { value: { id: string } };
 
 /**
  * Responsible for offline storage of webshop orders.
@@ -872,7 +873,7 @@ export class OrdersStore {
                 return false;
             };
 
-            const handleValue = (value: any, next: () => void) => {
+            const handleValue = (value: StoredOrder, next: () => void) => {
                 if (this.staleOrderIds.has(value.value.id)) {
                     reject(new Error('Order needs to be refreshed'));
                     return;
@@ -1019,7 +1020,7 @@ export class OrdersStore {
 
             const objectStore = transaction.objectStore(OrdersStore.storeName);
 
-            const request: IDBRequest<any[]> = objectStore.getAll();
+            const request: IDBRequest<StoredOrder[]> = objectStore.getAll();
 
             request.onsuccess = () => {
                 if (this.staleOrderIds.size && request.result.some(order => this.staleOrderIds.has(order.value.id))) {
