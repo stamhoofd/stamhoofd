@@ -778,6 +778,43 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each(['delete', 'sync'])('does not restore an order deleted during a payment verification GET (%s)', async (method) => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const paid = displayed.clone();
+        paid.payments[0].status = PaymentStatus.Succeeded;
+        paid.updatePricePaid();
+        const deleted = paid.clone();
+        deleted.status = OrderStatus.Deleted;
+        vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(paid);
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await second.orders.fetchById(displayed.id);
+            await onResultsReceived([displayed.clone()]);
+        });
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            if (method === 'delete') {
+                await second.orders.deleteFromDatabase([deleted]);
+            } else {
+                vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+                    await onResultsReceived([deleted]);
+                });
+                await second.orders.fetchAllUpdated();
+            }
+            return paid.clone();
+        });
+        const fetched = vi.fn();
+        manager.orders.eventBus.addListener(fetched, 'fetched', fetched);
+        try {
+            await manager.orders.fetchAllUpdated();
+            expect(verify).toHaveBeenCalledOnce();
+            expect(await store.get(displayed.id)).toBeUndefined();
+            expect(fetched).not.toHaveBeenCalled();
+        } finally {
+            manager.orders.eventBus.removeListener(fetched);
+            second.database.close();
+        }
+    });
+
     it.each([false, true])('verifies a missing payment in an overlapping sync (another payment present: %s)', async (other) => {
         const { manager, store, displayed, payment } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
@@ -940,6 +977,46 @@ describe('Local webshop order sorting', () => {
             expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
             expect(request).toHaveBeenCalledOnce();
         } finally {
+            second.database.close();
+        }
+    });
+
+    it('keeps a PATCH confirmed between a full sync clear and a stale later page', async () => {
+        const { manager, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const stale = displayed.clone();
+        const confirmed = displayed.clone();
+        confirmed.payments[0].status = PaymentStatus.Succeeded;
+        confirmed.updatePricePaid();
+        vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async () => confirmed.clone());
+        vi.spyOn(second.orders.apiClient, 'getById').mockImplementation(async () => confirmed.clone());
+        let release!: () => void;
+        const pending = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        let sync!: Promise<void>;
+        request.mockImplementationOnce(async () => {
+            await new Promise<void>((resolve) => {
+                vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+                    await onResultsReceived([PrivateOrder.create({ id: 'first', number: 2, webshopId: displayed.webshopId })]);
+                    resolve();
+                    await pending;
+                    await onResultsReceived([stale]);
+                });
+                sync = second.orders.fetchAllUpdated({ isFetchAll: true });
+            });
+            expect(await manager.orders.get(displayed.id)).toBeUndefined();
+            return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] };
+        });
+        try {
+            await paid.handle(selection(true));
+            release();
+            await sync;
+            expect(request).toHaveBeenCalledOnce();
+            expect(displayed.openBalance).toBe(0);
+            expect((await second.orders.get(displayed.id))!.openBalance).toBe(0);
+        } finally {
+            release();
             second.database.close();
         }
     });
@@ -1483,6 +1560,77 @@ describe('Local webshop order sorting', () => {
                 expect((await manager.orders.get(displayed.id))!.openBalance).toBe(0);
                 expect(recover).toHaveBeenCalledExactlyOnceWith(displayed.id);
             }
+        } finally {
+            second.database.close();
+        }
+    });
+
+    it.each([false, true])('resumes a grouped export after multiple marked orders without replaying rows (filtered: %s)', async (filtered) => {
+        const { manager, store, displayed, selection } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+        vi.spyOn(second, 'syncAll').mockResolvedValue();
+        const fetcher = useOrdersObjectFetcher(second, {}, flag => flag === 'table-list-view');
+        const orders = ['b', 'c', 'd', 'e'].map((id, index) => {
+            const order = displayed.clone();
+            order.id = id;
+            order.number = index + 2;
+            order.payments[0].id = 'payment-' + id;
+            return order;
+        });
+        await store.putAll(orders);
+        const marked = ['b', 'd'];
+        await store.invalidatePayments(marked, { baseRevision: 0, payments: new Map() });
+        const refresh = vi.spyOn(second.orders.apiClient, 'getById').mockImplementation(async (id) => {
+            const fresh = orders.find(order => order.id === id)!.clone();
+            fresh.payments[0].status = PaymentStatus.Succeeded;
+            fresh.updatePricePaid();
+            return fresh;
+        });
+        try {
+            const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
+            const pages: string[][] = [];
+            const items = await action.fetchAll(new LimitedFilteredRequest({
+                limit: 4, sort: selection(true).filter.sort, filter: filtered ? { amountToPay: { $gt: 0 } } : null,
+            }), fetcher, {
+                onResultsReceived(page) {
+                    pages.push(page.map(order => order.id));
+                },
+            });
+            expect(pages).toEqual(filtered ? [['a', 'c', 'e']] : [['a', 'b', 'c', 'd'], ['e']]);
+            expect(items.map(order => order.openBalance)).toEqual(filtered ? [100, 100, 100] : [100, 0, 100, 0, 100]);
+            expect(refresh.mock.calls.map(([id]) => id)).toEqual(marked);
+        } finally {
+            second.database.close();
+            for (const id of marked) {
+                const key = `${manager.database.databaseName}:payment-refresh:${id}`;
+                await Storage.keyValue.removeItem(key);
+                await Storage.keyValue.removeItem(key + ':recovered');
+            }
+        }
+    });
+
+    it('stops a grouped stream if the same order is marked again during its refresh', async () => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+        const first = PrivateOrder.create({ id: 'first', number: 2, webshopId: displayed.webshopId });
+        await store.putAll([first]);
+        const invalidate = () => store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        await invalidate();
+        const refresh = vi.spyOn(second.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            await invalidate();
+            return displayed.clone();
+        }).mockResolvedValue(undefined);
+        const delivered: string[] = [];
+        try {
+            await expect(second.streamOrdersWithPatchedTickets({
+                ids: [first.id, displayed.id],
+                callback: order => delivered.push(order.id),
+            })).rejects.toMatchObject({ code: 'loading_failed' });
+            expect(delivered).toEqual([first.id]);
+            expect(refresh).toHaveBeenCalledOnce();
+            expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
         } finally {
             second.database.close();
         }

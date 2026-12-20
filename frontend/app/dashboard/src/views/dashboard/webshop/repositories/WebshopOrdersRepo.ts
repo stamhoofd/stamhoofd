@@ -36,6 +36,11 @@ function orderLoadingError(error: unknown) {
 }
 
 export class StalePaymentError extends SimpleError {
+    // Stream progress before this row. Filtered-out orders advance the cursor but not the limit.
+    visited = 0;
+    delivered = 0;
+    lastId?: string;
+
     constructor(readonly orderId?: string, readonly invalidation?: string) {
         super({
             code: 'loading_failed',
@@ -204,16 +209,15 @@ export class WebshopOrdersRepo {
      * @returns undefined if the order does not exist or is deleted
      */
     async fetchById(id: string, invalidation?: string | null): Promise<PrivateOrder | undefined> {
-        const order = await this.fetchAndStoreOrder(id, invalidation);
-        if (!order) {
-            return undefined;
-        }
-        if (order.status === OrderStatus.Deleted) {
-            await this.eventBus.sendEvent('deleted', [order]);
-            return undefined;
-        }
+        const order = await this.fetchAndNotify(id, invalidation);
+        return order?.status === OrderStatus.Deleted ? undefined : order;
+    }
 
-        await this.eventBus.sendEvent('fetched', [order]);
+    private async fetchAndNotify(id: string, invalidation?: string | null) {
+        const order = await this.fetchAndStoreOrder(id, invalidation);
+        if (order) {
+            await this.eventBus.sendEvent(order.status === OrderStatus.Deleted ? 'deleted' : 'fetched', [order]);
+        }
         return order;
     }
 
@@ -393,9 +397,12 @@ export class WebshopOrdersRepo {
         // A sync or another PATCH may have observed a reversal in the same second.
         const unresolved: string[] = [];
         for (const id of conflicts) {
-            const fresh = await this.fetchById(id).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+            const fresh = await this.fetchAndNotify(id).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
             if (!fresh) {
                 unresolved.push(id);
+                continue;
+            }
+            if (fresh.status === OrderStatus.Deleted) {
                 continue;
             }
             for (const item of fresh.balanceItems) {
@@ -480,6 +487,18 @@ type PaymentSnapshot = {
     verify?: Map<string, string | null>;
     cleared?: Map<string, { syncRevision: number; payments: Map<string, PrivatePayment> }>;
 };
+
+// A deleted order has no row left to carry its sync revision. Keep deletions outside
+// the range of payment IDs that a full sync reads before clearing the store.
+function deletionKey(id: string) {
+    return [WebshopSettingsKeys.OrdersPaymentRevision + ':deleted', id];
+}
+
+async function deletedSince(transaction: IDBTransaction, id: string, snapshot: PaymentSnapshot) {
+    const settings = transaction.objectStore(WebshopSettingsStore.storeName);
+    const revision = await requestResult<number | undefined>(settings.get(deletionKey(id)));
+    return revision !== undefined && revision > snapshot.revision;
+}
 
 async function paymentRevisions(transaction: IDBTransaction, id: string) {
     const settings = transaction.objectStore(WebshopSettingsStore.storeName);
@@ -853,29 +872,7 @@ export class OrdersStore {
     }
 
     async delete(id: string): Promise<void> {
-        const db = await this.database.get();
-
-        return new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
-
-            transaction.onerror = (event) => {
-                // Don't forget to handle errors!
-                reject(event);
-            };
-
-            this.replaceChangeToken(transaction, () => {
-                for (const values of this.indexValues.values()) {
-                    values.delete(id);
-                }
-            });
-
-            // Do the actual saving
-            const objectStore = transaction.objectStore(OrdersStore.storeName);
-            const request = objectStore.delete(id);
-            request.onsuccess = () => {
-                resolve();
-            };
-        });
+        await this.putAll([PrivateOrder.create({ id, status: OrderStatus.Deleted })]);
     }
 
     async get(id: string): Promise<PrivateOrder | undefined> {
@@ -1032,6 +1029,10 @@ export class OrdersStore {
         await Promise.all(ids.map(async (id) => {
             const [stored, revisions] = await Promise.all([this.readOrder(id, transaction), paymentRevisions(transaction, id)]);
             if (!stored) {
+                // A full sync may have cleared the row while the PATCH was in flight.
+                if (!await deletedSince(transaction, id, snapshot)) {
+                    conflicts.add(id);
+                }
                 return;
             }
             const { order, syncRevision } = stored;
@@ -1083,6 +1084,10 @@ export class OrdersStore {
             return;
         }
         const stored = await this.readOrder(order.id, transaction);
+        if (!stored && overlap && snapshot && await deletedSince(transaction, order.id, snapshot)) {
+            order.status = OrderStatus.Deleted;
+            return;
+        }
         const cleared = snapshot?.cleared?.get(order.id);
         const latest = stored ? this.orderPayments(stored.order) : cleared?.payments ?? new Map<string, PrivatePayment>();
         const synced = snapshot && (stored?.syncRevision ?? cleared?.syncRevision ?? 0) > snapshot.revision;
@@ -1172,7 +1177,7 @@ export class OrdersStore {
                 settings.put(revisions, [key, order.id]);
             }));
         }
-        if (confirmed.length || snapshot) {
+        if (confirmed.length || snapshot || orders.some(order => order.status === OrderStatus.Deleted)) {
             settings.put(nextRevision, key);
         }
         await new Promise<void>((resolve, reject) => {
@@ -1207,6 +1212,7 @@ export class OrdersStore {
 
             for (const order of orders) {
                 if (order.status === OrderStatus.Deleted) {
+                    settings.put(nextRevision, deletionKey(order.id));
                     objectStore.delete(order.id);
                 } else {
                     const indexBox = createPrivateOrderIndexBox(order);
@@ -1271,6 +1277,7 @@ export class OrdersStore {
 
             let matchedItemsCount = 0;
             let totalIterationCount = 0;
+            let lastId: string | undefined;
 
             let compiledFilter: InMemoryFilterRunner | undefined;
 
@@ -1307,6 +1314,7 @@ export class OrdersStore {
                     return;
                 }
                 this.assertPaymentCurrent(value.value.id).then(() => transform(value)).then(async (decodedResult) => {
+                    lastId = value.value.id;
                     if (compiledFilter && !compiledFilter(decodedResult)) {
                         totalIterationCount += 1;
                         next();
@@ -1326,6 +1334,11 @@ export class OrdersStore {
                     matchedItemsCount += 1;
                     next();
                 }).catch((e) => {
+                    if (e instanceof StalePaymentError) {
+                        e.visited = totalIterationCount;
+                        e.delivered = matchedItemsCount;
+                        e.lastId = lastId;
+                    }
                     reject(e);
                 });
             };
@@ -1371,18 +1384,14 @@ export class OrdersStore {
                     afterInIndex = { value: (after as IDBValidKey[])[0], id: (after as IDBValidKey[])[1] };
                 }
 
-                if (sortItem) {
-                    const direction: IDBCursorDirection = isAscending ? 'next' : 'prev';
-                    if (sortItem.key === 'id') {
-                        const range = (after === null || after === undefined) ? null : (isAscending ? IDBKeyRange.lowerBound(after, true) : IDBKeyRange.upperBound(after, true));
-                        request = objectStore.openCursor(range, direction);
-                    } else {
-                        // Starts at the first order with the same index value: the ones up to the id are skipped below
-                        const range = afterInIndex ? (isAscending ? IDBKeyRange.lowerBound(afterInIndex.value) : IDBKeyRange.upperBound(afterInIndex.value)) : null;
-                        request = objectStore.index(sortItem.key).openCursor(range, direction);
-                    }
+                const direction: IDBCursorDirection = isAscending ? 'next' : 'prev';
+                if (!sortItem || sortItem.key === 'id') {
+                    const range = (after === null || after === undefined) ? null : (isAscending ? IDBKeyRange.lowerBound(after, true) : IDBKeyRange.upperBound(after, true));
+                    request = objectStore.openCursor(range, direction);
                 } else {
-                    request = objectStore.openCursor();
+                    // Starts at the first order with the same index value: the ones up to the id are skipped below
+                    const range = afterInIndex ? (isAscending ? IDBKeyRange.lowerBound(afterInIndex.value) : IDBKeyRange.upperBound(afterInIndex.value)) : null;
+                    request = objectStore.index(sortItem.key).openCursor(range, direction);
                 }
             } catch (e) {
                 reject(e);
