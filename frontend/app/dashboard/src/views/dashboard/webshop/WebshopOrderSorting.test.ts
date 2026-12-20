@@ -2,7 +2,7 @@ import { EncodeMedium } from '@stamhoofd/common-encoding';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentMethod, PaymentStatus, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentMethod, PaymentStatus, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WebshopManager } from './WebshopManager';
 import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
@@ -206,31 +206,40 @@ describe('Local webshop order sorting', () => {
         return { store, fetcher, sort, order };
     }
 
-    it('updates the displayed balance when a grouped payment action marks an order paid', async () => {
+    it.each([true, false])('refreshes grouped orders before updating the retained balance (loaded: %s)', async (loaded) => {
         const { store, fetcher, sort, order } = groupedSelection();
-        const displayed = order('a', OrderStatus.Created, 1);
-        displayed.data = OrderData.create({ administrationFee: 100 });
-        displayed.balanceItems = [BalanceItemWithPrivatePayments.create({
+        const synced = order('a', OrderStatus.Prepared, 1);
+        synced.data = OrderData.create({ administrationFee: 100 });
+        synced.balanceItems = [BalanceItemWithPrivatePayments.create({
             payments: [BalanceItemPaymentWithPrivatePayment.create({
                 price: 100,
                 payment: PrivatePayment.create({ method: PaymentMethod.PointOfSale, price: 100 }),
             })],
         })];
-        await store.putAll([displayed]);
-        expect(displayed.openBalance).toBe(100);
+        await store.putAll([synced]);
+        const marked = order('a', OrderStatus.Created, 1);
+        const retained = loaded ? order('a', OrderStatus.Created, 1) : marked;
+        retained.tickets = [TicketPrivate.create({ orderId: 'a', secret: 'old', index: 1, total: 1 })];
         const action = new InMemoryTableAction<PrivateOrderWithTickets>({
             handler: ([item]) => {
+                expect(item).toBe(retained);
+                expect(item.status).toBe(OrderStatus.Prepared);
+                expect(item.tickets).toEqual([]);
+                expect(item.openBalance).toBe(100);
+                expect(item.payments[0].status).toBe(PaymentStatus.Created);
                 item.payments[0].status = PaymentStatus.Succeeded;
                 item.updatePricePaid();
             },
         });
         await action.handle({
             fetcher,
-            filter: new LimitedFilteredRequest({ limit: 2, sort, filter: { id: displayed.id } }),
-            markedRows: new Map([[displayed.id, displayed]]),
+            filter: new LimitedFilteredRequest({ limit: 2, sort, filter: { id: marked.id } }),
+            getLoadedRows: () => loaded ? [retained] : [],
+            markedRows: new Map([[marked.id, marked]]),
             markedRowsAreSelected: true,
         });
-        expect(displayed.openBalance).toBe(0);
+        expect(retained.openBalance).toBe(0);
+        expect(retained.payments[0].status).toBe(PaymentStatus.Succeeded);
     });
 
     it('skips grouped selection handlers when the marked order no longer matches', async () => {

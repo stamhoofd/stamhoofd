@@ -88,7 +88,35 @@ export function useTableSelection<Value extends TableListable>(
             }
         },
     });
-    const hasSelection = computed(() => matchingSelection.value.count > 0);
+    const groupedInverseCount = computed(() => {
+        if (markedRowsAreSelected.value || !props.tableObjectFetcher.objectFetcher.getBulkSort?.(getActionSort())) {
+            return null;
+        }
+
+        // Exclusions can outlive a filter. Only subtract those known to be in the current result.
+        const total = props.tableObjectFetcher.totalFilteredCount ?? values.value.length;
+        const excluded = new Set<string>();
+        for (const row of values.value) {
+            if (markedRows.value.has(row.id)) {
+                excluded.add(row.id);
+            }
+        }
+        return Math.max(0, total - excluded.size);
+    });
+    const hasSelection = computed(() => {
+        if (matchingSelection.value) {
+            return matchingSelection.value.count > 0;
+        }
+        if (markedRowsAreSelected.value) {
+            if (markedRows.value.size > 0) {
+                return true;
+            }
+            return false;
+        }
+
+        const total = props.tableObjectFetcher.totalFilteredCount ?? values.value.length;
+        return total > markedRows.value.size || (groupedInverseCount.value ?? 0) > 0;
+    });
 
     function setShowSelection(s: boolean) {
         showSelection.value = s;
@@ -111,7 +139,8 @@ export function useTableSelection<Value extends TableListable>(
         const getLoadedRows = grouped ? () => props.tableObjectFetcher.objects : undefined;
         let forceFilter = true;
         if (customMarkedRows === undefined) {
-            if (showSelection.value && hasSelection.value) {
+            // Even an empty inverse selection must keep its exclusions instead of falling back to select-all.
+            if (showSelection.value && (hasSelection.value || (grouped && !markedRowsAreSelected.value))) {
                 customMarkedRows = [...markedRows.value.values()] as Value[];
                 customMarkedRowsSelected = markedRowsAreSelected.value;
 
@@ -381,6 +410,9 @@ export function useTableSelection<Value extends TableListable>(
     }
 
     function getExpectedSelectionLength(): number {
+        if (showSelection.value && groupedInverseCount.value !== null) {
+            return groupedInverseCount.value;
+        }
         if (!showSelection.value || !hasSelection.value) {
             return props.tableObjectFetcher.totalFilteredCount ?? values.value.length ?? 0;
         }

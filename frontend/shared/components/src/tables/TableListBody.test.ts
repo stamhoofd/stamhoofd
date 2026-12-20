@@ -407,12 +407,16 @@ test('drops measurements for filtered-out rows once all grouped objects have loa
     expect(list.clientHeight).toBe(2340);
 });
 
+function setGroupedSort(fetcher: TableObjectFetcher<Item>) {
+    fetcher.sort = [{ key: 'group', order: SortItemDirection.ASC }, { key: 'number', order: SortItemDirection.ASC }];
+    fetcher.objectFetcher.getBulkSort = sort => sort[0]?.key === 'group' ? sort : undefined;
+}
+
 test('keeps ten explicit selections after opening the grouped menu, widening the filter and syncing', async () => {
     const { fetcher, grouping, items, selection, find, viewport, present } = await mountList(11);
     fetcher.baseFilter = { id: { $in: items.slice(0, 11).map(item => item.id) } };
     fetcher.totalFilteredCount = 11;
-    fetcher.sort = [{ key: 'group', order: SortItemDirection.ASC }, { key: 'number', order: SortItemDirection.ASC }];
-    fetcher.objectFetcher.getBulkSort = sort => sort;
+    setGroupedSort(fetcher);
     fetcher.objectFetcher.fetch = async (request) => {
         const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
         return { results: fetcher.objects.filter(item => matches(item)).map(item => ({ ...item })) };
@@ -439,12 +443,50 @@ test('keeps ten explicit selections after opening the grouped menu, widening the
     expect(selected[0]).toBe(fetcher.objects[0]);
 });
 
+test('keeps grouped exclusions when a filter hides some or all selected orders', async () => {
+    const { fetcher, grouping, items, selection, find } = await mountList(3);
+    const orders = items.slice(0, 3);
+    setGroupedSort(fetcher);
+    fetcher.totalFilteredCount = 3;
+    fetcher.objectFetcher.fetch = async (request) => {
+        const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
+        return { results: orders.filter(order => matches(order)) };
+    };
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    selection.isAllSelected.value = true;
+    await afterScroll();
+    find('0')!.querySelector('input')!.click();
+    find('2')!.querySelector('input')!.click();
+    const handler = vi.fn();
+    const action = new InMemoryTableAction<Item>({ handler });
+
+    fetcher.baseFilter = { id: { $in: ['0', '1'] } };
+    fetcher.objects = orders.slice(0, 2);
+    fetcher.totalFilteredCount = 2;
+    await afterScroll();
+    expect(find('0')!.querySelector('input')!.checked).toBe(false);
+    await action.handle(selection.buildSelectionObject());
+    expect(handler).toHaveBeenCalledExactlyOnceWith([orders[1]], true);
+    expect(selection.hasSelection.value).toBe(true);
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+
+    fetcher.baseFilter = { id: '0' };
+    fetcher.objects = orders.slice(0, 1);
+    fetcher.totalFilteredCount = 1;
+    await action.handle(selection.buildSelectionObject());
+    expect(handler).toHaveBeenCalledOnce();
+    expect(selection.getExpectedSelectionLength()).toBe(0);
+});
+
 test('runs a bulk action on matching orders beyond the loaded groups, except deselected IDs', async () => {
     const { fetcher, grouping, items, selection, find } = await mountList(4);
     const orders = items.slice(0, 7);
+    setGroupedSort(fetcher);
     fetcher.baseFilter = { id: { $in: ['0', '1', '2', '3', '4', '5'] } };
     fetcher.totalFilteredCount = 6;
-    fetcher.objectFetcher.fetch = async (request) => {
+    fetcher.objectFetcher.fetch = async (request, options) => {
+        expect(options?.bulk).toBe(true);
+        expect(request.sort).toEqual(fetcher.sort);
         const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
         return { results: orders.filter(order => matches(order)) };
     };

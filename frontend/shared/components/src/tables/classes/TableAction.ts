@@ -1,4 +1,5 @@
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { deepSet } from '@stamhoofd/common-encoding';
 
 import type { LimitedFilteredRequest } from '@stamhoofd/structures';
 import type { FetchAllOptions, FetchLimitSettings, ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
@@ -207,7 +208,15 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             for (const row of selection.getLoadedRows?.() ?? selection.cachedAllValues ?? []) {
                 live.set(row.id, row);
             }
-            return { items: fetched.map(item => live.get(item.id) ?? item), wereItemsFetched: true };
+            const reconciled = fetched.map((item) => {
+                const row = live.get(item.id);
+                if (!row) {
+                    return item;
+                }
+                deepSet(row, item);
+                return row;
+            });
+            return { items: reconciled, wereItemsFetched: true };
         }
         return { items: fetched, wereItemsFetched: true };
     }
