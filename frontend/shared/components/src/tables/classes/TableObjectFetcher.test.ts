@@ -1,3 +1,4 @@
+import { SimpleError } from '@stamhoofd/common-errors';
 import type { SortList } from '@stamhoofd/structures';
 import { assertSort, LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
@@ -72,6 +73,8 @@ describe('TableObjectFetcher', () => {
         expect(firstSignals.every(s => s.aborted)).toBe(true);
         expect(fetchSignals).toHaveLength(2);
         expect(fetchSignals[1].aborted).toBe(false);
+        expect(fetcher.fetchingCount).toBe(true);
+        expect(fetcher.fetchingFilteredCount).toBe(true);
         expect(fetcher.errorState).toBeNull();
         expect(errorSpy).not.toHaveBeenCalled();
 
@@ -250,6 +253,69 @@ describe('grouped table sort', () => {
         expect(table.errorState).toBe(error);
         expect(fetch).toHaveBeenCalledTimes(1);
         table.destroy();
+    });
+
+    test.each([
+        { filtered: false, countFirst: true },
+        { filtered: false, countFirst: false },
+        { filtered: true, countFirst: true },
+        { filtered: true, countFirst: false },
+    ])('retries only the failed count with a timed-out page (filtered: $filtered, count first: $countFirst)', async ({ filtered, countFirst }) => {
+        const timeout = new SimpleError({ code: 'network_timeout', message: 'Rows timed out' });
+        let rejectCount!: (error: Error) => void;
+        let rejectPage!: (error: Error) => void;
+        let resolveTotal!: (count: number) => void;
+        const total = new Promise<number>((resolve) => {
+            resolveTotal = resolve;
+        });
+        const count = vi.fn(async () => 3).mockImplementationOnce(() => new Promise<number>((_, reject) => {
+            rejectCount = reject;
+        }));
+        const fetchCount = vi.fn<ObjectFetcher<Item>['fetchCount']>(request => filtered && !request.search ? total : count());
+        const results = [{ id: 'a' }, { id: 'b' }];
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockImplementationOnce(() => new Promise((_, reject) => {
+                rejectPage = reject;
+            }))
+            .mockResolvedValue({ results, next: new LimitedFilteredRequest({ limit: 2 }) });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+        vi.useFakeTimers();
+        try {
+            table.minimumLimit = 2;
+            table.searchQuery = filtered ? 'Lotte' : '';
+            table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+            table.delayFetchUntil = null;
+            table.currentEndIndex = 1;
+            const pending = table.fetchIfNeeded();
+            if (countFirst) {
+                rejectCount(new Error('Count unavailable'));
+                await vi.advanceTimersByTimeAsync(0);
+            }
+            rejectPage(timeout);
+            await expect(pending).rejects.toBe(timeout);
+            if (!countFirst) {
+                rejectCount(new Error('Count unavailable'));
+                await vi.advanceTimersByTimeAsync(0);
+            }
+
+            expect(fetch).toHaveBeenCalledTimes(1);
+            expect(table.retryCount).toBe(1);
+            await vi.advanceTimersByTimeAsync(5000);
+            resolveTotal(5);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(fetch).toHaveBeenCalledTimes(2);
+            expect(fetchCount).toHaveBeenCalledTimes(filtered ? 3 : 2);
+            expect(table.objects).toEqual(results);
+            expect(table.totalCount).toBe(filtered ? 5 : 3);
+            expect(table.totalFilteredCount).toBe(3);
+            expect(table.fetchingCount).toBe(false);
+            expect(table.fetchingFilteredCount).toBe(false);
+            expect(table.retryTimer).toBeNull();
+            expect(table.errorState).toBeNull();
+        } finally {
+            table.destroy();
+            vi.useRealTimers();
+        }
     });
 
     test('stops after one automatic restart when grouped pages keep overlapping', async () => {

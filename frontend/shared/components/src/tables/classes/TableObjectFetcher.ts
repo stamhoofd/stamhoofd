@@ -336,10 +336,17 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.fetchingData = true;
         const currentClearIndex = this._clearIndex;
         const signal = this._abortController.signal;
+        const hasFilter = !!this.baseFilter || !!this.searchQuery;
         let pagePending = false;
         let countFailed = false;
-        const onCountError = (e: unknown) => {
+        const onCountError = (e: unknown, count: 'total' | 'filtered') => {
             if (!signal.aborted) {
+                if (count === 'total') {
+                    this.fetchingCount = false;
+                }
+                if (count === 'filtered' || !hasFilter) {
+                    this.fetchingFilteredCount = false;
+                }
                 reportBrowserException('browser.table.count', e);
                 console.error(e);
                 // A failed page has its own retry. Only restart for the count if the page succeeds.
@@ -354,7 +361,6 @@ export class TableObjectFetcher<O extends { id: string }> {
         };
 
         try {
-            const hasFilter = !!this.baseFilter || !!this.searchQuery;
             if ((!this.fetchingCount && this.totalCount === null) || (!hasFilter && !this.fetchingFilteredCount && this.totalFilteredCount === null)) {
                 this.fetchingCount = true;
 
@@ -379,7 +385,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     }
                     this.reconcileGroupedCounts();
                     this.fetchIfNeeded().catch(reportPageFetchFailure);
-                }).catch(onCountError);
+                }).catch(e => onCountError(e, 'total'));
             }
 
             if (!this.fetchingFilteredCount && this.totalFilteredCount === null && hasFilter) {
@@ -397,7 +403,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                         this.reconcileGroupedCounts();
                         this.fetchIfNeeded().catch(reportPageFetchFailure);
                     }
-                }).catch(onCountError);
+                }).catch(e => onCountError(e, 'filtered'));
             }
 
             const fetchUntil = this.totalFilteredCount !== null ? Math.min(this.totalFilteredCount, this.currentEndIndex + 1 + this.fetchMargin) : (this.currentEndIndex + 1 + this.fetchMargin); // +1 is required to convert index to total items
