@@ -354,8 +354,9 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await page.getByRole('button', { name: 'Filter', exact: true }).click();
         const filterSheet = sheet.last();
         await filterSheet.getByRole('option', { name: 'Inschrijvingsgroep', exact: true }).click();
-        await filterSheet.getByRole('checkbox', { name: /Givers/ }).click();
-        await filterSheet.getByRole('button', { name: 'Toepassen' }).click();
+        // Groups of every period are listed, because the historical registration has no period
+        await expect(filterSheet.getByRole('group', { name: 'Werkjaar' }).getByRole('option')).toHaveText('Geen filter');
+        await filterSheet.getByRole('option', { name: /Givers/ }).click();
 
         await expect(conditions).toHaveText([/Werkjaar\s*is\s*Werkjaar 2022 - 2023/, /Inschrijvingsgroep\s*is\s*Givers/]);
         await expect(page.getByRole('combobox', { name: 'Combineer de voorwaarden met' })).toHaveValue('and');

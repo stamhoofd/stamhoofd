@@ -8,13 +8,17 @@ export type { RelationFetcherSubFilterOption } from './RelationFilterTypes';
 export class RelationFetcherSubFilter implements RelationFetcherSubFilterContract {
     private readonly getOptions: () => Promise<RelationFetcherSubFilterOption[]> | RelationFetcherSubFilterOption[];
     private options: RelationFetcherSubFilterOption[] | null = null;
+    readonly name: string;
     readonly isRequired: boolean;
     readonly findDefaultOption?: (option: RelationFetcherSubFilterOption) => boolean;
 
-    constructor({ getOptions, isRequired, findDefaultOption }: {
+    constructor({ name, getOptions, isRequired, findDefaultOption }: {
+        /** What the options narrow the list down to, such as “Werkjaar”. */
+        name: string;
         getOptions: () => Promise<RelationFetcherSubFilterOption[]> | RelationFetcherSubFilterOption[];
         isRequired?: boolean;
         findDefaultOption?: (option: RelationFetcherSubFilterOption) => boolean; }) {
+        this.name = name;
         this.getOptions = getOptions;
         this.findDefaultOption = findDefaultOption;
         this.isRequired = isRequired ?? false;

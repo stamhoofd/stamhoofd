@@ -241,14 +241,61 @@ describe('DateUIFilterSheetView', () => {
         expect(filter.build()).toEqual({ birthDay: { $gt: endOf14March } });
     });
 
-    test('keeps the old editor for a filter without a date', async () => {
+    test('opens a filter on an empty date with “Is leeg” checked and without a field', async () => {
         const filter = readFilter({ invoicedAt: { $eq: null } });
         await openFilterSheet(filter);
-
         await page.getByRole('option', { name: 'Factuurdatum', exact: true }).click();
-        // UIFilterEditor, the fallback when getSheetComponent returns null
-        await expect.poll(() => document.querySelector('.positionable-sheet form.st-view'), { timeout: 5000 }).not.toBeNull();
+
+        await expect.poll(() => operators(), { timeout: 15000 }).toEqual([
+            { label: 'Gelijk aan', checked: false },
+            { label: 'Niet gelijk aan', checked: false },
+            { label: 'Later dan', checked: false },
+            { label: 'Vroeger dan', checked: false },
+            { label: 'Is leeg', checked: true },
+            { label: 'Is niet leeg', checked: false },
+        ]);
         expect(document.querySelector('.st-menu-field')).toBeNull();
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect.poll(sheetIsOpen).toBe(false);
+        expect(filter.build()).toEqual({ invoicedAt: { $eq: null } });
+    });
+
+    test('adds a filter on a date that is not empty with “Is niet leeg”', async () => {
+        const filter = readFilter(null);
+        await openFilterSheet(filter);
+        await choose('Factuurdatum');
+
+        await page.getByRole('option', { name: 'Is niet leeg', exact: true }).click();
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect.poll(() => filter.build()).toEqual({ $not: { invoicedAt: { $eq: null } } });
+        await expect.poll(sheetIsOpen).toBe(false);
+    });
+
+    test('still needs a date for the other operators of a nullable date', async () => {
+        const filter = readFilter(null);
+        await openFilterSheet(filter);
+        await choose('Factuurdatum');
+
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        expect(sheetIsOpen()).toBe(true);
+        expect(filter.filters).toHaveLength(0);
+    });
+
+    test('keeps the “niet” of an inverted date filter', async () => {
+        const filter = readFilter(null);
+        const inverted = birthDay.create({ isInverted: true });
+        inverted.value = endOf14March;
+        filter.filters.push(inverted);
+        await openFilterSheet(filter);
+        await choose('Geboortedatum');
+
+        await page.getByRole('option', { name: 'Vroeger dan', exact: true }).click();
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect.poll(() => filter.build()).toEqual({ $not: { birthDay: { $lt: startOf14March } } });
     });
 
     test('removes the filter from the table when its date is cleared', async () => {

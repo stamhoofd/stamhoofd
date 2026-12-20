@@ -44,6 +44,7 @@ export function useGroupsRelationFetcher() {
             };
 
             subFilter = new RelationFetcherSubFilter({
+                name: $t('%7Z'),
                 getOptions: async () => {
                     const list = await fetchRegistrationPeriods({ shouldRetry: false });
 

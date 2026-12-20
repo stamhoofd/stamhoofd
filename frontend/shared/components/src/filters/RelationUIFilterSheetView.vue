@@ -1,40 +1,51 @@
 <template>
-    <STMenu :title="title" :loading="loading" :submit-label="appliedHandler ? $t('%bt') : undefined" @submit="apply" @reach-end="infiniteObjectFetcher.setReachedEnd($event)">
+    <STMenu :title="title" :loading="loading" :submit-label="appliedHandler ? $t('%bt') : undefined" @submit="apply" @reach-end="reachEnd">
         <template v-if="searchEnabled || errorBox" #prefix>
             <STMenuSearch v-if="searchEnabled" v-model="query" server-search />
             <STErrorsDefault v-if="errorBox" :error-box="errorBox" />
         </template>
-        <STMenuItem
-            v-for="option of options"
-            :key="String(option.value)"
-            :label="option.name"
-            :description="option.description"
-            :highlight="query"
-            check="checkbox"
-            :checked="isSelected(option)"
-            :count="option.count"
-            @click="toggle(option)"
-        >
-            <template #left>
-                <FilterOptionIcon :option="option" />
-            </template>
-        </STMenuItem>
+        <!-- Hidden while searching: Enter then checks the first value instead of opening the options of the sub filter -->
+        <STMenuSection v-if="subFilter && subFilterOption && !query" :title="subFilter.name">
+            <STMenuItem :label="subFilterOption.name" arrow @click="chooseSubFilterOption" />
+        </STMenuSection>
+        <STMenuSection>
+            <STMenuItem
+                v-for="option of options"
+                :key="String(option.value)"
+                :label="option.name"
+                :description="option.description"
+                :highlight="query"
+                check="checkbox"
+                :checked="isSelected(option)"
+                :count="option.count"
+                @click="toggle(option)"
+            >
+                <template #left>
+                    <FilterOptionIcon :option="option" />
+                </template>
+            </STMenuItem>
+        </STMenuSection>
     </STMenu>
 </template>
 
 <script lang="ts" setup generic="T extends string | number | Date | null | boolean, ObjectType extends { id: string }">
+import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { reportBrowserException } from '#errors/reportCaughtException';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
+import { useShow } from '@stamhoofd/browser-navigation';
 import STMenu from '@stamhoofd/ui/overlays/STMenu.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import STMenuSearch from '@stamhoofd/ui/overlays/STMenuSearch.vue';
+import STMenuSection from '@stamhoofd/ui/overlays/STMenuSection.vue';
+import { mergeFilters } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import FilterOptionIcon from './components/FilterOptionIcon.vue';
 import type { RelationUIFilter } from './RelationUIFilter';
-import type { RelationFilterOption } from './RelationFilterTypes';
+import type { RelationFetcherSubFilterOption, RelationFilterOption } from './RelationFilterTypes';
 import { getRelationFilterDisplayOptions } from './relationFilterOptions';
 import type { UIFilter, UIFilterSheetHandlers } from './UIFilter';
 
@@ -60,9 +71,73 @@ const infiniteObjectFetcher = useInfiniteObjectFetcher<ObjectType>(objectFetcher
 relationFetcher.configureInfiniteObjectFetcher(infiniteObjectFetcher);
 
 const query = ref('');
+const show = useShow();
+const subFilter = relationFetcher.subFilter;
+// The option of the sub filter (such as a period) that narrows the list of values. It is not part of the filter itself.
+const subFilterOption = shallowRef<RelationFetcherSubFilterOption | null>(null);
+// With a default option, nothing loads until that option is known, so the list never shows the values of every period first
+let waitsForSubFilter = !!subFilter?.shouldHaveDefaultFilter;
+let reachedEnd = false;
+let unmounted = false;
+onBeforeUnmount(() => {
+    unmounted = true;
+});
+
 watch(query, (value) => {
-    infiniteObjectFetcher.setSearchQuery(value);
+    if (!waitsForSubFilter) {
+        infiniteObjectFetcher.setSearchQuery(value);
+    }
 }, { immediate: true });
+
+function setSubFilterOption(option: RelationFetcherSubFilterOption) {
+    subFilterOption.value = option;
+    infiniteObjectFetcher.setFilter(mergeFilters([option.filter, relationFetcher.filter ?? null]));
+}
+
+function stopWaiting() {
+    waitsForSubFilter = false;
+    infiniteObjectFetcher.setSearchQuery(query.value);
+    infiniteObjectFetcher.setReachedEnd(reachedEnd);
+}
+
+if (subFilter) {
+    subFilter.loadOptions().then((options) => {
+        if (unmounted) {
+            return;
+        }
+        setSubFilterOption(subFilter.getDefaultOption(options));
+        stopWaiting();
+    }).catch((error: unknown) => {
+        reportBrowserException('browser.components.relation_uifilter_sheet_view', error);
+        // Without its options, the list shows the values of every period
+        if (!unmounted) {
+            stopWaiting();
+        }
+    });
+}
+
+function reachEnd(reached: boolean) {
+    reachedEnd = reached;
+    if (!waitsForSubFilter) {
+        infiniteObjectFetcher.setReachedEnd(reached);
+    }
+}
+
+async function chooseSubFilterOption() {
+    if (!subFilter) {
+        return;
+    }
+    await show({
+        components: [
+            AsyncComponent(() => import('./RelationSubFilterSheetView.vue'), {
+                title: subFilter.name,
+                options: await subFilter.getAllOptions(),
+                selected: subFilterOption.value,
+                chooseHandler: setSubFilterOption,
+            }),
+        ],
+    });
+}
 
 const errorBox = computed(() => infiniteObjectFetcher.errorState ? new ErrorBox(infiniteObjectFetcher.errorState) : null);
 const loading = computed(() => infiniteObjectFetcher.hasMoreObjects && !infiniteObjectFetcher.errorState);

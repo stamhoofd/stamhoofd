@@ -14,6 +14,7 @@ export type RelationFilterOption<T extends string | number | Date | null | boole
 export type RelationFetcherSubFilterOption = { filter: StamhoofdFilter; name: string };
 
 export interface RelationFetcherSubFilterContract {
+    readonly name: string;
     readonly shouldHaveDefaultFilter: boolean;
     loadOptions(): Promise<RelationFetcherSubFilterOption[]>;
     getDefaultOption(options: RelationFetcherSubFilterOption[]): RelationFetcherSubFilterOption;
