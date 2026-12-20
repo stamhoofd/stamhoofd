@@ -81,6 +81,16 @@ function pills() {
     return [...document.querySelectorAll('[data-testid="condition-pill"]')].map(pill => [...pill.querySelectorAll('.text')].map(part => part.textContent!.replace(/\s+/g, ' ').trim()).join(' '));
 }
 
+/** Escape goes back one view in the filter sheet, and closes it on the first view. */
+async function closeSheet() {
+    for (let i = 0; i < 5 && document.querySelector('.st-menu'); i++) {
+        await userEvent.keyboard('{Escape}');
+        // Wait for the view to slide back or the sheet to close
+        await new Promise(resolve => setTimeout(resolve, 400));
+    }
+    await expect.poll(() => document.querySelector('.st-menu')).toBeNull();
+}
+
 async function addCondition(index: number, filterName: string) {
     await page.getByRole('button', { name: 'Voorwaarde' }).nth(index).click();
     await page.getByRole('option', { name: filterName, exact: true }).click();
@@ -168,7 +178,7 @@ describe('PropertyFilterInput', () => {
         await page.getByRole('option', { name: 'Kapoenen' }).click();
         await expect.poll(() => model.value?.requiredWhen).toEqual({ $not: kapoenen });
 
-        await userEvent.keyboard('{Escape}');
+        await closeSheet();
         await dropdown.selectOptions('Nobody');
         await expect.poll(() => model.value?.requiredWhen).toEqual({});
         await expect.element(checkbox('Optioneel')).not.toBeChecked();
