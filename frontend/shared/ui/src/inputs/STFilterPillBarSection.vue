@@ -18,7 +18,7 @@ defineSlots<{
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--st-filter-pill-bar-line-gap, 8px) var(--st-filter-pill-bar-gap, 6px);
+    gap: var(--st-filter-pill-bar-line-gap) var(--st-filter-pill-bar-gap);
     min-width: 0;
     max-width: 100%;
 }

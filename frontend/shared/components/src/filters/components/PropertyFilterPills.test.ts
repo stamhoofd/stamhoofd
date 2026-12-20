@@ -57,7 +57,6 @@ function pills(container: Element) {
     return [...container.querySelectorAll('.st-filter-pill')].map(pillText);
 }
 
-/** The texts and pills of the line, in order */
 /** The phrases of the line, in order: each with its gray text, pills and labels */
 function line(container: Element) {
     return [...container.querySelectorAll('.st-filter-pill-bar-section')].map(section => [...section.children].map((child) => {

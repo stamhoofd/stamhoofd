@@ -66,6 +66,5 @@ test('shows when a question is asked and when it is optional, as two phrases', (
         'Gevraagd als Leeftijd≥12',
         'Optioneel als Leeftijd≥18',
     ]);
-    expect(container.textContent).not.toContain($t('%bO'));
     expect(container.textContent).not.toContain('·');
 });

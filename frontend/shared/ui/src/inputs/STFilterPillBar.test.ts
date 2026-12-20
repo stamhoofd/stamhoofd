@@ -97,7 +97,9 @@ test('wraps pills to the next line and keeps “Wissen” on the last line', () 
 
 test('read-only: shows only the pills, without + and Wissen', () => {
     const screen = render(() => h(STFilterPillBar, { readonly: true }, () => [
-        h(STFilterPill, { size: 'small', readonly: true, icon: 'history', name: 'Leeftijd', operator: '≥', value: '18' }),
+        h(STFilterPillBarSection, () => [
+            h(STFilterPill, { size: 'small', readonly: true, icon: 'history', name: 'Leeftijd', operator: '≥', value: '18' }),
+        ]),
     ]));
 
     expect(screen.container.querySelector('.st-filter-pill')).not.toBeNull();

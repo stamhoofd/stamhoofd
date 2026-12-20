@@ -173,7 +173,7 @@ export const Readonly: Story = {
                     </STFilterPillBarSection>
                     <STFilterPillBarSection>
                         <STSecondaryText label="Optioneel als" />
-                        <STFilterPill size="small" readonly icon="check-box" name-prefix="Medische fiche" name="Allergieën" operator="is" value="Niet aangevinkt" />
+                        <STFilterPill size="small" readonly icon="check-box" name-prefix="Medische fiche" name="Allergieën" operator="is niet" value="Aangevinkt" />
                     </STFilterPillBarSection>
                     <STFilterPillBarSection>
                         <STTag icon="edit" label="Aangepast vanaf standaardinstelling" />
