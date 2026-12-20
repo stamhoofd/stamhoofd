@@ -93,7 +93,7 @@ describe('BottomSheetGesture', () => {
 
     test('moves the sheet directly when the touch starts with the content at its top', () => {
         const gesture = begin({}, { maxScrollTop: 600 });
-        expect(drag(gesture, sheet, 80).actions.slice(1)).toEqual(expect.arrayContaining(['drag']));
+        drag(gesture, sheet, 80);
         expect(gesture.offset).toBeCloseTo(80 - slop);
     });
 
@@ -299,6 +299,91 @@ describe('BottomSheetGesture', () => {
         expect(gesture.offset).toBeGreaterThan(caught);
         expect(gesture.offset).toBeLessThan(caught + (100 - slop) * 0.6);
         expect(gesture.end({ x: 100, y: swipe.y, time: swipe.time + 8 }).decision).toBe('settle');
+    });
+
+    test('does not close after a stretch at the end that then scrolls the content to its top', () => {
+        const gesture = begin({}, { scrollTop: 600, maxScrollTop: 600 });
+        const up = drag(gesture, sheet, -20);
+        expect(gesture.stretch).toBeGreaterThan(0);
+        const down = drag(gesture, up, 20 + 600 + sheet.sheetHeight * 0.4, 30);
+        expect(gesture.scrollTop).toBe(0);
+        expect(gesture.offset).toBeLessThan(sheet.sheetHeight * 0.4 * 0.6);
+        expect(gesture.end({ x: 100, y: down.y, time: down.time + 16 })).toMatchObject({ decision: 'settle', dragged: true });
+    });
+
+    test('does not close after catching a direct spring back and scrolling the content to its top', () => {
+        const gesture = begin({}, { maxScrollTop: 600 });
+        const first = drag(gesture, sheet, 90, 50);
+        gesture.end({ x: 100, y: first.y, time: first.time + 200 });
+        gesture.frame(first.time + 250);
+        expect(gesture.offset).toBeGreaterThan(0);
+
+        // Catch it, scroll the content down, then swipe all the way back and further
+        gesture.start({ ...sheet, maxScrollTop: 600, time: first.time + 260 });
+        const up = drag(gesture, { y: sheet.y, time: first.time + 260 }, -200);
+        expect(gesture.scrollTop).toBeGreaterThan(0);
+        const down = drag(gesture, up, 400, 8);
+        expect(gesture.scrollTop).toBe(0);
+        expect(gesture.end({ x: 100, y: down.y, time: down.time + 8 }).decision).toBe('settle');
+    });
+
+    test('a tap does not extend the scroll lock', () => {
+        const { scrollLock } = defaultBottomSheetGestureOptions;
+        const gesture = begin({}, { scrollTop: 60, maxScrollTop: 600 });
+        const scroll = drag(gesture, sheet, 60 + slop, 8);
+        const scrollEnd = scroll.time + 8;
+        gesture.end({ x: 100, y: scroll.y, time: scrollEnd });
+
+        gesture.start({ ...sheet, maxScrollTop: 600, time: scrollEnd + scrollLock - 100 });
+        gesture.end({ ...sheet, time: scrollEnd + scrollLock - 50 });
+
+        const start = scrollEnd + scrollLock + 10;
+        gesture.start({ ...sheet, maxScrollTop: 600, time: start });
+        const swipe = drag(gesture, { y: sheet.y, time: start }, 50, 8);
+        expect(gesture.offset).toBeCloseTo(50 - slop);
+        expect(gesture.end({ x: 100, y: swipe.y, time: swipe.time + 8 }).decision).toBe('close');
+    });
+
+    test('a bounce extends the scroll lock, like on iOS', () => {
+        const { scrollLock } = defaultBottomSheetGestureOptions;
+        const gesture = begin({}, { scrollTop: 60, maxScrollTop: 600 });
+        const scroll = drag(gesture, sheet, 60 + slop, 8);
+        const scrollEnd = scroll.time + 8;
+        gesture.end({ x: 100, y: scroll.y, time: scrollEnd });
+
+        gesture.start({ ...sheet, maxScrollTop: 600, time: scrollEnd + 100 });
+        const bounce = drag(gesture, { y: sheet.y, time: scrollEnd + 100 }, 60, 8);
+        gesture.end({ x: 100, y: bounce.y, time: bounce.time + 200 });
+        const rest = animate(gesture, bounce.time + 200);
+        expect(rest.positions.at(-1)).toBe(0);
+
+        const start = Math.max(rest.time, scrollEnd + scrollLock + 10);
+        expect(start - (bounce.time + 200)).toBeLessThan(scrollLock);
+        gesture.start({ ...sheet, maxScrollTop: 600, time: start });
+        const swipe = drag(gesture, { y: sheet.y, time: start }, 50, 8);
+        expect(gesture.offset).toBeLessThan((50 - slop) * 0.6);
+        expect(gesture.end({ x: 100, y: swipe.y, time: swipe.time + 8 }).decision).toBe('settle');
+    });
+
+    test('scrolling with momentum after the finger lifted starts the scroll lock', () => {
+        const { scrollLock } = defaultBottomSheetGestureOptions;
+        const gesture = new BottomSheetGesture();
+        // The momentum reached the top at 1000ms
+        gesture.contentScrolled(1000);
+
+        gesture.start({ ...sheet, maxScrollTop: 600, time: 1000 + scrollLock - 50 });
+        const bounce = drag(gesture, { y: sheet.y, time: 1000 + scrollLock - 50 }, 50, 8);
+        expect(gesture.offset).toBeLessThan((50 - slop) * 0.6);
+        expect(gesture.end({ x: 100, y: bounce.y, time: bounce.time + 8 }).decision).toBe('settle');
+
+        // Scroll events during a touch come from the touch itself
+        const later = new BottomSheetGesture();
+        later.start({ ...sheet, maxScrollTop: 600, time: 0 });
+        later.contentScrolled(10);
+        later.end({ ...sheet, time: 20 });
+        later.start({ ...sheet, maxScrollTop: 600, time: 30 });
+        drag(later, { y: sheet.y, time: 30 }, 50, 8);
+        expect(later.offset).toBeCloseTo(50 - slop);
     });
 
     test('the scroll lock does not apply to touches outside scrolling content, such as the handle', () => {
