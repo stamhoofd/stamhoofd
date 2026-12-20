@@ -498,16 +498,19 @@ export class OrderActionBuilder {
 
                 const listEnabled = manualFeatureFlag('table-list-view', session, this.platform);
                 const latest = new Map<string, PrivatePayment>(response.data.map(payment => [payment.id, payment]));
-                const applyPayments = (order: PrivateOrder) => {
+                if (listEnabled) {
+                    // Grouping can be enabled after this action, before the next sync.
+                    const ids = orders.filter(order => order.payments.some(payment => latest.has(payment.id))).map(order => order.id);
+                    if (ids.length) {
+                        await this.webshopManager.orders.updatePayments(ids, latest)
+                            .catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+                    }
+                }
+                for (const order of orders) {
                     let changed = false;
                     for (const payment of order.payments) {
                         const update = latest.get(payment.id);
-                        if (!update) {
-                            continue;
-                        }
-                        // A sync may have reached IndexedDB before the displayed row or this response.
-                        if (listEnabled && payment.updatedAt > update.updatedAt) {
-                            latest.set(payment.id, payment);
+                        if (!update || (listEnabled && payment.updatedAt > update.updatedAt)) {
                             continue;
                         }
                         payment.set(update);
@@ -516,18 +519,6 @@ export class OrderActionBuilder {
                     if (changed) {
                         order.updatePricePaid();
                     }
-                    return changed;
-                };
-                if (listEnabled) {
-                    // Grouping can be enabled after this action, before the next sync.
-                    const ids = orders.filter(order => order.payments.some(payment => latest.has(payment.id))).map(order => order.id);
-                    if (ids.length) {
-                        await this.webshopManager.orders.updateStoredOrders(ids, applyPayments)
-                            .catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
-                    }
-                }
-                for (const order of orders) {
-                    applyPayments(order);
                 }
                 for (const payment of response.data) {
                     GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));

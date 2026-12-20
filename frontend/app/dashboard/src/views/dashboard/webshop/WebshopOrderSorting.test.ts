@@ -384,7 +384,16 @@ describe('Local webshop order sorting', () => {
             .mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Created })] });
 
         await paid.handle(selection(true));
-        await expect(unpaid.handle(selection(true))).rejects.toThrow();
+        const human = $t('De betaalgegevens van deze bestelling zijn niet bijgewerkt op dit toestel. Vernieuw de bestellingen en probeer opnieuw.');
+        for (const read of [
+            () => manager.orders.get(displayed.id),
+            () => manager.orders.getAllRaw(),
+            () => unpaid.handle(selection(true)),
+        ]) {
+            const error = await read().catch((e: unknown) => e);
+            expect(error).toMatchObject({ code: 'loading_failed', message: 'Local order payment data is stale', human });
+            expect(Toast.fromError(error).message).toBe(human);
+        }
         expect(request).toHaveBeenCalledOnce();
         expect(displayed.openBalance).toBe(0);
 
@@ -394,6 +403,65 @@ describe('Local webshop order sorting', () => {
         await unpaid.handle(selection(true));
         expect(request).toHaveBeenCalledTimes(2);
         expect(displayed.openBalance).toBe(100);
+    });
+
+    it.each([
+        { writeFails: false, syncFirst: false },
+        { writeFails: true, syncFirst: false },
+        { writeFails: false, syncFirst: true },
+        { writeFails: true, syncFirst: true },
+    ])('keeps the newest payment across sync and a confirmed PATCH (write fails: $writeFails, sync first: $syncFirst)', async ({ writeFails, syncFirst }) => {
+        const { manager, store, displayed, payment, request, paid, selection } = await paymentSelection(true);
+        const snapshot = (await store.get(displayed.id))!;
+        snapshot.status = OrderStatus.Prepared;
+        const getAllUpdated = vi.spyOn(manager.orders.apiClient, 'getAllUpdated');
+        const sync = async (order: PrivateOrder) => {
+            getAllUpdated.mockImplementationOnce(async ({ onResultsReceived }) => {
+                await onResultsReceived([order]);
+            });
+            await manager.orders.fetchAllUpdated();
+        };
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll');
+        onTestFinished(() => write.mockRestore());
+        request.mockImplementationOnce(async () => {
+            if (syncFirst) {
+                await sync(snapshot.clone());
+            }
+            if (writeFails) {
+                write.mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+            }
+            return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded, updatedAt: new Date(2000) })] };
+        });
+        await paid.handle(selection(true));
+        expect(displayed.openBalance).toBe(0);
+        if (writeFails) {
+            await expect(manager.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        }
+
+        const fetched: PrivateOrder[] = [];
+        manager.orders.eventBus.addListener(fetched, 'fetched', orders => { fetched.push(...orders); });
+        onTestFinished(() => manager.orders.eventBus.removeListener(fetched));
+        await sync(snapshot.clone());
+        for (const current of [fetched[0], (await manager.orders.get(displayed.id))!]) {
+            expect(current.status).toBe(OrderStatus.Prepared);
+            expect(current.payments[0].status).toBe(PaymentStatus.Succeeded);
+            expect(current.payments[0].updatedAt).toEqual(new Date(2000));
+            expect(current.openBalance).toBe(0);
+        }
+
+        // A more recent change on another device must still win, even if an old page follows it.
+        const newer = snapshot.clone();
+        newer.payments[0].updatedAt = new Date(3000);
+        const status = syncFirst ? PaymentStatus.Pending : PaymentStatus.Failed;
+        newer.payments[0].status = status;
+        await sync(newer);
+        await sync(snapshot);
+        const stored = (await manager.orders.get(displayed.id))!;
+        const latest = stored.balanceItems[0].payments[0].payment;
+        expect(latest.status).toBe(status);
+        expect(latest.updatedAt).toEqual(new Date(3000));
+        expect(stored.openBalance).toBe(100);
+        expect(request).toHaveBeenCalledOnce();
     });
 
     it.each([true, false])('keeps a newer synced payment when a delayed response arrives (display refreshed: %s)', async (refreshed) => {

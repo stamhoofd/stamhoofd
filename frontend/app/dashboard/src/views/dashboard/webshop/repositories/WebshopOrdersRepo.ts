@@ -7,7 +7,7 @@ import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectF
 import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { CountFilteredRequest, InMemoryFilterRunner, SortItem, SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, privateOrderWithTicketsFilterCompilers, SortItemDirection, Version } from '@stamhoofd/structures';
+import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, privateOrderWithTicketsFilterCompilers, PrivatePayment, SortItemDirection, Version } from '@stamhoofd/structures';
 import { IndexBoxDecoder } from '../IndexBox';
 import type { OrderIndexedDBIndex, OrderIndexKey, OrderIndexLookup, OrderSortItem } from '../ordersIndexedDBSorters';
 import { compareIndexKeys, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getIndexKeysOfFilter, getMethodRanks, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
@@ -21,6 +21,26 @@ import type { WebshopTicketsRepo } from './WebshopTicketsRepo';
 
 class CompilerFilterError extends Error {}
 class CallbackError extends Error {}
+
+function orderLoadingError(error: unknown) {
+    if (error instanceof SimpleError && error.code === 'loading_failed') {
+        return error;
+    }
+    console.error(error);
+    return new SimpleError({
+        code: 'loading_failed',
+        message: 'Failed to load local webshop orders',
+        human: $t('%17k'),
+    });
+}
+
+function stalePaymentError() {
+    return new SimpleError({
+        code: 'loading_failed',
+        message: 'Local order payment data is stale',
+        human: $t('De betaalgegevens van deze bestelling zijn niet bijgewerkt op dit toestel. Vernieuw de bestellingen en probeer opnieuw.'),
+    });
+}
 
 /**
  * Responsible for webshop orders operations
@@ -244,11 +264,7 @@ export class WebshopOrdersRepo {
             if (e instanceof CallbackError || e instanceof CompilerFilterError || options.signal?.aborted) {
                 throw e;
             }
-            console.error(e);
-            throw new SimpleError({
-                code: 'loading_failed',
-                message: $t('%17k'),
-            });
+            throw orderLoadingError(e);
         }
     }
 
@@ -256,11 +272,7 @@ export class WebshopOrdersRepo {
         try {
             return await this.store.getAllRaw();
         } catch (e) {
-            console.error(e);
-            throw new SimpleError({
-                code: 'loading_failed',
-                message: $t('%17k'),
-            });
+            throw orderLoadingError(e);
         }
     }
 
@@ -271,8 +283,9 @@ export class WebshopOrdersRepo {
         return this.store.get(id);
     }
 
-    async updateStoredOrders(ids: string[], update: (order: PrivateOrder) => boolean) {
-        const changed = await this.store.updateStoredOrders(ids, update);
+    /** Reconcile the PATCH response with the stored versions, also updating the map used by the displayed rows. */
+    async updatePayments(ids: string[], payments: Map<string, PrivatePayment>) {
+        const changed = await this.store.updatePayments(ids, payments);
         if (changed.length) {
             await this.eventBus.sendEvent('fetched', changed);
         }
@@ -345,6 +358,9 @@ export class OrdersStore {
     static readonly storeName: WebshopStoreName = 'orders';
     private readonly database: WebshopDatabase;
     private readonly staleOrderIds = new Set<string>();
+    // Only track payments changed by a local action. A sync page requested before the PATCH
+    // can arrive after it, even when neither local write succeeded.
+    private readonly confirmedPayments = new Map<string, PrivatePayment>();
 
     /**
      * Per index ('id' for the order ids): the stored index value of every order in that index, by order id. Read without loading
@@ -714,7 +730,7 @@ export class OrdersStore {
 
     async get(id: string, openTransaction?: IDBTransaction): Promise<PrivateOrder | undefined> {
         if (this.staleOrderIds.has(id)) {
-            throw new SimpleError({ code: 'loading_failed', message: $t('%17k') });
+            throw stalePaymentError();
         }
         const rawItem = await this.database.getItemFromStore({ storeName: OrdersStore.storeName, id, openTransaction });
         if (rawItem) {
@@ -728,14 +744,20 @@ export class OrdersStore {
      * Apply a confirmed change to the latest stored orders in one transaction. A sync may have
      * changed or deleted them while the request was in flight. Only save orders that changed.
      */
-    async updateStoredOrders(ids: string[], update: (order: PrivateOrder) => boolean) {
+    async updatePayments(ids: string[], payments: Map<string, PrivatePayment>) {
+        for (const [id, payment] of payments) {
+            const known = this.confirmedPayments.get(id);
+            if (!known || known.updatedAt <= payment.updatedAt) {
+                this.confirmedPayments.set(id, PrivatePayment.create(payment));
+            }
+        }
         try {
-            return await this.applyStoredUpdate(ids, update);
+            return await this.applyStoredUpdate(ids);
         } catch (error) {
             // Retry only the local transaction, reading any concurrent sync again. The PATCH already succeeded.
             reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
             try {
-                return await this.applyStoredUpdate(ids, update);
+                return await this.applyStoredUpdate(ids);
             } catch (retryError) {
                 // A grouped action must not copy an outdated payment back onto the displayed row.
                 for (const id of ids) {
@@ -743,16 +765,44 @@ export class OrdersStore {
                 }
                 throw retryError;
             }
+        } finally {
+            // The displayed orders need the same version even if IndexedDB rejected the update.
+            for (const id of payments.keys()) {
+                payments.set(id, this.confirmedPayments.get(id)!);
+            }
         }
     }
 
-    private async applyStoredUpdate(ids: string[], update: (order: PrivateOrder) => boolean) {
+    private reconcilePayments(order: PrivateOrder) {
+        let changed = false;
+        // order.payments omits failed payments, which can also supersede an earlier confirmation.
+        for (const item of order.balanceItems) {
+            for (const { payment } of item.payments) {
+                const confirmed = this.confirmedPayments.get(payment.id);
+                if (!confirmed) {
+                    continue;
+                }
+                if (payment.updatedAt > confirmed.updatedAt) {
+                    this.confirmedPayments.set(payment.id, payment.clone());
+                    continue;
+                }
+                payment.set(confirmed);
+                changed = true;
+            }
+        }
+        if (changed) {
+            order.updatePricePaid();
+        }
+        return changed;
+    }
+
+    private async applyStoredUpdate(ids: string[]) {
         const db = await this.database.get();
         const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
         const orders = await Promise.all(ids.map(id => this.get(id, transaction)));
         const changed: PrivateOrder[] = [];
         for (const order of orders) {
-            if (order && update(order)) {
+            if (order && this.reconcilePayments(order)) {
                 changed.push(order);
             }
         }
@@ -792,6 +842,9 @@ export class OrdersStore {
                 if (order.status === OrderStatus.Deleted) {
                     objectStore.delete(order.id);
                 } else {
+                    if (!openTransaction && this.confirmedPayments.size) {
+                        this.reconcilePayments(order);
+                    }
                     const indexBox = createPrivateOrderIndexBox(order);
                     objectStore.put(indexBox.encode({ version: Version, medium: EncodeMedium.Database }));
                 }
@@ -875,7 +928,7 @@ export class OrdersStore {
 
             const handleValue = (value: StoredOrder, next: () => void) => {
                 if (this.staleOrderIds.has(value.value.id)) {
-                    reject(new Error('Order needs to be refreshed'));
+                    reject(stalePaymentError());
                     return;
                 }
                 transform(value).then(async (decodedResult) => {
@@ -1024,7 +1077,7 @@ export class OrdersStore {
 
             request.onsuccess = () => {
                 if (this.staleOrderIds.size && request.result.some(order => this.staleOrderIds.has(order.value.id))) {
-                    reject(new Error('Order needs to be refreshed'));
+                    reject(stalePaymentError());
                     return;
                 }
                 resolve(request.result);
