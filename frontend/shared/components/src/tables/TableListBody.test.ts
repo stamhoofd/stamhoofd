@@ -10,7 +10,7 @@ import { TableObjectFetcher } from './classes/TableObjectFetcher';
 import TableListBody from './TableListBody.vue';
 import { useTableSelection } from './useTableSelection';
 
-type Item = { id: string };
+type Item = { id: string; status?: string };
 
 const groupColumn = new Column<Item, number>({
     name: 'Group',
@@ -40,8 +40,8 @@ async function mountList(loaded = 10000, mobile = false, groupingSupport: 'enabl
     const heights = reactive(new Map<string, number>());
     render(defineComponent({
         setup() {
-            const listFields = groupingSupport === 'unsupported' ? [] : [groupColumn];
-            selection = useTableSelection({ tableObjectFetcher: fetcher, actions: [], listFields }, ref(mobile), ref(true), open);
+            const supportsGrouping = groupingSupport === 'unsupported' ? undefined : ref(groupingSupport === 'enabled');
+            selection = useTableSelection({ tableObjectFetcher: fetcher, actions: [] }, ref(mobile), ref(true), open, supportsGrouping);
             return () => h('main', { style: 'height: 400px; width: 500px; overflow: auto' }, [
                 h('header', { style: 'height: 50px' }),
                 h(TableListBody<Item>, { fetcher, selection, grouping: grouping.value, name: (row: Item) => row.id }, {
@@ -52,10 +52,7 @@ async function mountList(loaded = 10000, mobile = false, groupingSupport: 'enabl
         },
     }), {
         global: {
-            provide: {
-                reactive_navigation_present: present,
-                $context: { platform: { config: { featureFlags: groupingSupport === 'flag off' ? [] : ['table-list-view'] } }, organization: null },
-            },
+            provide: { reactive_navigation_present: present },
             config: { globalProperties: { $t: (globalThis as any).$t } as any },
             directives: {
                 'long-press': {
@@ -65,7 +62,6 @@ async function mountList(loaded = 10000, mobile = false, groupingSupport: 'enabl
                 },
             },
         },
-        slots: { 'list-row': () => [] },
     });
     const list = document.querySelector<HTMLElement>('[data-testid="table-list"]')!;
     const viewport = list.parentElement!;
@@ -488,6 +484,44 @@ test.each(['unsupported', 'flag off'] as const)('keeps the selection optimizatio
     const actionSelection = selection.buildSelectionObject();
     expect(actionSelection.markedRowsAreSelected).toBe(false);
     expect([...actionSelection.markedRows.keys()]).toEqual(['10']);
+});
+
+test('only changes the matching status after grouping a column selection and returning to partial columns', async () => {
+    const { fetcher, grouping, items, selection, find } = await mountList(3, false, 'enabled');
+    const orders = items.slice(0, 3).map(item => ({ ...item, status: 'Created' }));
+    const [a, b, c] = orders;
+    fetcher.objects = orders;
+    fetcher.totalFilteredCount = orders.length;
+    fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    fetcher.objectFetcher.getBulkSort = sort => sort[0]?.key === 'group' ? sort : undefined;
+    fetcher.objectFetcher.fetch = async (request) => {
+        const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
+        return { results: orders.filter(order => matches(order)).map(order => ({ ...order })) };
+    };
+    await afterScroll();
+    find(a.id)!.querySelector('input')!.click();
+    find(b.id)!.querySelector('input')!.click();
+
+    setGroupedSort(fetcher);
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    fetcher.baseFilter = { id: { $in: [b.id, c.id] } };
+    fetcher.objects = [b, c];
+    fetcher.totalFilteredCount = 2;
+    await afterScroll();
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+
+    grouping.value = null;
+    fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    fetcher.objects = [b];
+    await afterScroll();
+    await new InMemoryTableAction<Item>({
+        handler: (selected) => {
+            for (const order of selected) {
+                order.status = 'Prepared';
+            }
+        },
+    }).handle(selection.buildSelectionObject());
+    expect([a.status, b.status, c.status]).toEqual(['Created', 'Prepared', 'Created']);
 });
 
 test('limits destructive actions to matching grouped choices after switching to partial columns', async () => {

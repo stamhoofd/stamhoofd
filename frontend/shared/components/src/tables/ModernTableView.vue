@@ -295,6 +295,7 @@ const listFields = props.listFields ?? reactiveColumns;
 const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, slots, props.listConfigurationId) : null;
 const displayPreferences = computed(() => slots['list-row'] && preferences?.mode.value ? preferences : null);
 const list = computed(() => !!slots['list-row'] && preferences?.mode.value === 'list');
+const supportsGrouping = computed(() => !!slots['list-row'] && !!preferences?.mode.value && listFields.some(column => column.group));
 function rowName(row: Value) {
     return reactiveColumns.find(column => column.id === 'name')?.getFormattedValue(row) || row.id;
 }
@@ -320,7 +321,7 @@ const titleSuffix = computed(() => {
 
 const instance = getCurrentInstance();
 const hasClickListener = computed(() => !!instance?.vnode.props?.onClick || props.route !== null);
-const selection = useTableSelection(props, wrapColumns, hasClickListener, openRow);
+const selection = useTableSelection(props, wrapColumns, hasClickListener, openRow, supportsGrouping);
 const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildSelectionObject, getExpectedSelectionLength } = selection;
 const columnsBody = ref<{ saveColumnConfiguration: () => void; remeasurePosition: () => void } | null>(null);
 
