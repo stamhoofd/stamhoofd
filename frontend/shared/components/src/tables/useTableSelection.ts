@@ -1,3 +1,4 @@
+import { reportCaughtException } from '#errors/reportCaughtException';
 import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
 import { AsyncTableAction } from '#tables/classes/TableAction.ts';
@@ -6,7 +7,7 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
-import { computed, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { v4 as uuidv4 } from 'uuid';
 import { useShallowMap } from './hooks/useShallowMap';
 import TableActionsContextMenu from './TableActionsContextMenu.vue';
@@ -62,6 +63,19 @@ export function useTableSelection<Value extends TableListable>(
     const markedRowsAreSelected = ref(true);
     const grouped = computed(() => !!props.tableObjectFetcher.objectFetcher.getBulkSort?.(getActionSort()));
     const selectedInGroup = ref(false);
+    const partialSelectionCount = ref<number | null>(null);
+    let countController: AbortController | undefined;
+    watch([
+        markedRows.map,
+        markedRowsAreSelected,
+        () => props.tableObjectFetcher.filter,
+        () => props.tableObjectFetcher.searchQuery,
+    ], () => {
+        countController?.abort();
+        countController = undefined;
+        partialSelectionCount.value = null;
+    }, { flush: 'sync' });
+    onScopeDispose(() => countController?.abort());
 
     // Choices made before grouping must still respect the filter after returning to columns.
     watch(grouped, (active) => {
@@ -136,6 +150,9 @@ export function useTableSelection<Value extends TableListable>(
         const total = props.tableObjectFetcher.totalFilteredCount ?? values.value.length;
         if (matchingMarkedRows.value) {
             return total - matchingMarkedRows.value.length;
+        }
+        if (partialSelectionCount.value !== null) {
+            return partialSelectionCount.value;
         }
         const excluded = new Set<string>();
         for (const row of values.value) {
@@ -453,6 +470,31 @@ export function useTableSelection<Value extends TableListable>(
         row.cachedSelectionValue = selected;
     }
 
+    async function checkLastExclusion(total: number) {
+        const table = props.tableObjectFetcher;
+        const controller = new AbortController();
+        countController = controller;
+        // Keep selection-only actions disabled until the full query confirms a remaining order.
+        partialSelectionCount.value = 0;
+        // Count the exclusions against the original total, so a new order cannot revive an empty selection.
+        const request = buildSelectionObject([...markedRows.value.values()], true).filter;
+        try {
+            const excluded = await table.objectFetcher.fetchCount(request, { signal: controller.signal });
+            if (controller.signal.aborted) {
+                return;
+            }
+            if (excluded === total) {
+                isAllSelected.value = false;
+            } else {
+                partialSelectionCount.value = Math.max(0, total - excluded);
+            }
+        } catch (error) {
+            if (!controller.signal.aborted) {
+                reportCaughtException('browser.table.selection_count')(error);
+            }
+        }
+    }
+
     function setInvisibleSelectionValue(value: Value, selected: boolean) {
         if (selected) {
             if (markedRowsAreSelected.value) {
@@ -465,9 +507,14 @@ export function useTableSelection<Value extends TableListable>(
                 markedRows.set(value.id, value);
                 // Only a manual deselection can restore automatic select-all. A filter may just hide the selection.
                 const total = props.tableObjectFetcher.totalFilteredCount;
-                if (total !== null && markedRows.size >= total && matchingMarkedRows.value?.length === total) {
-                    isAllSelected.value = false;
-                    return;
+                if ((grouped.value || selectedInGroup.value) && total !== null && markedRows.size >= total) {
+                    if (matchingMarkedRows.value?.length === total) {
+                        isAllSelected.value = false;
+                        return;
+                    }
+                    if (!matchingMarkedRows.value && values.value.every(row => markedRows.value.has(row.id))) {
+                        void checkLastExclusion(total);
+                    }
                 }
             } else {
                 markedRows.delete(value.id);

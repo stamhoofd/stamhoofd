@@ -726,6 +726,104 @@ test('exports the filtered orders after manually clearing the last match with a 
     expect(selection.hasSelection.value).toBe(false);
 });
 
+test('clears the last grouped selection on the first page after sorting 120 orders again', async () => {
+    const table = await mountList(120);
+    const { fetcher, grouping, items, selection, find, viewport } = table;
+    const orders = items.slice(0, 120).reverse();
+    const stored = [...orders, { id: 'hidden' }];
+    fetcher.sort = [{ key: groupColumn.id, order: SortItemDirection.ASC }, { key: 'number', order: SortItemDirection.ASC }];
+    fetcher.objectFetcher.getBulkSort = sort => sort[0]?.key === groupColumn.id ? sort : undefined;
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    fetcher.baseFilter = { $not: { id: 'hidden' } };
+    fetcher.totalFilteredCount = orders.length;
+    fetcher.totalCount = stored.length;
+    fetcher.objectFetcher.fetchCount = async request => stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
+    fetcher.objectFetcher.fetch = async (request) => {
+        const matches = stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers));
+        const cursor = request.pageFilter;
+        const offset = cursor && typeof cursor === 'object' && 'id' in cursor ? matches.findIndex(item => item.id === cursor.id) + 1 : 0;
+        const results = matches.slice(offset, offset + request.limit);
+        const next = offset + results.length < matches.length
+            ? new LimitedFilteredRequest({ ...request, pageFilter: { id: results.at(-1)!.id } })
+            : undefined;
+        return { results, next };
+    };
+    selection.isAllSelected.value = true;
+    await toggleFirstRows(table, 119);
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+    viewport.scrollTop = 0;
+    await afterScroll();
+    grouping.value = { column: groupColumn, direction: SortItemDirection.DESC };
+    fetcher.currentEndIndex = 9;
+    fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping.value);
+    expect(fetcher.objectFetcher.getBulkSort(fetcher.sort)).toEqual(fetcher.sort);
+    await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
+    expect(fetcher.objects).toHaveLength(10);
+    expect(fetcher.nextRequest).not.toBeNull();
+    find('119')!.querySelector('input')!.click();
+    await afterScroll();
+
+    const menu = selection.buildMenuSelection();
+    expect(selection.hasSelection.value).toBe(false);
+    const exported = vi.fn();
+    await new InMemoryTableAction<Item>({ handler: exported }).handle(menu.selection);
+    expect(exported).toHaveBeenCalledExactlyOnceWith(orders, true);
+    const cancel = new InMemoryTableAction<Item>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
+    expect(cancel.isDisabled(selection.hasSelection.value, menu.selection)).toBe(true);
+    stored.unshift({ id: '120' });
+    await cancel.handle(menu.selection);
+    expect(cancel.handler).not.toHaveBeenCalled();
+    fetcher.objects = stored.slice(0, 10);
+    fetcher.totalFilteredCount = 121;
+    await expect.poll(() => find('120')?.querySelector('input')?.checked).toBe(false);
+    expect(selection.hasSelection.value).toBe(false);
+});
+
+test.each(['remaining order', 'new choice', 'failed count', 'new order'])('checks a potentially empty partial selection without expanding it (%s)', async (scenario) => {
+    const { fetcher, selection, find, items } = await mountList(3);
+    setGroupedSort(fetcher);
+    fetcher.totalFilteredCount = 3;
+    selection.isAllSelected.value = true;
+    await afterScroll();
+    find('0')!.querySelector('input')!.click();
+    fetcher.objects = [items[1]];
+    fetcher.totalFilteredCount = 2;
+    fetcher.baseFilter = scenario === 'remaining order' ? { id: { $in: ['1', '2'] } } : { $not: { id: '2' } };
+    fetcher.searchQuery = 'Peeters';
+    await afterScroll();
+    let finish!: () => void;
+    const delayed = new Promise<void>(resolve => finish = resolve);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockImplementationOnce(async (request) => {
+        await delayed;
+        if (scenario === 'failed count') {
+            throw new Error('Count unavailable');
+        }
+        const stored = items.slice(0, scenario === 'new order' ? 4 : 3);
+        return stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
+    });
+    find('1')!.querySelector('input')!.click();
+    await nextTick();
+    expect(count).toHaveBeenCalledOnce();
+    expect(count.mock.calls[0][0].search).toBe('Peeters');
+    expect(selection.hasSelection.value).toBe(false);
+    if (scenario === 'new choice') {
+        find('1')!.querySelector('input')!.click();
+    }
+    finish();
+    await afterScroll();
+    const current = selection.buildSelectionObject();
+    if (scenario === 'failed count') {
+        expect(current.markedRowsAreSelected).toBe(true);
+        expect(current.markedRows.size).toBe(0);
+    } else if (scenario === 'new order') {
+        expect(current.markedRowsAreSelected).toBeNull();
+        expect(selection.hasSelection.value).toBe(false);
+    } else {
+        expect(current.markedRowsAreSelected).toBe(false);
+        expect([...current.markedRows.keys()]).toEqual(scenario === 'new choice' ? ['0'] : ['0', '1']);
+    }
+});
+
 test('only ignores a hidden exclusion once all distinct grouped rows have loaded', async () => {
     const { fetcher, grouping, items, selection, find } = await mountList(3);
     setGroupedSort(fetcher);
