@@ -200,6 +200,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             };
 
             let groupedCursor: IDBValidKey[] | null = null;
+            let isCurrent: (() => Promise<boolean>) | undefined;
             let bulk = resume?.bulk;
             if (grouped && options?.bulk) {
                 // A sync can move orders across the cursor in either direction. Freeze membership and order once per action.
@@ -226,10 +227,15 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 bulk = { ids: bulk.ids, idOffset: bulk.idOffset + visited };
             } else if (indexFilter || grouped) {
                 // Find and sort the matching orders on their stored index values, so only the orders of this page get decoded
-                const ids = indexFilter ? (await manager.orders.getCandidateIds(indexFilter)).ids : null;
+                const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter) : null;
+                const ids = candidates?.ids ?? null;
                 const page = grouped
                     ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null)
                     : null;
+                if (page) {
+                    // Sorting can see a newer version than the filter, even when it found no candidates.
+                    isCurrent = candidates?.isCurrent ?? page.isCurrent;
+                }
                 const sortedIds = page?.ids ?? await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter);
 
                 await manager.streamOrdersWithPatchedTickets({
@@ -289,7 +295,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 });
             }
 
-            return { results, next };
+            return { results, next, isCurrent };
         },
         async fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal }): Promise<number> {
             data = toRaw(data);

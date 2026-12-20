@@ -1,7 +1,9 @@
 import { EncodeMedium } from '@stamhoofd/common-encoding';
+import { Column } from '@stamhoofd/components/tables/classes/Column';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import { useTableSelection } from '@stamhoofd/components/tables/useTableSelection';
+import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
@@ -212,6 +214,28 @@ describe('Local webshop order sorting', () => {
         const order = (id: string, status: OrderStatus, number: number) => PrivateOrderWithTickets.create({ id, webshopId: preview.id, status, number });
         return { manager, store, fetcher, sort, order };
     }
+
+    it('restarts grouped pagination when a move and an insertion mask a missing order', async () => {
+        const { store, fetcher, order } = useGroupedSelection();
+        const table = new TableObjectFetcher({ objectFetcher: fetcher, maxLimit: 10 });
+        onTestFinished(() => table.destroy());
+        const initial = Array.from({ length: 20 }, (_, i) => order(String(i + 1), OrderStatus.Created, i + 1));
+        await store.putAll(initial);
+        const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
+        const column = getOrderListFields([status]).find(field => field.id === 'status')!;
+        table.setSort([{ key: 'number', order: ASC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 9);
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(initial.slice(0, 10).map(item => item.id));
+        await expect.poll(() => table.totalFilteredCount).toBe(20);
+
+        await store.putAll([order('20', OrderStatus.Created, 0), order('21', OrderStatus.Created, 21)]);
+        table.setVisible(0, 19);
+        await expect.poll(() => table.totalFilteredCount).toBe(21);
+        table.setVisible(0, 20);
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['20', ...initial.slice(0, 19).map(item => item.id), '21']);
+        expect(table.errorState).toBeNull();
+    });
 
     it.each([true, false])('refreshes grouped orders before updating the retained balance (loaded: %s)', async (loaded) => {
         const { store, fetcher, sort, order } = useGroupedSelection();

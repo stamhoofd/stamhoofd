@@ -338,7 +338,7 @@ export class WebshopOrdersRepo {
         }
     }
 
-    async getCandidateIds(indexFilter: StamhoofdFilter): Promise<{ ids: Set<string>; exact: boolean }> {
+    async getCandidateIds(indexFilter: StamhoofdFilter) {
         return this.store.getCandidateIds(indexFilter);
     }
 
@@ -396,6 +396,7 @@ const maxIdsToSortWithoutIndexValues = 100;
 type GroupedEntry = [IDBValidKey, IDBValidKey, string];
 
 type SortEntry = { value: IDBValidKey; id: string };
+type OrderCandidates = { ids: Set<string>; exact: boolean; isCurrent: () => Promise<boolean> };
 type StoredOrder = { value: { id: string } };
 type PaymentSnapshot = {
     revision: number;
@@ -438,7 +439,7 @@ export class OrdersStore {
     private indexValuesToken: string | null = null;
     private readonly indexValuesPromises = new Map<OrderIndexKey, Promise<Map<string, IDBValidKey>>>();
 
-    private lastCandidates: { indexFilter: string; token: string; result: Promise<{ ids: Set<string>; exact: boolean }> } | null = null;
+    private lastCandidates: { indexFilter: string; token: string; result: Promise<OrderCandidates> } | null = null;
 
     /**
      * The last candidate ids that sortIds sorted, so the next pages of the same sort only need to find where they start.
@@ -523,7 +524,7 @@ export class OrdersStore {
      *
      * exact is false if the ids can also contain orders that do not match.
      */
-    async getCandidateIds(indexFilter: StamhoofdFilter): Promise<{ ids: Set<string>; exact: boolean }> {
+    async getCandidateIds(indexFilter: StamhoofdFilter): Promise<OrderCandidates> {
         const key = JSON.stringify(indexFilter);
         const token = await this.getChangeToken();
         if (this.lastCandidates && this.lastCandidates.indexFilter === key && this.lastCandidates.token === token) {
@@ -531,7 +532,10 @@ export class OrdersStore {
         }
 
         // Stored before it resolves, so a count and a fetch of the same new filter share one read
-        const result = this.readCandidateIds(indexFilter, token);
+        const result = this.readCandidateIds(indexFilter, token).then(matches => ({
+            ...matches,
+            isCurrent: async () => token === await this.getChangeToken(),
+        }));
         const candidates = { indexFilter: key, token, result };
         this.lastCandidates = candidates;
         result.catch(() => {
@@ -673,6 +677,7 @@ export class OrdersStore {
         return {
             ids: sortedIds,
             idOffset,
+            isCurrent: async () => token === await this.getChangeToken(),
             cursorFor: (id: string) => entries[sortedIds.indexOf(id, idOffset)],
         };
     }

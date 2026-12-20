@@ -22,7 +22,12 @@ export interface ObjectFetcher<O> {
      * signal is aborted when the result is no longer needed (e.g. the search query changed).
      * Implementations may ignore it, but long running local work should stop on it.
      */
-    fetch(data: LimitedFilteredRequest, options?: { shouldRetry?: boolean; signal?: AbortSignal; bulk?: boolean }): Promise<{ results: O[]; next?: LimitedFilteredRequest }>;
+    fetch(data: LimitedFilteredRequest, options?: { shouldRetry?: boolean; signal?: AbortSignal; bulk?: boolean }): Promise<{
+        results: O[];
+        next?: LimitedFilteredRequest;
+        /** Check whether the data source still matches this page before reusing its rows. */
+        isCurrent?: () => Promise<boolean>;
+    }>;
 
     fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal }): Promise<number>;
 

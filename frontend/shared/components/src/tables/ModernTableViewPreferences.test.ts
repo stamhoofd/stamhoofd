@@ -441,8 +441,10 @@ async function selectAllGroupedOrders(count: number, actions: TableAction<Item>[
     const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, items, actions });
     table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
     const stored = [...items];
+    table.objectFetcher.requiredFilter = { $not: { status: 'Canceled' } };
+    table.objectFetcher.fetchCount = async request => stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
     fetch.mockImplementation(async request => ({
-        results: stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)),
+        results: stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).map(item => ({ ...item })),
     }));
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
     await expect.element(page.getByRole('heading', { name: 'Group New' })).toBeVisible();
@@ -462,6 +464,39 @@ async function selectAllGroupedOrders(count: number, actions: TableAction<Item>[
     });
     return { table, stored, more, rows, menuProps, renderMenu };
 }
+
+test.each([
+    { layout: 'columns', change: 'deleted' },
+    { layout: 'columns', change: 'filtered' },
+    { layout: 'list', change: 'deleted' },
+    { layout: 'list', change: 'filtered' },
+])('rechecks the last inverse selection in $layout when the order is $change', async ({ layout, change }) => {
+    const handler = vi.fn();
+    const edit = new InMemoryTableAction<Item>({ name: 'Bewerken', singleSelection: true, allowAutoSelectAll: false, handler });
+    const { table, stored, more, rows, menuProps } = await selectAllGroupedOrders(11, [edit]);
+    for (const row of rows().slice(0, 10)) {
+        row.querySelector('input')!.click();
+    }
+    if (layout === 'columns') {
+        mountedPreferences().setMode('columns');
+        await expect.poll(() => document.querySelectorAll('.table-row input:checked').length).toBe(1);
+    } else {
+        mountedPreferences().setGrouping(null);
+        await expect.poll(() => table.sort[0]?.key).toBe('name');
+    }
+    await expect.poll(() => rows().filter(row => row.querySelector('input')?.checked).length).toBe(1);
+    more.click();
+    const { singleSelection } = menuProps();
+    expect([...singleSelection.markedRows.keys()]).toEqual(['10']);
+    if (change === 'deleted') {
+        stored.pop();
+    } else {
+        stored[10] = { ...stored[10], status: 'Canceled' };
+    }
+    await edit.handle(singleSelection);
+    expect(handler).not.toHaveBeenCalled();
+    await expect.poll(() => rows().length).toBe(10);
+});
 
 test('blocks status changes for an empty grouped selection when another order arrives', async () => {
     const cancel = new InMemoryTableAction<Item>({

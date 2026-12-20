@@ -42,6 +42,7 @@ export class TableObjectFetcher<O extends { id: string }> {
      */
     _objectReferenceCache: Map<string, O & AutoEncoder> = new Map();
     objects: O[] = [];
+    private isFirstPageCurrent?: () => Promise<boolean>;
     private groupedIds: Set<string> | null = null;
     private recoveringGroupedPages = false;
     baseFilter: StamhoofdFilter | null = null;
@@ -148,6 +149,7 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     reset(total = false, filteredCount = false) {
         console.info('Reset');
+        this.isFirstPageCurrent = undefined;
         this.groupedIds?.clear();
         this.recoveringGroupedPages = false;
 
@@ -385,12 +387,21 @@ export class TableObjectFetcher<O extends { id: string }> {
                 this.nextRequest.sort = this.objectFetcher.extendSort ? this.objectFetcher.extendSort([...this.sort]) : this.sort;
 
                 const data = await this.objectFetcher.fetch(this.nextRequest, { signal });
+                // A swap before the cursor can leave both the count and the next page unchanged.
+                // All pages must still match the version from the first candidate lookup.
+                const validate = this.isFirstPageCurrent ?? data.isCurrent;
+                const stillCurrent = !validate || (!signal.aborted && await validate());
                 if (currentClearIndex !== this._clearIndex) {
                     // Discard old requests
                     console.warn('Discarded fetch result');
                     return;
                 }
 
+                if (!stillCurrent) {
+                    this.recoverGroupedPages();
+                    return;
+                }
+                this.isFirstPageCurrent ??= data.isCurrent;
                 this.resetRetryCount();
 
                 const groupedIds = this.groupedIds;

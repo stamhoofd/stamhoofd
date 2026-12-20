@@ -95,7 +95,7 @@ function groupedField(column: OrderColumn): OrderColumn {
     return column;
 }
 
-export function getOrderListFields(columns: readonly OrderColumn[]): OrderColumn[] {
+export function getOrderListFields(columns: readonly OrderColumn[], checkoutMethods?: readonly { type: CheckoutMethodType }[]): OrderColumn[] {
     const replaced = ['name', 'number', 'openBalance', 'totalPrice', 'status', 'timeSlotDate', 'timeSlotTime', 'checkoutMethod', 'location'];
     return [
         new Column<PrivateOrderWithTickets, number | null>({
@@ -128,7 +128,7 @@ export function getOrderListFields(columns: readonly OrderColumn[]): OrderColumn
             id: 'checkoutMethod', name: $t('%Zop'), icon: 'location',
             getValue: order => order.data.checkoutMethod?.type ?? null,
             compare: (a, b) => a && b ? compareCheckoutMethods(a, b) : compareIndexStrings(a, b),
-            group: columns.some(column => column.id === 'checkoutMethod')
+            group: columns.some(column => column.id === 'checkoutMethod') && (!checkoutMethods || new Set(checkoutMethods.map(method => method.type)).size > 1)
                 ? {
                         getDirectionLabels: alphabeticalDirections,
                         getName: key => key === null ? $t('Geen methode') : CheckoutMethodTypeHelper.getName(key),

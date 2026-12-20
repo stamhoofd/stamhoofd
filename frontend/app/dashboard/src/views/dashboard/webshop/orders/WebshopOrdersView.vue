@@ -548,7 +548,7 @@ const allColumns = ((): Column<PrivateOrderWithTickets, any>[] => {
     return cols;
 })();
 
-const listFields = getOrderListFields(allColumns);
+const listFields = getOrderListFields(allColumns, preview.value.meta.checkoutMethods);
 
 function openOrder(order: PrivateOrder) {
     const getCurrentIndex = (order: PrivateOrder): number => {

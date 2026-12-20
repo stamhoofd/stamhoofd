@@ -174,7 +174,7 @@ export function useTableSelection<Value extends TableListable>(
         const sort = getActionSort();
         // Grouped pages can overlap after a sync even when the row count looks complete.
         const canUseCache = !grouped.value && !selectedInGroup.value && props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length;
-        const explicitGroupSelection = customMarkedRows === undefined && selectedInGroup.value && markedRowsAreSelected.value;
+        const explicitGroupSelection = selectedInGroup.value && (customMarkedRowsSelected ?? markedRowsAreSelected.value);
         const getLoadedRows = grouped.value || explicitGroupSelection ? () => props.tableObjectFetcher.objects : undefined;
         function invalidateQuery(missingRows: boolean) {
             if (grouped.value || explicitGroupSelection) {
