@@ -64,6 +64,31 @@ test('labels the remove button and hides the icons from assistive technology', (
     expect([...container.querySelectorAll('.icon')].every(icon => icon.getAttribute('aria-hidden') === 'true')).toBe(true);
 });
 
+test('describes the operator and value buttons with the name of the filter', async () => {
+    const screen = render(STFilterPill, { props: { ...ageGroup, namePrefix: 'Medische fiche', interactive: ['operator', 'value'] } });
+
+    await expect.element(screen.getByRole('button', { name: 'is', exact: true })).toHaveAccessibleDescription('Medische fiche › Leeftijdsgroep');
+    await expect.element(screen.getByRole('button', { name: 'Kapoenen, Welpen', exact: true })).toHaveAccessibleDescription('Medische fiche › Leeftijdsgroep');
+});
+
+test('describes the operator and conditions of a relation with its name, but not the name itself', async () => {
+    const screen = render(STFilterPill, { props: {
+        name: 'historische inschrijving',
+        operator: 'Heeft',
+        conditions: [{ name: 'werkjaar', operator: 'is', value: '2025-2026' }],
+    } });
+
+    await expect.element(screen.getByRole('button', { name: 'Heeft', exact: true })).toHaveAccessibleDescription('historische inschrijving');
+    await expect.element(screen.getByRole('button', { name: 'werkjaar is 2025-2026', exact: true })).toHaveAccessibleDescription('historische inschrijving');
+    await expect.element(screen.getByRole('button', { name: 'historische inschrijving', exact: true })).not.toHaveAttribute('aria-describedby');
+});
+
+test('gives the buttons of a filter group without a name no description', () => {
+    const { container } = render(STFilterPill, { props: { operator: 'of', conditions: [{ name: 'Leeftijdsgroep', operator: 'is', value: 'Givers' }] } });
+
+    expect(container.querySelector('[aria-describedby]')).toBeNull();
+});
+
 test('marks the open part as expanded and keeps it light gray', async () => {
     const screen = render(STFilterPill, { props: ageGroup });
     screen.container.style.setProperty('--color-background-shade', 'rgb(240, 240, 240)');

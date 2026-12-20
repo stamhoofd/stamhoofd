@@ -15,7 +15,7 @@
                 @click="select('name', $event)"
             >
                 <STIcon v-if="icon" class="pill-icon" :name="icon" />
-                <span class="text" :title="fullName">
+                <span :id="nameId" class="text" :title="fullName">
                     <span v-if="namePrefix" class="muted">{{ namePrefix }} › </span>{{ name }}
                 </span>
             </component>
@@ -64,7 +64,7 @@
 
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, inject } from 'vue';
+import { computed, inject, useId } from 'vue';
 import STIcon from '../typography/STIcon.vue';
 import type { FilterPillCondition, FilterPillSegment } from './FilterPill.ts';
 import { filterPillLayoutKey } from './FilterPill.ts';
@@ -130,6 +130,8 @@ const layout = inject(filterPillLayoutKey, null);
 const pillSize = computed(() => props.size ?? layout?.value.size ?? 'medium');
 const pillWidth = computed(() => props.width ?? layout?.value.width ?? 'auto');
 
+const nameId = useId();
+
 function isInteractive(segment: FilterPillSegment) {
     return !props.readonly && (!props.interactive || props.interactive.includes(segment));
 }
@@ -145,6 +147,8 @@ function segmentAttributes(segment: FilterPillSegment) {
     return {
         'type': 'button',
         'aria-expanded': props.open === segment,
+        // The operator and value buttons are named by their own text (“is”, “Welpen”); the name of the filter describes them
+        'aria-describedby': segment !== 'name' && segments.value.includes('name') ? nameId : undefined,
     };
 }
 

@@ -22,6 +22,8 @@ const meta = {
                     '',
                     'Enkel een deel met een eigen actie is klikbaar: geef die delen mee in `interactive`, de andere zijn gewone tekst (geen hover, cursor of focus). Een filter heeft bijvoorbeeld `[\'operator\', \'value\']`: de naam kan je niet wijzigen, en de operator enkel als er meer dan één is. Bij een relatie of filtergroep opent de naam de voorwaarden. Zonder `interactive` zijn alle delen klikbaar.',
                     '',
+                    'Voor schermlezers heten de knoppen van operator en waarde naar hun eigen tekst (“is”, “Welpen”), met de naam van de filter als beschrijving (`aria-describedby`). × heet “{naam} verwijderen”.',
+                    '',
                     '- **Waarden**: zet het icoon of de afbeelding van een waarde in de slot `value-prefix`: een [STIcon](/docs/typography-sticon--docs) met een `variant` voor een status, een [STThumbnailStack](/docs/typography-stthumbnailstack--docs) met [STThumbnail](/docs/typography-stthumbnail--docs) voor afbeeldingen. Iconen krijgen de maat van de pill en staan 2 px uit elkaar. Toon maximaal twee waarden voluit, daarna een aantal (“4 groepen”).',
                     '- **Relatie**: `operator` (“Heeft” of “Heeft geen”), `name` (“historische inschrijving”) en `conditions` in plaats van `value`. Met `conditions` staat de operator vooraan, zodat de pill leest als een zin. De voorwaarden zijn de klikzone `value`.',
                     '- **Filtergroep**: enkel `conditions` en `connector` (“en” of “of”), zonder naam. Een subgroep is één voorwaarde met de naam “(…)”.',
