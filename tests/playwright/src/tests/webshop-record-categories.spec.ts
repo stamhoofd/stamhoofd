@@ -160,7 +160,7 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
         await page.getByRole('option', { name: 'Medische fiche' }).click();
         await expect(page.getByRole('heading', { name: 'Medische fiche', level: 2 })).toBeVisible();
         await page.getByRole('option', { name: 'Allergieën', exact: true }).click();
-        await page.getByRole('option', { name: 'Aangevinkt' }).click();
+        await page.getByRole('option', { name: 'Selecteer Aangevinkt', exact: true }).click();
         await page.keyboard.press('Escape');
 
         const pill = topView(page).getByTestId('condition-pill');
