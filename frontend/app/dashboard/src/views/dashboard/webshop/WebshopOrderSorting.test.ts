@@ -1478,7 +1478,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it('notifies only the confirmed payment when verification of another order fails', async () => {
+    it.each([false, true])('notifies only the current confirmed payment when verification of another order fails (reversed: %s)', async (reversed) => {
         const { manager, store, displayed, platform, resultToasts } = await usePaymentSelection(true);
         const { builder, request } = paymentActions(manager, platform);
         const other = displayed.clone();
@@ -1491,10 +1491,21 @@ describe('Local webshop order sorting', () => {
         vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
             await onResultsReceived([other.clone()]);
         });
-        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Verification failed'));
-        const confirmed: string[] = [];
+        const confirmed: [string, PaymentStatus][] = [];
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            if (reversed) {
+                const reversal = paymentActions(second, platform);
+                const stored = (await second.orders.get(displayed.id))!;
+                expect(stored.openBalance).toBe(0);
+                reversal.request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...stored.payments[0], status: PaymentStatus.Created })] });
+                await reversal.builder.markPaid([stored], false);
+                confirmed.length = 0;
+                resultToasts.length = 0;
+            }
+            throw new Error('Verification failed');
+        });
         GlobalEventBus.addListener(confirmed, 'paymentPatch', (payment: PaymentGeneral) => {
-            confirmed.push(payment.id);
+            confirmed.push([payment.id, payment.status]);
         });
         onTestFinished(() => GlobalEventBus.removeListener(confirmed));
         const orders = [displayed, other];
@@ -1505,10 +1516,10 @@ describe('Local webshop order sorting', () => {
 
         await builder.markPaid(orders);
         expect(verify).toHaveBeenCalledExactlyOnceWith(other.id);
-        expect((await store.get(displayed.id))!.openBalance).toBe(0);
+        expect((await store.get(displayed.id))!.openBalance).toBe(reversed ? 100 : 0);
         await expect(store.get(other.id)).rejects.toMatchObject({ code: 'loading_failed' });
-        expect.soft(confirmed).toEqual(['payment']);
-        expect.soft(displayed.openBalance).toBe(0);
+        expect.soft(confirmed).toEqual([['payment', reversed ? PaymentStatus.Created : PaymentStatus.Succeeded]]);
+        expect.soft(displayed.openBalance).toBe(reversed ? 100 : 0);
         expect(other.openBalance).toBe(100);
         expect(resultToasts).toMatchObject([{ icon: 'error red' }]);
     });

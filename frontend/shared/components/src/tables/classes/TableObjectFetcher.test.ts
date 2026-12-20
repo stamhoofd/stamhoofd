@@ -336,9 +336,18 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
-    test('recovers again after a second independent change while paging grouped orders', async () => {
+    test.each([false, true])('recovers after two independent changes while paging orders (columns with late count: %s)', async (columns) => {
         let version = 0;
-        const fetchCount = vi.fn(async () => 6);
+        let finish!: () => void;
+        const delayed = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        const fetchCount = vi.fn<ObjectFetcher<Item>['fetchCount']>(async (request) => {
+            if (columns && version === 1 && request.search) {
+                await delayed;
+            }
+            return 6;
+        });
         const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async (request) => {
             const snapshot = version;
             const cursor = request.pageFilter;
@@ -353,6 +362,10 @@ describe('grouped table sort', () => {
         table.minimumLimit = 2;
         table.limit = 2;
         table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        if (columns) {
+            table.setSort([{ key: 'number', order: DESC }]);
+            table.searchQuery = 'Anne';
+        }
         table.delayFetchUntil = null;
         table.setVisible(0, 1);
         await flushPromises();
@@ -362,10 +375,17 @@ describe('grouped table sort', () => {
             version++;
             table.setVisible(0, end);
             await flushPromises();
+            if (columns && version === 1) {
+                expect(table.objects).toHaveLength(4);
+                expect(table.fetchingFilteredCount).toBe(true);
+                finish();
+                await flushPromises();
+                expect(table.totalFilteredCount).toBe(6);
+            }
             expect(table.errorState).toBeNull();
             expect(table.objects.map(item => item.id)).toEqual(Array.from({ length: end + 1 }, (_, index) => version + '-' + index));
         }
-        expect(fetchCount).toHaveBeenCalledTimes(3);
+        expect(fetchCount).toHaveBeenCalledTimes(columns ? 6 : 3);
         table.destroy();
     });
 
