@@ -211,30 +211,6 @@ export function useTableSelection<Value extends TableListable>(
         }
     });
 
-    const isAllSelected = computed({
-        get: () => {
-            if (matchingSelection.value) {
-                return matchingSelection.value.all;
-            }
-            const count = matchingMarkedRows.value?.length ?? markedRows.size;
-            if (markedRowsAreSelected.value) {
-                return count > 0 && count === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);
-            }
-            if (!matchingMarkedRows.value && typeof partialSelectionCount.value === 'number') {
-                return partialSelectionCount.value === props.tableObjectFetcher.totalFilteredCount;
-            }
-            return partialSelectionCount.value !== 'blocked' && count === 0;
-        },
-        set: (selected: boolean) => {
-            markedRowsAreSelected.value = !selected;
-            selectedInGroup.value = selected && grouped.value;
-            markedRows.clear();
-
-            for (const visibleRow of visibleRows.value) {
-                visibleRow.cachedSelectionValue = selected;
-            }
-        },
-    });
     const groupedSelectionCount = computed(() => {
         if (markedRowsAreSelected.value) {
             return matchingMarkedRows.value?.length ?? null;
@@ -265,6 +241,28 @@ export function useTableSelection<Value extends TableListable>(
             }
         }
         return Math.max(0, total - excluded.size);
+    });
+
+    const isAllSelected = computed({
+        get: () => {
+            if (markedRowsAreSelected.value) {
+                const count = matchingMarkedRows.value?.length ?? markedRows.size;
+                return count > 0 && count === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);
+            }
+            if (!matchingMarkedRows.value && typeof partialSelectionCount.value === 'number') {
+                return partialSelectionCount.value === props.tableObjectFetcher.totalFilteredCount;
+            }
+            return partialSelectionCount.value !== 'blocked' && (matchingMarkedRows.value?.length ?? markedRows.size) === 0;
+        },
+        set: (selected: boolean) => {
+            markedRowsAreSelected.value = !selected;
+            selectedInGroup.value = selected && grouped.value;
+            markedRows.clear();
+
+            for (const visibleRow of visibleRows.value) {
+                visibleRow.cachedSelectionValue = selected;
+            }
+        },
     });
     const hasSelection = computed(() => {
         if (matchingSelection.value) {

@@ -16,8 +16,8 @@ export interface ObjectFetcher<O> {
     /** Comparable value of a sort key before and after refreshing a row. */
     getSortValue?(row: O, key: string): unknown;
     requiredFilter?: StamhoofdFilter | null | undefined;
-    /** Keep explicit IDs separate from select-all. Verify them against the local store or the server before acting. */
-    preserveExplicitSelection?: 'local' | 'server';
+    /** Keep individually selected IDs distinct from select-all, even when only a few rows are unmarked. */
+    preserveExplicitSelection?: boolean;
     /**
      * signal is aborted when the result is no longer needed (e.g. the search query changed).
      * Implementations may ignore it, but long running local work should stop on it.
