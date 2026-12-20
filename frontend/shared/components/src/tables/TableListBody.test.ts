@@ -23,7 +23,7 @@ const groupColumn = new Column<Item, number>({
     },
 });
 
-async function mountList(loaded = 10000, mobile = false) {
+async function mountList(loaded = 10000, mobile = false, groupingSupport: 'enabled' | 'flag off' | 'unsupported' = 'unsupported') {
     const items = Array.from({ length: 10000 }, (_, i) => ({ id: String(i) }));
     const fetcher = reactive(new TableObjectFetcher<Item>({
         objectFetcher: { fetch: async () => ({ results: [] }), fetchCount: async () => items.length },
@@ -40,7 +40,8 @@ async function mountList(loaded = 10000, mobile = false) {
     const heights = reactive(new Map<string, number>());
     render(defineComponent({
         setup() {
-            selection = useTableSelection({ tableObjectFetcher: fetcher, actions: [] }, ref(mobile), ref(true), open);
+            const listFields = groupingSupport === 'unsupported' ? [] : [groupColumn];
+            selection = useTableSelection({ tableObjectFetcher: fetcher, actions: [], listFields }, ref(mobile), ref(true), open);
             return () => h('main', { style: 'height: 400px; width: 500px; overflow: auto' }, [
                 h('header', { style: 'height: 50px' }),
                 h(TableListBody<Item>, { fetcher, selection, grouping: grouping.value, name: (row: Item) => row.id }, {
@@ -51,7 +52,10 @@ async function mountList(loaded = 10000, mobile = false) {
         },
     }), {
         global: {
-            provide: { reactive_navigation_present: present },
+            provide: {
+                reactive_navigation_present: present,
+                $context: { platform: { config: { featureFlags: groupingSupport === 'flag off' ? [] : ['table-list-view'] } }, organization: null },
+            },
             config: { globalProperties: { $t: (globalThis as any).$t } as any },
             directives: {
                 'long-press': {
@@ -61,6 +65,7 @@ async function mountList(loaded = 10000, mobile = false) {
                 },
             },
         },
+        slots: { 'list-row': () => [] },
     });
     const list = document.querySelector<HTMLElement>('[data-testid="table-list"]')!;
     const viewport = list.parentElement!;
@@ -412,42 +417,77 @@ function setGroupedSort(fetcher: TableObjectFetcher<Item>) {
     fetcher.objectFetcher.getBulkSort = sort => sort[0]?.key === 'group' ? sort : undefined;
 }
 
-test.each([false, true])('keeps ten explicit selections after opening the menu, widening the filter and syncing (switch to columns: %s)', async (columns) => {
-    const { fetcher, grouping, items, selection, find, viewport, present } = await mountList(11);
-    fetcher.baseFilter = { id: { $in: items.slice(0, 11).map(item => item.id) } };
-    fetcher.totalFilteredCount = 11;
-    setGroupedSort(fetcher);
+async function selectFirstRows({ find, viewport, selection }: Awaited<ReturnType<typeof mountList>>, count: number) {
+    await afterScroll();
+    find('0')!.querySelector('input')!.click();
+    viewport.scrollTop = viewport.scrollHeight;
+    const last = String(count - 1);
+    await expect.poll(() => find(last)).toBeDefined();
+    find(last)!.querySelector('label')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    await nextTick();
+    expect(selection.getExpectedSelectionLength()).toBe(count);
+}
+
+test.each([
+    { start: 'grouped', end: 'grouped', count: 10 },
+    { start: 'grouped', end: 'columns', count: 10 },
+    { start: 'columns', end: 'grouped', count: 10 },
+    { start: 'columns', end: 'grouped', count: 500 },
+])('keeps $count explicit selections from $start to $end after widening the filter and syncing', async ({ start, end, count }) => {
+    const list = await mountList(count + 1, false, 'enabled');
+    const { fetcher, grouping, items, selection, find, present } = list;
+    fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    fetcher.baseFilter = { id: { $in: fetcher.objects.map(item => item.id) } };
+    fetcher.totalFilteredCount = count + 1;
+    fetcher.objectFetcher.getBulkSort = sort => sort[0]?.key === 'group' ? sort : undefined;
     fetcher.objectFetcher.fetch = async (request) => {
         const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
         return { results: fetcher.objects.filter(item => matches(item)).map(item => ({ ...item })) };
     };
-    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
-    await afterScroll();
-    find('0')!.querySelector('input')!.click();
-    viewport.scrollTop = viewport.scrollHeight;
-    await expect.poll(() => find('9')).toBeDefined();
-    find('9')!.querySelector('label')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
-    await nextTick();
-    expect(selection.getExpectedSelectionLength()).toBe(10);
-    if (columns) {
+    if (start === 'grouped') {
+        setGroupedSort(fetcher);
+        grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    }
+    await selectFirstRows(list, count);
+    if (end === 'columns') {
         grouping.value = null;
         fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
         await afterScroll();
     }
-    find('9')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-    present.mock.calls.at(-1)![0].components[0].properties.onDismiss();
-
-    fetcher.baseFilter = null;
-    fetcher.objects = items.slice(0, 12).map(item => ({ ...item }));
-    fetcher.objects.push({ id: '12' });
-    fetcher.totalFilteredCount = 13;
-    await afterScroll();
-    const action = new InMemoryTableAction<Item>({ handler: vi.fn() });
-    const { items: selected } = await action.getSelection(selection.buildSelectionObject(), {});
-    expect(selected).toEqual(items.slice(0, 10));
-    if (!columns) {
-        expect(selected[0]).toBe(fetcher.objects[0]);
+    // At 500 marks the optimization runs even without opening a menu.
+    if (count === 10) {
+        find('9')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        present.mock.calls.at(-1)![0].components[0].properties.onDismiss();
     }
+
+    if (start === 'columns') {
+        setGroupedSort(fetcher);
+        grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    }
+    fetcher.baseFilter = null;
+    fetcher.objects = items.slice(0, count + 2).map(item => ({ ...item }));
+    fetcher.objects.push({ id: String(count + 2) });
+    fetcher.totalFilteredCount = fetcher.objects.length;
+    await afterScroll();
+    for (const destructive of [false, true]) {
+        const handler = vi.fn<(orders: Item[], fetched: boolean) => void>();
+        await new InMemoryTableAction<Item>({ handler, destructive }).handle(selection.buildSelectionObject());
+        expect(handler).toHaveBeenCalledExactlyOnceWith(items.slice(0, count), true);
+        expect(handler.mock.calls[0][0][0]).toBe(fetcher.objects[0]);
+    }
+});
+
+test.each(['unsupported', 'flag off'] as const)('keeps the selection optimization in columns (%s)', async (mode) => {
+    const list = await mountList(11, false, mode);
+    const { fetcher, selection } = list;
+    if (mode === 'flag off') {
+        fetcher.objectFetcher.getBulkSort = () => undefined;
+    }
+    fetcher.totalFilteredCount = 11;
+    await selectFirstRows(list, 10);
+    const actionSelection = selection.buildSelectionObject();
+    expect(actionSelection.markedRowsAreSelected).toBe(false);
+    expect([...actionSelection.markedRows.keys()]).toEqual(['10']);
 });
 
 test('limits destructive actions to matching grouped choices after switching to partial columns', async () => {

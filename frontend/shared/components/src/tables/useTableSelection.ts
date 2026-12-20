@@ -1,4 +1,7 @@
 import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
+import { useContext } from '#hooks/useContext';
+import { useFeatureFlagComputed } from '#hooks/useFeatureFlag';
+import type { Column } from '#tables/classes/Column';
 import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
 import { AsyncTableAction } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
@@ -6,7 +9,7 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
-import { computed, ref } from 'vue';
+import { computed, ref, useSlots } from 'vue';
 import { v4 as uuidv4 } from 'uuid';
 import { useShallowMap } from './hooks/useShallowMap';
 import TableActionsContextMenu from './TableActionsContextMenu.vue';
@@ -35,7 +38,12 @@ export class VisibleRow<T> {
 }
 
 export function useTableSelection<Value extends TableListable>(
-    props: { tableObjectFetcher: TableObjectFetcher<Value>; actions: TableAction<Value>[] },
+    props: {
+        tableObjectFetcher: TableObjectFetcher<Value>;
+        actions: TableAction<Value>[];
+        listFields?: readonly Column<Value, any>[];
+        allColumns?: readonly Column<Value, any>[];
+    },
     wrapColumns: Ref<boolean>,
     hasClickListener: Ref<boolean>,
     openRow: (value: Value) => Promise<void>,
@@ -59,6 +67,10 @@ export function useTableSelection<Value extends TableListable>(
      * When false: all rows are selected, except the marked rows
      */
     const markedRowsAreSelected = ref(true);
+    const listFields = props.listFields ?? props.allColumns;
+    const groupingEnabled = listFields?.some(column => column.group) && useSlots()['list-row'] && useContext().value
+        ? useFeatureFlagComputed('table-list-view')
+        : null;
     const grouped = computed(() => !!props.tableObjectFetcher.objectFetcher.getBulkSort?.(getActionSort()));
     const selectedInGroup = ref(false);
 
