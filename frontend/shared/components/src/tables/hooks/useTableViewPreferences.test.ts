@@ -1,3 +1,4 @@
+import { getMemberListConfigurationId } from '#members/helpers/getMemberListConfigurationId';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { SortItemDirection } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
@@ -124,16 +125,20 @@ test('list choices survive remounts independently of legacy column settings and 
     expect(await Storage.keyValue.getItem(legacyKey)).toBe(legacy);
 });
 
-test('preserves a group-specific choice when editing another group with shared column settings', async () => {
-    const first = useTestTableView(true, 'test-a', true, [status, hidden], 'test-a');
+test.each(['group', 'category'])('preserves a %s-specific field choice with shared column settings', async (kind) => {
+    const key = (id: string) => getMemberListConfigurationId('test-a', { [kind]: { id } });
+    keys.push('table-list-columns-' + key('a'), 'table-list-columns-' + key('b'));
+    const first = useTestTableView(true, 'test-a', true, [status, hidden], key('a'));
     await flushPromises();
     first.setListColumns([hidden]);
-    const second = useTestTableView(true, 'test-a', true, [status], 'test-b');
+    const second = useTestTableView(true, 'test-a', true, [status], key('b'));
     await flushPromises();
     second.setListColumns([status]);
-    const restored = useTestTableView(true, 'test-a', true, [status, hidden], 'test-a');
+    const restored = useTestTableView(true, 'test-a', true, [status, hidden], key('a'));
     await flushPromises();
     expect(restored.listColumns.value).toEqual([hidden]);
+    expect(key('a')).not.toBe(getMemberListConfigurationId('test-a', {}));
+    expect(key('a')).not.toBe(getMemberListConfigurationId('test-a', { [kind === 'group' ? 'category' : 'group']: { id: 'a' } }));
 });
 
 test('group methods retain their original receiver', () => {

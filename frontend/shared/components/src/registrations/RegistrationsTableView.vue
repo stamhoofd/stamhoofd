@@ -7,7 +7,7 @@
             :filter-builders="filterBuilders"
             :title="title"
             :column-configuration-id="configurationId"
-            :list-configuration-id="group ? configurationId + '-' + group.id : configurationId"
+            :list-configuration-id="getMemberListConfigurationId(configurationId, props)"
             :default-filter="defaultFilter"
             :actions="actions"
             :all-columns="allColumns"
@@ -41,6 +41,7 @@
 </template>
 
 <script lang="ts" setup>
+import { getMemberListConfigurationId } from '#members/helpers/getMemberListConfigurationId';
 import { reportCaughtException } from '#errors/reportCaughtException';
 import type { ComponentExposed } from '#VueGlobalHelper.ts';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
