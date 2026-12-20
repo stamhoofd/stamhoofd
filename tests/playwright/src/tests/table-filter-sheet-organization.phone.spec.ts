@@ -177,9 +177,9 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         const count = page.locator('.title-suffix');
         await expect(count).toHaveText('4');
 
+        // Without active filters, the filter button opens the list of filters right away
         await page.locator('.input-with-buttons button:has(.icon.filter)').click();
         const sheet = page.getByRole('dialog');
-        await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
         await sheet.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
 
         // The group starts empty, with only + Filter
