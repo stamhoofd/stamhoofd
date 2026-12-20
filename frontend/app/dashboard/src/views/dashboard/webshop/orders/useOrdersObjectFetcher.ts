@@ -219,6 +219,10 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                             signal: options.signal,
                         });
                         ids = matches;
+                    } else if (indexFilter && ids) {
+                        // Recovery can change the indexed status. Reuse the cached IDs only if the index stayed current.
+                        await manager.orders.refreshInvalidatedCandidates(ids, options.signal);
+                        ids = (await manager.orders.getCandidateIds(indexFilter)).ids;
                     }
                     const page = await manager.orders.sortGroupedIds(ids, grouped, null);
                     bulk = { ids: page.ids, idOffset: 0 };

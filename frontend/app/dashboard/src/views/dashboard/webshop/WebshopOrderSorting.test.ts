@@ -13,6 +13,7 @@ import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApp, ref } from 'vue';
+import { IndexBoxDecoder } from './IndexBox';
 import { WebshopManager } from './WebshopManager';
 import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
@@ -1432,7 +1433,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each(['a', 'b'])('rejects the order PATCH batch when order %s is invalidated during verification of a', async (id) => {
+    it.each(['invalidate a', 'invalidate b', 'update b'])('checks the order PATCH batch after a concurrent change during verification of a (%s)', async (change) => {
         const { manager, displayed, store } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const other = displayed.clone();
@@ -1447,25 +1448,47 @@ describe('Local webshop order sorting', () => {
         const paid = displayed.clone();
         paid.payments[0].status = PaymentStatus.Succeeded;
         paid.updatePricePaid();
-        vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(paid);
+        const updated = other.clone();
+        updated.status = OrderStatus.Completed;
+        updated.payments[0].status = PaymentStatus.Succeeded;
+        updated.updatePricePaid();
+        vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(paid).mockResolvedValueOnce(updated);
         vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
         vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
             await second.orders.fetchById(displayed.id);
             return [displayed.clone(), other.clone()];
         });
+        const id = change === 'invalidate a' ? displayed.id : other.id;
         const key = `${manager.database.databaseName}:payment-refresh:${id}`;
         const marker = crypto.randomUUID();
         const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
-            await Storage.keyValue.setItem(key, marker);
+            if (change === 'update b') {
+                await second.orders.fetchById(other.id);
+            } else {
+                await Storage.keyValue.setItem(key, marker);
+            }
             return paid.clone();
         });
         const fetched = vi.fn();
         manager.orders.eventBus.addListener(fetched, 'fetched', fetched);
         try {
-            await expect.soft(manager.orders.putPatches(patches)).rejects.toMatchObject({ code: 'loading_failed', orderId: id });
-            expect(fetched).not.toHaveBeenCalled();
+            const result = manager.orders.putPatches(patches);
+            if (change === 'update b') {
+                const orders = await result;
+                expect(fetched).toHaveBeenCalledOnce();
+                for (const batch of [orders, fetched.mock.calls[0][0] as PrivateOrder[]]) {
+                    expect.soft(batch.map(order => [order.id, order.status, order.openBalance])).toEqual([
+                        ['a', OrderStatus.Prepared, 0],
+                        ['b', OrderStatus.Completed, 0],
+                    ]);
+                }
+                expect((await store.get(other.id))!.status).toBe(OrderStatus.Completed);
+            } else {
+                await expect(result).rejects.toMatchObject({ code: 'loading_failed', orderId: id });
+                expect(fetched).not.toHaveBeenCalled();
+                expect(await store.paymentInvalidation(id)).toBe(marker);
+            }
             expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
-            expect(await store.paymentInvalidation(id)).toBe(marker);
         } finally {
             manager.orders.eventBus.removeListener(fetched);
             second.database.close();
@@ -1955,6 +1978,34 @@ describe('Local webshop order sorting', () => {
             expect(current.payments[0].status).toBe(PaymentStatus.Pending);
             expect(current.openBalance).toBe(100);
         }
+    });
+
+    it('excludes a recovered canceled order before freezing a grouped deletion by indexed status', async () => {
+        const { manager, store, displayed, selection, platform } = await usePaymentSelection(true);
+        const other = PrivateOrderWithTickets.create({ id: 'b', number: 2, webshopId: displayed.webshopId, status: OrderStatus.Created });
+        await store.putAll([other]);
+        const canceled = displayed.clone();
+        canceled.status = OrderStatus.Canceled;
+        await Storage.keyValue.setItem(`${manager.database.databaseName}:payment-refresh:${displayed.id}`, crypto.randomUUID());
+        const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(canceled);
+        const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
+        onTestFinished(() => decode.mockRestore());
+        const { builder } = paymentActions(manager, platform);
+        const remove = vi.spyOn(builder, 'deleteOrders').mockResolvedValue();
+        const selected = selection(true);
+        const markedRows = new Map([[displayed.id, displayed], [other.id, other]]);
+        await builder.getActions().find(item => item.icon === 'trash')!.handle({
+            ...selected,
+            markedRows,
+            filter: new LimitedFilteredRequest({
+                sort: selected.filter.sort, limit: 1,
+                filter: { id: { $in: [...markedRows.keys()] }, status: { $in: [OrderStatus.Created] } },
+            }),
+        });
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(remove).toHaveBeenCalledOnce();
+        expect(remove.mock.calls[0][0].map(order => order.id)).toEqual([other.id]);
+        expect(decode.mock.results.filter(result => result.value instanceof PrivateOrderWithTickets && result.value.id === other.id)).toHaveLength(1);
     });
 
     it('skips grouped selection handlers when the marked order no longer matches', async () => {

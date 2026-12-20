@@ -307,9 +307,17 @@ export class WebshopOrdersRepo {
         }
 
         if (verify.size) {
-            const verified = new Map<string, PrivateOrder>();
-            await this.verifyOrders(verify, verified);
-            patched = patched.map(order => verified.get(order.id) ?? order);
+            const accepted = new Map(patched.map(order => [order.id, order]));
+            await this.verifyOrders(verify, accepted);
+            // While one order was being verified, another may have changed in a different tab.
+            await this.store.refreshSyncEvents(accepted, payments);
+            patched = patched.map((order) => {
+                const current = accepted.get(order.id);
+                if (!current) {
+                    throw new StalePaymentError(order.id);
+                }
+                return current;
+            });
         }
         // A verification GET can overlap a failed payment write for any order in the batch.
         await Promise.all(patched.map(order => this.store.assertPaymentCurrent(order.id)));
@@ -434,6 +442,19 @@ export class WebshopOrdersRepo {
         if (unresolved.length) {
             await this.store.invalidatePayments(unresolved, { baseRevision: snapshot.revision, payments: new Map() });
             throw new StalePaymentError();
+        }
+    }
+
+    async refreshInvalidatedCandidates(ids: ReadonlySet<string>, signal?: AbortSignal) {
+        for (const id of ids) {
+            signal?.throwIfAborted();
+            const marker = await this.store.paymentInvalidation(id);
+            if (marker || this.store.needsPaymentRefresh(id)) {
+                const fresh = await this.fetchById(id, marker).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+                if (!fresh) {
+                    throw new StalePaymentError(id, marker ?? undefined);
+                }
+            }
         }
     }
 
