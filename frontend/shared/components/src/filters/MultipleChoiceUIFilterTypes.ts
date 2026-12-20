@@ -17,13 +17,3 @@ export class MultipleChoiceUIFilterOption implements FilterOptionVisual {
         this.image = visual.image;
     }
 }
-
-export interface MultipleChoiceUIFilterEditor {
-    selectedOptions: MultipleChoiceUIFilterOption[];
-    configuration: {
-        showOptionSelectAll: boolean;
-    };
-    builder: {
-        multipleChoiceOptions: MultipleChoiceUIFilterOption[];
-    };
-}

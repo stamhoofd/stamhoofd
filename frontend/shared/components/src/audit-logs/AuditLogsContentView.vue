@@ -53,8 +53,6 @@
 </template>
 
 <script setup lang="ts">
-import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
-import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import DateSelection from '#inputs/DateSelection.vue';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
@@ -70,7 +68,7 @@ import type { UIFilter } from '../filters/UIFilter';
 
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
-import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
+import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import AuditLogRow from './components/AuditLogRow.vue';
 import type { AuditLogCustomRenderers } from './components/RenderTextComponent';
 
@@ -86,7 +84,7 @@ const props = withDefaults(
         customRenderers: undefined,
     });
 
-const { presentPositionableSheet } = usePositionableSheet();
+const { presentFilterList } = useFilterListSheet();
 
 const filterBuilders = useAuditLogUIFilterBuilders();
 const selectedUIFilter = ref(null) as Ref<null | UIFilter>;
@@ -133,24 +131,14 @@ watch(() => {
     fetcher.setFilter(filter);
 }, { immediate: true });
 
-async function editFilter(log: MouseEvent) {
+async function editFilter(event: MouseEvent) {
     if (!filterBuilders) {
         return;
     }
-    const filter = selectedUIFilter.value ?? filterBuilders[0].create();
     if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filter;
+        selectedUIFilter.value = filterBuilders[0].create();
     }
-
-    await presentPositionableSheet(log, {
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('../filters/UIFilterEditor.vue'), {
-                    filter,
-                }),
-            }),
-        ],
-    });
+    await presentFilterList(event, selectedUIFilter.value);
 }
 
 function groupLogs(logs: AuditLog[]) {

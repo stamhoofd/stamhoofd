@@ -80,6 +80,9 @@ type FilterSheetSection = {
 const show = useShow();
 const query = ref('');
 
+// A root that combines its filters with “of” by default (the audit log) adds a filter as one more “of” condition
+const followsMode = props.nested || props.followMode || props.filter.builder.defaultMode === GroupUIFilterMode.Or;
+
 const builder = computed(() => props.list ?? props.filter.builder);
 const listTitle = computed(() => props.list ? Formatter.capitalizeFirstLetter(props.list.name) : undefined);
 const andOrGroupKey = 'and-or-group';
@@ -192,7 +195,7 @@ function findExistingFilter(item: FilterSheetItem): UIFilter | undefined {
 function createHandlers(item: FilterSheetItem, existing: UIFilter | undefined): UIFilterSheetHandlers {
     const relation = item.relation;
     const handlers = createFilterEditHandlers(props.filter, existing, {
-        followMode: props.nested || props.followMode,
+        followMode: followsMode,
         keepGroup: item.key === andOrGroupKey,
         wrap: relation ? edited => wrapFilterInRelation(relation, edited) : undefined,
         onChange: () => {
@@ -208,7 +211,7 @@ function create(item: FilterSheetItem): UIFilter {
     const filter = item.builder.create();
     if (item.key === andOrGroupKey && filter instanceof GroupUIFilter) {
         // In the filters of a table, a new filter narrows the results, like “en”
-        filter.mode = oppositeMode(props.nested || props.followMode ? props.filter.mode : GroupUIFilterMode.And);
+        filter.mode = oppositeMode(followsMode ? props.filter.mode : GroupUIFilterMode.And);
     }
     return filter;
 }
@@ -220,8 +223,9 @@ async function choose(item: FilterSheetItem) {
                 AsyncComponent(() => import('./UIFilterSheetRootView.vue'), {
                     filter: props.filter,
                     list: item.builder,
-                    followMode: props.followMode,
+                    followMode: followsMode,
                     saveHandler: props.saveHandler,
+                    appliedHandler: props.appliedHandler,
                 }),
             ],
         });
@@ -232,7 +236,9 @@ async function choose(item: FilterSheetItem) {
     const handlers = createHandlers(item, existing);
     // A group gets the title of the item: “Filtergroep (en/of)” is not the name of its builder
     const sheet = filter instanceof GroupUIFilter ? filter.getSheetComponent(handlers, { title: item.label }) : filter.getSheetComponent(handlers);
-    const editor = sheet ?? AsyncComponent(() => import('./UIFilterEditor.vue'), { filter, ...handlers });
-    await show({ components: [editor] });
+    if (!sheet) {
+        return;
+    }
+    await show({ components: [sheet] });
 }
 </script>

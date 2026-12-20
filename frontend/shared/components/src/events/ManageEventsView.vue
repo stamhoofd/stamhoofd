@@ -62,7 +62,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useAppContext } from '#context/appContext.ts';
 import { useEventsObjectFetcher } from '#fetchers/useEventsObjectFetcher.ts';
 import { useEventTypes } from '#hooks/useEventTypes.ts';
-import { ComponentWithProperties, defineRoute, NavigationController, useNavigate, usePresent } from '@stamhoofd/browser-navigation';
+import { defineRoute, useNavigate, usePresent } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { Event, isEmptyFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
@@ -78,7 +78,7 @@ import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
-import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
+import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import ScrollableSegmentedControl from '../inputs/ScrollableSegmentedControl.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import EventRow from './components/EventRow.vue';
@@ -99,7 +99,7 @@ const organization = useOrganization();
 const platform = usePlatform();
 const eventTypes = useEventTypes();
 const $navigate = useNavigate();
-const { presentPositionableSheet } = usePositionableSheet();
+const { presentFilterList } = useFilterListSheet();
 const auth = useAuth();
 const eventPermissions = useEventPermissions();
 
@@ -306,20 +306,10 @@ async function editFilter(event: MouseEvent) {
     if (!filterBuilders.value) {
         return;
     }
-    const filter = selectedUIFilter.value ?? filterBuilders.value[0].create();
     if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filter;
+        selectedUIFilter.value = filterBuilders.value[0].create();
     }
-
-    await presentPositionableSheet(event, {
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('../filters/UIFilterEditor.vue'), {
-                    filter,
-                }),
-            }),
-        ],
-    });
+    await presentFilterList(event, selectedUIFilter.value);
 }
 
 async function onSaveDuplicateEvent(event: Event) {

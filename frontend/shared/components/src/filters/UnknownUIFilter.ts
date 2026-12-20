@@ -1,13 +1,10 @@
-import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
-import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 
 import type { UIFilterBuilder } from './UIFilter';
 import { UIFilter } from './UIFilter';
-import type { UnknownUIFilterData } from './UnknownUIFilterData';
 
-export class UnknownUIFilter extends UIFilter<UnknownFilterBuilder> implements UnknownUIFilterData {
-    value: UnknownUIFilterData['value'];
+export class UnknownUIFilter extends UIFilter<UnknownFilterBuilder> {
+    value: StamhoofdFilter;
 
     constructor(data: Partial<UnknownUIFilter>, options: { isInverted?: boolean } = {}) {
         super(data, options);
@@ -20,12 +17,6 @@ export class UnknownUIFilter extends UIFilter<UnknownFilterBuilder> implements U
 
     flatten() {
         return super.flatten();
-    }
-
-    getComponent(): ComponentWithProperties {
-        return AsyncComponent(() => import('./UnknownUIFilterView.vue'), {
-            filter: this,
-        });
     }
 
     get styledDescription() {

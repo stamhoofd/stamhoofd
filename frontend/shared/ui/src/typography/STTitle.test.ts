@@ -1,7 +1,7 @@
 import '../../.storybook/preview.scss';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { h } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import STTitle from './STTitle.vue';
 
 test('renders a heading without class attribute, so the automatic view styles apply', () => {
@@ -69,4 +69,24 @@ test('ignores the actions slot outside level 2, because only h2 has styles for i
     expect(heading.querySelector('button')).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
+});
+
+test('shows actions that the parent only adds later, such as Wissen once there are filters', async () => {
+    const showActions = ref(false);
+    const Parent = defineComponent({
+        setup() {
+            return () => h(STTitle, { level: 2 }, {
+                default: () => 'Filters',
+                ...(showActions.value ? { actions: () => h('button', 'Wissen') } : {}),
+            });
+        },
+    });
+    const screen = render(Parent);
+    expect(screen.container.querySelector('button')).toBeNull();
+
+    showActions.value = true;
+    await nextTick();
+
+    expect(screen.container.querySelector('h2 button')?.textContent).toBe('Wissen');
+    expect(screen.container.querySelector('h2')!.classList.contains('style-with-button')).toBe(true);
 });

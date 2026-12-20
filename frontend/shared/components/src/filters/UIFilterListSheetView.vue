@@ -44,11 +44,12 @@ import { getUIFilterPill } from './UIFilterPillData';
 import { UnknownUIFilter } from './UnknownUIFilter';
 
 /**
- * The active filters of a table on a phone, in a bottom sheet: the table only shows a dot on its filter button.
- * A pill opens the editor of its filter, + Filter the list of filters. Both come back here after Toepassen.
+ * The active filters of a list without filter pills, such as a table on a phone (in a bottom sheet) or a list with
+ * only a filter button (see useFilterListSheet). A pill opens the editor of its filter, + Filter the list of filters.
+ * Both come back here after Toepassen.
  */
 const props = defineProps<{
-    /** The root filter of a table. Its filters are combined with “and” and each get a pill. */
+    /** The root filter of a list. Its filters are combined with “and” and each get a pill. */
     filter: GroupUIFilter;
 }>();
 
@@ -96,7 +97,10 @@ async function edit(filter: UIFilter, segment: FilterPillSegment, event: MouseEv
         deleteHandler: () => removeFilterFromGroup(props.filter, filter),
         appliedHandler: backToFilters,
     };
-    const editor = filter.getSheetComponent(handlers) ?? AsyncComponent(() => import('./UIFilterEditor.vue'), { filter, ...handlers });
+    const editor = filter.getSheetComponent(handlers);
+    if (!editor) {
+        return;
+    }
     await show({ components: [editor] });
 }
 </script>

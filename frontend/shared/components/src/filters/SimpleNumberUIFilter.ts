@@ -20,12 +20,6 @@ export class SimpleNumberUIFilter extends UIFilter<SimpleNumberFilterBuilder> {
         return this.value;
     }
 
-    getComponent(): ComponentWithProperties {
-        return AsyncComponent(() => import('./SimpleNumberUIFilterView.vue'), {
-            filter: this,
-        });
-    }
-
     getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties {
         return AsyncComponent(() => import('./NumberUIFilterSheetView.vue'), {
             filter: this,

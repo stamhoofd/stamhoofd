@@ -37,8 +37,7 @@
 </template>
 
 <script setup lang="ts">
-import { ComponentWithProperties, defineRoute, NavigationController, useNavigate } from '@stamhoofd/browser-navigation';
-import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
+import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import { useAppContext } from '@stamhoofd/components/context/appContext.ts';
 import EventRow from '@stamhoofd/components/events/components/EventRow.vue';
 
@@ -52,7 +51,7 @@ import { useVisibilityChange } from '@stamhoofd/components/hooks/useVisibilityCh
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useInfiniteObjectFetcher } from '@stamhoofd/components/tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '@stamhoofd/components/tables/InfiniteObjectFetcherEnd.vue';
-import { usePositionableSheet } from '@stamhoofd/components/tables/usePositionableSheet.ts';
+import { useFilterListSheet } from '@stamhoofd/components/filters/components/useFilterListSheet.ts';
 import { useMemberManager } from '@stamhoofd/frontend-application/MemberManager';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { Event, isEmptyFilter, isEqualFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
@@ -66,7 +65,7 @@ const searchQuery = ref('');
 const organization = useOrganization();
 const platform = usePlatform();
 const $navigate = useNavigate();
-const { presentPositionableSheet } = usePositionableSheet();
+const { presentFilterList } = useFilterListSheet();
 const memberManager = useMemberManager();
 
 const organizations = computed(() => organization.value ? [organization.value] : (memberManager.family.organizations ?? []));
@@ -168,20 +167,10 @@ async function editFilter(event: MouseEvent) {
     if (!filterBuilders.value) {
         return;
     }
-    const filter = selectedUIFilter.value ?? filterBuilders.value[0].create();
     if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filter;
+        selectedUIFilter.value = filterBuilders.value[0].create();
     }
-
-    await presentPositionableSheet(event, {
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('@stamhoofd/components/filters/UIFilterEditor.vue'), {
-                    filter,
-                }),
-            }),
-        ],
-    });
+    await presentFilterList(event, selectedUIFilter.value);
 }
 
 function getRequiredFilter(): StamhoofdFilter | null {

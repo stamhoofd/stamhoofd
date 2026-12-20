@@ -223,7 +223,6 @@ describe('UIFilterPills', () => {
                 import('../UIFilterOperatorSheetView.vue'),
                 import('../RelationOperatorSheetView.vue'),
                 import('../StringUIFilterSheetView.vue'),
-                import('../UIFilterEditor.vue'),
                 import('../MultipleChoiceUIFilterSheetView.vue'),
                 import('../NumberUIFilterSheetView.vue'),
                 import('./UIFilterGroupPopover.vue'),

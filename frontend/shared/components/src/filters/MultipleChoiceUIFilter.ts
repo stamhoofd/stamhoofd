@@ -7,7 +7,6 @@ import { Formatter } from '@stamhoofd/utility';
 import type { StyledDescription, UIFilterBuilder, UiFilterOptions, UIFilterSheetHandlers, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 import { MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilterTypes';
-import type { MultipleChoiceUIFilterEditor } from './MultipleChoiceUIFilterTypes';
 
 export { MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilterTypes';
 
@@ -16,7 +15,7 @@ export enum MultipleChoiceUIFilterMode {
     Or = 'Or',
 }
 
-export class MultipleChoiceUIFilter extends UIFilter<MultipleChoiceFilterBuilder> implements MultipleChoiceUIFilterEditor {
+export class MultipleChoiceUIFilter extends UIFilter<MultipleChoiceFilterBuilder> {
     selectedOptions: MultipleChoiceUIFilterOption[] = [];
     configuration: MultipleChoiceUiFilterConfiguration;
 
@@ -43,12 +42,6 @@ export class MultipleChoiceUIFilter extends UIFilter<MultipleChoiceFilterBuilder
         }
 
         return super.flatten();
-    }
-
-    getComponent(): ComponentWithProperties {
-        return AsyncComponent(() => import('./MultipleChoiceUIFilterView.vue'), {
-            filter: this,
-        });
     }
 
     override getSheetComponent({ saveHandler, appliedHandler }: UIFilterSheetHandlers): ComponentWithProperties {

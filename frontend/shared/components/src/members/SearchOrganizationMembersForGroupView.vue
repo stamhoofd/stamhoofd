@@ -54,8 +54,6 @@
 
 <script setup lang="ts">
 import type { Decoder } from '@stamhoofd/common-encoding';
-import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
-import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import ExternalOrganizationContainer from '#containers/ExternalOrganizationContainer.vue';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
@@ -64,7 +62,7 @@ import type { UIFilter } from '#filters/UIFilter.ts';
 
 import { useErrors } from '#errors/useErrors.ts';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
-import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
+import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import type { Group, Organization, PlatformMember, RegisterCheckout, SortList } from '@stamhoofd/structures';
 import { assertSort, isEmptyFilter, LimitedFilteredRequest, MembersBlob, PaginatedResponseDecoder, PlatformFamily, RegisterItem, SortItemDirection } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
@@ -96,7 +94,7 @@ const searchQuery = ref('');
 const context = useContext();
 const contextOrganization = useOrganization();
 const platform = usePlatform();
-const { presentPositionableSheet } = usePositionableSheet();
+const { presentFilterList } = useFilterListSheet();
 const navigate = useNavigationActions();
 const errors = useErrors();
 const saving = ref(false);
@@ -109,20 +107,10 @@ async function editFilter(event: MouseEvent) {
     if (!filterBuilders.value) {
         return;
     }
-    const filter = selectedUIFilter.value ?? filterBuilders.value[0].create();
     if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filter;
+        selectedUIFilter.value = filterBuilders.value[0].create();
     }
-
-    await presentPositionableSheet(event, {
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('#filters/UIFilterEditor.vue'), {
-                    filter,
-                }),
-            }),
-        ],
-    });
+    await presentFilterList(event, selectedUIFilter.value);
 }
 
 function resetFilter() {

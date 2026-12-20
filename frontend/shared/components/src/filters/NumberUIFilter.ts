@@ -8,9 +8,8 @@ import { NumberFilterFormat } from './NumberFilterFormat.ts';
 import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper, UIFilterSheetHandlers } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 import { UINumberFilterMode } from './UINumberFilterMode.ts';
-import type { NumberUIFilterEditor } from './NumberUIFilterTypes.ts';
 
-export class NumberUIFilter extends UIFilter<NumberFilterBuilder> implements NumberUIFilterEditor {
+export class NumberUIFilter extends UIFilter<NumberFilterBuilder> {
     value = 0;
     mode: UINumberFilterMode = UINumberFilterMode.Equals;
 
@@ -59,12 +58,6 @@ export class NumberUIFilter extends UIFilter<NumberFilterBuilder> implements Num
                 },
             };
         }
-    }
-
-    getComponent(): ComponentWithProperties {
-        return AsyncComponent(() => import('./NumberUIFilterView.vue'), {
-            filter: this,
-        });
     }
 
     getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties {

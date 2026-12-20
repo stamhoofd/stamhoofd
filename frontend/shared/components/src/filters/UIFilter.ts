@@ -1,7 +1,7 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
-import type { PropertyFilter, StamhoofdFilter, StamhoofdNotFilter, WrapperFilter } from '@stamhoofd/structures';
-import { isEmptyFilter, unwrapFilter, wrapFilter } from '@stamhoofd/structures';
+import type { StamhoofdFilter, StamhoofdNotFilter, WrapperFilter } from '@stamhoofd/structures';
+import { unwrapFilter, wrapFilter } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 
 export type UIFilterWrapper = ((value: StamhoofdFilter) => StamhoofdFilter);
@@ -211,12 +211,7 @@ export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilte
     }
 
     /**
-     * Return the Vue component to edit this filter
-     */
-    abstract getComponent(): ComponentWithProperties;
-
-    /**
-     * The view that edits this filter in the compact filter sheet of a table, or null to use UIFilterEditor there.
+     * The view that edits this filter in the compact filter sheet of a table, or null for a filter that can only be removed.
      * A live editor can call `saveHandler` after every change.
      */
     getSheetComponent(_handlers: UIFilterSheetHandlers): ComponentWithProperties | null {
@@ -241,37 +236,4 @@ export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilte
  */
 export function getOperatorChoices(filter: UIFilter): StyledDescriptionChoice[] {
     return filter.styledDescription[1]?.choices ?? [];
-}
-
-export function filterToString(filter: StamhoofdFilter, builder: UIFilterBuilder) {
-    const uiFilter = builder.fromFilter(filter);
-    if (uiFilter) {
-        return uiFilter.description;
-    }
-    return $t('%bn');
-}
-
-export function propertyFilterToString(filter: PropertyFilter, builder: UIFilterBuilder) {
-    if (filter.enabledWhen === null || isEmptyFilter(filter.enabledWhen)) {
-        if (filter.requiredWhen === null) {
-            return $t('%14p');
-        }
-        if (isEmptyFilter(filter.requiredWhen)) {
-            return $t('%Qk');
-        }
-
-        return $t('%bo') + ' ' + filterToString(filter.requiredWhen, builder) + ' ' + $t('%bp');
-    }
-
-    const enabledDescription = filterToString(filter.enabledWhen, builder);
-
-    if (filter.requiredWhen === null) {
-        return $t('%bq') + ' ' + enabledDescription + ' ' + $t('%br');
-    }
-
-    if (isEmptyFilter(filter.requiredWhen)) {
-        return $t('%bq') + ' ' + enabledDescription;
-    }
-
-    return $t('%bq') + ' ' + enabledDescription + ' ' + $t('%bs') + ' ' + filterToString(filter.requiredWhen, builder) + ')';
 }

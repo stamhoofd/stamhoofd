@@ -92,8 +92,6 @@
 
 <script lang="ts" setup>
 import { reportCaughtException } from '#errors/reportCaughtException';
-import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
-import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import EventRow from '#events/components/EventRow.vue';
 import type { UIFilter } from '#filters/UIFilter.ts';
 import GroupAvatar from '#GroupAvatar.vue';
@@ -113,7 +111,7 @@ import { useEventUIFilterBuilders } from '#filters/filterBuilders.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
-import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
+import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import { useNavigationActions } from '#types/NavigationActions.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
@@ -139,7 +137,7 @@ const organization = useOrganization();
 const platform = usePlatform();
 const filterBuilders = useEventUIFilterBuilders({ platform: platform.value, organizations: organization.value ? [organization.value] : [], app: useAppContext() });
 const selectedUIFilter = ref(null) as Ref<null | UIFilter>;
-const { presentPositionableSheet } = usePositionableSheet();
+const { presentFilterList } = useFilterListSheet();
 const objectFetcher = useEventsObjectFetcher({
     get requiredFilter() {
         return getRequiredFilter();
@@ -240,20 +238,10 @@ async function editFilter(event: MouseEvent) {
     if (!filterBuilders.value) {
         return;
     }
-    const filter = selectedUIFilter.value ?? filterBuilders.value[0].create();
     if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filter;
+        selectedUIFilter.value = filterBuilders.value[0].create();
     }
-
-    await presentPositionableSheet(event, {
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('#filters/UIFilterEditor.vue'), {
-                    filter,
-                }),
-            }),
-        ],
-    });
+    await presentFilterList(event, selectedUIFilter.value);
 }
 
 </script>

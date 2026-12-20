@@ -6,7 +6,7 @@ import { Formatter } from '@stamhoofd/utility';
 
 import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterSheetHandlers, UIFilterUnwrapper, UIFilterWrapper } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
-import { UIDateFilterMode, type DateUIFilterEditor } from './DateUIFilterTypes';
+import { UIDateFilterMode } from './DateUIFilterTypes';
 
 export { UIDateFilterMode } from './DateUIFilterTypes';
 
@@ -18,7 +18,7 @@ function getEndOfDay(date: Date): Date {
     return Formatter.luxon(date).endOf('day').toJSDate();
 }
 
-export class DateUIFilter extends UIFilter<DateFilterBuilder> implements DateUIFilterEditor {
+export class DateUIFilter extends UIFilter<DateFilterBuilder> {
     value: Date | null = new Date();
     mode: UIDateFilterMode = UIDateFilterMode.Equals;
 
@@ -92,12 +92,6 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> implements DateUIF
         if (this.value === null && (mode === UIDateFilterMode.GreaterThan || mode === UIDateFilterMode.LessThan)) {
             this.value = new Date();
         }
-    }
-
-    getComponent(): ComponentWithProperties {
-        return AsyncComponent(() => import('./DateUIFilterView.vue'), {
-            filter: this,
-        });
     }
 
     getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties {

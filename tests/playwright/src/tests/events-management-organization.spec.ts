@@ -236,6 +236,31 @@ test.describe('Events management', () => {
             scenario,
         });
     });
+
+    test('the filter button lists the active filters, where + Filter adds one that filters the events', async ({
+        page,
+        pages,
+    }) => {
+        const scenario = await seedScenario({
+            seedId: 'filter',
+        });
+
+        await loginAndOpenEventsTab({ page, pages, scenario });
+        await expect(eventRow(page, scenario.names.visibleNationalA)).toHaveCount(1);
+
+        await page.locator('#settings-view .input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        const sheet = page.locator('.positionable-sheet');
+        const filters = sheet.getByRole('group', { name: 'Filters' });
+        await filters.getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.getByRole('option', { name: 'Lokale groep', exact: true }).click();
+        await sheet.getByRole('option', { name: /Events Organization/ }).click();
+        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+
+        // Toepassen goes back to the active filters
+        await expect(filters.getByTestId('filter-pill')).toHaveText([/Lokale groep\s*is\s*Events Organization/]);
+        await expect(eventRow(page, scenario.names.visibleNationalA)).toHaveCount(0);
+        await expect(eventRow(page, scenario.names.invisibleOrganization)).toHaveCount(1);
+    });
 });
 
 test.describe('Duplicate event', () => {

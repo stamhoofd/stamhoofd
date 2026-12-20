@@ -7,14 +7,14 @@ import { FilterWrapperMarker } from '@stamhoofd/structures';
 import STBottomSheet from '@stamhoofd/ui/overlays/STBottomSheet.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { describe, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, reactive } from 'vue';
 import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import type { GroupUIFilter } from './GroupUIFilter';
-import { GroupUIFilterBuilder } from './GroupUIFilter';
+import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
@@ -30,9 +30,13 @@ const age = new NumberFilterBuilder({ key: 'age', name: 'Leeftijd', icon: 'histo
 const city = new StringFilterBuilder({ key: 'city', name: 'Gemeente', icon: 'location' });
 const missingData = new StringFilterBuilder({ key: 'missing', name: 'Ontbrekende gegevens van een lid die nog ingevuld moeten worden', icon: 'warning' });
 
+// A list of filters without a relation, like a questionnaire
+const allergies = new StringFilterBuilder({ key: 'allergies', name: 'Allergieën', icon: 'text-style' });
+const questionnaire = new GroupUIFilterBuilder({ name: 'Medische fiche', icon: 'file', builders: [allergies] });
+
 const root = new GroupUIFilterBuilder({
     icon: 'category',
-    builders: [ageGroups, age, city, missingData],
+    builders: [ageGroups, age, city, missingData, questionnaire],
 });
 
 function readFilter(filter: StamhoofdFilter | null) {
@@ -131,6 +135,46 @@ describe('UIFilterListSheetView', () => {
         await expect.poll(() => filter.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { groupId: { $in: ['kapoenen', 'givers'] } }] });
         await expect.element(pills().nth(0)).toHaveTextContent(/Leeftijd\s*≥\s*7/);
         await expect.element(pills().nth(1)).toHaveTextContent(/Leeftijdsgroep\s*is\s*Kapoenen, Givers/);
+    });
+
+    test('adds a question of a questionnaire with Toepassen and goes back to the filters', async () => {
+        const filter = readFilter(null);
+        await open(filter);
+
+        await openFilterList();
+        await page.getByRole('option', { name: 'Medische fiche' }).click();
+        await page.getByRole('option', { name: 'Allergieën' }).click();
+        await expect.element(page.getByRole('heading', { name: 'Allergieën' }), { timeout: 5000 }).toBeVisible();
+        await userEvent.keyboard('noten');
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect.element(filtersList()).toBeVisible();
+        await expect.poll(() => filter.build()).toEqual({ allergies: { $contains: 'noten' } });
+        await expect.element(pills().nth(0)).toHaveTextContent(/Allergieën/);
+    });
+
+    test('a root that combines with “of” by default, like the audit log, adds a filter as one more “of” condition', async () => {
+        const orRoot = new GroupUIFilterBuilder({ icon: 'category', builders: [ageGroups, city], defaultMode: GroupUIFilterMode.Or });
+        const filter = reactive<object>(orRoot.create()) as GroupUIFilter;
+        await open(filter);
+
+        await openFilterList();
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await expect.element(filtersList()).toBeVisible();
+        expect(filter.mode).toBe(GroupUIFilterMode.Or);
+
+        await openFilterList();
+        await page.getByRole('option', { name: 'Gemeente' }).click();
+        await expect.element(page.getByRole('heading', { name: 'Gemeente' }), { timeout: 5000 }).toBeVisible();
+        await userEvent.keyboard('Gent');
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect.element(filtersList()).toBeVisible();
+        await expect.poll(() => filter.build()).toEqual({ $or: [{ groupId: { $in: ['kapoenen'] } }, { city: { $contains: 'Gent' } }] });
+        // One filter group pill, because the pills can only be combined with “en”
+        await expect.poll(() => pills().elements().length).toBe(1);
     });
 
     test('going back without Toepassen adds nothing', async () => {
