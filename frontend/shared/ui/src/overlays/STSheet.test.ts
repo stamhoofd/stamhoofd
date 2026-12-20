@@ -272,11 +272,21 @@ test.each([
             Object.defineProperty(event, 'timeStamp', { value: timeStamp });
             handle.dispatchEvent(event);
         };
-        let draw!: FrameRequestCallback;
+        let nextFrame = 0;
+        const pending = new Map<number, FrameRequestCallback>();
         const frames = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
-            draw = callback;
-            return 1;
+            pending.set(++nextFrame, callback);
+            return nextFrame;
         });
+        const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+            pending.delete(id);
+        });
+        const draw = (time: number) => {
+            expect(pending.size).toBe(1);
+            const [callback] = pending.values();
+            pending.clear();
+            callback(time);
+        };
         try {
             touch('pointerdown', 60, 0);
             touch('pointermove', 280, 100);
@@ -285,10 +295,12 @@ test.each([
             touch('lostpointercapture', 280, 110);
             draw(frame);
             touch('pointerdown', 60, start);
+            expect(pending.size).toBe(0);
             touch('pointermove', 160, start + 30);
             draw(start + 35);
             expect(top() - initial).toBeCloseTo(92);
         } finally {
+            cancel.mockRestore();
             frames.mockRestore();
         }
     } finally {
