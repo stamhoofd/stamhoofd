@@ -184,13 +184,13 @@ describe('NumberUIFilterSheetView', () => {
         await expect.poll(() => filter.build()).toEqual({ $and: [{ balance: { $gt: 5_5000 } }, { startTime: { $eq: 9 * 60 + 30 } }] });
     });
 
-    test('shows an amount filter as a price field with €, and the pill as a price', async () => {
+    test('shows an amount filter as a price field with euro like other price fields, and the pill as a price', async () => {
         const filter = readFilter(null);
         await openFilterSheet(filter);
         await choose('Openstaand bedrag');
 
         await userEvent.keyboard('15');
-        expect(document.querySelector('.st-menu-field .float-input')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('15 €');
+        expect(document.querySelector('.st-menu-field .float-input')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('15 euro');
         await expect.element(field('Openstaand bedrag')).toHaveAttribute('inputmode', 'decimal');
         await userEvent.keyboard('{Enter}');
 
