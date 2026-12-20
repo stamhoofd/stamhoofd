@@ -157,40 +157,21 @@ export function useTableSelection<Value extends TableListable>(
             }
         }
 
+        if (customMarkedRows === undefined && showSelection.value && matchingSelection.value?.count === 0 && markedRows.size > 0) {
+            // No marks match this search. Auto-select actions must not fall back to every result.
+            customMarkedRows = [];
+            customMarkedRowsSelected = true;
+        }
+
         if (customMarkedRows !== undefined) {
             if (customMarkedRowsSelected === undefined) {
                 customMarkedRowsSelected = true;
             }
 
-            let idFilter: StamhoofdFilter = {
-                id: {
-                    $in: customMarkedRows.map(i => i.id),
-                },
-            };
-
-            if (forceFilter) {
-                idFilter = mergeFilters([
-                    {
-                        id: {
-                            $in: customMarkedRows.map(i => i.id),
-                        },
-                    },
-                    props.tableObjectFetcher.filter,
-                ]);
-            }
-
+            const idFilter = getSelectionIdFilter(customMarkedRows, props.tableObjectFetcher.objectFetcher.preserveExplicitSelection);
             const filter = customMarkedRowsSelected
-                ? idFilter
-                : (
-                        customMarkedRows.length
-                            ? mergeFilters([
-                                    props.tableObjectFetcher.filter,
-                                    {
-                                        $not: idFilter,
-                                    },
-                                ])
-                            : props.tableObjectFetcher.filter
-                    );
+                ? (forceFilter ? mergeFilters([idFilter, props.tableObjectFetcher.filter]) : idFilter)
+                : mergeFilters([props.tableObjectFetcher.filter, customMarkedRows.length ? { $not: idFilter } : null]);
 
             return {
                 filter: new LimitedFilteredRequest({
@@ -485,4 +466,18 @@ export function useTableSelection<Value extends TableListable>(
         buildSelectionObject, getExpectedSelectionLength,
         visibleRows, getSelectionValue, isRowFocused, toggleRow, onClickRow, onRightClickRow,
     };
+}
+
+// The SQL filter compiler accepts at most 1,000 values per $in.
+function getSelectionIdFilter(rows: TableListable[], splitLargeSelections = false): StamhoofdFilter {
+    const ids = rows.map(row => row.id);
+    const limit = 1000;
+    if (!splitLargeSelections || ids.length <= limit) {
+        return { id: { $in: ids } };
+    }
+    const parts: StamhoofdFilter[] = [];
+    for (let start = 0; start < ids.length; start += limit) {
+        parts.push({ id: { $in: ids.slice(start, start + limit) } });
+    }
+    return { $or: parts };
 }

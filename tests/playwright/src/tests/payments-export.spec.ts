@@ -225,59 +225,78 @@ test.describe('Payments Excel export @payments-export', () => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
     });
 
-    test('changes only the two payments in the confirmed total', async ({ page }) => {
-        test.slow();
-        const organization = await createOrganization('PaymentSelection');
-        // The dashboard loads at most 100 payments per page. Keep the two matching
-        // registrations first so they can be selected before the next page is loaded.
-        for (let i = 0; i < 100; i++) {
-            const payment = new Payment();
-            payment.organizationId = organization.id;
-            payment.method = PaymentMethod.Transfer;
-            payment.status = PaymentStatus.Succeeded;
-            payment.type = PaymentType.Payment;
-            payment.price = 1_0000;
-            payment.createdAt = new Date(Date.now() - 86_400_000);
-            payment.paidAt = payment.createdAt;
-            payment.transferDescription = 'Kampbetaling ' + i;
-            await payment.save();
-        }
-        const group = await new GroupFactory({ organization, name: new TranslatedString('Kapoenen'), price: 40_0000 }).create();
-        const createPayment = async (firstName: string, price: number) => {
-            const member = await new MemberFactory({ organization, firstName, lastName: 'Peeters' }).create();
-            return createPaidRegistration({ organization, member, group, price });
-        };
-        const first = await createPayment('Eva', 12_5000);
-        const second = await createPayment('Jan', 24_5000);
-        const other = await createPayment('Lies', 48_5000);
-        for (const payment of [first, second]) {
-            payment.transferDescription = 'Kampbetaling ' + payment.id;
-            await payment.save();
-        }
-        const user = await new UserFactory({
-            organization,
-            permissions: Permissions.create({ level: PermissionLevel.Full }),
-        }).create();
-        await loginAs({ page, user });
-        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/boekhouding/betalingen`);
-        const table = new TableHelper(page);
-        await table.waitForFirstRow();
-        await table.toggleSelectRow('48,50');
-        await page.getByTestId('table').getByTestId('search-input').fill('Kampbetaling');
-        await expect(table.getRow('48,50')).toHaveCount(0);
-        await table.toggleSelectRow('12,50');
-        await table.toggleSelectRow('24,50');
-        await table.clickAction('Markeer als niet betaald');
-        const confirmation = page.getByTestId('centered-message');
-        await expect(confirmation).toContainText(/Je wijzigt 2 betalingen voor in totaal €\s*37(?:,00)?\./);
-        const updated = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/organization/payments'));
-        await confirmation.getByRole('button', { name: 'Markeer als niet betaald' }).click();
-        expect((await updated).ok()).toBe(true);
-        await expect(confirmation).toHaveCount(0);
-        expect((await Payment.getByID(first.id))!.status).toBe(PaymentStatus.Created);
-        expect((await Payment.getByID(second.id))!.status).toBe(PaymentStatus.Created);
-        expect((await Payment.getByID(other.id))!.status).toBe(PaymentStatus.Succeeded);
-    });
+    for (const inverse of [false, true]) {
+        test(`changes only the two payments in the confirmed total (inverse: ${inverse})`, async ({ page }) => {
+            test.slow();
+            const organization = await createOrganization(inverse ? 'PaymentExclusions' : 'PaymentSelection');
+            // The dashboard loads at most 100 payments per page. Online payments must stay unchanged.
+            for (let i = 0; i < 100; i++) {
+                const payment = new Payment();
+                payment.organizationId = organization.id;
+                payment.method = inverse ? PaymentMethod.Bancontact : PaymentMethod.Transfer;
+                payment.status = PaymentStatus.Succeeded;
+                payment.type = PaymentType.Payment;
+                payment.price = 1_0000;
+                payment.createdAt = new Date(Date.now() - 86_400_000);
+                payment.paidAt = payment.createdAt;
+                payment.transferDescription = 'Kampbetaling ' + i;
+                await payment.save();
+            }
+            const group = await new GroupFactory({ organization, name: new TranslatedString('Kapoenen'), price: 40_0000 }).create();
+            const createPayment = async (firstName: string, price: number) => {
+                const member = await new MemberFactory({ organization, firstName, lastName: 'Peeters' }).create();
+                return createPaidRegistration({ organization, member, group, price });
+            };
+            const first = await createPayment('Eva', 12_5000);
+            const second = await createPayment('Jan', 24_5000);
+            const other = await createPayment('Lies', 48_5000);
+            const excluded = inverse ? await createPayment('Els', 18_5000) : null;
+            if (excluded) {
+                excluded.transferDescription = 'Kampbetaling ' + excluded.id;
+                await excluded.save();
+                // The second eligible transfer is beyond page one.
+                second.createdAt = new Date(Date.now() - 172_800_000);
+                second.paidAt = second.createdAt;
+            }
+            for (const payment of [first, second]) {
+                payment.transferDescription = 'Kampbetaling ' + payment.id;
+                await payment.save();
+            }
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            await loginAs({ page, user });
+            await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/boekhouding/betalingen`);
+            const table = new TableHelper(page);
+            await table.waitForFirstRow();
+            if (inverse) {
+                await table.toggleSelectAllRows();
+            }
+            await table.toggleSelectRow('48,50');
+            await page.getByTestId('table').getByTestId('search-input').fill('Kampbetaling');
+            await expect(table.getRow('48,50')).toHaveCount(0);
+            if (inverse) {
+                await table.toggleSelectRow('18,50');
+            } else {
+                await table.toggleSelectRow('12,50');
+                await table.toggleSelectRow('24,50');
+            }
+            await table.clickAction('Markeer als niet betaald');
+            const confirmation = page.getByTestId('centered-message');
+            await expect(confirmation).toContainText(/Je wijzigt 2 betalingen voor in totaal €\s*37(?:,00)?\./);
+            const updated = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname.endsWith('/organization/payments'));
+            await confirmation.getByRole('button', { name: 'Markeer als niet betaald' }).click();
+            expect((await updated).ok()).toBe(true);
+            await expect(confirmation).toHaveCount(0);
+            expect((await Payment.getByID(first.id))!.status).toBe(PaymentStatus.Created);
+            expect((await Payment.getByID(second.id))!.status).toBe(PaymentStatus.Created);
+            expect((await Payment.getByID(other.id))!.status).toBe(PaymentStatus.Succeeded);
+            if (excluded) {
+                expect((await Payment.getByID(excluded.id))!.status).toBe(PaymentStatus.Succeeded);
+            }
+        });
+    }
 
     test('exports every payment with the order it paid for, split into the articles that were ordered', async ({ page, browser }) => {
         // A customer order, two dashboard round trips and a server-side export

@@ -269,6 +269,38 @@ test('does not select all partial search results with as many matches as explici
     expect(selection.isAllSelected.value).toBe(true);
 });
 
+test('keeps an empty explicit intersection from becoming an export of all payments on the final page', () => {
+    const { selection, table } = usePaymentTable();
+    table.objects = [PaymentGeneral.create({ method: PaymentMethod.Transfer })];
+    table.totalFilteredCount = 2;
+    expect(selection.buildSelectionObject().markedRowsAreSelected).toBe(true);
+    table.objects.push(PaymentGeneral.create({ method: PaymentMethod.Transfer }));
+    expect(selection.hasSelection.value).toBe(false);
+    const data = selection.buildSelectionObject();
+    expect(data.markedRowsAreSelected).toBe(true);
+    expect(data.filter.filter).toEqual({ id: { $in: [] } });
+    expect(data.cachedAllValues).toBeUndefined();
+});
+
+test.each([true, false])('splits large payment filters without inverting the selection (explicit: %s)', (explicit) => {
+    const { selection, table } = usePaymentTable();
+    selection.isAllSelected.value = !explicit;
+    table.objects = Array.from({ length: 1002 }, () => PaymentGeneral.create({ method: PaymentMethod.Transfer }));
+    table.totalFilteredCount = table.objects.length;
+    const marked = table.objects.slice(0, 1001);
+    for (const [index, payment] of marked.entries()) {
+        const row = new VisibleRow<PaymentGeneral>();
+        row.value = payment;
+        row.currentIndex = index;
+        selection.toggleRow(row, explicit);
+    }
+    const data = selection.buildSelectionObject();
+    expect(data.markedRowsAreSelected).toBe(explicit);
+    const ids = marked.map(payment => payment.id);
+    const filter = { $or: [{ id: { $in: ids.slice(0, 1000) } }, { id: { $in: ids.slice(1000) } }] };
+    expect(data.filter.filter).toEqual(explicit ? filter : { $not: filter });
+});
+
 test('keeps an inverse selection actionable when the only exclusion is outside the search', async () => {
     const { actions, selection, previous, match, fetch, table, markPaid } = usePaymentTable();
     selection.isAllSelected.value = true;
