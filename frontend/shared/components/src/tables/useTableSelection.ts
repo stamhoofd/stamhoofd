@@ -183,9 +183,12 @@ export function useTableSelection<Value extends TableListable>(
         }
 
         let forceFilter = true;
-        if (customMarkedRows === undefined) {
-            // An empty intersection with the filter must not fall back to select-all.
-            if (showSelection.value && (hasSelection.value || groupedSelectionCount.value !== null)) {
+        if (customMarkedRows === undefined && showSelection.value) {
+            if (groupedSelectionCount.value === 0) {
+                // An empty inverse selection must not pick up new orders when the action fetches them.
+                customMarkedRows = [];
+                customMarkedRowsSelected = true;
+            } else if (hasSelection.value) {
                 // Keep all exclusions in the query in case a hidden order reappears during a sync.
                 customMarkedRows = markedRowsAreSelected.value && matchingMarkedRows.value ? matchingMarkedRows.value : [...markedRows.value.values()];
                 customMarkedRowsSelected = markedRowsAreSelected.value;
@@ -339,7 +342,7 @@ export function useTableSelection<Value extends TableListable>(
     function buildMenuSelection() {
         const selection = buildSelectionObject();
         // Pin single-row actions to the remaining order while bulk actions keep the inverse filter.
-        if (grouped.value && selection.markedRowsAreSelected === false && props.tableObjectFetcher.totalFilteredCount === values.value.length && groupedSelectionCount.value === 1) {
+        if ((grouped.value || selectedInGroup.value) && selection.markedRowsAreSelected === false && props.tableObjectFetcher.totalFilteredCount === values.value.length && groupedSelectionCount.value === 1) {
             const remaining = values.value.find(row => !selection.markedRows.has(row.id));
             if (remaining) {
                 return { selection, singleSelection: buildSelectionObject([remaining], true) };

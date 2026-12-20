@@ -436,18 +436,13 @@ test.each([
     await expectDetailNavigation(present, expected);
 });
 
-test.each(['general', 'row'])('offers single-order actions in the %s menu only for the last selected grouped order', async (entry) => {
-    const items = Array.from({ length: 11 }, (_, i) => ({ id: String(i), status: 'New' }));
-    const names = ['Open', 'Bewerken', 'Kopieer'];
-    const handled = vi.fn();
-    const actions = names.map(name => new InMemoryTableAction<Item>({
-        name, singleSelection: true, allowAutoSelectAll: false,
-        handler: orders => handled(name, orders.map(order => order.id)),
-    }));
+async function selectAllGroupedOrders(count: number, actions: TableAction<Item>[]) {
+    const items = Array.from({ length: count }, (_, i) => ({ id: String(i), status: 'New' }));
     const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, items, actions });
     table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
+    const stored = [...items];
     fetch.mockImplementation(async request => ({
-        results: items.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)),
+        results: stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)),
     }));
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
     await expect.element(page.getByRole('heading', { name: 'Group New' })).toBeVisible();
@@ -456,10 +451,70 @@ test.each(['general', 'row'])('offers single-order actions in the %s menu only f
     more.click();
     const all = menuProps();
     await all.actions.find((action: TableAction<Item>) => action.name === $t('%eH')).handle(all.selection);
-    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-row]')];
-    await expect.poll(() => rows().length).toBe(11);
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-row]')].filter(row => row.checkVisibility());
+    await expect.poll(() => rows().filter(row => row.querySelector('input')?.checked).length).toBe(count);
+    const renderMenu = () => render(TableActionsContextMenu, {
+        props: menuProps(),
+        global: {
+            config: { globalProperties: { $t, STAMHOOFD } as any },
+            provide: { reactive_navigation_pop: vi.fn().mockResolvedValue(undefined) },
+        },
+    });
+    return { table, stored, more, rows, menuProps, renderMenu };
+}
+
+test('blocks status changes for an empty grouped selection when another order arrives', async () => {
+    const cancel = new InMemoryTableAction<Item>({
+        name: 'Annuleren', allowAutoSelectAll: false, destructive: true,
+        handler: (orders) => {
+            for (const order of orders) {
+                order.status = 'Canceled';
+            }
+        },
+    });
+    const add = vi.fn();
+    const actions = [cancel, new InMemoryTableAction<Item>({ name: 'Toevoegen', needsSelection: false, handler: add })];
+    const { stored, more, rows, menuProps, renderMenu } = await selectAllGroupedOrders(2, actions);
+    for (const row of rows()) {
+        row.querySelector('input')!.click();
+    }
+    await expect.poll(() => document.querySelectorAll('[data-testid=table-row] input:checked').length).toBe(0);
+    more.click();
+    const menu = renderMenu();
+    const added = { id: 'C', status: 'New' };
+    stored.push(added);
+    await cancel.handle(menuProps().selection);
+    expect(added.status).toBe('New');
+    await expect.element(page.getByRole('button', { name: 'Annuleren', exact: true })).toHaveClass('disabled');
+    await page.getByRole('button', { name: 'Toevoegen', exact: true }).click();
+    await expect.poll(() => add.mock.calls.length).toBe(1);
+    await menu.unmount();
+});
+
+test.each([
+    { entry: 'general', layout: 'grouped' },
+    { entry: 'general', layout: 'ungrouped' },
+    { entry: 'general', layout: 'columns' },
+    { entry: 'row', layout: 'grouped' },
+    { entry: 'row', layout: 'ungrouped' },
+    { entry: 'row', layout: 'columns' },
+])('offers single-order actions in the $entry menu only for the last selected grouped order ($layout)', async ({ entry, layout }) => {
+    const names = ['Open', 'Bewerken', 'Kopieer'];
+    const handled = vi.fn();
+    const actions = names.map(name => new InMemoryTableAction<Item>({
+        name, singleSelection: true, allowAutoSelectAll: false,
+        handler: orders => handled(name, orders.map(order => order.id)),
+    }));
+    const { table, more, rows, menuProps, renderMenu } = await selectAllGroupedOrders(11, actions);
     for (const row of rows().slice(0, 10)) {
         row.querySelector('input')!.click();
+    }
+    if (layout === 'columns') {
+        mountedPreferences().setMode('columns');
+        await expect.poll(() => document.querySelectorAll('.table-row input:checked').length).toBe(1);
+    } else if (layout === 'ungrouped') {
+        mountedPreferences().setGrouping(null);
+        await expect.poll(() => table.sort[0]?.key).toBe('name');
     }
 
     for (const remaining of [1, 2]) {
@@ -472,13 +527,7 @@ test.each(['general', 'row'])('offers single-order actions in the %s menu only f
         const props = menuProps();
         expect(props.selection.markedRowsAreSelected).toBe(false);
         expect(props.selection.markedRows.size).toBe(11 - remaining);
-        const menu = render(TableActionsContextMenu, {
-            props,
-            global: {
-                config: { globalProperties: { $t, STAMHOOFD } as any },
-                provide: { reactive_navigation_pop: vi.fn().mockResolvedValue(undefined) },
-            },
-        });
+        const menu = renderMenu();
         const titles = [...document.querySelectorAll<HTMLElement>('[data-testid=context-menu-item-title]')];
         expect(titles.map(title => title.textContent).filter(name => names.includes(name!))).toEqual(remaining === 1 ? names : []);
         if (remaining === 1) {
