@@ -715,6 +715,46 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it('retries both payments from the original bulk PATCH after a conflicting sync and failed write', async () => {
+        const { manager, store, displayed, request, paid, selection } = await usePaymentSelection(true);
+        const other = displayed.clone();
+        other.id = 'b';
+        other.number = 2;
+        other.payments[0].id = 'other';
+        await store.putAll([other]);
+        const orders = [displayed, other];
+        const confirmed = displayed.clone();
+        confirmed.payments[0].status = PaymentStatus.Succeeded;
+        confirmed.updatePricePaid();
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(confirmed);
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived([displayed.clone()]);
+        });
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll');
+        onTestFinished(() => write.mockRestore());
+        request.mockImplementationOnce(async () => {
+            await manager.orders.fetchAllUpdated();
+            write.mockRejectedValueOnce(new Error('Write failed'));
+            return { data: orders.map(order => PaymentGeneral.create({ ...order.payments[0], status: PaymentStatus.Succeeded })) };
+        });
+
+        const selected = selection(true);
+        const markedRows = new Map(orders.map(order => [order.id, order]));
+        await paid.handle({
+            ...selected,
+            markedRows,
+            getLoadedRows: () => orders,
+            filter: new LimitedFilteredRequest({ limit: 2, sort: selected.filter.sort, filter: { id: { $in: [...markedRows.keys()] } } }),
+        });
+        expect(request).toHaveBeenCalledOnce();
+        expect(request.mock.calls[0][0].body.changes).toHaveLength(2);
+        for (const order of orders) {
+            expect(order.openBalance).toBe(0);
+            expect((await store.get(order.id))!.openBalance).toBe(0);
+        }
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+    });
+
     it('skips verification when a sync already confirmed every payment in a bulk PATCH', async () => {
         const { manager, store, displayed, request, paid, selection } = await usePaymentSelection(true);
         const orders = ['a', 'b', 'c'].map((id, index) => {
@@ -1040,7 +1080,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it('keeps a recovered payment in a grouped export after a delayed sync in another tab', async () => {
+    it.each([false, true])('keeps a recovered payment in a grouped export after a delayed sync in another tab (reversed: %s)', async (reversed) => {
         const { manager, displayed, payment, request, paid, selection, platform } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
@@ -1057,28 +1097,36 @@ describe('Local webshop order sorting', () => {
             .mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
         onTestFinished(() => write.mockRestore());
         const refresh = vi.spyOn(second.orders.apiClient, 'getById');
-        vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+        const syncing = reversed ? manager : second;
+        const balance = reversed ? 100 : 0;
+        vi.spyOn(syncing.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
             const delayed = stale.clone();
             request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
             await paid.handle(selection(true));
             expect(await Storage.keyValue.getItem(key)).toBeTruthy();
-            refresh.mockImplementation(async () => displayed.clone());
+            const recovered = reversed ? delayed.clone() : displayed.clone();
+            expect(recovered.payments[0].updatedAt).toEqual(displayed.payments[0].updatedAt);
+            refresh.mockImplementation(async () => recovered.clone());
             await action.handle(selected);
-            expect(stale.openBalance).toBe(0);
+            expect(stale.openBalance).toBe(balance);
+            expect(manager.database.unsavedPayments.has(displayed.id)).toBe(true);
             expect(refresh).toHaveBeenCalledOnce();
             expect(await Storage.keyValue.getItem(key)).toBeNull();
             await onResultsReceived([delayed]);
         });
         try {
             expect(await second.database.get()).not.toBe(await manager.database.get());
-            await second.orders.fetchAllUpdated();
-            // The page conflicts with the payment revision written during recovery.
-            expect(refresh).toHaveBeenCalledTimes(2);
+            await syncing.orders.fetchAllUpdated();
+            if (reversed) {
+                expect((await manager.orders.get(displayed.id))!.openBalance).toBe(100);
+            }
+            // Only the unreversed payment conflicts with the incoming unpaid page.
+            expect(refresh).toHaveBeenCalledTimes(reversed ? 1 : 2);
             await action.handle(selected);
-            expect(refresh).toHaveBeenCalledTimes(2);
+            expect(refresh).toHaveBeenCalledTimes(reversed ? 1 : 2);
             expect(download).toHaveBeenCalledTimes(2);
-            expect(download.mock.calls[1][0].map(order => order.openBalance)).toEqual([0]);
-            expect((await second.orders.get(displayed.id))!.payments[0].status).toBe(PaymentStatus.Succeeded);
+            expect(download.mock.calls[1][0].map(order => order.openBalance)).toEqual([balance]);
+            expect((await second.orders.get(displayed.id))!.payments[0].status).toBe(reversed ? PaymentStatus.Created : PaymentStatus.Succeeded);
         } finally {
             second.database.close();
         }

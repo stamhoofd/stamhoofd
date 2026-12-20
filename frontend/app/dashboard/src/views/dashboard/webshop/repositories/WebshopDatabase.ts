@@ -6,7 +6,12 @@ import { Version } from '@stamhoofd/structures';
 import { OrderIndexedDBIndex } from '../ordersIndexedDBSorters';
 
 type ObjectStoreInitFunction = (options: { oldVersion: number; database: IDBDatabase; transaction: IDBTransaction | null }) => void;
-type UnsavedPayments = Map<string, Map<string, PrivatePayment>>;
+export type UnsavedPaymentUpdate = {
+    /** Revision observed before the PATCH, for comparing same-second payments across tabs. */
+    baseRevision: number;
+    payments: ReadonlyMap<string, PrivatePayment>;
+};
+type UnsavedPayments = Map<string, UnsavedPaymentUpdate>;
 const noUnsavedPayments: UnsavedPayments = new Map();
 
 /**
@@ -26,14 +31,14 @@ export class WebshopDatabase {
         this.databaseName = 'webshop-' + webshopId;
     }
 
-    get unsavedPayments(): ReadonlyMap<string, Map<string, PrivatePayment>> {
+    get unsavedPayments(): ReadonlyMap<string, UnsavedPaymentUpdate> {
         return WebshopDatabase.failedWrites.get(this.databaseName) ?? noUnsavedPayments;
     }
 
-    setUnsavedPayments(id: string, payments: Map<string, PrivatePayment> | null) {
+    setUnsavedPayments(id: string, update: UnsavedPaymentUpdate | null) {
         const orders: UnsavedPayments = WebshopDatabase.failedWrites.get(this.databaseName) ?? new Map();
-        if (payments) {
-            orders.set(id, payments);
+        if (update) {
+            orders.set(id, update);
             WebshopDatabase.failedWrites.set(this.databaseName, orders);
         } else if (orders.delete(id) && !orders.size) {
             WebshopDatabase.failedWrites.delete(this.databaseName);
