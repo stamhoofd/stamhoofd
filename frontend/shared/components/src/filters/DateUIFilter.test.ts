@@ -132,6 +132,28 @@ describe('DateUIFilter', () => {
             expect((group.filters[0] as DateUIFilter).mode).toBe(mode);
             expect(group.build()).toEqual(built);
         });
+
+        // The backend and the in-memory filter read a comparison with null differently
+        test.each([UIDateFilterMode.GreaterThan, UIDateFilterMode.LessThan])('%s builds no comparison with an empty date', (mode) => {
+            expect(new DateUIFilter({ builder: nullableBuilder, value: null, mode }).build()).toBeNull();
+        });
+
+        test.each([UIDateFilterMode.GreaterThan, UIDateFilterMode.LessThan])('choosing %s in the operator choices fills a date', (mode) => {
+            const filter = new DateUIFilter({ builder: nullableBuilder, value: null, mode: UIDateFilterMode.Equals });
+            filter.styledDescription.find(s => s.choices)!.choices!.find(c => c.id === (mode as string))!.action();
+
+            expect(filter.mode).toBe(mode);
+            expect(filter.value).toBeInstanceOf(Date);
+            expect(filter.build()).not.toBeNull();
+        });
+
+        test.each([
+            { invoicedAt: { $gt: null } },
+            { invoicedAt: { $lt: null } },
+        ])('keeps %j as it is', (filter) => {
+            expect(nullableBuilder.fromFilter(filter)).toBeNull();
+            expect(new GroupUIFilterBuilder({ builders: [nullableBuilder] }).fromFilter(filter)!.build()).toEqual(filter);
+        });
     });
 
     test('every operator choice has a short form', () => {

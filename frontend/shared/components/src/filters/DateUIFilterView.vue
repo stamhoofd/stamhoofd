@@ -2,7 +2,7 @@
     <STList>
         <STListItem :selectable="true" element-name="label">
             <template #left>
-                <Radio v-model="filter.mode" :name="filter.id" :value="UIDateFilterMode.Equals" @change="onChange" />
+                <Radio :model-value="filter.mode" :name="filter.id" :value="UIDateFilterMode.Equals" @update:model-value="filter.setMode($event)" @change="onChange" />
             </template>
             <p class="style-title-list">
                 {{ $t('%bI') }}
@@ -13,7 +13,7 @@
 
         <STListItem :selectable="true" element-name="label">
             <template #left>
-                <Radio v-model="filter.mode" :name="filter.id" :value="UIDateFilterMode.NotEquals" @change="onChange" />
+                <Radio :model-value="filter.mode" :name="filter.id" :value="UIDateFilterMode.NotEquals" @update:model-value="filter.setMode($event)" @change="onChange" />
             </template>
             <p class="style-title-list">
                 {{ $t('%bJ') }}
@@ -24,24 +24,24 @@
 
         <STListItem :selectable="true" element-name="label">
             <template #left>
-                <Radio v-model="filter.mode" :name="filter.id" :value="UIDateFilterMode.GreaterThan" @change="onChange" />
+                <Radio :model-value="filter.mode" :name="filter.id" :value="UIDateFilterMode.GreaterThan" @update:model-value="filter.setMode($event)" @change="onChange" />
             </template>
             <p class="style-title-list">
                 {{ $t('%bK') }}
             </p>
 
-            <component :is="DateSelection" v-if="filter.mode === UIDateFilterMode.GreaterThan" ref="input" v-model="filter.value" :required="!filter.builder.nullable" class="option" :placeholder="filter.builder.nullable ? $t('%Rs') : $t(`%bM`)" />
+            <component :is="DateSelection" v-if="filter.mode === UIDateFilterMode.GreaterThan" ref="input" v-model="filter.value" class="option" :placeholder="$t(`%bM`)" />
         </STListItem>
 
         <STListItem :selectable="true" element-name="label">
             <template #left>
-                <Radio v-model="filter.mode" :name="filter.id" :value="UIDateFilterMode.LessThan" @change="onChange" />
+                <Radio :model-value="filter.mode" :name="filter.id" :value="UIDateFilterMode.LessThan" @update:model-value="filter.setMode($event)" @change="onChange" />
             </template>
             <p class="style-title-list">
                 {{ $t('%bL') }}
             </p>
 
-            <component :is="DateSelection" v-if="filter.mode === UIDateFilterMode.LessThan" ref="input" v-model="filter.value" :required="!filter.builder.nullable" class="option" :placeholder="filter.builder.nullable ? $t('%Rs') : $t(`%bM`)" />
+            <component :is="DateSelection" v-if="filter.mode === UIDateFilterMode.LessThan" ref="input" v-model="filter.value" class="option" :placeholder="$t(`%bM`)" />
         </STListItem>
     </STList>
 </template>

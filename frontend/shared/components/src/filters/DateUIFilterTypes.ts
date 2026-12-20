@@ -12,4 +12,5 @@ export interface DateUIFilterEditor {
     builder: {
         nullable: boolean;
     };
+    setMode(mode: UIDateFilterMode): void;
 }
