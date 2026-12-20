@@ -43,8 +43,8 @@ import { getPropertyFilterTexts } from './PropertyFilterTexts';
 import type { UIFilterBuilder } from './UIFilter';
 
 /**
- * The checkboxes of “Wanneer vragen we dit?”: “Enkel voor sommige leden” and “Optioneel”, with their conditions as pills.
- * The view shows the title and `texts.intro` above it.
+ * When a question or questionnaire is asked: the checkboxes “Enkel voor sommige leden” and “Optioneel”, with their
+ * conditions as pills.
  */
 const model = defineModel<PropertyFilter | null>({ required: true });
 const props = withDefaults(defineProps<{

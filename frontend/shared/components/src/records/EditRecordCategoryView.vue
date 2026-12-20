@@ -49,11 +49,6 @@
 
         <div v-if="defaultEnabled && (hasFilters || (allowChildCategories && patchedCategory.getAllRecords().length > 1))" class="container">
             <hr>
-            <STTitle :level="2">
-                {{ $t('Wanneer vragen we dit?') }}
-            </STTitle>
-            <p>{{ propertyFilterTexts.intro }}</p>
-
             <PropertyFilterInput v-model="filter" :allow-optional="allowChildCategories && patchedCategory.getAllRecords().length > 1" :builder="filterBuilder" :texts="propertyFilterTexts" />
         </div>
 
@@ -88,7 +83,6 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '../types/NavigationActions';
 
 import { getPropertyFilterTexts } from '#filters/PropertyFilterTexts.ts';
-import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { RecordEditorSettings } from './RecordEditorSettings';
 import { getPropertyFilterAudience, RecordEditorType } from './RecordEditorSettings';
 import EditRecordCategoryRecordsBox from './components/EditRecordCategoryRecordsBox.vue';

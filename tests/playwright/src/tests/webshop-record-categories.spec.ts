@@ -153,7 +153,9 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
 
         await topView(page).getByText('Welke allergieën?', { exact: true }).click();
         await expect(topView(page).getByRole('heading', { name: 'Vraag bewerken', level: 1 }).first()).toBeVisible();
-        await expect(topView(page).getByRole('heading', { name: 'Wanneer vragen we dit?', level: 2 })).toBeVisible();
+        // The checkboxes stand on their own, without a title or an explanation of the default above them
+        await expect(topView(page).getByRole('checkbox', { name: /^Enkel voor sommige bestellingen/ })).toBeVisible();
+        await expect(topView(page).getByText('Wanneer vragen we dit?')).toHaveCount(0);
 
         await topView(page).getByRole('checkbox', { name: /^Enkel voor sommige bestellingen/ }).check();
         await topView(page).getByRole('button', { name: 'Voorwaarde' }).click();

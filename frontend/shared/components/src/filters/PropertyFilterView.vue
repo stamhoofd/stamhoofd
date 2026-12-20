@@ -15,12 +15,6 @@
             {{ $t('%1Ir') }}
         </p>
 
-        <STTitle :level="2">
-            {{ $t('Wanneer vragen we dit?') }}
-        </STTitle>
-        <p v-if="!parentConfiguration">
-            {{ texts.intro }}
-        </p>
         <PropertyFilterInput v-model="editingConfiguration" :builder="builder" :default-configuration="parentConfiguration" :texts="texts" />
     </SaveView>
 </template>
@@ -32,7 +26,6 @@ import { Version } from '@stamhoofd/structures';
 import { shallowRef } from 'vue';
 
 import { CenteredMessage } from '../overlays/CenteredMessage';
-import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import PropertyFilterInput from './PropertyFilterInput.vue';
 import type { PropertyFilterTexts } from './PropertyFilterTexts';
 import type { UIFilterBuilder } from './UIFilter';
