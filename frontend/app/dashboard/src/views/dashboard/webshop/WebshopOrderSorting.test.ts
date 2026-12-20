@@ -1,7 +1,8 @@
 import { EncodeMedium } from '@stamhoofd/common-encoding';
+import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { Address, LimitedFilteredRequest, OrderStatus, PaymentMethod, PrivateOrder, SortItemDirection, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, LimitedFilteredRequest, OrderStatus, PaymentMethod, PrivateOrder, PrivateOrderWithTickets, SortItemDirection, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { describe, expect, it, vi } from 'vitest';
 import { WebshopManager } from './WebshopManager';
 import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
@@ -167,6 +168,22 @@ describe('Local webshop order sorting', () => {
                 reads.mockRestore();
             }
             expect(await read(ascending)).toEqual(['5', '6', '1', '3', '2', '4', '0']);
+            const handler = vi.fn();
+            const bulk = new InMemoryTableAction<PrivateOrderWithTickets>({ handler });
+            const request = new LimitedFilteredRequest({
+                limit: 2,
+                filter: { $not: { id: { $in: ['4'] } } },
+                sort: fetcher.extendSort!(ascending),
+            });
+            await bulk.handle({
+                filter: request,
+                fetcher,
+                markedRows: new Map([['4', PrivateOrderWithTickets.create({ id: '4' })]]),
+                markedRowsAreSelected: false,
+            });
+            expect(handler).toHaveBeenCalledOnce();
+            expect(handler.mock.calls[0][0].map((item: PrivateOrder) => item.id)).toEqual(['5', '6', '1', '3', '2', '0']);
+            expect(request.sort).toEqual(fetcher.extendSort!(ascending));
             expect(await read([{ key: 'status', order: DESC }, { key: 'number', order: ASC }], excluded)).toEqual(['0', '2', '3', '1', '6', '5']);
             expect(await read([...legacy, { key: 'status', order: DESC }])).toEqual(['1', '5', '6', '3', '2', '4', '0']);
             for (const order of [ASC, DESC]) {

@@ -291,29 +291,73 @@ test('virtualizes headings and requests object indices at the bottom of a groupe
     expect(setVisible.mock.calls.at(-1)![0]).toBeGreaterThan(9985);
 });
 
-test('restores a real row after a delayed count and several temporary page boundaries', async () => {
+async function pagedList() {
     const { viewport, items, fetcher, grouping, top, list, setVisible } = await mountList(200);
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
-    fetcher.totalFilteredCount = 200;
+    fetcher.limit = 20;
     await afterScroll();
+    setVisible.mockRestore();
     viewport.scrollTop = 50 + 40 * 234 + 34 + 17;
     await expect.poll(() => top('80')).toBe(-17);
 
-    fetcher.objects = [];
-    fetcher.totalFilteredCount = null;
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    let cursor = 0;
+    const fetch = vi.spyOn(fetcher.objectFetcher, 'fetch').mockImplementation(async (request) => {
+        await ready;
+        const results = items.slice(cursor, cursor + request.limit);
+        cursor += results.length;
+        return { results, next: cursor < items.length ? new LimitedFilteredRequest({ limit: request.limit }) : undefined };
+    });
+    vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockImplementation(async () => {
+        await ready;
+        return items.length;
+    });
+    return { viewport, items, fetcher, top, list, fetch, release };
+}
+
+test('loads beyond overscan to restore the anchor after a delayed count and several pages of inserts', async () => {
+    const { viewport, items, fetcher, top, list, fetch, release } = await pagedList();
+    items.unshift(...Array.from({ length: 70 }, (_, i) => ({ id: String(i - 70) })));
+    fetcher.reset(true, true);
     await afterScroll();
     expect(list.clientHeight).toBe(2000);
     expect(viewport.scrollTop).toBe(viewport.scrollHeight - viewport.clientHeight);
-
-    fetcher.totalFilteredCount = 200;
+    release();
     await afterScroll();
-    expect(setVisible.mock.calls.at(-1)![1]).toBeLessThan(150);
-    const refreshed = [{ id: '-4' }, { id: '-3' }, { id: '-2' }, { id: '-1' }, ...items.slice(0, 196)];
-    for (const limit of [20, 60, 82, 120, 200]) {
-        fetcher.objects = refreshed.slice(0, limit);
-        await afterScroll();
-    }
     expect(top('80')).toBe(-17);
+    expect(fetch.mock.calls.length).toBeGreaterThan(7);
+    expect(fetcher.objects.length).toBeLessThan(190);
+});
+
+test('caps recovery at five extra pages when a removed anchor coincides with a large increase', async () => {
+    const { items, fetcher, release } = await pagedList();
+    items.splice(80, 1);
+    items.unshift(...Array.from({ length: 1000 }, (_, i) => ({ id: String(i - 1000) })));
+    fetcher.reset(true, true);
+    release();
+    await afterScroll();
+    expect(fetcher.objects.length).toBeGreaterThan(80);
+    expect(fetcher.objects.length).toBeLessThanOrEqual(80 + 5 * fetcher.limit + fetcher.minimumLimit);
+});
+
+test.each(['removed', 'sort', 'filter'])('bounds anchor recovery when the query or anchor changes (%s)', async (change) => {
+    const { items, fetcher, release } = await pagedList();
+    items.splice(80, 1);
+    if (change === 'sort') {
+        items.reverse();
+        fetcher.setSort([{ key: 'id', order: SortItemDirection.DESC }]);
+    } else if (change === 'filter') {
+        fetcher.setFilter({ id: { $neq: '80' } });
+    } else {
+        fetcher.reset(true, true);
+    }
+    release();
+    await expect.poll(() => fetcher.objects.length).toBeGreaterThan(0);
+    await afterScroll();
+    expect(fetcher.objects.length).toBeLessThanOrEqual(change === 'removed' ? 120 : 100);
 });
 
 test('keeps the bottom of a partially loaded grouped list through page arrivals and row measurements', async () => {

@@ -11,6 +11,8 @@ export const reportPageFetchFailure = reportCaughtException('browser.table.page_
 
 export interface ObjectFetcher<O> {
     extendSort?(list: SortList): SortList;
+    /** Override the default bulk order when a selection must follow the displayed sort. */
+    getBulkSort?(sort: SortList): SortList | undefined;
     requiredFilter?: StamhoofdFilter | null | undefined;
     /** Keep explicit IDs separate from select-all. Verify them against the local store or the server before acting. */
     preserveExplicitSelection?: 'local' | 'server';
@@ -80,17 +82,15 @@ export async function fetchAll<T>(initialRequest: LimitedFilteredRequest, object
         }
     };
 
+    // The first page aliases initialRequest. Capture its sort before replacing page fields.
+    const bulkSort = objectFetcher.getBulkSort?.(initialRequest.sort);
     while (next) {
         // Override filter
         // Because the filter could have been changed by the object fetcher, and we don't want to reapply any custom filters
         // on the already custom filter that we got from the server
         next.filter = initialRequest.filter;
 
-        // Same for sorting
-        next.sort = [];
-        if (objectFetcher.extendSort) {
-            next.sort = objectFetcher.extendSort(initialRequest.sort);
-        }
+        next.sort = bulkSort ?? objectFetcher.extendSort?.([]) ?? [];
 
         const data = await objectFetcher.fetch(next);
         next = data.next ?? null;

@@ -6,6 +6,7 @@ import type { TableListable } from '../useTableSelection';
 
 const estimate = 100;
 const overscan = 3;
+const maxRecoveryPages = 5;
 
 function headerVariant(color?: string) {
     switch (color) {
@@ -77,7 +78,13 @@ export function useTableListScroll<Value extends TableListable>(
     let observer: ResizeObserver;
     let observed = new Set<Element>();
     let apply = scroll.beginFrame();
-    let pendingAnchor: string | undefined;
+    const query = computed(() => {
+        const { sort, baseFilter, searchQuery, objectFetcher } = fetcher();
+        return { sort, baseFilter, searchQuery, requiredFilter: objectFetcher.requiredFilter };
+    });
+    let previousQuery = query.value;
+    let previousCount = fetcher().totalFilteredCount;
+    let pendingAnchor: { id: string; objectIndex: number; count: number | null } | undefined;
     let destination: { objectIndex: number; offset: number } | undefined;
     let keepBottom = false;
 
@@ -108,7 +115,21 @@ export function useTableListScroll<Value extends TableListable>(
         });
         layout.value = { indices, style: { height: scroll.totalHeight + 'px', paddingTop: Math.max(0, padding) + 'px' } };
         if (end > start && !fetcher().errorState) {
-            fetcher().setVisible(items.value[start].objectIndex, items.value[end - 1].objectIndex);
+            const { objects, totalFilteredCount, limit } = fetcher();
+            let lastIndex = items.value[end - 1].objectIndex;
+            if (pendingAnchor && totalFilteredCount !== null) {
+                // Allow for inserts and one page of churn, but never scan an entire
+                // large result for a deleted row. Request only one more page at a time.
+                const growth = Math.max(0, totalFilteredCount - (pendingAnchor.count ?? totalFilteredCount));
+                const budget = Math.min(growth + limit, maxRecoveryPages * limit);
+                const stop = Math.min(totalFilteredCount - 1, pendingAnchor.objectIndex + budget);
+                if (objects.length > stop) {
+                    pendingAnchor = undefined;
+                } else {
+                    lastIndex = Math.max(lastIndex, Math.min(stop, objects.length + limit - 1));
+                }
+            }
+            fetcher().setVisible(items.value[start].objectIndex, lastIndex);
         }
         void nextTick(() => {
             const root = list.value?.$el;
@@ -178,6 +199,13 @@ export function useTableListScroll<Value extends TableListable>(
     }
 
     function reload() {
+        const queryChanged = query.value !== previousQuery;
+        previousQuery = query.value;
+        if (queryChanged) {
+            pendingAnchor = undefined;
+            destination = undefined;
+            keepBottom = false;
+        }
         const atStart = !pendingAnchor && scroll.scrollTop === 0;
         const { objects, totalFilteredCount } = fetcher();
         const visible = scroll.visible;
@@ -186,9 +214,13 @@ export function useTableListScroll<Value extends TableListable>(
         // Intermediate pages can put a different row at the anchor's old position.
         // Keep applying the same frame until its original ID is available again.
         if (!atStart && !pendingAnchor && !keepBottom && first && !first.id.startsWith('loading:')) {
-            pendingAnchor = first.id;
+            const anchor = layout.value.indices.find(row => row.index === first.index);
+            if (anchor && !queryChanged) {
+                pendingAnchor = { id: first.id, objectIndex: anchor.item.objectIndex, count: previousCount };
+            }
             apply = scroll.beginFrame();
         }
+        previousCount = totalFilteredCount;
         if (totalFilteredCount !== null && objects.length >= totalFilteredCount) {
             pendingAnchor = undefined;
             const ids = new Set(items.value.map(item => item.id));
@@ -197,7 +229,7 @@ export function useTableListScroll<Value extends TableListable>(
                     heights.delete(id);
                 }
             }
-        } else if (pendingAnchor && items.value.some(item => item.id === pendingAnchor)) {
+        } else if (pendingAnchor && items.value.some(item => item.id === pendingAnchor?.id)) {
             pendingAnchor = undefined;
         }
         viewportHeight = viewport.clientHeight || window.innerHeight;
