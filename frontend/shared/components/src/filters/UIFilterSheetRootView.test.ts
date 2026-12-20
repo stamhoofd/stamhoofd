@@ -834,7 +834,7 @@ describe('UIFilterSheetRootView with groups as values', () => {
 
         await expect.poll(() => thumbnail('Jong Givers')?.dataset.kind, { timeout: 5000 }).toBe('initials');
         const initials = thumbnail('Jong Givers')!;
-        expect(initials.textContent).toBe('J');
+        expect(initials.querySelector('.initials')?.getAttribute('data-initials')).toBe('J');
         expect(initials.getBoundingClientRect().width).toBe(16);
         expect(initials.hasAttribute('data-colored')).toBe(true);
         expect(getGroupInitials(groups[1])?.color).toBe(ColorHelper.getColorForId('jong-givers'));

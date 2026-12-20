@@ -10,7 +10,8 @@
         :style="colorStyle"
     >
         <img v-if="kind === 'image'" class="image" :src="src" :srcset="srcset" alt="" @error="failed = true">
-        <span v-else-if="kind === 'initials'" class="initials" aria-hidden="true" :data-length="visibleInitials.length">{{ visibleInitials }}</span>
+        <!-- Decorative like an image: the letters are generated content, so they are not part of the text of a name or pill beside them -->
+        <span v-else-if="kind === 'initials'" class="initials" aria-hidden="true" :data-initials="visibleInitials" :data-length="visibleInitials.length" />
         <STIcon v-else class="fallback-icon" :name="icon!" />
         <span v-if="badge && resolvedSize === 'large'" class="badge">
             <STIcon :name="badge" :variant="badgeVariant" size="small" />
@@ -202,6 +203,10 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     }
 
     > .initials {
+        &::before {
+            content: attr(data-initials);
+        }
+
         font-size: 10px;
         font-weight: $font-weight-bold;
         line-height: 1;

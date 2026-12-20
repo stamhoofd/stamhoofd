@@ -93,7 +93,10 @@ test('shows the initials on a square in the hue of the color, when there is no i
     const initials = thumbnail.querySelector('.initials')!;
 
     expect(thumbnail.dataset.kind).toBe('initials');
-    expect(initials.textContent).toBe('JG');
+    expect(initials.getAttribute('data-initials')).toBe('JG');
+    expect(getComputedStyle(initials, '::before').content).toBe('"JG"');
+    // Not text: a name or pill beside it reads without the letters
+    expect(thumbnail.textContent).toBe('');
     expect(initials.getAttribute('aria-hidden')).toBe('true');
     expect(thumbnail.querySelector('.icon')).toBeNull();
     expect(thumbnail.style.getPropertyValue('--st-thumbnail-hue')).toBe('140deg');
@@ -135,7 +138,7 @@ test.each([
 ] as const)('at size %s, initials %s show as %s', (size, initials, visible) => {
     const { container } = render(STThumbnail, { props: { initials, size } });
 
-    expect(container.querySelector('.initials')!.textContent).toBe(visible);
+    expect(container.querySelector('.initials')!.getAttribute('data-initials')).toBe(visible);
 });
 
 test('prefers the image over the initials, and falls back to the initials when the image fails to load', async () => {
@@ -145,7 +148,7 @@ test('prefers the image over the initials, and falls back to the initials when t
 
     await screen.rerender({ src: brokenImage, initials: 'W', icon: 'group' });
 
-    await expect.poll(() => screen.container.querySelector('.initials')?.textContent).toBe('W');
+    await expect.poll(() => screen.container.querySelector('.initials')?.getAttribute('data-initials')).toBe('W');
     expect(screen.container.querySelector('.icon')).toBeNull();
 });
 

@@ -24,7 +24,7 @@ describe('FilterOptionIcon', () => {
         const thumbnail = container.querySelector<HTMLElement>('.st-thumbnail');
 
         expect(thumbnail?.dataset.kind).toBe('initials');
-        expect(thumbnail?.textContent).toBe('J');
+        expect(thumbnail?.querySelector('.initials')?.getAttribute('data-initials')).toBe('J');
         expect(thumbnail?.style.getPropertyValue('--st-thumbnail-hue')).toBe('140deg');
         expect(container.querySelector('.st-icon.group')).toBeNull();
     });
