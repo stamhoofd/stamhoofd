@@ -417,7 +417,7 @@ export class WebshopOrdersRepo {
         }
     }
 
-    /** Reconcile the PATCH response with the stored versions, also updating the map used by the displayed rows. */
+    /** Reconcile the PATCH response and return the order IDs whose payments could not be verified. */
     async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
         const { changed, conflicts } = await this.store.updatePayments(ids, payments, snapshot);
         if (changed.length) {
@@ -444,8 +444,8 @@ export class WebshopOrdersRepo {
         }
         if (unresolved.length) {
             await this.store.invalidatePayments(unresolved, { baseRevision: snapshot.revision, payments: new Map() });
-            throw new StalePaymentError();
         }
+        return new Set(unresolved);
     }
 
     async refreshInvalidatedCandidates(ids: ReadonlySet<string>, signal?: AbortSignal) {

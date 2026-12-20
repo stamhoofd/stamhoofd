@@ -5,6 +5,7 @@ import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableA
 import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import { useTableSelection } from '@stamhoofd/components/tables/useTableSelection';
 import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
+import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
@@ -315,7 +316,13 @@ describe('Local webshop order sorting', () => {
             payments: [BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment: PrivatePayment.create(payment) })],
         })];
         await store.putAll([displayed]);
-        const show = vi.spyOn(Toast.prototype, 'show').mockReturnThis();
+        const resultToasts: Toast[] = [];
+        const show = vi.spyOn(Toast.prototype, 'show').mockImplementation(function (this: Toast) {
+            if (this.icon !== 'spinner') {
+                resultToasts.push(this);
+            }
+            return this;
+        });
         onTestFinished(() => show.mockRestore());
         const { request, paid, unpaid } = paymentActions(manager, platform);
         const selection = (grouped: boolean) => ({
@@ -329,7 +336,7 @@ describe('Local webshop order sorting', () => {
             markedRows: new Map([[displayed.id, displayed]]),
             markedRowsAreSelected: true,
         });
-        return { manager, store, fetcher, displayed, payment, request, paid, unpaid, selection, platform, show };
+        return { manager, store, fetcher, displayed, payment, request, paid, unpaid, selection, platform, resultToasts };
     }
 
     function paymentActions(manager: WebshopManager, platform: Platform) {
@@ -1383,7 +1390,7 @@ describe('Local webshop order sorting', () => {
         { paying: true, conflict: false },
         { paying: false, conflict: false },
     ])('only publishes a recalculated balance when both synced payments agree with the PATCH (paying: $paying, conflict: $conflict)', async ({ paying, conflict }) => {
-        const { manager, store, displayed, payment, request, paid, unpaid, selection, show } = await usePaymentSelection(true);
+        const { manager, store, displayed, payment, request, paid, unpaid, selection, resultToasts } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         onTestFinished(() => second.database.close());
         const initial = paying ? PaymentStatus.Created : PaymentStatus.Succeeded;
@@ -1422,7 +1429,7 @@ describe('Local webshop order sorting', () => {
             expect.soft(balances).toEqual([]);
             const raw = await manager.database.getItemFromStore({ storeName: OrdersStore.storeName, id: displayed.id });
             expect.soft(raw).toMatchObject({ indexes: { openBalance: paying ? 200 : 0 } });
-            expect(show.mock.contexts).toMatchObject([{ icon: 'error red' }]);
+            expect(resultToasts).toMatchObject([{ icon: 'error red' }]);
             await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
         } else {
             const expected = paying ? 0 : 200;
@@ -1431,6 +1438,41 @@ describe('Local webshop order sorting', () => {
             expect((await store.get(displayed.id))!.openBalance).toBe(expected);
             expect(displayed.openBalance).toBe(expected);
         }
+    });
+
+    it('notifies only the confirmed payment when verification of another order fails', async () => {
+        const { manager, store, displayed, platform, resultToasts } = await usePaymentSelection(true);
+        const { builder, request } = paymentActions(manager, platform);
+        const other = displayed.clone();
+        other.id = 'b';
+        other.number = 2;
+        other.payments[0].id = 'other';
+        await store.putAll([other]);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        onTestFinished(() => second.database.close());
+        vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived([other.clone()]);
+        });
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Verification failed'));
+        const confirmed: string[] = [];
+        GlobalEventBus.addListener(confirmed, 'paymentPatch', (payment: PaymentGeneral) => {
+            confirmed.push(payment.id);
+        });
+        onTestFinished(() => GlobalEventBus.removeListener(confirmed));
+        const orders = [displayed, other];
+        request.mockImplementationOnce(async () => {
+            await second.orders.fetchAllUpdated();
+            return { data: orders.map(order => PaymentGeneral.create({ ...order.payments[0], status: PaymentStatus.Succeeded })) };
+        });
+
+        await builder.markPaid(orders);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(other.id);
+        expect((await store.get(displayed.id))!.openBalance).toBe(0);
+        await expect(store.get(other.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        expect.soft(confirmed).toEqual(['payment']);
+        expect.soft(displayed.openBalance).toBe(0);
+        expect(other.openBalance).toBe(100);
+        expect(resultToasts).toMatchObject([{ icon: 'error red' }]);
     });
 
     it.each([PaymentMethod.Transfer, PaymentMethod.PointOfSale])('verifies a delayed successful PATCH when a same-second sync used a different method (server method: %s)', async (method) => {
@@ -1604,7 +1646,7 @@ describe('Local webshop order sorting', () => {
     });
 
     it.each([false, true])('checks a same-second reversal when two connections receive PATCH responses in reverse order (GET fails: %s)', async (fails) => {
-        const { manager, displayed, payment, request, paid, unpaid, selection, platform, show } = await usePaymentSelection(true);
+        const { manager, displayed, payment, request, paid, unpaid, selection, platform, resultToasts } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const reversal = paymentActions(second, platform);
         const serverOrder = displayed.clone();
@@ -1622,7 +1664,7 @@ describe('Local webshop order sorting', () => {
         request.mockImplementationOnce(async () => {
             const row = serverOrder.clone();
             await reversal.unpaid.handle({ ...selection(false), markedRows: new Map([[row.id, row]]), getLoadedRows: () => [row] });
-            show.mockClear();
+            resultToasts.length = 0;
             return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] };
         });
         try {
@@ -1632,7 +1674,7 @@ describe('Local webshop order sorting', () => {
             expect(reversal.request).toHaveBeenCalledOnce();
             expect(refresh).toHaveBeenCalledWith(displayed.id);
             if (fails) {
-                expect(show.mock.contexts).toMatchObject([{ icon: 'error red' }]);
+                expect(resultToasts).toMatchObject([{ icon: 'error red' }]);
                 await expect(second.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
                 refresh.mockResolvedValueOnce(undefined);
                 await expect(unpaid.handle(selection(false))).rejects.toMatchObject({ code: 'loading_failed' });

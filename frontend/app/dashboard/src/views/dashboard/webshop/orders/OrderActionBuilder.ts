@@ -19,6 +19,7 @@ import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecip
 import { MailchimpSyncRequest, MailchimpSyncType } from '@stamhoofd/structures/mailchimp/MailchimpSyncRequest.js';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
 import type { WebshopManager } from '../WebshopManager';
+import { StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 
 export class OrderActionBuilder {
@@ -503,11 +504,19 @@ export class OrderActionBuilder {
                 });
 
                 const latest = new Map<string, PrivatePayment>(response.data.map(payment => [payment.id, payment]));
+                let unresolved: Set<string> | undefined;
                 if (snapshot) {
                     // Grouping can be enabled after this action, before the next sync.
                     const ids = orders.filter(order => order.payments.some(payment => latest.has(payment.id))).map(order => order.id);
                     if (ids.length) {
-                        await this.webshopManager.orders.updatePayments(ids, latest, snapshot);
+                        unresolved = await this.webshopManager.orders.updatePayments(ids, latest, snapshot);
+                        for (const order of orders) {
+                            if (unresolved.has(order.id)) {
+                                for (const payment of order.payments) {
+                                    latest.delete(payment.id);
+                                }
+                            }
+                        }
                     }
                 }
                 for (const order of orders) {
@@ -526,10 +535,16 @@ export class OrderActionBuilder {
                 }
                 for (const payment of response.data) {
                     const current = latest.get(payment.id);
-                    if (current && current !== payment) {
+                    if (!current) {
+                        continue;
+                    }
+                    if (current !== payment) {
                         payment.set(current);
                     }
                     GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
+                }
+                if (unresolved?.size) {
+                    throw new StalePaymentError();
                 }
                 new Toast($t('%Mb'), 'success').setHide(1000).show();
             } catch (e) {
