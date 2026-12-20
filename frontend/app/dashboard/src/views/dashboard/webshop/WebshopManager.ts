@@ -321,6 +321,7 @@ export class WebshopManager {
 
         const needsTicketsForFilter = filterNeedsTickets(options.filter ?? null);
         const callbackNeedsTickets = options.withTickets ?? true;
+        let delivered = false;
 
         return this.orders.streamRaw({
             ...options,
@@ -347,14 +348,16 @@ export class WebshopManager {
                     order.tickets = await this.tickets.getForOrder(order.id, true, openTransaction);
                 }
 
-                retry = false;
+                delivered = true;
                 options.callback(order);
             },
         }).catch(async (error: unknown) => {
-            if (error instanceof StalePaymentError && error.orderId && !options.signal?.aborted) {
+            if (retry && error instanceof StalePaymentError && error.orderId && !options.signal?.aborted) {
                 // A network refresh ends the cursor transaction. Only restart if no rows were delivered.
-                const fresh = await this.orders.fetchById(error.orderId, error.invalidation);
-                if (fresh && retry) {
+                const fresh = await this.orders.fetchById(error.orderId, error.invalidation).catch((e) => {
+                    void reportException({ error: e, boundary: 'browser.dashboard.webshop_orders_repo', logger });
+                });
+                if (fresh && !delivered) {
                     return this.streamOrdersWithPatchedTickets(options, false);
                 }
             }

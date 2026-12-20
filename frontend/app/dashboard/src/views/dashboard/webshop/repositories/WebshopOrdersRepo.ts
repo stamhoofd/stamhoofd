@@ -180,7 +180,8 @@ export class WebshopOrdersRepo {
                 }
             }
         }
-        await this.store.putAll(orders, { snapshot: { ...snapshot, verify } });
+        snapshot.verify = verify;
+        await this.store.putAll(orders, { snapshot });
         await this.verifyOrders(verify, verified);
     }
 
@@ -864,12 +865,7 @@ export class OrdersStore {
 
     private async assertPaymentCurrent(id: string) {
         const marker = await this.paymentInvalidation(id);
-        const pending = this.needsPaymentRefresh(id);
-        if (pending && marker) {
-            throw new StalePaymentError();
-        }
-        // Another tab can clear the marker but not our in-memory failure. Allow a targeted refresh.
-        if (marker || pending) {
+        if (marker || this.needsPaymentRefresh(id)) {
             throw new StalePaymentError(id, marker ?? undefined);
         }
     }
@@ -884,7 +880,7 @@ export class OrdersStore {
         return undefined;
     }
 
-    /** Payment timestamps only distinguish seconds. Track overlapping syncs from the first payment PATCH onwards. */
+    /** Payment timestamps only distinguish seconds. Take the revision before any request that can return payments. */
     async paymentSnapshot(beforePatch?: Map<string, string[]>): Promise<PaymentSnapshot> {
         const unsaved = new Map(this.database.unsavedPayments);
         const invalidations = new Map<string, string>();
@@ -932,12 +928,15 @@ export class OrdersStore {
     }
 
     async paymentInvalidation(id: string) {
-        return Storage.keyValue.getItem(this.paymentInvalidationKey(id));
+        const key = this.paymentInvalidationKey(id);
+        const marker = await Storage.keyValue.getItem(key);
+        return marker && await Storage.keyValue.getItem(key + ':recovered') === marker ? null : marker;
     }
 
     private async clearPaymentInvalidation(id: string, invalidation: string) {
         if (await this.paymentInvalidation(id) === invalidation) {
-            await Storage.keyValue.removeItem(this.paymentInvalidationKey(id));
+            // Storage has no compare-and-delete. Acknowledge only this token, never erase a newer one.
+            await Storage.keyValue.setItem(this.paymentInvalidationKey(id) + ':recovered', invalidation);
         }
     }
 
@@ -1004,6 +1003,7 @@ export class OrdersStore {
         const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
         const conflicts = new Set<string>();
         const changed: PrivateOrder[] = [];
+        const syncRevisions = new Map<string, number>();
         await Promise.all(ids.map(async (id) => {
             const [stored, revisions] = await Promise.all([this.readOrder(id, transaction), paymentRevisions(transaction, id)]);
             if (!stored) {
@@ -1026,10 +1026,11 @@ export class OrdersStore {
             };
             if (this.reconcilePayments(order, payments, preferStored) || alreadyConfirmed) {
                 changed.push(order);
+                syncRevisions.set(id, syncRevision);
             }
         }));
         if (changed.length) {
-            await this.putAll(changed, { paymentTransaction: transaction, payments });
+            await this.putAll(changed, { paymentTransaction: transaction, payments, syncRevisions });
         }
         for (const [id, payment] of payments) {
             confirmed.set(id, payment);
@@ -1047,23 +1048,22 @@ export class OrdersStore {
         return payments;
     }
 
-    /** Only read orders touched by a payment action, under the write lock shared with other stores and tabs. */
-    private async reconcileStoredPayments(order: PrivateOrder, transaction: IDBTransaction, nextRevision: number, pending?: UnsavedPaymentUpdate, snapshot?: PaymentSnapshot) {
+    /** Compare with the stored order only for overlapping responses or locally tracked payments. */
+    private async reconcileStoredPayments(order: PrivateOrder, transaction: IDBTransaction, nextRevision: number, overlap: boolean, pending?: UnsavedPaymentUpdate, snapshot?: PaymentSnapshot) {
         if (snapshot?.verify?.has(order.id) || order.status === OrderStatus.Deleted || !order.balanceItems.some(item => item.payments.length)) {
             return;
         }
         const revisions = await paymentRevisions(transaction, order.id);
-        if (!revisions.size && !pending) {
+        if (!revisions.size && !pending && !overlap) {
             return;
         }
         const stored = await this.readOrder(order.id, transaction);
         const latest = stored ? this.orderPayments(stored.order) : snapshot?.cleared?.get(order.id) ?? new Map<string, PrivatePayment>();
+        const synced = snapshot && (stored?.syncRevision ?? 0) > snapshot.revision;
         if (snapshot?.verify) {
             // On a same-second tie neither the response nor the stored status proves which came last.
-            const synced = (stored?.syncRevision ?? 0) > snapshot.revision;
             for (const [id, payment] of this.orderPayments(order)) {
-                const revision = revisions.get(id);
-                if (revision === undefined || (!synced && revision <= snapshot.revision)) {
+                if (!synced && (revisions.get(id) ?? 0) <= snapshot.revision) {
                     continue;
                 }
                 const other = latest.get(id);
@@ -1090,7 +1090,7 @@ export class OrdersStore {
         // An older sync still in flight must not undo a same-second reversal. Only advance
         // the changed payment, so overlapping syncs can still update other payments.
         let changed = false;
-        this.reconcilePayments(order, latest, id => canReplacePayment(snapshot, revisions, order.id, id, pending?.payments.get(id)), (id) => {
+        this.reconcilePayments(order, latest, id => !synced && canReplacePayment(snapshot, revisions, order.id, id, pending?.payments.get(id)), (id) => {
             if (snapshot && revisions.has(id)) {
                 revisions.set(id, nextRevision);
                 changed = true;
@@ -1101,17 +1101,26 @@ export class OrdersStore {
         }
     }
 
-    async putAll(orders: PrivateOrder[], { paymentTransaction, payments, snapshot }: { paymentTransaction?: IDBTransaction; payments?: Map<string, PrivatePayment>; snapshot?: PaymentSnapshot } = {}) {
+    async putAll(orders: PrivateOrder[], { paymentTransaction, payments, syncRevisions, snapshot }: {
+        paymentTransaction?: IDBTransaction;
+        payments?: Map<string, PrivatePayment>;
+        syncRevisions?: Map<string, number>;
+        snapshot?: PaymentSnapshot;
+    } = {}) {
         const transaction = paymentTransaction ?? (await this.database.get()).transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
         const settings = transaction.objectStore(WebshopSettingsStore.storeName);
         const key = WebshopSettingsKeys.OrdersPaymentRevision;
         const revision = await requestResult<number | undefined>(settings.get(key));
         const nextRevision = (revision ?? 0) + 1;
-        const trackSync = snapshot && revision !== undefined;
+        const overlap = !!snapshot && snapshot.revision < (revision ?? 0);
         const unsaved = new Map(this.database.unsavedPayments);
         const verify = snapshot?.verify;
-        if (!paymentTransaction && (revision !== undefined || unsaved.size)) {
-            await Promise.all(orders.map(order => this.reconcileStoredPayments(order, transaction, nextRevision, unsaved.get(order.id), snapshot)));
+        if (!paymentTransaction) {
+            // One key lookup skips per-order checks for ordinary syncs with no local payment actions.
+            const tracked = IDBKeyRange.bound([key], [key, []]);
+            if (overlap || unsaved.size || (revision !== undefined && await requestResult(settings.getKey(tracked)))) {
+                await Promise.all(orders.map(order => this.reconcileStoredPayments(order, transaction, nextRevision, overlap, unsaved.get(order.id), snapshot)));
+            }
         }
         if (verify?.size) {
             orders = orders.filter(order => !verify.has(order.id));
@@ -1135,7 +1144,7 @@ export class OrdersStore {
                 settings.put(revisions, [key, order.id]);
             }));
         }
-        if (confirmed.length || trackSync) {
+        if (confirmed.length || snapshot) {
             settings.put(nextRevision, key);
         }
         await new Promise<void>((resolve, reject) => {
@@ -1146,6 +1155,10 @@ export class OrdersStore {
             });
 
             transaction.oncomplete = () => {
+                // Consecutive pages of this sync do not overlap each other.
+                if (snapshot && !overlap) {
+                    snapshot.revision = nextRevision;
+                }
                 for (const order of confirmed) {
                     if (unsaved.has(order.id) && unsaved.get(order.id) === this.database.unsavedPayments.get(order.id)) {
                         this.database.setUnsavedPayments(order.id, null);
@@ -1170,9 +1183,9 @@ export class OrdersStore {
                 } else {
                     const indexBox = createPrivateOrderIndexBox(order);
                     const record = indexBox.encode({ version: Version, medium: EncodeMedium.Database });
-                    // Even identical pages can overlap a PATCH. A marker recovery already
-                    // records a revision for each payment.
-                    objectStore.put(trackSync && !recoveredFromMarker(order.id) ? { ...record, syncRevision: nextRevision } : record);
+                    // A payment-only write must preserve observations of the other payments.
+                    const syncRevision = snapshot ? nextRevision : syncRevisions?.get(order.id);
+                    objectStore.put(syncRevision ? { ...record, syncRevision } : record);
                 }
             }
         });
