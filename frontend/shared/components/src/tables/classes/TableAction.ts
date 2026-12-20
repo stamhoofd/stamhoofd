@@ -17,6 +17,7 @@ export interface TableActionSelection<T extends ObjectWithId> {
     fetcher: ObjectFetcher<T>;
 
     cachedAllValues?: T[];
+    getLoadedRows?: () => T[];
 
     // Manually selected rows that are already in memory
     markedRows: Map<string, T>;
@@ -179,11 +180,15 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
     }
 
     private getSelectionSync(selection: TableActionSelection<T>) {
+        if (selection.fetcher.getBulkSort?.(selection.filter.sort)) {
+            return null;
+        }
+
         if (selection.cachedAllValues) {
             return selection.cachedAllValues;
         }
 
-        if (selection.markedRows.size && selection.markedRowsAreSelected === true && !selection.fetcher.getBulkSort?.(selection.filter.sort)) {
+        if (selection.markedRows.size && selection.markedRowsAreSelected === true) {
             return Array.from(selection.markedRows.values());
         }
 
@@ -195,7 +200,16 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         if (items) {
             return { items, wereItemsFetched: false };
         }
-        return { items: await this.fetchAll(selection.filter, selection.fetcher, options), wereItemsFetched: true };
+        const fetched = await this.fetchAll(selection.filter, selection.fetcher, options);
+        if (selection.fetcher.getBulkSort?.(selection.filter.sort)) {
+            // The query determines membership and order. Actions such as marking payments mutate the displayed rows.
+            const live = new Map(selection.markedRows);
+            for (const row of selection.getLoadedRows?.() ?? selection.cachedAllValues ?? []) {
+                live.set(row.id, row);
+            }
+            return { items: fetched.map(item => live.get(item.id) ?? item), wereItemsFetched: true };
+        }
+        return { items: fetched, wereItemsFetched: true };
     }
 
     async handle(data: TableActionSelection<T>) {
@@ -212,6 +226,9 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                         },
                     }))
                 : { items: [], wereItemsFetched: false };
+            if (this.needsSelection && !items.length && data.fetcher.getBulkSort?.(data.filter.sort)) {
+                return;
+            }
             toast.setProgress(1);
             toast.message = $t('%jg');
             await this.handler(items, wereItemsFetched);

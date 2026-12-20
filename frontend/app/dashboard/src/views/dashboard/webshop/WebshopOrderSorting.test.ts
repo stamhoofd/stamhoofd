@@ -2,8 +2,8 @@ import { EncodeMedium } from '@stamhoofd/common-encoding';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { Address, LimitedFilteredRequest, OrderStatus, PaymentMethod, PrivateOrder, PrivateOrderWithTickets, SortItemDirection, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
-import { describe, expect, it, vi } from 'vitest';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentMethod, PaymentStatus, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WebshopManager } from './WebshopManager';
 import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
@@ -190,6 +190,102 @@ describe('Local webshop order sorting', () => {
         } finally {
             await manager.database.delete();
         }
+    });
+
+    function groupedSelection() {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const manager = new WebshopManager({} as SessionContext, preview);
+        onTestFinished(async () => {
+            await manager.database.delete();
+        });
+        vi.spyOn(manager, 'syncAll').mockResolvedValue();
+        const store = new OrdersStore({ database: manager.database });
+        const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
+        const sort = fetcher.extendSort!([{ key: 'status', order: ASC }, { key: 'number', order: ASC }]);
+        const order = (id: string, status: OrderStatus, number: number) => PrivateOrderWithTickets.create({ id, webshopId: preview.id, status, number });
+        return { store, fetcher, sort, order };
+    }
+
+    it('updates the displayed balance when a grouped payment action marks an order paid', async () => {
+        const { store, fetcher, sort, order } = groupedSelection();
+        const displayed = order('a', OrderStatus.Created, 1);
+        displayed.data = OrderData.create({ administrationFee: 100 });
+        displayed.balanceItems = [BalanceItemWithPrivatePayments.create({
+            payments: [BalanceItemPaymentWithPrivatePayment.create({
+                price: 100,
+                payment: PrivatePayment.create({ method: PaymentMethod.PointOfSale, price: 100 }),
+            })],
+        })];
+        await store.putAll([displayed]);
+        expect(displayed.openBalance).toBe(100);
+        const action = new InMemoryTableAction<PrivateOrderWithTickets>({
+            handler: ([item]) => {
+                item.payments[0].status = PaymentStatus.Succeeded;
+                item.updatePricePaid();
+            },
+        });
+        await action.handle({
+            fetcher,
+            filter: new LimitedFilteredRequest({ limit: 2, sort, filter: { id: displayed.id } }),
+            markedRows: new Map([[displayed.id, displayed]]),
+            markedRowsAreSelected: true,
+        });
+        expect(displayed.openBalance).toBe(0);
+    });
+
+    it('skips grouped selection handlers when the marked order no longer matches', async () => {
+        const { store, fetcher, sort, order } = groupedSelection();
+        const displayed = order('a', OrderStatus.Created, 1);
+        await store.putAll([order('a', OrderStatus.Completed, 1)]);
+        const selection = {
+            fetcher,
+            filter: new LimitedFilteredRequest({ limit: 2, sort, filter: { $and: [{ id: displayed.id }, excluded] } }),
+            markedRows: new Map([[displayed.id, displayed]]),
+            markedRowsAreSelected: true,
+        };
+        const handler = vi.fn();
+        await new InMemoryTableAction<PrivateOrderWithTickets>({ handler, singleSelection: true }).handle(selection);
+        expect(handler).not.toHaveBeenCalled();
+        await new InMemoryTableAction<PrivateOrderWithTickets>({ handler, needsSelection: false }).handle(selection);
+        expect(handler).toHaveBeenCalledOnce();
+    });
+
+    it('exports every grouped order once when overlapping cached pages have the expected count', async () => {
+        const { store, fetcher, sort, order } = groupedSelection();
+        await store.putAll([
+            order('a', OrderStatus.Created, 1),
+            order('b', OrderStatus.Created, 2),
+            order('c', OrderStatus.Prepared, 1),
+            order('d', OrderStatus.Prepared, 2),
+        ]);
+        const filter = new LimitedFilteredRequest({ limit: 2, sort });
+        const first = await fetcher.fetch(filter);
+        await store.putAll([order('a', OrderStatus.Completed, 1), order('c', OrderStatus.Created, 1)]);
+        const second = await fetcher.fetch(first.next!);
+        const cachedAllValues = [...first.results, ...second.results];
+        expect(cachedAllValues.map(item => item.id)).toEqual(['a', 'b', 'd', 'a']);
+        const exported: string[] = [];
+        await new InMemoryTableAction<PrivateOrderWithTickets>({
+            handler: (items) => {
+                exported.push(...items.map(item => item.id));
+            },
+        }).handle({ fetcher, filter, cachedAllValues, markedRows: new Map(), markedRowsAreSelected: null });
+        expect(exported).toEqual(['c', 'b', 'd', 'a']);
+    });
+
+    it('still uses cached results and calls handlers on empty ungrouped selections', async () => {
+        const { fetcher } = groupedSelection();
+        const fetch = vi.spyOn(fetcher, 'fetch');
+        const handler = vi.fn();
+        await new InMemoryTableAction<PrivateOrderWithTickets>({ handler }).handle({
+            fetcher,
+            filter: new LimitedFilteredRequest({ limit: 2, sort: fetcher.extendSort!([{ key: 'number', order: ASC }]) }),
+            cachedAllValues: [],
+            markedRows: new Map(),
+            markedRowsAreSelected: null,
+        });
+        expect(fetch).not.toHaveBeenCalled();
+        expect(handler).toHaveBeenCalledExactlyOnceWith([], false);
     });
 
     it('pages by group, row and id only while table-list-view is enabled', async () => {

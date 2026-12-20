@@ -97,14 +97,25 @@ export function useTableSelection<Value extends TableListable>(
         }
     }
 
+    function getActionSort() {
+        const { objectFetcher, sort } = props.tableObjectFetcher;
+        return objectFetcher.extendSort?.([...sort]) ?? sort;
+    }
+
     function buildSelectionObject(customMarkedRows?: Value[], customMarkedRowsSelected?: boolean): TableActionSelection<Value> {
+        const fetcher = props.tableObjectFetcher.objectFetcher;
+        const sort = getActionSort();
+        const grouped = !!fetcher.getBulkSort?.(sort);
+        // Grouped pages can overlap after a sync even when the row count looks complete.
+        const canUseCache = !grouped && props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length;
+        const getLoadedRows = grouped ? () => props.tableObjectFetcher.objects : undefined;
         let forceFilter = true;
         if (customMarkedRows === undefined) {
             if (showSelection.value && hasSelection.value) {
                 customMarkedRows = [...markedRows.value.values()] as Value[];
                 customMarkedRowsSelected = markedRowsAreSelected.value;
 
-                if (props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length) {
+                if (canUseCache) {
                     const map = new Set(props.tableObjectFetcher.objects.map(i => i.id));
                     // Little optimization where we remove all selected rows that are not in the current rows - as this won't make sense.
                     // Keep all excluded rows: the action can run later, when they do match the filter.
@@ -139,42 +150,28 @@ export function useTableSelection<Value extends TableListable>(
             return {
                 filter: new LimitedFilteredRequest({
                     filter,
-                    sort: props.tableObjectFetcher.objectFetcher.extendSort ? props.tableObjectFetcher.objectFetcher.extendSort([...props.tableObjectFetcher.sort]) : props.tableObjectFetcher.sort,
+                    sort,
                     limit: props.tableObjectFetcher.maxLimit,
                     search: props.tableObjectFetcher.searchQuery,
                 }),
-                fetcher: props.tableObjectFetcher.objectFetcher,
+                fetcher,
+                getLoadedRows,
                 markedRows: new Map(customMarkedRows.map(i => [i.id, i])),
                 markedRowsAreSelected: customMarkedRowsSelected ?? true,
                 filterWithoutSelection: props.tableObjectFetcher.filter,
             };
         }
 
-        // Optimization:
-        // Do we have everything in memory already?
-        if (props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length) {
-            return {
-                filter: new LimitedFilteredRequest({
-                    filter: props.tableObjectFetcher.filter,
-                    sort: props.tableObjectFetcher.objectFetcher.extendSort ? props.tableObjectFetcher.objectFetcher.extendSort([...props.tableObjectFetcher.sort]) : props.tableObjectFetcher.sort,
-                    limit: props.tableObjectFetcher.maxLimit,
-                    search: props.tableObjectFetcher.searchQuery,
-                }),
-                fetcher: props.tableObjectFetcher.objectFetcher,
-                cachedAllValues: props.tableObjectFetcher.objects,
-                markedRows: new Map(),
-                markedRowsAreSelected: null,
-            };
-        }
-
         return {
             filter: new LimitedFilteredRequest({
                 filter: props.tableObjectFetcher.filter,
-                sort: props.tableObjectFetcher.objectFetcher.extendSort ? props.tableObjectFetcher.objectFetcher.extendSort([...props.tableObjectFetcher.sort]) : props.tableObjectFetcher.sort,
+                sort,
                 limit: props.tableObjectFetcher.maxLimit,
                 search: props.tableObjectFetcher.searchQuery,
             }),
-            fetcher: props.tableObjectFetcher.objectFetcher,
+            fetcher,
+            getLoadedRows,
+            cachedAllValues: canUseCache ? props.tableObjectFetcher.objects : undefined,
             markedRows: new Map(),
             markedRowsAreSelected: null,
         };

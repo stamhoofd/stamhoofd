@@ -407,6 +407,38 @@ test('drops measurements for filtered-out rows once all grouped objects have loa
     expect(list.clientHeight).toBe(2340);
 });
 
+test('keeps ten explicit selections after opening the grouped menu, widening the filter and syncing', async () => {
+    const { fetcher, grouping, items, selection, find, viewport, present } = await mountList(11);
+    fetcher.baseFilter = { id: { $in: items.slice(0, 11).map(item => item.id) } };
+    fetcher.totalFilteredCount = 11;
+    fetcher.sort = [{ key: 'group', order: SortItemDirection.ASC }, { key: 'number', order: SortItemDirection.ASC }];
+    fetcher.objectFetcher.getBulkSort = sort => sort;
+    fetcher.objectFetcher.fetch = async (request) => {
+        const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
+        return { results: fetcher.objects.filter(item => matches(item)).map(item => ({ ...item })) };
+    };
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    find('0')!.querySelector('input')!.click();
+    viewport.scrollTop = viewport.scrollHeight;
+    await expect.poll(() => find('9')).toBeDefined();
+    find('9')!.querySelector('label')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    await nextTick();
+    expect(selection.getExpectedSelectionLength()).toBe(10);
+    find('9')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    present.mock.calls.at(-1)![0].components[0].properties.onDismiss();
+
+    fetcher.baseFilter = null;
+    fetcher.objects = items.slice(0, 12).map(item => ({ ...item }));
+    fetcher.objects.push({ id: '12' });
+    fetcher.totalFilteredCount = 13;
+    await afterScroll();
+    const action = new InMemoryTableAction<Item>({ handler: vi.fn() });
+    const { items: selected } = await action.getSelection(selection.buildSelectionObject(), {});
+    expect(selected).toEqual(items.slice(0, 10));
+    expect(selected[0]).toBe(fetcher.objects[0]);
+});
+
 test('runs a bulk action on matching orders beyond the loaded groups, except deselected IDs', async () => {
     const { fetcher, grouping, items, selection, find } = await mountList(4);
     const orders = items.slice(0, 7);
