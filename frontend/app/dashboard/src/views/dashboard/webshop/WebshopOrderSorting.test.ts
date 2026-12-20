@@ -10,7 +10,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApp, ref } from 'vue';
 import { WebshopManager } from './WebshopManager';
@@ -612,7 +612,7 @@ describe('Local webshop order sorting', () => {
         expect(orderReads).toEqual([[displayed.id, 'readwrite']]);
     });
 
-    it('avoids order reads and verification on consecutive sync pages without a local payment action', async () => {
+    it.each([false, true])('avoids order reads and verification on consecutive sync pages without a local payment action (full sync: %s)', async (isFetchAll) => {
         const { manager, displayed } = await usePaymentSelection(true);
         const other = displayed.clone();
         other.id = 'b';
@@ -620,13 +620,17 @@ describe('Local webshop order sorting', () => {
         other.payments[0].id = 'other';
         const verify = vi.spyOn(manager.orders.apiClient, 'getById');
         const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
-        onTestFinished(() => reads.mockRestore());
+        const batches = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+        onTestFinished(() => {
+            reads.mockRestore();
+            batches.mockRestore();
+        });
         vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
             await onResultsReceived([displayed.clone()]);
             await onResultsReceived([other]);
         });
-        await manager.orders.fetchAllUpdated();
-        expect(reads.mock.contexts.filter(store => (store as IDBObjectStore).name === OrdersStore.storeName)).toHaveLength(0);
+        await manager.orders.fetchAllUpdated({ isFetchAll });
+        expect([...reads.mock.contexts, ...batches.mock.contexts].filter(store => (store as IDBObjectStore).name === OrdersStore.storeName)).toHaveLength(0);
         expect(verify).not.toHaveBeenCalled();
     });
 
@@ -806,6 +810,71 @@ describe('Local webshop order sorting', () => {
             verify.mockResolvedValueOnce(earlier.clone());
             expect((await manager.orders.fetchById(displayed.id))!.openBalance).toBe(100);
             expect(verify).toHaveBeenCalledTimes(2);
+        } finally {
+            second.database.close();
+        }
+    });
+
+    it('does not restore a rejected refund from an overlapping same-second sync', async () => {
+        const { manager, store, displayed, payment } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const latest = displayed.clone();
+        latest.payments[0].status = PaymentStatus.Succeeded;
+        latest.updatePricePaid();
+        const earlier = latest.clone();
+        earlier.balanceItems[0].payments.push(BalanceItemPaymentWithPrivatePayment.create({
+            price: -100,
+            payment: PrivatePayment.create({
+                ...payment, id: 'refund', type: PaymentType.Refund, status: PaymentStatus.Pending,
+                price: -100, reversingPaymentId: payment.id,
+            }),
+        }));
+        await store.putAll([earlier]);
+        vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(latest.clone());
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(latest.clone());
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await second.orders.fetchById(displayed.id);
+            expect((await store.get(displayed.id))!.balanceItems[0].hasPendingPayment).toBe(false);
+            await onResultsReceived([earlier]);
+        });
+        try {
+            await manager.orders.fetchAllUpdated();
+            const stored = (await store.get(displayed.id))!;
+            expect(stored.payments.map(p => p.id)).toEqual([payment.id]);
+            expect(stored.balanceItems[0].hasPendingPayment).toBe(false);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        } finally {
+            second.database.close();
+        }
+    });
+
+    it.each([false, true])('preserves a remote same-second reversal across a full sync without a local PATCH (later page: %s)', async (laterPage) => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const earlier = displayed.clone();
+        earlier.payments[0].status = PaymentStatus.Succeeded;
+        earlier.updatePricePaid();
+        if (laterPage) {
+            // The overlapping write is also beyond the first batch of stored records.
+            await store.putAll(Array.from({ length: 100 }, (_, i) => PrivateOrder.create({ id: String(i), number: i + 10, webshopId: displayed.webshopId })));
+        }
+        await store.putAll([earlier]);
+        vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await second.orders.fetchById(displayed.id);
+            expect((await store.get(displayed.id))!.openBalance).toBe(100);
+            if (laterPage) {
+                await onResultsReceived([PrivateOrder.create({ id: 'first', number: 2, webshopId: displayed.webshopId })]);
+            }
+            await onResultsReceived([earlier]);
+        });
+        try {
+            await manager.orders.fetchAllUpdated({ isFetchAll: true });
+            const stored = (await second.orders.get(displayed.id))!;
+            expect(stored.openBalance).toBe(100);
+            expect(stored.payments[0].status).toBe(PaymentStatus.Created);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
         } finally {
             second.database.close();
         }

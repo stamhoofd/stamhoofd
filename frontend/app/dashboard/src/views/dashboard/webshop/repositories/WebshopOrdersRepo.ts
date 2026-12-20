@@ -471,14 +471,14 @@ type GroupedEntry = [IDBValidKey, IDBValidKey, string];
 
 type SortEntry = { value: IDBValidKey; id: string };
 type OrderCandidates = { ids: Set<string>; exact: boolean; isCurrent: () => Promise<boolean> };
-type StoredOrder = { value: { id: string } };
+type StoredOrder = { value: { id: string }; syncRevision?: unknown };
 type PaymentSnapshot = {
     revision: number;
     unsaved: Map<string, UnsavedPaymentUpdate>;
     invalidations: Map<string, string>;
     /** Defer conflicting responses to a fresh GET outside the write transaction. */
     verify?: Map<string, string | null>;
-    cleared?: Map<string, Map<string, PrivatePayment>>;
+    cleared?: Map<string, { syncRevision: number; payments: Map<string, PrivatePayment> }>;
 };
 
 async function paymentRevisions(transaction: IDBTransaction, id: string) {
@@ -892,13 +892,17 @@ export class OrdersStore {
 
     private async readOrder(id: string, openTransaction?: IDBTransaction) {
         const rawItem = await this.database.getItemFromStore({ storeName: OrdersStore.storeName, id, openTransaction });
-        if (rawItem) {
-            const decoder = new IndexBoxDecoder(PrivateOrder as Decoder<PrivateOrder>);
-            const order = decoder.decode(new ObjectData(rawItem, { version: Version, medium: EncodeMedium.Database }));
-            const syncRevision: unknown = rawItem.syncRevision;
-            return { order, syncRevision: typeof syncRevision === 'number' ? syncRevision : 0 };
+        return rawItem ? this.decodeStoredOrder(rawItem) : undefined;
+    }
+
+    private decodeStoredOrder(record: unknown) {
+        if (!isStoredOrder(record)) {
+            throw new Error('Invalid stored order');
         }
-        return undefined;
+        const decoder = new IndexBoxDecoder(PrivateOrder as Decoder<PrivateOrder>);
+        const order = decoder.decode(new ObjectData(record, { version: Version, medium: EncodeMedium.Database }));
+        const syncRevision = typeof record.syncRevision === 'number' ? record.syncRevision : 0;
+        return { order, syncRevision };
     }
 
     /** Payment timestamps only distinguish seconds. Take the revision before any request that can return payments. */
@@ -1079,17 +1083,19 @@ export class OrdersStore {
             return;
         }
         const stored = await this.readOrder(order.id, transaction);
-        const latest = stored ? this.orderPayments(stored.order) : snapshot?.cleared?.get(order.id) ?? new Map<string, PrivatePayment>();
-        const synced = snapshot && (stored?.syncRevision ?? 0) > snapshot.revision;
+        const cleared = snapshot?.cleared?.get(order.id);
+        const latest = stored ? this.orderPayments(stored.order) : cleared?.payments ?? new Map<string, PrivatePayment>();
+        const synced = snapshot && (stored?.syncRevision ?? cleared?.syncRevision ?? 0) > snapshot.revision;
         if (overlap && snapshot?.verify) {
-            // A response can predate an added payment as well as a same-second reversal.
+            // The response can predate either an added payment or a removed refund.
             const incoming = this.orderPayments(order);
-            for (const [id, other] of latest) {
+            for (const id of new Set([...latest.keys(), ...incoming.keys()])) {
                 if (!synced && (revisions.get(id) ?? 0) <= snapshot.revision) {
                     continue;
                 }
                 const payment = incoming.get(id);
-                if (!payment || (payment.updatedAt.getTime() === other.updatedAt.getTime() && payment.status !== other.status)) {
+                const other = latest.get(id);
+                if (!payment || !other || (payment.updatedAt.getTime() === other.updatedAt.getTime() && payment.status !== other.status)) {
                     snapshot.verify.set(order.id, null);
                     return;
                 }
@@ -1461,13 +1467,36 @@ export class OrdersStore {
             const key = WebshopSettingsKeys.OrdersPaymentRevision;
             const settings = transaction.objectStore(WebshopSettingsStore.storeName);
             const keys = await requestResult<[string, string][]>(settings.getAllKeys(IDBKeyRange.bound([key], [key, []])));
-            const cleared = new Map<string, Map<string, PrivatePayment>>();
-            await Promise.all(keys.map(async ([, id]) => {
-                const stored = await this.readOrder(id, transaction);
-                if (stored) {
-                    cleared.set(id, this.orderPayments(stored.order));
+            const revision = await requestResult<number | undefined>(settings.get(key));
+            const cleared: NonNullable<PaymentSnapshot['cleared']> = new Map();
+            if ((revision ?? 0) > snapshot.revision) {
+                // Remote-only writes have no payment keys. Inspect revisions in bounded batches
+                // only on overlap, decoding just the orders we need after the clear.
+                const tracked = new Set(keys.map(([, id]) => id));
+                const orders = transaction.objectStore(OrdersStore.storeName);
+                const batchSize = 100;
+                let range: IDBKeyRange | undefined;
+                while (true) {
+                    const batch = await requestResult<StoredOrder[]>(orders.getAll(range, batchSize));
+                    for (const record of batch) {
+                        if (tracked.has(record.value.id) || (typeof record.syncRevision === 'number' && record.syncRevision > snapshot.revision)) {
+                            const { order, syncRevision } = this.decodeStoredOrder(record);
+                            cleared.set(order.id, { syncRevision, payments: this.orderPayments(order) });
+                        }
+                    }
+                    if (batch.length < batchSize) {
+                        break;
+                    }
+                    range = IDBKeyRange.lowerBound(batch[batch.length - 1].value.id, true);
                 }
-            }));
+            } else {
+                await Promise.all(keys.map(async ([, id]) => {
+                    const stored = await this.readOrder(id, transaction);
+                    if (stored) {
+                        cleared.set(id, { syncRevision: stored.syncRevision, payments: this.orderPayments(stored.order) });
+                    }
+                }));
+            }
             snapshot.cleared = cleared;
         }
 
