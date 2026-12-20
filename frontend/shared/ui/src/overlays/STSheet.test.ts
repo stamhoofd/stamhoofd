@@ -249,14 +249,38 @@ test('restores the modal when the parent rejects a native form dismissal', async
     expect(screen.getByRole('dialog').element().matches(':modal')).toBe(true);
 });
 
-test('lets a compact menu own its header and dismissal action', async () => {
+test('keeps menu controls clear of landscape phone insets', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(844, 390);
+    setTestDevice({ platform: 'iOS', phone: true });
+    try {
+        const screen = render(STSheet, {
+            props: { open: true, variant: 'menu', title: 'Weergave', closeLabel: 'Sluiten' },
+            slots: { default: () => h('div', 'Zichtbare gegevens') },
+        });
+        const dialog = screen.getByRole('dialog').element() as HTMLElement;
+        dialog.style.setProperty('--safe-left', '44px');
+        dialog.style.setProperty('--safe-right', '48px');
+        dialog.style.setProperty('--safe-bottom', '21px');
+        const menu = screen.getByText('Zichtbare gegevens').element().getBoundingClientRect();
+        const close = screen.getByRole('button', { name: 'Sluiten' }).element().getBoundingClientRect();
+        expect.soft(menu.left).toBeGreaterThanOrEqual(44);
+        expect.soft(menu.right).toBeLessThanOrEqual(844 - 48);
+        expect.soft(close.right).toBeLessThanOrEqual(844 - 48);
+        expect.soft(close.bottom).toBeLessThanOrEqual(390 - 21);
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
+test('provides an accessible close button without a header for compact menus', async () => {
     const screen = render(STSheet, {
         props: { open: true, variant: 'menu', title: 'Weergave', closeLabel: 'Sluiten' },
         slots: { default: 'Zichtbare gegevens' },
     });
     const dialog = screen.getByRole('dialog', { name: 'Weergave' }).element();
     expect(dialog.textContent).toBe('Zichtbare gegevens');
-    expect(dialog.querySelector('button')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sluiten' }).element()).toBeInTheDocument();
     expect(dialog.getBoundingClientRect().width).toBeLessThanOrEqual(320);
     await userEvent.keyboard('{Escape}');
 });

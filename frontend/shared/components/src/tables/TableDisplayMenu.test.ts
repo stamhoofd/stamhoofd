@@ -52,7 +52,7 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
 const field = (name: string) => page.getByRole('listbox').getByRole('option', { name, exact: true });
 const dropdown = (name: string) => page.getByRole('combobox', { name });
 
-test.each([false, true])('names the display menu without a redundant heading (mobile: %s)', async (mobile) => {
+test.each([false, true])('names the display menu without a redundant heading or confirmation button (mobile: %s)', async (mobile) => {
     await showMenu(mobile);
     const dialog = page.getByRole('dialog', { name: 'Weergave' });
     await expect.element(dialog.getByRole('listbox', { name: 'Weergave' })).toBeVisible();
@@ -60,8 +60,35 @@ test.each([false, true])('names the display menu without a redundant heading (mo
         expect(dialog.element().getBoundingClientRect().width).toBe(390);
     }
     expect(dialog.getByRole('heading', { name: 'Weergave' }).query()).toBeNull();
-    await dialog.getByRole('button', { name: 'Klaar' }).click();
+    expect(dialog.getByRole('button', { name: 'Klaar' }).query()).toBeNull();
+    await userEvent.keyboard('{Escape}');
     await expect.element(dialog).not.toBeInTheDocument();
+});
+
+test.each([false, true])('can dismiss the menu from inside and return focus to the trigger (mobile: %s)', async (mobile) => {
+    const { trigger } = await showMenu(mobile);
+    const dialog = page.getByRole('dialog', { name: 'Weergave' });
+    const close = dialog.getByRole('button', { name: 'Sluiten' });
+    const button = close.element() as HTMLButtonElement;
+    expect(getComputedStyle(button).clipPath).not.toBe('none');
+    (dialog.getByRole('listbox').element() as HTMLElement).focus();
+    await userEvent.keyboard('{Tab}');
+    await expect.element(close).toHaveFocus();
+    expect(getComputedStyle(button).clipPath).toBe('none');
+    await userEvent.keyboard('{Enter}');
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
+});
+
+test('returns focus after opening without focusing the display button', async () => {
+    const { trigger } = await showMenu();
+    await userEvent.keyboard('{Escape}');
+    const button = trigger.element() as HTMLButtonElement;
+    button.blur();
+    button.click();
+    await expect.element(page.getByRole('dialog')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(trigger).toHaveFocus();
 });
 
 test('keeps list fields independent of column visibility when switching and reopening', async () => {
@@ -88,7 +115,7 @@ test('keeps list fields independent of column visibility when switching and reop
 test('does not expose navigation back from the display menu', async () => {
     const { pop } = await showMenu();
     expect(page.getByRole('button', { name: 'Terug' }).query()).toBeNull();
-    await page.getByRole('button', { name: 'Klaar' }).click();
+    await userEvent.keyboard('{Escape}');
     expect(pop).not.toHaveBeenCalled();
 });
 

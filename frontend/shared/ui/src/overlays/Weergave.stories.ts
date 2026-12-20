@@ -3,20 +3,17 @@ import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { expect, userEvent, within } from 'storybook/test';
 import { computed, reactive, ref, watch } from 'vue';
 import STFilterButton from '#actions/STFilterButton.vue';
-import STCheckbox from '#inputs/STCheckbox.vue';
 import STDropdown from '#inputs/STDropdown.vue';
 import STSearchBar from '#inputs/STSearchBar.vue';
 import STSegmentedControl from '#inputs/STSegmentedControl.vue';
 import STView from '#layout/STView.vue';
 import STTableGroupHeader from '#layout/STTableGroupHeader.vue';
-import STList from '#layout/STList.vue';
 import STTableRow from '#layout/STTableRow.vue';
 import STTableRowFooter from '#layout/STTableRowFooter.vue';
 import STTableRowTitle from '#layout/STTableRowTitle.vue';
 import STSecondaryText from '#typography/STSecondaryText.vue';
 import STTag from '#typography/STTag.vue';
 import STTitle from '#typography/STTitle.vue';
-import STBottomSheet from './STBottomSheet.vue';
 import STMenu from './STMenu.vue';
 import STMenuItem from './STMenuItem.vue';
 import STMenuSection from './STMenuSection.vue';
@@ -87,19 +84,17 @@ const meta = {
     argTypes: { grouped: { control: false }, columnsSelected: { control: false } },
     args: { grouped: false, columnsOnly: false, columnsSelected: false },
     render: (args: Example) => ({
-        components: { STView, STSheet, STFilterButton, STSearchBar, WeergaveDropdown, STSegmentedControl, STList, STTableRow, STCheckbox, STBottomSheet, STMenu, STMenuItem, STMenuSection, STTitle, STTableRowTitle, STTableRowFooter, STSecondaryText, STTag, STTableGroupHeader },
+        components: { STView, STSheet, STFilterButton, STSearchBar, WeergaveDropdown, STSegmentedControl, STTableRow, STMenu, STMenuItem, STMenuSection, STTitle, STTableRowTitle, STTableRowFooter, STSecondaryText, STTag, STTableGroupHeader },
         setup() {
             const phone = useIsPhone();
             const anchor = ref<HTMLElement>();
             const open = ref(false);
             const settings = ref<HTMLElement>();
             watch(open, (visible) => {
-                if (phone) {
-                    if (visible) {
-                        settings.value?.querySelector<HTMLElement>('select:enabled')?.focus();
-                    } else {
-                        anchor.value?.focus();
-                    }
+                if (!visible) {
+                    anchor.value?.focus();
+                } else if (phone) {
+                    settings.value?.querySelector<HTMLElement>('select:enabled')?.focus();
                 }
             }, { flush: 'post' });
             const mode = ref(args.columnsSelected ? 'Kolommen' : 'Lijst');
@@ -139,7 +134,7 @@ const meta = {
             return { count, settings, anchor, open, phone, args, mode, list, current, fields, tagFields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, selected, groups };
         },
         template: `
-            <STView :inert="phone && open" title="Bestellingen" width="full" disable-pop disable-dismiss>
+            <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
                 <template #title><STTitle>Bestellingen<template #suffix>{{ count }}</template></STTitle></template>
                 <STSearchBar v-model="search" placeholder="Zoeken">
                     <STFilterButton size="small" disabled />
@@ -149,9 +144,8 @@ const meta = {
                 <template v-for="section in groups" :key="section.name">
                     <STTableGroupHeader v-if="grouped" :label="section.name" :count="section.rows.length"
                         v-bind="group === 'Status' ? statusStyles[section.name] : {}" />
-                    <STList v-if="list">
-                        <STTableRow v-for="row in section.rows" :key="row['#']">
-                            <template v-if="!phone" #left><STCheckbox v-model="selected[row['#']]" :aria-label="row.Naam" /></template>
+                    <template v-if="list">
+                        <STTableRow v-for="row in section.rows" :key="row['#']" v-model:selected="selected[row['#']]" :selection-label="'Selecteer ' + row.Naam">
                             <STTableRowTitle :title="row.Naam" :suffix="'#' + row['#']" :value="current.visible.Totaal ? row.Totaal : ''">
                                 <template v-if="current.visible['Te betalen'] && row['Te betalen']" #right>
                                     <STSecondaryText icon="warning" variant="warning" :label="row['Te betalen']" />
@@ -165,7 +159,7 @@ const meta = {
                                 </template>
                             </STTableRowFooter>
                         </STTableRow>
-                    </STList>
+                    </template>
                     <div v-else style="overflow: auto">
                         <table class="display-columns">
                             <thead><tr><th v-for="field in visibleColumns" :key="field">{{ field }}</th></tr></thead>
@@ -176,10 +170,8 @@ const meta = {
                     </div>
                 </template>
             </STView>
-            <component :is="phone ? 'STBottomSheet' : 'STSheet'" v-if="open"
-                v-bind="phone ? { label: 'Weergave' } : { open: true, anchor, title: 'Weergave', closeLabel: 'Klaar', variant: 'menu' }"
-                @update:open="open = $event" @close="open = false" @keydown.esc="open = false">
-                <STMenu label="Weergave" submit-label="Klaar" @submit="open = false">
+            <STSheet v-if="open" v-model:open="open" :anchor="anchor" title="Weergave" close-label="Sluiten" variant="menu" @keydown.esc.stop.prevent="open = false">
+                <STMenu label="Weergave" disable-pop>
                     <template #prefix>
                         <div ref="settings" class="display-settings">
                             <STSegmentedControl v-if="!phone && !args.columnsOnly" v-model="mode" size="small" :items="['Kolommen', 'Lijst']" />
@@ -201,13 +193,13 @@ const meta = {
                         </div>
                     </template>
                     <STMenuSection :title="list ? 'Zichtbare gegevens' : 'Kolommen'">
-                        <STMenuItem v-for="field in list ? fields : columns" :key="field" :label="field"
+                        <STMenuItem v-for="field in list ? fields : columns" :key="field" :label="field" :aria-label="field"
                             check="checkbox" :checked="current.visible[field]"
                             :disabled="!list && visibleColumns.length === 1 && current.visible[field]"
                             @click="current.visible[field] = !current.visible[field]" />
                     </STMenuSection>
                 </STMenu>
-            </component>
+            </STSheet>
         `,
     }),
 } satisfies Meta<Example>;
@@ -222,12 +214,15 @@ export const ZonderEigenRij: Story = {
     args: { columnsOnly: true },
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
-        await userEvent.click(canvas.getByRole('button', { name: 'Weergave' }));
+        const trigger = canvas.getByRole('button', { name: 'Weergave' });
+        await userEvent.click(trigger);
         const sheet = within(canvas.getByRole('dialog', { name: 'Weergave' }));
         await expect(sheet.queryByRole('radiogroup')).toBeNull();
         await expect(sheet.getByRole('combobox', { name: 'Groeperen op' })).toBeDisabled();
         await expect(sheet.getByRole('combobox', { name: 'Volgorde groepen' })).toBeDisabled();
-        await userEvent.click(sheet.getByRole('button', { name: 'Klaar' }));
+        await userEvent.keyboard('{Escape}');
+        await expect(canvas.queryByRole('dialog')).toBeNull();
+        await expect(trigger).toHaveFocus();
         await expect(canvas.getByRole('table')).toBeVisible();
         for (const row of canvas.getAllByRole('row').slice(1, 3)) {
             const cell = within(row).getAllByRole('cell')[0]!;
@@ -257,7 +252,9 @@ export const Smartphone: Story = {
             const method = within(sheet.getByRole('listbox')).getByRole('option', { name: 'Methode' });
             await expect(method).toHaveAttribute('aria-checked', String(visible));
             await userEvent.click(method);
-            await userEvent.click(sheet.getByRole('button', { name: 'Klaar' }));
+            await userEvent.keyboard('{Escape}');
+            await expect(canvas.queryByRole('dialog')).toBeNull();
+            await expect(trigger).toHaveFocus();
             await expect(first.queryByText('Afhalen') !== null).toBe(!visible);
         }
     },
@@ -270,7 +267,11 @@ export const EigenVoorkeuren: Story = {
         const trigger = canvas.getByRole('button', { name: 'Weergave' });
         await expect(canvas.getByRole('button', { name: 'Filter' })).toBeDisabled();
         const open = () => userEvent.click(trigger);
-        const close = () => userEvent.click(canvas.getByRole('button', { name: 'Klaar' }));
+        const close = async () => {
+            await userEvent.keyboard('{Escape}');
+            await expect(canvas.queryByRole('dialog')).toBeNull();
+            await expect(trigger).toHaveFocus();
+        };
         const field = (name: string) => within(canvas.getByRole('listbox')).getByRole('option', { name });
         const mode = (name: string) => userEvent.click(canvas.getByRole('radio', { name }));
         const group = () => canvas.getByRole('combobox', { name: 'Groeperen op' });
@@ -335,7 +336,8 @@ export const EigenVoorkeuren: Story = {
 
         const search = canvas.getByRole('searchbox', { name: 'Zoeken' });
         const title = canvas.getByRole('heading', { level: 1, name: /Bestellingen.*7/ });
-        await userEvent.click(canvas.getByRole('checkbox', { name: 'An Lambrechts' }));
+        const selection = () => canvas.getByRole('checkbox', { name: 'Selecteer An Lambrechts' });
+        await userEvent.click(selection());
         await userEvent.type(search, 'Tom');
         await expect(title).toHaveTextContent(/Bestellingen\s*1$/);
         await expect(canvas.getAllByRole('article')).toHaveLength(1);
@@ -346,7 +348,7 @@ export const EigenVoorkeuren: Story = {
         await expect(groupHeadings()).toEqual([]);
         await userEvent.clear(search);
         await expect(title).toHaveTextContent(/Bestellingen\s*7$/);
-        await expect(canvas.getByRole('checkbox', { name: 'An Lambrechts' })).toBeChecked();
+        await expect(selection()).toBeChecked();
 
         await open();
         await expect(groupOrder()).toHaveValue('1');

@@ -16,6 +16,7 @@ test('sizes the controls, text and selection indicator together and defaults to 
         const radio = screen.getByRole('radio', { name: 'Lijst' }).element();
         const text = radio.querySelector('[data-text]')!;
         expect(group.getBoundingClientRect().height).toBe(height);
+        expect(getComputedStyle(group).marginBottom).toBe(size === 'small' ? '0px' : '15px');
         expect(radio.getBoundingClientRect().height).toBe(height - 2);
         expect(getComputedStyle(text, '::after').lineHeight).toBe((height - 2) + 'px');
         expect(group.querySelector('.pointer > div')!.getBoundingClientRect().height).toBe(height - 2);

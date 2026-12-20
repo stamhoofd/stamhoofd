@@ -17,7 +17,7 @@ import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { SortItemDirection, Version } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, reactive } from 'vue';
 
@@ -132,7 +132,7 @@ test.each([320, 1000])('only offers display settings beside search for an empty 
     await display.click();
     await expect.element(page.getByRole('dialog', { name: 'Weergave' })).toBeVisible();
     expect(search.getBoundingClientRect().width).toBe(width);
-    await page.getByRole('button', { name: 'Klaar' }).click();
+    await userEvent.keyboard('{Escape}');
     expect(search.getBoundingClientRect().width).toBe(width);
 });
 
