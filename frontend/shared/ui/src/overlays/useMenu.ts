@@ -5,6 +5,11 @@ export type MenuItemRegistration = {
     id: string;
     element: () => HTMLElement | null;
     disabled: () => boolean;
+    label: () => string;
+    /** The item has a checkbox or checkmark. */
+    checkable: () => boolean;
+    /** Identifies the item when the list renders again, e.g. after the search query changed. */
+    value: () => string | undefined;
     /** True for a checkmark item that is already checked: choosing it again submits the menu. */
     submits: () => boolean;
     activate: () => void;
@@ -12,6 +17,14 @@ export type MenuItemRegistration = {
 
 export type MenuFieldRegistration = {
     focus: () => void;
+    /** Nothing left to delete with Backspace. */
+    isEmpty: () => boolean;
+};
+
+export type MenuSearchRegistration = {
+    isEmpty: () => boolean;
+    /** The server searches the items. */
+    serverSearch: () => boolean;
 };
 
 type MenuContext = {
@@ -27,7 +40,7 @@ type MenuContext = {
     /** Selects the first item once the items for a new search query have rendered. */
     selectFirst: () => void;
     /** Shows a message when there are no items. */
-    registerSearch: () => () => void;
+    registerSearch: (search: MenuSearchRegistration) => () => void;
     /** Checks the selection again, e.g. after an item became disabled. */
     refresh: () => void;
 };

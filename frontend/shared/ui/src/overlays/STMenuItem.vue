@@ -59,6 +59,8 @@ const props = defineProps<{
     /** An arrow on the right: the item opens another view. */
     arrow?: boolean;
     disabled?: boolean;
+    /** Identifies the item when the list renders it again, e.g. after a new search query, so going back to the menu selects the item that opened the next view. */
+    value?: string;
 }>();
 
 const emit = defineEmits<{
@@ -134,6 +136,9 @@ onMounted(() => {
         id,
         element: () => element.value,
         disabled: () => props.disabled,
+        label: () => props.label,
+        checkable: () => !!props.check,
+        value: () => props.value,
         submits: () => props.check === 'checkmark' && props.checked,
         activate,
     }) ?? null;
