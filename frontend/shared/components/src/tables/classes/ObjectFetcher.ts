@@ -20,7 +20,7 @@ export interface ObjectFetcher<O> {
      * signal is aborted when the result is no longer needed (e.g. the search query changed).
      * Implementations may ignore it, but long running local work should stop on it.
      */
-    fetch(data: LimitedFilteredRequest, options?: { shouldRetry?: boolean; signal?: AbortSignal }): Promise<{ results: O[]; next?: LimitedFilteredRequest }>;
+    fetch(data: LimitedFilteredRequest, options?: { shouldRetry?: boolean; signal?: AbortSignal; bulk?: boolean }): Promise<{ results: O[]; next?: LimitedFilteredRequest }>;
 
     fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal }): Promise<number>;
 
@@ -92,7 +92,7 @@ export async function fetchAll<T>(initialRequest: LimitedFilteredRequest, object
 
         next.sort = bulkSort ?? objectFetcher.extendSort?.([]) ?? [];
 
-        const data = await objectFetcher.fetch(next);
+        const data = bulkSort ? await objectFetcher.fetch(next, { bulk: true }) : await objectFetcher.fetch(next);
         next = data.next ?? null;
         results.push(...data.results);
 

@@ -116,6 +116,82 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each([
+        { id: 'a', status: OrderStatus.Completed },
+        { id: 'c', status: OrderStatus.Created },
+        { id: 'd', status: OrderStatus.Canceled },
+    ])('keeps the original grouped bulk selection when $id moves to $status between pages', async ({ id, status }) => {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'syncAll').mockResolvedValue();
+        const store = new OrdersStore({ database: manager.database });
+        const order = (id: string, status: OrderStatus, number: number) => PrivateOrder.create({ id, webshopId: preview.id, status, number });
+        try {
+            await store.putAll([
+                order('a', OrderStatus.Created, 1),
+                order('b', OrderStatus.Created, 2),
+                order('c', OrderStatus.Prepared, 1),
+                order('d', OrderStatus.Prepared, 2),
+            ]);
+            const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
+            const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
+            const pages: string[][] = [];
+            const items = await action.fetchAll(new LimitedFilteredRequest({
+                limit: 2,
+                sort: fetcher.extendSort!([{ key: 'status', order: ASC }, { key: 'number', order: ASC }]),
+                filter: { $not: { status: OrderStatus.Canceled } },
+            }), fetcher, {
+                async onResultsReceived(page) {
+                    pages.push(page.map(item => item.id));
+                    if (pages.length === 1) {
+                        await store.putAll([order(id, status, 1)]);
+                    }
+                },
+            });
+            expect(pages[0]).toEqual(['a', 'b']);
+            expect(items.map(item => item.id)).toEqual(['a', 'b', 'c', 'd']);
+        } finally {
+            await manager.database.delete();
+        }
+    });
+
+    it('applies the current group direction and filter to explicitly selected orders only in list view', async () => {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'syncAll').mockResolvedValue();
+        const store = new OrdersStore({ database: manager.database });
+        try {
+            const orders = [OrderStatus.Created, OrderStatus.Prepared, OrderStatus.Completed, OrderStatus.Created].map((status, i) =>
+                PrivateOrderWithTickets.create({ id: String(i), webshopId: preview.id, status, number: i + 1 }),
+            );
+            orders[1].validAt = new Date();
+            await store.putAll(orders);
+            const markedRows = new Map(orders.slice(0, 3).map(item => [item.id, item]));
+            const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
+            let enabled = true;
+            const fetcher = useOrdersObjectFetcher(manager, {}, flag => enabled && flag === 'table-list-view');
+            const reversed = fetcher.extendSort!([{ key: 'status', order: DESC }, { key: 'number', order: ASC }]);
+            async function selected(sort: SortList, filter: StamhoofdFilter) {
+                const { items } = await action.getSelection({
+                    filter: new LimitedFilteredRequest({ limit: 2, sort, filter }),
+                    fetcher,
+                    markedRows,
+                    markedRowsAreSelected: true,
+                }, {});
+                return items.map(item => item.id);
+            }
+            const ids = { id: { $in: [...markedRows.keys()] } };
+            expect(await selected(fetcher.extendSort!([{ key: 'status', order: DESC }]), ids)).toEqual(['0', '1', '2']);
+            expect(await selected(reversed, ids)).toEqual(['2', '1', '0']);
+            expect(await selected(reversed, { $and: [ids, excluded] })).toEqual(['1', '0']);
+            expect(await selected(reversed, { $and: [ids, { validAt: null }] })).toEqual(['2', '0']);
+            enabled = false;
+            expect(await selected(reversed, ids)).toEqual(['0', '1', '2']);
+        } finally {
+            await manager.database.delete();
+        }
+    });
+
     it('pages by group, row and id only while table-list-view is enabled', async () => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);

@@ -168,7 +168,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         // disable if all items match the disableIfAll filter
         // if an async fetchAll is needed always return false
         const items = this.getSelectionSync(selection);
-        if (items.length === 0) {
+        if (!items?.length) {
             return false;
         }
         return items.every(this.disableIfAll);
@@ -183,25 +183,19 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             return selection.cachedAllValues;
         }
 
-        if (selection.markedRows.size && selection.markedRowsAreSelected === true) {
-            // No async needed
+        if (selection.markedRows.size && selection.markedRowsAreSelected === true && !selection.fetcher.getBulkSort?.(selection.filter.sort)) {
             return Array.from(selection.markedRows.values());
         }
 
-        return [];
+        return null;
     }
 
     async getSelection(selection: TableActionSelection<T>, options: FetchAllOptions<T>): Promise<{ items: T[]; wereItemsFetched: boolean }> {
-        if (selection.cachedAllValues) {
-            return { items: selection.cachedAllValues, wereItemsFetched: false };
+        const items = this.getSelectionSync(selection);
+        if (items) {
+            return { items, wereItemsFetched: false };
         }
-
-        if (selection.markedRows.size && selection.markedRowsAreSelected === true) {
-            // No async needed
-            return { items: Array.from(selection.markedRows.values()), wereItemsFetched: false };
-        } else {
-            return { items: await this.fetchAll(selection.filter, selection.fetcher, options), wereItemsFetched: true };
-        }
+        return { items: await this.fetchAll(selection.filter, selection.fetcher, options), wereItemsFetched: true };
     }
 
     async handle(data: TableActionSelection<T>) {
