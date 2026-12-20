@@ -548,6 +548,31 @@ test('offers single-order actions for the matching selection and restores hidden
     expect(find('0')!.querySelector('input')!.checked).toBe(true);
 });
 
+test('only ignores a hidden exclusion once all distinct grouped rows have loaded', async () => {
+    const { fetcher, grouping, items, selection, find } = await mountList(3);
+    setGroupedSort(fetcher);
+    fetcher.totalFilteredCount = 3;
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    selection.isAllSelected.value = true;
+    await afterScroll();
+    find('2')!.querySelector('input')!.click();
+
+    fetcher.baseFilter = { id: { $in: ['0', '1'] } };
+    fetcher.totalFilteredCount = 2;
+    fetcher.objects = [items[0]];
+    expect(selection.isAllSelected.value).toBe(false);
+    fetcher.objects = [items[0], items[0]];
+    expect(selection.isAllSelected.value).toBe(false);
+    fetcher.objects = items.slice(0, 2);
+    expect(selection.isAllSelected.value).toBe(true);
+
+    fetcher.baseFilter = null;
+    fetcher.totalFilteredCount = 3;
+    fetcher.objects = items.slice(0, 3);
+    expect(selection.isAllSelected.value).toBe(false);
+    expect(selection.getExpectedSelectionLength()).toBe(2);
+});
+
 test.each([
     { columns: false, selectBeforeGrouping: false },
     { columns: true, selectBeforeGrouping: false },

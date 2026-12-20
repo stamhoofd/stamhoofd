@@ -63,8 +63,8 @@ export function useTableSelection<Value extends TableListable>(
     const selectedInGroup = ref(false);
 
     // A partial page cannot tell us whether a marked row is hidden by the filter or still to be loaded.
-    const matchingExplicitRows = computed(() => {
-        if (!markedRowsAreSelected.value || !markedRows.size || (!grouped.value && !selectedInGroup.value) || props.tableObjectFetcher.totalFilteredCount !== values.value.length) {
+    const matchingMarkedRows = computed(() => {
+        if (!markedRows.size || (!grouped.value && !selectedInGroup.value) || props.tableObjectFetcher.totalFilteredCount !== values.value.length) {
             return null;
         }
         const ids = new Set(values.value.map(row => row.id));
@@ -99,11 +99,11 @@ export function useTableSelection<Value extends TableListable>(
             if (matchingSelection.value) {
                 return matchingSelection.value.all;
             }
+            const count = matchingMarkedRows.value?.length ?? markedRows.size;
             if (markedRowsAreSelected.value) {
-                const count = matchingExplicitRows.value?.length ?? markedRows.size;
                 return count > 0 && count === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);
             } else {
-                return markedRows.value.size === 0;
+                return count === 0;
             }
         },
         set: (selected: boolean) => {
@@ -118,7 +118,7 @@ export function useTableSelection<Value extends TableListable>(
     });
     const groupedSelectionCount = computed(() => {
         if (markedRowsAreSelected.value) {
-            return matchingExplicitRows.value?.length ?? null;
+            return matchingMarkedRows.value?.length ?? null;
         }
         if (!grouped.value && !selectedInGroup.value) {
             return null;
@@ -126,6 +126,9 @@ export function useTableSelection<Value extends TableListable>(
 
         // Exclusions can outlive a filter. Only subtract those known to be in the current result.
         const total = props.tableObjectFetcher.totalFilteredCount ?? values.value.length;
+        if (matchingMarkedRows.value) {
+            return total - matchingMarkedRows.value.length;
+        }
         const excluded = new Set<string>();
         for (const row of values.value) {
             if (markedRows.value.has(row.id)) {
@@ -139,7 +142,7 @@ export function useTableSelection<Value extends TableListable>(
             return matchingSelection.value.count > 0;
         }
         if (markedRowsAreSelected.value) {
-            return (matchingExplicitRows.value?.length ?? markedRows.size) > 0;
+            return (matchingMarkedRows.value?.length ?? markedRows.size) > 0;
         }
 
         const total = props.tableObjectFetcher.totalFilteredCount ?? values.value.length;
@@ -158,12 +161,6 @@ export function useTableSelection<Value extends TableListable>(
         return objectFetcher.extendSort?.([...sort]) ?? sort;
     }
 
-    function invalidateQuery(missingRows: boolean) {
-        if (grouped.value) {
-            props.tableObjectFetcher.reset(missingRows, true);
-        }
-    }
-
     function buildSelectionObject(customMarkedRows?: Value[], customMarkedRowsSelected?: boolean): TableActionSelection<Value> {
         const fetcher = props.tableObjectFetcher.objectFetcher;
         const sort = getActionSort();
@@ -171,11 +168,18 @@ export function useTableSelection<Value extends TableListable>(
         const canUseCache = !grouped.value && !selectedInGroup.value && props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length;
         const explicitGroupSelection = customMarkedRows === undefined && selectedInGroup.value && markedRowsAreSelected.value;
         const getLoadedRows = grouped.value || explicitGroupSelection ? () => props.tableObjectFetcher.objects : undefined;
+        function invalidateQuery(missingRows: boolean) {
+            if (grouped.value || explicitGroupSelection) {
+                props.tableObjectFetcher.reset(missingRows, true);
+            }
+        }
+
         let forceFilter = true;
         if (customMarkedRows === undefined) {
             // An empty intersection with the filter must not fall back to select-all.
             if (showSelection.value && (hasSelection.value || groupedSelectionCount.value !== null)) {
-                customMarkedRows = matchingExplicitRows.value ?? [...markedRows.value.values()];
+                // Keep all exclusions in the query in case a hidden order reappears during a sync.
+                customMarkedRows = markedRowsAreSelected.value && matchingMarkedRows.value ? matchingMarkedRows.value : [...markedRows.value.values()];
                 customMarkedRowsSelected = markedRowsAreSelected.value;
 
                 if (canUseCache) {
