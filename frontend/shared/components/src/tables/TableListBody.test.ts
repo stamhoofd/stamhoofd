@@ -1121,6 +1121,56 @@ test.each(['remaining order', 'new choice', 'failed count', 'new order'])('check
     }
 });
 
+test.each(['delayed', 'failed'])('blocks status changes when a partial filter may match only exclusions (%s count)', async (scenario) => {
+    const { fetcher, selection, find, items } = await mountList(3);
+    setGroupedSort(fetcher);
+    const stored = items.slice(0, 3);
+    fetcher.totalFilteredCount = stored.length;
+    selection.isAllSelected.value = true;
+    await afterScroll();
+    find('0')!.querySelector('input')!.click();
+    find('1')!.querySelector('input')!.click();
+
+    let finish!: () => void;
+    const delayed = new Promise<void>(resolve => finish = resolve);
+    const matching = (request: CountFilteredRequest) => stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers));
+    fetcher.objectFetcher.fetch = async request => ({ results: matching(request) });
+    fetcher.objectFetcher.fetchCount = async request => matching(request).length;
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockImplementationOnce(async (request) => {
+        const remaining = matching(request).length;
+        await delayed;
+        if (scenario === 'failed') {
+            throw new Error('Count unavailable');
+        }
+        return remaining;
+    });
+    fetcher.baseFilter = { $not: { id: '2' } };
+    fetcher.totalFilteredCount = 2;
+    fetcher.objects = [items[0]];
+    await nextTick();
+    expect(count).toHaveBeenCalledOnce();
+    const cancel = new InMemoryTableAction<Item>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
+    const opened = selection.buildMenuSelection();
+    expect.soft(selection.getExpectedSelectionLength()).toBe(0);
+    expect.soft(cancel.isDisabled(selection.hasSelection.value, opened.selection)).toBe(true);
+
+    stored.push(items[3]);
+    finish();
+    await afterScroll();
+    await cancel.handle(opened.selection);
+    expect(cancel.handler).not.toHaveBeenCalled();
+    expect(selection.hasSelection.value).toBe(false);
+    await cancel.handle(selection.buildMenuSelection().selection);
+    expect(cancel.handler).not.toHaveBeenCalled();
+
+    fetcher.baseFilter = null;
+    fetcher.objects = stored;
+    fetcher.totalFilteredCount = stored.length;
+    await nextTick();
+    expect([...selection.buildSelectionObject().markedRows.keys()]).toEqual(['0', '1']);
+    expect(selection.getExpectedSelectionLength()).toBe(2);
+});
+
 test('offers deselect all after a partial search hides the only exclusion and restores it on widening', async () => {
     const orders = Array.from({ length: 121 }, (_, i) => ({ id: String(i) }));
     const matches = (request: CountFilteredRequest) => (request.search ? orders.slice(1) : orders)

@@ -243,6 +243,10 @@ export function useTableSelection<Value extends TableListable>(
         if (partialSelectionCount.value !== null) {
             return partialSelectionCount.value;
         }
+        // An open menu keeps its filter. Don't give it an inverse selection if every match might be excluded.
+        if (markedRows.size >= total && values.value.every(row => markedRows.value.has(row.id))) {
+            return 0;
+        }
         const excluded = new Set<string>();
         for (const row of values.value) {
             if (markedRows.value.has(row.id)) {
