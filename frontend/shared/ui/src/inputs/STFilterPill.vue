@@ -88,7 +88,7 @@ const props = withDefaults(defineProps<{
     open?: FilterPillSegment | null;
     /** Small (24 px, read-only lists), medium (28 px, the default, below a search bar) or large (40 px, on a phone). Defaults to the size an STConditionList around it chooses. */
     size?: 'small' | 'medium' | 'large';
-    /** Auto (as wide as the content) or full (the width of the parent, the value fills the space). Defaults to the width an STConditionList around it chooses. */
+    /** Auto (as wide as the content) or full (the width of the parent, the value fills the space, or the name when there is no value; × keeps its width). Defaults to the width an STConditionList around it chooses. */
     width?: 'auto' | 'full';
     /** Shows the pill as text only: no click zones and no remove button. */
     readonly?: boolean;
@@ -160,15 +160,27 @@ const segments = computed<FilterPillSegment[]>(() => {
     });
 });
 
+// At full width the value takes the space that is left, or the name when there is no value. The × keeps its width.
+const growingSegment = computed<FilterPillSegment | null>(() => {
+    if (pillWidth.value !== 'full') {
+        return null;
+    }
+    if (segments.value.includes('value')) {
+        return 'value';
+    }
+    if (segments.value.includes('name')) {
+        return 'name';
+    }
+    return segments.value.at(-1) ?? null;
+});
+
 // Name and value share the free space equally, so a short value stays complete while a long name is truncated.
-// At full width the value also takes the space that is left.
 const columns = computed(() => {
     const columns: string[] = segments.value.map((segment) => {
-        switch (segment) {
-            case 'name': return 'minmax(0, max-content)';
-            case 'operator': return 'max-content';
-            case 'value': return pillWidth.value === 'full' ? 'minmax(0, auto)' : 'minmax(0, max-content)';
+        if (segment === growingSegment.value) {
+            return 'minmax(0, auto)';
         }
+        return segment === 'operator' ? 'max-content' : 'minmax(0, max-content)';
     });
     if (showRemove.value) {
         columns.push('var(--pill-height)');

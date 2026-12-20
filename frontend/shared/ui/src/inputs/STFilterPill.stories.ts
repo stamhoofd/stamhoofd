@@ -24,7 +24,7 @@ const meta = {
                     '- **Relatie**: `operator` (“Heeft” of “Heeft geen”), `name` (“historische inschrijving”) en `conditions` in plaats van `value`. Met `conditions` staat de operator vooraan, zodat de pill leest als een zin. De voorwaarden zijn de klikzone `value`.',
                     '- **Filtergroep**: enkel `conditions` en `connector` (“en” of “of”), zonder naam. Een subgroep is één voorwaarde met de naam “(…)”.',
                     '- **Vragen**: `namePrefix` zet de vragenlijst grijs voor de naam (“Medische fiche › Allergieën”).',
-                    '- **Maten**: `small` (24 px) met `readonly` in lijsten, `medium` (28 px, standaard) onder een zoekbalk, `large` (40 px) met `width="full"` op een smartphone.',
+                    '- **Maten**: `small` (24 px) met `readonly` in lijsten, `medium` (28 px, standaard) onder een zoekbalk, `large` (40 px) met `width="full"` op een smartphone. Met `width="full"` gaat de extra breedte naar de waarde of de voorwaarden, of naar de naam als er geen waarde is; × blijft even breed.',
                     '- Lange namen en waarden worden afgekort; de volledige tekst staat in de tooltip. De naam geeft eerst plaats op.',
                     '',
                     'De pill kent geen filters: ze krijgt tekst, iconen en events.',
@@ -269,7 +269,10 @@ export const FullWidth: Story = {
                 </STFilterPill>
                 <STFilterPill size="large" width="full" icon="history" name="Leeftijd" operator="≥" value="7" />
                 <STFilterPill size="large" width="full" icon="warning" name="Ontbrekende gegevens" operator="is" value="Adres" />
+                <STFilterPill size="large" width="full" icon="ticket" name="Kortingscode" operator="is leeg" />
+                <STFilterPill size="large" width="full" icon="warning" name="Onbekende filter" />
                 <STFilterPill size="large" width="full" icon="links" operator="Heeft" name="historische inschrijving" connector="en" :conditions="[{ name: 'werkjaar', operator: 'is', value: '2025-2026' }]" />
+                <STFilterPill size="large" width="full" connector="of" :conditions="[{ name: 'Leeftijdsgroep', operator: 'is', value: 'Givers' }, { name: '(…)' }]" />
             </div>`,
     }),
 };
