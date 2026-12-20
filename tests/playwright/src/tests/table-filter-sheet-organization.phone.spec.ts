@@ -128,8 +128,9 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/, /Straatnaam\s*bevat\s*Kerkstraat/]);
         await expect(count).toHaveText('1 van 4');
 
-        // A pill opens the editor of its filter
-        await pills.nth(0).getByRole('button', { name: 'Leeftijdsgroep', exact: true }).click();
+        // The value of a pill opens the editor of its filter. The name is only text.
+        await expect(pills.nth(0).getByRole('button', { name: 'Leeftijdsgroep', exact: true })).toHaveCount(0);
+        await pills.nth(0).getByRole('button', { name: 'Kapoenen', exact: true }).click();
         await sheet.getByRole('option', { name: /Welpen/ }).click();
         await sheet.getByRole('button', { name: 'Toepassen' }).click();
         await expect(pills.nth(0)).toHaveText(/Leeftijdsgroep\s*is\s*Kapoenen, Welpen/);

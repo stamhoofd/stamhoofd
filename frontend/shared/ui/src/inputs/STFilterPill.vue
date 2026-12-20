@@ -8,7 +8,7 @@
     >
         <template v-for="segment of segments" :key="segment">
             <component
-                :is="segmentTag"
+                :is="segmentTag('name')"
                 v-if="segment === 'name'"
                 v-bind="segmentAttributes('name')"
                 class="segment name-segment"
@@ -21,7 +21,7 @@
             </component>
 
             <component
-                :is="segmentTag"
+                :is="segmentTag('operator')"
                 v-else-if="segment === 'operator'"
                 v-bind="segmentAttributes('operator')"
                 class="segment operator-segment"
@@ -31,7 +31,7 @@
             </component>
 
             <component
-                :is="segmentTag"
+                :is="segmentTag('value')"
                 v-else
                 v-bind="segmentAttributes('value')"
                 class="segment value-segment"
@@ -92,6 +92,8 @@ const props = withDefaults(defineProps<{
     width?: 'auto' | 'full';
     /** Shows the pill as text only: no click zones and no remove button. */
     readonly?: boolean;
+    /** The parts with their own action, such as the operator of a filter with more than one operator. Only these get a click zone; the others are text. Defaults to all parts. */
+    interactive?: FilterPillSegment[];
 }>(), {
     icon: undefined,
     name: undefined,
@@ -104,6 +106,7 @@ const props = withDefaults(defineProps<{
     size: undefined,
     width: undefined,
     readonly: false,
+    interactive: undefined,
 });
 
 const emit = defineEmits<{
@@ -127,10 +130,16 @@ const layout = inject(filterPillLayoutKey, null);
 const pillSize = computed(() => props.size ?? layout?.value.size ?? 'medium');
 const pillWidth = computed(() => props.width ?? layout?.value.width ?? 'auto');
 
-const segmentTag = computed(() => props.readonly ? 'span' : 'button');
+function isInteractive(segment: FilterPillSegment) {
+    return !props.readonly && (!props.interactive || props.interactive.includes(segment));
+}
+
+function segmentTag(segment: FilterPillSegment) {
+    return isInteractive(segment) ? 'button' : 'span';
+}
 
 function segmentAttributes(segment: FilterPillSegment) {
-    if (props.readonly) {
+    if (!isInteractive(segment)) {
         return {};
     }
     return {
@@ -140,7 +149,7 @@ function segmentAttributes(segment: FilterPillSegment) {
 }
 
 function select(segment: FilterPillSegment, event: MouseEvent) {
-    if (props.readonly) {
+    if (!isInteractive(segment)) {
         return;
     }
     emit('click', segment, event);

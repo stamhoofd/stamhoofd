@@ -18,7 +18,9 @@ const meta = {
                 component: [
                     'Gebruik STFilterPill voor één actieve filter: onder een zoekbalk in een [STFilterPillBar](/docs/inputs-stfilterpillbar--docs), in het venster van een filtergroep en, enkel om te lezen, in lijsten met voorwaarden.',
                     '',
-                    'Een pill heeft vier delen met elk een eigen klikzone: icoon + naam, operator, waarde en ×. Een klik op een deel geeft `click` met dat deel (`name`, `operator` of `value`); open het venster onder `event.currentTarget` en zet `open` op dat deel zolang het open is. × geeft `remove`.',
+                    'Een pill heeft vier delen: icoon + naam, operator, waarde en ×. Een klik op een deel geeft `click` met dat deel (`name`, `operator` of `value`); open het venster onder `event.currentTarget` en zet `open` op dat deel zolang het open is. × geeft `remove`.',
+                    '',
+                    'Enkel een deel met een eigen actie is klikbaar: geef die delen mee in `interactive`, de andere zijn gewone tekst (geen hover, cursor of focus). Een filter heeft bijvoorbeeld `[\'operator\', \'value\']`: de naam kan je niet wijzigen, en de operator enkel als er meer dan één is. Bij een relatie of filtergroep opent de naam de voorwaarden. Zonder `interactive` zijn alle delen klikbaar.',
                     '',
                     '- **Waarden**: zet het icoon of de afbeelding van een waarde in de slot `value-prefix`: een [STIcon](/docs/typography-sticon--docs) met een `variant` voor een status, een [STThumbnailStack](/docs/typography-stthumbnailstack--docs) met [STThumbnail](/docs/typography-stthumbnail--docs) voor afbeeldingen. Iconen krijgen de maat van de pill en staan 2 px uit elkaar. Toon maximaal twee waarden voluit, daarna een aantal (“4 groepen”).',
                     '- **Relatie**: `operator` (“Heeft” of “Heeft geen”), `name` (“historische inschrijving”) en `conditions` in plaats van `value`. Met `conditions` staat de operator vooraan, zodat de pill leest als een zin. De voorwaarden zijn de klikzone `value`.',
@@ -86,6 +88,19 @@ export const Interactive: Story = {
                     </template>
                 </STFilterPill>
                 <span>Open: {{ open ?? '–' }} · Verwijderd: {{ removed }}</span>
+            </div>`,
+    }),
+};
+
+export const InteractiveParts: Story = {
+    name: 'Parts without their own action',
+    render: () => ({
+        components: { STFilterPill },
+        template: `
+            <div style="display: grid; gap: 12px; justify-items: start">
+                <STFilterPill icon="group" name="Type" operator="zijn" value="Jeugdbeweging" :interactive="['operator', 'value']" />
+                <STFilterPill icon="history" name="Leeftijd van de groep" operator="≤" value="7" :interactive="['value']" />
+                <STFilterPill icon="warning" name="Onbekende filter" :interactive="[]" />
             </div>`,
     }),
 };

@@ -12,9 +12,11 @@ import TestAppWithModalStackComponent from '../../../tests/helpers/TestAppWithMo
 import STErrorsDefault from '../../errors/STErrorsDefault.vue';
 import STNavigationBar from '../../navigation/STNavigationBar.vue';
 import { h, nextTick, reactive } from 'vue';
+import { DateFilterBuilder } from '../DateUIFilter';
 import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from '../NumberUIFilter';
+import { SimpleNumberFilterBuilder } from '../SimpleNumberUIFilter';
 import { StringFilterMode } from '../StringFilterMode';
 import { StringFilterBuilder } from '../StringUIFilter';
 import UIFilterPills from './UIFilterPills.vue';
@@ -40,6 +42,10 @@ const age = new NumberFilterBuilder({ key: 'age', name: 'Leeftijd', icon: 'histo
 
 const email = new StringFilterBuilder({ key: 'email', name: 'E-mailadres', icon: 'email' });
 
+const createdAt = new DateFilterBuilder({ key: 'createdAt', name: 'Aangemaakt op', icon: 'calendar' });
+
+const groupAge = new SimpleNumberFilterBuilder({ name: 'Leeftijd van de groep', icon: 'history', wrapper: { minAge: { $lte: FilterWrapperMarker } } });
+
 const registration = new GroupUIFilterBuilder({
     name: 'huidige inschrijving',
     icon: 'links',
@@ -47,7 +53,7 @@ const registration = new GroupUIFilterBuilder({
     wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
 });
 
-const root = new GroupUIFilterBuilder({ icon: 'category', builders: [registration, ageGroups, status, age, email] });
+const root = new GroupUIFilterBuilder({ icon: 'category', builders: [registration, ageGroups, status, age, email, createdAt, groupAge] });
 
 // Reactive like the filter of a table, so the pills update when a filter is removed
 function readFilter(filter: StamhoofdFilter) {
@@ -142,6 +148,30 @@ describe('UIFilterPills', () => {
         const screen = renderPills(filter);
 
         expect(pillTexts(screen)).toEqual([['Heeft', 'huidige inschrijving', 'Leeftijdsgroep is Welpen']]);
+    });
+
+    /**
+     * The parts of the first pill, and whether each is a button.
+     */
+    function parts(screen: Screen) {
+        return [...pills(screen)[0].querySelectorAll('.segment')].map(part => [/(\w+)-segment/.exec(part.className)![1], part.tagName === 'BUTTON']);
+    }
+
+    test.each<[string, StamhoofdFilter, [string, boolean][]]>([
+        ['a choice filter', { groupId: { $in: ['welpen'] } }, [['name', false], ['operator', true], ['value', true], ['remove', true]]],
+        ['a number filter', { age: { $gte: 7 } }, [['name', false], ['operator', true], ['value', true], ['remove', true]]],
+        ['a date filter', { createdAt: { $gt: new Date('2026-03-01T22:59:59.999Z') } }, [['name', false], ['operator', true], ['value', true], ['remove', true]]],
+        ['a text filter', { email: { $contains: 'gent' } }, [['name', false], ['operator', true], ['value', true], ['remove', true]]],
+        ['a text filter without a value', { $or: [{ email: { $eq: '' } }, { email: { $eq: null } }] }, [['name', false], ['operator', true], ['remove', true]]],
+        ['a filter with one operator', { minAge: { $lte: 7 } }, [['name', false], ['operator', false], ['value', true], ['remove', true]]],
+        ['a relation', { registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } }, [['operator', true], ['name', true], ['value', true], ['remove', true]]],
+        ['a filter group', { $and: [{ $or: [{ groupId: { $in: ['givers'] } }, { age: { $gt: 16 } }] }, { status: { $in: ['created'] } }] }, [['operator', true], ['value', true], ['remove', true]]],
+        ['a filter group “Niet”', { $and: [{ $not: { $and: [{ groupId: { $in: ['givers'] } }, { age: { $gt: 16 } }] } }, { status: { $in: ['created'] } }] }, [['name', true], ['value', true], ['remove', true]]],
+        ['an unknown filter', { somethingElse: { $eq: 1 } }, [['name', false], ['remove', true]]],
+    ])('only gives the parts of %s with their own action a click zone', (_name, stored, expected) => {
+        const screen = renderPills(readFilter(stored));
+
+        expect(parts(screen)).toEqual(expected);
     });
 
     test('shows a filter it can not read as an unknown filter that can only be removed', async () => {
@@ -304,34 +334,34 @@ describe('UIFilterPills', () => {
             await expect.element(segment(1, 'Welpen, Kapoenen')).toHaveAttribute('aria-expanded', 'false');
         });
 
-        test('opens the values with the name of a choice filter', async () => {
+        test('opens nothing with the name of a choice filter, and removes the filter when its last value is unticked', async () => {
             await page.viewport(1000, 800);
             const filter = readFilter({ groupId: { $in: ['welpen'] } });
             renderInApp(filter);
 
-            await segment(0, 'Leeftijdsgroep').click();
+            expect(segment(0, 'Leeftijdsgroep').elements()).toHaveLength(0);
+            await page.getByTestId('filter-pill').nth(0).getByText('Leeftijdsgroep', { exact: true }).click();
+            await nextTick();
+            expect(document.querySelector('.positionable-sheet')).toBeNull();
 
+            await segment(0, 'Welpen').click();
             await expect.element(page.getByRole('option', { name: 'Welpen' })).toHaveAttribute('aria-checked', 'true');
-            await expect.element(segment(0, 'Leeftijdsgroep')).toHaveAttribute('aria-expanded', 'true');
-            expectBelow(segment(0, 'Leeftijdsgroep').element());
-
-            // Unticking the last value removes the filter
             await page.getByRole('option', { name: 'Welpen' }).click();
             await expect.poll(() => filter.build()).toBeNull();
         });
 
-        test('opens the field and the operators of a number filter with its name, with the current value', async () => {
+        test('opens the field and the operators of a number filter with its value, with the current value', async () => {
             await page.viewport(1000, 800);
             const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
             renderInApp(filter);
 
-            await segment(1, 'Leeftijd').click();
+            await segment(1, '7').click();
 
             const field = page.getByRole('textbox', { name: 'Leeftijd' });
             await expect.element(field).toHaveValue('7');
             await expect.element(page.getByRole('option', { name: 'Groter dan of gelijk aan' })).toHaveAttribute('aria-checked', 'true');
-            await expect.element(segment(1, 'Leeftijd')).toHaveAttribute('aria-expanded', 'true');
-            expectBelow(segment(1, 'Leeftijd').element());
+            await expect.element(segment(1, '7')).toHaveAttribute('aria-expanded', 'true');
+            expectBelow(segment(1, '7').element());
 
             await field.fill('9');
             await page.getByRole('option', { name: 'Kleiner dan', exact: true }).click();
@@ -343,7 +373,7 @@ describe('UIFilterPills', () => {
             await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
         });
 
-        test('opens the same field with the value of a number filter, and removes the filter when it is cleared', async () => {
+        test('removes a number filter when its field is cleared', async () => {
             await page.viewport(1000, 800);
             const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
             renderInApp(filter);

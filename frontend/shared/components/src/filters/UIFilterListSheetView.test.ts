@@ -251,11 +251,14 @@ describe('UIFilterListSheetView', () => {
         await expect.poll(() => filter.build()).toEqual({ $or: [{ groupId: { $in: ['welpen'] } }, { city: { $contains: 'Gent' } }] });
     });
 
-    test('a pill opens the editor of its filter, and Toepassen comes back to the filters with the edited pill', async () => {
+    test('the value of a pill opens the editor of its filter, and Toepassen comes back to the filters with the edited pill', async () => {
         const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
         await open(filter);
 
-        await page.getByRole('button', { name: 'Leeftijdsgroep', exact: true }).click();
+        // The name has no action of its own, so it is not a button
+        await expect.element(pills().first()).toBeVisible();
+        expect(page.getByRole('button', { name: 'Leeftijdsgroep', exact: true }).elements()).toHaveLength(0);
+        await page.getByRole('button', { name: 'Welpen', exact: true }).click();
         await expect.element(page.getByRole('option', { name: 'Welpen' }), { timeout: 5000 }).toHaveAttribute('aria-checked', 'true');
         await page.getByRole('option', { name: 'Givers' }).click();
         expect(filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
