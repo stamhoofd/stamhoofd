@@ -86,6 +86,7 @@ function groupedField(column: OrderColumn): OrderColumn {
             getStyleForObject: order => column.getStyleFor(order),
             compare: comparePaymentMethods,
             group: {
+                label: $t('Oorspronkelijke betaalmethode'),
                 getDirectionLabels: alphabeticalDirections,
                 getName: key => PaymentMethodHelper.getNameCapitalized(key),
                 getFilter: key => ({ paymentMethod: { $eq: key } }),

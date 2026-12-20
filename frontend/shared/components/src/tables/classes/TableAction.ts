@@ -211,7 +211,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         const refreshSort = this.getRefreshSort(selection);
         if (refreshSort) {
             const live = new Map(selection.markedRows);
-            const pending = new Set<string>();
+            const pending = new Set<string>(selection.markedRowsAreSelected ? selection.markedRows.keys() : []);
             let loaded = selection.getLoadedRows?.() ?? selection.cachedAllValues ?? [];
             let indexed = loaded.length;
             for (const row of loaded) {

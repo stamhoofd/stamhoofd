@@ -23,7 +23,7 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
     const status = new Column<string, string>({
         id: 'status', name: 'Status', allowSorting: false, getValue: row => row,
         compare: (a, b) => a.localeCompare(b),
-        group: { getName: key => key, getFilter: key => ({ status: { $eq: key } }) },
+        group: { label: 'Bestelstatus', getName: key => key, getFilter: key => ({ status: { $eq: key } }) },
     });
     const onSort = vi.fn();
     const pop = vi.fn();
@@ -290,6 +290,7 @@ test('keeps grouping independent of visible fields and row order, only in list m
     const direction = dropdown('Volgorde groepen');
     await expect.element(direction).toBeDisabled();
     await field('Status').click();
+    await expect.element(group.getByRole('option', { name: 'Bestelstatus' })).toBeInTheDocument();
     await group.selectOptions('status');
     await expect.element(direction).toHaveValue('ASC');
     await expect.element(direction.getByRole('option', { name: 'Oplopend' })).toBeInTheDocument();

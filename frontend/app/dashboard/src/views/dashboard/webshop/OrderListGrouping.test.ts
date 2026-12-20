@@ -101,6 +101,9 @@ test('preserves row details and visibility independently of the group key', () =
         expect(field.group!.getDirectionLabels?.()).toEqual({ ASC: 'A tot Z', DESC: 'Z tot A' });
     }
     expect(paid.enabled).toBe(false);
+    first.data.paymentMethod = PaymentMethod.Transfer;
+    expect(paid.group!.getKey(first)).toBe(PaymentMethod.Transfer);
+    expect(paid.group!.label).toBe('Oorspronkelijke betaalmethode');
     expect(paid.getFormattedValue(first)).toBe('Bancontact, iDEAL');
     expect(time.getFormattedValue(empty)).toBe('');
     expect(method.getFormattedValue(empty)).toBe('');
