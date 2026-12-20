@@ -1,14 +1,35 @@
 import { Column } from '#tables/classes/Column.ts';
 import { getJudicialRecordStatusStyle } from '#members/helpers/getJudicialRecordStatusStyle.ts';
 import type { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
-import type { AppType, Group, GroupCategoryTree, GroupPrice, Organization, Platform, PlatformMember, RecordAnswer, RegisterItemOption } from '@stamhoofd/structures';
+import type { AppType, Group, GroupCategoryTree, GroupPrice, Organization, Platform, PlatformMember, RegisterItemOption } from '@stamhoofd/structures';
 import type { Language } from '@stamhoofd/types/Language';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { ContinuousMembershipStatus, GroupType, JudicialRecordHelper, JudicialRecordStatus, LanguageHelper, MembershipStatus } from '@stamhoofd/structures';
+import { ContinuousMembershipStatus, GroupType, JudicialRecordHelper, JudicialRecordStatus, LanguageHelper, MembershipStatus, RecordAnswer, RecordCheckboxAnswer } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 
 type ObjectType = PlatformMember;
+
+// The list needs both the style and the text. Resolve expensive fields such as missing data only once.
+export class MemberColumn<Row, Value> extends Column<Row, Value> {
+    constructor(private readonly settings: ConstructorParameters<typeof Column<Row, Value>>[0]) {
+        super(settings);
+    }
+
+    getListField(row: Row) {
+        const value = this.settings.getValue(row);
+        // A null paying organization means "No" for group registrations.
+        if ((value == null && this.id !== 'groupRegistration') || value === '' || (Array.isArray(value) && !value.length)) {
+            return;
+        }
+        if (value instanceof RecordAnswer && !(value instanceof RecordCheckboxAnswer) && value.isEmpty) {
+            return;
+        }
+        const label = this.settings.format ? this.settings.format(value, this.renderWidth ?? this.recommendedWidth) : String(value);
+        const style = this.settings.getStyleForObject?.(row, false) ?? this.settings.getStyle?.(value, false);
+        return { label, style };
+    }
+}
 
 export function getMemberColumns({ platform, organization, dateRange, group, groups, filterPeriodId, periodId, auth, category, app, waitingList, financialRead }: { platform: Platform; organization: Organization | null; dateRange?: { start: Date; end: Date } | null; group?: Group | null; groups: Group[]; filterPeriodId: string; periodId?: string | null; auth: ContextPermissions; category?: GroupCategoryTree | null; app: AppType | 'auto'; waitingList: boolean | null; financialRead: boolean }) {
     const isPlatform = STAMHOOFD.userMode === 'platform';
@@ -21,7 +42,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
         && auth.hasAccessRight(AccessRight.MemberViewJudicialRecord);
 
     const allColumns: Column<ObjectType, any>[] = [
-        new Column<ObjectType, string>({
+        new MemberColumn<ObjectType, string>({
             id: 'memberNumber',
             name: '#',
             getValue: member => member.member.details.memberNumber ?? '',
@@ -33,7 +54,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
             allowSorting: true,
             enabled: false,
         }),
-        new Column<ObjectType, string>({
+        new MemberColumn<ObjectType, string>({
             id: 'name',
             name: $t('%1Os'),
             getValue: member => member.member.name,
@@ -41,7 +62,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
             recommendedWidth: 200,
             grow: true,
         }),
-        new Column<ObjectType, Date | null>({
+        new MemberColumn<ObjectType, Date | null>({
             id: 'birthDay',
             name: $t('%17w'),
             getValue: member => member.member.details.birthDay,
@@ -50,7 +71,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
             recommendedWidth: 170,
             enabled: false,
         }),
-        new Column<ObjectType, number | null>({
+        new MemberColumn<ObjectType, number | null>({
             id: 'age',
             name: $t('%9S'),
             getValue: member => member.member.details.age,
@@ -60,9 +81,10 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
         }),
         ...(showLanguage
             ? [
-                    new Column<ObjectType, Language | null>({
+                    new MemberColumn<ObjectType, Language | null>({
                         id: 'language',
                         name: $t('%14T'),
+                        allowSorting: false,
                         getValue: member => member.member.details.language,
                         format: language => language ? LanguageHelper.getNativeName(language) : $t('%Zni'),
                         getStyle: language => language ? '' : 'gray',
@@ -73,7 +95,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
                 ]
             : []),
         isPlatform
-            ? new Column<ObjectType, { status: MembershipStatus; hasFutureMembership: boolean }>({
+            ? new MemberColumn<ObjectType, { status: MembershipStatus; hasFutureMembership: boolean }>({
                     id: 'membership',
                     name: $t('%1Ny'),
                     enabled: !waitingList,
@@ -122,7 +144,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
                 })
             : null,
         isPlatform && dateRange !== null
-            ? new Column<ObjectType, ContinuousMembershipStatus>({
+            ? new MemberColumn<ObjectType, ContinuousMembershipStatus>({
                     id: 'continuousMembership',
                     name: 'Doorlopende aansluiting',
                     getValue: member => member.getContinuousMembershipStatus(dateRange!),
@@ -153,7 +175,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
                 })
             : null,
         ...(asksForJudicialRecord
-            ? [new Column<ObjectType, JudicialRecordStatus>({
+            ? [new MemberColumn<ObjectType, JudicialRecordStatus>({
                     id: 'judicialRecordStatus',
                     allowSorting: false,
                     name: $t('%aEG'),
@@ -165,7 +187,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
                     recommendedWidth: 180,
                 })]
             : []),
-        new Column<ObjectType, string[]>({
+        new MemberColumn<ObjectType, string[]>({
             name: $t('%7D'),
             allowSorting: false,
             getValue: member => member.getResponsibilities({ organization: organization ?? undefined }).map(l => l.getName(member, false)),
@@ -180,7 +202,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
             recommendedWidth: 200,
             enabled: false,
         }),
-        new Column<ObjectType, string[]>({
+        new MemberColumn<ObjectType, string[]>({
             name: $t('%1o'),
             allowSorting: false,
             getValue: member => member.patchedMember.users.filter(u => u.hasAccount).map(u => u.email),
@@ -200,7 +222,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
     if (group) {
         if (group.settings.prices.length > 1) {
             allColumns.push(
-                new Column<ObjectType, GroupPrice[]>({
+                new MemberColumn<ObjectType, GroupPrice[]>({
                     id: 'groupPrice',
                     allowSorting: false,
                     name: $t('%62'),
@@ -215,7 +237,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
 
         for (const optionMenu of group.settings.optionMenus) {
             allColumns.push(
-                new Column<ObjectType, RegisterItemOption[]>({
+                new MemberColumn<ObjectType, RegisterItemOption[]>({
                     id: 'optionMenu-' + optionMenu.id,
                     allowSorting: false,
                     name: optionMenu.name,
@@ -242,7 +264,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
         for (const category of group.settings.recordCategories) {
             for (const record of category.getAllRecords()) {
                 allColumns.push(
-                    new Column<ObjectType, RecordAnswer | null>({
+                    new MemberColumn<ObjectType, RecordAnswer | null>({
                         id: 'record-' + record.id,
                         allowSorting: false,
                         name: record.name.toString(),
@@ -277,7 +299,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
          * It needs some caching.
          */
         allColumns.push(
-            new Column<ObjectType, string[]>({
+            new MemberColumn<ObjectType, string[]>({
                 id: 'missing-record-categories',
                 allowSorting: false,
                 name: $t('%8s'),
@@ -343,7 +365,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
 
     if (app === 'admin' || (group && group.settings.requireOrganizationIds.length !== 1 && group.type === GroupType.EventRegistration && auth.hasSomePlatformAccess())) {
         allColumns.push(
-            new Column<ObjectType, Organization | null>({
+            new MemberColumn<ObjectType, Organization | null>({
                 id: 'organization',
                 allowSorting: false,
                 name: $t('%1PI'),
@@ -357,7 +379,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
         );
 
         allColumns.push(
-            new Column<ObjectType, Organization | null>({
+            new MemberColumn<ObjectType, Organization | null>({
                 id: 'uri',
                 allowSorting: false,
                 name: $t('%1O1'),
@@ -371,7 +393,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
         );
 
         allColumns.push(
-            new Column<ObjectType, Organization[]>({
+            new MemberColumn<ObjectType, Organization[]>({
                 id: 'organizations',
                 allowSorting: false,
                 name: $t('%1KQ'),
@@ -386,7 +408,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
         );
 
         allColumns.push(
-            new Column<ObjectType, Organization[]>({
+            new MemberColumn<ObjectType, Organization[]>({
                 id: 'uris',
                 allowSorting: false,
                 name: $t('%1KR'),
@@ -404,7 +426,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
     // Who has paid?
     if (group && group.type === GroupType.EventRegistration && group.settings.allowRegistrationsByOrganization) {
         allColumns.push(
-            new Column<ObjectType, string | null>({
+            new MemberColumn<ObjectType, string | null>({
                 id: 'groupRegistration',
                 allowSorting: false,
                 name: $t('%8t'),
@@ -427,7 +449,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
 
     if (groups.find(g => g.settings.trialDays)) {
         allColumns.push(
-            new Column<ObjectType, Date | null>({
+            new MemberColumn<ObjectType, Date | null>({
                 name: $t('%1IH'),
                 allowSorting: false,
                 getValue: (v) => {
@@ -459,7 +481,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
     }
 
     allColumns.push(
-        new Column<ObjectType, Date | null>({
+        new MemberColumn<ObjectType, Date | null>({
             name: $t('%1Of'),
             allowSorting: false,
             getValue: (v) => {
@@ -485,7 +507,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
     );
 
     allColumns.push(
-        new Column<ObjectType, Date | null>({
+        new MemberColumn<ObjectType, Date | null>({
             name: $t('%1P8'),
             allowSorting: false,
             getValue: (v) => {
@@ -512,7 +534,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
 
     if (waitingList) {
         allColumns.push(
-            new Column<ObjectType, string[]>({
+            new MemberColumn<ObjectType, string[]>({
                 name: $t('%1UD'),
                 enabled: true,
                 // todo?
@@ -537,7 +559,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
     }
 
     allColumns.push(
-        new Column<ObjectType, Date | null | undefined>({
+        new MemberColumn<ObjectType, Date | null | undefined>({
             id: 'lastRegisteredAt',
             name: $t('%ZdP'),
             allowSorting: true,
@@ -569,7 +591,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
     );
 
     allColumns.push(
-        new Column<ObjectType, Date>({
+        new MemberColumn<ObjectType, Date>({
             id: 'createdAt',
             name: $t('%1Jc'),
             allowSorting: true,
@@ -585,7 +607,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
 
     if (!waitingList && financialRead && groups.length > 0) {
         allColumns.push(
-            new Column<ObjectType, number>({
+            new MemberColumn<ObjectType, number>({
                 name: $t('%1IP'),
                 allowSorting: false,
                 getValue: v => v.filterRegistrations({ groups: groups }).flatMap(r => r.balances).reduce((sum, r) => sum + (r.amountOpen + r.amountPaid + r.amountPending), 0),
@@ -606,7 +628,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
         );
 
         allColumns.push(
-            new Column<ObjectType, number>({
+            new MemberColumn<ObjectType, number>({
                 name: $t('%m0'),
                 description: $t('%183'),
                 allowSorting: false,
@@ -630,7 +652,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
 
     if (financialRead) {
         allColumns.push(
-            new Column<ObjectType, number>({
+            new MemberColumn<ObjectType, number>({
                 id: 'memberCachedBalance.amountOpen',
                 name: $t('%76'),
                 description: $t('%184'),
@@ -649,7 +671,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
 
     if (category) {
         allColumns.push(
-            new Column<ObjectType, Group[]>({
+            new MemberColumn<ObjectType, Group[]>({
                 id: 'category',
                 allowSorting: false,
                 name: waitingList ? $t('%1IQ') : (category.settings.name || $t('%1EI')),
@@ -678,7 +700,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
 
     if (!group && !category) {
         allColumns.push(
-            new Column<ObjectType, Group[]>({
+            new MemberColumn<ObjectType, Group[]>({
                 id: 'category',
                 allowSorting: false,
                 name: $t('%1EI'),

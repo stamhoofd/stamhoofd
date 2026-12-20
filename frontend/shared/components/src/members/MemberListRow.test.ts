@@ -3,7 +3,7 @@ import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import TableDisplayMenu from '#tables/TableDisplayMenu.vue';
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { GenericBalance, Group, MemberDetails, MemberWithRegistrationsBlob, Platform, PlatformFamily, PlatformMember, PlatformRegistration, SortItemDirection, TranslatedString, UserWithMembers } from '@stamhoofd/structures';
+import { GenericBalance, Group, MemberDetails, MemberWithRegistrationsBlob, Platform, PlatformFamily, PlatformMember, PlatformRegistration, RecordCategory, RecordCheckboxAnswer, RecordSettings, RecordType, SortItemDirection, TranslatedString, UserWithMembers } from '@stamhoofd/structures';
 import STTableRowFooter from '@stamhoofd/ui/layout/STTableRowFooter.vue';
 import STTableRowTitle from '@stamhoofd/ui/layout/STTableRowTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
@@ -93,6 +93,56 @@ test('omits empty member details and hides balances unless permitted and selecte
     const allowed = getMemberColumns({ ...settings, financialRead: true });
     await wrapper.setProps({ columns: allowed.filter(c => ids.includes(c.id)) });
     expect(wrapper.getComponent(STTag).text()).toBe('Openstaand bedrag: ' + Formatter.price(120000));
+});
+
+test('shows free and paid registrations and unchecked answers in both lists, but omits unanswered questions', () => {
+    const { member, registration, settings } = createRows();
+    const group = registration.group;
+    const records = ['Vervoer', 'Lunch'].map(name => RecordSettings.create({ name: TranslatedString.create(name), type: RecordType.Checkbox }));
+    group.settings.recordCategories = [RecordCategory.create({ name: TranslatedString.create('Extra'), records })];
+    registration.recordAnswers.set(records[0].id, RecordCheckboxAnswer.create({ settings: records[0], selected: false }));
+    registration.balances = [];
+    member.member.registrations = [registration];
+    const options = { ...settings, group, groups: [group], financialRead: true };
+    const members = getMemberColumns(options).filter(c => c.id.startsWith('record-') || c.name === 'Prijs' || c.name === 'Te betalen');
+    const registrations = getRegistrationColumns(options).filter(c => c.id.startsWith('record-') || c.id.startsWith('registrationCachedBalance.'));
+    const rows = [
+        mount(MemberListRow<PlatformMember>, { props: { row: member, columns: members } }),
+        mount(MemberListRow<PlatformRegistration>, { props: { row: registration, columns: registrations } }),
+    ];
+    for (const row of rows) {
+        expect.soft(row.findAllComponents(STSecondaryText).map(text => text.text())).toEqual(['Vervoer: Niet aangevinkt']);
+        expect.soft(row.findAllComponents(STTag).map(tag => tag.text())).toEqual(['Prijs: Gratis', 'Te betalen: Betaald']);
+    }
+});
+
+test('calculates missing data once for each visible field and updates when the row changes', async () => {
+    const { registration, settings } = createRows();
+    const columns = getRegistrationColumns({ ...settings, groups: [registration.group] }).filter(c => c.id === 'missing-record-categories');
+    const missing = vi.spyOn(registration, 'getMissingData').mockReturnValue(['telefoonnummer']);
+    const wrapper = mount(MemberListRow<PlatformRegistration>, { props: { row: registration, columns } });
+    expect(wrapper.getComponent(STSecondaryText).text()).toContain('Telefoonnummer');
+    expect(missing).toHaveBeenCalledOnce();
+    const next = createRows().registration;
+    const complete = vi.spyOn(next, 'getMissingData').mockReturnValue([]);
+    await wrapper.setProps({ row: next });
+    expect(complete).toHaveBeenCalledOnce();
+    expect(wrapper.text()).toBe('Anne Peeters');
+});
+
+test('keeps language visible as a field without offering unsupported sorting', () => {
+    const { settings } = createRows();
+    expect.soft(getMemberColumns(settings).find(c => c.id === 'language')?.allowSorting).toBe(false);
+    expect.soft(getRegistrationColumns(settings).find(c => c.id === 'member.language')?.allowSorting).toBe(false);
+});
+
+test('formats age zero in the registration table and list', () => {
+    const { member, registration, settings } = createRows();
+    member.member.details.birthDay = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const age = getRegistrationColumns(settings).find(c => c.id === 'member.age')!;
+    expect.soft(age.getFormattedValue(registration)).toBe('0 jaar');
+    const wrapper = mount(MemberListRow<PlatformRegistration>, { props: { row: registration, columns: [age] } });
+    expect(wrapper.getComponent(STTableRowTitle).props('value')).toBe('0 jaar');
 });
 
 test('updates the registration row through Weergave without offering the title or restricted fields', async () => {

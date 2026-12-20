@@ -17,6 +17,7 @@ import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import { computed } from 'vue';
+import { MemberColumn } from './helpers/getMemberColumns';
 
 const props = defineProps<{
     row: Row;
@@ -25,7 +26,7 @@ const props = defineProps<{
 
 const member = computed(() => props.row.member instanceof PlatformMember ? props.row.member.member : props.row.member);
 
-function tagVariant(style: string): IconVariant | undefined {
+function tagVariant(style?: string): IconVariant | undefined {
     switch (style) {
         case 'success':
         case 'error':
@@ -45,11 +46,8 @@ const fields = computed(() => {
     for (const column of columns) {
         const id = column.id;
         const key = id.replace(/^member\./, '');
-        const style = column.getStyleFor(row);
-        if (style === 'gray' || (key === 'age' && !member.value.details.birthDay)) {
-            continue;
-        }
-        const value = column.getFormattedValue(row).trim();
+        const field = column instanceof MemberColumn ? column.getListField(row) : { label: column.getFormattedValue(row), style: undefined };
+        const value = field?.label.trim();
         if (!value) {
             continue;
         }
@@ -65,7 +63,7 @@ const fields = computed(() => {
         } else if (id === 'category' || id.startsWith('record-') || id.startsWith('optionMenu-') || id === 'missing-record-categories') {
             details.push({ id, label });
         } else {
-            tags.push({ id, label, icon: column.icon ?? 'label', variant: tagVariant(style) });
+            tags.push({ id, label, icon: column.icon ?? 'label', variant: tagVariant(field?.style) });
         }
     }
     return result;
