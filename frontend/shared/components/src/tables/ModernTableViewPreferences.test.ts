@@ -1,3 +1,9 @@
+import '@stamhoofd/scss/base/responsive-helpers.scss';
+import '@stamhoofd/scss/components/buttons.scss';
+import '@stamhoofd/scss/components/inputs.scss';
+import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
+import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
+import type { UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth';
 import { Column } from '#tables/classes/Column';
 import type { TableAction } from '#tables/classes/TableAction';
@@ -11,7 +17,7 @@ import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { SortItemDirection, Version } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, reactive } from 'vue';
 
@@ -28,7 +34,7 @@ afterEach(async () => {
     await Promise.all([modeKey, visibilityKey, legacyKey].map(key => Storage.keyValue.removeItem(key)));
 });
 
-async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false } = {}) {
+async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null } = {}) {
     await page.viewport(initialWidth, 800);
     const width = useDeviceWidth();
     await expect.poll(() => width.value).toBe(initialWidth);
@@ -46,6 +52,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
         props: {
             title: 'Items',
             onClick: open,
+            filterBuilders,
             allColumns: [column, extra],
             columnConfigurationId: id,
             tableObjectFetcher,
@@ -93,6 +100,41 @@ function mountedPreferences() {
     expect(useTableViewPreferences).toHaveBeenCalledOnce();
     return vi.mocked(useTableViewPreferences).mock.results[0].value;
 }
+
+test.each([320, 510, 2561])('aligns the full list and spaces the search actions at %i px', async (initialWidth) => {
+    const number = new StringFilterBuilder({ key: 'id', name: 'Nummer' });
+    const filterBuilders = [new GroupUIFilterBuilder({ icon: 'category', builders: [number] })];
+    const { present } = await useTable(true, { enabled: true, initialWidth, filterBuilders });
+    const bar = document.querySelector<HTMLElement>('[data-testid=table] .input-with-buttons')!;
+    const search = bar.querySelector('input')!.getBoundingClientRect();
+    const [filter, display] = [...bar.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+    const row = document.querySelector('[data-testid=table-list] [data-testid=table-row]')!.getBoundingClientRect();
+    const bounds = bar.getBoundingClientRect();
+    expect.soft(row.left).toBeCloseTo(bounds.left);
+    expect.soft(row.right).toBeCloseTo(bounds.right);
+    expect.soft(filter.left - search.right).toBeGreaterThanOrEqual(15);
+    expect.soft(display.left - filter.right).toBeGreaterThanOrEqual(20);
+    expect(display.right).toBeLessThanOrEqual(bounds.right + 1);
+    expect(search.width).toBeGreaterThan(100);
+
+    await page.getByRole('button', { name: 'Filter' }).click();
+    expect(present).toHaveBeenCalledOnce();
+    expect(present.mock.calls[0][0].modalDisplayStyle).toBe(initialWidth < 800 ? 'bottom-sheet' : 'popup');
+});
+
+test.each([320, 1000])('only offers display settings beside search for an empty filter list at %i px', async (initialWidth) => {
+    await useTable(true, { enabled: true, initialWidth, filterBuilders: [] });
+    const display = page.getByRole('button', { name: 'Weergave' });
+    await expect.element(display).toBeVisible();
+    expect(page.getByRole('button', { name: 'Filter' }).query()).toBeNull();
+    const search = page.getByTestId('search-input').element();
+    const width = search.getBoundingClientRect().width;
+    await display.click();
+    await expect.element(page.getByRole('dialog', { name: 'Weergave' })).toBeVisible();
+    expect(search.getBoundingClientRect().width).toBe(width);
+    await userEvent.keyboard('{Escape}');
+    expect(search.getBoundingClientRect().width).toBe(width);
+});
 
 test('captures list defaults before restoring a different desktop selection', async () => {
     await Storage.keyValue.setItem(legacyKey, JSON.stringify({

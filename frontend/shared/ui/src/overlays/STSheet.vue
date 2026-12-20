@@ -1,6 +1,9 @@
 <template>
     <dialog ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu' }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
-        <slot v-if="variant === 'menu'" />
+        <template v-if="variant === 'menu'">
+            <slot />
+            <STButton class="menu-close" variant="icon" icon="close" :label="closeLabel" @click="open = false" />
+        </template>
         <div v-else class="content">
             <div class="sheet-close">
                 <STButton v-if="phone" variant="text" @click="open = false">
@@ -24,7 +27,7 @@ import STTitle from '#typography/STTitle.vue';
 
 const props = defineProps<{
     title: string;
-    /** A menu supplies its own header and dismissal action. */
+    /** A menu supplies its own header. Its close button is visible on keyboard focus. */
     variant?: 'default' | 'menu';
     closeLabel: string;
     /** Align the sheet below the trailing edge of this element on desktop. */
@@ -136,6 +139,22 @@ function dismiss(event: MouseEvent) {
     &.menu {
         --sheet-width: 320px;
         border-radius: $border-radius;
+
+        &[open] {
+            display: flex;
+            flex-direction: column;
+        }
+    }
+
+    .menu-close {
+        flex: none;
+        align-self: flex-end;
+        margin: 0 8px calc(8px + var(--safe-bottom, 0px));
+
+        &:not(:focus-visible) {
+            position: absolute;
+            clip-path: inset(50%);
+        }
     }
 
     &::backdrop {
@@ -159,6 +178,9 @@ function dismiss(event: MouseEvent) {
     }
 
     &.phone {
+        --safe-left: env(safe-area-inset-left);
+        --safe-right: env(safe-area-inset-right);
+        --safe-bottom: env(safe-area-inset-bottom);
         --sheet-top: calc(44px + env(safe-area-inset-top));
         inset: var(--sheet-top) 0 auto;
         transform: none;
@@ -167,9 +189,11 @@ function dismiss(event: MouseEvent) {
         max-height: none;
         border-radius: 16px 16px 0 0;
 
+        &.menu {
+            padding-inline: var(--safe-left) var(--safe-right);
+        }
+
         .content {
-            --safe-left: env(safe-area-inset-left);
-            --safe-right: env(safe-area-inset-right);
             padding-left: max(20px, var(--safe-left));
             padding-right: max(20px, var(--safe-right));
         }

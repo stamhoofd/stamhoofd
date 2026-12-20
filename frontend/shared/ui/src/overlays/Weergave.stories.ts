@@ -1,22 +1,19 @@
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { computed, reactive, ref, watch } from 'vue';
 import STFilterButton from '#actions/STFilterButton.vue';
-import STCheckbox from '#inputs/STCheckbox.vue';
 import STDropdown from '#inputs/STDropdown.vue';
 import STSearchBar from '#inputs/STSearchBar.vue';
 import STSegmentedControl from '#inputs/STSegmentedControl.vue';
 import STView from '#layout/STView.vue';
 import STTableGroupHeader from '#layout/STTableGroupHeader.vue';
-import STList from '#layout/STList.vue';
 import STTableRow from '#layout/STTableRow.vue';
 import STTableRowFooter from '#layout/STTableRowFooter.vue';
 import STTableRowTitle from '#layout/STTableRowTitle.vue';
 import STSecondaryText from '#typography/STSecondaryText.vue';
 import STTag from '#typography/STTag.vue';
 import STTitle from '#typography/STTitle.vue';
-import STBottomSheet from './STBottomSheet.vue';
 import STMenu from './STMenu.vue';
 import STMenuItem from './STMenuItem.vue';
 import STMenuSection from './STMenuSection.vue';
@@ -80,26 +77,24 @@ function preferences(checked: string[], sort: string) {
     return { visible: Object.fromEntries(columns.map(field => [field, checked.includes(field)])), sort, order: '0' };
 }
 
-type Example = { grouped: boolean; columnsOnly: boolean; columnsSelected: boolean };
+type Example = { grouped: boolean; columnsOnly: boolean; columnsSelected: boolean; selectionMode: boolean; openOrder: (number: string) => void };
 
 const meta = {
     title: 'Overlays/Weergave',
     argTypes: { grouped: { control: false }, columnsSelected: { control: false } },
-    args: { grouped: false, columnsOnly: false, columnsSelected: false },
+    args: { grouped: false, columnsOnly: false, columnsSelected: false, selectionMode: false, openOrder: fn() },
     render: (args: Example) => ({
-        components: { STView, STSheet, STFilterButton, STSearchBar, WeergaveDropdown, STSegmentedControl, STList, STTableRow, STCheckbox, STBottomSheet, STMenu, STMenuItem, STMenuSection, STTitle, STTableRowTitle, STTableRowFooter, STSecondaryText, STTag, STTableGroupHeader },
+        components: { STView, STSheet, STFilterButton, STSearchBar, WeergaveDropdown, STSegmentedControl, STTableRow, STMenu, STMenuItem, STMenuSection, STTitle, STTableRowTitle, STTableRowFooter, STSecondaryText, STTag, STTableGroupHeader },
         setup() {
             const phone = useIsPhone();
             const anchor = ref<HTMLElement>();
             const open = ref(false);
             const settings = ref<HTMLElement>();
             watch(open, (visible) => {
-                if (phone) {
-                    if (visible) {
-                        settings.value?.querySelector<HTMLElement>('select:enabled')?.focus();
-                    } else {
-                        anchor.value?.focus();
-                    }
+                if (!visible) {
+                    anchor.value?.focus();
+                } else if (phone) {
+                    settings.value?.querySelector<HTMLElement>('select:enabled')?.focus();
                 }
             }, { flush: 'post' });
             const mode = ref(args.columnsSelected ? 'Kolommen' : 'Lijst');
@@ -115,6 +110,15 @@ const meta = {
             const grouped = computed(() => list.value && !!group.value);
             const search = ref('');
             const selected = reactive<Record<string, boolean>>({});
+            const selectsOnClick = computed(() => phone && args.selectionMode);
+            function clickRow(number: string) {
+                if (selectsOnClick.value) {
+                    selected[number] = !selected[number];
+                } else {
+                    args.openOrder(number);
+                }
+            }
+
             const matches = computed(() => orders.filter(row => row.Naam.toLowerCase().includes(search.value.toLowerCase())));
             const count = computed(() => matches.value.length);
             const groups = computed(() => {
@@ -136,24 +140,24 @@ const meta = {
                     rows: rows.filter(row => !key || row[key] === name),
                 })).filter(section => section.rows.length);
             });
-            return { count, settings, anchor, open, phone, args, mode, list, current, fields, tagFields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, selected, groups };
+            return { count, settings, anchor, open, phone, args, mode, list, current, fields, tagFields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, selected, groups, selectsOnClick, clickRow };
         },
         template: `
-            <STView :inert="phone && open" title="Bestellingen" width="full" disable-pop disable-dismiss>
+            <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
                 <template #title><STTitle>Bestellingen<template #suffix>{{ count }}</template></STTitle></template>
                 <STSearchBar v-model="search" placeholder="Zoeken">
-                    <div style="display: flex; align-items: center; gap: 6px">
-                        <STFilterButton size="small" disabled />
-                        <STFilterButton size="small" label="Weergave" icon="sliders" :active="grouped" active-description="Groepering actief" aria-haspopup="dialog"
-                            :aria-expanded="open" @click="anchor = $event.currentTarget; open = true" />
-                    </div>
+                    <STFilterButton size="small" disabled />
+                    <STFilterButton size="small" label="Weergave" icon="sliders" :active="grouped" active-description="Groepering actief" aria-haspopup="dialog"
+                        :aria-expanded="open" @click="anchor = $event.currentTarget; open = true" />
                 </STSearchBar>
                 <template v-for="section in groups" :key="section.name">
                     <STTableGroupHeader v-if="grouped" :label="section.name" :count="section.rows.length"
                         v-bind="group === 'Status' ? statusStyles[section.name] : {}" />
-                    <STList v-if="list">
-                        <STTableRow v-for="row in section.rows" :key="row['#']">
-                            <template v-if="!phone" #left><STCheckbox v-model="selected[row['#']]" :aria-label="row.Naam" /></template>
+                    <template v-if="list">
+                        <STTableRow v-for="row in section.rows" :key="row['#']" v-model:selected="selected[row['#']]"
+                            :label="(selectsOnClick ? (selected[row['#']] ? 'Deselecteer ' : 'Selecteer ') : 'Open ') + row.Naam"
+                            :selection-label="!phone || args.selectionMode ? 'Selecteer ' + row.Naam : undefined"
+                            @click="clickRow(row['#'])">
                             <STTableRowTitle :title="row.Naam" :suffix="'#' + row['#']" :value="current.visible.Totaal ? row.Totaal : ''">
                                 <template v-if="current.visible['Te betalen'] && row['Te betalen']" #right>
                                     <STSecondaryText icon="warning" variant="warning" :label="row['Te betalen']" />
@@ -167,7 +171,7 @@ const meta = {
                                 </template>
                             </STTableRowFooter>
                         </STTableRow>
-                    </STList>
+                    </template>
                     <div v-else style="overflow: auto">
                         <table class="display-columns">
                             <thead><tr><th v-for="field in visibleColumns" :key="field">{{ field }}</th></tr></thead>
@@ -178,13 +182,11 @@ const meta = {
                     </div>
                 </template>
             </STView>
-            <component :is="phone ? 'STBottomSheet' : 'STSheet'" v-if="open"
-                v-bind="phone ? { label: 'Weergave' } : { open: true, anchor, title: 'Weergave', closeLabel: 'Klaar', variant: 'menu' }"
-                @update:open="open = $event" @close="open = false" @keydown.esc="open = false">
-                <STMenu title="Weergave" submit-label="Klaar" @submit="open = false">
+            <STSheet v-if="open" v-model:open="open" :anchor="anchor" title="Weergave" close-label="Sluiten" variant="menu" @keydown.esc.stop.prevent="open = false">
+                <STMenu label="Weergave" disable-pop>
                     <template #prefix>
                         <div ref="settings" class="display-settings">
-                            <STSegmentedControl v-if="!phone && !args.columnsOnly" v-model="mode" :items="['Kolommen', 'Lijst']" />
+                            <STSegmentedControl v-if="!phone && !args.columnsOnly" v-model="mode" size="small" :items="['Kolommen', 'Lijst']" />
                             <div class="display-fields">
                                 <WeergaveDropdown :model-value="list ? group : ''" label="Groeperen op" :disabled="!list" @update:model-value="group = $event; groupOrder = '0'">
                                     <option value="">Niet groeperen</option>
@@ -203,13 +205,13 @@ const meta = {
                         </div>
                     </template>
                     <STMenuSection :title="list ? 'Zichtbare gegevens' : 'Kolommen'">
-                        <STMenuItem v-for="field in list ? fields : columns" :key="field" :label="field"
+                        <STMenuItem v-for="field in list ? fields : columns" :key="field" :label="field" :aria-label="field"
                             check="checkbox" :checked="current.visible[field]"
                             :disabled="!list && visibleColumns.length === 1 && current.visible[field]"
                             @click="current.visible[field] = !current.visible[field]" />
                     </STMenuSection>
                 </STMenu>
-            </component>
+            </STSheet>
         `,
     }),
 } satisfies Meta<Example>;
@@ -224,12 +226,15 @@ export const ZonderEigenRij: Story = {
     args: { columnsOnly: true },
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement);
-        await userEvent.click(canvas.getByRole('button', { name: 'Weergave' }));
+        const trigger = canvas.getByRole('button', { name: 'Weergave' });
+        await userEvent.click(trigger);
         const sheet = within(canvas.getByRole('dialog', { name: 'Weergave' }));
         await expect(sheet.queryByRole('radiogroup')).toBeNull();
         await expect(sheet.getByRole('combobox', { name: 'Groeperen op' })).toBeDisabled();
         await expect(sheet.getByRole('combobox', { name: 'Volgorde groepen' })).toBeDisabled();
-        await userEvent.click(sheet.getByRole('button', { name: 'Klaar' }));
+        await userEvent.keyboard('{Escape}');
+        await expect(canvas.queryByRole('dialog')).toBeNull();
+        await expect(trigger).toHaveFocus();
         await expect(canvas.getByRole('table')).toBeVisible();
         for (const row of canvas.getAllByRole('row').slice(1, 3)) {
             const cell = within(row).getAllByRole('cell')[0]!;
@@ -240,11 +245,21 @@ export const ZonderEigenRij: Story = {
 export const Smartphone: Story = {
     args: { grouped: true, columnsSelected: true },
     globals: { viewport: { value: 'phone', isRotated: false } },
-    play: async ({ canvasElement }) => {
+    play: async ({ canvasElement, args }) => {
         const canvas = within(canvasElement);
         const first = within(canvas.getAllByRole('article')[0]!);
         await expect(canvas.getAllByRole('heading', { level: 2 }).map(heading => heading.textContent?.replace(/\s/g, ''))).toEqual(['Nieuw3', 'Inbehandeling2', 'Voltooid2']);
         await expect(first.getByText('Afhalen')).toBeVisible();
+        await expect(canvas.queryAllByRole('checkbox')).toHaveLength(args.selectionMode ? orders.length : 0);
+        if (args.selectionMode) {
+            const checkbox = first.getByRole('checkbox');
+            await userEvent.click(first.getByRole('button', { name: /^Selecteer / }));
+            await expect(checkbox).toBeChecked();
+            await userEvent.click(first.getByRole('button', { name: /^Deselecteer / }));
+            await expect(checkbox).not.toBeChecked();
+        } else {
+            await expect(canvas.getAllByRole('button', { name: /^Open / })).toHaveLength(orders.length);
+        }
         const trigger = canvas.getByRole('button', { name: 'Weergave' });
         await userEvent.click(trigger);
         await expect(canvas.getByRole('combobox', { name: 'Groeperen op' })).toHaveFocus();
@@ -259,10 +274,17 @@ export const Smartphone: Story = {
             const method = within(sheet.getByRole('listbox')).getByRole('option', { name: 'Methode' });
             await expect(method).toHaveAttribute('aria-checked', String(visible));
             await userEvent.click(method);
-            await userEvent.click(sheet.getByRole('button', { name: 'Klaar' }));
+            await userEvent.keyboard('{Escape}');
+            await expect(canvas.queryByRole('dialog')).toBeNull();
+            await expect(trigger).toHaveFocus();
             await expect(first.queryByText('Afhalen') !== null).toBe(!visible);
         }
     },
+};
+
+export const SmartphoneSelectie: Story = {
+    ...Smartphone,
+    args: { ...Smartphone.args, selectionMode: true },
 };
 
 export const EigenVoorkeuren: Story = {
@@ -272,7 +294,11 @@ export const EigenVoorkeuren: Story = {
         const trigger = canvas.getByRole('button', { name: 'Weergave' });
         await expect(canvas.getByRole('button', { name: 'Filter' })).toBeDisabled();
         const open = () => userEvent.click(trigger);
-        const close = () => userEvent.click(canvas.getByRole('button', { name: 'Klaar' }));
+        const close = async () => {
+            await userEvent.keyboard('{Escape}');
+            await expect(canvas.queryByRole('dialog')).toBeNull();
+            await expect(trigger).toHaveFocus();
+        };
         const field = (name: string) => within(canvas.getByRole('listbox')).getByRole('option', { name });
         const mode = (name: string) => userEvent.click(canvas.getByRole('radio', { name }));
         const group = () => canvas.getByRole('combobox', { name: 'Groeperen op' });
@@ -337,7 +363,8 @@ export const EigenVoorkeuren: Story = {
 
         const search = canvas.getByRole('searchbox', { name: 'Zoeken' });
         const title = canvas.getByRole('heading', { level: 1, name: /Bestellingen.*7/ });
-        await userEvent.click(canvas.getByRole('checkbox', { name: 'An Lambrechts' }));
+        const selection = () => canvas.getByRole('checkbox', { name: 'Selecteer An Lambrechts' });
+        await userEvent.click(selection());
         await userEvent.type(search, 'Tom');
         await expect(title).toHaveTextContent(/Bestellingen\s*1$/);
         await expect(canvas.getAllByRole('article')).toHaveLength(1);
@@ -348,7 +375,7 @@ export const EigenVoorkeuren: Story = {
         await expect(groupHeadings()).toEqual([]);
         await userEvent.clear(search);
         await expect(title).toHaveTextContent(/Bestellingen\s*7$/);
-        await expect(canvas.getByRole('checkbox', { name: 'An Lambrechts' })).toBeChecked();
+        await expect(selection()).toBeChecked();
 
         await open();
         await expect(groupOrder()).toHaveValue('1');

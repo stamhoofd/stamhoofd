@@ -89,7 +89,7 @@ test('centres the visible title and count on the icons with one baseline', async
     expect(baseline(label)).toBe(baseline(count));
 });
 
-test.each([[390, 30], [550, 30], [551, 42], [768, 42], [1280, 42]])('aligns the indicator and content at %i px', async (width, inset) => {
+test.each([390, 550, 551, 768, 1280])('aligns the indicator and content at %i px', async (width) => {
     const { innerWidth, innerHeight } = window;
     try {
         await page.viewport(width, 800);
@@ -102,9 +102,9 @@ test.each([[390, 30], [550, 30], [551, 42], [768, 42], [1280, 42]])('aligns the 
         for (const icon of [arrow, screen.container.querySelector('.dot')!.getBoundingClientRect()]) {
             expect(icon.top + icon.height / 2 - header.top).toBe(17);
         }
-        expect(screen.container.querySelector('.dot')!.getBoundingClientRect().left - header.left).toBe(inset);
+        expect(screen.container.querySelector('.dot')!.getBoundingClientRect().left - header.left).toBe(42);
         await screen.rerender({ ...props, expanded: false, icon: '' });
-        expect(page.getByText('Nieuw').element().getBoundingClientRect().left - header.left).toBe(inset);
+        expect(page.getByText('Nieuw').element().getBoundingClientRect().left - header.left).toBe(42);
     } finally {
         await page.viewport(innerWidth, innerHeight);
     }

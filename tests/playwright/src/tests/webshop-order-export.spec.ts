@@ -477,14 +477,15 @@ test.describe('Webshop order list @table-list-view', () => {
         await expect(page.getByTestId('table-head')).toBeHidden();
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
         await page.getByRole('radio', { name: 'Kolommen' }).click();
-        await page.getByRole('button', { name: 'Klaar' }).click();
+        await expect(page.getByRole('dialog', { name: 'Weergave' }).getByRole('button', { name: 'Klaar' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
         await expect(list).toHaveCount(0);
         await expect(page.getByTestId('table-head')).toBeVisible();
         await expect(page.getByTestId('table-row').filter({ hasText: 'Jane Janssens' })).toBeVisible();
 
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
         await page.getByRole('radio', { name: 'Lijst' }).click();
-        await page.getByRole('button', { name: 'Klaar' }).click();
+        await page.mouse.click(10, 10);
         const row = list.getByTestId('table-row').filter({ hasText: 'Jane Janssens' });
         await expect(row).toBeVisible();
         await row.scrollIntoViewIfNeeded();
@@ -538,7 +539,8 @@ test.describe('Webshop order list @table-list-view', () => {
             const number = display.getByRole('listbox').getByRole('option', { name: 'Nummer', exact: true });
             await number.tap();
             await expect(number).toHaveAttribute('aria-checked', 'false');
-            await display.getByRole('button', { name: 'Klaar' }).tap();
+            await expect(display.getByRole('button', { name: 'Klaar' })).toHaveCount(0);
+            await page.touchscreen.tap(10, 10);
             await expect(display).toHaveCount(0);
             await expect(jane).not.toContainText(/#\d+/);
             await expect(page.getByTestId('order-view')).toHaveCount(0);

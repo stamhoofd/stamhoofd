@@ -7,7 +7,8 @@ const meta = {
     component: STSegmentedControl,
     tags: ['autodocs'],
     parameters: { layout: 'padded' },
-    args: { items: ['Kolommen', 'Lijst'] },
+    args: { items: ['Kolommen', 'Lijst'], size: 'medium' },
+    argTypes: { size: { control: 'inline-radio', options: ['small', 'medium'] } },
     render: args => ({
         components: { STSegmentedControl },
         setup: () => ({ args, selection: ref(args.items[0]) }),
@@ -19,6 +20,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
+
+export const Small: Story = { args: { size: 'small' } };
 
 export const DisabledOption: Story = {
     args: { items: ['Dag', 'Week', 'Maand'], disabledItems: ['Week'] },

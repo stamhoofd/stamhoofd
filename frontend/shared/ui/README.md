@@ -237,7 +237,7 @@ where clicking the text should toggle the checkbox.
 
 - `actions/STFilterButton.vue` accepts a translated `label` and an `icon`. Omit both for Filter. For other actions, describe the active dot with a translated `activeDescription`.
 - `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control.
-- `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use `variant="menu"` on desktop when `STMenu` supplies the heading and dismissal action. On phones, display the same menu inside `STBottomSheet`.
+- `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use `variant="menu"` for a compact `STMenu` without a separate sheet header. The close button follows the menu and becomes visible on keyboard focus. On phones the sheet spans the available width.
 - In **Overlays/Weergave**, open Weergave beside Filter. Choose Status, change the order, switch between Kolommen and Lijst and compare the independent selections. Smartphone uses the phone viewport.
 
 ### Table selection and context actions

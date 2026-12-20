@@ -43,27 +43,22 @@
                 </h1>
                 <slot />
 
-                <div class="input-with-buttons">
-                    <div>
-                        <form novalidate class="input-icon-container icon search small gray" @submit.prevent="blurFocus">
-                            <input v-model="searchQuery" class="input" name="search" type="search" inputmode="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t(`%KC`)">
-                        </form>
-                    </div>
-                    <div v-if="canFilter">
-                        <button type="button" class="button text" @click="editFilter">
-                            <span class="icon filter" />
-                            <span class="hide-small">{{ $t('%2J') }}</span>
-                            <span v-if="!(showFilterPills && selectedGroupUIFilter) && !isEmptyFilter(tableObjectFetcher.baseFilter)" class="icon dot primary" />
-                        </button>
-                    </div>
-                    <div v-if="preferences && slots['list-row'] && preferences.mode.value">
+                <STSearchBar v-model="searchQuery">
+                    <template v-if="canFilter || displayPreferences" #default>
+                        <STFilterButton
+                            v-if="canFilter"
+                            :size="displayPreferences ? 'small' : 'medium'"
+                            :active="!(showFilterPills && selectedGroupUIFilter) && !isEmptyFilter(tableObjectFetcher.baseFilter)"
+                            @click="editFilter"
+                        />
                         <TableDisplayMenu
-                            :preferences="preferences" :columns="reactiveColumns" :mobile="isMobile"
+                            v-if="displayPreferences"
+                            :preferences="displayPreferences" :columns="reactiveColumns" :mobile="isMobile"
                             :has-list-row="!!slots['list-row']" :list-fields="listFields"
                             :sort-by="sortBy" :sort-direction="sortDirection" @sort="setSort"
                         />
-                    </div>
-                </div>
+                    </template>
+                </STSearchBar>
 
                 <div v-if="showFilterPills && selectedGroupUIFilter?.filters.length" class="filter-pills">
                     <UIFilterPills :filter="selectedGroupUIFilter" @add="editFilter" />
@@ -142,6 +137,8 @@ import { useContext } from '#hooks/useContext.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
+import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
+import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
 import { useResizeObserver } from '@stamhoofd/ui/hooks/useResizeObserver.ts';
 import BackButton from '#navigation/BackButton.vue';
 import STButtonToolbar from '#navigation/STButtonToolbar.vue';
@@ -290,6 +287,7 @@ const isMobile = computed(() => deviceWidth.value < 600);
 const slots = defineSlots<TableSlots<Value>>();
 const listFields = props.listFields ?? reactiveColumns;
 const preferences = useContext().value ? useTableViewPreferences(props.columnConfigurationId, listFields, isMobile, slots) : null;
+const displayPreferences = computed(() => slots['list-row'] && preferences?.mode.value ? preferences : null);
 const list = computed(() => !!slots['list-row'] && preferences?.mode.value === 'list');
 function rowName(row: Value) {
     return reactiveColumns.find(column => column.id === 'name')?.getFormattedValue(row) || row.id;
@@ -331,10 +329,6 @@ watchEffect(() => {
     const filter = selectedUIFilter.value ? selectedUIFilter.value.build() : null;
     props.tableObjectFetcher.setFilter(filter);
 });
-
-function blurFocus() {
-    (document.activeElement as HTMLElement)?.blur();
-}
 
 const sortedActions = computed(() => {
     return props.actions.slice().sort((a, b) => {
@@ -564,16 +558,14 @@ function doRefresh() {
     }
 }
 
-const canFilter = computed(() => {
-    return !!props.filterBuilders;
-});
+const canFilter = computed(() => !!props.filterBuilders?.length);
 
 // Below this width (phones) the table only shows a dot on the filter button, and the filter button opens the active filters in a bottom sheet
 const showFilterPills = computed(() => canFilter.value && deviceWidth.value >= filterBottomSheetWidth);
 const selectedGroupUIFilter = computed(() => selectedUIFilter.value instanceof GroupUIFilter ? selectedUIFilter.value : null);
 
 async function editFilter(event: MouseEvent) {
-    if (!props.filterBuilders) {
+    if (!props.filterBuilders?.length) {
         return;
     }
     const filter = selectedUIFilter.value ?? props.filterBuilders[0].create();

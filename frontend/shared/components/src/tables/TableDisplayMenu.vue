@@ -13,15 +13,16 @@
         v-model:open="open"
         :anchor="anchor"
         :title="$t('Weergave')"
-        :close-label="$t('Klaar')"
+        :close-label="$t('Sluiten')"
         variant="menu"
         @keydown.esc.stop.prevent="open = false"
     >
-        <STMenu disable-pop :title="$t('Weergave')" :submit-label="$t('Klaar')" @submit="open = false">
+        <STMenu disable-pop :label="$t('Weergave')">
             <template #prefix>
                 <div ref="settings" class="display-settings">
                     <STSegmentedControl
                         v-if="!mobile && hasListRow"
+                        size="small"
                         :items="['columns', 'list']"
                         :labels="[$t('Kolommen'), $t('Lijst')]"
                         :model-value="preferences.mode.value"
@@ -103,12 +104,10 @@ function show(event: MouseEvent) {
 }
 
 watch(open, (shown) => {
-    if (props.mobile) {
-        if (shown) {
-            settings.value?.querySelector<HTMLElement>('select:enabled')?.focus();
-        } else {
-            anchor.value?.focus();
-        }
+    if (!shown) {
+        anchor.value?.focus();
+    } else if (props.mobile) {
+        settings.value?.querySelector<HTMLElement>('select:enabled')?.focus();
     }
 }, { flush: 'post' });
 

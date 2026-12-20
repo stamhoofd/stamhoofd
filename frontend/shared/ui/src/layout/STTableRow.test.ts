@@ -44,6 +44,24 @@ test('keeps selection, range, context and row activation separate', async () => 
     expect(change).toHaveBeenCalledExactlyOnceWith(true);
 });
 
+test.each([320, 510, 1024])('leaves room between the checkbox and the title at %i px', async (width) => {
+    const { innerWidth, innerHeight } = window;
+    try {
+        await page.viewport(width, 800);
+        const screen = render(STTableRow, {
+            props: { label: 'Open Lotte', selectionLabel: 'Selecteer Lotte', selected: true },
+            slots: { default: () => h(STTableRowTitle, { title: 'Lotte', suffix: '#1047', value: '€ 42' }) },
+        });
+        const checkbox = screen.getByRole('checkbox').element().getBoundingClientRect();
+        const title = screen.container.querySelector('.st-table-row-title')!.getBoundingClientRect();
+        const action = screen.getByRole('button').element().getBoundingClientRect();
+        expect(title.left - checkbox.right).toBe(16);
+        expect(action.left).toBe(title.left);
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
 test('keeps label clicks local to separate Vue apps on a shared docs page', async () => {
     const models = ref([false, false]);
     for (const [index, name] of ['Jan', 'Sofie'].entries()) {

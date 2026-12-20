@@ -20,7 +20,7 @@
                 >
             </form>
         </div>
-        <div v-if="$slots.default">
+        <div v-if="$slots.default" class="actions">
             <slot />
         </div>
     </div>
@@ -56,3 +56,21 @@ defineExpose({
     focus: () => input.value?.focus(),
 });
 </script>
+
+<style scoped lang="scss">
+.st-search-bar {
+    > div:first-child {
+        min-width: 0;
+    }
+
+    > .actions {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+
+        &:has(> button ~ button) {
+            padding-left: 20px;
+        }
+    }
+}
+</style>
