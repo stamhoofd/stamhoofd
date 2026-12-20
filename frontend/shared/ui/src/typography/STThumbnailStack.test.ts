@@ -42,6 +42,17 @@ test('lets an image partly cover the image before it, with a ring in the backgro
     expect(getComputedStyle(thumbnails[1]).boxShadow).toBe('rgb(255, 255, 255) 0px 0px 0px 1.5px');
 });
 
+test('lets initials and images partly cover the square before them, with a ring', () => {
+    const { container } = renderStack([{ src: kapoenen }, { initials: 'JG', color: '#006622' }, { initials: 'G' }], 'small');
+    const [first, second, third] = rects(container);
+    const thumbnails = container.querySelectorAll('.st-thumbnail');
+
+    expect(second.left).toBe(first.right - 1);
+    expect(third.left).toBe(second.right - 1);
+    expect(getComputedStyle(thumbnails[1]).boxShadow).not.toBe('none');
+    expect(getComputedStyle(thumbnails[2]).boxShadow).not.toBe('none');
+});
+
 test('keeps fallback icons apart without a ring', () => {
     const { container } = renderStack([{ icon: 'group' }, { icon: 'group' }]);
     const [first, second] = rects(container);

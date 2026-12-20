@@ -7,7 +7,7 @@ import STThumbnail from './STThumbnail.vue';
 
 const brokenImage = 'data:image/png;base64,invalid';
 
-test('renders nothing without an image or icon', () => {
+test('renders nothing without an image, initials or icon', () => {
     const { container } = render(STThumbnail);
 
     expect(container.querySelector('.st-thumbnail')).toBeNull();
@@ -85,4 +85,115 @@ test('renders nothing when the image fails to load and there is no icon', async 
     const { container } = render(STThumbnail, { props: { src: brokenImage } });
 
     await expect.poll(() => container.querySelector('.st-thumbnail')).toBeNull();
+});
+
+test('shows the initials on a square in the hue of the color, when there is no image', () => {
+    const { container } = render(STThumbnail, { props: { initials: 'JG', color: '#006622', icon: 'group', size: 'large' } });
+    const thumbnail = container.querySelector<HTMLElement>('.st-thumbnail')!;
+    const initials = thumbnail.querySelector('.initials')!;
+
+    expect(thumbnail.dataset.kind).toBe('initials');
+    expect(initials.getAttribute('data-initials')).toBe('JG');
+    expect(getComputedStyle(initials, '::before').content).toBe('"JG"');
+    // Not text: a name or pill beside it reads without the letters
+    expect(thumbnail.textContent).toBe('');
+    expect(initials.getAttribute('aria-hidden')).toBe('true');
+    expect(thumbnail.querySelector('.icon')).toBeNull();
+    expect(thumbnail.style.getPropertyValue('--st-thumbnail-hue')).toBe('140deg');
+    expect(thumbnail.style.getPropertyValue('--st-thumbnail-saturation-factor')).toBe('1');
+    // The light and dark tones of the primary color (#dfe9ff and #001f61) in hue 140
+    expect(getComputedStyle(thumbnail).backgroundColor).toBe('rgb(223, 255, 234)');
+    expect(getComputedStyle(thumbnail).color).toBe('rgb(0, 97, 32)');
+});
+
+test('inverts the lightness of the initials in dark mode', () => {
+    const { container } = render(STThumbnail, { props: { initials: 'JG', color: '#006622', size: 'large' } });
+    const thumbnail = container.querySelector<HTMLElement>('.st-thumbnail')!;
+    container.style.setProperty('--is-dark-mode', '1');
+
+    expect(getComputedStyle(thumbnail).backgroundColor).toBe('rgb(0, 73, 24)');
+});
+
+test('uses the primary color for initials without a color, or with a color that is not a hex color', () => {
+    for (const color of [undefined, null, 'red']) {
+        const { container } = render(STThumbnail, { props: { initials: 'K', color } });
+        const thumbnail = container.querySelector<HTMLElement>('.st-thumbnail')!;
+
+        expect(thumbnail.hasAttribute('data-colored')).toBe(false);
+        expect(thumbnail.style.getPropertyValue('--st-thumbnail-hue')).toBe('');
+    }
+});
+
+test('reads the hue of a short hex color', () => {
+    const { container } = render(STThumbnail, { props: { initials: 'K', color: '#06f' } });
+
+    expect(container.querySelector<HTMLElement>('.st-thumbnail')!.style.getPropertyValue('--st-thumbnail-hue')).toBe('216deg');
+});
+
+test.each([
+    ['small', 'Jong Givers', 'J'],
+    ['medium', 'jg', 'J'],
+    ['large', 'ssj', 'SSJ'],
+    ['large', 'ABCD', 'ABC'],
+] as const)('at size %s, initials %s show as %s', (size, initials, visible) => {
+    const { container } = render(STThumbnail, { props: { initials, size } });
+
+    expect(container.querySelector('.initials')!.getAttribute('data-initials')).toBe(visible);
+});
+
+test('prefers the image over the initials, and falls back to the initials when the image fails to load', async () => {
+    const screen = render(STThumbnail, { props: { src: welpen, initials: 'W', icon: 'group' } });
+    expect(screen.container.querySelector('img')).not.toBeNull();
+    expect(screen.container.querySelector('.initials')).toBeNull();
+
+    await screen.rerender({ src: brokenImage, initials: 'W', icon: 'group' });
+
+    await expect.poll(() => screen.container.querySelector('.initials')?.getAttribute('data-initials')).toBe('W');
+    expect(screen.container.querySelector('.icon')).toBeNull();
+});
+
+test.each([
+    [undefined, 36],
+    ['24px', 24],
+])('a large thumbnail follows --block-width (%s)', (blockWidth, pixels) => {
+    const { container } = render(STThumbnail, { props: { initials: 'JG', size: 'large' } });
+    if (blockWidth) {
+        container.style.setProperty('--block-width', blockWidth);
+    }
+    const thumbnail = container.querySelector('.st-thumbnail')!;
+
+    expect(thumbnail.getBoundingClientRect().width).toBe(pixels);
+    expect(getComputedStyle(thumbnail).borderRadius).toBe(pixels / 4 + 'px');
+});
+
+test('shows a large icon on a square in the color of its variant, and a small icon without a square', () => {
+    const large = render(STThumbnail, { props: { icon: 'email', variant: 'error', size: 'large' } });
+    const error = 'rgb(1, 2, 3)';
+    large.container.style.setProperty('--color-error-background', error);
+    const thumbnail = large.container.querySelector('.st-thumbnail')!;
+
+    expect(getComputedStyle(thumbnail).backgroundColor).toBe(error);
+    expect(thumbnail.querySelector('.icon')!.getBoundingClientRect().width).toBe(20);
+
+    const small = render(STThumbnail, { props: { icon: 'email', variant: 'error', size: 'small' } });
+    expect(getComputedStyle(small.container.querySelector('.st-thumbnail')!).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+});
+
+test('shows a decorative badge in the bottom right corner, only at large size', () => {
+    const large = render(STThumbnail, { props: { initials: 'JG', badge: 'clock', badgeVariant: 'warning', size: 'large' } });
+    const thumbnail = large.container.querySelector('.st-thumbnail')!.getBoundingClientRect();
+    const badge = large.container.querySelector('.badge')!;
+    const badgeRect = badge.getBoundingClientRect();
+    const icon = badge.querySelector('.icon.clock')!;
+
+    expect(icon.getAttribute('data-variant')).toBe('warning');
+    expect(icon.getAttribute('aria-hidden')).toBe('true');
+    expect(badgeRect.left + badgeRect.width / 2).toBeCloseTo(thumbnail.right, 0);
+    expect(badgeRect.top + badgeRect.height / 2).toBeCloseTo(thumbnail.bottom, 0);
+
+    large.container.style.setProperty('--block-width', '18px');
+    expect(badge.getBoundingClientRect().width).toBeCloseTo(badgeRect.width / 2, 0);
+
+    const medium = render(STThumbnail, { props: { initials: 'JG', badge: 'clock' } });
+    expect(medium.container.querySelector('.badge')).toBeNull();
 });

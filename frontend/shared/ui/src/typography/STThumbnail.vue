@@ -1,18 +1,27 @@
 <template>
     <span
-        v-if="showImage || icon"
+        v-if="kind"
         class="st-thumbnail"
         :data-size="resolvedSize"
-        :data-kind="showImage ? 'image' : 'icon'"
+        :data-kind="kind"
+        :data-variant="variant"
+        :data-colored="hueAndSaturation ? '' : undefined"
         :data-stacked="stack ? '' : undefined"
+        :style="colorStyle"
     >
-        <img v-if="showImage" class="image" :src="src" :srcset="srcset" alt="" @error="failed = true">
+        <img v-if="kind === 'image'" class="image" :src="src" :srcset="srcset" alt="" @error="failed = true">
+        <!-- Decorative like an image: the letters are generated content, so they are not part of the text of a name or pill beside them -->
+        <span v-else-if="kind === 'initials'" class="initials" aria-hidden="true" :data-initials="visibleInitials" :data-length="visibleInitials.length" />
         <STIcon v-else class="fallback-icon" :name="icon!" />
+        <span v-if="badge && resolvedSize === 'large'" class="badge">
+            <STIcon :name="badge" :variant="badgeVariant" size="small" />
+        </span>
     </span>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import type { IconVariant } from './IconVariant.ts';
 import STIcon from './STIcon.vue';
 import type { ThumbnailSize } from './useThumbnailStack.ts';
 import { useThumbnailStack } from './useThumbnailStack.ts';
@@ -22,9 +31,19 @@ const props = defineProps<{
     src?: string;
     /** Sources for other pixel densities, in the format of the srcset attribute of img. */
     srcset?: string;
-    /** Gray icon from the Stamhoofd icon set, shown when there is no image or when the image fails to load. */
+    /** One to three letters, shown on a colored square when there is no image (or it fails to load). Small and medium show only the first letter. */
+    initials?: string;
+    /** Hex color (#rrggbb) of the resource, such as the color of an organization. The square behind the initials or icon gets its hue. Omit to use the primary color. */
+    color?: string | null;
+    /** Icon from the Stamhoofd icon set, shown when there is no image and no initials. Gray without background at small and medium; on a colored square at large. */
     icon?: string;
-    /** Small (14 px, in filter pills) or medium (16 px, in lists, the default). Inside an STThumbnailStack with a size, the size of the stack applies. */
+    /** Color of the square behind the initials or a large icon. Defaults to primary (or the hue of color). */
+    variant?: IconVariant | 'gray';
+    /** Icon in the bottom right corner, such as a status or a waiting list. Only shown at large size. */
+    badge?: string;
+    /** Color of the badge icon. Defaults to the color of the initials or icon. */
+    badgeVariant?: IconVariant;
+    /** Small (14 px, in filter pills), medium (16 px, in lists of values, the default) or large (36 px, before the title of a list row like the legacy avatars). Inside an STThumbnailStack with a size, the size of the stack applies. */
     size?: ThumbnailSize;
 }>();
 
@@ -35,26 +54,138 @@ const failed = ref(false);
 watch([() => props.src, () => props.srcset], () => {
     failed.value = false;
 });
-const showImage = computed(() => !!props.src && !failed.value);
+
+/** Fallback order: image, then initials, then icon. Without any of them, nothing renders. */
+const kind = computed(() => {
+    if (props.src && !failed.value) {
+        return 'image';
+    }
+    if (props.initials) {
+        return 'initials';
+    }
+    if (props.icon) {
+        return 'icon';
+    }
+    return null;
+});
+
+const visibleInitials = computed(() => [...props.initials ?? ''].slice(0, resolvedSize.value === 'large' ? 3 : 1).join('').toLocaleUpperCase());
+
+const hueAndSaturation = computed(() => props.color ? hexToHueAndSaturation(props.color) : null);
+const colorStyle = computed(() => hueAndSaturation.value
+    ? {
+            '--st-thumbnail-hue': hueAndSaturation.value.hue + 'deg',
+            '--st-thumbnail-saturation-factor': String(hueAndSaturation.value.saturation),
+        }
+    : undefined);
+
+/** Hue in degrees and saturation from 0 to 1 of a #rgb or #rrggbb color, or null for another value. */
+function hexToHueAndSaturation(hex: string): { hue: number; saturation: number } | null {
+    let digits = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim())?.[1];
+    if (!digits) {
+        return null;
+    }
+    if (digits.length === 3) {
+        digits = [...digits].map(digit => digit + digit).join('');
+    }
+    const [r, g, b] = [0, 2, 4].map(index => parseInt(digits.slice(index, index + 2), 16) / 255);
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const delta = max - min;
+    if (delta === 0) {
+        return { hue: 0, saturation: 0 };
+    }
+    const lightness = (max + min) / 2;
+    const saturation = delta / (1 - Math.abs(2 * lightness - 1));
+    let hue: number;
+    if (max === r) {
+        hue = ((g - b) / delta) % 6;
+    } else if (max === g) {
+        hue = (b - r) / delta + 2;
+    } else {
+        hue = (r - g) / delta + 4;
+    }
+    return { hue: Math.round((hue * 60 + 360) % 360), saturation: Math.round(saturation * 100) / 100 };
+}
 </script>
 
 <style lang="scss" scoped>
+@use 'sass:color';
 @use '@stamhoofd/scss/base/variables' as *;
 
+// The tone of the primary light and dark colors in the hue of the color prop, like the v-color directive of the legacy avatars.
+// In dark mode the lightness is inverted, like changeHueInvert in @stamhoofd/scss.
+@function tone($original) {
+    $lightness: color.lightness($original);
+    @return hsl(
+        var(--st-thumbnail-hue),
+        calc(var(--color-saturation-factor, 1) * var(--st-thumbnail-saturation-factor) * #{color.saturation($original)}),
+        calc(#{$lightness} + var(--is-dark-mode, 0) * (108% - 2 * #{$lightness}))
+    );
+}
+
 .st-thumbnail {
+    --st-thumbnail-size: 16px;
+    --st-thumbnail-background: #{$color-primary-light};
+    --st-thumbnail-foreground: #{$color-primary-dark};
+
+    position: relative;
     display: inline-flex;
     flex: none;
     align-items: center;
     justify-content: center;
-    width: 16px;
-    height: 16px;
+    box-sizing: border-box;
+    width: var(--st-thumbnail-size);
+    height: var(--st-thumbnail-size);
     border-radius: 4px;
     vertical-align: middle;
+    user-select: none;
 
     &[data-size='small'] {
-        width: 14px;
-        height: 14px;
+        --st-thumbnail-size: 14px;
         border-radius: 3px;
+    }
+
+    // Follows the legacy --block-width (36 px in lists, smaller on narrow phones and in menus), so a legacy avatar can be
+    // replaced without changing its size
+    &[data-size='large'] {
+        --st-thumbnail-size: var(--block-width, 36px);
+        border-radius: calc(var(--st-thumbnail-size) / 4);
+    }
+
+    &[data-colored] {
+        --st-thumbnail-background: #{tone($color-primary-light-original)};
+        --st-thumbnail-foreground: #{tone($color-primary-dark-original)};
+    }
+
+    &[data-variant='secondary'] {
+        --st-thumbnail-background: #{$color-secundary-background};
+        --st-thumbnail-foreground: #{$color-secundary-dark};
+    }
+
+    &[data-variant='tertiary'] {
+        --st-thumbnail-background: #{$color-tertiary-background};
+        --st-thumbnail-foreground: #{$color-tertiary-dark};
+    }
+
+    &[data-variant='success'] {
+        --st-thumbnail-background: #{$color-success-background};
+        --st-thumbnail-foreground: #{$color-success-dark};
+    }
+
+    &[data-variant='warning'] {
+        --st-thumbnail-background: #{$color-warning-background};
+        --st-thumbnail-foreground: #{$color-warning-dark};
+    }
+
+    &[data-variant='error'] {
+        --st-thumbnail-background: #{$color-error-background};
+        --st-thumbnail-foreground: #{$color-error-dark};
+    }
+
+    &[data-variant='gray'] {
+        --st-thumbnail-background: #{$color-background-shade-darker};
+        --st-thumbnail-foreground: #{$color-dark};
     }
 
     > .image {
@@ -63,6 +194,40 @@ const showImage = computed(() => !!props.src && !failed.value);
         height: 100%;
         border-radius: inherit;
         object-fit: cover;
+    }
+
+    &[data-kind='initials'],
+    &[data-kind='icon'][data-size='large'] {
+        background: var(--st-thumbnail-background);
+        color: var(--st-thumbnail-foreground);
+    }
+
+    > .initials {
+        &::before {
+            content: attr(data-initials);
+        }
+
+        font-size: 10px;
+        font-weight: $font-weight-bold;
+        line-height: 1;
+    }
+
+    &[data-size='small'] > .initials {
+        font-size: 9px;
+    }
+
+    // Same font sizes as GroupAvatar (one or two letters) and OrganizationAvatar (three letters)
+    &[data-size='large'] > .initials {
+        font-size: min(calc(var(--st-thumbnail-size) * 0.4), 14px);
+
+        &[data-length='1'] {
+            font-size: min(calc(var(--st-thumbnail-size) * 0.5), 14px);
+        }
+
+        &[data-length='3'] {
+            font-size: calc(var(--st-thumbnail-size) * 0.32);
+            letter-spacing: -0.5px;
+        }
     }
 
     > .fallback-icon {
@@ -74,8 +239,30 @@ const showImage = computed(() => !!props.src && !failed.value);
         --st-icon-size: 14px;
     }
 
-    // In a stack, an image that partly covers the image before it gets a ring in the background color
-    &[data-stacked][data-kind='image'] + &[data-stacked][data-kind='image'] {
+    &[data-size='large'] > .fallback-icon {
+        --st-icon-size: 20px;
+        color: inherit;
+    }
+
+    > .badge {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        border-radius: 50%;
+        background: $color-background;
+        color: var(--st-thumbnail-foreground);
+        transform-origin: bottom right;
+        transform: scale(var(--st-thumbnail-badge-scale, 1)) translate(50%, 50%);
+
+        // Smaller with a smaller --block-width, like the aside of the legacy avatars. Firefox has no typed arithmetic (px / px) and keeps 1.
+        @supports (transform: scale(calc(10px / 15px))) {
+            --st-thumbnail-badge-scale: min(1, calc(var(--st-thumbnail-size) / 36px));
+        }
+    }
+
+    // In a stack, a square that partly covers the square before it gets a ring in the background color
+    &[data-stacked]:not([data-kind='icon']) + &[data-stacked]:not([data-kind='icon']) {
         box-shadow: 0 0 0 1.5px $color-background;
     }
 }

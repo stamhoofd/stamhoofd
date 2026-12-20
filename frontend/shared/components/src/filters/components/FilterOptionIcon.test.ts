@@ -4,8 +4,8 @@ import { render } from 'vitest-browser-vue';
 import type { FilterOptionVisual } from '../FilterOptionVisual';
 import FilterOptionIcon from './FilterOptionIcon.vue';
 
-function renderIcon(option: FilterOptionVisual) {
-    return render(FilterOptionIcon, { props: { option } }).container;
+function renderIcon(option: FilterOptionVisual, size?: 'small' | 'medium') {
+    return render(FilterOptionIcon, { props: { option, size } }).container;
 }
 
 describe('FilterOptionIcon', () => {
@@ -17,6 +17,32 @@ describe('FilterOptionIcon', () => {
 
         expect(container.querySelector('img')?.getAttribute('src')).toBe('https://files.example.com/kapoenen.jpg');
         expect(container.querySelector('.st-icon.group')).toBeNull();
+    });
+
+    test('shows the initials of an option without an image, in its color', () => {
+        const container = renderIcon({ image: null, initials: { letters: 'JG', color: '#006622' }, icon: 'group' });
+        const thumbnail = container.querySelector<HTMLElement>('.st-thumbnail');
+
+        expect(thumbnail?.dataset.kind).toBe('initials');
+        expect(thumbnail?.querySelector('.initials')?.getAttribute('data-initials')).toBe('J');
+        expect(thumbnail?.style.getPropertyValue('--st-thumbnail-hue')).toBe('140deg');
+        expect(container.querySelector('.st-icon.group')).toBeNull();
+    });
+
+    test('shows the image of an option over its initials', () => {
+        const image = Image.create({
+            source: new File({ id: 'photo', server: 'https://files.example.com', path: 'kapoenen.jpg', size: 1000 }),
+        });
+        const container = renderIcon({ image, initials: { letters: 'K', color: null } });
+
+        expect(container.querySelector('img')).not.toBeNull();
+        expect(container.querySelector('.initials')).toBeNull();
+    });
+
+    test('shows small initials in a pill', () => {
+        const container = renderIcon({ initials: { letters: 'JG', color: null } }, 'small');
+
+        expect(container.querySelector('.st-thumbnail')!.getBoundingClientRect().width).toBe(14);
     });
 
     test('shows the icon of an option in its color', () => {

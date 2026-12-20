@@ -1,6 +1,7 @@
 import type { InfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import type { Image, SortList, StamhoofdFilter } from '@stamhoofd/structures';
+import type { ThumbnailInitials } from '../thumbnails/thumbnailInitials';
 import type { RelationFilterOption, RelationFetcherSubFilterOption, RelationFetcherContract, RelationFetcherSubFilterContract } from './RelationFilterTypes';
 
 export type { RelationFetcherSubFilterOption } from './RelationFilterTypes';
@@ -65,19 +66,22 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private readonly getDescription?: (object: OBJECT) => string;
     private readonly getValue: (object: OBJECT) => T;
     private readonly getImage?: (object: OBJECT) => Image | null;
+    private readonly getInitials?: (object: OBJECT) => ThumbnailInitials | null;
     private readonly getCount?: (object: OBJECT) => number | null;
     readonly filter?: StamhoofdFilter;
     private readonly limit?: number;
     private readonly sort?: SortList;
     readonly subFilter?: RelationFetcherSubFilter;
 
-    constructor({ fetcher, getName, getDescription, getValue, getImage, getCount, filter, limit, sort, subFilter }: {
+    constructor({ fetcher, getName, getDescription, getValue, getImage, getInitials, getCount, filter, limit, sort, subFilter }: {
         fetcher: ObjectFetcher<OBJECT>;
         getName: (object: OBJECT) => string;
         getValue: (object: OBJECT) => T;
         getDescription?: (object: OBJECT) => string;
         /** Small image shown before the name of an option. */
         getImage?: (object: OBJECT) => Image | null;
+        /** Letters and color shown before the name of an option without an image. */
+        getInitials?: (object: OBJECT) => ThumbnailInitials | null;
         /** Number shown after the name of an option, only when the object already has it (no request per option). */
         getCount?: (object: OBJECT) => number | null;
         filter?: StamhoofdFilter;
@@ -90,6 +94,7 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         this.getDescription = getDescription;
         this.getValue = getValue;
         this.getImage = getImage;
+        this.getInitials = getInitials;
         this.getCount = getCount;
         this.filter = filter;
         this.limit = limit;
@@ -118,6 +123,10 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
             const image = this.getImage?.(object);
             if (image) {
                 option.image = image;
+            }
+            const initials = this.getInitials?.(object);
+            if (initials) {
+                option.initials = initials;
             }
             const count = this.getCount?.(object);
             if (count !== undefined && count !== null) {
