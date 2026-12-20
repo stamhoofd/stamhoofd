@@ -50,8 +50,8 @@
                 <STMenuItem
                     v-for="(column, index) in fields"
                     :key="list ? column.id : index"
-                    :label="column.name"
-                    :aria-label="column.name"
+                    :label="fieldLabels[index]"
+                    :aria-label="fieldLabels[index]"
                     check="checkbox"
                     :checked="list ? visibleListIds.has(column.id) : column.enabled"
                     :disabled="!list && column.enabled && enabledCount === 1"
@@ -94,6 +94,21 @@ const settings = useTemplateRef('settings');
 const list = computed(() => props.hasListRow && props.preferences.mode.value === 'list');
 const ordered = computed(() => [...props.columns].sort((a, b) => a.index - b.index));
 const fields = computed(() => list.value ? props.listFields ?? props.columns.filter(column => column.id !== 'name') : ordered.value);
+const fieldLabels = computed(() => {
+    const totals = new Map<string, number>();
+    for (const { name } of fields.value) {
+        totals.set(name, (totals.get(name) ?? 0) + 1);
+    }
+    const seen = new Map<string, number>();
+    return fields.value.map(({ name }) => {
+        if (totals.get(name) === 1) {
+            return name;
+        }
+        const index = (seen.get(name) ?? 0) + 1;
+        seen.set(name, index);
+        return $t('{name} ({index})', { name, index });
+    });
+});
 const sortable = computed(() => ordered.value.filter(column => column.allowSorting));
 const visibleListIds = computed(() => new Set(props.preferences.listColumns.value.map(column => column.id)));
 const enabledCount = computed(() => props.columns.filter(column => column.enabled).length);

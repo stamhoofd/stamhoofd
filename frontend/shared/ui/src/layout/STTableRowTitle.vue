@@ -48,13 +48,22 @@ defineSlots<{
 .title {
     flex: 1;
     min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+
+    strong {
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
 }
 
 .suffix {
-    padding-left: 5px;
+    flex-shrink: 0;
+    max-width: 65%;
+    overflow-wrap: anywhere;
     color: $color-gray-1;
     font-size: 13px;
     font-weight: 500;

@@ -142,8 +142,10 @@ function question(name: string, enabled: boolean) {
 test('keeps two questions named Kleur independently selectable', async () => {
     await showMenu(false, [question('Kleur', true), question('Kleur', false)]);
     await page.getByRole('radio', { name: 'Kolommen' }).click();
-    const first = field('Kleur').nth(0);
-    const second = field('Kleur').nth(1);
+    const first = field('Kleur (1)');
+    const second = field('Kleur (2)');
+    await expect.element(first).toHaveTextContent('Kleur (1)');
+    await expect.element(second).toHaveTextContent('Kleur (2)');
     expect(second.element().getAttribute('aria-checked')).toBe('false');
     await second.click();
     await first.click();

@@ -1,7 +1,6 @@
 import bancontact from '@stamhoofd/assets/images/partners/icons/bancontact.svg';
 import bancontactPay from '@stamhoofd/assets/images/partners/icons/bancontact-pay.svg';
 import ideal from '@stamhoofd/assets/images/partners/icons/ideal.svg';
-import mastercard from '@stamhoofd/assets/images/partners/icons/mastercard.svg';
 import { PaymentCustomer, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentType } from '@stamhoofd/structures';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
@@ -49,7 +48,7 @@ const thumbnails: Record<PaymentMethod, { icon: string; src?: string }> = {
     [PaymentMethod.Bancontact]: { icon: 'card', src: bancontact },
     [PaymentMethod.Payconiq]: { icon: 'card', src: bancontactPay },
     [PaymentMethod.iDEAL]: { icon: 'bank', src: ideal },
-    [PaymentMethod.CreditCard]: { icon: 'card', src: mastercard },
+    [PaymentMethod.CreditCard]: { icon: 'card' },
     [PaymentMethod.PointOfSale]: { icon: 'location' },
     [PaymentMethod.Transfer]: { icon: 'bank' },
     [PaymentMethod.DirectDebit]: { icon: 'date-time' },
