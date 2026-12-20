@@ -163,9 +163,7 @@ export function useTableSelection<Value extends TableListable>(
             const hidden = marked.filter(row => !loaded.has(row.id));
             return hidden.length ? buildSelectionObject(hidden, true) : undefined;
         }
-        if (grouped.value) {
-            return buildSelectionObject(marked, false);
-        }
+        return buildSelectionObject(marked, false);
     }, async (selection, _, onCleanup) => {
         hiddenMatches.value = null;
         if (!selection) {

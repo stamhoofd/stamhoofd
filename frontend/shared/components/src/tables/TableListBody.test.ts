@@ -865,11 +865,18 @@ async function mountSortedOrders(search = '') {
     await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
     expect(fetcher.objects).toHaveLength(10);
     expect(fetcher.nextRequest).not.toBeNull();
-    return { fetcher, selection, find, orders, stored, actions: table.actions, present: table.present };
+    return { fetcher, grouping, selection, find, orders, stored, actions: table.actions, present: table.present };
 }
 
-test.each(['general', 'context'])('offers single-order actions in the %s menu after sorting and refreshing 119 exclusions on multiple pages', async (entry) => {
-    const { fetcher, selection, find, actions, present, orders } = await mountSortedOrders('Peeters');
+test.each([
+    { entry: 'general', layout: 'grouped' },
+    { entry: 'context', layout: 'grouped' },
+    { entry: 'general', layout: 'columns' },
+    { entry: 'context', layout: 'columns' },
+    { entry: 'general', layout: 'regrouped' },
+    { entry: 'context', layout: 'regrouped' },
+])('offers single-order actions in the $entry menu after refreshing 119 exclusions across pages ($layout)', async ({ entry, layout }) => {
+    const { fetcher, grouping, selection, find, actions, present, orders } = await mountSortedOrders('Peeters');
     expect(selection.getExpectedSelectionLength()).toBe(1);
     const other = find('118')!.querySelector('input')!;
     other.click();
@@ -881,6 +888,16 @@ test.each(['general', 'context'])('offers single-order actions in the %s menu af
     expect(fetcher.objects).toHaveLength(10);
     expect(selection.getExpectedSelectionLength()).toBe(1);
 
+    if (layout !== 'grouped') {
+        grouping.value = null;
+        fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
+        await expect.poll(() => fetcher.objects[0]?.id).toBe('119');
+        if (layout === 'regrouped') {
+            grouping.value = { column: groupColumn, direction: SortItemDirection.DESC };
+            fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping.value);
+            await expect.poll(() => fetcher.objects[0]?.id).toBe('119');
+        }
+    }
     fetcher.reset(true, true);
     await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
     await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
