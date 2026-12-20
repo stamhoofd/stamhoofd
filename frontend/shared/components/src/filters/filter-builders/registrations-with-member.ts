@@ -25,12 +25,17 @@ import { useAdvancedRegistrationsUIFilterBuilders } from './registrations';
 import { getFilterBuildersForOptionMenus } from './option-menus';
 import { getFilterBuildersForRecordCategories } from './record-categories';
 
+/**
+ * @param periodId The period of the table: the member quick filters list the groups and activities of this period.
+ */
 export function useAdvancedRegistrationWithMemberUIFilterBuilders({
     multipleGroups,
     currentGroup = null,
+    periodId = null,
 }: {
     multipleGroups: boolean;
     currentGroup?: Group | null;
+    periodId?: string | null;
 }) {
     const $platform = usePlatform();
     const isPlatform = STAMHOOFD.userMode === 'platform';
@@ -125,6 +130,8 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
             membershipFilters,
             groupsRelationFetcher,
             eventGroupsRelationFetcher,
+            // The table returns registrations, so a number of members per group is never the number of rows
+            scope: { type: 'limited', periodId },
         });
 
         relations.push(

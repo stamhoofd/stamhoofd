@@ -277,24 +277,47 @@ describe('quick filters for a table with a part of the members of an organizatio
         expect(getCountOption(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBeUndefined();
     });
 
-    test('a table with only registered members of another period shows no number of members per age group', () => {
-        const builders = setup({ type: 'registered', periodId: 'other-period' });
-        expect(getCountOption(findBuilder(builders, $t('%wH'), RelationFilterBuilder), GroupType.Membership).count).toBeUndefined();
+    test('a table with only registered members of a past period lists the age groups and activities of that period, with the number of members per age group', () => {
+        const builders = setup({ type: 'registered', periodId: 'past-period' });
+        const ageGroups = findBuilder(builders, $t('%wH'), RelationFilterBuilder);
+        expect(ageGroups.relationFetcher.filter).toHaveProperty('periodId', 'past-period');
+        expect(getCountOption(ageGroups, GroupType.Membership).count).toBe(12);
+        expect(findBuilder(builders, $t('%1IR'), RelationFilterBuilder).relationFetcher.filter).toEqual({ group: { $elemMatch: { periodId: 'past-period' } } });
     });
 
     test('a table with a part of the registered members, such as one age group, has no Wachtlijst quick filter and no numbers', () => {
-        const builders = setup({ type: 'limited-registered' });
+        const builders = setup({ type: 'limited-registered', periodId });
         expect(builders.slice(1, 4).map(b => b.name)).toEqual([$t('%wH'), $t('%1IR'), $t('%H2')]);
         expect(getCountOption(findBuilder(builders, $t('%wH'), RelationFilterBuilder), GroupType.Membership).count).toBeUndefined();
         expect(getCountOption(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBeUndefined();
     });
 
     test('a table with another part of the members, such as a waiting list, keeps the group quick filters without numbers', () => {
-        const builders = setup({ type: 'limited' });
+        const builders = setup({ type: 'limited', periodId: null });
         expect(builders.slice(1, 4).map(b => b.name)).toEqual([$t('%wH'), $t('%1IQ'), $t('%1IR')]);
         expect(getCountOption(findBuilder(builders, $t('%wH'), RelationFilterBuilder), GroupType.Membership).count).toBeUndefined();
         expect(getCountOption(findBuilder(builders, $t('%1IQ'), RelationFilterBuilder), GroupType.WaitingList).count).toBeUndefined();
         expect(getCountOption(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBeUndefined();
+    });
+
+    test('a waiting list of a past period lists the groups and activities of that period', () => {
+        const builders = setup({ type: 'limited', periodId: 'past-period' });
+        expect(findBuilder(builders, $t('%wH'), RelationFilterBuilder).relationFetcher.filter).toHaveProperty('periodId', 'past-period');
+        expect(findBuilder(builders, $t('%1IQ'), RelationFilterBuilder).relationFetcher.filter).toHaveProperty('periodId', 'past-period');
+        expect(findBuilder(builders, $t('%1IR'), RelationFilterBuilder).relationFetcher.filter).toEqual({ group: { $elemMatch: { periodId: 'past-period' } } });
+    });
+
+    test.each([
+        { label: 'every member', scope: { type: 'all' } as MemberTableScope, count: 12 },
+        { label: 'a part of the members', scope: { type: 'limited', periodId: null } as MemberTableScope, count: undefined },
+    ])('the registration relation filters in a table with $label show count $count', ({ scope, count }) => {
+        const builders = setup(scope);
+        for (const name of ['%c0', '%BU']) {
+            const registration = findBuilder(builders, $t(name), GroupUIFilterBuilder);
+            expect(getCountOption(findBuilder(registration.builders, $t('%14Z'), RelationFilterBuilder), GroupType.Membership).count).toBe(count);
+            expect(getCountOption(findBuilder(registration.builders, $t('%1IQ'), RelationFilterBuilder), GroupType.WaitingList).count).toBe(count);
+            expect(getCountOption(findBuilder(registration.builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBe(count);
+        }
     });
 });
 
@@ -305,12 +328,12 @@ describe('getMemberTableScope', () => {
         { label: 'all members of all periods', props: {}, scope: { type: 'all' } },
         { label: 'all members of the platform', props: { hasOrganization: false }, scope: { type: 'all' } },
         { label: 'Alle leden of a period', props: { periodId: 'period-1' }, scope: { type: 'registered', periodId: 'period-1' } },
-        { label: 'members with a registration in a period on the platform', props: { periodId: 'period-1', hasOrganization: false }, scope: { type: 'limited' } },
-        { label: 'a category', props: { category: GroupCategoryTree.create({}), periodId: 'period-1' }, scope: { type: 'limited-registered' } },
-        { label: 'an age group', props: { group: Group.create({ type: GroupType.Membership }), periodId: 'period-1' }, scope: { type: 'limited-registered' } },
-        { label: 'a waiting list', props: { group: Group.create({ type: GroupType.WaitingList }) }, scope: { type: 'limited' } },
-        { label: 'an activity', props: { group: Group.create({ type: GroupType.EventRegistration }) }, scope: { type: 'limited' } },
-        { label: 'a custom filter', props: { customFilter: { responsibilities: { $elemMatch: { endDate: null } } } }, scope: { type: 'limited' } },
+        { label: 'members with a registration in a period on the platform', props: { periodId: 'period-1', hasOrganization: false }, scope: { type: 'limited', periodId: 'period-1' } },
+        { label: 'a category', props: { category: GroupCategoryTree.create({}), periodId: 'period-1' }, scope: { type: 'limited-registered', periodId: 'period-1' } },
+        { label: 'an age group', props: { group: Group.create({ type: GroupType.Membership, periodId: 'period-1' }) }, scope: { type: 'limited-registered', periodId: 'period-1' } },
+        { label: 'a waiting list', props: { group: Group.create({ type: GroupType.WaitingList, periodId: 'period-1' }) }, scope: { type: 'limited', periodId: 'period-1' } },
+        { label: 'an activity, which keeps the current period', props: { group: Group.create({ type: GroupType.EventRegistration, periodId: 'period-1' }) }, scope: { type: 'limited', periodId: null } },
+        { label: 'a custom filter', props: { customFilter: { responsibilities: { $elemMatch: { endDate: null } } } }, scope: { type: 'limited', periodId: null } },
     ])('$label', ({ props, scope }) => {
         expect(getMemberTableScope({ ...empty, ...props })).toEqual(scope);
     });
@@ -428,6 +451,15 @@ describe('quick filters for members on the platform', () => {
         expect(read.builder).toBe(quickBuilder);
         expect(read.selectedOptions.map(o => o.value)).toEqual([kapoenen.id]);
         expect(read.build()).toEqual(filter);
+    });
+
+    test('default age group stays on the current period in a table of another period', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const { builders } = getFilterBuilders({ platform, organization: null, app: 'admin', scope: { type: 'limited', periodId: 'past-period' } });
+        const quickBuilder = findBuilder(builders, $t('%wI'), MultipleChoiceFilterBuilder);
+        const quickFilter = quickBuilder.create();
+        quickFilter.selectedOptions = [quickBuilder.multipleChoiceOptions[0]];
+        expect(quickFilter.build()).toHaveProperty('registrations.$elemMatch.$and.1', { periodId });
     });
 
     test('responsibility filters on responsibilities without an end date and reads back', () => {

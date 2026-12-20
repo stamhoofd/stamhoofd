@@ -15,7 +15,10 @@ import { useEventGroupsRelationFetcher } from '../relation-fetchers/event-groups
 import { useGroupsRelationFetcher } from '../relation-fetchers/groups';
 import { useOrganizationsRelationFetcher } from '../relation-fetchers/organizations';
 
-export type RegistrationFilterBuilderFactoryOptions = { periodId?: string };
+/**
+ * showCount: set to false when the table can return fewer rows than the number of members of a group.
+ */
+export type RegistrationFilterBuilderFactoryOptions = { periodId?: string; showCount?: boolean };
 export type RegistrationFilterBuilderFactory = (options?: RegistrationFilterBuilderFactoryOptions) => ComputedRef<UIFilterBuilderGroup[]>;
 
 export function useAdvancedRegistrationsUIFilterBuilders() {
@@ -32,7 +35,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
     const registrationPeriodsRelationFetcher = useRegistrationPeriodsRelationFetcher();
     const organization = useOrganization();
 
-    const getRegistrationFilters: RegistrationFilterBuilderFactory = ({ periodId }: RegistrationFilterBuilderFactoryOptions = {}) => computed(() => {
+    const getRegistrationFilters: RegistrationFilterBuilderFactory = ({ periodId, showCount = true }: RegistrationFilterBuilderFactoryOptions = {}) => computed(() => {
         const platform = $platform.value;
         const user = $user.value;
         const hasPlatformPermissions = (STAMHOOFD.userMode === 'platform' || app === 'admin') && !!user?.permissions?.forPlatform(platform, user?.email ?? null);
@@ -145,7 +148,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
                 key: 'groupId',
                 allowCreation: true,
                 wrapper: FilterWrapperMarker,
-                relationFetcher: groupsRelationFetcher({ periodId, type: GroupType.Membership }),
+                relationFetcher: groupsRelationFetcher({ periodId, type: GroupType.Membership, showCount }),
             }));
 
             groupFilters.push(new RelationFilterBuilder({
@@ -155,7 +158,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
                 key: 'groupId',
                 allowCreation: true,
                 wrapper: FilterWrapperMarker,
-                relationFetcher: groupsRelationFetcher({ periodId, type: GroupType.WaitingList }),
+                relationFetcher: groupsRelationFetcher({ periodId, type: GroupType.WaitingList, showCount }),
             }));
         }
 
@@ -166,7 +169,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
             key: 'groupId',
             allowCreation: true,
             wrapper: FilterWrapperMarker,
-            relationFetcher: eventGroupsRelationFetcher({ periodId }),
+            relationFetcher: eventGroupsRelationFetcher({ periodId, showCount }),
         }));
 
         const builderGroups: UIFilterBuilderGroup[] = [
