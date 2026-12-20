@@ -443,7 +443,41 @@ test('keeps ten explicit selections after opening the grouped menu, widening the
     expect(selected[0]).toBe(fetcher.objects[0]);
 });
 
-test('keeps grouped exclusions when a filter hides some or all selected orders', async () => {
+test('offers single-order actions for the matching selection and restores hidden choices after filtering', async () => {
+    const { fetcher, grouping, items, selection, find, present } = await mountList(3);
+    setGroupedSort(fetcher);
+    fetcher.totalFilteredCount = 3;
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    find('0')!.querySelector('input')!.click();
+    find('1')!.querySelector('input')!.click();
+
+    fetcher.baseFilter = { id: '1' };
+    fetcher.objects = [items[1]];
+    fetcher.totalFilteredCount = 1;
+    await afterScroll();
+    find('1')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const menu = present.mock.calls.at(-1)![0].components[0].properties;
+    expect(menu.selection.markedRowsAreSelected).toBe(true);
+    expect([...menu.selection.markedRows.keys()]).toEqual(['1']);
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+    menu.onDismiss();
+
+    fetcher.baseFilter = { id: '2' };
+    fetcher.objects = [items[2]];
+    expect(selection.hasSelection.value).toBe(false);
+    expect(selection.getExpectedSelectionLength()).toBe(0);
+    expect(selection.buildSelectionObject().markedRows.size).toBe(0);
+
+    fetcher.baseFilter = null;
+    fetcher.objects = items.slice(0, 3);
+    fetcher.totalFilteredCount = 3;
+    await afterScroll();
+    expect([...selection.buildSelectionObject().markedRows.keys()]).toEqual(['0', '1']);
+    expect(find('0')!.querySelector('input')!.checked).toBe(true);
+});
+
+test.each([false, true])('keeps grouped exclusions when filtering (switch to columns: %s)', async (columns) => {
     const { fetcher, grouping, items, selection, find } = await mountList(3);
     const orders = items.slice(0, 3);
     setGroupedSort(fetcher);
@@ -464,6 +498,11 @@ test('keeps grouped exclusions when a filter hides some or all selected orders',
     fetcher.objects = orders.slice(0, 2);
     fetcher.totalFilteredCount = 2;
     await afterScroll();
+    if (columns) {
+        grouping.value = null;
+        fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
+        await afterScroll();
+    }
     expect(find('0')!.querySelector('input')!.checked).toBe(false);
     await action.handle(selection.buildSelectionObject());
     expect(handler).toHaveBeenCalledExactlyOnceWith([orders[1]], true);
@@ -474,7 +513,11 @@ test('keeps grouped exclusions when a filter hides some or all selected orders',
     fetcher.objects = orders.slice(0, 1);
     fetcher.totalFilteredCount = 1;
     await action.handle(selection.buildSelectionObject());
-    expect(handler).toHaveBeenCalledOnce();
+    if (columns) {
+        expect(handler).toHaveBeenLastCalledWith([], true);
+    } else {
+        expect(handler).toHaveBeenCalledOnce();
+    }
     expect(selection.getExpectedSelectionLength()).toBe(0);
 });
 
@@ -487,6 +530,7 @@ test('runs a bulk action on matching orders beyond the loaded groups, except des
     fetcher.objectFetcher.fetch = async (request, options) => {
         expect(options?.bulk).toBe(true);
         expect(request.sort).toEqual(fetcher.sort);
+        expect(request.filter).toEqual({ $and: [fetcher.baseFilter, { $not: { id: { $in: ['1'] } } }] });
         const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
         return { results: orders.filter(order => matches(order)) };
     };
