@@ -131,7 +131,7 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
             new GroupUIFilterBuilder({
                 name: $t('%16d'),
                 icon: 'links',
-                description: $t('%16e'),
+                description: $t('Het lid van de inschrijving'),
                 builderGroups: memberFilterGroups,
                 wrapper: {
                     member: {
@@ -145,7 +145,7 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
                 new GroupUIFilterBuilder({
                     name: $t('%1PI'),
                     icon: 'links',
-                    description: $t('%1IK'),
+                    description: $t('Vereniging van de inschrijving'),
                     builderGroups: getOrganizationUIFilterBuilderGroups(),
                     wrapper: {
                         organization: {

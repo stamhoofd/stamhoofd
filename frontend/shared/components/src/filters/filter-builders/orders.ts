@@ -255,7 +255,7 @@ function getPaymentGroupFilterBuilder() {
     return new GroupUIFilterBuilder({
         name: $t('%1Pr'),
         icon: 'links',
-        description: $t('%1Pv'),
+        description: $t('Betalingen van de bestelling'),
         builders: paymentFilterBuilders,
         wrapper: {
             payments: {
