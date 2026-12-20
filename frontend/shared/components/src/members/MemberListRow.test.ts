@@ -1,0 +1,131 @@
+import { Column } from '#tables/classes/Column';
+import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
+import TableDisplayMenu from '#tables/TableDisplayMenu.vue';
+import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { GenericBalance, Group, MemberDetails, MemberWithRegistrationsBlob, Platform, PlatformFamily, PlatformMember, PlatformRegistration, SortItemDirection, TranslatedString, UserWithMembers } from '@stamhoofd/structures';
+import STTableRowFooter from '@stamhoofd/ui/layout/STTableRowFooter.vue';
+import STTableRowTitle from '@stamhoofd/ui/layout/STTableRowTitle.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import STTag from '@stamhoofd/ui/typography/STTag.vue';
+import { Formatter } from '@stamhoofd/utility';
+import { enableAutoUnmount, mount } from '@vue/test-utils';
+import { afterEach, expect, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { defineComponent, h, ref } from 'vue';
+import { getMemberColumns } from './helpers/getMemberColumns';
+import { getRegistrationColumns } from './helpers/getRegistrationColumns';
+import MemberListRow from './MemberListRow.vue';
+
+enableAutoUnmount(afterEach);
+afterEach(() => vi.restoreAllMocks());
+
+function createRows() {
+    const platform = Platform.create({});
+    const family = new PlatformFamily({ platform });
+    const member = new PlatformMember({
+        family,
+        member: MemberWithRegistrationsBlob.create({
+            details: MemberDetails.create({ firstName: 'Anne', lastName: 'Peeters', memberNumber: '0012', birthDay: new Date(2012, 1, 2) }),
+            lastRegisteredAt: new Date(2025, 8, 1),
+            balances: [GenericBalance.create({ amountOpen: 120000 })],
+        }),
+    });
+    family.add(member);
+    const group = Group.create({});
+    group.settings.name = TranslatedString.create('Welpen');
+    const registration = PlatformRegistration.create({
+        group, groupPrice: group.settings.prices[0], organizationId: group.organizationId, registeredAt: new Date(2025, 7, 9),
+        balances: [GenericBalance.create({ amountOpen: 50000 })],
+    });
+    registration.member = member;
+    const settings = {
+        platform, organization: null, groups: [], filterPeriodId: group.periodId, dateRange: null,
+        auth: new ContextPermissions(UserWithMembers.create({ email: 'test@example.com' }), null, platform),
+        app: 'dashboard' as const, waitingList: false, financialRead: false,
+    };
+    return { member, registration, settings };
+}
+
+test('keeps the name when changing visible member fields and uses the column formatters', async () => {
+    const { member, settings } = createRows();
+    const columns = getMemberColumns(settings).filter(c => ['memberNumber', 'age', 'lastRegisteredAt', 'birthDay'].includes(c.id));
+    const wrapper = mount(MemberListRow<PlatformMember>, { props: { row: member, columns } });
+    expect(wrapper.getComponent(STTableRowTitle).props()).toMatchObject({
+        title: 'Anne Peeters', suffix: '#0012', value: columns.find(c => c.id === 'age')!.getFormattedValue(member),
+    });
+    const date = columns.find(c => c.id === 'lastRegisteredAt')!;
+    expect(wrapper.getComponent(STSecondaryText).props('label')).toBe(date.name + ': ' + date.getFormattedValue(member));
+    expect(wrapper.getComponent(STTag).text()).toContain(Formatter.dateNumber(member.member.details.birthDay!, true));
+    await wrapper.setProps({ columns: [] });
+    expect(wrapper.text()).toBe('Anne Peeters');
+    expect(wrapper.findComponent(STTableRowFooter).exists()).toBe(false);
+});
+
+test('shows the registration group and date before answers and optional financial fields', async () => {
+    const { registration, settings } = createRows();
+    const ids = ['member.memberNumber', 'group.name', 'registeredAt', 'registrationCachedBalance.toPay'];
+    const columns = getRegistrationColumns(settings).filter(c => ids.includes(c.id));
+    const answer = new Column<PlatformRegistration, string>({ id: 'record-1', name: 'Opmerking', getValue: () => '  Eigen vervoer  ' });
+    const wrapper = mount(MemberListRow<PlatformRegistration>, { props: { row: registration, columns: [answer, ...columns] } });
+    expect(wrapper.getComponent(STTableRowTitle).props()).toMatchObject({ title: 'Anne Peeters', suffix: '#0012' });
+    const date = columns.find(c => c.id === 'registeredAt')!;
+    expect(wrapper.findAllComponents(STSecondaryText).map(text => text.props('label'))).toEqual([
+        'Welpen', date.name + ': ' + date.getFormattedValue(registration), 'Opmerking: Eigen vervoer',
+    ]);
+    expect(wrapper.findComponent(STTableRowFooter).exists()).toBe(false);
+    const allowed = getRegistrationColumns({ ...settings, financialRead: true });
+    await wrapper.setProps({ columns: allowed.filter(c => c.id === 'registrationCachedBalance.toPay') });
+    expect(wrapper.getComponent(STTag).text()).toBe('Te betalen: ' + Formatter.price(50000));
+    expect(wrapper.findComponent(STSecondaryText).exists()).toBe(false);
+    await wrapper.setProps({ columns: [] });
+    expect(wrapper.text()).toBe('Anne Peeters');
+});
+
+test('omits empty member details and hides balances unless permitted and selected', async () => {
+    const { member, settings } = createRows();
+    member.member.details.birthDay = null;
+    member.member.details.memberNumber = null;
+    const ids = ['memberNumber', 'age', 'birthDay', 'memberCachedBalance.amountOpen'];
+    const columns = getMemberColumns(settings).filter(c => ids.includes(c.id));
+    const wrapper = mount(MemberListRow<PlatformMember>, { props: { row: member, columns } });
+    expect(wrapper.text()).toBe('Anne Peeters');
+    const allowed = getMemberColumns({ ...settings, financialRead: true });
+    await wrapper.setProps({ columns: allowed.filter(c => ids.includes(c.id)) });
+    expect(wrapper.getComponent(STTag).text()).toBe('Openstaand bedrag: ' + Formatter.price(120000));
+});
+
+test('updates the registration row through Weergave without offering the title or restricted fields', async () => {
+    vi.spyOn(Storage.keyValue, 'getItem').mockResolvedValue(null);
+    vi.spyOn(Storage.keyValue, 'setItem').mockResolvedValue(undefined);
+    const { registration, settings } = createRows();
+    const columns = getRegistrationColumns(settings);
+    const listFields = columns.filter(column => column.id !== 'member.name');
+    const wrapper = mount(defineComponent({
+        setup() {
+            const preferences = useTableViewPreferences('registration-list-test', listFields, ref(false), { 'list-row': () => [] });
+            return () => [
+                h(TableDisplayMenu<PlatformRegistration>, {
+                    columns, listFields, preferences, mobile: false, hasListRow: true,
+                    sortBy: columns.find(column => column.id === 'registeredAt'), sortDirection: SortItemDirection.DESC,
+                }),
+                h(MemberListRow<PlatformRegistration>, { row: registration, columns: preferences.listColumns.value }),
+            ];
+        },
+    }), {
+        attachTo: document.body,
+        global: {
+            provide: { $context: { platform: { config: { featureFlags: ['table-list-view'] } }, organization: null } },
+            config: { globalProperties: { $t, $isPhone: false } as any },
+        },
+    });
+    await page.getByRole('button', { name: 'Weergave' }).click();
+    const field = (name: string) => page.getByRole('listbox').getByRole('option', { name, exact: true });
+    expect(field('Naam').query()).toBeNull();
+    expect(field('Te betalen').query()).toBeNull();
+    await field('Inschrijvingsgroep').click();
+    expect(wrapper.text()).not.toContain('Welpen');
+    expect(wrapper.getComponent(STTableRowTitle).text()).toBe('Anne Peeters');
+    await field('Inschrijvingsgroep').click();
+    expect(wrapper.text()).toContain('Welpen');
+});

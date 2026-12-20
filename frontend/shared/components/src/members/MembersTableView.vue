@@ -10,6 +10,7 @@
             :default-filter="defaultFilter"
             :actions="actions"
             :all-columns="allColumns"
+            :list-fields="listFields"
             :estimated-rows="estimatedRows"
             :route
         >
@@ -24,6 +25,9 @@
                 </button>
             </p>
 
+            <template #list-row="{ row, columns }">
+                <MemberListRow :row="row" :columns="columns" />
+            </template>
             <template #empty>
                 {{ $t('%e3') }}
             </template>
@@ -58,6 +62,7 @@ import { useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from '../filte
 import { useRegistrationInvitationEventListener } from '#registrations/classes/useRegistrationInvitationEventListener.ts';
 import { useDirectMemberActions } from './classes/MemberActionBuilder';
 import { getMemberColumns } from '#members/helpers/getMemberColumns.ts';
+import MemberListRow from '#members/MemberListRow.vue';
 
 type ObjectType = PlatformMember;
 
@@ -262,6 +267,8 @@ const allColumns = getMemberColumns({
     waitingList: waitingList.value,
     financialRead: financialRead.value,
 });
+
+const listFields = allColumns.filter(column => column.id !== 'name');
 
 const route = {
     component: async () => (await import('./MemberSegmentedView.vue')).default,
