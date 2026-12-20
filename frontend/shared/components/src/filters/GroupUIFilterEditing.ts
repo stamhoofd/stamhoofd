@@ -45,8 +45,8 @@ export function addFilterToGroup(group: GroupUIFilter, filter: UIFilter, { index
     if (!inserted) {
         return null;
     }
-    // In the root of a list a new filter narrows the results (“en”). A root with “of”, such as one read from a stored
-    // filter, stays one filter group pill and the new filter is added next to it.
+    // In the root of a list a new filter narrows the results (“en”). A root with “of”, such as a recommended filter read
+    // with `fromFilter`, stays one filter group pill and the new filter is added next to it.
     if (!followMode && group.mode === GroupUIFilterMode.Or) {
         if (group.filters.length > 1) {
             const orGroup = group.builder.andOrGroupBuilder.create();

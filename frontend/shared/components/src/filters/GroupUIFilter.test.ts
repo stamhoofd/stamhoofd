@@ -13,33 +13,11 @@ function createTypeBuilder(name: string, types: string[]) {
     });
 }
 
-describe('GroupUIFilterBuilder default mode', () => {
-    const members = createTypeBuilder('Leden', ['MemberAdded', 'MemberDeleted']);
-    const webshops = createTypeBuilder('Webshops', ['WebshopAdded', 'OrderAdded']);
-
-    test('combines filters with and by default', () => {
-        const builder = new GroupUIFilterBuilder({ name: 'Type', builders: [members, webshops] });
+describe('GroupUIFilterBuilder', () => {
+    test('combines filters with and', () => {
+        const members = createTypeBuilder('Leden', ['MemberAdded', 'MemberDeleted']);
+        const builder = new GroupUIFilterBuilder({ name: 'Type', builders: [members] });
         expect(builder.create().mode).toBe(GroupUIFilterMode.And);
-    });
-
-    test('creates groups in the default mode', () => {
-        const builder = new GroupUIFilterBuilder({ name: 'Type', builders: [members, webshops], defaultMode: GroupUIFilterMode.Or });
-
-        const filter = builder.create();
-        expect(filter.mode).toBe(GroupUIFilterMode.Or);
-
-        const membersFilter = members.create();
-        membersFilter.selectedOptions = [members.multipleChoiceOptions[0]];
-        const webshopsFilter = webshops.create();
-        webshopsFilter.selectedOptions = [webshops.multipleChoiceOptions[1]];
-        filter.filters = [membersFilter, webshopsFilter];
-
-        expect(filter.build()).toEqual({
-            $or: [
-                { type: { $in: ['MemberAdded'] } },
-                { type: { $in: ['OrderAdded'] } },
-            ],
-        });
     });
 });
 

@@ -181,7 +181,6 @@ type GroupUIFilterBuilderOptions = {
     wrapFilter?: UIFilterWrapper | null;
     wrapper?: WrapperFilter;
     allowCreation?: boolean;
-    defaultMode?: GroupUIFilterMode;
 } & (
     /**
      * The filters as one group without a title.
@@ -205,12 +204,6 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
     allowCreation?: boolean;
     icon?: string;
 
-    /**
-     * How filters added to a new group are combined. Use Or when the subfilters exclude each other,
-     * such as filters on different values of the same field.
-     */
-    defaultMode: GroupUIFilterMode;
-
     private unwrappedGroupBuilder: GroupUIFilterBuilder | null = null;
 
     constructor(data: GroupUIFilterBuilderOptions) {
@@ -223,7 +216,6 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
         this.wrapper = data.wrapper;
         this.allowCreation = data.allowCreation;
         this.icon = data.icon;
-        this.defaultMode = data.defaultMode ?? GroupUIFilterMode.And;
 
         markRaw(this);
     }
@@ -262,7 +254,6 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
         this.unwrappedGroupBuilder ??= new GroupUIFilterBuilder({
             icon: 'category',
             builderGroups: this.builderGroups,
-            defaultMode: this.defaultMode,
         });
         return this.unwrappedGroupBuilder;
     }
@@ -271,7 +262,6 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
         const filter = new GroupUIFilter({
             builder: this,
         }, options);
-        filter.mode = this.defaultMode;
         return filter;
     }
 

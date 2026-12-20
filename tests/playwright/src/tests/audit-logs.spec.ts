@@ -161,7 +161,9 @@ test.describe('Audit log type filter @audit', () => {
         const addFilter = () => sheet.getByRole('group', { name: 'Filters' }).getByRole('button', { name: 'Filter', exact: true }).click();
         await addFilter();
 
-        // Categories that never appear in the log of an organization outside a platform are left out
+        // Categories that never appear in the log of an organization outside a platform are left out, as a filter and in Categorie
+        await expect(sheet.getByRole('option', { name: 'Leden', exact: true })).toBeVisible();
+        await expect(sheet.getByRole('option', { name: 'Aansluitingen', exact: true })).toHaveCount(0);
         await sheet.getByRole('option', { name: 'Categorie', exact: true }).click();
         await expect(sheet.getByRole('option', { name: 'Leden', exact: true })).toBeVisible();
         await expect(sheet.getByRole('option', { name: 'Aansluitingen', exact: true })).toHaveCount(0);
