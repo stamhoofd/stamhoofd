@@ -162,7 +162,7 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter, LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Component, ComputedRef, Ref } from 'vue';
-import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, watchEffect } from 'vue';
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
 
 import ColumnSelectorContextMenu from './ColumnSelectorContextMenu.vue';
 import ColumnSortingContextMenu from './ColumnSortingContextMenu.vue';
@@ -328,6 +328,13 @@ const sortBy = ref(props.defaultSortColumn ?? columns.value.find(c => c.allowSor
 const sortDirection = ref(props.defaultSortDirection ?? SortItemDirection.ASC) as Ref<SortItemDirection>;
 
 const values = computed(() => props.tableObjectFetcher.objects);
+// A grouped reload invalidates positional ranges, but not the selected IDs.
+watch([() => preferences?.grouping.value, values], ([group], [previous]) => {
+    if (group || previous) {
+        selection.resetRange();
+    }
+});
+
 const searchQuery = ref(props.defaultSearch ?? '');
 function readDefaultFilter(): UIFilter | null {
     const builder = props.filterBuilders?.[0];

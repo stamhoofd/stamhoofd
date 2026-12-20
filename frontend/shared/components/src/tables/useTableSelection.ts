@@ -187,6 +187,11 @@ export function useTableSelection<Value extends TableListable>(
      */
     let shiftMode = true;
 
+    function resetRange() {
+        lastRowIndex = null;
+        shiftStack = [];
+    }
+
     function toggleRow(row: VisibleRow<Value>, setValue: boolean | null = null) {
         lastRowIndex = row.currentIndex;
         const v = setValue ?? !getSelectionValue(row);
@@ -389,7 +394,7 @@ export function useTableSelection<Value extends TableListable>(
     return {
         showSelection, selectsOnClick, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected,
         buildSelectionObject, getExpectedSelectionLength,
-        visibleRows, getSelectionValue, isRowFocused, toggleRow, onClickRow, onRightClickRow,
+        visibleRows, getSelectionValue, isRowFocused, resetRange, toggleRow, onClickRow, onRightClickRow,
     };
 }
 

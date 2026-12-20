@@ -2,6 +2,7 @@ import '@stamhoofd/scss/base/responsive-helpers.scss';
 import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/inputs.scss';
 import '@stamhoofd/scss/layout/st-view.scss';
+import PromiseView from '#containers/PromiseView.vue';
 import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
 import type { UIFilterBuilders } from '#filters/UIFilter.ts';
@@ -15,12 +16,12 @@ import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import ModernTableView from '#tables/ModernTableView.vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { SortItemDirection, Version } from '@stamhoofd/structures';
+import { type LimitedFilteredRequest, SortItemDirection, Version } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h, reactive } from 'vue';
+import { defineComponent, h, reactive } from 'vue';
 
 vi.mock('#tables/hooks/useTableViewPreferences', { spy: true });
 
@@ -32,10 +33,11 @@ const visibilityKey = 'table-list-columns-' + id;
 
 afterEach(async () => {
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
     await Promise.all([modeKey, visibilityKey, legacyKey].map(key => Storage.keyValue.removeItem(key)));
 });
 
-async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null } = {}) {
+async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null, routed = false, items = [{ id: 'existing row' }] } = {}) {
     await page.viewport(initialWidth, 800);
     const width = useDeviceWidth();
     await expect.poll(() => width.value).toBe(initialWidth);
@@ -43,9 +45,11 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
     const present = vi.fn();
     const row = vi.fn(({ row, columns }: { row: Item; columns: readonly Column<Item, any>[] }) => [h('span', columns.map(c => c.getFormattedValue(row)).join(', '))]);
     const open = vi.fn();
-    const fetch = vi.fn(async () => ({ results: [{ id: 'existing row' }] }));
+    const fetch = vi.fn(async (request: LimitedFilteredRequest) => ({
+        results: request.sort[0]?.order === SortItemDirection.DESC ? [...items].reverse() : items,
+    }));
     const tableObjectFetcher = reactive(new TableObjectFetcher<Item>({
-        objectFetcher: { fetch, fetchCount: async () => 1 },
+        objectFetcher: { fetch, fetchCount: async () => items.length },
     })) as unknown as TableObjectFetcher<Item>;
     const column = new Column<Item, string>({ name: 'name', getValue: item => item.id });
     const extra = new Column<Item, string>({
@@ -60,7 +64,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
     render(ModernTableView<Item>, {
         props: {
             title: 'Items',
-            onClick: open,
+            ...(routed ? { route: { component: async () => defineComponent({ name: 'Detail' }), objectKey: 'item' } } : { onClick: open }),
             filterBuilders,
             allColumns: [column, extra],
             columnConfigurationId: id,
@@ -79,7 +83,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
         },
     });
     const table = () => document.querySelector<HTMLElement>('.table-with-columns')!;
-    await expect.poll(() => document.querySelector('[data-testid=table-list]')?.textContent ?? table().querySelector('.table-row')?.textContent).toContain('existing row');
+    await expect.poll(() => document.querySelector('[data-testid=table-list]')?.textContent ?? table().querySelector('.table-row')?.textContent).toContain(items[0].id);
 
     const calls = fetch.mock.calls.length;
     function expectColumnBody(mobile: boolean) {
@@ -316,4 +320,45 @@ test('groups by a hidden field and removes the group sort outside the active lis
     flags.push('table-list-view');
     await expect.element(header).toBeVisible();
     expect(tableObjectFetcher.sort).toEqual(groupSort);
+});
+
+test('starts a new Shift range after reversing groups and keeps the selected IDs', async () => {
+    const items = ['A', 'B', 'C', 'D', 'E'].map(id => ({ id }));
+    const { extra } = await useTable(true, { enabled: true, items });
+    const preferences = mountedPreferences();
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-list] [data-testid=table-row]')];
+    const selected = () => rows().filter(row => row.querySelector('input')?.checked).map(row => row.textContent);
+    function shiftClick(index: number) {
+        rows()[index].querySelector('button')!.dispatchEvent(new MouseEvent('click', { shiftKey: true }));
+    }
+
+    preferences.setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    await expect.element(page.getByRole('heading', { name: 'Group extra A' })).toBeVisible();
+    rows()[0].querySelector('input')!.click();
+    shiftClick(1);
+    await expect.poll(selected).toEqual(['A', 'B']);
+
+    preferences.setGrouping({ column: extra, direction: SortItemDirection.DESC });
+    await expect.poll(() => rows()[0]?.textContent).toBe('E');
+    await expect.poll(selected).toEqual(['B', 'A']);
+    shiftClick(2);
+    await expect.poll(selected).toEqual(['C', 'B', 'A']);
+});
+
+test('navigates through grouped orders in both directions without opening headings', async () => {
+    vi.stubGlobal('PromiseComponent', PromiseView);
+    const items = [{ id: 'A' }, { id: 'B' }];
+    const { extra, present } = await useTable(true, { enabled: true, routed: true, items });
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.DESC });
+    await expect.poll(() => document.querySelectorAll('[data-testid=table-list] h2').length).toBe(2);
+    document.querySelector<HTMLButtonElement>('[data-testid=table-list] [data-testid=table-row] button')!.click();
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    const root = present.mock.calls[0][0].components[0].properties.root;
+    const { properties } = await root.properties.promise();
+    expect(properties.item).toEqual(items[1]);
+    expect(properties.getPrevious(properties.item)).toBeNull();
+    const next = properties.getNext(properties.item);
+    expect(next).toEqual(items[0]);
+    expect(properties.getPrevious(next)).toEqual(items[1]);
+    expect(properties.getNext(next)).toBeNull();
 });

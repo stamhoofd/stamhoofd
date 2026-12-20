@@ -289,3 +289,50 @@ test('virtualizes headings and requests object indices at the bottom of a groupe
     expect(setVisible.mock.calls.at(-1)?.[1]).toBe(9999);
     expect(setVisible.mock.calls.at(-1)![0]).toBeGreaterThan(9985);
 });
+
+test('keeps the bottom of a partially loaded grouped list through page arrivals and row measurements', async () => {
+    const { viewport, list, items, fetcher, grouping, setVisible, find, heights } = await mountList(20);
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    heights.set('9999', 134);
+    await afterScroll();
+    viewport.scrollTop = viewport.scrollHeight;
+    await expect.poll(() => setVisible.mock.calls.at(-1)?.[1]).toBe(9999);
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    fetcher.objects = items.slice(0, 5000);
+    await afterScroll();
+    expect(setVisible.mock.calls.at(-1)?.[1]).toBe(9999);
+    fetcher.objects = items;
+    await afterScroll();
+    expect(find('9999')?.getBoundingClientRect().bottom).toBe(viewport.getBoundingClientRect().bottom);
+    expect(setVisible.mock.calls.at(-1)?.[1]).toBe(9999);
+});
+
+test('keeps the target object and pixel offset when a grouped skeleton becomes a row', async () => {
+    const { viewport, list, items, fetcher, grouping, top } = await mountList(20);
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    viewport.scrollTop = 50 + 10 * 34 + 5000 * 100 + 17;
+    await afterScroll();
+    expect(list.getAttribute('aria-busy')).toBe('true');
+    fetcher.objects = items;
+    await afterScroll();
+    expect(top('5000')).toBe(-17);
+});
+
+test('drops measurements for filtered-out rows once all grouped objects have loaded', async () => {
+    const { list, items, fetcher, grouping, heights } = await mountList(20);
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    fetcher.totalFilteredCount = 20;
+    heights.set('0', 134);
+    await afterScroll();
+    expect(list.clientHeight).toBe(2400);
+    fetcher.objects = items.slice(1, 20);
+    fetcher.totalFilteredCount = 19;
+    await afterScroll();
+    heights.clear();
+    fetcher.objects = items.slice(0, 20).reverse();
+    fetcher.totalFilteredCount = 20;
+    grouping.value = { column: groupColumn, direction: SortItemDirection.DESC };
+    await afterScroll();
+    expect(list.clientHeight).toBe(2340);
+});

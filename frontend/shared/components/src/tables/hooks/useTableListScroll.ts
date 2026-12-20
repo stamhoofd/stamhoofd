@@ -77,6 +77,8 @@ export function useTableListScroll<Value extends TableListable>(
     let observer: ResizeObserver;
     let observed = new Set<Element>();
     let apply = scroll.beginFrame();
+    let destination: { objectIndex: number; offset: number } | undefined;
+    let keepBottom = false;
 
     // The header and the retry button share the viewport with the list.
     function listOffset(root: HTMLElement) {
@@ -145,6 +147,9 @@ export function useTableListScroll<Value extends TableListable>(
         }
         if (measurements.size) {
             apply({ measurements });
+            if (keepBottom) {
+                apply = scroll.beginFrame(scroll.totalHeight);
+            }
             renderWindow();
         }
     }
@@ -157,17 +162,26 @@ export function useTableListScroll<Value extends TableListable>(
         const offset = listOffset(root);
         if (Math.abs(offset - scroll.scrollTop) > 0.5) {
             apply = scroll.beginFrame(offset);
+            const first = scroll.visible[0];
+            destination = first?.id.startsWith('loading:')
+                ? { objectIndex: items.value[first.index].objectIndex, offset: scroll.scrollTop - first.top }
+                : undefined;
+            keepBottom = false;
             renderWindow();
         }
     }
 
     function reload() {
         const atStart = scroll.scrollTop === 0;
+        const { objects, totalFilteredCount } = fetcher();
+        keepBottom = !atStart && totalFilteredCount !== null
+            && scroll.totalHeight - viewportHeight - scroll.scrollTop <= 0.5
+            && scroll.visible.some(item => item.id.startsWith('loading:'));
         // Keep the frame's original anchor while a reset temporarily shows skeletons.
         if (!atStart && !scroll.visible[0]?.id.startsWith('loading:')) {
             apply = scroll.beginFrame();
         }
-        if (fetcher().objects.length >= items.value.length) {
+        if (totalFilteredCount !== null && objects.length >= totalFilteredCount) {
             const ids = new Set(items.value.map(item => item.id));
             for (const id of heights.keys()) {
                 if (!ids.has(id)) {
@@ -179,6 +193,22 @@ export function useTableListScroll<Value extends TableListable>(
         apply({ items: items.value, viewportHeight, measurements: heights });
         if (atStart) {
             apply = scroll.beginFrame(0);
+            destination = undefined;
+        } else if (keepBottom) {
+            apply = scroll.beginFrame(scroll.totalHeight);
+            destination = undefined;
+        } else if (destination && destination.objectIndex < objects.length) {
+            // A skeleton and its replacement have different IDs. New headings also
+            // shift the row's layout index, so locate it by its object index once.
+            let top = 0;
+            for (const item of items.value) {
+                if (!item.header && item.objectIndex === destination.objectIndex) {
+                    apply = scroll.beginFrame(top + destination.offset);
+                    break;
+                }
+                top += heights.get(item.id) ?? item.estimatedHeight;
+            }
+            destination = undefined;
         }
         renderWindow();
     }
