@@ -141,7 +141,9 @@ test('drags the phone menu down by its handle and restores focus without navigat
     expect(bar.width).toBe(36);
     expect(bar.height).toBe(5);
     expect(bar.left + bar.width / 2).toBeCloseTo(sheet.left + sheet.width / 2);
-    expect(bar.bottom).toBeLessThan(dropdown('Sorteren op').element().getBoundingClientRect().top);
+    const band = handle.element().parentElement!.getBoundingClientRect();
+    const label = page.getByText('Sorteren op', { exact: true }).element().getBoundingClientRect();
+    expect(label.top - band.bottom).toBeCloseTo(8);
     await userEvent.dragAndDrop(handle, dialog, { targetPosition: { x: 180, y: 380 } });
     await expect.element(dialog).not.toBeInTheDocument();
     await expect.element(trigger).toHaveFocus();

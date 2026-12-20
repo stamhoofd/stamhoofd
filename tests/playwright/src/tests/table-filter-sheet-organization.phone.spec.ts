@@ -91,7 +91,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await page.getByTestId('context-menu-item-title').filter({ hasText: 'Alle leden (alle werkjaren)' }).click();
     }
 
-    test('drags the display menu by touch without moving it when scrolling the fields', async ({ page }) => {
+    test('drags the display menu by touch without moving it when scrolling the fields', async ({ page, browserName }) => {
         test.setTimeout(90_000);
         const platform = await Platform.getForEditing();
         const flags = platform.config.featureFlags;
@@ -107,7 +107,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
             await expect(handle).toBeVisible();
             const top = () => handle.evaluate(element => element.getBoundingClientRect().top);
             const initial = await top();
-            const touch = (type: string, distance: number, pointerId = 1) => handle.dispatchEvent(type, {
+            const touch = (type: string, distance: number, pointerId = 1) => (pointerId === 1 ? handle : sheet).dispatchEvent(type, {
                 pointerType: 'touch', pointerId, isPrimary: pointerId === 1,
                 clientX: 195, clientY: initial + 2 + distance, button: 0,
             });
@@ -135,8 +135,30 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
             }
 
             const fields = sheet.getByRole('listbox');
-            await fields.getByRole('option').last().scrollIntoViewIfNeeded();
-            await expect.poll(() => fields.evaluate(element => element.parentElement!.scrollTop)).toBeGreaterThan(0);
+            const scrollTop = () => fields.evaluate(element => element.parentElement!.scrollTop);
+            if (browserName === 'chromium') {
+                // Use native touch input so preventing the browser's scroll would fail the test.
+                const client = await page.context().newCDPSession(page);
+                const { x, y } = await fields.evaluate((element) => {
+                    const bounds = element.parentElement!.getBoundingClientRect();
+                    return { x: bounds.left + bounds.width / 2, y: bounds.bottom - 35 };
+                });
+                const before = await scrollTop();
+                try {
+                    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+                    for (const distance of [25, 50, 75, 100, 125]) {
+                        await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - distance }] });
+                    }
+                    await expect.poll(scrollTop).toBeGreaterThan(before);
+                    expect(await top()).toBeCloseTo(initial);
+                } finally {
+                    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                    await client.detach();
+                }
+            } else {
+                await fields.getByRole('option').last().scrollIntoViewIfNeeded();
+                await expect.poll(scrollTop).toBeGreaterThan(0);
+            }
             expect(await top()).toBeCloseTo(initial);
             const birthday = fields.getByRole('option', { name: 'Geboortedatum', exact: true });
             await birthday.tap();
