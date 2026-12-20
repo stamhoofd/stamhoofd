@@ -172,19 +172,19 @@ export class WebshopOrdersRepo {
      * @returns undefined if the order does not exist or is deleted
      */
     async fetchById(id: string, invalidation?: string | null): Promise<PrivateOrder | undefined> {
-        if (invalidation === undefined && this.store.needsPaymentRefresh(id)) {
+        const payments = await this.store.paymentSnapshot();
+        if (invalidation === undefined) {
             invalidation = await this.store.paymentInvalidation(id);
         }
-        const payments = await this.store.paymentSnapshot();
+        if (invalidation) {
+            payments.invalidations.set(id, invalidation);
+        }
         const order = await this.apiClient.getById(id);
         if (!order) {
             return undefined;
         }
 
         await this.store.putAll([order], { snapshot: payments });
-        if (invalidation) {
-            await this.store.clearPaymentInvalidation(id, invalidation);
-        }
         if (order.status === OrderStatus.Deleted) {
             await this.eventBus.sendEvent('deleted', [order]);
             return undefined;
@@ -403,6 +403,7 @@ type StoredOrder = { value: { id: string } };
 type PaymentSnapshot = {
     revision: number;
     unsaved: Map<string, Map<string, PrivatePayment>>;
+    invalidations: Map<string, string>;
     cleared?: Map<string, Map<string, PrivatePayment>>;
 };
 
@@ -823,6 +824,15 @@ export class OrdersStore {
     /** Payment timestamps only distinguish seconds. Track overlapping syncs from the first payment PATCH onwards. */
     async paymentSnapshot(beforePatch = false): Promise<PaymentSnapshot> {
         const unsaved = new Map(this.database.unsavedPayments);
+        const invalidations = new Map<string, string>();
+        if (!beforePatch) {
+            for (const id of unsaved.keys()) {
+                const marker = await this.paymentInvalidation(id);
+                if (marker) {
+                    invalidations.set(id, marker);
+                }
+            }
+        }
         try {
             const db = await this.database.get();
             const settings = db.transaction(WebshopSettingsStore.storeName, beforePatch ? 'readwrite' : 'readonly').objectStore(WebshopSettingsStore.storeName);
@@ -831,10 +841,10 @@ export class OrdersStore {
             if (beforePatch && revision === undefined) {
                 await requestResult(settings.put(0, key));
             }
-            return { revision: revision ?? 0, unsaved };
+            return { revision: revision ?? 0, unsaved, invalidations };
         } catch {
             // A failed local read should not prevent a network request. Keep stored payments on ties.
-            return { revision: 0, unsaved };
+            return { revision: 0, unsaved, invalidations };
         }
     }
 
@@ -846,7 +856,7 @@ export class OrdersStore {
         return Storage.keyValue.getItem(this.paymentInvalidationKey(id));
     }
 
-    async clearPaymentInvalidation(id: string, invalidation: string) {
+    private async clearPaymentInvalidation(id: string, invalidation: string) {
         if (await this.paymentInvalidation(id) === invalidation) {
             await Storage.keyValue.removeItem(this.paymentInvalidationKey(id));
         }
@@ -987,14 +997,17 @@ export class OrdersStore {
         if (!paymentTransaction && (revision || unsaved.size)) {
             await Promise.all(orders.map(order => this.reconcileStoredPayments(order, transaction, nextRevision, unsaved.get(order.id), snapshot)));
         }
-        const confirmed = paymentTransaction ? orders : orders.filter(order => unsaved.has(order.id));
+        const confirmed = paymentTransaction ? orders : orders.filter(order => unsaved.has(order.id) || snapshot?.invalidations.has(order.id));
         if (confirmed.length) {
             await Promise.all(confirmed.map(async (order) => {
                 const revisions = await paymentRevisions(transaction, order.id);
                 const updates = payments ?? unsaved.get(order.id);
+                // Another tab only knows the order marker. Protect the freshly fetched
+                // payments against responses that were already in flight before recovery.
+                const recovered = !updates?.size && snapshot?.invalidations.has(order.id);
                 for (const item of order.balanceItems) {
                     for (const { payment } of item.payments) {
-                        if (updates?.has(payment.id)) {
+                        if (recovered || updates?.has(payment.id)) {
                             revisions.set(payment.id, nextRevision);
                         }
                     }
@@ -1005,7 +1018,7 @@ export class OrdersStore {
         if (confirmed.length || trackSync) {
             settings.put(nextRevision, key);
         }
-        return new Promise<void>((resolve, reject) => {
+        await new Promise<void>((resolve, reject) => {
             this.replaceChangeToken(transaction, () => {
                 for (const order of orders) {
                     this.updateIndexValues(order);
@@ -1043,6 +1056,14 @@ export class OrdersStore {
                 }
             }
         });
+
+        // Clear only the marker seen before this request, and only after IndexedDB committed.
+        for (const order of confirmed) {
+            const marker = snapshot?.invalidations.get(order.id);
+            if (marker) {
+                await this.clearPaymentInvalidation(order.id, marker);
+            }
+        }
     }
 
     async streamRaw<T>({ callback, filter, limit, sortItem, after, ids, idOffset, transform, openTransaction, signal }: {

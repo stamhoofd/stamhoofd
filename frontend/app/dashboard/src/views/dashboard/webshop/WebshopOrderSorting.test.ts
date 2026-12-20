@@ -740,6 +740,78 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each([false, true])('streams recovered orders for statistics after an ordinary sync (newer invalidation: %s)', async (newer) => {
+        const { manager, store, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
+        const key = `${manager.database.databaseName}:payment-refresh:${displayed.id}`;
+        onTestFinished(() => Storage.keyValue.removeItem(key));
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll')
+            .mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+        onTestFinished(() => write.mockRestore());
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
+        await paid.handle(selection(true));
+        const marker = await store.paymentInvalidation(displayed.id);
+        expect(marker).toBeTruthy();
+        const replacement = crypto.randomUUID();
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            if (newer) {
+                await Storage.keyValue.setItem(key, replacement);
+            }
+            await onResultsReceived([displayed.clone()]);
+        });
+        await manager.orders.fetchAllUpdated();
+        const balances: number[] = [];
+        const read = manager.orders.stream({ callback: order => balances.push(order.openBalance) });
+        if (newer) {
+            await expect(read).rejects.toMatchObject({ code: 'loading_failed' });
+            expect(await store.paymentInvalidation(displayed.id)).toBe(replacement);
+        } else {
+            await read;
+            expect(balances).toEqual([0]);
+            expect(await store.paymentInvalidation(displayed.id)).toBeNull();
+        }
+    });
+
+    it('keeps a recovered payment in a grouped export after a delayed sync in another tab', async () => {
+        const { manager, displayed, payment, request, paid, selection, platform } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+        vi.spyOn(second, 'syncAll').mockResolvedValue();
+        const key = `${second.database.databaseName}:payment-refresh:${displayed.id}`;
+        onTestFinished(() => Storage.keyValue.removeItem(key));
+        const fetcher = useOrdersObjectFetcher(second, {}, flag => flag === 'table-list-view');
+        const { builder } = paymentActions(second, platform);
+        const download = vi.spyOn(builder, 'exportToExcel').mockResolvedValue();
+        const action = builder.getActions().find(item => item.icon === 'download')!;
+        const stale = displayed.clone();
+        const selected = { ...selection(true), fetcher, markedRows: new Map([[stale.id, stale]]), getLoadedRows: () => [stale] };
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll')
+            .mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+        onTestFinished(() => write.mockRestore());
+        const refresh = vi.spyOn(second.orders.apiClient, 'getById');
+        vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            const delayed = stale.clone();
+            request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
+            await paid.handle(selection(true));
+            expect(await Storage.keyValue.getItem(key)).toBeTruthy();
+            refresh.mockResolvedValueOnce(displayed.clone());
+            await action.handle(selected);
+            expect(stale.openBalance).toBe(0);
+            expect(await Storage.keyValue.getItem(key)).toBeNull();
+            await onResultsReceived([delayed]);
+        });
+        try {
+            expect(await second.database.get()).not.toBe(await manager.database.get());
+            await second.orders.fetchAllUpdated();
+            await action.handle(selected);
+            expect(refresh).toHaveBeenCalledOnce();
+            expect(download).toHaveBeenCalledTimes(2);
+            expect(download.mock.calls[1][0].map(order => order.openBalance)).toEqual([0]);
+            expect((await second.orders.get(displayed.id))!.payments[0].status).toBe(PaymentStatus.Succeeded);
+        } finally {
+            second.database.close();
+        }
+    });
+
     it.each(['payment', 'trash', 'download'])('refreshes a stale payment in another tab after both writes fail (%s)', async (action) => {
         const { manager, displayed, payment, request, paid, selection, platform } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
