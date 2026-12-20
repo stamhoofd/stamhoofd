@@ -9,7 +9,6 @@
             @leave="leave"
             @after-leave="afterLeave"
             @after-enter="afterEnter"
-            @enter-cancelled="enterCancelled"
         >
             <FramedComponent
                 :key="mainComponent.key"
@@ -142,6 +141,10 @@ const NavigationController = defineComponent({
             // Removes transition listeners and animation-frame callbacks for the current
             // content-height animation.
             contentTransitionCleanup: null as (() => void) | null,
+
+            // How often settleSize animated on to a changed size since the last freeze. Limits the
+            // animations for content that keeps changing size.
+            settleAttempts: 0,
         };
     },
     computed: {
@@ -270,6 +273,7 @@ const NavigationController = defineComponent({
             // A new sizing operation starts: cancel any pending content-height animation so it can
             // no longer overwrite the size or unfreeze us.
             this.cancelContentAnimation();
+            this.settleAttempts = 0;
 
             // First do reads, then writes to avoid 2 layouts
             const w = el.offsetWidth;
@@ -280,13 +284,15 @@ const NavigationController = defineComponent({
             this.setFrozenHeightVariable(h);
 
             const token = this.contentAnimationToken;
+            // A navigation animation unfreezes (or settles) the size itself when it ends. Leave it enough time on a
+            // busy device, so this does not unfreeze it halfway and make the size jump.
             setTimeout(() => {
                 // Loading views and newer animations still own their freeze.
                 if (token === this.contentAnimationToken && this.hasContent() && !this.animatingContent && this.isSizeFrozen()) {
                     console.error('Navigation controller size still frozen!', this);
                     this.unfreezeSize();
                 }
-            }, Math.max(1_000, this.getNavigationTransitionDuration() + 100));
+            }, Math.max(1_000, this.getNavigationTransitionDuration() * 2));
         },
         growSize(width: number, height: number) {
             const el = this.$el as HTMLElement;
@@ -299,8 +305,52 @@ const NavigationController = defineComponent({
             const el = this.$el as HTMLElement;
             el.style.width = '';
             el.style.height = '';
+            this.settleAttempts = 0;
             // Intentionally keep --frozen-height: it is only read by placeholder/loading views and
             // keeping the last known height avoids a flash if such a view appears while unfrozen.
+        },
+        /**
+         * The size this controller gets once it is unfrozen, which is where a size animation has to end.
+         * Measuring the main view inside the frozen size is not enough: a view without a fixed size fills
+         * the frozen width and its text wraps to it, so it measures differently than it ends up.
+         *
+         * Keeps the size frozen at the size that is visible right now (also halfway through a size
+         * transition), so a growSize call afterwards animates from there.
+         */
+        measureNaturalSize() {
+            const el = this.$el as HTMLElement;
+            const visibleWidth = el.offsetWidth;
+            const visibleHeight = el.offsetHeight;
+
+            el.style.width = '';
+            el.style.height = '';
+            const width = el.offsetWidth;
+            const height = el.offsetHeight;
+
+            el.style.width = visibleWidth + 'px';
+            el.style.height = visibleHeight + 'px';
+            // Apply the visible size before the caller sets a new size, otherwise the transition would
+            // start from the unfrozen size, which cannot be animated.
+            void el.offsetHeight;
+
+            return { width, height };
+        },
+        /**
+         * Unfreezes once the visible size is the natural size. When the content changed while the size
+         * animated (e.g. items that loaded), it animates on to the new size instead of jumping to it.
+         */
+        settleSize() {
+            if (!this.isSizeFrozen()) {
+                return;
+            }
+            const el = this.$el as HTMLElement;
+            const { width, height } = this.measureNaturalSize();
+            if (this.settleAttempts >= 3 || (Math.abs(width - el.offsetWidth) <= 1 && Math.abs(height - el.offsetHeight) <= 1)) {
+                this.unfreezeSize();
+                return;
+            }
+            this.settleAttempts++;
+            this.animateToContentHeight();
         },
         /**
          * Expose the height this controller is (or was last) pinned to as a CSS variable. Inside a
@@ -414,14 +464,6 @@ const NavigationController = defineComponent({
                 return;
             }
 
-            const child = this.$refs.child as { $el?: HTMLElement } | undefined;
-            const framed = child?.$el;
-            const inner = framed?.firstElementChild as HTMLElement | null | undefined;
-            if (!inner) {
-                this.unfreezeSize();
-                return;
-            }
-
             // Take ownership of the sizing. Any pending callback from an earlier animation (or a
             // later freeze/animation) now has a stale token and will bail out.
             const token = ++this.contentAnimationToken;
@@ -440,14 +482,12 @@ const NavigationController = defineComponent({
                     }
                     this.animatingContent = false;
                     if (this.hasContent()) {
-                        this.unfreezeSize();
+                        this.settleSize();
                     }
                 });
 
-                const w = (inner.firstElementChild as HTMLElement | null)?.offsetWidth ?? inner.offsetWidth;
-                const h = inner.offsetHeight;
-                console.info('Grow size towards element', inner);
-                this.growSize(w, h);
+                const { width, height } = this.measureNaturalSize();
+                this.growSize(width, height);
             });
         },
         waitForSizeTransition(token: number, complete: () => void) {
@@ -877,8 +917,8 @@ const NavigationController = defineComponent({
             requestAnimationFrame(() => {
                 // First group all the reads before making layout changes
 
-                const w = ((element.firstElementChild as HTMLElement).firstElementChild as HTMLElement).offsetWidth;
-                const h = (element.firstElementChild as HTMLElement).offsetHeight;
+                // The leaving view is positioned absolutely, so this is the size of the entering view
+                const size = this.hasContent() ? this.measureNaturalSize() : null;
 
                 const internal = this.getInternalScrollElement(element);
                 let nextInternal = this.nextInternalScrollPosition;
@@ -913,8 +953,8 @@ const NavigationController = defineComponent({
                 // async component that is still loading), we keep the previous (frozen) size
                 // instead of collapsing to the height of the empty placeholder. The size will be
                 // animated to the real height once the content arrives (see setContentState).
-                if (this.hasContent()) {
-                    this.growSize(w, h);
+                if (size) {
+                    this.growSize(size.width, size.height);
                 }
 
                 // Disable scroll during animation (this is to fix overflow elements)
@@ -1019,6 +1059,10 @@ const NavigationController = defineComponent({
 
             element.className = '';
         },
+        /**
+         * Not called when a newer push or pop interrupts the enter animation: that navigation already froze
+         * (animated) or unfroze (not animated) the size, and its own enter animation settles it.
+         */
         afterEnter(element: any) {
             if (this.transitionName == 'none') {
                 return;
@@ -1031,16 +1075,7 @@ const NavigationController = defineComponent({
             if (!this.hasContent() || this.animatingContent) {
                 return;
             }
-            this.unfreezeSize();
-        },
-        enterCancelled(_element: any) {
-            // Mirror afterEnter: keep the size frozen while the main component has no content yet,
-            // or while a content-height animation is running, so a cancelled enter (e.g. during
-            // rapid push/pop) does not collapse the loading view mid-transition.
-            if (!this.hasContent() || this.animatingContent) {
-                return;
-            }
-            this.unfreezeSize();
+            this.settleSize();
         },
     },
 });
@@ -1190,8 +1225,17 @@ export function wrapWithNavigationController(component: ComponentWithProperties)
             position: relative;
             z-index: 1000;
 
+            // While the size animates from a taller previous view, the new view covers the full height of the
+            // controller, so the previous view does not show below it. The percentage only applies while the
+            // size is frozen, so it does not change the measured size of the view.
+            display: flex;
+            flex-direction: column;
+            min-height: 100%;
+
             & > div {
                 will-change: transform;
+                flex: 1 0 auto;
+                background: var(--color-current-background, var(--color-background, white));
             }
         }
 
@@ -1296,6 +1340,8 @@ export function wrapWithNavigationController(component: ComponentWithProperties)
                 height: 100%;
                 will-change: transform;
                 contain: strict;
+                // The view that slides away covers the view below it, also below its own content
+                background: var(--color-current-background, var(--color-background, white));
             }
         }
 

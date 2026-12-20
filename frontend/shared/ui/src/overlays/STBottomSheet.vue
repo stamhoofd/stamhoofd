@@ -213,6 +213,8 @@ defineExpose({
             overscroll-behavior: contain;
             // A navigation bar at the top of the content follows the rounded corners
             border-radius: inherit;
+            // Keeps the z-index of views inside it (such as a view sliding in) below the handle
+            isolation: isolate;
             --st-safe-area-top: var(--st-bottom-sheet-handle-band);
             // The keyboard is a bottom safe area: views pad it at the end of what they scroll, so everything can scroll
             // above the keyboard while the sheet stays in place

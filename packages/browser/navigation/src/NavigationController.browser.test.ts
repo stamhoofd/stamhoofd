@@ -11,6 +11,7 @@ const CONTENT_HEIGHT = 360;
 const RESIZED_HEIGHT = 420;
 const MID_NAVIGATION_HEIGHT = 300;
 const RETARGETED_HEIGHT = 800;
+const FLUID_CONTENT_WIDTH = 200;
 
 const CONTENT_ANIMATION_DURATION = 1_000;
 const NAVIGATION_ANIMATION_DURATION = 1_000;
@@ -94,7 +95,7 @@ describe('NavigationController size animations', () => {
             animated: true,
             adjustHistory: false,
         });
-        const loadingFrames = await sampleHeights(element, NAVIGATION_ANIMATION_DURATION + 200);
+        const loadingFrames = await sampleSizes(element, NAVIGATION_ANIMATION_DURATION + 200);
         await pushPromise;
 
         expect(Math.min(...loadingFrames.map(frame => frame.height))).toBeGreaterThanOrEqual(INITIAL_HEIGHT - 1);
@@ -102,7 +103,7 @@ describe('NavigationController size animations', () => {
         expect(element.getBoundingClientRect().height).toBeCloseTo(INITIAL_HEIGHT, 0);
 
         await revealContent();
-        const revealFrames = await sampleHeights(element, CONTENT_ANIMATION_DURATION + 150);
+        const revealFrames = await sampleSizes(element, CONTENT_ANIMATION_DURATION + 150);
         const revealHeights = revealFrames.map(frame => frame.height);
 
         expect(Math.min(...revealHeights)).toBeGreaterThanOrEqual(INITIAL_HEIGHT - 1);
@@ -159,7 +160,7 @@ describe('NavigationController size animations', () => {
         expect(heightBeforeRetarget).toBeLessThan(MID_NAVIGATION_HEIGHT);
 
         await animateToRetargetedHeight();
-        const retargetedFrames = await sampleHeights(element, CONTENT_ANIMATION_DURATION + 150);
+        const retargetedFrames = await sampleSizes(element, CONTENT_ANIMATION_DURATION + 150);
         const retargetedHeights = retargetedFrames.map(frame => frame.height);
         await pushPromise;
 
@@ -173,6 +174,100 @@ describe('NavigationController size animations', () => {
         );
         expect(element.getBoundingClientRect().width).toBeCloseTo(VIEW_WIDTH, 0);
         expect(element.getBoundingClientRect().height).toBeCloseTo(RETARGETED_HEIGHT, 0);
+    });
+
+    test('animates to the size a pushed view gets in a container that is as wide as its content, without a jump at the end', async () => {
+        // Like a popover: the view fills the width of the controller, its content is narrower
+        const FluidView = defineComponent({
+            name: 'FluidView',
+            setup() {
+                return () => h('div', { 'data-testid': 'fluid-view', 'style': { background: 'white' } }, [
+                    h('div', { style: { width: `${FLUID_CONTENT_WIDTH}px`, height: `${CONTENT_HEIGHT}px` } }, 'Fluid view'),
+                ]);
+            },
+        });
+
+        const controller = await mountController(new ComponentWithProperties(fixedHeightView('Initial view', INITIAL_HEIGHT)), { asWideAsContent: true });
+        const element = getControllerElement();
+        expect(element.getBoundingClientRect().width).toBeCloseTo(VIEW_WIDTH, 0);
+
+        const pushPromise = controller.push({
+            components: [new ComponentWithProperties(FluidView)],
+            animated: true,
+            adjustHistory: false,
+        });
+        const frames = await sampleSizes(element, NAVIGATION_ANIMATION_DURATION + 300);
+        await pushPromise;
+        await waitUntilUnfrozen(element);
+        frames.push(measureFrame(element, frames[frames.length - 1].time + 1));
+
+        expectMonotonic(frames.map(frame => frame.width), -1);
+        expectMonotonic(frames.map(frame => frame.height), 1);
+        expectEndsAtUnfrozenSize(frames);
+        expect(frames.some(frame => frame.width > FLUID_CONTENT_WIDTH + 10 && frame.width < VIEW_WIDTH - 10)).toBe(true);
+        expect(element.getBoundingClientRect().width).toBeCloseTo(FLUID_CONTENT_WIDTH, 0);
+        expect(element.getBoundingClientRect().height).toBeCloseTo(CONTENT_HEIGHT, 0);
+    });
+
+    test('animates on to the new height when the pushed view grows during the animation, without a jump at the end', async () => {
+        let grow!: () => void;
+        const GrowingView = defineComponent({
+            name: 'GrowingView',
+            setup() {
+                const height = ref(CONTENT_HEIGHT);
+                grow = () => {
+                    height.value = RESIZED_HEIGHT;
+                };
+                return () => h('div', { 'data-testid': 'growing-view', 'style': viewStyle(height.value) }, 'Growing view');
+            },
+        });
+
+        const controller = await mountController(new ComponentWithProperties(fixedHeightView('Initial view', INITIAL_HEIGHT)));
+        const element = getControllerElement();
+
+        const pushPromise = controller.push({
+            components: [new ComponentWithProperties(GrowingView)],
+            animated: true,
+            adjustHistory: false,
+        });
+        // Items that load while the view slides in
+        setTimeout(() => grow(), NAVIGATION_ANIMATION_DURATION / 2);
+        const frames = await sampleSizes(element, NAVIGATION_ANIMATION_DURATION + CONTENT_ANIMATION_DURATION + 300);
+        await pushPromise;
+        await waitUntilUnfrozen(element);
+        frames.push(measureFrame(element, frames[frames.length - 1].time + 1));
+
+        expectMonotonic(frames.map(frame => frame.height), 1);
+        expectEndsAtUnfrozenSize(frames);
+        expect(frames.some(frame => frame.height > CONTENT_HEIGHT + 10 && frame.height < RESIZED_HEIGHT - 10), frames.map(frame => `${frame.time.toFixed(0)}: ${frame.height.toFixed(1)}`).join(', ')).toBe(true);
+        expect(element.getBoundingClientRect().height).toBeCloseTo(RESIZED_HEIGHT, 0);
+    });
+    test('animates from where it is when a pop interrupts a push, without a jump', async () => {
+        const controller = await mountController(new ComponentWithProperties(fixedHeightView('Initial view', INITIAL_HEIGHT)));
+        const element = getControllerElement();
+
+        const pushPromise = controller.push({
+            components: [new ComponentWithProperties(fixedHeightView('Pushed view', CONTENT_HEIGHT))],
+            animated: true,
+            adjustHistory: false,
+        });
+        await sleep(NAVIGATION_ANIMATION_DURATION / 2);
+        const heightBeforePop = element.getBoundingClientRect().height;
+        expect(heightBeforePop).toBeGreaterThan(INITIAL_HEIGHT + 10);
+        expect(heightBeforePop).toBeLessThan(CONTENT_HEIGHT - 10);
+
+        const popPromise = controller.pop({ animated: true });
+        const frames = await sampleSizes(element, NAVIGATION_ANIMATION_DURATION + 300);
+        await pushPromise;
+        await popPromise;
+        await waitUntilUnfrozen(element);
+        frames.push(measureFrame(element, frames[frames.length - 1].time + 1));
+
+        expectMonotonic(frames.map(frame => frame.height), -1);
+        // Linear from where it was to the initial height takes about 0.06 px per ms
+        expectNoJumps(frames, 0.5);
+        expectEndsAtUnfrozenSize(frames);
+        expect(element.getBoundingClientRect().height).toBeCloseTo(INITIAL_HEIGHT, 0);
     });
 });
 
@@ -229,7 +324,11 @@ function viewStyle(height: number) {
     };
 }
 
-async function mountController(root: ComponentWithProperties) {
+/**
+ * `asWideAsContent` places the controller in a container that is as wide as its content, like the positionable
+ * sheet and the popover of a filter group.
+ */
+async function mountController(root: ComponentWithProperties, options: { asWideAsContent?: boolean } = {}) {
     let resolveController: (controller: InstanceType<typeof NavigationController>) => void;
     const mounted = new Promise<InstanceType<typeof NavigationController>>((resolve) => {
         resolveController = resolve;
@@ -254,6 +353,13 @@ async function mountController(root: ComponentWithProperties) {
                 width: ${VIEW_WIDTH}px;
             }
 
+            .mount.as-wide-as-content {
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: auto;
+            }
+
             .navigation-controller {
                 --navigation-transition-duration: ${NAVIGATION_ANIMATION_DURATION}ms;
                 --navigation-pop-transition-duration: ${NAVIGATION_ANIMATION_DURATION}ms;
@@ -262,7 +368,7 @@ async function mountController(root: ComponentWithProperties) {
                 overflow: hidden;
             }
         </style>
-        <div class="mount"></div>
+        <div class="mount${options.asWideAsContent ? ' as-wide-as-content' : ''}"></div>
     `;
     document.body.append(host);
     app = createApp(TestApp);
@@ -296,27 +402,72 @@ function getControllerElement() {
     return element;
 }
 
-async function sampleHeights(element: HTMLElement, duration: number) {
-    const frames: { time: number; height: number }[] = [];
-    const startedAt = performance.now();
+/** `target` is the frozen size the controller animates to, null when it is not frozen. */
+type SizeFrame = { time: number; width: number; height: number; target: { width: number; height: number } | null };
+
+function measureFrame(element: HTMLElement, time: number): SizeFrame {
+    const rect = element.getBoundingClientRect();
+    const frozen = element.style.height !== '' || element.style.width !== '';
+    return {
+        time,
+        width: rect.width,
+        height: rect.height,
+        target: frozen ? { width: parseFloat(element.style.width), height: parseFloat(element.style.height) } : null,
+    };
+}
+
+/** Measures the controller in every animation frame, timed with the time of the frame so a slow test runner does not show jumps that are not there. */
+async function sampleSizes(element: HTMLElement, duration: number) {
+    const frames: SizeFrame[] = [measureFrame(element, 0)];
+    let startedAt: number | null = null;
+    let time = 0;
 
     do {
-        frames.push({
-            time: performance.now() - startedAt,
-            height: element.getBoundingClientRect().height,
-        });
-        await nextFrame();
-    } while (performance.now() - startedAt < duration);
+        const frameTime = await nextFrame();
+        startedAt ??= frameTime;
+        time = frameTime - startedAt;
+        frames.push(measureFrame(element, time));
+    } while (time < duration);
 
-    frames.push({
-        time: performance.now() - startedAt,
-        height: element.getBoundingClientRect().height,
-    });
     return frames;
 }
 
+/**
+ * While its size is frozen, the controller animates to the size it gets once it is unfrozen. Otherwise the size
+ * jumps when the animation ends.
+ */
+function expectEndsAtUnfrozenSize(frames: SizeFrame[]) {
+    const lastFrozen = frames.findLastIndex(frame => frame.target);
+    const unfrozen = frames.findIndex((frame, index) => index > lastFrozen && !frame.target);
+    expect(lastFrozen, 'the size was frozen during the animation').toBeGreaterThanOrEqual(0);
+    expect(unfrozen, 'the size was unfrozen after the animation').toBeGreaterThan(lastFrozen);
+    const description = frames.map(frame => `${frame.time.toFixed(0)}: ${frame.width.toFixed(1)}x${frame.height.toFixed(1)}${frame.target ? ` (to ${frame.target.width}x${frame.target.height})` : ''}`).join(', ');
+    expect(frames[lastFrozen].target!.width, description).toBeCloseTo(frames[unfrozen].width, 0);
+    expect(frames[lastFrozen].target!.height, description).toBeCloseTo(frames[unfrozen].height, 0);
+}
+
+/** The controller no longer pins its size, so its size is the one its views give it. */
+async function waitUntilUnfrozen(element: HTMLElement) {
+    await expect.poll(() => element.style.height === '' && element.style.width === '', { timeout: CONTENT_ANIMATION_DURATION * 3 }).toBe(true);
+}
+
+/** The height never changes faster than `max` px per ms between two frames. */
+function expectNoJumps(frames: SizeFrame[], max: number) {
+    for (let i = 1; i < frames.length; i++) {
+        const speed = Math.abs(frames[i].height - frames[i - 1].height) / Math.max(1, frames[i].time - frames[i - 1].time);
+        expect(speed, `frame ${i} of ${frames.map(frame => `${frame.time.toFixed(0)}: ${frame.height.toFixed(1)}`).join(', ')}`).toBeLessThanOrEqual(max);
+    }
+}
+
+/** The values only increase (1) or only decrease (-1), allowing for subpixel rounding. */
+function expectMonotonic(values: number[], direction: 1 | -1) {
+    for (let i = 1; i < values.length; i++) {
+        expect((values[i] - values[i - 1]) * direction, `frame ${i} of ${values.map(v => v.toFixed(1)).join(', ')}`).toBeGreaterThanOrEqual(-0.5);
+    }
+}
+
 function expectMaximumHeightChange(
-    frames: { time: number; height: number }[],
+    frames: SizeFrame[],
     period: number,
     maximumChange: number,
 ) {
@@ -338,5 +489,5 @@ function expectMaximumHeightChange(
 }
 
 function nextFrame() {
-    return new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    return new Promise<number>(resolve => requestAnimationFrame(time => resolve(time)));
 }

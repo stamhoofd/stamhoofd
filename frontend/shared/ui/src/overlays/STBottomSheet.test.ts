@@ -169,6 +169,16 @@ test('leaves the bottom safe area to the content, like a screen does', () => {
     expect(surface.getBoundingClientRect().height).toBe(100);
 });
 
+test('keeps the handle above a view with a background and a z-index, such as a view that slides in', () => {
+    // Like a view in a navigation controller during a push, which is positioned with z-index 1000
+    const slidingView = () => h('div', { style: { position: 'relative', zIndex: '1000', height: '200px', background: 'white' } }, 'Inhoud');
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep' }, slots: { default: slidingView } });
+    const band = screen.container.querySelector<HTMLElement>('.handle-band')!;
+    const handle = band.querySelector<HTMLElement>('.handle')!.getBoundingClientRect();
+
+    expect(document.elementFromPoint(handle.left + 1, handle.top + 1)?.closest('.handle-band')).toBe(band);
+});
+
 test('exposes the moving surface and the handle for the drag logic', () => {
     const exposed = ref<{ surface: HTMLElement | null; handle: HTMLElement | null } | null>(null);
     const Host = defineComponent({
