@@ -804,9 +804,10 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each(['reversal', 'newer payment', 'newer order', 'another conflict', 'failed retry'])('checks an overlapping verification GET before publishing a payment (%s)', async (outcome) => {
+    it.each(['reversal', 'newer payment', 'newer order', 'same-second order', 'another conflict', 'failed retry'])('checks an overlapping verification GET before publishing a payment (%s)', async (outcome) => {
         const { manager, displayed, store } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
+        const statusChanged = outcome === 'newer order' || outcome === 'same-second order';
         const paid = displayed.clone();
         paid.payments[0].status = PaymentStatus.Succeeded;
         paid.updatePricePaid();
@@ -817,10 +818,15 @@ describe('Local webshop order sorting', () => {
         });
         const verify = vi.spyOn(manager.orders.apiClient, 'getById');
         verify.mockImplementation(async () => {
-            if (outcome === 'newer order') {
+            if (statusChanged) {
+                if (verify.mock.calls.length > 1) {
+                    return paid.clone();
+                }
                 const earlier = paid.clone();
                 paid.status = OrderStatus.Prepared;
-                paid.updatedAt = new Date(earlier.updatedAt.getTime() + 1000);
+                if (outcome === 'newer order') {
+                    paid.updatedAt = new Date(earlier.updatedAt.getTime() + 1000);
+                }
                 await second.orders.fetchById(displayed.id);
                 return earlier;
             }
@@ -856,7 +862,7 @@ describe('Local webshop order sorting', () => {
                 expect(fetched.map(order => order.openBalance)).toEqual([balance]);
                 const stored = (await store.get(displayed.id))!;
                 expect(stored.openBalance).toBe(balance);
-                if (outcome === 'newer order') {
+                if (statusChanged) {
                     expect(stored.status).toBe(OrderStatus.Prepared);
                     expect(stored.updatedAt).toEqual(paid.updatedAt);
                     expect(fetched[0].status).toBe(OrderStatus.Prepared);
@@ -1423,6 +1429,47 @@ describe('Local webshop order sorting', () => {
             expect(read).toHaveBeenCalledTimes((method === 'GET' ? 1 : 0) + (paymentFirst ? 1 : 0));
         } finally {
             second.database.close();
+        }
+    });
+
+    it.each(['a', 'b'])('rejects the order PATCH batch when order %s is invalidated during verification of a', async (id) => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const other = displayed.clone();
+        other.id = 'b';
+        other.payments[0].id = 'other';
+        await store.putAll([other]);
+        const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+        for (const order of [displayed, other]) {
+            order.status = OrderStatus.Prepared;
+            patches.addPatch(PrivateOrder.patch({ id: order.id, status: order.status }));
+        }
+        const paid = displayed.clone();
+        paid.payments[0].status = PaymentStatus.Succeeded;
+        paid.updatePricePaid();
+        vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(paid);
+        vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+        vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+            await second.orders.fetchById(displayed.id);
+            return [displayed.clone(), other.clone()];
+        });
+        const key = `${manager.database.databaseName}:payment-refresh:${id}`;
+        const marker = crypto.randomUUID();
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            await Storage.keyValue.setItem(key, marker);
+            return paid.clone();
+        });
+        const fetched = vi.fn();
+        manager.orders.eventBus.addListener(fetched, 'fetched', fetched);
+        try {
+            await expect.soft(manager.orders.putPatches(patches)).rejects.toMatchObject({ code: 'loading_failed', orderId: id });
+            expect(fetched).not.toHaveBeenCalled();
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(await store.paymentInvalidation(id)).toBe(marker);
+        } finally {
+            manager.orders.eventBus.removeListener(fetched);
+            second.database.close();
+            await Storage.keyValue.removeItem(key);
         }
     });
 

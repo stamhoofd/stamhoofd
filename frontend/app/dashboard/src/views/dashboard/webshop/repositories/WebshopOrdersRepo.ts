@@ -311,6 +311,8 @@ export class WebshopOrdersRepo {
             await this.verifyOrders(verify, verified);
             patched = patched.map(order => verified.get(order.id) ?? order);
         }
+        // A verification GET can overlap a failed payment write for any order in the batch.
+        await Promise.all(patched.map(order => this.store.assertPaymentCurrent(order.id)));
         this.eventBus.sendEvent('fetched', patched).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
         return patched;
     }
@@ -1153,6 +1155,10 @@ export class OrdersStore {
         const latest = stored ? this.orderPayments(stored.order) : cleared?.payments ?? new Map<string, PrivatePayment>();
         const synced = snapshot && (stored?.syncRevision ?? cleared?.syncRevision ?? 0) > snapshot.revision;
         if (overlap && snapshot?.verify) {
+            if (synced && stored && stored.order.status !== order.status && stored.order.updatedAt.getTime() === order.updatedAt.getTime()) {
+                snapshot.verify.set(order.id, null);
+                return;
+            }
             // The response can predate either an added payment or a removed refund.
             const incoming = this.orderPayments(order);
             for (const id of new Set([...latest.keys(), ...incoming.keys()])) {
