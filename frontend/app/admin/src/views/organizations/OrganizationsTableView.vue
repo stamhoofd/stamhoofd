@@ -245,6 +245,7 @@ const allColumns: Column<ObjectType, any>[] = [
         ? [
                 new Column<ObjectType, { completed: number; total: number }>({
                     id: 'setupSteps',
+                    isListValueEmpty: progress => progress.total === 0,
                     name: $t('%Gs'),
                     allowSorting: false,
                     getValue: organization => organization.period.setupSteps.getProgress(),

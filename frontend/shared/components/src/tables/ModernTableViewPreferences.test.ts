@@ -136,6 +136,17 @@ test.each([320, 1000])('only offers display settings beside search for an empty 
     expect(search.getBoundingClientRect().width).toBe(width);
 });
 
+test.each([390, 1000])('only offers the column chooser in column mode at %i px', async (initialWidth) => {
+    const { present, flags, expectColumnBody } = await useTable(true, { enabled: true, initialWidth });
+    await page.getByTestId('more-button').click();
+    const actions: TableAction<Item>[] = present.mock.calls.at(-1)![0].components[0].properties.actions;
+    expect(actions.some(action => action.childMenu?.component === ColumnSelectorContextMenu)).toBe(false);
+    expect(actions.some(action => action.childMenu?.component === ColumnSortingContextMenu)).toBe(true);
+    flags.pop();
+    await flushPromises();
+    expectColumnBody(initialWidth < 600);
+});
+
 test('captures list defaults before restoring a different desktop selection', async () => {
     await Storage.keyValue.setItem(legacyKey, JSON.stringify({
         version: Version,

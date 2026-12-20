@@ -41,6 +41,7 @@ export class Column<T, ValueType> {
      */
     grow = false;
 
+    private readonly isListValueEmpty?: (value: ValueType) => boolean;
     private getValue: (val: T) => ValueType;
     private format: (val: ValueType, width: number) => string;
 
@@ -68,6 +69,8 @@ export class Column<T, ValueType> {
         align?: 'left' | 'right' | 'center';
         enabled?: boolean;
         getValue: (val: T) => ValueType;
+        /** Override the list's default omission of null, empty strings and empty arrays. */
+        isListValueEmpty?: (value: ValueType) => boolean;
         format?: (val: ValueType, width: number) => string;
         compareObjects?: (a: T, b: T) => number;
         getStyle?: (val: ValueType, isPrefix: boolean) => string;
@@ -102,6 +105,7 @@ export class Column<T, ValueType> {
         this.legacyId = settings.legacyId;
 
         this.getValue = settings.getValue;
+        this.isListValueEmpty = settings.isListValueEmpty;
         this.format = settings.format ?? (val => val + '');
 
         this.compare = settings.compare ?? null;
@@ -120,6 +124,18 @@ export class Column<T, ValueType> {
 
     getFormattedValue(val: T) {
         return this.format(this.getValue(val), this.renderWidth ?? this.recommendedWidth);
+    }
+
+    /** Resolve expensive values only once for both the list label and its style. */
+    getListField(row: T) {
+        const value = this.getValue(row);
+        if (this.isListValueEmpty?.(value) ?? (value == null || value === '' || (Array.isArray(value) && !value.length))) {
+            return;
+        }
+        const label = this.format(value, this.renderWidth ?? this.recommendedWidth).trim();
+        if (label) {
+            return { label, style: this.getStyleForObject?.(row, false) ?? this.getStyle?.(value, false) };
+        }
     }
 
     doCompare(a: T, b: T): number {

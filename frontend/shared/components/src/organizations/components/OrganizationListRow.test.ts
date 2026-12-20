@@ -7,6 +7,15 @@ import OrganizationListRow from './OrganizationListRow.vue';
 
 enableAutoUnmount(afterEach);
 
+test('keeps partially completed setup steps visible even when the column uses gray text', () => {
+    const organization = Organization.create({ name: 'Chiro Antwerpen' });
+    const progress = new Column<Organization, string>({
+        id: 'setupSteps', name: 'Vlagmoment', getValue: () => '2/5', getStyle: () => 'gray',
+    });
+    const wrapper = mount(OrganizationListRow, { props: { organization, columns: [progress] } });
+    expect(wrapper.text()).toContain('Vlagmoment: 2/5');
+});
+
 test('shows the organization logo, falls back to its initials and updates reused rows', async () => {
     const logo = Image.create({ source: new File({ id: 'logo', server: 'https://files.example.com', path: 'logo.jpg', size: 1000 }) });
     vi.spyOn(logo, 'getPathForSize').mockReturnValue('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg"/>');

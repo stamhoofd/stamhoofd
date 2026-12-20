@@ -422,13 +422,14 @@ async function showActions(isOnTop: boolean, event: MouseEvent) {
         }));
     }
 
-    // Add action to change visible columns
-    actions.push(new MenuTableAction({
-        name: wrapColumns.value ? $t('%127') : $t('%128'),
-        groupIndex: -1,
-        priority: 8,
-        childMenu: getColumnContextMenu(),
-    }));
+    if (!list.value) {
+        actions.push(new MenuTableAction({
+            name: wrapColumns.value ? $t('%127') : $t('%128'),
+            groupIndex: -1,
+            priority: 8,
+            childMenu: getColumnContextMenu(),
+        }));
+    }
 
     actions.push(new MenuTableAction({
         name: $t('%129'),

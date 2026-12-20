@@ -41,7 +41,7 @@ const fields = computed(() => {
     const location: string[] = [];
     for (const column of columns) {
         const id = column.id;
-        const label = column.getFormattedValue(organization).trim();
+        const label = column.getListField(organization)?.label;
         if (!label) {
             continue;
         }
@@ -51,7 +51,7 @@ const fields = computed(() => {
             location.push(label);
         } else if (id === 'status') {
             tags.push({ id, label, icon: organization.active ? 'success' : 'canceled', variant: organization.active ? 'success' : 'error' });
-        } else if (column.getStyleFor(organization) !== 'gray') {
+        } else {
             tags.push({ id, icon: column.icon ?? 'label', label: column.name + ': ' + label });
         }
     }

@@ -53,7 +53,7 @@ const fields = computed(() => {
     const result = { id: '', description: '', price: '', method: '', tags };
     for (const column of columns) {
         const id = column.id;
-        const label = column.getFormattedValue(payment).trim();
+        const label = column.getListField(payment)?.label;
         if (!label) {
             continue;
         }
@@ -68,7 +68,7 @@ const fields = computed(() => {
                 tags.push({ id, label, icon: 'clock', variant: 'warning' });
             }
         } else if (id === 'description') {
-            result.description = column.getStyleFor(payment) === 'gray' ? '' : label;
+            result.description = label;
         } else {
             tags.push({ id, icon: column.icon ?? 'label', label: column.name + ': ' + label });
         }
