@@ -25,7 +25,7 @@ async function markPaymentsPaid(context: SessionContext, payments: PaymentGenera
             ? $t('%MX')
             : $t('Je kan de betaalstatus van een betaling van nul euro niet wijzigen.');
         Toast.error(message).show();
-        return;
+        return false;
     }
     for (const payment of changes) {
         data.addPatch(Payment.patch({
@@ -45,7 +45,7 @@ async function markPaymentsPaid(context: SessionContext, payments: PaymentGenera
             confirmText: paid ? $t('%1JQ') : $t('%MZ'),
             description: paid && hasOrder ? [summary, $t('%Ma')].join('\n\n') : summary,
         })) {
-            return;
+            return false;
         }
 
         try {
@@ -64,10 +64,12 @@ async function markPaymentsPaid(context: SessionContext, payments: PaymentGenera
             for (const payment of response.data) {
                 GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
             }
+            return true;
         } catch (e) {
             Toast.fromError(e).show();
         }
     } else {
         new Toast(paid ? $t('%Mc') : payments.length === 1 ? $t('%Md') : $t('%Me'), 'error red').show();
     }
+    return false;
 }

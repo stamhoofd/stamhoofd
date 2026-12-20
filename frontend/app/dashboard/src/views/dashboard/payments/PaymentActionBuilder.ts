@@ -19,6 +19,7 @@ import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext'
 import type { Organization, Platform } from '@stamhoofd/structures';
 import { EmailRecipientSubfilter, ExcelExportType, LimitedFilteredRequest, mergeFilters, Payment, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentStatus } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
+import { Formatter } from '@stamhoofd/utility';
 import type { ComputedRef, Ref } from 'vue';
 import { useBreakdown } from '../breakdown/openBreakdown';
 import { useSelectableWorkbook } from './getSelectableWorkbook';
@@ -53,15 +54,25 @@ export function usePaymentActions({ configurationId, methods, reload }: { config
 
 class PaymentSelectionAction extends InMemoryTableAction<PaymentGeneral> {
     override async getSelection(selection: TableActionSelection<PaymentGeneral>, options: FetchAllOptions<PaymentGeneral>) {
+        // The API receives the filter in the URL. Leave space for the table filters and sort.
+        const batchSize = 50;
+        const items: PaymentGeneral[] = [];
         if (selection.markedRowsAreSelected === false) {
-            return super.getSelection(selection, options);
+            const query = selection.markedRows.size > batchSize && selection.filterWithoutSelection !== undefined
+                ? new LimitedFilteredRequest({ ...selection.filter, filter: selection.filterWithoutSelection })
+                : selection.filter;
+            const matches = await this.fetchAll(query, selection.fetcher, options);
+            const seen = new Set<string>();
+            for (const match of matches) {
+                if (!selection.markedRows.has(match.id) && !seen.has(match.id)) {
+                    seen.add(match.id);
+                    items.push(match);
+                }
+            }
         }
 
         // Explicit marks survive searches. Only the server knows which marks still match a partial page.
-        const items: PaymentGeneral[] = [];
         const ids = selection.markedRowsAreSelected ? [...selection.markedRows.keys()] : [];
-        // The API receives the filter in the URL. Leave space for the table filters and sort.
-        const batchSize = 50;
         for (let start = 0; start < ids.length; start += batchSize) {
             const batch = ids.slice(start, start + batchSize);
             const filter = mergeFilters([{ id: { $in: batch } }, selection.filterWithoutSelection === undefined ? selection.filter.filter : selection.filterWithoutSelection]);
@@ -141,8 +152,9 @@ export class PaymentActionBuilder {
                 needsSelection: true,
                 allowAutoSelectAll: false,
                 handler: async (payments: PaymentGeneral[]) => {
-                    // Mark paid
-                    await this.markPaid(payments, true);
+                    if (await this.markPaid(payments, true)) {
+                        await this.reload?.();
+                    }
                 },
             }),
             new PaymentSelectionAction({
@@ -153,8 +165,9 @@ export class PaymentActionBuilder {
                 needsSelection: true,
                 allowAutoSelectAll: false,
                 handler: async (payments: PaymentGeneral[]) => {
-                    // Mark paid
-                    await this.markPaid(payments, false);
+                    if (await this.markPaid(payments, false)) {
+                        await this.reload?.();
+                    }
                 },
             }),
             this.getCancelPaymentsAction(),
@@ -261,7 +274,7 @@ export class PaymentActionBuilder {
                     if (!await CenteredMessage.confirm({
                         title: text,
                         confirmText: $t('%1Jy'),
-                        description: $t('%1KE'),
+                        description: [$t('Totaalbedrag: {amount}', { amount: Formatter.price(filteredPayments.reduce((total, payment) => total + payment.price, 0)) }), $t('%1KE')].join('\n\n'),
                     })) {
                         return;
                     }
@@ -356,6 +369,7 @@ export class PaymentActionBuilder {
 
             const message = payments.length === 1 ? $t('%Mb') : $t('%1NY', { count: payments.length });
             Toast.success(message).setHide(1000).show();
+            await this.reload?.();
         } catch (e) {
             Toast.fromError(e).show();
         }

@@ -24,9 +24,10 @@ function usePaymentTable(refund = false) {
     });
     table.totalFilteredCount = 120;
     table.objects = [previous];
+    const reload = vi.fn();
     const markPaid = vi.fn<ReturnType<typeof useMarkPaymentsPaid>>();
     const builder = new PaymentActionBuilder({
-        markPaid, present, context,
+        markPaid, present, context, reload,
         methods: [refund ? PaymentMethod.Bancontact : PaymentMethod.Transfer],
         $feature: () => refund,
         organization: { privateMeta: { mollieOnboarding: {} } },
@@ -55,7 +56,7 @@ function usePaymentTable(refund = false) {
     table.searchQuery = 'Peeters';
     table.objects = [match];
     select(match);
-    return { markPaid, actions, selection, match, previous, fetch, select, table, request, present };
+    return { markPaid, actions, selection, match, previous, fetch, select, table, request, present, reload };
 }
 
 test.each([true, false])('only changes matching payments after searching a partial page (paid: %s)', async (paid) => {
@@ -174,20 +175,28 @@ test('retains the exclusion and the search for all pages of a select-all action'
     }
 });
 
-test('omits invoiced and zero payments when cancelling a selection', async () => {
-    const { selection, actions, match, previous, fetch, select, request } = usePaymentTable();
+test.each([1, 2])('omits invoiced and zero payments when cancelling %s eligible payments', async (count) => {
+    const { selection, actions, match, previous, fetch, select, request, reload } = usePaymentTable();
     const invoice = PaymentGeneral.create({ method: PaymentMethod.Transfer, price: 2500, invoiceId: 'invoice' });
     select(invoice);
-    match.price = 1000;
-    fetch.mockResolvedValueOnce({ results: [invoice, previous, match] });
+    match.price = 10_0000;
+    const eligible = [match];
+    if (count === 2) {
+        const second = PaymentGeneral.create({ method: PaymentMethod.Transfer, price: 15_0000 });
+        select(second);
+        eligible.push(second);
+    }
+    fetch.mockResolvedValueOnce({ results: [invoice, previous, ...eligible] });
     const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
     onTestFinished(() => {
         confirm.mockRestore();
     });
     await actions.find(item => item.name === $t('%1Lh'))!.handle(selection.buildSelectionObject());
-    expect(confirm.mock.calls[0][0].title).toBe($t('%1KD'));
+    expect(confirm.mock.calls[0][0].title).toBe(count === 1 ? $t('%1KD') : $t('%1NX', { count }));
+    expect.soft(confirm.mock.calls[0][0].description).toContain(Formatter.price(count === 1 ? 10_0000 : 25_0000));
     expect(request).toHaveBeenCalledOnce();
-    expect(request.mock.calls[0][0].body.getPatches().map(patch => patch.id)).toEqual([match.id]);
+    expect(request.mock.calls[0][0].body.getPatches().map(patch => patch.id)).toEqual(eligible.map(payment => payment.id));
+    expect(reload).toHaveBeenCalledOnce();
 });
 
 test('opens refund only for selected payments in the search', async () => {
@@ -199,7 +208,7 @@ test('opens refund only for selected payments in the search', async () => {
     expect(view.properties.payments).toEqual([match]);
 });
 
-test('submits exactly the non-zero manual payments in the confirmation', async () => {
+test.each([true, false])('submits exactly the non-zero manual payments in a mixed selection (paid: %s)', async (paid) => {
     const request = vi.fn(async (_options: { body: PatchableArrayAutoEncoder<Payment> }) => ({ data: [] }));
     const app = createApp({});
     app.provide('$context', { authenticatedServer: { request } });
@@ -208,10 +217,59 @@ test('submits exactly the non-zero manual payments in the confirmation', async (
     onTestFinished(() => {
         confirm.mockRestore();
     });
-    const payment = PaymentGeneral.create({ method: PaymentMethod.Transfer, price: 1250 });
-    const zero = PaymentGeneral.create({ method: PaymentMethod.Transfer, price: 0 });
-    await mark([payment, zero]);
-    expect(confirm.mock.calls[0][0].description).toBe($t('Je wijzigt 1 betaling van {amount}.', { amount: Formatter.price(1250) }));
+    const status = paid ? PaymentStatus.Created : PaymentStatus.Succeeded;
+    const payment = PaymentGeneral.create({ method: PaymentMethod.Transfer, price: 12_5000, status });
+    const online = PaymentGeneral.create({ method: PaymentMethod.Bancontact, price: 9_0000, status });
+    const zero = PaymentGeneral.create({ method: PaymentMethod.Transfer, price: 0, status });
+    await mark([payment, online, zero], paid);
+    expect(confirm.mock.calls[0][0].description).toBe($t('Je wijzigt 1 betaling van {amount}.', { amount: Formatter.price(12_5000) }));
     expect(request).toHaveBeenCalledOnce();
-    expect(request.mock.calls[0][0].body.getPatches().map(patch => patch.id)).toEqual([payment.id]);
+    expect(request.mock.calls[0][0].body.getPatches()).toMatchObject([{ id: payment.id, status: paid ? PaymentStatus.Succeeded : PaymentStatus.Created }]);
+});
+
+test('keeps an inverse selection actionable when the only exclusion is outside the search', async () => {
+    const { actions, selection, previous, match, fetch, table, markPaid } = usePaymentTable();
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PaymentGeneral>();
+    excluded.value = previous;
+    excluded.currentIndex = 0;
+    selection.toggleRow(excluded, false);
+    table.objects = [match];
+    table.totalFilteredCount = 1;
+    expect.soft(selection.hasSelection.value).toBe(true);
+    const data = selection.buildSelectionObject();
+    expect.soft(data.markedRowsAreSelected).toBe(false);
+    expect.soft(data.markedRows.has(previous.id)).toBe(true);
+    fetch.mockResolvedValueOnce({ results: [match, previous] });
+    await actions.find(item => item.name === $t('%1JQ'))!.handle(data);
+    expect(markPaid).toHaveBeenCalledExactlyOnceWith([match], true);
+    table.searchQuery = '';
+    table.objects = [previous, match];
+    table.totalFilteredCount = 2;
+    expect(selection.getSelectionValue(excluded)).toBe(false);
+});
+
+test('excludes hundreds of unmarked payments locally without an oversized URL', async () => {
+    const { actions, selection, table, fetch, match, markPaid } = usePaymentTable();
+    table.totalFilteredCount = 600;
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PaymentGeneral>();
+    excluded.currentIndex = 0;
+    for (let i = 0; i < 500; i++) {
+        excluded.value = PaymentGeneral.create({ method: PaymentMethod.Transfer, id: crypto.randomUUID() });
+        selection.toggleRow(excluded, false);
+    }
+    fetch.mockResolvedValueOnce({ results: [excluded.value!, match] });
+    await actions.find(item => item.name === $t('%1JQ'))!.handle(selection.buildSelectionObject());
+    expect.soft(encodeURIComponent(JSON.stringify(fetch.mock.calls[0][0].filter)).length).toBeLessThan(4000);
+    expect(fetch.mock.calls[0][0].search).toBe('Peeters');
+    expect(markPaid).toHaveBeenCalledExactlyOnceWith([match], true);
+});
+
+test.each([true, false])('reloads displayed rows only after a successful select-all change (changed: %s)', async (changed) => {
+    const { actions, selection, reload, markPaid } = usePaymentTable();
+    selection.isAllSelected.value = true;
+    markPaid.mockResolvedValueOnce(changed);
+    await actions.find(item => item.name === $t('%1JQ'))!.handle(selection.buildSelectionObject());
+    expect(reload).toHaveBeenCalledTimes(changed ? 1 : 0);
 });

@@ -60,8 +60,18 @@ export function useTableSelection<Value extends TableListable>(
      */
     const markedRowsAreSelected = ref(true);
 
+    const matchingSelectionCount = computed(() => {
+        if (!props.tableObjectFetcher.objectFetcher.preserveExplicitSelection || props.tableObjectFetcher.totalFilteredCount !== values.value.length) {
+            return null;
+        }
+        return values.value.filter(isValueSelected).length;
+    });
+
     const isAllSelected = computed({
         get: () => {
+            if (matchingSelectionCount.value !== null) {
+                return matchingSelectionCount.value > 0 && matchingSelectionCount.value === values.value.length;
+            }
             if (markedRowsAreSelected.value) {
                 return markedRows.value.size > 0 && markedRows.value.size === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);
             } else {
@@ -78,6 +88,12 @@ export function useTableSelection<Value extends TableListable>(
         },
     });
     const hasSelection = computed(() => {
+        if (matchingSelectionCount.value !== null) {
+            return matchingSelectionCount.value > 0;
+        }
+        if (props.tableObjectFetcher.objectFetcher.preserveExplicitSelection && !markedRowsAreSelected.value && values.value.some(isValueSelected)) {
+            return true;
+        }
         if (markedRowsAreSelected.value) {
             if (markedRows.value.size > 0) {
                 return true;
@@ -123,7 +139,9 @@ export function useTableSelection<Value extends TableListable>(
                 if (props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length) {
                     const map = new Set(props.tableObjectFetcher.objects.map(i => i.id));
                     // Little optimization where we remove all marked rows that are not in the current rows - as this won't make sense
-                    customMarkedRows = customMarkedRows.filter(r => map.has(r.id));
+                    if (customMarkedRowsSelected || !props.tableObjectFetcher.objectFetcher.preserveExplicitSelection) {
+                        customMarkedRows = customMarkedRows.filter(r => map.has(r.id));
+                    }
                     forceFilter = false;
                 }
             }
@@ -442,6 +460,9 @@ export function useTableSelection<Value extends TableListable>(
             return props.tableObjectFetcher.totalFilteredCount ?? values.value.length ?? 0;
         }
 
+        if (matchingSelectionCount.value !== null) {
+            return matchingSelectionCount.value;
+        }
         if (markedRowsAreSelected.value) {
             return markedRows.value.size;
         } else {
