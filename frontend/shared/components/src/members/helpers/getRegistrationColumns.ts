@@ -1,12 +1,13 @@
 import { Column } from '#tables/classes/Column.ts';
 import { getJudicialRecordStatusStyle } from '#members/helpers/getJudicialRecordStatusStyle.ts';
 import type { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
-import type { AppType, Group, GroupCategoryTree, Organization, Platform, PlatformRegistration, RecordAnswer, RegisterItemOption } from '@stamhoofd/structures';
+import type { AppType, Group, GroupCategoryTree, Organization, Platform, PlatformRegistration, RecordAnswer } from '@stamhoofd/structures';
 import type { Language } from '@stamhoofd/types/Language';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { ContinuousMembershipStatus, getGroupTypeName, GroupType, JudicialRecordHelper, JudicialRecordStatus, LanguageHelper, MembershipStatus, RecordCheckboxAnswer } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
+import { formatContinuousMembership, OptionMenuColumn } from './getMemberColumns';
 
 type ObjectType = PlatformRegistration;
 
@@ -56,7 +57,7 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
             id: 'member.age',
             name: $t('%9S'),
             getValue: registration => registration.member.member.details.age,
-            format: (age, width) => age !== null ? (width <= 60 ? Formatter.integer(age) : (Formatter.integer(age) + ' ' + $t('%Hp'))) : $t('%15v'),
+            format: (age, width) => age ? (width <= 60 ? Formatter.integer(age) : (Formatter.integer(age) + ' ' + $t('%Hp'))) : $t('%15v'),
             minimumWidth: 50,
             recommendedWidth: 120,
             enabled: false,
@@ -131,16 +132,7 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
                     id: 'member.continuousMembership',
                     name: $t('%1IM'),
                     getValue: registration => registration.member.getContinuousMembershipStatus(dateRange!),
-                    format: (status) => {
-                        switch (status) {
-                            case ContinuousMembershipStatus.Full:
-                                return 'Volledig';
-                            case ContinuousMembershipStatus.Partial:
-                                return 'Gedeeltelijk';
-                            case ContinuousMembershipStatus.None:
-                                return 'Geen aansluiting';
-                        }
-                    },
+                    format: formatContinuousMembership,
                     getStyle: (status) => {
                         switch (status) {
                             case ContinuousMembershipStatus.Full:
@@ -171,6 +163,8 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
                 })
             : null,
         new Column<ObjectType, string[]>({
+            id: 'member.responsibilities',
+            legacyId: $t('%7D'),
             name: $t('%7D'),
             allowSorting: false,
             getValue: registration => registration.member.getResponsibilities({ organization: organization ?? undefined }).map(l => l.getName(registration.member, false)),
@@ -186,6 +180,8 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
             enabled: false,
         }),
         new Column<ObjectType, string[]>({
+            id: 'member.accounts',
+            legacyId: $t('%1o'),
             name: $t('%1o'),
             allowSorting: false,
             getValue: registration => registration.member.patchedMember.users.filter(u => u.hasAccount).map(u => u.email),
@@ -217,29 +213,7 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
 
     if (group) {
         for (const optionMenu of group.settings.optionMenus) {
-            allColumns.push(
-                new Column<ObjectType, RegisterItemOption | null>({
-                    id: 'optionMenu-' + optionMenu.id,
-                    allowSorting: false,
-                    name: optionMenu.name,
-                    getValue: (registration) => {
-                        const option = registration.options.find(o => o.optionMenu.id === optionMenu.id);
-                        if (!option) {
-                            return null;
-                        }
-                        return option;
-                    },
-                    format: (value) => {
-                        if (value === null) {
-                            return $t('%1FW');
-                        }
-                        return value.option.allowAmount || value.amount > 1 ? (value.amount + 'x ' + value.option.name) : value.option.name;
-                    },
-                    getStyle: value => value === null ? 'gray' : '',
-                    minimumWidth: 100,
-                    recommendedWidth: 200,
-                }),
-            );
+            allColumns.push(new OptionMenuColumn<ObjectType>(optionMenu, registration => [registration]));
         }
 
         for (const category of group.settings.recordCategories) {
@@ -484,6 +458,8 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
     if (waitingList) {
         allColumns.push(
             new Column<ObjectType, string[]>({
+                id: 'registrationInvitations',
+                legacyId: $t('%1UD'),
                 name: $t('%1UD'),
                 enabled: true,
                 // todo?

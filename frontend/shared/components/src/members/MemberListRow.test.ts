@@ -3,7 +3,8 @@ import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import TableDisplayMenu from '#tables/TableDisplayMenu.vue';
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { GenericBalance, Group, MemberDetails, MemberWithRegistrationsBlob, Platform, PlatformFamily, PlatformMember, PlatformRegistration, RecordCategory, RecordCheckboxAnswer, RecordSettings, RecordType, SortItemDirection, TranslatedString, UserWithMembers } from '@stamhoofd/structures';
+import { GenericBalance, Group, GroupOption, GroupOptionMenu, judicialRecordFeatureFlag, MemberDetails, MemberResponsibility, MemberResponsibilityRecord, MemberWithRegistrationsBlob, Permissions, Platform, PlatformFamily, PlatformMember, PlatformRegistration, RecordCategory, RecordCheckboxAnswer, RecordSettings, RecordType, RegisterItemOption, SortItemDirection, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import STTableRowFooter from '@stamhoofd/ui/layout/STTableRowFooter.vue';
 import STTableRowTitle from '@stamhoofd/ui/layout/STTableRowTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
@@ -116,6 +117,74 @@ test('shows free and paid registrations and unchecked answers in both lists, but
     }
 });
 
+test('wraps the full judicial record status in both lists on a narrow screen', () => {
+    const { member, registration, settings } = createRows();
+    const responsibility = MemberResponsibility.create({ name: 'Leiding', judicialRecordMinimumAge: 18 });
+    settings.platform.config.responsibilities = [responsibility];
+    settings.platform.config.featureFlags.push(judicialRecordFeatureFlag);
+    const user = UserWithMembers.create({ email: 'admin@example.com', permissions: UserPermissions.create({ globalPermissions: Permissions.create({ level: PermissionLevel.Full }) }) });
+    settings.auth = new ContextPermissions(user, null, settings.platform);
+    member.member.details.birthDay = new Date(1990, 0, 1);
+    member.member.responsibilities = [MemberResponsibilityRecord.create({
+        memberId: member.member.id, responsibilityId: responsibility.id, startDate: new Date(2024, 0, 1),
+    })];
+
+    const members = getMemberColumns(settings).filter(c => c.id === 'judicialRecordStatus');
+    const registrations = getRegistrationColumns(settings).filter(c => c.id === 'member.judicialRecordStatus');
+    const rows = [
+        mount(MemberListRow<PlatformMember>, { attachTo: document.body, props: { row: member, columns: members } }),
+        mount(MemberListRow<PlatformRegistration>, { attachTo: document.body, props: { row: registration, columns: registrations } }),
+    ];
+    for (const row of rows) {
+        const detail = row.getComponent(STSecondaryText);
+        detail.element.parentElement!.style.width = '200px';
+        expect(detail.text()).toBe('Uittreksel uit het strafregister: Ontbreekt');
+        const text = detail.element.lastElementChild!;
+        expect(text.clientWidth).toBeGreaterThan(0);
+        expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+        expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight);
+    }
+});
+
+test('lists all choices and quantities while columns keep the first choice per registration', () => {
+    const { member, registration, settings } = createRows();
+    const group = registration.group;
+    const options = [GroupOption.create({ name: 'Soep' }), GroupOption.create({ name: 'Broodje', allowAmount: true })];
+    const optionMenu = GroupOptionMenu.create({ name: 'Lunch', multipleChoice: true, options });
+    group.settings.optionMenus = [optionMenu];
+    registration.options = options.map((option, index) => RegisterItemOption.create({ optionMenu, option, amount: index + 1 }));
+    member.member.registrations = [registration];
+    const config = { ...settings, group, groups: [group] };
+    const members = getMemberColumns(config).filter(c => c.id === 'optionMenu-' + optionMenu.id);
+    const registrations = getRegistrationColumns(config).filter(c => c.id === 'optionMenu-' + optionMenu.id);
+    expect(members[0].getFormattedValue(member)).toBe('Soep');
+    expect(registrations[0].getFormattedValue(registration)).toBe('Soep');
+    const rows = [
+        mount(MemberListRow<PlatformMember>, { props: { row: member, columns: members } }),
+        mount(MemberListRow<PlatformRegistration>, { props: { row: registration, columns: registrations } }),
+    ];
+    for (const row of rows) {
+        expect.soft(row.getComponent(STSecondaryText).text()).toBe('Lunch: Soep, 2x Broodje');
+    }
+});
+
+test('uses stable field IDs and keeps the previous translated column keys', () => {
+    const { settings, registration } = createRows();
+    registration.group.settings.trialDays = 7;
+    const config = { ...settings, groups: [registration.group], financialRead: true };
+    const members = getMemberColumns(config);
+    const registrations = getRegistrationColumns(config);
+    const keys = (columns: Column<any, any>[]) => columns.filter(c => c.legacyId).map(c => {
+        expect(c.legacyId).toBe(c.name);
+        return c.id;
+    });
+    expect.soft(keys(members)).toEqual(['responsibilities', 'accounts', 'trialUntil', 'startDate', 'endDate', 'price', 'toPay']);
+    expect.soft(keys(registrations)).toEqual(['member.responsibilities', 'member.accounts']);
+    for (const columns of [getMemberColumns({ ...config, waitingList: true }), getRegistrationColumns({ ...config, waitingList: true })]) {
+        expect.soft(keys(columns)).toContain('registrationInvitations');
+    }
+});
+
 test('calculates missing data once for each visible field and updates when the row changes', async () => {
     const { registration, settings } = createRows();
     const columns = getRegistrationColumns({ ...settings, groups: [registration.group] }).filter(c => c.id === 'missing-record-categories');
@@ -136,13 +205,18 @@ test('keeps language visible as a field without offering unsupported sorting', (
     expect.soft(getRegistrationColumns(settings).find(c => c.id === 'member.language')?.allowSorting).toBe(false);
 });
 
-test('formats age zero in the registration table and list', () => {
+test('shows age zero in the list while preserving the original registration column', () => {
     const { member, registration, settings } = createRows();
     member.member.details.birthDay = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const age = getRegistrationColumns(settings).find(c => c.id === 'member.age')!;
-    expect.soft(age.getFormattedValue(registration)).toBe('0 jaar');
-    const wrapper = mount(MemberListRow<PlatformRegistration>, { props: { row: registration, columns: [age] } });
-    expect(wrapper.getComponent(STTableRowTitle).props('value')).toBe('0 jaar');
+    expect.soft(age.getFormattedValue(registration)).toBe($t('%15v'));
+    const rows = [
+        mount(MemberListRow<PlatformMember>, { props: { row: member, columns: getMemberColumns(settings).filter(c => c.id === 'age') } }),
+        mount(MemberListRow<PlatformRegistration>, { props: { row: registration, columns: [age] } }),
+    ];
+    for (const row of rows) {
+        expect(row.getComponent(STTableRowTitle).props('value')).toBe('0 jaar');
+    }
 });
 
 test('updates the registration row through Weergave without offering the title or restricted fields', async () => {
@@ -173,6 +247,10 @@ test('updates the registration row through Weergave without offering the title o
     const field = (name: string) => page.getByRole('listbox').getByRole('option', { name, exact: true });
     expect(field('Naam').query()).toBeNull();
     expect(field('Te betalen').query()).toBeNull();
+    expect(field('Taal').query()).not.toBeNull();
+    const sort = page.getByRole('combobox', { name: 'Sorteren op' });
+    expect(sort.getByRole('option', { name: 'Leeftijd' }).query()).not.toBeNull();
+    expect(sort.getByRole('option', { name: 'Taal' }).query()).toBeNull();
     await field('Inschrijvingsgroep').click();
     expect(wrapper.text()).not.toContain('Welpen');
     expect(wrapper.getComponent(STTableRowTitle).text()).toBe('Anne Peeters');

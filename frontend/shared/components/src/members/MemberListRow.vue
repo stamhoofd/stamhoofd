@@ -16,6 +16,7 @@ import STTableRowTitle from '@stamhoofd/ui/layout/STTableRowTitle.vue';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
+import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 
 const props = defineProps<{
@@ -37,6 +38,12 @@ function tagVariant(style?: string): IconVariant | undefined {
     }
 }
 
+// Tags truncate at narrow widths. Leave room for longer details to wrap.
+const tagFields = new Set([
+    'birthDay', 'language', 'membership', 'price', 'toPay',
+    'registrationCachedBalance.price', 'registrationCachedBalance.toPay', 'memberCachedBalance.amountOpen',
+]);
+
 const fields = computed(() => {
     const { row, columns } = props;
     const details: { id: string; label: string }[] = [];
@@ -45,6 +52,11 @@ const fields = computed(() => {
     for (const column of columns) {
         const id = column.id;
         const key = id.replace(/^member\./, '');
+        if (key === 'age') {
+            const age = member.value.details.age;
+            result.age = age === null ? '' : Formatter.integer(age) + ' ' + $t('%Hp');
+            continue;
+        }
         const field = column.getListField(row);
         if (!field) {
             continue;
@@ -53,13 +65,11 @@ const fields = computed(() => {
         const label = column.name + ': ' + value;
         if (key === 'memberNumber') {
             result.number = '#' + value;
-        } else if (key === 'age') {
-            result.age = value;
         } else if (id === 'group.name') {
             result.group = value;
         } else if (id === 'registeredAt' || id === 'lastRegisteredAt') {
             result.registration = label;
-        } else if (id === 'category' || id.startsWith('record-') || id.startsWith('optionMenu-') || id === 'missing-record-categories') {
+        } else if (!tagFields.has(key)) {
             details.push({ id, label });
         } else {
             tags.push({ id, label, icon: column.icon ?? 'label', variant: tagVariant(field.style) });

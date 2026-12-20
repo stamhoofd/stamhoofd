@@ -1,7 +1,7 @@
 import { Column } from '#tables/classes/Column.ts';
 import { getJudicialRecordStatusStyle } from '#members/helpers/getJudicialRecordStatusStyle.ts';
 import type { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
-import type { AppType, Group, GroupCategoryTree, GroupPrice, Organization, Platform, PlatformMember, RecordAnswer, RegisterItemOption } from '@stamhoofd/structures';
+import type { AppType, Group, GroupCategoryTree, GroupOptionMenu, GroupPrice, Organization, Platform, PlatformMember, RecordAnswer, RegisterItemOption, Registration } from '@stamhoofd/structures';
 import type { Language } from '@stamhoofd/types/Language';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -9,6 +9,43 @@ import { ContinuousMembershipStatus, GroupType, JudicialRecordHelper, JudicialRe
 import { Formatter, Sorter } from '@stamhoofd/utility';
 
 type ObjectType = PlatformMember;
+
+export function formatContinuousMembership(status: ContinuousMembershipStatus) {
+    switch (status) {
+        case ContinuousMembershipStatus.Full:
+            return $t('%Nf');
+        case ContinuousMembershipStatus.Partial:
+            return $t('Gedeeltelijk');
+        case ContinuousMembershipStatus.None:
+            return $t('Geen aansluiting');
+    }
+}
+
+function formatOptions(options: RegisterItemOption[]) {
+    return options.map(({ option, amount }) => option.allowAmount || amount > 1 ? amount + 'x ' + option.name : option.name).join(', ');
+}
+
+export class OptionMenuColumn<Row> extends Column<Row, RegisterItemOption[]> {
+    constructor(private readonly menu: GroupOptionMenu, private readonly registrations: (row: Row) => Registration[]) {
+        super({
+            id: 'optionMenu-' + menu.id,
+            allowSorting: false,
+            name: menu.name,
+            // The column shows only the first matching choice per registration.
+            getValue: row => registrations(row).flatMap(registration => registration.options.find(o => o.optionMenu.id === menu.id) ?? []),
+            format: values => values.length ? formatOptions(values) : $t('%1FW'),
+            getStyle: values => values.length ? '' : 'gray',
+            minimumWidth: 100,
+            recommendedWidth: 200,
+        });
+    }
+
+    override getListField(row: Row) {
+        const choices = this.registrations(row).flatMap(registration => registration.options.filter(o => o.optionMenu.id === this.menu.id));
+        const label = formatOptions(choices).trim();
+        return label ? { label, style: '' } : undefined;
+    }
+}
 
 export function getMemberColumns({ platform, organization, dateRange, group, groups, filterPeriodId, periodId, auth, category, app, waitingList, financialRead }: { platform: Platform; organization: Organization | null; dateRange?: { start: Date; end: Date } | null; group?: Group | null; groups: Group[]; filterPeriodId: string; periodId?: string | null; auth: ContextPermissions; category?: GroupCategoryTree | null; app: AppType | 'auto'; waitingList: boolean | null; financialRead: boolean }) {
     const isPlatform = STAMHOOFD.userMode === 'platform';
@@ -125,18 +162,9 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
         isPlatform && dateRange !== null
             ? new Column<ObjectType, ContinuousMembershipStatus>({
                     id: 'continuousMembership',
-                    name: 'Doorlopende aansluiting',
+                    name: $t('%1IM'),
                     getValue: member => member.getContinuousMembershipStatus(dateRange!),
-                    format: (status) => {
-                        switch (status) {
-                            case ContinuousMembershipStatus.Full:
-                                return 'Volledig';
-                            case ContinuousMembershipStatus.Partial:
-                                return 'Gedeeltelijk';
-                            case ContinuousMembershipStatus.None:
-                                return 'Geen aansluiting';
-                        }
-                    },
+                    format: formatContinuousMembership,
                     getStyle: (status) => {
                         switch (status) {
                             case ContinuousMembershipStatus.Full:
@@ -167,6 +195,8 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
                 })]
             : []),
         new Column<ObjectType, string[]>({
+            id: 'responsibilities',
+            legacyId: $t('%7D'),
             name: $t('%7D'),
             allowSorting: false,
             getValue: member => member.getResponsibilities({ organization: organization ?? undefined }).map(l => l.getName(member, false)),
@@ -182,6 +212,8 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
             enabled: false,
         }),
         new Column<ObjectType, string[]>({
+            id: 'accounts',
+            legacyId: $t('%1o'),
             name: $t('%1o'),
             allowSorting: false,
             getValue: member => member.patchedMember.users.filter(u => u.hasAccount).map(u => u.email),
@@ -215,29 +247,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
         }
 
         for (const optionMenu of group.settings.optionMenus) {
-            allColumns.push(
-                new Column<ObjectType, RegisterItemOption[]>({
-                    id: 'optionMenu-' + optionMenu.id,
-                    allowSorting: false,
-                    name: optionMenu.name,
-                    getValue: member => member.filterRegistrations({ groups: [group!] }).flatMap((r) => {
-                        const option = r.options.find(o => o.optionMenu.id === optionMenu.id);
-                        if (!option) {
-                            return [];
-                        }
-                        return [option];
-                    }),
-                    format: (values) => {
-                        if (values.length === 0) {
-                            return $t('%1FW');
-                        }
-                        return values.map(v => v.option.allowAmount || v.amount > 1 ? (v.amount + 'x ' + v.option.name) : v.option.name).join(', ');
-                    },
-                    getStyle: values => values.length === 0 ? 'gray' : '',
-                    minimumWidth: 100,
-                    recommendedWidth: 200,
-                }),
-            );
+            allColumns.push(new OptionMenuColumn<ObjectType>(optionMenu, member => member.filterRegistrations({ groups: [group] })));
         }
 
         for (const category of group.settings.recordCategories) {
@@ -431,6 +441,8 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
     if (groups.find(g => g.settings.trialDays)) {
         allColumns.push(
             new Column<ObjectType, Date | null>({
+                id: 'trialUntil',
+                legacyId: $t('%1IH'),
                 name: $t('%1IH'),
                 allowSorting: false,
                 getValue: (v) => {
@@ -463,6 +475,8 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
 
     allColumns.push(
         new Column<ObjectType, Date | null>({
+            id: 'startDate',
+            legacyId: $t('%1Of'),
             name: $t('%1Of'),
             allowSorting: false,
             getValue: (v) => {
@@ -489,6 +503,8 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
 
     allColumns.push(
         new Column<ObjectType, Date | null>({
+            id: 'endDate',
+            legacyId: $t('%1P8'),
             name: $t('%1P8'),
             allowSorting: false,
             getValue: (v) => {
@@ -516,6 +532,8 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
     if (waitingList) {
         allColumns.push(
             new Column<ObjectType, string[]>({
+                id: 'registrationInvitations',
+                legacyId: $t('%1UD'),
                 name: $t('%1UD'),
                 enabled: true,
                 // todo?
@@ -589,6 +607,8 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
     if (!waitingList && financialRead && groups.length > 0) {
         allColumns.push(
             new Column<ObjectType, number>({
+                id: 'price',
+                legacyId: $t('%1IP'),
                 name: $t('%1IP'),
                 allowSorting: false,
                 getValue: v => v.filterRegistrations({ groups: groups }).flatMap(r => r.balances).reduce((sum, r) => sum + (r.amountOpen + r.amountPaid + r.amountPending), 0),
@@ -610,6 +630,8 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
 
         allColumns.push(
             new Column<ObjectType, number>({
+                id: 'toPay',
+                legacyId: $t('%m0'),
                 name: $t('%m0'),
                 description: $t('%183'),
                 allowSorting: false,
