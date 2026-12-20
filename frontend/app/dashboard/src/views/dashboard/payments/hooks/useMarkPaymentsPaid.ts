@@ -19,13 +19,15 @@ export function useMarkPaymentsPaid() {
 
 async function markPaymentsPaid(context: SessionContext, payments: PaymentGeneral[], paid = true) {
     const data: PatchableArrayAutoEncoder<Payment> = new PatchableArray();
-    const changes = payments.filter(payment => (payment.status === PaymentStatus.Succeeded) !== paid);
+    const changes = payments.filter(payment => payment.canChangeStatus && (payment.status === PaymentStatus.Succeeded) !== paid);
+    if (!changes.length && payments.some(payment => !payment.canChangeStatus)) {
+        const message = payments.some(payment => ![PaymentMethod.Unknown, PaymentMethod.Transfer, PaymentMethod.PointOfSale].includes(payment.method))
+            ? $t('%MX')
+            : $t('Je kan de betaalstatus van een betaling van nul euro niet wijzigen.');
+        Toast.error(message).show();
+        return;
+    }
     for (const payment of changes) {
-        if (![PaymentMethod.Unknown, PaymentMethod.Transfer, PaymentMethod.PointOfSale].includes(payment.method)) {
-            new Toast($t('%MX'), 'error red').setHide(4000).show();
-            return;
-        }
-
         data.addPatch(Payment.patch({
             id: payment.id,
             status: paid ? PaymentStatus.Succeeded : PaymentStatus.Created,

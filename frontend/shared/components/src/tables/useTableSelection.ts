@@ -174,6 +174,7 @@ export function useTableSelection<Value extends TableListable>(
                 fetcher: props.tableObjectFetcher.objectFetcher,
                 markedRows: new Map(customMarkedRows.map(i => [i.id, i])),
                 markedRowsAreSelected: customMarkedRowsSelected ?? true,
+                filterWithoutSelection: props.tableObjectFetcher.filter,
             };
         }
 
@@ -409,6 +410,9 @@ export function useTableSelection<Value extends TableListable>(
     }
 
     function optimizeMarkedRows(force = false) {
+        if (props.tableObjectFetcher.objectFetcher.preserveExplicitSelection) {
+            return;
+        }
         if (markedRows.size < 10) {
             // Leave for later
             return;

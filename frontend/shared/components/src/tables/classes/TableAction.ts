@@ -12,6 +12,8 @@ export interface TableActionSelection<T extends ObjectWithId> {
      * If you want to manually use the filter, or query data
      */
     filter: LimitedFilteredRequest;
+    /** Original filter before restricting the request to selected IDs, for batched checks. */
+    filterWithoutSelection?: LimitedFilteredRequest['filter'];
     fetcher: ObjectFetcher<T>;
 
     cachedAllValues?: T[];

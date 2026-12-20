@@ -17,7 +17,7 @@ import type { TableAction, TableActionSelection } from '@stamhoofd/components/ta
 import { AsyncTableAction, InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { Organization, Platform } from '@stamhoofd/structures';
-import { EmailRecipientSubfilter, ExcelExportType, mergeFilters, Payment, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentStatus } from '@stamhoofd/structures';
+import { EmailRecipientSubfilter, ExcelExportType, LimitedFilteredRequest, mergeFilters, Payment, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentStatus } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import type { ComputedRef, Ref } from 'vue';
 import { useBreakdown } from '../breakdown/openBreakdown';
@@ -59,22 +59,25 @@ class PaymentSelectionAction extends InMemoryTableAction<PaymentGeneral> {
 
         // Explicit marks survive searches. Only the server knows which marks still match a partial page.
         const items: PaymentGeneral[] = [];
-        if (selection.markedRowsAreSelected && selection.markedRows.size) {
-            const pending = new Map(selection.markedRows);
-            const matches = await this.fetchAll(selection.filter, selection.fetcher, {
-                ...options,
-                countAfterFirstPage: () => selection.fetcher.fetchCount(selection.filter),
-            });
+        const ids = selection.markedRowsAreSelected ? [...selection.markedRows.keys()] : [];
+        // The API receives the filter in the URL. Leave space for the table filters and sort.
+        const batchSize = 50;
+        for (let start = 0; start < ids.length; start += batchSize) {
+            const batch = ids.slice(start, start + batchSize);
+            const filter = mergeFilters([{ id: { $in: batch } }, selection.filterWithoutSelection === undefined ? selection.filter.filter : selection.filterWithoutSelection]);
+            const query = new LimitedFilteredRequest({ ...selection.filter, filter });
+            const matches = await this.fetchAll(query, selection.fetcher);
+            const pending = new Set(batch);
             for (const match of matches) {
-                const payment = pending.get(match.id);
-                if (payment) {
-                    pending.delete(match.id);
+                const payment = selection.markedRows.get(match.id);
+                if (payment && pending.delete(match.id)) {
                     if (payment !== match) {
                         payment.deepSet(match);
                     }
                     items.push(payment);
                 }
             }
+            await options.onProgress?.(start + batch.length, ids.length);
         }
 
         if (!items.length) {
@@ -248,7 +251,7 @@ export class PaymentActionBuilder {
                 allowAutoSelectAll: false,
                 destructive: true,
                 handler: async (payments: PaymentGeneral[]) => {
-                    const filteredPayments = payments.filter(payment => (payment.status === PaymentStatus.Pending || payment.status === PaymentStatus.Created) && (payment.method === PaymentMethod.Transfer || payment.method === PaymentMethod.PointOfSale));
+                    const filteredPayments = payments.filter(payment => payment.canChangeStatus && !payment.invoiceId && (payment.status === PaymentStatus.Pending || payment.status === PaymentStatus.Created) && (payment.method === PaymentMethod.Transfer || payment.method === PaymentMethod.PointOfSale));
                     if (filteredPayments.length === 0) {
                         Toast.error($t('%1NW')).show();
                         return;

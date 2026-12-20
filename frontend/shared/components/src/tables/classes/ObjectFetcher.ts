@@ -12,6 +12,8 @@ export const reportPageFetchFailure = reportCaughtException('browser.table.page_
 export interface ObjectFetcher<O> {
     extendSort?(list: SortList): SortList;
     requiredFilter?: StamhoofdFilter | null | undefined;
+    /** Keep individually selected IDs distinct from select-all, even when only a few rows are unmarked. */
+    preserveExplicitSelection?: boolean;
     /**
      * signal is aborted when the result is no longer needed (e.g. the search query changed).
      * Implementations may ignore it, but long running local work should stop on it.

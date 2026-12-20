@@ -16,6 +16,7 @@ function extendSort(list: SortList): SortList {
 export function getPaymentsObjectFetcher(context: Ref<SessionContext>, overrides?: Partial<ObjectFetcher<ObjectType>>): ObjectFetcher<ObjectType> {
     return {
         extendSort,
+        preserveExplicitSelection: true,
         async fetch(data: LimitedFilteredRequest): Promise<{ results: ObjectType[]; next?: LimitedFilteredRequest }> {
             const response = await context.value.authenticatedServer.request({
                 method: 'GET',

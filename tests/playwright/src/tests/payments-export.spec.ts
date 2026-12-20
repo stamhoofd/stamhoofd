@@ -225,6 +225,36 @@ test.describe('Payments Excel export @payments-export', () => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
     });
 
+    test('changes only the two payments in the confirmed total', async ({ page }) => {
+        const organization = await createOrganization('PaymentSelection');
+        const group = await new GroupFactory({ organization, name: new TranslatedString('Kapoenen'), price: 40_0000 }).create();
+        const createPayment = async (firstName: string, price: number) => {
+            const member = await new MemberFactory({ organization, firstName, lastName: 'Peeters' }).create();
+            return createPaidRegistration({ organization, member, group, price });
+        };
+        const first = await createPayment('Eva', 12_5000);
+        const second = await createPayment('Jan', 24_5000);
+        const other = await createPayment('Lies', 48_5000);
+        const user = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        await loginAs({ page, user });
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/boekhouding/betalingen`);
+        const table = new TableHelper(page);
+        await table.waitForFirstRow();
+        await table.toggleSelectRow('12,50');
+        await table.toggleSelectRow('24,50');
+        await table.clickAction('Markeer als niet betaald');
+        const confirmation = page.getByTestId('centered-message');
+        await expect(confirmation).toContainText(/Je wijzigt 2 betalingen voor in totaal €\s*37(?:,00)?\./);
+        await confirmation.getByRole('button', { name: 'Markeer als niet betaald' }).click();
+        await expect(confirmation).toHaveCount(0);
+        await expect.poll(async () => (await Payment.getByID(first.id))!.status).toBe(PaymentStatus.Created);
+        expect((await Payment.getByID(second.id))!.status).toBe(PaymentStatus.Created);
+        expect((await Payment.getByID(other.id))!.status).toBe(PaymentStatus.Succeeded);
+    });
+
     test('exports every payment with the order it paid for, split into the articles that were ordered', async ({ page, browser }) => {
         // A customer order, two dashboard round trips and a server-side export
         test.setTimeout(120_000);
