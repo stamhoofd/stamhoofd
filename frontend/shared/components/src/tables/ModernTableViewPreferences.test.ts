@@ -335,6 +335,7 @@ test('keeps the Shift range when a different grouping field becomes available', 
     rows()[0].querySelector('input')!.click();
     listFields.push(new Column<Item, string>({
         name: 'paymentMethod', enabled: false, getValue: () => 'cash',
+        compare: (a, b) => a.localeCompare(b),
         group: { sortKey: 'paymentMethod', getName: key => key, getFilter: key => ({ paymentMethod: key }) },
     }));
     await flushPromises();
