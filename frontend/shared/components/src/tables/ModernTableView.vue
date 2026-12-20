@@ -330,8 +330,12 @@ const sortDirection = ref(props.defaultSortDirection ?? SortItemDirection.ASC) a
 
 const values = computed(() => props.tableObjectFetcher.objects);
 // A grouped reload invalidates positional ranges, but not the selected IDs.
-watch([() => preferences?.grouping.value, values], ([group], [previous]) => {
-    if (group || previous) {
+const groupSortKey = computed(() => {
+    const column = preferences?.grouping.value?.column;
+    return column?.group?.sortKey ?? column?.id;
+});
+watch([groupSortKey, () => preferences?.grouping.value?.direction, values], ([group], [previous]) => {
+    if (group !== undefined || previous !== undefined) {
         selection.resetRange();
     }
 });

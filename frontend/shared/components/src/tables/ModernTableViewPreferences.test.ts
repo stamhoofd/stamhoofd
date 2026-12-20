@@ -22,7 +22,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { defineComponent, h, reactive } from 'vue';
+import { defineComponent, h, reactive, shallowReactive } from 'vue';
 
 vi.mock('#tables/hooks/useTableViewPreferences', { spy: true });
 
@@ -38,7 +38,7 @@ afterEach(async () => {
     await Promise.all([modeKey, visibilityKey, legacyKey].map(key => Storage.keyValue.removeItem(key)));
 });
 
-async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null, routed = false, items = [{ id: 'existing row' }], actions = [] as TableAction<Item>[] } = {}) {
+async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null, routed = false, dynamicFields = false, items = [{ id: 'existing row' }], actions = [] as TableAction<Item>[] } = {}) {
     await page.viewport(initialWidth, 800);
     const width = useDeviceWidth();
     await expect.poll(() => width.value).toBe(initialWidth);
@@ -62,6 +62,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
             getFilter: key => ({ extra: key }),
         },
     });
+    const listFields = shallowReactive([column, extra]);
     render(ModernTableView<Item>, {
         props: {
             title: 'Items',
@@ -69,6 +70,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
             ...(routed ? { route: { component: async () => defineComponent({ name: 'Detail' }), objectKey: 'item' } } : { onClick: open }),
             filterBuilders,
             allColumns: [column, extra],
+            ...(dynamicFields ? { listFields } : {}),
             columnConfigurationId: id,
             tableObjectFetcher,
         },
@@ -108,7 +110,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
         expect(document.querySelector('[data-testid="table-list"]')).toBeNull();
     }
 
-    return { flags, table, column, extra, expectColumnBody, open, present, tableObjectFetcher, fetch };
+    return { flags, table, column, extra, listFields, expectColumnBody, open, present, tableObjectFetcher, fetch };
 }
 
 function mountedPreferences() {
@@ -322,6 +324,22 @@ test('groups by a hidden field and removes the group sort outside the active lis
     flags.push('table-list-view');
     await expect.element(header).toBeVisible();
     expect(tableObjectFetcher.sort).toEqual(groupSort);
+});
+
+test('keeps the Shift range when a different grouping field becomes available', async () => {
+    const items = ['A', 'B', 'C'].map(id => ({ id, status: 'New' }));
+    const { extra, listFields } = await useTable(true, { enabled: true, dynamicFields: true, items });
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    await expect.element(page.getByRole('heading', { name: 'Group New' })).toBeVisible();
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-list] [data-testid=table-row]')];
+    rows()[0].querySelector('input')!.click();
+    listFields.push(new Column<Item, string>({
+        name: 'paymentMethod', enabled: false, getValue: () => 'cash',
+        group: { sortKey: 'paymentMethod', getName: key => key, getFilter: key => ({ paymentMethod: key }) },
+    }));
+    await flushPromises();
+    rows()[2].querySelector('button')!.dispatchEvent(new MouseEvent('click', { shiftKey: true }));
+    await expect.poll(() => rows().filter(row => row.querySelector('input')?.checked).map(row => row.textContent)).toEqual(['A', 'B', 'C']);
 });
 
 test('starts a new Shift range after reversing groups and keeps the selected IDs', async () => {

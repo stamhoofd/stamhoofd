@@ -212,7 +212,9 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         if (refreshSort) {
             const live = new Map(selection.markedRows);
             const pending = new Set<string>();
-            for (const row of selection.getLoadedRows?.() ?? selection.cachedAllValues ?? []) {
+            let loaded = selection.getLoadedRows?.() ?? selection.cachedAllValues ?? [];
+            let indexed = loaded.length;
+            for (const row of loaded) {
                 live.set(row.id, row);
                 if (selection.markedRowsAreSelected === null || selection.markedRows.has(row.id) === selection.markedRowsAreSelected) {
                     pending.add(row.id);
@@ -223,6 +225,16 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             let missingRows = false;
             // Reconcile each page immediately. A later sync can update those rows while the next page loads.
             const onResultsReceived = (page: T[]) => {
+                // Scrolling appends live rows, whereas a table reset replaces the array.
+                const rows = selection.getLoadedRows?.() ?? loaded;
+                if (rows !== loaded) {
+                    loaded = rows;
+                    indexed = 0;
+                }
+                for (; indexed < rows.length; indexed++) {
+                    const row = rows[indexed];
+                    live.set(row.id, row);
+                }
                 for (const item of page) {
                     pending.delete(item.id);
                     const row = live.get(item.id);

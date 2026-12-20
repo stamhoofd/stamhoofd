@@ -590,6 +590,33 @@ test('does not revert a live row updated while fetching the second grouped page'
     expect(first.status).toBe('paid');
 });
 
+test('refreshes a live row that first appears while fetching the second grouped page', async () => {
+    const first = { id: 'a', status: 'new' };
+    const second = { id: 'b', status: 'new' };
+    const loaded = [first];
+    const action = new InMemoryTableAction<typeof first>({ handler: vi.fn() });
+    const sort = [{ key: 'group', order: SortItemDirection.ASC }];
+    const { items } = await action.getSelection({
+        filter: new LimitedFilteredRequest({ sort, limit: 1 }),
+        fetcher: {
+            getBulkSort: list => list,
+            fetchCount: async () => 2,
+            fetch: async (request) => {
+                if (!request.pageFilter) {
+                    return { results: [{ ...first }], next: new LimitedFilteredRequest({ limit: 1, pageFilter: { id: 'a' } }) };
+                }
+                loaded.push(second);
+                return { results: [{ ...second, status: 'paid' }] };
+            },
+        },
+        getLoadedRows: () => loaded,
+        markedRows: new Map(),
+        markedRowsAreSelected: null,
+    }, {});
+    expect(items[1]).toBe(second);
+    expect(second.status).toBe('paid');
+});
+
 test('offers single-order actions for the matching selection and restores hidden choices after filtering', async () => {
     const { fetcher, grouping, items, selection, find, present } = await mountList(3);
     setGroupedSort(fetcher);
