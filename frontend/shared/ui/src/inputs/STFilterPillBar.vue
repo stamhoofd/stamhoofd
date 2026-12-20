@@ -1,5 +1,5 @@
 <template>
-    <div class="st-filter-pill-bar" :role="readonly ? undefined : 'group'" :aria-label="readonly ? undefined : label">
+    <div class="st-filter-pill-bar" :data-readonly="readonly ? '' : undefined" :role="readonly ? undefined : 'group'" :aria-label="readonly ? undefined : label">
         <slot />
         <template v-if="!readonly">
             <span class="add">
@@ -19,7 +19,7 @@ import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import STButton from '../actions/STButton.vue';
 
 withDefaults(defineProps<{
-    /** Only shows the pills, without + and Wissen: for read-only pills in a list. */
+    /** Only shows the pills, without + and Wissen: for read-only pills in a list, grouped in STFilterPillBarSections. */
     readonly?: boolean;
 }>(), {
     readonly: false,
@@ -33,7 +33,7 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
-    /** One STFilterPill per active filter. A read-only bar can also hold gray text between the pills (STSecondaryText). */
+    /** One STFilterPill per active filter. A read-only bar holds STFilterPillBarSections instead. */
     default?(): any;
 }>();
 
@@ -46,11 +46,20 @@ const clearLabel = $t('%fE');
 <style lang="scss" scoped>
 // Pills wrap to the next line. The add button follows the last pill, “Wissen” sits at the end of the last line.
 .st-filter-pill-bar {
+    --st-filter-pill-bar-gap: 6px;
+    --st-filter-pill-bar-line-gap: 8px;
+    --st-filter-pill-bar-section-gap: 16px;
+
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 6px;
+    gap: var(--st-filter-pill-bar-line-gap) var(--st-filter-pill-bar-gap);
     min-width: 0;
+
+    // The sections of a read-only bar stand further apart than the pills inside a section
+    &[data-readonly] {
+        column-gap: var(--st-filter-pill-bar-section-gap);
+    }
 }
 
 // The buttons are taller than a pill and have a 10 px touch area around them. The wrappers keep the line

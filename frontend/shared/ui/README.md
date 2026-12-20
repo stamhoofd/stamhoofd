@@ -84,6 +84,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `overlays/STBottomSheet.vue`                 | new: the surface of `modalDisplayStyle: 'bottom-sheet'` on phones                                                                            |
 | `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                                                                 |
 | `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                                                                              |
+| `inputs/STFilterPillBarSection.vue`          | New: one phrase of a read-only STFilterPillBar (gray text with its pills), spaced apart from the next                                        |
 | `overlays/STMenu.vue`                        | New: a compact view in a positionable sheet that looks like a context menu                                                                   |
 | `overlays/STMenuSearch.vue`                  | New: the search field at the top of an `STMenu`                                                                                              |
 | `overlays/STMenuField.vue`                   | New: an input field above the options of an `STMenu`                                                                                         |

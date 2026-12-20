@@ -6,6 +6,7 @@ import { getFilterBuildersForRecordCategories } from '../filter-builders/record-
 import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilter, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
 import { NumberFilterBuilder, NumberUIFilter } from '../NumberUIFilter';
+import { buildPropertyFilter, OptionalFor } from '../PropertyFilterChoices';
 import { UINumberFilterMode } from '../UINumberFilterMode';
 import PropertyFilterPills from './PropertyFilterPills.vue';
 
@@ -56,23 +57,27 @@ function pills(container: Element) {
     return [...container.querySelectorAll('.st-filter-pill')].map(pillText);
 }
 
-/** The texts and pills of the line, in order */
+/** The phrases of the line, in order: each with its gray text, pills and labels */
 function line(container: Element) {
-    return [...container.querySelector('[data-testid="property-filter-pills"]')!.children].map((child) => {
+    return [...container.querySelectorAll('.st-filter-pill-bar-section')].map(section => [...section.children].map((child) => {
         return child.classList.contains('st-filter-pill') ? `[${pillText(child)}]` : text(child);
-    });
+    }));
+}
+
+/** Optional for the given conditions, stored the way the editor stores it */
+function optionalWhen(enabledWhen: StamhoofdFilter | null, optionalConditions: StamhoofdFilter) {
+    return buildPropertyFilter({ onlySome: enabledWhen !== null, enabledConditions: enabledWhen, optionalFor: OptionalFor.Some, optionalConditions });
 }
 
 describe('PropertyFilterPills', () => {
-    test('shows enabledWhen and requiredWhen as read-only pills, with the questionnaire gray before the question', () => {
-        const container = renderPills(new PropertyFilter(age(UINumberFilterMode.GreaterThanOrEqual, 18), allergiesChecked()));
+    test('shows “Gevraagd als” and “Optioneel als” as read-only pills, with the questionnaire gray before the question', () => {
+        const container = renderPills(optionalWhen(age(UINumberFilterMode.GreaterThanOrEqual, 18), allergiesChecked()));
 
         expect(line(container)).toEqual([
-            'Gevraagd als',
-            '[Leeftijd ≥ 18]',
-            '· verplicht als',
-            `[Medische fiche › Allergieën is ${$t('%BM')}]`,
+            ['Gevraagd als', '[Leeftijd ≥ 18]'],
+            ['Optioneel als', `[Medische fiche › Allergieën is ${$t('%BM')}]`],
         ]);
+        expect(container.textContent).not.toContain('·');
         expect(container.querySelector('.st-filter-pill .muted')?.textContent).toBe('Medische fiche › ');
         expect(container.querySelectorAll('.st-filter-pill[data-readonly][data-size="small"]')).toHaveLength(2);
         expect(container.querySelectorAll('button')).toHaveLength(0);
@@ -81,7 +86,7 @@ describe('PropertyFilterPills', () => {
     test('shows “Optioneel” when it is never required', () => {
         const container = renderPills(new PropertyFilter(age(UINumberFilterMode.LessThan, 18), null));
 
-        expect(line(container)).toEqual(['Gevraagd als', '[Leeftijd < 18]', $t('%14p')]);
+        expect(line(container)).toEqual([['Gevraagd als', '[Leeftijd < 18]'], [$t('%14p')]]);
         expect(container.querySelector('.st-tag')?.textContent?.trim()).toBe($t('%14p'));
     });
 
@@ -109,16 +114,22 @@ describe('PropertyFilterPills', () => {
         expect(container.querySelector('.value-prefix .st-icon.new')?.getAttribute('data-variant')).toBe('primary');
     });
 
-    test('starts with “Verplicht als” when it is always asked', () => {
-        const container = renderPills(new PropertyFilter(null, age(UINumberFilterMode.GreaterThanOrEqual, 18)));
+    test('starts with “Optioneel als” when it is always asked', () => {
+        const container = renderPills(optionalWhen(null, age(UINumberFilterMode.LessThanOrEqual, 12)));
 
-        expect(line(container)).toEqual(['Verplicht als', '[Leeftijd ≥ 18]']);
+        expect(line(container)).toEqual([['Optioneel als', '[Leeftijd ≤ 12]']]);
+    });
+
+    test('shows a stored “verplicht als” without “niet” as the opposite conditions, like the editor', () => {
+        const container = renderPills(new PropertyFilter(null, allergiesChecked()));
+
+        expect(line(container)).toEqual([['Optioneel als', `[Medische fiche › Allergieën ${$t('%bT')} ${$t('%BM')}]`]]);
     });
 
     test('shows only the label when the default setting was changed to always asked and required', () => {
         const container = renderPills(new PropertyFilter(null, {}), true);
 
-        expect(line(container)).toEqual([$t('%1It')]);
+        expect(line(container)).toEqual([[$t('%1It')]]);
     });
 
     test('shows nothing when it is always asked and required', () => {
@@ -131,6 +142,6 @@ describe('PropertyFilterPills', () => {
     test('shows only “Optioneel” when an empty filter decides when it is asked', () => {
         const container = renderPills(new PropertyFilter({}, null));
 
-        expect(line(container)).toEqual([$t('%14p')]);
+        expect(line(container)).toEqual([[$t('%14p')]]);
     });
 });

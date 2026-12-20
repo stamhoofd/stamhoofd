@@ -11,6 +11,7 @@ import STThumbnailStack from '../typography/STThumbnailStack.vue';
 import type { FilterPillCondition } from './FilterPill.ts';
 import STFilterPill from './STFilterPill.vue';
 import STFilterPillBar from './STFilterPillBar.vue';
+import STFilterPillBarSection from './STFilterPillBarSection.vue';
 import STSearchBar from './STSearchBar.vue';
 
 const meta = {
@@ -32,7 +33,7 @@ const meta = {
                     '</STFilterPillBar>',
                     '```',
                     '',
-                    'Met `readonly` toont de balk enkel de pills, zonder + en **Wissen**: voor de voorwaarden in een lijst, met kleine [STFilterPill](/docs/inputs-stfilterpill--docs)s die je enkel leest. Grijze tekst ertussen is een [STSecondaryText](/docs/typography-stsecondarytext--docs), een label een [STTag](/docs/typography-sttag--docs).',
+                    'Met `readonly` toont de balk enkel de pills, zonder + en **Wissen**: voor de voorwaarden in een lijst, met kleine [STFilterPill](/docs/inputs-stfilterpill--docs)s die je enkel leest. Zet elke zin in een `STFilterPillBarSection`: een grijze [STSecondaryText](/docs/typography-stsecondarytext--docs) met haar pills, of een [STTag](/docs/typography-sttag--docs). Tussen twee zinnen staat meer ruimte dan tussen de pills van één zin.',
                 ].join('\n'),
             },
         },
@@ -153,24 +154,30 @@ export const BelowSearchBar: Story = {
 export const Readonly: Story = {
     name: 'Read-only (lists)',
     render: () => ({
-        components: { STFilterPillBar, STFilterPill, STSecondaryText, STTag, STThumbnail, STThumbnailStack },
+        components: { STFilterPillBar, STFilterPillBarSection, STFilterPill, STSecondaryText, STTag, STThumbnail, STThumbnailStack },
         setup: () => ({ givers, jins }),
         template: `
             <div style="max-width: 420px">
                 <STFilterPillBar readonly>
-                    <STSecondaryText label="Gevraagd als" />
-                    <STFilterPill size="small" readonly icon="history" name="Leeftijd" operator="≥" value="18" />
-                    <STFilterPill size="small" readonly icon="group" name="Leeftijdsgroep" operator="is" value="Givers, Jins">
-                        <template #value-prefix>
-                            <STThumbnailStack size="small">
-                                <STThumbnail :src="givers" />
-                                <STThumbnail :src="jins" />
-                            </STThumbnailStack>
-                        </template>
-                    </STFilterPill>
-                    <STSecondaryText label="· verplicht als" />
-                    <STFilterPill size="small" readonly icon="check-box" name-prefix="Medische fiche" name="Allergieën" operator="is" value="Aangevinkt" />
-                    <STTag icon="help" label="Optioneel" />
+                    <STFilterPillBarSection>
+                        <STSecondaryText label="Gevraagd als" />
+                        <STFilterPill size="small" readonly icon="history" name="Leeftijd" operator="≥" value="18" />
+                        <STFilterPill size="small" readonly icon="group" name="Leeftijdsgroep" operator="is" value="Givers, Jins">
+                            <template #value-prefix>
+                                <STThumbnailStack size="small">
+                                    <STThumbnail :src="givers" />
+                                    <STThumbnail :src="jins" />
+                                </STThumbnailStack>
+                            </template>
+                        </STFilterPill>
+                    </STFilterPillBarSection>
+                    <STFilterPillBarSection>
+                        <STSecondaryText label="Optioneel als" />
+                        <STFilterPill size="small" readonly icon="check-box" name-prefix="Medische fiche" name="Allergieën" operator="is niet" value="Aangevinkt" />
+                    </STFilterPillBarSection>
+                    <STFilterPillBarSection>
+                        <STTag icon="edit" label="Aangepast vanaf standaardinstelling" />
+                    </STFilterPillBarSection>
                 </STFilterPillBar>
             </div>`,
     }),
