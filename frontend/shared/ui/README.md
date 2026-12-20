@@ -72,6 +72,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                                                               |
 | `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus                                                   |
 | `inputs/STDateInput.vue`                     | The field of `DateSelection`; `DateSelection` stays the wrapper with a `Date` and the calendar                                               |
+| `inputs/STNumberInput.vue`                   | `FloatInput`, moved from `@stamhoofd/components`; `ignoreArrowKeys` in an `STMenuField`                                                      |
+| `inputs/STPriceInput.vue`                    | `PriceInput`, moved from `@stamhoofd/components`: amounts in 1/10,000 euro                                                                   |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                                                                    |
 | `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`                                                                                               |
 | `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer                                                     |
