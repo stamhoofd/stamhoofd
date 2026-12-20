@@ -86,6 +86,17 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
     }
 
     /**
+     * Closes every sheet and popover. Escape goes back one view at a time and clears a search first.
+     */
+    async function closeSheets(page: Page) {
+        const sheets = page.locator('.positionable-sheet');
+        await expect(async () => {
+            await page.keyboard.press('Escape');
+            await expect(sheets).toHaveCount(0, { timeout: 500 });
+        }).toPass();
+    }
+
+    /**
      * Adds a text filter with the compact filter sheet, which the add button of the pills opens too. Applying closes the sheet.
      */
     async function addTextFilter(page: Page, opener: Locator, name: string, text: string) {
@@ -334,8 +345,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         const relation = pills.nth(1);
         await expect(relation).toHaveText(/Heeft\s*historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023/);
         await expect(count).toHaveText('2 van 4');
-        await page.keyboard.press('Escape');
-        await expect(sheet).toHaveCount(0);
+        await closeSheets(page);
 
         // A click on the conditions opens them in a popover, where + Filter adds the next one
         await relation.getByRole('button', { name: /Werkjaar is/ }).click();
@@ -352,9 +362,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(count).toHaveText('1 van 4');
         await expect(rows).toHaveText([/An Peeters/]);
 
-        await page.keyboard.press('Escape');
-        await page.keyboard.press('Escape');
-        await expect(sheet).toHaveCount(0);
+        await closeSheets(page);
         await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Jins/, /Heeft\s*historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023 en Inschrijvingsgroep is Givers/]);
 
         // The operator of the relation chooses between “Heeft” and “Heeft geen”
@@ -369,6 +377,83 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await relation.getByRole('button', { name: 'Heeft geen', exact: true }).click();
         await sheet.getByRole('option', { name: 'Heeft', exact: true }).click();
         await expect(rows).toHaveText([/An Peeters/]);
+    });
+
+    test('builds a filter group with a subgroup: Gemeente is Antwerpen of (Straatnaam is Kerkstraat en Leeftijd ≥ 7), and switches the whole table between en and of', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await openAllMembers(page, await seed());
+
+        const rows = page.getByTestId('table').locator('[data-testid="table-row"]:visible');
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+        const pills = page.getByTestId('filter-pill');
+        const conditions = page.getByTestId('condition-pill');
+        const sheet = page.locator('.positionable-sheet');
+        const modes = page.getByRole('combobox', { name: 'Combineer de voorwaarden met' });
+
+        // A filter group slides to its filters, like a relation, and gets its pill with the first condition
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        await sheet.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
+        // While the sheet slides, the list it came from is still there
+        await sheet.getByRole('listbox', { name: 'Filtergroep (en/of)' }).getByRole('option', { name: 'Gemeente', exact: true }).click();
+        await sheet.getByTestId('menu-field').fill('Antwerpen');
+        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        await expect(sheet).toHaveCount(0);
+        await expect(pills).toHaveText([/^of\s*Gemeente bevat Antwerpen$/]);
+        await expect(count).toHaveText('1 van 4');
+
+        // Its popover adds a subgroup, which combines with “of” in the group
+        await pills.first().getByRole('button', { name: 'Gemeente bevat Antwerpen' }).click();
+        await page.getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.last().getByRole('option', { name: 'Filtergroep (en/of)' }).click();
+        await sheet.last().getByRole('listbox', { name: 'Filtergroep (en/of)' }).getByRole('option', { name: 'Straatnaam', exact: true }).click();
+        await sheet.last().getByTestId('menu-field').fill('Kerkstraat');
+        await sheet.last().getByRole('button', { name: 'Toepassen' }).click();
+        await expect(sheet).toHaveCount(1);
+        await expect(conditions).toHaveText([/Gemeente\s*bevat\s*Antwerpen/, /^en\s*Straatnaam bevat Kerkstraat$/]);
+        await expect(modes).toHaveValue('or');
+        await expect(count).toHaveText('3 van 4');
+
+        // The subgroup opens in a second popover, with “en”
+        await conditions.nth(1).getByRole('button', { name: 'Straatnaam bevat Kerkstraat' }).click();
+        await expect(sheet).toHaveCount(2);
+        await sheet.last().getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.last().getByRole('option', { name: 'Leeftijd', exact: true }).click();
+        await sheet.last().getByRole('textbox', { name: 'Leeftijd' }).fill('7');
+        await sheet.last().getByRole('textbox', { name: 'Leeftijd' }).press('Enter');
+        await expect(sheet).toHaveCount(2);
+        await expect(conditions.nth(2)).toHaveText(/Straatnaam\s*bevat\s*Kerkstraat/);
+        await expect(conditions.nth(3)).toHaveText(/Leeftijd\s*≥\s*7/);
+        await expect(modes.last()).toHaveValue('and');
+        await expect(count).toHaveText('2 van 4');
+        await expect(rows).toHaveCount(2);
+        await expect(rows.filter({ hasText: 'Jan Peeters' })).toHaveCount(1);
+
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await expect(pills).toHaveText([/^of\s*Gemeente bevat Antwerpen of \(…\)$/]);
+
+        // The only filter group of the table is the table itself: its popover switches the whole table between en and of
+        await pills.first().getByRole('button', { name: /Gemeente bevat Antwerpen/ }).click();
+        await modes.selectOption('and');
+        await expect(pills).toHaveText([/Gemeente\s*bevat\s*Antwerpen/, /^en\s*Straatnaam bevat Kerkstraat en Leeftijd ≥ 7$/]);
+        await expect(count).toHaveText('1 van 4');
+        await expect(rows).toHaveText([/An Peeters/]);
+
+        await modes.selectOption('or');
+        await expect(pills).toHaveText([/^of\s*Gemeente bevat Antwerpen of \(…\)$/]);
+        await expect(count).toHaveText('2 van 4');
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+
+        // The operator of the pill switches it too. The subgroup with “en” then adds nothing, so each condition gets a pill.
+        await pills.first().getByRole('button', { name: 'of', exact: true }).click();
+        await sheet.getByRole('option', { name: 'en', exact: true }).click();
+        await expect(sheet).toHaveCount(0);
+        await expect(pills).toHaveText([/Gemeente\s*bevat\s*Antwerpen/, /Straatnaam\s*bevat\s*Kerkstraat/, /Leeftijd\s*≥\s*7/]);
+        await expect(count).toHaveText('1 van 4');
     });
 
     test('searches the compact filter sheet, also inside relations, and edits a filter that already has a pill', async ({ page }) => {

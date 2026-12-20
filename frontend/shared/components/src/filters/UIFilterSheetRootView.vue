@@ -27,9 +27,8 @@ import STMenuSearch from '@stamhoofd/ui/overlays/STMenuSearch.vue';
 import STMenuSection from '@stamhoofd/ui/overlays/STMenuSection.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref, toRaw } from 'vue';
-import type { GroupUIFilter } from './GroupUIFilter';
-import { GroupUIFilterBuilder } from './GroupUIFilter';
-import { combinesWithOr, createFilterEditHandlers, wrapFilterInRelation } from './GroupUIFilterEditing';
+import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
+import { combinesWithOr, createFilterEditHandlers, oppositeMode, wrapFilterInRelation } from './GroupUIFilterEditing';
 import type { UIFilter, UIFilterBuilder, UIFilterSheetHandlers } from './UIFilter';
 import { filterNamePrefixSeparator } from './UIFilter';
 
@@ -80,6 +79,7 @@ const query = ref('');
 
 const builder = computed(() => props.list ?? props.filter.builder);
 const listTitle = computed(() => props.list ? Formatter.capitalizeFirstLetter(props.list.name) : undefined);
+const andOrGroupKey = 'and-or-group';
 const advancedTitle = $t('%HQ');
 
 /**
@@ -128,7 +128,7 @@ const allSections = computed<FilterSheetSection[]>(() => {
         return sections;
     }
     const andOrGroup: FilterSheetItem = {
-        key: 'and-or-group',
+        key: andOrGroupKey,
         builder: builder.value.andOrGroupBuilder,
         label: $t('Filtergroep (en/of)'),
         icon: 'category',
@@ -190,6 +190,7 @@ function createHandlers(item: FilterSheetItem, existing: UIFilter | undefined): 
     const relation = item.relation;
     return createFilterEditHandlers(props.filter, existing, {
         followMode: props.nested || props.followMode,
+        keepGroup: item.key === andOrGroupKey,
         wrap: relation ? edited => wrapFilterInRelation(relation, edited) : undefined,
         onChange: () => {
             // Back in the list, all filters show again to add the next one
@@ -199,8 +200,17 @@ function createHandlers(item: FilterSheetItem, existing: UIFilter | undefined): 
     });
 }
 
+function create(item: FilterSheetItem): UIFilter {
+    const filter = item.builder.create();
+    if (item.key === andOrGroupKey && filter instanceof GroupUIFilter) {
+        // In the filters of a table, a new filter narrows the results, like “en”
+        filter.mode = oppositeMode(props.nested || props.followMode ? props.filter.mode : GroupUIFilterMode.And);
+    }
+    return filter;
+}
+
 async function choose(item: FilterSheetItem) {
-    if (item.key !== 'and-or-group' && isFilterList(item.builder)) {
+    if (item.key !== andOrGroupKey && isFilterList(item.builder)) {
         await show({
             components: [
                 AsyncComponent(() => import('./UIFilterSheetRootView.vue'), {
@@ -214,9 +224,11 @@ async function choose(item: FilterSheetItem) {
         return;
     }
     const existing = findExistingFilter(item);
-    const filter = existing ?? item.builder.create();
+    const filter = existing ?? create(item);
     const handlers = createHandlers(item, existing);
-    const editor = filter.getSheetComponent(handlers) ?? AsyncComponent(() => import('./UIFilterEditor.vue'), { filter, ...handlers });
+    // A group gets the title of the item: “Filtergroep (en/of)” is not the name of its builder
+    const sheet = filter instanceof GroupUIFilter ? filter.getSheetComponent(handlers, { title: item.label }) : filter.getSheetComponent(handlers);
+    const editor = sheet ?? AsyncComponent(() => import('./UIFilterEditor.vue'), { filter, ...handlers });
     await show({ components: [editor] });
 }
 </script>

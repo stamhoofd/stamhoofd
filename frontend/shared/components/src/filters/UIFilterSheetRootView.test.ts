@@ -225,20 +225,57 @@ describe('UIFilterSheetRootView', () => {
         expect(filter.filters).toHaveLength(0);
     });
 
-    test('adds a filter group (en/of) whose filters combine like the table as separate filters', async () => {
+    test('slides to the filters of a new filter group (en/of) with “of”, and adds each condition right away', async () => {
+        const filter = readFilter({ name: { $contains: 'Peeters' } });
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
+        await expect.element(page.getByRole('heading', { name: 'Filtergroep (en/of)' }), { timeout: 5000 }).toBeVisible();
+        expect(sections()[0]).toEqual({ title: undefined, items: ['Filtergroep (en/of)'] });
+
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Givers' }).click();
+        // The group is added with its first condition
+        await expect.poll(() => filter.build()).toEqual({ $and: [{ name: { $contains: 'Peeters' } }, { groupId: { $in: ['givers'] } }] });
+
+        await page.getByRole('button', { name: 'Terug' }).click();
+        await page.getByRole('option', { name: 'Leeftijd', exact: true }).click();
+        await page.getByRole('textbox', { name: 'Leeftijd' }).fill('16');
+        await userEvent.keyboard('{Enter}');
+
+        await expect.poll(() => filter.build()).toEqual({
+            $and: [
+                { name: { $contains: 'Peeters' } },
+                { $or: [{ groupId: { $in: ['givers'] } }, { age: { $eq: 16 } }] },
+            ],
+        });
+        expect(filter.filters).toHaveLength(2);
+    });
+
+    test('slides to the filters of a named group, such as Naam, with its name as title', async () => {
+        const nameGroup = new GroupUIFilterBuilder({ name: 'Naam', icon: 'user', builders: [name, email] });
+        const filter = reactive<object>(new GroupUIFilterBuilder({ icon: 'category', builders: [age, nameGroup] }).create()) as GroupUIFilter;
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Naam' }).click();
+        await expect.element(page.getByRole('heading', { name: 'Naam' }), { timeout: 5000 }).toBeVisible();
+        await page.getByRole('listbox', { name: 'Naam' }).getByRole('option', { name: 'E-mailadres' }).click();
+        await page.getByTestId('menu-field').fill('peeters');
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect.poll(() => filter.build()).toEqual({ email: { $contains: 'peeters' } });
+    });
+
+    test('does not add a filter group that gets no conditions', async () => {
         const filter = readFilter(null);
         await open(filter);
 
         await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
-        await page.getByRole('heading', { name: 'Leeftijdsgroep' }).click();
-        await page.getByText('Welpen').click();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
-        // Back in the editor of the group
-        await expect.element(page.getByText(/Met een filtergroep/)).toBeVisible();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await expect.element(page.getByRole('heading', { name: 'Filtergroep (en/of)' }), { timeout: 5000 }).toBeVisible();
+        await page.getByRole('button', { name: 'Terug' }).click();
 
-        await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['welpen'] } });
-        expect(filter.filters).toHaveLength(1);
+        await expect.element(page.getByRole('option', { name: 'Leeftijd', exact: true })).toBeVisible();
+        expect(filter.filters).toHaveLength(0);
     });
 
     test('adds a filter to a table filter that combines with “or” as an extra condition, instead of editing a filter in it', async () => {

@@ -1,6 +1,6 @@
 import { FilterWrapperMarker } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
-import { GroupUIFilterBuilder } from './GroupUIFilter';
+import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterMode, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import type { RelationFilterBuilder } from './RelationUIFilter';
 import { RelationUIFilter } from './RelationUIFilter';
@@ -68,6 +68,28 @@ describe('getUIFilterPill', () => {
         const group = new GroupUIFilterBuilder({ builders: [relation] }).create();
         group.filters = [filter];
         expect(getUIFilterPill(group).conditions).toEqual([{ name: 'Heeft geen historische inschrijving' }]);
+    });
+
+    test('starts a filter group with its en/of, and shows a subgroup as (…)', () => {
+        const condition = multipleChoice(MultipleChoiceUIFilterMode.Or, 1);
+        const builder = new GroupUIFilterBuilder({ builders: [condition.builder] });
+        const subgroup = builder.create();
+        subgroup.filters = [condition, condition];
+        const group = builder.create();
+        group.mode = GroupUIFilterMode.Or;
+        group.filters = [condition, subgroup];
+
+        expect(getUIFilterPill(group)).toMatchObject({
+            operator: 'of',
+            name: undefined,
+            connector: 'of',
+            conditions: [{ name: 'Stappen', operator: 'is', value: 'Aanmelden' }, { name: '(…)' }],
+        });
+        expect(getUIFilterPill(subgroup).operator).toBe('en');
+
+        // A filter group “Niet” shows its en/of only in its popover
+        subgroup.isInverted = true;
+        expect(getUIFilterPill(subgroup)).toMatchObject({ operator: undefined, name: 'Niet', connector: 'en' });
     });
 
     test('shows the values of a relation filter with their images and icons', () => {

@@ -4,6 +4,7 @@
             v-for="child in root.filters"
             :key="child.id"
             :pill="getUIFilterPill(child)"
+            :open="openSegment(child)"
             data-testid="condition-pill"
             @click="(segment: FilterPillSegment, event: MouseEvent) => editFilterInGroup(root, child, segment, event)"
             @remove="remove(child)"
@@ -47,7 +48,7 @@ const props = withDefaults(defineProps<{
 
 const present = usePresent();
 const { presentPositionableSheet } = usePositionableSheet();
-const editFilterInGroup = useEditFilterInGroup();
+const { editFilterInGroup, openSegment } = useEditFilterInGroup();
 const isMobile = useIsMobile();
 
 function read(filter: StamhoofdFilter | null): GroupUIFilter {
