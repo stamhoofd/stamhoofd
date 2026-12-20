@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { defineComponent, h, ref } from 'vue';
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { defineComponent, h, provide, ref } from 'vue';
+import STInheritComponent from '../containers/STInheritComponent.vue';
 import STBottomSheet from './STBottomSheet.vue';
 
 const viewport = { width: 390, height: 844 };
@@ -272,4 +274,23 @@ test('does not count the part iOS scrolled away twice when the app also reports 
     const { scroller } = getParts(screen.container);
 
     expect(resolveLength(scroller, '--keyboard-height')).toBe('300px');
+});
+
+test('does not pass the top bar of the app on to its content, like a popup', async () => {
+    const TopBar = defineComponent({ setup: () => () => h('div', { 'data-testid': 'top-bar' }, 'Organisatie') });
+    const Footer = defineComponent({ setup: () => () => h('div', { 'data-testid': 'other' }, 'Ander') });
+    const screen = render(defineComponent({
+        setup() {
+            provide('reactive_components', ref(new Map([
+                ['tabbar-replacement', new ComponentWithProperties(TopBar)],
+                ['other', new ComponentWithProperties(Footer)],
+            ])));
+            return () => h(STBottomSheet, null, {
+                default: () => [h(STInheritComponent, { name: 'tabbar-replacement' }), h(STInheritComponent, { name: 'other' })],
+            });
+        },
+    }));
+
+    expect(screen.container.querySelector('[data-testid="top-bar"]')).toBeNull();
+    expect(screen.container.querySelector('[data-testid="other"]')).not.toBeNull();
 });

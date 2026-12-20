@@ -21,7 +21,9 @@
 
 <script setup lang="ts">
 import { useElementSize } from '#hooks/useElementSize.ts';
-import { computed, useTemplateRef } from 'vue';
+import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import type { Ref } from 'vue';
+import { computed, inject, provide, unref, useTemplateRef } from 'vue';
 
 const props = withDefaults(defineProps<{
     /**
@@ -63,6 +65,15 @@ const emit = defineEmits<{
 
 const surface = useTemplateRef('surface');
 const handle = useTemplateRef('handle');
+
+// Like a popup, a view in the sheet does not show the top bar of the app (such as the organization switcher) in its
+// navigation bar. That bar would cover the top of the sheet.
+const inheritedComponents = inject('reactive_components', undefined) as Ref<Map<string, ComponentWithProperties | null> | undefined> | undefined;
+provide('reactive_components', computed(() => {
+    const components = new Map(unref(inheritedComponents));
+    components.set('tabbar-replacement', null);
+    return components;
+}));
 
 // Measured by a ResizeObserver when the sheet changes size, not when the offset changes
 const { height } = useElementSize(surface);
