@@ -11,6 +11,7 @@ import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext'
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { StringCompare } from '@stamhoofd/utility';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApp, ref } from 'vue';
 import { IndexBoxDecoder } from './IndexBox';
@@ -216,6 +217,26 @@ describe('Local webshop order sorting', () => {
         const order = (id: string, status: OrderStatus, number: number) => PrivateOrderWithTickets.create({ id, webshopId: preview.id, status, number });
         return { manager, store, fetcher, sort, order };
     }
+
+    it.each([false, true])('normalizes selected order IDs only once per filter and candidate (ticket filter: %s)', async (tickets) => {
+        const { store, fetcher, order, sort } = useGroupedSelection();
+        const orders = Array.from({ length: 200 }, (_, i) => order('order-' + i, OrderStatus.Created, i + 1));
+        await store.putAll(orders);
+        const selected = orders.filter((_, i) => i % 2 === 0);
+        const ids = selected.map(item => item.id.toUpperCase());
+        const normalize = vi.spyOn(StringCompare, 'normalizeForEquality');
+        onTestFinished(() => normalize.mockRestore());
+        const request = new LimitedFilteredRequest({
+            sort,
+            limit: 200,
+            filter: tickets ? { id: { $in: ids }, ticketScanStatus: 'none' } : { id: { $in: ids } },
+        });
+        const { results } = await fetcher.fetch(request, { bulk: true });
+        expect(results.map(item => item.id)).toEqual(selected.map(item => item.id));
+        // The ticket filter also checks the decoded candidates, after the index lookup.
+        const comparisons = normalize.mock.calls.filter(([value]) => value.startsWith('order-'));
+        expect(comparisons.length).toBeLessThanOrEqual(orders.length + ids.length + (tickets ? ids.length * 2 : 0));
+    });
 
     it('restarts grouped pagination when a move and an insertion mask a missing order', async () => {
         const { store, fetcher, order } = useGroupedSelection();
