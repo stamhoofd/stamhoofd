@@ -3,8 +3,9 @@ import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
-import { describe, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import TestAppWithModalStackComponent from '../../../tests/helpers/TestAppWithModalStackComponent.vue';
@@ -14,6 +15,8 @@ import { h, nextTick, reactive } from 'vue';
 import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from '../NumberUIFilter';
+import { StringFilterMode } from '../StringFilterMode';
+import { StringFilterBuilder } from '../StringUIFilter';
 import UIFilterPills from './UIFilterPills.vue';
 
 const ageGroups = new MultipleChoiceFilterBuilder({
@@ -35,6 +38,8 @@ const status = new MultipleChoiceFilterBuilder({
 
 const age = new NumberFilterBuilder({ key: 'age', name: 'Leeftijd', icon: 'history' });
 
+const email = new StringFilterBuilder({ key: 'email', name: 'E-mailadres', icon: 'email' });
+
 const registration = new GroupUIFilterBuilder({
     name: 'huidige inschrijving',
     icon: 'links',
@@ -42,7 +47,7 @@ const registration = new GroupUIFilterBuilder({
     wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
 });
 
-const root = new GroupUIFilterBuilder({ icon: 'category', builders: [registration, ageGroups, status, age] });
+const root = new GroupUIFilterBuilder({ icon: 'category', builders: [registration, ageGroups, status, age, email] });
 
 // Reactive like the filter of a table, so the pills update when a filter is removed
 function readFilter(filter: StamhoofdFilter) {
@@ -61,6 +66,18 @@ function pills(screen: Screen) {
 
 function pillTexts(screen: Screen) {
     return pills(screen).map(pill => [...pill.querySelectorAll('.text')].map(part => part.textContent!.replace(/\s+/g, ' ').trim()));
+}
+
+/**
+ * The sheet opens below the clicked part of a pill. It starts 15 px to the left of it, so its items line up with the part.
+ */
+function expectBelow(part: Element) {
+    const style = (document.querySelector('.positionable-sheet') as HTMLElement).getAttribute('style') ?? '';
+    const bounds = part.getBoundingClientRect();
+    const left = Number(/--sheet-position-left: ([\d.-]+)px/.exec(style)?.[1]);
+    const top = Number(/--sheet-position-top: ([\d.-]+)px/.exec(style)?.[1]);
+    expect(left).toBeCloseTo(bounds.left - 15, 0);
+    expect(top).toBeGreaterThan(bounds.bottom);
 }
 
 describe('UIFilterPills', () => {
@@ -200,31 +217,193 @@ describe('UIFilterPills', () => {
     });
 
     describe('editing a filter', () => {
+        // The sheets import their views when they open. Importing them up front keeps a slow first import out of the timeouts.
+        beforeAll(async () => {
+            await Promise.all([
+                import('../UIFilterOperatorSheetView.vue'),
+                import('../RelationOperatorSheetView.vue'),
+                import('../StringUIFilterSheetView.vue'),
+                import('../UIFilterEditor.vue'),
+                import('../MultipleChoiceUIFilterSheetView.vue'),
+                import('../NumberUIFilterSheetView.vue'),
+                import('./UIFilterGroupPopover.vue'),
+            ]);
+        });
+
         function renderInApp(filter: GroupUIFilter) {
             return render(TestAppWithModalStackComponent, {
                 props: { root: new ComponentWithProperties(UIFilterPills, { filter }) },
                 // The editor views use globals that the app registers in VueGlobalHelper
                 global: {
-                    config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements) } as any },
+                    config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text) } as any },
                     components: { STErrorsDefault, STNavigationBar },
                     directives: { autofocus: {}, tooltip: {} },
                 },
             });
         }
 
-        test('opens the editor of the clicked filter and applies the change', async () => {
+        function segment(pill: number, name: string) {
+            return page.getByTestId('filter-pill').nth(pill).getByRole('button', { name, exact: true });
+        }
+
+        test('opens the operators below the operator and saves the chosen one', async () => {
+            await page.viewport(1000, 800);
             const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
             renderInApp(filter);
 
-            await page.getByRole('button', { name: 'Welpen' }).click();
-            await page.getByText('Kapoenen').click();
+            await segment(0, 'is').click();
 
+            const operators = page.getByRole('option');
+            await expect.element(operators.nth(0)).toHaveAccessibleName('is');
+            await expect.element(operators.nth(0)).toHaveAttribute('aria-checked', 'true');
+            await expect.element(operators.nth(1)).toHaveAccessibleName('is niet');
+            await expect.element(segment(0, 'is')).toHaveAttribute('aria-expanded', 'true');
+            expectBelow(segment(0, 'is').element());
+
+            await operators.nth(1).click();
+
+            await expect.poll(() => filter.build()).toEqual({ $and: [{ $not: { groupId: { $in: ['welpen'] } } }, { age: { $gte: 7 } }] });
+            await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+            await expect.element(segment(0, 'is niet')).toHaveAttribute('aria-expanded', 'false');
+        });
+
+        test('closes the operators without a change when the current one is chosen', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ age: { $gte: 7 } });
+            renderInApp(filter);
+
+            await segment(0, '≥').click();
+            const current = page.getByRole('option', { name: 'is groter dan of gelijk aan', exact: true });
+            await expect.element(current).toHaveAttribute('aria-checked', 'true');
+            await current.click();
+
+            await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+            expect(filter.build()).toEqual({ age: { $gte: 7 } });
+        });
+
+        test('opens the values below the value, without a back arrow, and applies every tick right away', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ $and: [{ age: { $gte: 7 } }, { groupId: { $in: ['welpen'] } }] });
+            renderInApp(filter);
+
+            await segment(1, 'Welpen').click();
+
+            await expect.element(page.getByRole('heading', { name: 'Leeftijdsgroep' })).toBeVisible();
+            await expect.element(page.getByRole('option', { name: 'Welpen' })).toHaveAttribute('aria-checked', 'true');
+            expect(page.getByRole('button', { name: 'Terug' }).elements()).toHaveLength(0);
+            await expect.element(segment(1, 'Welpen')).toHaveAttribute('aria-expanded', 'true');
+            expectBelow(segment(1, 'Welpen').element());
+
+            await page.getByRole('option', { name: 'Kapoenen' }).click();
+            await expect.poll(() => filter.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { groupId: { $in: ['welpen', 'kapoenen'] } }] });
+            await expect.element(page.getByTestId('filter-pill').nth(1)).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen, Kapoenen/);
+
+            // The value stays open while ticking, and closes with the sheet
+            await expect.element(segment(1, 'Welpen, Kapoenen')).toHaveAttribute('aria-expanded', 'true');
+            await userEvent.keyboard('{Escape}');
+            await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+            await expect.element(segment(1, 'Welpen, Kapoenen')).toHaveAttribute('aria-expanded', 'false');
+        });
+
+        test('opens the values with the name of a choice filter', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ groupId: { $in: ['welpen'] } });
+            renderInApp(filter);
+
+            await segment(0, 'Leeftijdsgroep').click();
+
+            await expect.element(page.getByRole('option', { name: 'Welpen' })).toHaveAttribute('aria-checked', 'true');
+            await expect.element(segment(0, 'Leeftijdsgroep')).toHaveAttribute('aria-expanded', 'true');
+            expectBelow(segment(0, 'Leeftijdsgroep').element());
+
+            // Unticking the last value removes the filter
+            await page.getByRole('option', { name: 'Welpen' }).click();
+            await expect.poll(() => filter.build()).toBeNull();
+        });
+
+        test('opens the field and the operators of a number filter with its name, with the current value', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
+            renderInApp(filter);
+
+            await segment(1, 'Leeftijd').click();
+
+            const field = page.getByRole('textbox', { name: 'Leeftijd' });
+            await expect.element(field).toHaveValue('7');
+            await expect.element(page.getByRole('option', { name: 'Groter dan of gelijk aan' })).toHaveAttribute('aria-checked', 'true');
+            await expect.element(segment(1, 'Leeftijd')).toHaveAttribute('aria-expanded', 'true');
+            expectBelow(segment(1, 'Leeftijd').element());
+
+            await field.fill('9');
+            await page.getByRole('option', { name: 'Kleiner dan', exact: true }).click();
             // Nothing changes before the change is applied
             expect(filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
-
             await page.getByRole('button', { name: 'Toepassen' }).click();
 
-            await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen', 'kapoenen'] } }, { age: { $gte: 7 } }] });
+            await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $lt: 9 } }] });
+            await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+        });
+
+        test('opens the same field with the value of a number filter, and removes the filter when it is cleared', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
+            renderInApp(filter);
+
+            await segment(1, '7').click();
+
+            const field = page.getByRole('textbox', { name: 'Leeftijd' });
+            await expect.element(field).toHaveValue('7');
+            await expect.element(segment(1, '7')).toHaveAttribute('aria-expanded', 'true');
+
+            await field.fill('');
+            await page.getByRole('button', { name: 'Toepassen' }).click();
+
+            await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['welpen'] } });
+        });
+
+        test('opens the field of a text filter for an operator that needs a value it does not have yet', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ groupId: { $in: ['welpen'] } });
+            const empty = email.create();
+            empty.mode = StringFilterMode.Empty;
+            filter.filters.push(empty);
+            renderInApp(filter);
+
+            await segment(1, 'is leeg').click();
+            await page.getByRole('option', { name: 'bevat', exact: true }).click();
+
+            // Saving “bevat” without a text would remove the filter, so the field opens with the chosen operator
+            const field = page.getByTestId('menu-field');
+            await expect.element(field).toBeVisible();
+            await expect.element(page.getByRole('option', { name: 'Bevat', exact: true })).toHaveAttribute('aria-checked', 'true');
+            expect(filter.filters).toHaveLength(2);
+
+            await field.fill('gent');
+            await page.getByRole('button', { name: 'Toepassen' }).click();
+
+            await expect.element(page.getByTestId('filter-pill').nth(1)).toHaveTextContent(/E-mailadres\s*bevat\s*gent/);
+            await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+            await expect.element(segment(1, 'bevat')).toHaveAttribute('aria-expanded', 'false');
+        });
+
+        test.each<[string, StamhoofdFilter]>([
+            ['a filter group with “of”', { $and: [{ $or: [{ groupId: { $in: ['givers'] } }, { age: { $gt: 16 } }] }, { status: { $in: ['created'] } }] }],
+            ['a table filter that combines with “of”', { $or: [{ groupId: { $in: ['givers'] } }, { age: { $gt: 16 } }] }],
+        ])('opens the filter editor below %s, which shows as open until it closes', async (_name, stored) => {
+            await page.viewport(1000, 800);
+            const filter = readFilter(stored);
+            renderInApp(filter);
+            const group = segment(0, 'Leeftijdsgroep is Givers of Leeftijd > 16');
+
+            await group.click();
+
+            await expect.poll(() => document.querySelector('.positionable-sheet')).not.toBeNull();
+            await expect.element(group).toHaveAttribute('aria-expanded', 'true');
+            expectBelow(group.element());
+
+            await userEvent.keyboard('{Escape}');
+            await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+            await expect.element(group).toHaveAttribute('aria-expanded', 'false');
         });
 
         test('chooses between “Heeft” and “Heeft geen” with the operator of a relation', async () => {
@@ -234,6 +413,7 @@ describe('UIFilterPills', () => {
 
             await page.getByRole('button', { name: 'Heeft', exact: true }).click();
             await expect.element(page.getByRole('heading', { name: 'Huidige inschrijving' }), { timeout: 5000 }).toBeVisible();
+            await expect.element(page.getByRole('button', { name: 'Heeft', exact: true })).toHaveAttribute('aria-expanded', 'true');
             await expect.element(page.getByRole('option', { name: 'Heeft', exact: true })).toHaveAttribute('aria-checked', 'true');
             await page.getByRole('option', { name: 'Heeft geen' }).click();
 
@@ -241,6 +421,7 @@ describe('UIFilterPills', () => {
             await expect.element(page.getByRole('button', { name: 'Heeft geen', exact: true })).toBeVisible();
             // The choice closes the menu
             await expect.poll(() => document.querySelector('.st-menu')).toBeNull();
+            await expect.element(page.getByRole('button', { name: 'Heeft geen', exact: true })).toHaveAttribute('aria-expanded', 'false');
         });
 
         test('opens the conditions of a relation in a popover with its name', async () => {
@@ -264,6 +445,14 @@ describe('UIFilterPills', () => {
             const condition = page.getByTestId('condition-pill');
             await expect.element(condition, { timeout: 5000 }).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
             await expect.element(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
+
+            // A condition has the same click zones as the pills of the table
+            const operator = condition.getByRole('button', { name: 'is', exact: true });
+            await operator.click();
+            await expect.element(operator).toHaveAttribute('aria-expanded', 'true');
+            await page.getByRole('option', { name: 'is niet', exact: true }).click();
+            await expect.poll(() => filter.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { registrations: { $elemMatch: { $not: { groupId: { $in: ['welpen'] } } } } }] });
+            await expect.element(condition.getByRole('button', { name: 'is niet', exact: true })).toHaveAttribute('aria-expanded', 'false');
         });
 
         test('removes a relation whose popover closes without conditions', async () => {
@@ -277,17 +466,6 @@ describe('UIFilterPills', () => {
             expect(filter.filters).toHaveLength(2);
 
             await userEvent.keyboard('{Escape}');
-
-            await expect.poll(() => filter.build()).toEqual({ age: { $gte: 7 } });
-        });
-
-        test('removes the filter that is deleted in the editor', async () => {
-            const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
-            renderInApp(filter);
-
-            await page.getByRole('button', { name: 'Welpen' }).click();
-            await expect.poll(() => document.querySelector('button.icon.trash')).not.toBeNull();
-            (document.querySelector('button.icon.trash') as HTMLElement).click();
 
             await expect.poll(() => filter.build()).toEqual({ age: { $gte: 7 } });
         });
