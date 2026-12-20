@@ -17,11 +17,12 @@
         variant="menu"
         @keydown.esc.stop.prevent="open = false"
     >
-        <STMenu disable-pop :title="$t('Weergave')" :submit-label="$t('Klaar')" @submit="open = false">
+        <STMenu disable-pop :label="$t('Weergave')" :submit-label="$t('Klaar')" @submit="open = false">
             <template #prefix>
                 <div ref="settings" class="display-settings">
                     <STSegmentedControl
                         v-if="!mobile && hasListRow"
+                        size="small"
                         :items="['columns', 'list']"
                         :labels="[$t('Kolommen'), $t('Lijst')]"
                         :model-value="preferences.mode.value"

@@ -1,3 +1,8 @@
+import '@stamhoofd/scss/base/responsive-helpers.scss';
+import '@stamhoofd/scss/components/buttons.scss';
+import '@stamhoofd/scss/components/inputs.scss';
+import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
+import type { UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth';
 import { Column } from '#tables/classes/Column';
 import type { TableAction } from '#tables/classes/TableAction';
@@ -28,7 +33,7 @@ afterEach(async () => {
     await Promise.all([modeKey, visibilityKey, legacyKey].map(key => Storage.keyValue.removeItem(key)));
 });
 
-async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false } = {}) {
+async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000, enabled = false, filterBuilders = null as UIFilterBuilders | null } = {}) {
     await page.viewport(initialWidth, 800);
     const width = useDeviceWidth();
     await expect.poll(() => width.value).toBe(initialWidth);
@@ -46,6 +51,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
         props: {
             title: 'Items',
             onClick: open,
+            filterBuilders,
             allColumns: [column, extra],
             columnConfigurationId: id,
             tableObjectFetcher,
@@ -93,6 +99,36 @@ function mountedPreferences() {
     expect(useTableViewPreferences).toHaveBeenCalledOnce();
     return vi.mocked(useTableViewPreferences).mock.results[0].value;
 }
+
+test.each([320, 510, 2561])('aligns the full list and spaces the search actions at %i px', async (initialWidth) => {
+    const filterBuilders = [new StringFilterBuilder({ key: 'id', name: 'Nummer' })];
+    await useTable(true, { enabled: true, initialWidth, filterBuilders });
+    const bar = document.querySelector<HTMLElement>('[data-testid=table] .input-with-buttons')!;
+    const search = bar.querySelector('input')!.getBoundingClientRect();
+    const [filter, display] = [...bar.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+    const row = document.querySelector('[data-testid=table-list] [data-testid=table-row]')!.getBoundingClientRect();
+    const bounds = bar.getBoundingClientRect();
+    expect.soft(row.left).toBeCloseTo(bounds.left);
+    expect.soft(row.right).toBeCloseTo(bounds.right);
+    expect.soft(filter.left - search.right).toBeGreaterThanOrEqual(15);
+    expect.soft(display.left - filter.right).toBeGreaterThanOrEqual(20);
+    expect(display.right).toBeLessThanOrEqual(bounds.right + 1);
+    expect(search.width).toBeGreaterThan(100);
+});
+
+test('only offers display settings beside search for an empty filter list', async () => {
+    await useTable(true, { enabled: true, filterBuilders: [] });
+    const display = page.getByRole('button', { name: 'Weergave' });
+    await expect.element(display).toBeVisible();
+    expect(page.getByRole('button', { name: 'Filter' }).query()).toBeNull();
+    const search = page.getByTestId('search-input').element();
+    const width = search.getBoundingClientRect().width;
+    await display.click();
+    await expect.element(page.getByRole('dialog', { name: 'Weergave' })).toBeVisible();
+    expect(search.getBoundingClientRect().width).toBe(width);
+    await page.getByRole('button', { name: 'Klaar' }).click();
+    expect(search.getBoundingClientRect().width).toBe(width);
+});
 
 test('captures list defaults before restoring a different desktop selection', async () => {
     await Storage.keyValue.setItem(legacyKey, JSON.stringify({

@@ -1,6 +1,7 @@
 <template>
     <div
         class="segmented-control"
+        :data-size="size"
         :role="items.length ? 'radiogroup' : undefined"
         :aria-label="items.length ? names.join(', ') : undefined"
     >
@@ -45,12 +46,15 @@ const model = defineModel<any>();
 
 const props = withDefaults(defineProps<{
     items: any[];
+    /** Compact menus use small (28 px). The default medium control is 38 px tall. */
+    size?: 'small' | 'medium';
     /** Values from items that cannot be selected. */
     disabledItems?: unknown[];
     labels?: string[] | null;
     /** Shown instead of the labels, which become the tooltips */
     icons?: string[] | null;
 }>(), {
+    size: 'medium',
     disabledItems: () => [],
     labels: null,
     icons: null,
@@ -112,22 +116,18 @@ function onKeydown(event: KeyboardEvent, index: number) {
 @use '@stamhoofd/scss/base/text-styles.scss';
 
 $segmented-control-border-width: 1px;
-$segmented-control-height: 38px;
-$segmented-control-inner-height: $segmented-control-height - $segmented-control-border-width * 2;
-
-$border-radius: 11px;
+$segmented-control-inner-height: calc(var(--segmented-control-height) - $segmented-control-border-width * 2);
+$inner-radius: calc(var(--segmented-control-radius) - $segmented-control-border-width);
 
 .segmented-control {
+    --segmented-control-height: 38px;
+    --segmented-control-radius: 11px;
     margin-bottom: 15px;
-
-    @media (max-width: 550px) {
-        margin-bottom: 15px;
-    }
     user-select: none;
     -webkit-touch-callout: none;
     background: $color-background-shade-darker;
     padding: $segmented-control-border-width;
-    border-radius: $border-radius;
+    border-radius: var(--segmented-control-radius);
     width: 100%;
     box-sizing: border-box;
     display: flex;
@@ -136,8 +136,15 @@ $border-radius: 11px;
     overflow: hidden;
     @extend %style-button;
     font-weight: normal;
-    height: $segmented-control-height;
+    height: var(--segmented-control-height);
     contain: strict;
+
+    &[data-size='small'] {
+        --segmented-control-height: 28px;
+        --segmented-control-radius: 8px;
+        margin-bottom: 0;
+        font-size: 13px;
+    }
 
     & > .item {
         flex-grow: 1;
@@ -159,7 +166,7 @@ $border-radius: 11px;
         &:focus-visible {
             outline: 2px solid currentColor;
             outline-offset: -2px;
-            border-radius: $border-radius - $segmented-control-border-width;
+            border-radius: $inner-radius;
         }
 
         &::before {
@@ -212,8 +219,8 @@ $border-radius: 11px;
                 left: 10px;
                 right: 10px;
                 top: 0;
-                height: $segmented-control-inner-height;;
-                line-height: $segmented-control-inner-height;;
+                height: $segmented-control-inner-height;
+                line-height: $segmented-control-inner-height;
                 text-align: center;
                 text-overflow: ellipsis;
                 font-weight: 600;
@@ -257,7 +264,7 @@ $border-radius: 11px;
         // Width needs to be correct, because transformX will use percentages!
         position: absolute;
         top: $segmented-control-border-width;
-        height: $segmented-control-inner-height;;
+        height: $segmented-control-inner-height;
         left: $segmented-control-border-width;
         right: $segmented-control-border-width;
         z-index: -1;
@@ -273,7 +280,7 @@ $border-radius: 11px;
             top: 0;
             height: $segmented-control-inner-height;
             background: $color-background;
-            border-radius: $border-radius - $segmented-control-border-width;
+            border-radius: $inner-radius;
             border: $border-width solid $color-border;
             box-sizing: border-box;
 

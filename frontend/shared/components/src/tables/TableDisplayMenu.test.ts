@@ -52,8 +52,18 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
 const field = (name: string) => page.getByRole('listbox').getByRole('option', { name, exact: true });
 const dropdown = (name: string) => page.getByRole('combobox', { name });
 
+test.each([false, true])('names the display menu without a redundant heading (mobile: %s)', async (mobile) => {
+    await showMenu(mobile);
+    const dialog = page.getByRole('dialog', { name: 'Weergave' });
+    await expect.element(dialog.getByRole('listbox', { name: 'Weergave' })).toBeVisible();
+    expect(dialog.getByRole('heading', { name: 'Weergave' }).query()).toBeNull();
+    await dialog.getByRole('button', { name: 'Klaar' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+});
+
 test('keeps list fields independent of column visibility when switching and reopening', async () => {
     const { trigger, onSort, name, number } = await showMenu();
+    expect(page.getByRole('radiogroup').element().getBoundingClientRect().height).toBe(28);
     expect(field('Naam').query()).toBeNull();
     expect(dropdown('Groeperen op').query()).toBeNull();
     await field('Status').click();

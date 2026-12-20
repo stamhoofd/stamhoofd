@@ -142,11 +142,9 @@ const meta = {
             <STView :inert="phone && open" title="Bestellingen" width="full" disable-pop disable-dismiss>
                 <template #title><STTitle>Bestellingen<template #suffix>{{ count }}</template></STTitle></template>
                 <STSearchBar v-model="search" placeholder="Zoeken">
-                    <div style="display: flex; align-items: center; gap: 6px">
-                        <STFilterButton size="small" disabled />
-                        <STFilterButton size="small" label="Weergave" icon="sliders" :active="grouped" active-description="Groepering actief" aria-haspopup="dialog"
-                            :aria-expanded="open" @click="anchor = $event.currentTarget; open = true" />
-                    </div>
+                    <STFilterButton size="small" disabled />
+                    <STFilterButton size="small" label="Weergave" icon="sliders" :active="grouped" active-description="Groepering actief" aria-haspopup="dialog"
+                        :aria-expanded="open" @click="anchor = $event.currentTarget; open = true" />
                 </STSearchBar>
                 <template v-for="section in groups" :key="section.name">
                     <STTableGroupHeader v-if="grouped" :label="section.name" :count="section.rows.length"
@@ -181,10 +179,10 @@ const meta = {
             <component :is="phone ? 'STBottomSheet' : 'STSheet'" v-if="open"
                 v-bind="phone ? { label: 'Weergave' } : { open: true, anchor, title: 'Weergave', closeLabel: 'Klaar', variant: 'menu' }"
                 @update:open="open = $event" @close="open = false" @keydown.esc="open = false">
-                <STMenu title="Weergave" submit-label="Klaar" @submit="open = false">
+                <STMenu label="Weergave" submit-label="Klaar" @submit="open = false">
                     <template #prefix>
                         <div ref="settings" class="display-settings">
-                            <STSegmentedControl v-if="!phone && !args.columnsOnly" v-model="mode" :items="['Kolommen', 'Lijst']" />
+                            <STSegmentedControl v-if="!phone && !args.columnsOnly" v-model="mode" size="small" :items="['Kolommen', 'Lijst']" />
                             <div class="display-fields">
                                 <WeergaveDropdown :model-value="list ? group : ''" label="Groeperen op" :disabled="!list" @update:model-value="group = $event; groupOrder = '0'">
                                     <option value="">Niet groeperen</option>

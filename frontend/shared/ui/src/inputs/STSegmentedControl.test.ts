@@ -4,6 +4,24 @@ import { render } from 'vitest-browser-vue';
 import { h, nextTick, ref } from 'vue';
 import STSegmentedControl from './STSegmentedControl.vue';
 
+test('sizes the controls, text and selection indicator together and defaults to medium', async () => {
+    const props: InstanceType<typeof STSegmentedControl>['$props'] = { items: ['Kolommen', 'Lijst'], modelValue: 'Lijst' };
+    const screen = render(STSegmentedControl, { props });
+    const group = screen.getByRole('radiogroup').element();
+    expect(group.getBoundingClientRect().height).toBe(38);
+
+    for (const size of ['small', 'medium'] as const) {
+        await screen.rerender({ ...props, size });
+        const height = size === 'small' ? 28 : 38;
+        const radio = screen.getByRole('radio', { name: 'Lijst' }).element();
+        const text = radio.querySelector('[data-text]')!;
+        expect(group.getBoundingClientRect().height).toBe(height);
+        expect(radio.getBoundingClientRect().height).toBe(height - 2);
+        expect(getComputedStyle(text, '::after').lineHeight).toBe((height - 2) + 'px');
+        expect(group.querySelector('.pointer > div')!.getBoundingClientRect().height).toBe(height - 2);
+    }
+});
+
 test('updates the model on click and follows external changes', async () => {
     const selection = ref(1);
     const screen = render(() => h(STSegmentedControl, {

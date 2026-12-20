@@ -76,10 +76,6 @@ function toggle() {
         display: flex;
         flex: 0 0 32px;
         color: $color-gray-1;
-
-        @media (max-width: 550px) {
-            flex-basis: 20px;
-        }
     }
 
     .symbol {

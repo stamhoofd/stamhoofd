@@ -75,8 +75,7 @@ function onLongPress(event: TouchEvent) {
 
 <style scoped lang="scss">
 .table-list-body {
-    max-width: 840px;
-    margin: 0 auto;
+    margin: 0;
     box-sizing: border-box;
     overflow-anchor: none;
     overflow: clip;

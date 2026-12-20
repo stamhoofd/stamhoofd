@@ -92,11 +92,6 @@ function onSelectionClick(event: MouseEvent) {
     &.selectable {
         grid-template-columns: 32px minmax(0, 1fr);
         --action-start: 42px;
-
-        @media (max-width: 550px) {
-            grid-template-columns: 20px minmax(0, 1fr);
-            --action-start: 30px;
-        }
     }
 
     .selection {
