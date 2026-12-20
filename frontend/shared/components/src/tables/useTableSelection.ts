@@ -122,6 +122,19 @@ export function useTableSelection<Value extends TableListable>(
         return { count, all: markedRows.size === 0 };
     });
 
+    // Sorting discards the loaded pages, but keeps the same query and selection.
+    watch(() => props.tableObjectFetcher.sort, () => {
+        if (!markedRowsAreSelected.value && matchingMarkedRows.value && partialSelectionCount.value !== 0) {
+            const remaining = values.value.length - matchingMarkedRows.value.length;
+            partialSelectionCount.value = remaining > 0 ? remaining : null;
+        }
+    }, { flush: 'sync' });
+    watch(() => props.tableObjectFetcher.totalFilteredCount, () => {
+        if (partialSelectionCount.value !== 0) {
+            partialSelectionCount.value = null;
+        }
+    }, { flush: 'sync' });
+
     const isAllSelected = computed({
         get: () => {
             if (matchingSelection.value) {
@@ -368,10 +381,10 @@ export function useTableSelection<Value extends TableListable>(
     function buildMenuSelection() {
         const selection = buildSelectionObject();
         // Pin single-row actions to the remaining order while bulk actions keep the inverse filter.
-        if ((grouped.value || selectedInGroup.value) && selection.markedRowsAreSelected === false && props.tableObjectFetcher.totalFilteredCount === values.value.length && groupedSelectionCount.value === 1) {
-            const remaining = values.value.find(row => !selection.markedRows.has(row.id));
-            if (remaining) {
-                return { selection, singleSelection: buildSelectionObject([remaining], true) };
+        if ((grouped.value || selectedInGroup.value) && selection.markedRowsAreSelected === false && groupedSelectionCount.value === 1 && (matchingMarkedRows.value || partialSelectionCount.value === 1)) {
+            const remaining = values.value.filter(row => !selection.markedRows.has(row.id));
+            if (remaining.length === 1) {
+                return { selection, singleSelection: buildSelectionObject(remaining, true) };
             }
         }
         return { selection };
@@ -485,18 +498,24 @@ export function useTableSelection<Value extends TableListable>(
         const { signal } = check.controller;
         // Pending and failed checks must never select rows revealed by widening the filter.
         partialSelectionCount.value = 0;
-        // Prefer the original total so a new order cannot revive an empty selection.
-        // Without a total, count the remaining matches directly.
-        const request = buildSelectionObject([...markedRows.value.values()], total !== null).filter;
+        const exclusions = [...markedRows.value.values()];
+        const remainingRequest = buildSelectionObject(exclusions, false).filter;
+        const excludedRequest = total === null ? null : buildSelectionObject(exclusions, true).filter;
+        const fetcher = props.tableObjectFetcher.objectFetcher;
         try {
-            const count = await props.tableObjectFetcher.objectFetcher.fetchCount(request, { signal });
+            // A deleted exclusion makes the previous total unreliable. Count the remaining matches directly.
+            const remaining = await fetcher.fetchCount(remainingRequest, { signal });
             if (signal.aborted) {
                 return;
             }
-            const remaining = total === null ? count : total - count;
-            if (remaining === 0) {
+            // If all original matches were excluded, any remaining orders were added during the check.
+            const cleared = remaining === 0 || (excludedRequest && await fetcher.fetchCount(excludedRequest, { signal }) === total);
+            if (signal.aborted) {
+                return;
+            }
+            if (cleared) {
                 isAllSelected.value = false;
-            } else if (remaining > 0) {
+            } else {
                 partialSelectionCount.value = check.queryChanged ? null : remaining;
             }
         } catch (error) {

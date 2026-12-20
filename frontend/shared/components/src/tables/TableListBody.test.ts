@@ -788,8 +788,41 @@ async function mountSortedOrders(search = '') {
     await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
     expect(fetcher.objects).toHaveLength(10);
     expect(fetcher.nextRequest).not.toBeNull();
-    return { fetcher, selection, find, orders, stored };
+    return { fetcher, selection, find, orders, stored, actions: table.actions, present: table.present };
 }
+
+test.each(['general', 'context'])('offers single-order actions in the %s menu after sorting 119 exclusions onto multiple pages', async (entry) => {
+    const { selection, find, actions, present, orders } = await mountSortedOrders('Peeters');
+    const names = ['Open', 'Bewerken', 'Kopieer'];
+    const handled = vi.fn();
+    for (const name of names) {
+        actions.push(new InMemoryTableAction<Item>({
+            name, singleSelection: true, allowAutoSelectAll: false, handler: handled,
+        }));
+    }
+    if (entry === 'context') {
+        find('119')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    }
+    const props = entry === 'context'
+        ? present.mock.calls.at(-1)![0].components[0].properties
+        : { actions, ...selection.buildMenuSelection() };
+    const menu = render(TableActionsContextMenu, {
+        props,
+        global: {
+            config: { globalProperties: { $t, STAMHOOFD } as any },
+            provide: { reactive_navigation_pop: vi.fn().mockResolvedValue(undefined) },
+        },
+    });
+    await nextTick();
+    const titles = [...document.querySelectorAll<HTMLElement>('[data-testid=context-menu-item-title]')];
+    expect(titles.map(title => title.textContent)).toEqual(expect.arrayContaining(names));
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+    expect(props.selection.markedRowsAreSelected).toBe(false);
+    expect(props.selection.markedRows.size).toBe(119);
+    await userEvent.click(titles.find(title => title.textContent === 'Open')!);
+    await expect.poll(() => handled.mock.calls).toEqual([[[orders[0]], true]]);
+    await menu.unmount();
+});
 
 test('clears the last grouped selection on the first page after sorting 120 orders again', async () => {
     const { fetcher, selection, find, orders, stored } = await mountSortedOrders();
@@ -812,8 +845,8 @@ test('clears the last grouped selection on the first page after sorting 120 orde
     expect(selection.hasSelection.value).toBe(false);
 });
 
-test.each(['known total', 'unknown total', 'failed count', 'new choice'])('keeps the last exclusion tied to the original search after clearing it (%s)', async (scenario) => {
-    const { fetcher, selection, find, stored } = await mountSortedOrders('Peeters');
+test.each(['known total', 'unknown total', 'failed count', 'new choice', 'deleted exclusion'])('keeps the last exclusion tied to the original search after clearing it (%s)', async (scenario) => {
+    const { fetcher, selection, find, stored, orders } = await mountSortedOrders('Peeters');
     const originalCount = fetcher.objectFetcher.fetchCount;
     let finish!: () => void;
     const delayed = new Promise<void>(resolve => finish = resolve);
@@ -830,6 +863,11 @@ test.each(['known total', 'unknown total', 'failed count', 'new choice'])('keeps
     find('119')!.querySelector('input')!.click();
     expect(count).toHaveBeenCalledOnce();
     expect(count.mock.calls[0][0].search).toBe('Peeters');
+    if (scenario === 'deleted exclusion') {
+        expect(orders.pop()?.id).toBe('0');
+        expect(stored.pop()?.id).toBe('0');
+        fetcher.totalCount = stored.length;
+    }
     fetcher.setSearchQuery('');
     await expect.poll(() => find('121')?.querySelector('input')?.checked).toBe(false);
     expect(count.mock.calls[0][1]?.signal?.aborted).toBe(false);
@@ -880,7 +918,7 @@ test.each(['remaining order', 'new choice', 'failed count', 'new order'])('check
     await afterScroll();
     let finish!: () => void;
     const delayed = new Promise<void>(resolve => finish = resolve);
-    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockImplementationOnce(async (request) => {
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockImplementation(async (request) => {
         await delayed;
         if (scenario === 'failed count') {
             throw new Error('Count unavailable');
