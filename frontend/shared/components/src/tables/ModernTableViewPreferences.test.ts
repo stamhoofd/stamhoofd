@@ -122,7 +122,8 @@ test.each([320, 510, 2561])('aligns the full list and spaces the search actions 
     expect(search.width).toBeGreaterThan(100);
 
     await page.getByRole('button', { name: 'Filter' }).click();
-    expect(present).toHaveBeenCalledOnce();
+    // The filter sheet opens once its view loaded
+    await expect.poll(() => present.mock.calls.length).toBe(1);
     expect(present.mock.calls[0][0].modalDisplayStyle).toBe(initialWidth < 800 ? 'bottom-sheet' : 'popup');
 
     if (initialWidth < 600) {

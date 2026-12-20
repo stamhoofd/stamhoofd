@@ -3,14 +3,19 @@ import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
+import type { Locator } from 'vitest/browser';
 import { page } from 'vitest/browser';
 import type { Component } from 'vue';
 import { defineComponent, h, reactive } from 'vue';
 import { renderInModalStack } from '../../tests/helpers/openFilterSheet';
 import { usePositionableSheet } from '../tables/usePositionableSheet';
 import { filterSheetWidth, useEditFilterInGroup } from './components/useEditFilterInGroup';
+import UIFilterConditionList from './components/UIFilterConditionList.vue';
+import { useFilterListSheet } from './components/useFilterListSheet';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
@@ -39,6 +44,15 @@ const root = new GroupUIFilterBuilder({
     ],
 });
 
+const registration = new GroupUIFilterBuilder({
+    name: 'inschrijving',
+    icon: 'links',
+    builders: [status, period],
+    wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
+});
+/** The filter of a table with pills, with a relation. */
+const pillRoot = new GroupUIFilterBuilder({ icon: 'category', builders: [status, period, registration] });
+
 type Frame = {
     time: number;
     sheetWidth: number;
@@ -50,8 +64,9 @@ type Frame = {
     enteringCoversController: boolean | null;
 };
 
+/** The sheet below a button, or the bottom sheet on a phone. */
 function sheetSurface() {
-    return document.querySelector<HTMLElement>('.positionable-sheet > div:first-child');
+    return document.querySelector<HTMLElement>('.positionable-sheet > div:first-child, .st-bottom-sheet > .surface');
 }
 
 function sheetController() {
@@ -194,14 +209,59 @@ const OpenGroupPopover = defineComponent({
     },
 });
 
-async function renderApp(opener: Component, filter: GroupUIFilter) {
+const OpenFromPill = defineComponent({
+    props: { filter: { type: Object, required: true }, segment: { type: String, required: true } },
+    setup(props) {
+        const { editFilterInGroup } = useEditFilterInGroup();
+        // Like a click on a part of the pill of the first condition
+        const open = (event: MouseEvent) => {
+            const group = props.filter as GroupUIFilter;
+            return editFilterInGroup(group, group.filters[0], props.segment as FilterPillSegment, event);
+        };
+        return () => h('button', { type: 'button', onClick: open }, 'Open');
+    },
+});
+
+/**
+ * The sheet opens at its final size: from the first frame in which it shows, it has the size it keeps. It does not show
+ * a loading view first and then animate to the size of its view.
+ */
+function expectOpenAtFinalSize(frames: Frame[]) {
+    const description = describeFrames(frames);
+    expect(frames.length, description).toBeGreaterThan(2);
+    const last = frames[frames.length - 1];
+    for (const frame of frames) {
+        expect(frame.sheetWidth, description).toBeCloseTo(last.sheetWidth, 0);
+        expect(frame.sheetHeight, description).toBeCloseTo(last.sheetHeight, 0);
+    }
+}
+
+const OpenFilterList = defineComponent({
+    props: { filter: { type: Object, required: true } },
+    setup(props) {
+        const { presentFilterList } = useFilterListSheet();
+        // Like the filter button of a table without filter pills
+        const open = (event: MouseEvent) => presentFilterList(event, props.filter as GroupUIFilter);
+        return () => h('button', { type: 'button', onClick: open }, 'Open');
+    },
+});
+
+const ConditionList = defineComponent({
+    props: { filter: { type: Object, required: true } },
+    setup: () => () => h(UIFilterConditionList, { 'builder': root, 'modelValue': null, 'onUpdate:modelValue': () => {} }),
+});
+
+async function renderApp(opener: Component, filter: GroupUIFilter, props: Record<string, unknown> = {}, options: { phone?: boolean } = {}) {
     // Like chunks the browser already loaded: the views still load asynchronously, but without waiting for the network
     await Promise.all([
         import('./UIFilterSheetRootView.vue'),
         import('./MultipleChoiceUIFilterSheetView.vue'),
         import('./components/UIFilterGroupPopover.vue'),
+        import('./UIFilterOperatorSheetView.vue'),
+        import('./RelationOperatorSheetView.vue'),
+        import('./UIFilterListSheetView.vue'),
     ]);
-    await renderInModalStack(new ComponentWithProperties(opener, { filter }), { animations: true });
+    await renderInModalStack(new ComponentWithProperties(opener, { filter, ...props }), { animations: true, ...options });
 }
 
 describe('Animations of the compact filter sheet', () => {
@@ -211,14 +271,14 @@ describe('Animations of the compact filter sheet', () => {
         vi.spyOn(console, 'info').mockImplementation(() => {});
     });
 
-    test('opens, and slides to a filter and back without the views showing through each other or the height jumping at the end', { timeout: 60_000 }, async () => {
+    test('opens at its final size, and slides to a filter and back without the views showing through each other or the height jumping at the end', { timeout: 60_000 }, async () => {
         await renderApp(OpenFilterSheet, reactive<object>(root.create()) as GroupUIFilter);
 
         let stop = recordFrames();
         await page.getByRole('button', { name: 'Open' }).click();
         await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeInTheDocument();
         await waitUntilSettled();
-        expectSizeWithoutJump(stop());
+        expectOpenAtFinalSize(stop());
 
         stop = recordFrames();
         await page.getByRole('option', { name: 'Status' }).click();
@@ -237,7 +297,7 @@ describe('Animations of the compact filter sheet', () => {
         expectSizeWithoutJump(frames);
     });
 
-    test('opens the popover of a filter group at the size of its conditions, without a jump at the end', { timeout: 60_000 }, async () => {
+    test('opens the popover of a filter group at the size of its conditions', { timeout: 60_000 }, async () => {
         const table = reactive<object>(root.fromFilter({ $or: [{ status: { $in: ['nieuw'] } }, { periodId: { $in: ['2025-2026'] } }] })!) as GroupUIFilter;
         await renderApp(OpenGroupPopover, table);
 
@@ -245,6 +305,40 @@ describe('Animations of the compact filter sheet', () => {
         await page.getByRole('button', { name: 'Open' }).click();
         await expect.element(page.getByTestId('condition-pill').first(), { timeout: 10_000 }).toBeVisible();
         await waitUntilSettled();
-        expectSizeWithoutJump(stop());
+        expectOpenAtFinalSize(stop());
+    });
+
+    test.each<{ part: string; filter: StamhoofdFilter; segment: FilterPillSegment; content: () => Locator }>([
+        { part: 'the operators of a filter', filter: { status: { $in: ['nieuw'] } }, segment: 'operator', content: () => page.getByRole('option').first() },
+        { part: 'the value of a filter', filter: { status: { $in: ['nieuw'] } }, segment: 'value', content: () => page.getByRole('heading', { name: 'Status' }) },
+        { part: 'the operators of a relation', filter: { registrations: { $elemMatch: { status: { $in: ['nieuw'] } } } }, segment: 'operator', content: () => page.getByRole('option').first() },
+    ])('opens $part from its pill at its final size', { timeout: 60_000 }, async ({ filter, segment, content }) => {
+        await renderApp(OpenFromPill, reactive<object>(pillRoot.fromFilter(filter)!) as GroupUIFilter, { segment });
+
+        const stop = recordFrames();
+        await page.getByRole('button', { name: 'Open' }).click();
+        await expect.element(content(), { timeout: 10_000 }).toBeVisible();
+        await waitUntilSettled();
+        expectOpenAtFinalSize(stop());
+    });
+
+    test('opens the active filters in a bottom sheet on a phone at their final size', { timeout: 60_000 }, async () => {
+        await renderApp(OpenFilterList, reactive<object>(root.fromFilter({ status: { $in: ['nieuw'] } })!) as GroupUIFilter, {}, { phone: true });
+
+        const stop = recordFrames();
+        await page.getByRole('button', { name: 'Open' }).click();
+        await expect.element(page.getByRole('group', { name: 'Filters' }), { timeout: 10_000 }).toBeVisible();
+        await waitUntilSettled();
+        expectOpenAtFinalSize(stop());
+    });
+
+    test('opens the filters from + Voorwaarde in a bottom sheet on a phone at their final size', { timeout: 60_000 }, async () => {
+        await renderApp(ConditionList, reactive<object>(root.create()) as GroupUIFilter, {}, { phone: true });
+
+        const stop = recordFrames();
+        await page.getByRole('button', { name: /Voorwaarde/ }).click();
+        await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeVisible();
+        await waitUntilSettled();
+        expectOpenAtFinalSize(stop());
     });
 });

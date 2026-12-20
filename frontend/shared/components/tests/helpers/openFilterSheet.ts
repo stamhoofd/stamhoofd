@@ -1,4 +1,5 @@
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
+import STBottomSheet from '@stamhoofd/ui/overlays/STBottomSheet.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { expect } from 'vitest';
 import { page } from 'vitest/browser';
@@ -39,17 +40,23 @@ export async function openInFilterSheet(root: ComponentWithProperties, buttonPos
 /**
  * Renders `root` in an app with a modal stack, wide enough for positionable sheets.
  * `animations` keeps the transitions of the navigation, which the test renderer stubs by default.
+ * `phone` renders it as wide as a phone on a mobile device instead, where sheets open as a bottom sheet.
  */
-export async function renderInModalStack(root: ComponentWithProperties, options: { animations?: boolean } = {}) {
-    await page.viewport(1000, 800);
+export async function renderInModalStack(root: ComponentWithProperties, options: { animations?: boolean; phone?: boolean } = {}) {
+    if (options.phone) {
+        await page.viewport(390, 844);
+    } else {
+        await page.viewport(1000, 800);
+    }
     render(TestAppWithModalStackComponent, {
         props: { root },
         // The editor views use globals that the app registers in VueGlobalHelper
         global: {
-            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text), STAMHOOFD } as any },
+            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text), STAMHOOFD, $isMobile: !!options.phone } as any },
             components: { STErrorsDefault, STNavigationBar },
             directives: { autofocus: {}, tooltip: {} },
             stubs: options.animations ? { 'transition': false, 'transition-group': false } : {},
+            provide: options.phone ? { navigation_bottomSheetSurface: STBottomSheet } : {},
         },
     });
 }

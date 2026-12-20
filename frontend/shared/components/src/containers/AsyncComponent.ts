@@ -1,5 +1,5 @@
 import type { ImportRetryMethod } from '@stamhoofd/browser-navigation';
-import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { isModuleImportError } from '@stamhoofd/frontend-notifications/isModuleImportError';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
@@ -202,6 +202,9 @@ export function PromiseComponent(component: () => Promise<ComponentWithPropertie
     });
 }
 
+/** Components created by AsyncComponent, which only load a module (unlike a PromiseComponent, which can load data). */
+const asyncComponents = new WeakSet<ComponentWithProperties>();
+
 export function AsyncComponent(
     component: () => Promise<any>,
     properties = {},
@@ -211,5 +214,48 @@ export function AsyncComponent(
         const c = (await importWithRetry(component, []));
         return new ComponentWithProperties('default' in c ? c.default : c, properties, options);
     };
-    return PromiseComponent(load);
+    const promiseComponent = PromiseComponent(load);
+    asyncComponents.add(promiseComponent);
+    return promiseComponent;
+}
+
+/**
+ * How long a sheet waits for the view of an AsyncComponent before it opens with a loading view instead. A loaded chunk
+ * takes far less; a chunk that still has to come over the network opens like before, without a long wait after the click.
+ */
+const loadBeforePresentTimeout = 300;
+
+/**
+ * Loads the view of an AsyncComponent, or of an AsyncComponent that is the `root` of a NavigationController, before it
+ * is presented. A sheet that sizes itself to its view then opens at that size, instead of at the size of a loading view
+ * that it animates away from once the view loaded.
+ *
+ * - The loaded view gets the properties that were set on the AsyncComponent, such as vnode hooks.
+ * - The root of a NavigationController is replaced in place, so references to the controller stay valid.
+ * - The component stays as it is when it is no AsyncComponent, when it carries navigation state that only PromiseView
+ *   passes on (routes, history, provide), when loading fails (it shows the error) or when loading takes longer than
+ *   `loadBeforePresentTimeout`.
+ */
+export async function loadAsyncComponent(component: ComponentWithProperties): Promise<ComponentWithProperties> {
+    if (component.component === NavigationController) {
+        const root: unknown = component.properties.root;
+        if (root instanceof ComponentWithProperties) {
+            component.properties.root = await loadAsyncComponent(root);
+        }
+        return component;
+    }
+    if (!asyncComponents.has(component) || component.checkRoutes || component.historyIndex !== null || Object.keys(component.provide).length > 0) {
+        return component;
+    }
+    const { promise, ...properties } = component.properties as { promise: () => Promise<ComponentWithProperties> };
+    // PromiseView loads it again when this fails or takes too long, which reuses the module the browser is loading
+    const view = await Promise.race([
+        promise().catch(() => null),
+        sleep(loadBeforePresentTimeout).then(() => null),
+    ]);
+    if (!view) {
+        return component;
+    }
+    Object.assign(view.properties, properties);
+    return view;
 }
