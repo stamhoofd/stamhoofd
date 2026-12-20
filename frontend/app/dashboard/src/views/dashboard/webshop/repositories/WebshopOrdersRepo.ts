@@ -1138,6 +1138,10 @@ export class OrdersStore {
                 return true;
             };
             const updated = this.reconcilePayments(order, payments, preferStored);
+            if (conflicts.has(id)) {
+                // One conflicting payment requires verification of the entire order before publishing its balance.
+                return;
+            }
             if (alreadyConfirmed && !updated) {
                 // A concurrent sync can see the new payment status before the balance item's paid amount changes.
                 order.updatePricePaid();
