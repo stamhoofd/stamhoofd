@@ -13,21 +13,27 @@ import TestAppWithModalStackComponent from './TestAppWithModalStackComponent.vue
 
 /** Opens the compact filter sheet in a positionable sheet with a navigation controller, like the filter button of a table. */
 export async function openFilterSheet(filter: GroupUIFilter) {
+    // A test renders the view right away, without loading it asynchronously
+    // eslint-disable-next-line stamhoofd/async-component-with-properties
+    await openInFilterSheet(new ComponentWithProperties(UIFilterSheetRootView, { filter }));
+    await expect.element(page.getByRole('combobox', { name: 'Filter op…' })).toBeInTheDocument();
+}
+
+/** Opens `root` in a sheet as wide as the compact filter sheet, below a button at the left or right edge of the window. */
+export async function openInFilterSheet(root: ComponentWithProperties, buttonPosition: 'left' | 'right' = 'left') {
     const Opener = defineComponent({
         setup() {
             const { presentPositionableSheet } = usePositionableSheet();
             const openSheet = (event: MouseEvent) => presentPositionableSheet(event, {
-                // A test renders the view right away, without loading it asynchronously
-                // eslint-disable-next-line stamhoofd/async-component-with-properties
-                components: [new ComponentWithProperties(NavigationController, { root: new ComponentWithProperties(UIFilterSheetRootView, { filter }) })],
+                components: [new ComponentWithProperties(NavigationController, { root })],
             }, { width: 270 });
-            return () => h('button', { type: 'button', onClick: openSheet }, 'Open');
+            const style = buttonPosition === 'right' ? { position: 'fixed', top: '0', right: '0' } : undefined;
+            return () => h('button', { type: 'button', style, onClick: openSheet }, 'Open');
         },
     });
 
     await renderInModalStack(new ComponentWithProperties(Opener));
     await page.getByRole('button', { name: 'Open' }).click();
-    await expect.element(page.getByRole('combobox', { name: 'Filter op…' })).toBeInTheDocument();
 }
 
 /**

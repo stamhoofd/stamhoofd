@@ -1,6 +1,6 @@
 <template>
-    <STMenu :title="title" :submit-label="appliedHandler ? $t('%bt') : undefined" @submit="apply">
-        <template #prefix>
+    <STMenu :title="title" width="wide" :submit-label="appliedHandler ? $t('%bt') : undefined" @submit="apply">
+        <template #list-prefix>
             <STConditionList ref="conditions" v-model:mode="mode" :label="title" @add="add">
                 <UIFilterPill
                     v-for="child of group.filters"

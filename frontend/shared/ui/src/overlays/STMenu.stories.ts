@@ -4,7 +4,12 @@ import type { PropType } from 'vue';
 import { computed, defineComponent, markRaw, onMounted, ref } from 'vue';
 import type { ExampleFilter, ExampleOperator } from '../../tests/menuExamples.ts';
 import { ageGroups, dateOperators, events, menuSurface, numberOperators, orderStatuses, searchFilters, textOperators } from '../../tests/menuExamples.ts';
+import { givers, jins } from '../../tests/sampleImages.ts';
+import type { ConditionMode } from '../inputs/ConditionList.ts';
+import STConditionList from '../inputs/STConditionList.vue';
+import STFilterPill from '../inputs/STFilterPill.vue';
 import STIcon from '../typography/STIcon.vue';
+import STThumbnailStack from '../typography/STThumbnailStack.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 import STMenu from './STMenu.vue';
 import STMenuField from './STMenuField.vue';
@@ -158,6 +163,8 @@ const meta = {
                     '',
                     '- `title` toont een kleine kop. Is er een view om naar terug te gaan, dan staat er een terugpijl voor de titel; anders het `icon`.',
                     '- In `#prefix` staat een [STMenuSearch](/docs/overlays-stmenusearch--docs) of een [STMenuField](/docs/overlays-stmenufield--docs). Dat deel scrolt niet mee.',
+                    '- In `#list-prefix` staat inhoud die geen rij is, zoals een [STConditionList](/docs/inputs-stconditionlist--docs). Die scrolt mee met de rijen eronder, terwijl de kop en de knop blijven staan.',
+                    '- `width="wide"` maakt de view breder dan de andere views in een positionable sheet: 400 px als daar plaats voor is, zoals voor een lijst filterpills. In een bottom sheet is het menu altijd volledig breed.',
                     '- De rijen zijn [STMenuItem](/docs/overlays-stmenuitem--docs), eventueel in een [STMenuSection](/docs/overlays-stmenusection--docs).',
                     '- `submitLabel` toont een primaire knop onder de lijst en stuurt `submit`.',
                     '- Zonder `title` geeft `label` de lijst een toegankelijke naam.',
@@ -400,6 +407,68 @@ export const PhoneNumber: Story = {
         components: { InputWithOperators },
         setup: () => ({ operators: numberOperators }),
         template: '<InputWithOperators title="Openstaand bedrag" value="1250,50" :operators="operators" operator="gt" inputmode="decimal" />',
+    }),
+};
+
+const conditionPills = [
+    { icon: 'group', name: 'Leeftijdsgroep', operator: 'is', value: 'Givers, Jins', images: [givers, jins] },
+    { icon: 'history', name: 'Leeftijd', operator: '≥', value: '18' },
+    { icon: 'location', name: 'Gemeente', operator: 'bevat', value: 'Antwerpen' },
+    { icon: 'check-box', namePrefix: 'Medische fiche', name: 'Allergieën', operator: 'is', value: 'Aangevinkt' },
+    { icon: 'calendar', name: 'Inschrijvingsdatum', operator: 'na', value: '1 september 2026' },
+    { icon: 'email', name: 'E-mailadres', operator: 'eindigt op', value: '@stamhoofd.be' },
+    { icon: 'flag', name: 'Status', operator: 'is', value: 'Betaald' },
+    { icon: 'history', name: 'Leeftijd', operator: '<', value: '26' },
+    { icon: 'location', name: 'Postcode', operator: 'begint met', value: '20' },
+    { icon: 'calendar', name: 'Geboortedatum', operator: 'voor', value: '1 januari 2010' },
+].map((pill, index) => ({ id: index, ...pill }));
+
+const GroupConditions = defineComponent({
+    components: { STMenu, STConditionList, STFilterPill, STThumbnail, STThumbnailStack },
+    setup() {
+        return { mode: ref<ConditionMode>('or'), pills: conditionPills };
+    },
+    template: `
+        <STMenu title="Filtergroep" width="wide" submit-label="Toepassen">
+            <template #list-prefix>
+                <STConditionList v-model:mode="mode" label="Filtergroep">
+                    <STFilterPill
+                        v-for="pill of pills"
+                        :key="pill.id"
+                        :icon="pill.icon"
+                        :name-prefix="pill.namePrefix"
+                        :name="pill.name"
+                        :operator="pill.operator"
+                        :value="pill.value"
+                    >
+                        <template v-if="pill.images" #value-prefix>
+                            <STThumbnailStack size="small">
+                                <STThumbnail v-for="image in pill.images" :key="image" :src="image" />
+                            </STThumbnailStack>
+                        </template>
+                    </STFilterPill>
+                </STConditionList>
+            </template>
+        </STMenu>`,
+});
+
+export const ScrollingContent: Story = {
+    name: 'Wide, with content that scrolls',
+    render: () => ({
+        components: { ComponentWithPropertiesInstance },
+        setup: () => ({ component: inNavigation(GroupConditions) }),
+        template: '<ComponentWithPropertiesInstance :component="component" />',
+    }),
+};
+
+export const PhoneScrollingContent: Story = {
+    name: 'Phone: wide, with content that scrolls',
+    parameters: { fullWidth: true },
+    globals: { viewport: { value: 'phone' } },
+    render: () => ({
+        components: { ComponentWithPropertiesInstance },
+        setup: () => ({ component: inNavigation(GroupConditions) }),
+        template: '<ComponentWithPropertiesInstance :component="component" />',
     }),
 };
 
