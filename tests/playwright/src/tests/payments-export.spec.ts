@@ -180,7 +180,7 @@ test.describe('Payments list @table-list-view', () => {
         await expect(row).toContainText('Ter plaatse');
         await expect(icon).toBeVisible();
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
-        const method = page.getByRole('option', { name: 'Betaalmethode', exact: true });
+        const method = page.getByRole('listbox').getByRole('option', { name: 'Betaalmethode', exact: true });
         await method.click();
         await expect(method).toHaveAttribute('aria-checked', 'false');
         await page.keyboard.press('Escape');
