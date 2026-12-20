@@ -23,10 +23,9 @@ import { Formatter } from '@stamhoofd/utility';
 import { nextTick, ref, useTemplateRef, watch } from 'vue';
 import { parseTimeMinutes } from '../inputs/parseTimeMinutes';
 import { NumberFilterFormat } from './NumberFilterFormat';
-import { NumberUIFilter } from './NumberUIFilter';
+import { getNumberFilterOperators, NumberUIFilter } from './NumberUIFilter';
 import type { SimpleNumberUIFilter } from './SimpleNumberUIFilter';
 import type { UIFilterSheetHandlers } from './UIFilter';
-import { UINumberFilterMode } from './UINumberFilterMode';
 
 const props = defineProps<{
     /** A filter with an operator, or a filter on one value without operators. */
@@ -48,16 +47,7 @@ watch(timeText, () => {
 });
 
 const mode = ref(props.filter instanceof NumberUIFilter ? props.filter.mode : null);
-const modes = props.filter instanceof NumberUIFilter
-    ? [
-            { mode: UINumberFilterMode.Equals, label: $t('Gelijk aan') },
-            { mode: UINumberFilterMode.NotEquals, label: $t('Niet gelijk aan') },
-            { mode: UINumberFilterMode.GreaterThan, label: $t('Groter dan') },
-            { mode: UINumberFilterMode.GreaterThanOrEqual, label: $t('Groter dan of gelijk aan') },
-            { mode: UINumberFilterMode.LessThan, label: $t('Kleiner dan') },
-            { mode: UINumberFilterMode.LessThanOrEqual, label: $t('Kleiner dan of gelijk aan') },
-        ]
-    : [];
+const modes = props.filter instanceof NumberUIFilter ? getNumberFilterOperators() : [];
 
 /** The typed value, 'empty' for an empty field, or null when the text is not a number or a time. */
 function readValue(): number | 'empty' | null {

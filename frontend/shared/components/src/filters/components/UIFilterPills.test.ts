@@ -54,6 +54,8 @@ const email = new StringFilterBuilder({ key: 'email', name: 'E-mailadres', icon:
 
 const createdAt = new DateFilterBuilder({ key: 'createdAt', name: 'Aangemaakt op', icon: 'calendar' });
 
+const invoicedAt = new DateFilterBuilder({ key: 'invoicedAt', name: 'Factuurdatum', icon: 'calendar', nullable: true });
+
 const groupAge = new SimpleNumberFilterBuilder({ name: 'Leeftijd van de groep', icon: 'history', wrapper: { minAge: { $lte: FilterWrapperMarker } } });
 
 const registration = new GroupUIFilterBuilder({
@@ -63,7 +65,7 @@ const registration = new GroupUIFilterBuilder({
     wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
 });
 
-const root = new GroupUIFilterBuilder({ icon: 'category', builders: [registration, ageGroups, status, groups, age, email, createdAt, groupAge] });
+const root = new GroupUIFilterBuilder({ icon: 'category', builders: [registration, ageGroups, status, groups, age, email, createdAt, invoicedAt, groupAge] });
 
 // Reactive like the filter of a table, so the pills update when a filter is removed
 function readFilter(filter: StamhoofdFilter) {
@@ -183,6 +185,7 @@ describe('UIFilterPills', () => {
         ['a number filter', { age: { $gte: 7 } }, [['name', false], ['operator', true], ['value', true], ['remove', true]]],
         ['a date filter', { createdAt: { $gt: new Date('2026-03-01T22:59:59.999Z') } }, [['name', false], ['operator', true], ['value', true], ['remove', true]]],
         ['a text filter', { email: { $contains: 'gent' } }, [['name', false], ['operator', true], ['value', true], ['remove', true]]],
+        ['a date filter without a date', { invoicedAt: { $eq: null } }, [['name', false], ['operator', true], ['remove', true]]],
         ['a text filter without a value', { $or: [{ email: { $eq: '' } }, { email: { $eq: null } }] }, [['name', false], ['operator', true], ['remove', true]]],
         ['a filter with one operator', { minAge: { $lte: 7 } }, [['name', false], ['operator', false], ['value', true], ['remove', true]]],
         ['a relation', { registrations: { $elemMatch: { groupId: { $in: ['welpen'] } } } }, [['operator', true], ['name', true], ['value', true], ['remove', true]]],
@@ -276,6 +279,7 @@ describe('UIFilterPills', () => {
                 import('../StringUIFilterSheetView.vue'),
                 import('../MultipleChoiceUIFilterSheetView.vue'),
                 import('../NumberUIFilterSheetView.vue'),
+                import('../DateUIFilterSheetView.vue'),
                 import('./UIFilterGroupPopover.vue'),
             ]);
         });
@@ -323,7 +327,7 @@ describe('UIFilterPills', () => {
             renderInApp(filter);
 
             await segment(0, '≥').click();
-            const current = page.getByRole('option', { name: 'is groter dan of gelijk aan', exact: true });
+            const current = page.getByRole('option', { name: 'Groter dan of gelijk aan (≥)', exact: true });
             await expect.element(current).toHaveAttribute('aria-checked', 'true');
             await current.click();
 
@@ -381,18 +385,39 @@ describe('UIFilterPills', () => {
 
             const field = page.getByRole('textbox', { name: 'Leeftijd' });
             await expect.element(field).toHaveValue('7');
-            await expect.element(page.getByRole('option', { name: 'Groter dan of gelijk aan' })).toHaveAttribute('aria-checked', 'true');
+            await expect.element(page.getByRole('option', { name: 'Groter dan of gelijk aan (≥)' })).toHaveAttribute('aria-checked', 'true');
             await expect.element(segment(1, '7')).toHaveAttribute('aria-expanded', 'true');
             expectBelow(segment(1, '7').element());
 
             await field.fill('9');
-            await page.getByRole('option', { name: 'Kleiner dan', exact: true }).click();
+            await page.getByRole('option', { name: 'Kleiner dan (<)', exact: true }).click();
             // Nothing changes before the change is applied
             expect(filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
             await page.getByRole('button', { name: 'Toepassen' }).click();
 
             await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $lt: 9 } }] });
             await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+        });
+
+        const operatorLabels = () => [...document.querySelectorAll('.positionable-sheet .st-menu-item .label')].map(label => label.textContent!.trim());
+
+        test.each<[string, StamhoofdFilter, string[]]>([
+            ['number', { age: { $gte: 7 } }, ['Gelijk aan (=)', 'Niet gelijk aan (≠)', 'Groter dan (>)', 'Groter dan of gelijk aan (≥)', 'Kleiner dan (<)', 'Kleiner dan of gelijk aan (≤)']],
+            ['date', { createdAt: { $gt: new Date('2026-03-01T22:59:59.999Z') } }, ['Op', 'Niet op', 'Na', 'Voor']],
+            ['nullable date', { invoicedAt: { $gt: new Date('2026-03-01T22:59:59.999Z') } }, ['Op', 'Niet op', 'Na', 'Voor', 'Is leeg', 'Is niet leeg']],
+            ['text', { email: { $contains: 'gent' } }, ['Bevat', 'Bevat niet', 'Is gelijk aan', 'Is niet gelijk aan', 'Is leeg', 'Is niet leeg']],
+        ])('shows the same operators in the same order in the operator menu of the pill and the view of a %s filter', async (_type, stored, expected) => {
+            await page.viewport(1000, 800);
+            renderInApp(readFilter(stored));
+            const [operator, value] = page.getByTestId('filter-pill').nth(0).getByRole('button').elements();
+
+            await userEvent.click(operator);
+            await expect.poll(operatorLabels).toEqual(expected);
+            await userEvent.keyboard('{Escape}');
+            await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+
+            await userEvent.click(value);
+            await expect.poll(operatorLabels).toEqual(expected);
         });
 
         test('removes a number filter when its field is cleared', async () => {
@@ -421,7 +446,7 @@ describe('UIFilterPills', () => {
             renderInApp(filter);
 
             await segment(1, 'is leeg').click();
-            await page.getByRole('option', { name: 'bevat', exact: true }).click();
+            await page.getByRole('option', { name: 'Bevat', exact: true }).click();
 
             // Saving “bevat” without a text would remove the filter, so the field opens with the chosen operator
             const field = page.getByTestId('menu-field');

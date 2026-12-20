@@ -3,7 +3,7 @@
         <STMenuItem
             v-for="choice of choices"
             :key="choice.id"
-            :label="choice.text"
+            :label="choice.label ?? choice.text"
             check="checkmark"
             :checked="choice.isSelected()"
             @click="choose(choice)"

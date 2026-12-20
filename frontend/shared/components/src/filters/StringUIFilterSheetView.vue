@@ -14,8 +14,9 @@ import STMenuField from '@stamhoofd/ui/overlays/STMenuField.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, nextTick, ref, watch } from 'vue';
-import { StringFilterMode, stringFilterModeIgnoresValue } from './StringFilterMode';
+import { stringFilterModeIgnoresValue } from './StringFilterMode';
 import type { StringUIFilter } from './StringUIFilter';
+import { getStringFilterOperators } from './StringUIFilter';
 import type { UIFilterSheetHandlers } from './UIFilter';
 
 const props = defineProps<{
@@ -31,14 +32,7 @@ watch(value, () => {
     invalid.value = false;
 });
 const mode = ref(props.filter.mode);
-const modes = [
-    { mode: StringFilterMode.Contains, label: $t('Bevat') },
-    { mode: StringFilterMode.NotContains, label: $t('Bevat niet') },
-    { mode: StringFilterMode.Equals, label: $t('Is gelijk aan') },
-    { mode: StringFilterMode.NotEquals, label: $t('Is niet gelijk aan') },
-    { mode: StringFilterMode.Empty, label: $t('%bj') },
-    { mode: StringFilterMode.NotEmpty, label: $t('%bk') },
-];
+const modes = getStringFilterOperators();
 
 const ignoresValue = computed(() => stringFilterModeIgnoresValue(mode.value));
 
