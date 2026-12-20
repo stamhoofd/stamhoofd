@@ -39,15 +39,18 @@ const model = defineModel<string>({ default: '' });
 const element = useTemplateRef('element');
 const menu = useMenu();
 
+// The inputs that take text. Checkboxes and the like have nothing to type or delete.
+const textInputs = 'input:not([type=checkbox], [type=radio], [type=hidden], [type=range], [type=color]), textarea, [contenteditable]:not([contenteditable=false])';
+
 function focus() {
-    element.value?.querySelector<HTMLElement>('input, textarea, [contenteditable]')?.focus({ preventScroll: true });
+    element.value?.querySelector<HTMLElement>(textInputs)?.focus({ preventScroll: true });
 }
 
 // A custom input, such as a date, can have several inputs. Checkboxes have no text to delete.
 function isEmpty() {
-    const inputs = [...element.value?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type=checkbox]):not([type=radio]), textarea') ?? []];
-    const editables = [...element.value?.querySelectorAll('[contenteditable]:not([contenteditable=false])') ?? []];
-    return inputs.every(input => input.value === '') && editables.every(editable => !editable.textContent);
+    return [...element.value?.querySelectorAll<HTMLElement>(textInputs) ?? []].every((input) => {
+        return input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement ? input.value === '' : !input.textContent;
+    });
 }
 
 let unregister: ((hadFocus: boolean) => void) | null = null;

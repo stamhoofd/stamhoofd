@@ -731,6 +731,23 @@ test('ignores Backspace that is still held down after going back, so the search 
     expect(held()).toBe(false);
 });
 
+test('keeps the search query when Escape is still held down after going back', async () => {
+    const query = ref('straat');
+    await renderFocused(defineComponent({
+        setup: () => () => h(STMenu, { label: 'Filters' }, {
+            prefix: () => h(STMenuSearch, { 'modelValue': query.value, 'onUpdate:modelValue': (value: string) => { query.value = value; } }),
+            default: () => groups.map(name => h(STMenuItem, { key: name, label: name })),
+        }),
+    }));
+
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat: true, bubbles: true, cancelable: true }));
+    await settle();
+    expect(query.value).toBe('straat');
+
+    expect(await press('Escape')).toBe(true);
+    expect(query.value).toBe('');
+});
+
 test('selects the item that opened the next view again by its id when it has no value', async () => {
     const shown = ref(true);
     const Menu = defineComponent({
@@ -749,7 +766,6 @@ test('selects the item that opened the next view again by its id when it has no 
     await press('ArrowDown');
     await press('ArrowDown');
     await press('Enter');
-    await press('ArrowUp');
     shown.value = true;
     await settle();
     await settle();

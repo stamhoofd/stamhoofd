@@ -53,7 +53,8 @@ watch(model, () => {
 
 // Escape first clears the query. With an empty query, the STMenu goes back or the sheet closes.
 function onKeydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && model.value !== '' && !event.isComposing) {
+    // A held Escape after going back to this menu keeps its query
+    if (event.key === 'Escape' && !event.repeat && model.value !== '' && !event.isComposing) {
         event.preventDefault();
         model.value = '';
     }
