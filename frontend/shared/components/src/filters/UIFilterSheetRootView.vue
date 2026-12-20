@@ -237,8 +237,7 @@ async function choose(item: FilterSheetItem) {
     const existing = findExistingFilter(item);
     const filter = existing ?? create(item);
     const handlers = createHandlers(item, existing);
-    // A group gets the title of the item: “Filtergroep (en/of)” is not the name of its builder
-    const sheet = filter instanceof GroupUIFilter ? filter.getSheetComponent(handlers, { title: item.label }) : filter.getSheetComponent(handlers);
+    const sheet = filter.getSheetComponent(handlers);
     if (!sheet) {
         return;
     }
