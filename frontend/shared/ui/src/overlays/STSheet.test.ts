@@ -256,18 +256,26 @@ test('keeps menu controls clear of landscape phone insets', async () => {
     try {
         const screen = render(STSheet, {
             props: { open: true, variant: 'menu', title: 'Weergave', closeLabel: 'Sluiten' },
-            slots: { default: () => h('div', 'Zichtbare gegevens') },
+            slots: { default: () => h('div', { style: 'flex: 1', tabindex: 0 }, 'Zichtbare gegevens') },
         });
         const dialog = screen.getByRole('dialog').element() as HTMLElement;
         dialog.style.setProperty('--safe-left', '44px');
         dialog.style.setProperty('--safe-right', '48px');
         dialog.style.setProperty('--safe-bottom', '21px');
-        const menu = screen.getByText('Zichtbare gegevens').element().getBoundingClientRect();
-        const close = screen.getByRole('button', { name: 'Sluiten' }).element().getBoundingClientRect();
+        const content = screen.getByText('Zichtbare gegevens').element() as HTMLElement;
+        content.focus();
+        await userEvent.keyboard('{Tab}');
+        const button = screen.getByRole('button', { name: 'Sluiten' });
+        await expect.element(button).toHaveFocus();
+        const menu = content.getBoundingClientRect();
+        const close = button.element().getBoundingClientRect();
+        expect(close.top).toBeCloseTo(menu.bottom);
         expect.soft(menu.left).toBeGreaterThanOrEqual(44);
         expect.soft(menu.right).toBeLessThanOrEqual(844 - 48);
         expect.soft(close.right).toBeLessThanOrEqual(844 - 48);
         expect.soft(close.bottom).toBeLessThanOrEqual(390 - 21);
+        dialog.style.setProperty('--safe-bottom', '0px');
+        expect(button.element().getBoundingClientRect().bottom).toBeCloseTo(close.bottom + 21);
     } finally {
         await page.viewport(innerWidth, innerHeight);
     }
