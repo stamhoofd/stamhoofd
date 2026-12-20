@@ -86,6 +86,17 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
     }
 
     /**
+     * Closes every sheet and popover. Escape goes back one view at a time and clears a search first.
+     */
+    async function closeSheets(page: Page) {
+        const sheets = page.locator('.positionable-sheet');
+        await expect(async () => {
+            await page.keyboard.press('Escape');
+            await expect(sheets).toHaveCount(0, { timeout: 500 });
+        }).toPass();
+    }
+
+    /**
      * Adds a text filter with the compact filter sheet, which the add button of the pills opens too. Applying closes the sheet.
      */
     async function addTextFilter(page: Page, opener: Locator, name: string, text: string) {
@@ -334,8 +345,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         const relation = pills.nth(1);
         await expect(relation).toHaveText(/Heeft\s*historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023/);
         await expect(count).toHaveText('2 van 4');
-        await page.keyboard.press('Escape');
-        await expect(sheet).toHaveCount(0);
+        await closeSheets(page);
 
         // A click on the conditions opens them in a popover, where + Filter adds the next one
         await relation.getByRole('button', { name: /Werkjaar is/ }).click();
@@ -352,9 +362,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(count).toHaveText('1 van 4');
         await expect(rows).toHaveText([/An Peeters/]);
 
-        await page.keyboard.press('Escape');
-        await page.keyboard.press('Escape');
-        await expect(sheet).toHaveCount(0);
+        await closeSheets(page);
         await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Jins/, /Heeft\s*historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023 en Inschrijvingsgroep is Givers/]);
 
         // The operator of the relation chooses between “Heeft” and “Heeft geen”
@@ -412,8 +420,8 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(sheet).toHaveCount(2);
         await sheet.last().getByRole('button', { name: 'Filter', exact: true }).click();
         await sheet.last().getByRole('option', { name: 'Leeftijd', exact: true }).click();
-        await sheet.last().getByTestId('menu-field').fill('7');
-        await sheet.last().getByTestId('menu-field').press('Enter');
+        await sheet.last().getByRole('textbox', { name: 'Leeftijd' }).fill('7');
+        await sheet.last().getByRole('textbox', { name: 'Leeftijd' }).press('Enter');
         await expect(sheet).toHaveCount(2);
         await expect(conditions.nth(2)).toHaveText(/Straatnaam\s*bevat\s*Kerkstraat/);
         await expect(conditions.nth(3)).toHaveText(/Leeftijd\s*≥\s*7/);
