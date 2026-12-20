@@ -581,7 +581,7 @@ describe('searching the member filters in the compact filter sheet', () => {
         const { root } = getFilterBuilders({ platform, organization, app: 'dashboard' });
         await openFilterSheet(reactive<object>(root.create()) as GroupUIFilter);
         await page.getByRole('combobox', { name: 'Filter op…' }).fill(query);
-        const results = document.querySelector('.st-menu-section');
+        const results = [...document.querySelectorAll('.st-menu-section')].find(section => !section.querySelector('.title'));
         return [...results?.querySelectorAll('.st-menu-item .label') ?? []].map(label => label.textContent.trim());
     }
 

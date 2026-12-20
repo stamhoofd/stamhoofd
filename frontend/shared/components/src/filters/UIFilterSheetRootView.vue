@@ -11,7 +11,7 @@
                 :label="item.label"
                 :description="item.description"
                 :icon="item.icon"
-                :highlight="query"
+                :highlight="search ? query : undefined"
                 arrow
                 @click="choose(item)"
             />
@@ -163,13 +163,15 @@ const relations = computed(() => {
         .filter(b => b instanceof GroupUIFilterBuilder);
 });
 
+// Empty for a search of only spaces or hyphens, which shows all filters without highlighting
+const search = computed(() => normalizeFilterSearch(query.value));
+
 const sections = computed<FilterSheetSection[]>(() => {
-    const search = normalizeFilterSearch(query.value);
-    if (!search) {
+    if (!search.value) {
         return allSections.value;
     }
     // The title of a group finds all its filters, such as the address filters for “adres”
-    const matches = (item: FilterSheetItem, groupTitle: string | undefined) => matchesFilterSearch(search, [item.label, groupTitle, ...(item.builder.keywords ?? [])]);
+    const matches = (item: FilterSheetItem, groupTitle: string | undefined) => matchesFilterSearch(search.value, [item.label, groupTitle, ...(item.builder.keywords ?? [])]);
     const results: FilterSheetSection[] = [
         { key: 'results', items: allSections.value.flatMap(section => section.items.filter(item => matches(item, section.title))) },
         ...relations.value.map(relation => ({

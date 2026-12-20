@@ -90,6 +90,7 @@ export function useBalanceItemRelationFilterBuilders() {
             new RelationFilterBuilder({
                 name: $t('%14Z'),
                 icon: 'group',
+                keywords: [$t('tak')],
                 type: GroupType.Membership,
                 key: 'groupId',
                 wrapper: registrationWrapper,
@@ -249,6 +250,7 @@ export function useRegisterItemFilterBuilders() {
             new DateFilterBuilder({
                 name: $t('%17w'),
                 icon: 'calendar',
+                keywords: [$t('verjaardag')],
                 key: 'birthDay',
                 wrapper: {
                     member: FilterWrapperMarker,
@@ -257,6 +259,7 @@ export function useRegisterItemFilterBuilders() {
             new MultipleChoiceFilterBuilder({
                 name: $t('%1d'),
                 icon: 'user',
+                keywords: [$t('geslacht')],
                 options: [
                     new MultipleChoiceUIFilterOption($t('%XM'), Gender.Female),
                     new MultipleChoiceUIFilterOption($t('%XK'), Gender.Male),
@@ -641,6 +644,7 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
     const groupFilter = new RelationFilterBuilder({
         name: $t('%14Z'),
         icon: 'group',
+        keywords: [$t('tak')],
         type: GroupType.Membership,
         key: 'groupIds',
         allowCreation: true,

@@ -144,6 +144,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
             groupFilters.push(new RelationFilterBuilder({
                 name: $t('%14Z'),
                 icon: 'group',
+                keywords: [$t('tak')],
                 type: GroupType.Membership,
                 key: 'groupId',
                 allowCreation: true,

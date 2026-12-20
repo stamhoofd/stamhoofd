@@ -32,6 +32,7 @@ const email = new StringFilterBuilder({ key: 'email', name: 'E-mailadres', icon:
 const defaultAgeGroup = new MultipleChoiceFilterBuilder({
     name: 'Standaard leeftijdsgroep',
     icon: 'group',
+    keywords: ['tak'],
     options: ['Kapoenen', 'Welpen'].map(name => new MultipleChoiceUIFilterOption(name, name.toLowerCase())),
     wrapper: { defaultAgeGroupId: { $in: FilterWrapperMarker } },
 });
@@ -120,12 +121,23 @@ describe('UIFilterSheetRootView', () => {
         expect(sections()).toEqual([{ title: undefined, items: ['Naam', 'E-mailadres'] }]);
     });
 
-    test('finds a filter by its keywords, and only highlights the search in its name', async () => {
+    test('finds a filter by its keywords, also inside a relation', async () => {
         await open(readFilter(null));
 
         await userEvent.keyboard('tak');
 
-        expect(sections()).toEqual([{ title: undefined, items: ['Leeftijdsgroep'] }]);
+        expect(sections()).toEqual([
+            { title: undefined, items: ['Leeftijdsgroep'] },
+            { title: 'Huidige inschrijving', items: ['Standaard leeftijdsgroep'] },
+        ]);
+    });
+
+    test('shows all filters without highlighting for a search of only a hyphen', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('-');
+
+        expect(sections().flatMap(section => section.items)).toHaveLength(7);
         expect(document.querySelectorAll('.st-menu-item mark')).toHaveLength(0);
     });
 
