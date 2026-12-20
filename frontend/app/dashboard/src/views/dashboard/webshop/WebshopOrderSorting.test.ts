@@ -359,6 +359,43 @@ describe('Local webshop order sorting', () => {
         expect((await store.get(displayed.id))!.payments[0].status).toBe(PaymentStatus.Created);
     });
 
+    it('reverses a confirmed payment immediately after a rejected local write without repeating the PATCH', async () => {
+        const { store, displayed, payment, request, paid, unpaid, selection } = await paymentSelection(true);
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValueOnce(new Error('Write failed'));
+        onTestFinished(() => write.mockRestore());
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] })
+            .mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Created })] });
+
+        await paid.handle(selection(true));
+        expect(displayed.openBalance).toBe(0);
+        await unpaid.handle(selection(true));
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(request.mock.calls[0][0]).toMatchObject({ method: 'PATCH', body: { changes: [{ patch: { id: payment.id, status: PaymentStatus.Succeeded } }] } });
+        expect(request.mock.calls[1][0]).toMatchObject({ method: 'PATCH', body: { changes: [{ patch: { id: payment.id, status: PaymentStatus.Created } }] } });
+        expect(displayed.openBalance).toBe(100);
+        expect((await store.get(displayed.id))!.openBalance).toBe(100);
+    });
+
+    it('does not reuse a stale payment while local writes keep failing', async () => {
+        const { manager, displayed, payment, request, paid, unpaid, selection } = await paymentSelection(true);
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValue(new Error('Write failed'));
+        onTestFinished(() => write.mockRestore());
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] })
+            .mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Created })] });
+
+        await paid.handle(selection(true));
+        await expect(unpaid.handle(selection(true))).rejects.toThrow();
+        expect(request).toHaveBeenCalledOnce();
+        expect(displayed.openBalance).toBe(0);
+
+        write.mockRestore();
+        vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(displayed);
+        await manager.orders.fetchById(displayed.id);
+        await unpaid.handle(selection(true));
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(displayed.openBalance).toBe(100);
+    });
+
     it.each([true, false])('keeps a newer synced payment when a delayed response arrives (display refreshed: %s)', async (refreshed) => {
         const { store, displayed, payment, request, paid, selection } = await paymentSelection(true);
         request.mockImplementationOnce(async () => {

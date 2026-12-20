@@ -343,6 +343,7 @@ type SortEntry = { value: IDBValidKey; id: string };
 export class OrdersStore {
     static readonly storeName: WebshopStoreName = 'orders';
     private readonly database: WebshopDatabase;
+    private readonly staleOrderIds = new Set<string>();
 
     /**
      * Per index ('id' for the order ids): the stored index value of every order in that index, by order id. Read without loading
@@ -711,6 +712,9 @@ export class OrdersStore {
     }
 
     async get(id: string, openTransaction?: IDBTransaction): Promise<PrivateOrder | undefined> {
+        if (this.staleOrderIds.has(id)) {
+            throw new SimpleError({ code: 'loading_failed', message: $t('%17k') });
+        }
         const rawItem = await this.database.getItemFromStore({ storeName: OrdersStore.storeName, id, openTransaction });
         if (rawItem) {
             const decoder = new IndexBoxDecoder(PrivateOrder as Decoder<PrivateOrder>);
@@ -724,6 +728,24 @@ export class OrdersStore {
      * changed or deleted them while the request was in flight. Only save orders that changed.
      */
     async updateStoredOrders(ids: string[], update: (order: PrivateOrder) => boolean) {
+        try {
+            return await this.applyStoredUpdate(ids, update);
+        } catch (error) {
+            // Retry only the local transaction, reading any concurrent sync again. The PATCH already succeeded.
+            reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
+            try {
+                return await this.applyStoredUpdate(ids, update);
+            } catch (retryError) {
+                // A grouped action must not copy an outdated payment back onto the displayed row.
+                for (const id of ids) {
+                    this.staleOrderIds.add(id);
+                }
+                throw retryError;
+            }
+        }
+    }
+
+    private async applyStoredUpdate(ids: string[], update: (order: PrivateOrder) => boolean) {
         const db = await this.database.get();
         const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
         const orders = await Promise.all(ids.map(id => this.get(id, transaction)));
@@ -749,9 +771,13 @@ export class OrdersStore {
             });
 
             transaction.oncomplete = () => {
+                for (const order of orders) {
+                    this.staleOrderIds.delete(order.id);
+                }
                 resolve();
             };
 
+            transaction.onabort = () => reject(transaction.error);
             transaction.onerror = (event) => {
                 // Reconnect on the next use. Deleting the database would lose orders that the sync cursor counts as stored.
                 this.database.close();
@@ -847,6 +873,10 @@ export class OrdersStore {
             };
 
             const handleValue = (value: any, next: () => void) => {
+                if (this.staleOrderIds.has(value.value.id)) {
+                    reject(new Error('Order needs to be refreshed'));
+                    return;
+                }
                 transform(value).then(async (decodedResult) => {
                     if (compiledFilter && !compiledFilter(decodedResult)) {
                         totalIterationCount += 1;
@@ -992,6 +1022,10 @@ export class OrdersStore {
             const request: IDBRequest<any[]> = objectStore.getAll();
 
             request.onsuccess = () => {
+                if (this.staleOrderIds.size && request.result.some(order => this.staleOrderIds.has(order.value.id))) {
+                    reject(new Error('Order needs to be refreshed'));
+                    return;
+                }
                 resolve(request.result);
             };
         });
