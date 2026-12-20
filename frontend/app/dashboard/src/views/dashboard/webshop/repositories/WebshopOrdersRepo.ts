@@ -875,7 +875,8 @@ export class OrdersStore {
         if (rawItem) {
             const decoder = new IndexBoxDecoder(PrivateOrder as Decoder<PrivateOrder>);
             const order = decoder.decode(new ObjectData(rawItem, { version: Version, medium: EncodeMedium.Database }));
-            return { order, syncRevision: typeof rawItem.syncRevision === 'number' ? rawItem.syncRevision : 0 };
+            const syncRevision: unknown = rawItem.syncRevision;
+            return { order, syncRevision: typeof syncRevision === 'number' ? syncRevision : 0 };
         }
         return undefined;
     }
