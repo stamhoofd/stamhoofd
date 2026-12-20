@@ -32,6 +32,7 @@ import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from './GroupU
 import { combinesWithOr, createFilterEditHandlers, oppositeMode, wrapFilterInRelation } from './GroupUIFilterEditing';
 import type { UIFilter, UIFilterBuilder, UIFilterSheetHandlers } from './UIFilter';
 import { filterNamePrefixSeparator } from './UIFilter';
+import { matchesFilterSearch, normalizeFilterSearch } from './UIFilterSearch';
 
 const props = withDefaults(defineProps<{
     /** The root filter of a table, or a relation or filter group. A chosen filter is added to it, or edited when it already has one. */
@@ -163,18 +164,22 @@ const relations = computed(() => {
 });
 
 const sections = computed<FilterSheetSection[]>(() => {
-    const search = query.value.trim().toLocaleLowerCase();
+    const search = normalizeFilterSearch(query.value);
     if (!search) {
         return allSections.value;
     }
-    const matches = (item: FilterSheetItem) => item.label.toLocaleLowerCase().includes(search);
+    // The title of a group finds all its filters, such as the address filters for “adres”
+    const matches = (item: FilterSheetItem, groupTitle: string | undefined) => matchesFilterSearch(search, [item.label, groupTitle, ...(item.builder.keywords ?? [])]);
     const results: FilterSheetSection[] = [
-        { key: 'results', items: allSections.value.flatMap(section => section.items).filter(matches) },
+        { key: 'results', items: allSections.value.flatMap(section => section.items.filter(item => matches(item, section.title))) },
         ...relations.value.map(relation => ({
             key: 'relation-' + keyOf(relation),
             title: Formatter.capitalizeFirstLetter(relation.name),
-            // A filter of a list is added as it is, a filter of a relation inside that relation
-            items: relation.creatableBuilderGroups.flatMap(group => group.builders).map(b => toItem(b, isFilterList(relation) ? undefined : relation)).filter(matches),
+            items: relation.creatableBuilderGroups.flatMap(group => group.builders
+                // A filter of a list is added as it is, a filter of a relation inside that relation
+                .map(b => toItem(b, isFilterList(relation) ? undefined : relation))
+                .filter(item => matches(item, group.title)),
+            ),
         })),
     ];
     return results.filter(section => section.items.length > 0);

@@ -191,13 +191,14 @@ export class StringFilterBuilder implements UIFilterBuilder<StringUIFilter> {
     wrapper?: WrapperFilter;
     allowCreation?: boolean;
     icon?: string;
+    keywords?: string[];
 
     /**
      * Operator of a new filter.
      */
     defaultMode: StringFilterMode;
 
-    constructor(data: { key: string; name: string; icon?: string; defaultMode?: StringFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean }) {
+    constructor(data: { key: string; name: string; icon?: string; keywords?: string[]; defaultMode?: StringFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean }) {
         this.key = data.key;
         this.defaultMode = data.defaultMode ?? StringFilterMode.Contains;
         this.wrapFilter = data.wrapFilter;
@@ -206,6 +207,7 @@ export class StringFilterBuilder implements UIFilterBuilder<StringUIFilter> {
         this.name = data.name;
         this.allowCreation = data.allowCreation;
         this.icon = data.icon;
+        this.keywords = data.keywords;
     }
 
     fromFilter(filter: StamhoofdFilter): UIFilter | null {

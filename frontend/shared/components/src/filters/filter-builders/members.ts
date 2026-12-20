@@ -182,6 +182,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             quickFilters.push(new RelationFilterBuilder({
                 name: $t('%wH'),
                 icon: 'group',
+                keywords: [$t('tak')],
                 type: GroupType.Membership,
                 key: 'groupId',
                 wrapper: registrationWrapper,
@@ -639,6 +640,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         new StringFilterBuilder({
             name: $t('%7c'),
             icon: 'smartphone',
+            keywords: [$t('gsm')],
             key: 'phone',
         }),
     );
@@ -647,6 +649,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         new StringFilterBuilder({
             name: $t('%7d'),
             icon: 'smartphone',
+            keywords: [$t('gsm')],
             key: 'parentPhone',
         }),
     );
@@ -691,6 +694,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         new StringFilterBuilder({
             name: $t('%1PP'),
             icon: 'location',
+            keywords: [$t('woonplaats'), $t('stad')],
             key: 'city',
             wrapper: {
                 $or: [
@@ -1405,6 +1409,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
         all.push(new DateFilterBuilder({
             name: $t('%17w'),
             icon: 'calendar',
+            keywords: [$t('verjaardag')],
             key: 'birthDay',
             allowCreation: options.withoutProperty !== 'birthDay',
         }));
@@ -1423,6 +1428,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
             name: $t('%1d'),
             icon: 'user',
             allowCreation: options.withoutProperty !== 'gender',
+            keywords: [$t('geslacht')],
             options: [
                 new MultipleChoiceUIFilterOption($t('%XM'), Gender.Female),
                 new MultipleChoiceUIFilterOption($t('%XK'), Gender.Male),

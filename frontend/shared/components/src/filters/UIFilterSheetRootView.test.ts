@@ -21,6 +21,7 @@ import { StringFilterBuilder } from './StringUIFilter';
 const ageGroups = new MultipleChoiceFilterBuilder({
     name: 'Leeftijdsgroep',
     icon: 'group',
+    keywords: ['tak'],
     options: ['Kapoenen', 'Welpen', 'Givers'].map(name => new MultipleChoiceUIFilterOption(name, name.toLowerCase())),
     wrapper: { groupId: { $in: FilterWrapperMarker } },
 });
@@ -99,6 +100,33 @@ describe('UIFilterSheetRootView', () => {
             { title: 'Huidige inschrijving', items: ['Standaard leeftijdsgroep'] },
         ]);
         expect([...document.querySelectorAll('.st-menu-item mark')].map(mark => mark.textContent)).toEqual(['Leef', 'Leef', 'leef']);
+    });
+
+    test('searches without hyphens, spaces and accents', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('e mail');
+        expect(sections()).toEqual([{ title: undefined, items: ['E-mailadres'] }]);
+
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('allergieen');
+        expect(sections()).toEqual([{ title: undefined, items: ['Allergieën'] }]);
+    });
+
+    test('finds all filters of a group by its title', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('contactgeg');
+
+        expect(sections()).toEqual([{ title: undefined, items: ['Naam', 'E-mailadres'] }]);
+    });
+
+    test('finds a filter by its keywords, and only highlights the search in its name', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('tak');
+
+        expect(sections()).toEqual([{ title: undefined, items: ['Leeftijdsgroep'] }]);
+        expect(document.querySelectorAll('.st-menu-item mark')).toHaveLength(0);
     });
 
     test('shows that nothing matches the search', async () => {
