@@ -257,6 +257,9 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     private recoverGroupedPages() {
         if (this.recoveringGroupedPages) {
+            this.abortRunningFetches();
+            this.fetchingCount = false;
+            this.fetchingFilteredCount = false;
             this.fetchingData = false;
             this.scheduleRetry(new SimpleError({
                 code: 'inconsistent_grouped_pages',
@@ -333,10 +336,14 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.fetchingData = true;
         const currentClearIndex = this._clearIndex;
         const signal = this._abortController.signal;
-        const logUnlessAborted = (e: unknown) => {
+        const onCountError = (e: unknown) => {
             if (!signal.aborted) {
                 reportBrowserException('browser.table.count', e);
                 console.error(e);
+                // A short page can only establish the filtered count. The cached total may be older.
+                if (this.groupedIds) {
+                    this.recoverGroupedPages();
+                }
             }
         };
 
@@ -366,7 +373,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     }
                     this.reconcileGroupedCounts();
                     this.fetchIfNeeded().catch(reportPageFetchFailure);
-                }).catch(logUnlessAborted);
+                }).catch(onCountError);
             }
 
             if (!this.fetchingFilteredCount && this.totalFilteredCount === null && hasFilter) {
@@ -384,7 +391,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                         this.reconcileGroupedCounts();
                         this.fetchIfNeeded().catch(reportPageFetchFailure);
                     }
-                }).catch(logUnlessAborted);
+                }).catch(onCountError);
             }
 
             const fetchUntil = this.totalFilteredCount !== null ? Math.min(this.totalFilteredCount, this.currentEndIndex + 1 + this.fetchMargin) : (this.currentEndIndex + 1 + this.fetchMargin); // +1 is required to convert index to total items

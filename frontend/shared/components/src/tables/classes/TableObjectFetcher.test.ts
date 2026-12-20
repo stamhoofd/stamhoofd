@@ -146,7 +146,7 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
-    test.each(['cached', 'total first', 'filtered first'])('recounts when a grouped search finds more orders than the total (%s)', async (sequence) => {
+    test.each(['cached', 'total first', 'filtered first', 'rejected before rows', 'rejected after rows'])('recounts when a grouped search finds more orders than the total (%s)', async (sequence) => {
         const orders = [{ id: 'a' }];
         const table = new TableObjectFetcher<Item>({
             objectFetcher: {
@@ -165,7 +165,14 @@ describe('grouped table sort', () => {
         const delayed = new Promise<void>((resolve) => {
             release = resolve;
         });
-        if (sequence !== 'cached') {
+        if (sequence.startsWith('rejected')) {
+            table.objectFetcher.fetchCount = vi.fn(async () => orders.length).mockImplementationOnce(async () => {
+                if (sequence === 'rejected after rows') {
+                    await delayed;
+                }
+                throw new Error('Filtered count unavailable');
+            });
+        } else if (sequence !== 'cached') {
             table.totalCount = null;
             const total = vi.fn(async () => orders.length).mockImplementationOnce(async () => {
                 if (sequence === 'filtered first') {
@@ -192,7 +199,34 @@ describe('grouped table sort', () => {
         expect(table.objects).toEqual(orders);
         expect(table.totalFilteredCount).toBe(2);
         expect(table.totalCount).toBe(2);
+        expect(table.fetchingFilteredCount).toBe(false);
+        expect(table.fetchingCount).toBe(false);
         expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
+    test('allows manual retry after a grouped count fails twice', async () => {
+        const fetchCount = vi.fn(async () => 1)
+            .mockRejectedValueOnce(new Error('Count unavailable'))
+            .mockRejectedValueOnce(new Error('Still unavailable'));
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch: async () => ({ results: [{ id: 'a' }] }), fetchCount },
+        });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 9);
+        await flushPromises();
+        expect(fetchCount).toHaveBeenCalledTimes(2);
+        expect(table.fetchingCount).toBe(false);
+        expect(table.fetchingFilteredCount).toBe(false);
+        expect(table.errorState).toBeInstanceOf(Error);
+
+        table.reset(true, true);
+        await flushPromises();
+        expect(table.errorState).toBeNull();
+        expect(table.totalCount).toBe(1);
+        expect(table.totalFilteredCount).toBe(1);
+        expect(table.objects).toEqual([{ id: 'a' }]);
         table.destroy();
     });
 
