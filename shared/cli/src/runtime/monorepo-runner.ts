@@ -6,41 +6,55 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildBackendEnv } from '../config/build-config.js';
+import type { MysqlTarget } from '../config/mysql-mode.js';
+import {
+    localMysqlNotRunningMessage,
+    MysqlMode,
+    mysqlConnection,
+    resolveMysqlTarget,
+} from '../config/mysql-mode.js';
 import {
     caddyRootCaPath,
-    localIpv4Host,
     localhostPort,
     localhostPortMappingDynamic,
     mysqlImage,
     mysqlInternalPort,
     mysqlRootPassword,
-    mysqlRootUser,
     mysqlServerArgs,
 } from '../config/shared-service-config.js';
-import type { E2eMysqlTarget } from '../config/test-database-config.js';
 import {
     buildPlaywrightDatabasePrefix,
-    e2eMysqlPortVariable,
+    buildUnitTestDatabaseNames,
     playwrightClearDatabasesVariable,
-    playwrightDatabasePasswordVariable,
     playwrightDatabasePrefixVariable,
-    playwrightDatabaseUserVariable,
-    resolveE2eMysqlTarget,
+    testDatabasePasswordVariable,
+    testDatabaseUserVariable,
+    testDatabaseVariable,
+    testStatisticsDatabaseVariable,
+    unitTestDatabaseBaseNames,
 } from '../config/test-database-config.js';
 import type { CliContext } from '../context/create-context.js';
 import { buildPorts } from '../context/ports.js';
 import { CaddyService } from '../services/definitions/caddy-service.js';
 import * as docker from '../services/docker.js';
+import { mysqlServiceFor } from '../services/registry.js';
 import { startSharedServices } from '../services/shared-services.js';
 import { run, RunVerbosity } from './command-runner.js';
 import type { RunOptions } from './command-runner.js';
+import {
+    createDatabaseStatement,
+    developmentMysqlServer,
+    dropDatabaseStatement,
+    runMysqlStatements,
+} from './mysql-client.js';
+import { mysqlSettingsWarning, removeLeftoverBinaryLogs } from './mysql-settings.js';
 import { runValidation } from './validation.js';
-import { step } from './ux.js';
+import { step, warning } from './ux.js';
 import { isPortListening } from './port-probe.js';
 
 /**
- * The MySQL servers the tests use: the unit tests (`test`) and the e2e tests each get their own, so
- * a unit run and an e2e run never wait for or wipe each other's data.
+ * The MySQL containers of the `per-run` MySQL mode: the unit tests (`test`) and the e2e tests each
+ * get their own, so a unit run and an e2e run never wait for or wipe each other's data.
  */
 const testMysqlKinds = {
     test: 'test MySQL',
@@ -123,6 +137,7 @@ export const unitTestPackages: UnitTestPackage[] = [
     { name: 'stdsync', path: 'shared/stdsync', needsDatabase: false },
     { name: 'eslint', path: 'shared/eslint', needsDatabase: false },
     { name: 'utility', path: 'shared/utility', needsDatabase: false },
+    { name: 'test-utils', path: 'shared/test-utils', needsDatabase: false },
     { name: 'vite-config', path: 'frontend/shared/vite-config', needsDatabase: false },
     { name: 'queues', path: 'backend/shared/queues', needsDatabase: false },
     { name: 'logging', path: 'backend/shared/logging', needsDatabase: false },
@@ -323,8 +338,10 @@ export type UnitTestOptions = {
     ci?: boolean;
     /** Skip the automatic `build:shared` step. */
     skipBuild?: boolean;
-    /** Drop the persistent test database volume before running (fresh start). */
+    /** Start from empty test databases: drops the data volume, or this worktree's databases. */
     clear?: boolean;
+    /** The MySQL to use. Defaults to the MySQL mode of this computer. */
+    mysql?: MysqlTarget;
     coverage?: boolean;
     /** Vitest shard selection; each shard must run on a separate machine/worktree. */
     shard?: string;
@@ -348,10 +365,11 @@ export async function runUnitTests(
         await buildShared(context);
     }
 
+    const mysql = options.mysql ?? resolveMysqlTarget();
     const needsDatabase = packages.some((pkg) => pkg.needsDatabase);
-    const dbPort = needsDatabase
-        ? await startTestMysql(context, 'test', options.clear ?? false)
-        : undefined;
+    const databaseEnv = needsDatabase
+        ? await prepareUnitTestDatabase(context, mysql, options.clear ?? false)
+        : {};
 
     // With multiple packages a filename/test-name filter will legitimately match nothing in some of
     // them, so don't let an empty package fail the whole run.
@@ -392,16 +410,18 @@ export async function runUnitTests(
             await runValidation(context, `Tests: ${pkg.name}`, args, {
                 cwd: path.join(context.rootDir, pkg.path),
                 env: {
+                    DB_PORT: undefined,
+                    ...databaseEnv,
                     CI: options.ci ? 'true' : undefined,
-                    DB_PORT: dbPort,
                     STAMHOOFD_BROWSER_TEST_PORT: String(buildPorts(context).browserTest),
                 },
                 tests: true,
             });
         }
     } finally {
-        // Shut down the container after the run; the data volume is kept for the next run.
-        if (needsDatabase) {
+        // Shut down the container after the run; the data volume is kept for the next run. A shared
+        // or local MySQL keeps running: other worktrees may be using it.
+        if (needsDatabase && mysql.mode === MysqlMode.PerRun) {
             await withCliCleanup(() =>
                 step('Test database cleanup', () =>
                     docker.removeContainer(
@@ -414,8 +434,11 @@ export async function runUnitTests(
     }
 }
 
-export async function testUnit(context: CliContext, ci: boolean): Promise<void> {
-    await runUnitTests(context, { ci });
+export async function testUnit(
+    context: CliContext,
+    options: { ci: boolean; mysql?: MysqlTarget },
+): Promise<void> {
+    await runUnitTests(context, options);
 }
 
 export async function testE2e(
@@ -429,17 +452,18 @@ export async function testE2e(
         shard?: string;
         grep?: string;
         skipBuild?: boolean;
-        localDb?: boolean;
+        /** The MySQL to use. Defaults to the MySQL mode of this computer. */
+        mysql?: MysqlTarget;
     },
 ): Promise<void> {
-    const mysql = resolveE2eMysqlTarget({ localDb: options.localDb });
+    const mysql = options.mysql ?? resolveMysqlTarget();
     const databaseEnv = await prepareE2eDatabase(context, mysql, options.clear);
     let shouldRestoreCaddy = false;
     if (!options.skipBuild) {
         await buildShared(context);
     }
     try {
-        await startSharedServices(context, { skipMysql: mysql.kind === 'local' });
+        await startSharedServices(context, { mysql });
         shouldRestoreCaddy = true;
         if (!options.skipBuild) {
             await runValidation(
@@ -479,10 +503,10 @@ export async function testE2e(
         }
     } finally {
         // Shut down the e2e MySQL container after the run; the data volume is kept for the next run.
-        // A MySQL that was already running is left alone: it is not ours to stop.
+        // A shared or local MySQL keeps running: other worktrees may be using it.
         await withCliCleanup(() =>
             step('E2E cleanup', async () => {
-                if (mysql.kind === 'container') {
+                if (mysql.mode === MysqlMode.PerRun) {
                     await docker.removeContainer(
                         testMysqlNames(context, 'e2e').container,
                         context.verbose,
@@ -587,7 +611,8 @@ async function removeTsBuildInfo(packagePath: string): Promise<void> {
 
 // Ensure a MySQL container is running off a persistent named volume (reused across runs so the data
 // dir + migrations don't have to be reinitialized), create the `stamhoofd-tests` database, and
-// return the mapped host port. `clear` first drops the container + volume for a fresh start.
+// return the mapped host port. `clear` first drops the container + volume for a fresh start. Only
+// used in the `per-run` MySQL mode.
 async function ensureTestMysql(
     context: CliContext,
     names: { container: string; volume: string },
@@ -599,15 +624,10 @@ async function ensureTestMysql(
         await docker.removeVolume(volume, context.verbose);
     }
 
-    if (!(await docker.containerIsRunning(container))) {
+    const created = !(await docker.containerIsRunning(container));
+    if (created) {
         await docker.removeContainer(container, context.verbose);
         await docker.createVolume(volume, context.verbose);
-        // Test data is rebuildable: keep transactions and redo, without per-commit fsync or replication logs.
-        const serverArgs = [
-            ...mysqlServerArgs(),
-            '--innodb-flush-log-at-trx-commit=2',
-            '--skip-log-bin',
-        ];
         await docker.run(
             [
                 'run',
@@ -621,7 +641,7 @@ async function ensureTestMysql(
                 '-v',
                 `${volume}:/var/lib/mysql`,
                 process.env.CI_MYSQL_IMAGE ?? mysqlImage,
-                ...serverArgs,
+                ...mysqlServerArgs(),
             ],
             {
                 verbosity:
@@ -633,23 +653,14 @@ async function ensureTestMysql(
     }
 
     await docker.waitForMysql(container);
-    await docker.run(
-        [
-            'exec',
-            container,
-            'mysql',
-            `-h${localIpv4Host}`,
-            `-u${mysqlRootUser}`,
-            `-p${mysqlRootPassword}`,
-            '-e',
-            'CREATE DATABASE IF NOT EXISTS `stamhoofd-tests` CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;',
-        ],
-        {
-            verbosity:
-                context.verbosity === RunVerbosity.Output
-                    ? RunVerbosity.Command
-                    : (context.verbosity ?? RunVerbosity.Quiet),
-        },
+    if (created) {
+        // Volumes from before binary logging was turned off still hold its logs.
+        await removeLeftoverBinaryLogs(container);
+    }
+    await runMysqlStatements(
+        { kind: 'container', container },
+        [createDatabaseStatement(unitTestDatabaseBaseNames.main)],
+        { verbosity: mysqlStatementVerbosity(context) },
     );
 
     const port = await docker.run(['port', container, '3306/tcp'], {
@@ -682,45 +693,111 @@ async function startTestMysql(
 }
 
 /**
+ * Get the MySQL of a unit test run ready and return the environment the tests need to reach it. A
+ * MySQL that other worktrees use too gets this worktree's own databases.
+ */
+async function prepareUnitTestDatabase(
+    context: CliContext,
+    mysql: MysqlTarget,
+    clear: boolean,
+): Promise<NodeJS.ProcessEnv> {
+    if (mysql.mode === MysqlMode.PerRun) {
+        return { DB_PORT: await startTestMysql(context, 'test', clear) };
+    }
+
+    const names = buildUnitTestDatabaseNames(context.instance);
+    const label = mysql.mode === MysqlMode.Local ? 'local MySQL' : 'shared MySQL';
+    await step(
+        clear ? `Preparing fresh test databases on the ${label}` : `Preparing the ${label}`,
+        async () => {
+            // Also waits until MySQL answers, and copes with another worktree starting the shared
+            // container at the same moment.
+            await mysqlServiceFor(mysql).start(context, undefined);
+            await runMysqlStatements(
+                developmentMysqlServer(mysql),
+                [
+                    ...(clear
+                        ? [names.main, names.statistics].map((name) => dropDatabaseStatement(name))
+                        : []),
+                    createDatabaseStatement(names.main),
+                ],
+                { verbosity: mysqlStatementVerbosity(context) },
+            );
+        },
+    );
+    await warnAboutMysqlSettings(mysql);
+
+    return {
+        ...sharedServerTestEnv(context, mysql),
+        [testDatabaseVariable]: names.main,
+        [testStatisticsDatabaseVariable]: names.statistics,
+    };
+}
+
+/**
  * Get the MySQL of this e2e run ready and return the environment the Playwright process needs to
  * reach it: where to connect, which databases belong to this worktree, and whether they have to be
  * dropped first.
  */
 async function prepareE2eDatabase(
     context: CliContext,
-    mysql: E2eMysqlTarget,
+    mysql: MysqlTarget,
     clear: boolean,
 ): Promise<NodeJS.ProcessEnv> {
     const databasePrefix = {
         [playwrightDatabasePrefixVariable]: buildPlaywrightDatabasePrefix(context.instance),
     };
 
-    if (mysql.kind === 'container') {
+    if (mysql.mode === MysqlMode.PerRun) {
         return { ...databasePrefix, DB_PORT: await startTestMysql(context, 'e2e', clear) };
     }
 
-    if (!(await isPortListening(mysql.port))) {
-        // The shared MySQL container is not started for a local run, so point at it by name when
-        // that is the server this run was configured to use.
-        const sharedHint =
-            mysql.port === buildPorts(context).mysql
-                ? ' That is the port of the shared MySQL container: `stam services up` starts it.'
-                : '';
-        throw new Error(
-            `No MySQL is listening on ${localhostPort(mysql.port)}.${sharedHint} Start it, point ${e2eMysqlPortVariable} at the port it listens on, or pass --no-local-db to run against an e2e MySQL container instead.`,
-        );
+    // The shared MySQL container is started with the other shared services. A local MySQL is not
+    // ours to start, so check it before the build instead of failing halfway.
+    if (mysql.mode === MysqlMode.Local) {
+        if (!(await isPortListening(mysql.port))) {
+            throw new Error(localMysqlNotRunningMessage(mysql));
+        }
+        console.log(`Using the MySQL already running on ${localhostPort(mysql.port)}.`);
+        await warnAboutMysqlSettings(mysql);
     }
-
-    console.log(`Using the MySQL already running on ${localhostPort(mysql.port)}.`);
 
     return {
         ...databasePrefix,
-        DB_PORT: String(mysql.port),
-        [playwrightDatabaseUserVariable]: mysql.user,
-        [playwrightDatabasePasswordVariable]: mysql.password,
+        ...sharedServerTestEnv(context, mysql),
         // There is no data volume to drop here, so `--clear` drops the worker databases themselves.
         // The Playwright global setup does that: it knows which slots this run reserved, and a
         // database of a run in another worktree must survive.
         [playwrightClearDatabasesVariable]: clear ? 'true' : undefined,
     };
+}
+
+/** Where tests reach a MySQL that is shared with other worktrees, and with which credentials. */
+function sharedServerTestEnv(
+    context: CliContext,
+    mysql: Exclude<MysqlTarget, { mode: MysqlMode.PerRun }>,
+): NodeJS.ProcessEnv {
+    const connection = mysqlConnection(mysql, buildPorts(context).mysql);
+    return {
+        DB_PORT: String(connection.port),
+        [testDatabaseUserVariable]: connection.user,
+        [testDatabasePasswordVariable]: connection.password,
+    };
+}
+
+/** A MySQL on this machine keeps the settings it has: say so when they make the tests slower. */
+async function warnAboutMysqlSettings(mysql: MysqlTarget): Promise<void> {
+    if (mysql.mode !== MysqlMode.Local) {
+        return;
+    }
+    const message = await mysqlSettingsWarning(mysql);
+    if (message) {
+        warning(message);
+    }
+}
+
+function mysqlStatementVerbosity(context: CliContext): RunVerbosity {
+    return context.verbosity === RunVerbosity.Output
+        ? RunVerbosity.Command
+        : (context.verbosity ?? RunVerbosity.Quiet);
 }

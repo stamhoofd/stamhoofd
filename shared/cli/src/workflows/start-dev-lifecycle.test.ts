@@ -48,7 +48,10 @@ vi.mock('../runtime/manifest-store.js', () => ({
 vi.mock('../services/definitions/caddy-service.js', () => ({
     CaddyService: { buildRouteOptions: () => ({}), reload: vi.fn() },
 }));
-vi.mock('../services/registry.js', () => ({ sharedServiceDefinitions: [] }));
+vi.mock('../services/registry.js', () => ({
+    sharedServiceDefinitions: () => [],
+    sharedServicesStoppedWithDevSession: () => [],
+}));
 vi.mock('../services/manager.js', () => ({
     startServices: vi.fn(async () => ({ started: [] })),
     stopServices: vi.fn(),

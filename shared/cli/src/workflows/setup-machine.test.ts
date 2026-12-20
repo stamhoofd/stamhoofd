@@ -27,6 +27,8 @@ import { checkPackageManager, setupPackageManager } from './setup-package-manage
 import { runServices } from './start-services.js';
 import { checkVcs, setupVcs } from './setup-vcs.js';
 import { checkShellShortcut } from './setup-shell.js';
+import { setupMysql } from './setup-mysql.js';
+import { checkMysqlSettings } from '../runtime/mysql-settings.js';
 import { getOptionalDevopsSetupChecks } from '../runtime/devops-plugin.js';
 
 const dnsResolver = vi.hoisted(() => ({
@@ -84,6 +86,10 @@ vi.mock('../services/shared-services.js', () => ({ restartSharedServicesInteract
 
 vi.mock('./setup-vcs.js', () => ({ checkVcs: vi.fn(), setupVcs: vi.fn() }));
 vi.mock('./setup-shell.js', () => ({ checkShellShortcut: vi.fn() }));
+vi.mock('./setup-mysql.js', () => ({ setupMysql: vi.fn() }));
+vi.mock('../runtime/mysql-settings.js', () => ({
+    checkMysqlSettings: vi.fn(async () => ({ ok: true, details: 'MySQL ok' })),
+}));
 vi.mock('../runtime/devops-plugin.js', () => ({
     getOptionalDevopsSetupChecks: vi.fn(async () => []),
 }));
@@ -179,6 +185,44 @@ describe('setup machine workflow', () => {
         await runSetup({ rootDir: '/repo', verbose: true } as any);
 
         expect(setupNodeVersion).toHaveBeenCalledWith('/repo');
+    });
+
+    it('passes --yes and --dry-run on to the MySQL mode question', async () => {
+        vi.mocked(confirm).mockResolvedValue(false);
+        setPlatform('linux');
+        mockSetupCommands({
+            dns: 'Global: 127.0.0.1:1053\n',
+            domains: 'Global: ~stamhoofd\n',
+        });
+
+        await runSetup({ rootDir: '/repo', verbose: true } as any, { yes: true, dryRun: true });
+
+        expect(setupMysql).toHaveBeenCalledWith({ yes: true, dryRun: true, onlyIfUnset: true });
+    });
+
+    it('reports MySQL settings as an optional check with the command that applies them', async () => {
+        vi.mocked(checkMysqlSettings).mockResolvedValueOnce({
+            ok: false,
+            details: 'stamhoofd-mysql: binary logging is on',
+            manualFix: 'pnpm stam services restart',
+        });
+        setPlatform('linux');
+        mockSetupCommands({
+            dns: 'Global: 127.0.0.1:1053\n',
+            domains: 'Global: ~stamhoofd\n',
+        });
+
+        const report = await checkSetup({ rootDir: '/repo', verbose: false } as any);
+
+        expect(report.mysql).toEqual({
+            ok: false,
+            optional: true,
+            details: 'stamhoofd-mysql: binary logging is on',
+            remediation: {
+                instructions: 'pnpm stam services restart',
+                reason: 'Optional setup is managed separately.',
+            },
+        });
     });
 
     it('only recommends the Node.js fix when the active version is wrong', () => {
@@ -954,6 +998,7 @@ function setupReport(overrides: Partial<SetupReport>): SetupReport {
         cert: ok(),
         shell: { ...ok(), optional: true },
         npm: { ...ok(), optional: true },
+        mysql: { ...ok(), optional: true },
         ...overrides,
     };
 }

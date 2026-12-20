@@ -17,6 +17,7 @@ import {
     printNodeVersionStatus,
     setupNodeVersion,
 } from '../../workflows/setup-node.js';
+import { setupMysql } from '../../workflows/setup-mysql.js';
 import { setupPackageManager } from '../../workflows/setup-package-manager.js';
 import { setupShellShortcut } from '../../workflows/setup-shell.js';
 import { setupVcs } from '../../workflows/setup-vcs.js';
@@ -25,6 +26,7 @@ export enum SetupAction {
     Caddy = 'caddy',
     Cert = 'cert',
     Dns = 'dns',
+    Mysql = 'mysql',
     Node = 'node',
     Pnpm = 'pnpm',
     PrivilegedPorts = 'privileged-ports',
@@ -43,6 +45,7 @@ export default class Setup extends BaseCommand {
         'stam setup node',
         'stam setup pnpm',
         'stam setup dns --dry-run',
+        'stam setup mysql',
         'stam setup privileged-ports --dry-run',
         'stam setup caddy',
         'stam setup cert --yes --verbose',
@@ -80,6 +83,11 @@ export default class Setup extends BaseCommand {
 
         if (args.action === SetupAction.Node) {
             await setupNodeVersion(rootDir, { dryRun: flags['dry-run'] });
+            return;
+        }
+
+        if (args.action === SetupAction.Mysql) {
+            await setupMysql({ yes: flags.yes, dryRun: flags['dry-run'] });
             return;
         }
 
@@ -128,6 +136,6 @@ export default class Setup extends BaseCommand {
             return;
         }
 
-        await runSetup(context);
+        await runSetup(context, { yes: flags.yes, dryRun: flags['dry-run'] });
     }
 }

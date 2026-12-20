@@ -11,6 +11,7 @@ import type { CliContext } from '../context/create-context.js';
 import { createContext } from '../context/create-context.js';
 import { buildPorts } from '../context/ports.js';
 import { applyInternalSecrets } from './internal-secrets.js';
+import { mysqlConnection, resolveMysqlTarget } from './mysql-mode.js';
 import {
     defaultDomain,
     localFilesAccessKey,
@@ -76,6 +77,8 @@ export function buildDevelopmentConfig(
     const databases = buildDevelopmentDatabases(context);
     const ports = buildPorts(context);
     const instanceDatabase = databases.main;
+    // The shared container, or the MySQL running on this machine in the local MySQL mode.
+    const mysql = mysqlConnection(resolveMysqlTarget(), ports.mysql);
     const bucket =
         context.instance.name === 'stamhoofd'
             ? localPrimaryBucket
@@ -87,11 +90,10 @@ export function buildDevelopmentConfig(
         STAMHOOFD_PORT_OFFSET: String(context.instance.portOffset),
         STAMHOOFD_PORT_OFFSET_LOCKED: '1',
         DB_HOST: localIpv4Host,
-        DB_USER: 'root',
-        // eslint-disable-next-line secure-coding/no-hardcoded-credentials -- Public default for the CLI-managed local development database, not production credentials.
-        DB_PASS: 'root',
+        DB_USER: mysql.user,
+        DB_PASS: mysql.password,
         DB_DATABASE: instanceDatabase,
-        DB_PORT: process.env.DB_PORT ?? String(ports.mysql),
+        DB_PORT: process.env.DB_PORT ?? String(mysql.port),
         SPACES_ENDPOINT: domains.files,
         SPACES_BUCKET: bucket,
         SPACES_KEY: localFilesAccessKey,

@@ -1,4 +1,5 @@
 import { buildDatabases, buildDomains } from '../../config/build-config.js';
+import { MysqlMode, mysqlModeVariable, resolveMysqlTarget } from '../../config/mysql-mode.js';
 import {
     dockerHostGateway,
     localIpv4Host,
@@ -29,6 +30,18 @@ import type { ReportSyncResult } from '@stamhoofd/metabase/sync-report';
 import { syncReport } from '@stamhoofd/metabase/sync-report';
 import { metabaseAdmin, metabaseAdminEmail, metabaseAdminPassword } from '../metabase-config.js';
 
+/**
+ * Metabase keeps its application database on the MySQL container and reaches the statistics through
+ * it, so the local MySQL mode, which runs no container, cannot run it.
+ */
+export function assertMetabaseSupported(): void {
+    if (resolveMysqlTarget().mode === MysqlMode.Local) {
+        throw new Error(
+            `Metabase stores its data on the MySQL container, and this computer uses the local MySQL mode. Run the platform report with a MySQL container: \`${mysqlModeVariable}=shared stam platform-report start\`, or switch with \`stam setup mysql\`.`,
+        );
+    }
+}
+
 export class MetabaseService extends SharedDockerService {
     static readonly container = metabaseContainer;
 
@@ -53,6 +66,7 @@ export class MetabaseService extends SharedDockerService {
      * Metabase creates its own schema on boot, but not the database itself.
      */
     async beforeRun(context: CliContext): Promise<void> {
+        assertMetabaseSupported();
         await this.assertMysqlRunning();
         await this.createMysqlDatabase(context, metabaseAppDatabase);
     }

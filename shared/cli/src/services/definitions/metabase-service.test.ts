@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
     dockerHostGateway,
     metabaseAppDatabase,
@@ -8,7 +8,7 @@ import {
     mysqlRootPassword,
     mysqlRootUser,
 } from '../../config/shared-service-config.js';
-import { MetabaseService } from './metabase-service.js';
+import { assertMetabaseSupported, MetabaseService } from './metabase-service.js';
 
 describe('MetabaseService.dockerArgs', () => {
     const args = MetabaseService.dockerArgs(3030, 3307, 'https://metabase.stamhoofd');
@@ -44,5 +44,25 @@ describe('MetabaseService.dockerArgs', () => {
 
     it('starts without the demo database Metabase would otherwise create', () => {
         expect(envValue('MB_LOAD_SAMPLE_CONTENT')).toBe('false');
+    });
+});
+
+describe('assertMetabaseSupported', () => {
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
+
+    it('refuses the local MySQL mode, which has no container for its data', () => {
+        vi.stubEnv('STAMHOOFD_MYSQL_MODE', 'local');
+
+        expect(() => assertMetabaseSupported()).toThrow(
+            'Metabase stores its data on the MySQL container',
+        );
+    });
+
+    it.each(['shared', 'per-run'])('allows the %s mode', (mode) => {
+        vi.stubEnv('STAMHOOFD_MYSQL_MODE', mode);
+
+        expect(() => assertMetabaseSupported()).not.toThrow();
     });
 });

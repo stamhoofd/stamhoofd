@@ -7,7 +7,10 @@ import {
 } from '../../runtime/monorepo-runner.js';
 import { command, info, link, step, warning } from '../../runtime/ux.js';
 import { CaddyService } from '../../services/definitions/caddy-service.js';
-import { metabaseService } from '../../services/definitions/metabase-service.js';
+import {
+    assertMetabaseSupported,
+    metabaseService,
+} from '../../services/definitions/metabase-service.js';
 import { allRunning, startServices } from '../../services/manager.js';
 import { buildMetabaseConfigOutput } from '../../services/metabase-config.js';
 import { sharedServiceDefinitions } from '../../services/registry.js';
@@ -26,9 +29,10 @@ export default class PlatformReportStart extends BaseCommand {
 
     async run(): Promise<void> {
         const { context } = await this.parseWithContext(PlatformReportStart);
+        assertMetabaseSupported();
 
-        if (!(await allRunning(context, sharedServiceDefinitions))) {
-            await startServices(context, sharedServiceDefinitions);
+        if (!(await allRunning(context, sharedServiceDefinitions()))) {
+            await startServices(context, sharedServiceDefinitions());
         }
         await CaddyService.reload(context);
         await migratePlatformStatistics(context);

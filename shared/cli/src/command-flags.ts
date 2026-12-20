@@ -1,4 +1,6 @@
 import { Flags } from '@oclif/core';
+import type { MysqlTarget } from './config/mysql-mode.js';
+import { isMysqlMode, mysqlModes, resolveMysqlTarget } from './config/mysql-mode.js';
 
 export const fixFlag = Flags.boolean({
     description: 'Automatically fix problems where supported',
@@ -41,3 +43,14 @@ export const ciFlag = Flags.boolean({
     default: false,
     description: 'Run in non-interactive CI-style mode',
 });
+
+export const mysqlFlag = Flags.string({
+    description:
+        'Where MySQL runs for this run, overriding the MySQL mode of this computer (see stam setup mysql)',
+    options: [...mysqlModes],
+});
+
+/** The MySQL of a test run: the `--mysql` flag, or the MySQL mode of this computer. */
+export function mysqlTargetFromFlag(value: string | undefined): MysqlTarget {
+    return resolveMysqlTarget({ mode: isMysqlMode(value) ? value : undefined });
+}

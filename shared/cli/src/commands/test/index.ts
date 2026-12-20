@@ -1,6 +1,6 @@
 import { Args, Flags } from '@oclif/core';
 import { BaseCommand } from '../../base-command.js';
-import { ciFlag } from '../../command-flags.js';
+import { ciFlag, mysqlFlag, mysqlTargetFromFlag } from '../../command-flags.js';
 import {
     coverageTestPackages,
     runUnitTests,
@@ -29,6 +29,7 @@ export default class Test extends BaseCommand {
         'stam test api --skip-build',
         'stam test api --shard 1/2 --json-report /reports/api-1.json',
         'stam test components ImageComponent',
+        'stam test api --mysql shared',
     ];
 
     // strict = false so unknown first arguments (package names, filename filters) fall through to
@@ -51,8 +52,10 @@ export default class Test extends BaseCommand {
         ci: ciFlag,
         clear: Flags.boolean({
             default: false,
-            description: 'Reset the persistent test database (drop its volume) before running',
+            description:
+                'Reset the test databases before running (drop the data volume, or the databases of this worktree)',
         }),
+        mysql: mysqlFlag,
         coverage: Flags.boolean({
             default: false,
             description: 'Collect coverage for the selected package',
@@ -119,6 +122,7 @@ export default class Test extends BaseCommand {
             coverage: target === 'coverage' || flags.coverage,
             shard: flags.shard,
             jsonReport: flags['json-report'],
+            mysql: mysqlTargetFromFlag(flags.mysql),
         });
     }
 }

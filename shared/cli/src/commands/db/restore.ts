@@ -3,7 +3,9 @@ import { BaseCommand } from '../../base-command.js';
 import {
     backupExists,
     resolveBackupOption,
+    requireMysqlContainer,
     restoreBackup,
+    sharedMysqlNotice,
 } from '../../runtime/db-backup-helpers.js';
 import { confirm, warning } from '../../runtime/ux.js';
 
@@ -20,6 +22,7 @@ export default class DbRestore extends BaseCommand {
 
     async run(): Promise<void> {
         const { flags, context } = await this.parseWithContext(DbRestore);
+        const mysql = requireMysqlContainer('stam db restore');
         const name = await resolveBackupOption({
             context,
             flag: flags.name,
@@ -32,7 +35,12 @@ export default class DbRestore extends BaseCommand {
 
         if (
             !(await confirm(
-                `Restore "${name}"? This overwrites the current local MySQL data and restarts MySQL.`,
+                [
+                    `Restore "${name}"? This overwrites the current local MySQL data and restarts MySQL.`,
+                    sharedMysqlNotice(mysql, 'restore'),
+                ]
+                    .filter(Boolean)
+                    .join(' '),
             ))
         ) {
             warning('Restore skipped.');

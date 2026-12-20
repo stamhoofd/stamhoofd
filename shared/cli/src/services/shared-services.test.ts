@@ -27,11 +27,18 @@ import { run, RunVerbosity } from '../runtime/command-runner.js';
 import { CaddyService } from './definitions/caddy-service.js';
 import { CorednsService } from './definitions/coredns-service.js';
 import { MaildevService } from './definitions/maildev-service.js';
-import { MysqlService } from './definitions/mysql-service.js';
+import { MysqlService, mysqlService } from './definitions/mysql-service.js';
 import { RustfsService } from './definitions/rustfs-service.js';
 import { SsoService } from './definitions/sso-service.js';
 import { ContainerRuntime } from './docker.js';
-import { sharedServicesToStart, tailSharedLogs } from './shared-services.js';
+import { MysqlMode } from '../config/mysql-mode.js';
+import { LocalMysqlService } from './definitions/local-mysql-service.js';
+import {
+    mysqlServiceFor,
+    sharedServiceDefinitions,
+    sharedServicesStoppedWithDevSession,
+} from './registry.js';
+import { tailSharedLogs } from './shared-services.js';
 
 vi.mock('../runtime/command-runner.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../runtime/command-runner.js')>()),
@@ -53,6 +60,13 @@ describe('shared service Docker args', () => {
             localhostPortMapping(3307, mysqlInternalPort),
         );
         expect(MysqlService.dockerArgs(3307)).toContain(`${mysqlDataVolume}:/var/lib/mysql`);
+    });
+
+    it('starts MySQL without binary logs and without a disk sync per commit', () => {
+        const args = MysqlService.dockerArgs(3307);
+
+        expect(args).toContain('--skip-log-bin');
+        expect(args).toContain('--innodb-flush-log-at-trx-commit=2');
     });
 
     it('uses default MySQL buffer sizes', () => {
@@ -228,8 +242,8 @@ describe('shared service Docker args', () => {
         expect(detail).toContain(`admin ${localhostPort(caddyAdminPort)}`);
     });
 
-    it('starts every shared service by default', () => {
-        expect(sharedServicesToStart().map((service) => service.key)).toEqual([
+    it('starts every shared service', () => {
+        expect(sharedServiceDefinitions().map((service) => service.key)).toEqual([
             'coredns',
             'caddy',
             'mysql',
@@ -238,13 +252,20 @@ describe('shared service Docker args', () => {
         ]);
     });
 
-    it('leaves only MySQL out for a run that brings its own database', () => {
-        expect(sharedServicesToStart({ skipMysql: true }).map((service) => service.key)).toEqual([
-            'coredns',
-            'caddy',
-            'maildev',
-            'rustfs',
-        ]);
+    it('picks the MySQL service of the MySQL mode', () => {
+        expect(mysqlServiceFor({ mode: MysqlMode.PerRun })).toBe(mysqlService);
+        expect(mysqlServiceFor({ mode: MysqlMode.Shared })).toBe(mysqlService);
+        expect(
+            mysqlServiceFor({ mode: MysqlMode.Local, port: 3306, user: 'root', password: '' }),
+        ).toBeInstanceOf(LocalMysqlService);
+    });
+
+    it('never stops MySQL when a dev session stops', () => {
+        expect(sharedServicesStoppedWithDevSession().map((service) => service.key)).toEqual(
+            sharedServiceDefinitions({ mode: MysqlMode.PerRun })
+                .map((service) => service.key)
+                .filter((key) => key !== 'mysql'),
+        );
     });
 
     it('tails all shared service logs through concurrently', async () => {
@@ -258,6 +279,30 @@ describe('shared service Docker args', () => {
                 '-n',
                 'MySQL,MailDev,RustFS,CoreDNS,Caddy',
                 'podman logs -f stamhoofd-mysql',
+                'podman logs -f stamhoofd-maildev',
+                'podman logs -f stamhoofd-rustfs',
+                'podman logs -f stamhoofd-coredns',
+                'podman logs -f stamhoofd-caddy',
+            ],
+            { allowFailure: true, verbosity: RunVerbosity.Output },
+        );
+    });
+
+    it('tails no MySQL container in the local MySQL mode', async () => {
+        vi.stubEnv('STAMHOOFD_MYSQL_MODE', 'local');
+        try {
+            await tailSharedLogs();
+        } finally {
+            vi.unstubAllEnvs();
+        }
+
+        expect(run).toHaveBeenCalledWith(
+            'pnpm',
+            [
+                'exec',
+                'concurrently',
+                '-n',
+                'MailDev,RustFS,CoreDNS,Caddy',
                 'podman logs -f stamhoofd-maildev',
                 'podman logs -f stamhoofd-rustfs',
                 'podman logs -f stamhoofd-coredns',
