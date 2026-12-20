@@ -5,6 +5,7 @@ import { useTableSelection } from '@stamhoofd/components/tables/useTableSelectio
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -641,6 +642,48 @@ describe('Local webshop order sorting', () => {
             expect(refresh).toHaveBeenCalledWith(displayed.id);
             expect(reversal.request).toHaveBeenCalledOnce();
             expect((await manager.orders.get(displayed.id))!.openBalance).toBe(100);
+        } finally {
+            second.database.close();
+        }
+    });
+
+    it('refreshes a stale payment in another tab after both writes fail', async () => {
+        const { manager, displayed, payment, request, paid, selection, platform } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        // Another tab shares IndexedDB and browser storage, but not the first tab's JS memory.
+        vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+        const key = `${second.database.databaseName}:payment-refresh:${displayed.id}`;
+        onTestFinished(() => Storage.keyValue.removeItem(key));
+        vi.spyOn(second, 'syncAll').mockResolvedValue();
+        const fetcher = useOrdersObjectFetcher(second, {}, flag => flag === 'table-list-view');
+        const reversal = paymentActions(second, platform);
+        const stale = displayed.clone();
+        const selected = { ...selection(true), fetcher, markedRows: new Map([[stale.id, stale]]), getLoadedRows: () => [stale] };
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll')
+            .mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+        onTestFinished(() => write.mockRestore());
+        try {
+            expect(await second.database.get()).not.toBe(await manager.database.get());
+            request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
+            await paid.handle(selection(true));
+            expect(displayed.openBalance).toBe(0);
+
+            const marker = await Storage.keyValue.getItem(key);
+            expect(marker).toMatch(/^[a-f0-9-]{36}$/i);
+            const refresh = vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(undefined).mockResolvedValueOnce(displayed.clone());
+            await expect(reversal.paid.handle(selected)).rejects.toMatchObject({ code: 'loading_failed' });
+            expect(await Storage.keyValue.getItem(key)).toBe(marker);
+            expect(reversal.request).not.toHaveBeenCalled();
+            reversal.request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Created })] });
+            await reversal.unpaid.handle(selected);
+            expect(await Storage.keyValue.getItem(key)).toBeNull();
+            expect(refresh).toHaveBeenCalledTimes(2);
+            expect(reversal.request).toHaveBeenCalledOnce();
+            expect(reversal.request.mock.calls[0][0]).toMatchObject({ body: { changes: [{ patch: { status: PaymentStatus.Created } }] } });
+            expect(stale.openBalance).toBe(100);
+            await reversal.unpaid.handle(selected);
+            expect(refresh).toHaveBeenCalledTimes(2);
+            expect(reversal.request).toHaveBeenCalledOnce();
         } finally {
             second.database.close();
         }

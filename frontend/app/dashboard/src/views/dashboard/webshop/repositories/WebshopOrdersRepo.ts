@@ -6,6 +6,7 @@ import { EventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import type { CountFilteredRequest, InMemoryFilterRunner, PrivatePayment, SortItem, SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, privateOrderWithTicketsFilterCompilers, SortItemDirection, Version } from '@stamhoofd/structures';
 import { IndexBoxDecoder } from '../IndexBox';
@@ -168,7 +169,10 @@ export class WebshopOrdersRepo {
      * Fetch a single order from the server and store it in the offline database, without moving the sync cursor.
      * @returns undefined if the order does not exist or is deleted
      */
-    async fetchById(id: string): Promise<PrivateOrder | undefined> {
+    async fetchById(id: string, invalidation?: string | null): Promise<PrivateOrder | undefined> {
+        if (invalidation === undefined && this.store.needsPaymentRefresh(id)) {
+            invalidation = await this.store.paymentInvalidation(id);
+        }
         const payments = await this.store.paymentSnapshot();
         const order = await this.apiClient.getById(id);
         if (!order) {
@@ -176,6 +180,9 @@ export class WebshopOrdersRepo {
         }
 
         await this.store.putAll([order], { snapshot: payments });
+        if (invalidation) {
+            await this.store.clearPaymentInvalidation(id, invalidation);
+        }
         if (order.status === OrderStatus.Deleted) {
             await this.eventBus.sendEvent('deleted', [order]);
             return undefined;
@@ -292,9 +299,10 @@ export class WebshopOrdersRepo {
 
     async refreshUnsavedPayments(orders: PrivateOrder[]) {
         for (const order of orders) {
-            if (this.store.needsPaymentRefresh(order.id)) {
-                const fresh = await this.fetchById(order.id);
-                if (!fresh || this.store.needsPaymentRefresh(order.id)) {
+            const invalidation = await this.store.paymentInvalidation(order.id);
+            if (invalidation || this.store.needsPaymentRefresh(order.id)) {
+                const fresh = await this.fetchById(order.id, invalidation);
+                if (!fresh || this.store.needsPaymentRefresh(order.id) || await this.store.paymentInvalidation(order.id)) {
                     throw stalePaymentError();
                 }
                 order.balanceItems = fresh.balanceItems;
@@ -807,6 +815,20 @@ export class OrdersStore {
         }
     }
 
+    private paymentInvalidationKey(id: string) {
+        return `${this.database.databaseName}:payment-refresh:${id}`;
+    }
+
+    paymentInvalidation(id: string) {
+        return Storage.keyValue.getItem(this.paymentInvalidationKey(id));
+    }
+
+    async clearPaymentInvalidation(id: string, invalidation: string) {
+        if (await this.paymentInvalidation(id) === invalidation) {
+            await Storage.keyValue.removeItem(this.paymentInvalidationKey(id));
+        }
+    }
+
     needsPaymentRefresh(id: string) {
         return this.database.unsavedPayments.has(id);
     }
@@ -824,6 +846,9 @@ export class OrdersStore {
                 for (const id of ids) {
                     this.database.setUnsavedPayments(id, payments);
                 }
+                // Other tabs cannot see the in-memory payments. Share only a marker, unique per
+                // failure so a fetch already in flight cannot clear a later invalidation.
+                await Promise.all(ids.map(id => Storage.keyValue.setItem(this.paymentInvalidationKey(id), uuidv4())));
                 throw retryError;
             }
         }
