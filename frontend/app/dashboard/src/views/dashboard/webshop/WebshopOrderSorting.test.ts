@@ -768,7 +768,43 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each(['reversal', 'newer payment', 'another conflict', 'failed retry'])('checks an overlapping verification GET before publishing a payment (%s)', async (outcome) => {
+    it('checks both conflicting orders even when the first verification GET fails', async () => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const other = displayed.clone();
+        other.id = 'b';
+        other.payments[0].id = 'other';
+        const unpaid = [displayed, other];
+        const paid = unpaid.map((order) => {
+            const copy = order.clone();
+            copy.payments[0].status = PaymentStatus.Succeeded;
+            copy.updatePricePaid();
+            return copy;
+        });
+        vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived(paid);
+        });
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await second.orders.fetchAllUpdated();
+            await onResultsReceived(unpaid);
+        });
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById')
+            .mockRejectedValueOnce(new Error('Verification failed'))
+            .mockImplementation(async id => unpaid.find(order => order.id === id)!.clone());
+        try {
+            await expect(manager.orders.fetchAllUpdated()).rejects.toThrow('Verification failed');
+            const failed = verify.mock.calls[0][0];
+            await expect(store.get(failed)).rejects.toMatchObject({ code: 'loading_failed' });
+            expect((await store.get(failed === displayed.id ? other.id : displayed.id))!.openBalance).toBe(100);
+            expect(verify).toHaveBeenCalledTimes(2);
+            expect(manager.orders.apiClient.state.syncCursor).toBeNull();
+        } finally {
+            second.database.close();
+            await Storage.keyValue.removeItem(`${manager.database.databaseName}:payment-refresh:${other.id}`);
+        }
+    });
+
+    it.each(['reversal', 'newer payment', 'newer order', 'another conflict', 'failed retry'])('checks an overlapping verification GET before publishing a payment (%s)', async (outcome) => {
         const { manager, displayed, store } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const paid = displayed.clone();
@@ -781,6 +817,13 @@ describe('Local webshop order sorting', () => {
         });
         const verify = vi.spyOn(manager.orders.apiClient, 'getById');
         verify.mockImplementation(async () => {
+            if (outcome === 'newer order') {
+                const earlier = paid.clone();
+                paid.status = OrderStatus.Prepared;
+                paid.updatedAt = new Date(earlier.updatedAt.getTime() + 1000);
+                await second.orders.fetchById(displayed.id);
+                return earlier;
+            }
             if (verify.mock.calls.length === 1 || outcome === 'another conflict') {
                 if (outcome === 'newer payment') {
                     paid.payments[0].updatedAt = new Date(2000);
@@ -811,9 +854,15 @@ describe('Local webshop order sorting', () => {
                 await sync;
                 const balance = outcome === 'reversal' ? 100 : 0;
                 expect(fetched.map(order => order.openBalance)).toEqual([balance]);
-                expect((await store.get(displayed.id))!.openBalance).toBe(balance);
+                const stored = (await store.get(displayed.id))!;
+                expect(stored.openBalance).toBe(balance);
+                if (outcome === 'newer order') {
+                    expect(stored.status).toBe(OrderStatus.Prepared);
+                    expect(stored.updatedAt).toEqual(paid.updatedAt);
+                    expect(fetched[0].status).toBe(OrderStatus.Prepared);
+                }
             }
-            expect(verify).toHaveBeenCalledTimes(outcome === 'newer payment' ? 1 : 2);
+            expect(verify).toHaveBeenCalledTimes(outcome === 'newer payment' || outcome === 'newer order' ? 1 : 2);
         } finally {
             manager.orders.eventBus.removeListener(fetched);
             second.database.close();
@@ -1536,7 +1585,7 @@ describe('Local webshop order sorting', () => {
             });
             return displayed.clone();
         });
-        await manager.orders.fetchById(displayed.id);
+        await expect(manager.orders.fetchById(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
         expect(await store.paymentInvalidation(displayed.id)).toBe(replacement);
         await expect(manager.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
     });
@@ -1751,6 +1800,8 @@ describe('Local webshop order sorting', () => {
             await invalidate();
             return displayed.clone();
         }).mockResolvedValue(undefined);
+        const fetched = vi.fn();
+        second.orders.eventBus.addListener(fetched, 'fetched', fetched);
         const delivered: string[] = [];
         try {
             await expect(second.streamOrdersWithPatchedTickets({
@@ -1759,8 +1810,10 @@ describe('Local webshop order sorting', () => {
             })).rejects.toMatchObject({ code: 'loading_failed' });
             expect(delivered).toEqual([first.id]);
             expect(refresh).toHaveBeenCalledOnce();
+            expect(fetched).not.toHaveBeenCalled();
             expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
         } finally {
+            second.orders.eventBus.removeListener(fetched);
             second.database.close();
         }
     });

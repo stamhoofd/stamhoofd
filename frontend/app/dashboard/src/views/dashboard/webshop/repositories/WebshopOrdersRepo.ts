@@ -132,13 +132,13 @@ export class WebshopOrdersRepo {
             }
 
             if (orders.length) {
-                const lastOrder = orders[orders.length - 1];
+                // Reconciliation can replace an order with a newer version. Only the page advances the cursor.
+                const pageDate = new Date(orders[orders.length - 1].updatedAt);
                 // Offline lookups (e.g. while scanning) wait for every queued write, so never queue more than one page
                 await stored;
                 // Moving the cursor once this page and all pages before it are stored lets an interrupted sync resume here
                 stored = this.storeSyncPage(orders, payments, accepted).then(async () => {
-                    // Verification can return a newer order. Only the page advances the sync cursor.
-                    lastPageDate = new Date(lastOrder.updatedAt);
+                    lastPageDate = pageDate;
                     await this.apiClient.state.setCursor(lastPageDate, { isComplete: false });
                 });
             }
@@ -201,12 +201,21 @@ export class WebshopOrdersRepo {
     }
 
     private async verifyOrders(verify: Map<string, string | null>, verified: Map<string, PrivateOrder>) {
+        const failures: unknown[] = [];
         for (const [id, marker] of verify) {
-            const fresh = await this.fetchAndStoreOrder(id, marker, true);
-            if (!fresh) {
-                throw new StalePaymentError();
+            try {
+                const fresh = await this.fetchAndStoreOrder(id, marker, true);
+                if (!fresh) {
+                    throw new StalePaymentError();
+                }
+                verified.set(id, fresh);
+            } catch (error) {
+                // Each conflict needs its own successful refresh or invalidation before we stop.
+                failures.push(error);
             }
-            verified.set(id, fresh);
+        }
+        if (failures.length) {
+            throw failures[0];
         }
     }
 
@@ -222,6 +231,7 @@ export class WebshopOrdersRepo {
     private async fetchAndNotify(id: string, invalidation?: string | null) {
         const order = await this.fetchAndStoreOrder(id, invalidation);
         if (order) {
+            await this.store.assertPaymentCurrent(id);
             await this.eventBus.sendEvent(order.status === OrderStatus.Deleted ? 'deleted' : 'fetched', [order]);
         }
         return order;
@@ -899,7 +909,7 @@ export class OrdersStore {
         return (await this.readOrder(id))?.order;
     }
 
-    private async assertPaymentCurrent(id: string) {
+    async assertPaymentCurrent(id: string) {
         const marker = await this.paymentInvalidation(id);
         if (marker || this.needsPaymentRefresh(id)) {
             throw new StalePaymentError(id, marker ?? undefined);
@@ -1180,6 +1190,12 @@ export class OrdersStore {
                 changed = true;
             }
         });
+        if (synced && stored && stored.order.updatedAt > order.updatedAt) {
+            // Order and payment versions advance independently. Keep the newer order
+            // and apply any newer payments from the response.
+            order.set(stored.order);
+            this.reconcilePayments(order, latest, (_id, unchanged) => unchanged);
+        }
         if (changed) {
             transaction.objectStore(WebshopSettingsStore.storeName).put(revisions, [WebshopSettingsKeys.OrdersPaymentRevision, order.id]);
         }
