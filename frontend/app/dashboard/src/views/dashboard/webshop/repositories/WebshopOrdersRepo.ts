@@ -890,14 +890,14 @@ export class OrdersStore {
         return values;
     }
 
-    /**
-     * @param token the current change token, which the cached values have to match
-     */
     async getIndexedOrderIds() {
         const ids = await this.getIndexValues('id', await this.getChangeToken());
         return ids.keys();
     }
 
+    /**
+     * @param token the current change token, which the cached values have to match
+     */
     private async getIndexValues(index: OrderIndexKey, token: string): Promise<Map<string, IDBValidKey>> {
         const cached = this.indexValues.get(index);
         if (cached && this.indexValuesToken === token) {

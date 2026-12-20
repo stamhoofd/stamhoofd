@@ -185,6 +185,7 @@ describe('Local webshop order sorting', () => {
             const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
             let enabled = true;
             const fetcher = useOrdersObjectFetcher(manager, {}, flag => enabled && flag === 'table-list-view');
+            expect(fetcher.preserveExplicitSelection).toBe('local');
             const reversed = fetcher.extendSort!([{ key: 'status', order: DESC }, { key: 'number', order: ASC }]);
             async function selected(sort: SortList, filter: StamhoofdFilter) {
                 const { items } = await action.getSelection({
@@ -201,6 +202,7 @@ describe('Local webshop order sorting', () => {
             expect(await selected(reversed, { $and: [ids, excluded] })).toEqual(['1', '0']);
             expect(await selected(reversed, { $and: [ids, { validAt: null }] })).toEqual(['2', '0']);
             enabled = false;
+            expect(fetcher.preserveExplicitSelection).toBeUndefined();
             expect(await selected(reversed, ids)).toEqual(['0', '1', '2']);
         } finally {
             await manager.database.delete();

@@ -89,6 +89,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         extendSort(list: SortList) {
             return extendSort(list, featureEnabled('table-list-view'));
         },
+        get preserveExplicitSelection() {
+            return featureEnabled('table-list-view') ? 'local' as const : undefined;
+        },
         getBulkSort(list: SortList) {
             return list.length === 3 && featureEnabled('table-list-view') ? groupedSort(list) : undefined;
         },

@@ -62,6 +62,7 @@ export function useTableSelection<Value extends TableListable>(
      */
     const markedRowsAreSelected = ref(true);
     const grouped = computed(() => !!props.tableObjectFetcher.objectFetcher.getBulkSort?.(getActionSort()));
+    // A selection in a table that supports grouping can cross layouts and outlive its original query.
     const selectedInGroup = ref(false);
     const hiddenMatches = shallowRef<Set<string> | null>(null);
     // A confirmed zero belongs to the current query. An unconfirmed last exclusion blocks later queries too.
@@ -256,7 +257,7 @@ export function useTableSelection<Value extends TableListable>(
         },
         set: (selected: boolean) => {
             markedRowsAreSelected.value = !selected;
-            selectedInGroup.value = selected && grouped.value;
+            selectedInGroup.value = selected && (grouped.value || !!supportsGrouping?.value);
             markedRows.clear();
 
             for (const visibleRow of visibleRows.value) {
@@ -706,7 +707,7 @@ export function useTableSelection<Value extends TableListable>(
         }
 
         const hasChoices = !markedRowsAreSelected.value || markedRows.size > 0;
-        selectedInGroup.value = hasChoices && (grouped.value || selectedInGroup.value);
+        selectedInGroup.value = hasChoices && (grouped.value || selectedInGroup.value || !!supportsGrouping?.value);
     }
 
     function getExpectedSelectionLength(): number {

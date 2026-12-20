@@ -29,7 +29,11 @@ const groupColumn = new Column<Item, number>({
 async function mountList(loaded = 10000, mobile = false, groupingSupport: 'enabled' | 'flag off' | 'unsupported' = 'unsupported') {
     const items = Array.from({ length: 10000 }, (_, i) => ({ id: String(i) }));
     const fetcher = reactive(new TableObjectFetcher<Item>({
-        objectFetcher: { fetch: async () => ({ results: [] }), fetchCount: async () => items.length },
+        objectFetcher: {
+            preserveExplicitSelection: groupingSupport === 'enabled' ? 'local' : undefined,
+            fetch: async () => ({ results: [] }),
+            fetchCount: async () => items.length,
+        },
     })) as unknown as TableObjectFetcher<Item>;
     fetcher.objects = items.slice(0, loaded);
     fetcher.totalFilteredCount = items.length;
@@ -475,6 +479,42 @@ test.each([
         expect(handler).toHaveBeenCalledExactlyOnceWith(items.slice(0, count), true);
         expect(handler.mock.calls[0][0][0]).toBe(fetcher.objects[0]);
     }
+});
+
+test('checks 500 explicit column choices against a partial search without grouping', async () => {
+    const list = await mountList(501, false, 'enabled');
+    const { fetcher, selection, items } = list;
+    fetcher.totalFilteredCount = 501;
+    fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    const matches = items.slice(300, 420);
+    fetcher.objectFetcher.fetch = async request => ({
+        results: matches.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)),
+    });
+    await toggleFirstRows(list, 500);
+    fetcher.searchQuery = 'Kamp';
+    fetcher.totalFilteredCount = 120;
+    fetcher.objects = matches.slice(0, 10);
+    await afterScroll();
+    const handler = vi.fn<(orders: Item[], fetched: boolean) => void>();
+    await new InMemoryTableAction<Item>({ handler, destructive: true }).handle(selection.buildSelectionObject());
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler.mock.calls[0][0]).toHaveLength(120);
+    expect(handler.mock.calls[0][0]).toEqual(matches);
+});
+
+test.each([true, false])('limits each order ID filter to 1000 choices in columns (explicit: %s)', async (explicit) => {
+    const list = await mountList(1002, false, 'enabled');
+    const { fetcher, selection, items } = list;
+    fetcher.totalFilteredCount = 1002;
+    if (!explicit) {
+        selection.isAllSelected.value = true;
+    }
+    await toggleFirstRows(list, 1001);
+    const data = selection.buildSelectionObject();
+    expect(data.markedRowsAreSelected).toBe(explicit);
+    const ids = items.slice(0, 1001).map(item => item.id);
+    const filter = { $or: [{ id: { $in: ids.slice(0, 1000) } }, { id: { $in: ids.slice(1000) } }] };
+    expect(data.filter.filter).toEqual(explicit ? filter : { $not: filter });
 });
 
 test.each(['unsupported', 'flag off'] as const)('keeps the selection optimization in columns (%s)', async (mode) => {
