@@ -445,6 +445,17 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
 });
 
 test.describe('Webshop order list @table-list-view', () => {
+    async function expectListAlignment(list: Locator) {
+        const search = list.page().getByTestId('table').filter({ has: list }).getByTestId('search-input');
+        const first = list.getByTestId('table-row').first();
+        await expect(first.getByRole('checkbox')).toBeVisible();
+        const input = (await search.boundingBox())!;
+        expect((await first.getByRole('checkbox').boundingBox())!.x).toBeCloseTo(input.x);
+        const indicator = first.getByTestId('checkbox').locator('input + div > div:first-child');
+        expect((await indicator.boundingBox())!.x).toBeCloseTo(input.x);
+        expect((await first.boundingBox())!.y - input.y - input.height).toBeGreaterThanOrEqual(10);
+    }
+
     test.beforeAll(() => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
     });
@@ -475,6 +486,7 @@ test.describe('Webshop order list @table-list-view', () => {
         const list = page.getByTestId('table-list');
         await expect(list).toContainText('Jane Janssens');
         await expect(page.getByTestId('table-head')).toBeHidden();
+        await expectListAlignment(list);
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
         await page.getByRole('radio', { name: 'Kolommen' }).click();
         await expect(page.getByRole('dialog', { name: 'Weergave' }).getByRole('button', { name: 'Klaar' })).toHaveCount(0);
@@ -557,6 +569,7 @@ test.describe('Webshop order list @table-list-view', () => {
             await select.tap();
             await expect(jane.getByRole('checkbox')).toBeChecked();
             await expect(bob.getByRole('checkbox')).not.toBeChecked();
+            await expectListAlignment(list);
             await page.getByRole('button', { name: 'Selecteer alles', exact: true }).tap();
             await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(2);
             await expect(page.getByTestId('order-view')).toHaveCount(0);

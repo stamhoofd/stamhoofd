@@ -1,6 +1,7 @@
 import '@stamhoofd/scss/base/responsive-helpers.scss';
 import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/inputs.scss';
+import '@stamhoofd/scss/layout/st-view.scss';
 import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
 import type { UIFilterBuilders } from '#filters/UIFilter.ts';
@@ -108,10 +109,13 @@ test.each([320, 510, 2561])('aligns the full list and spaces the search actions 
     const bar = document.querySelector<HTMLElement>('[data-testid=table] .input-with-buttons')!;
     const search = bar.querySelector('input')!.getBoundingClientRect();
     const [filter, display] = [...bar.querySelectorAll('button')].map(button => button.getBoundingClientRect());
-    const row = document.querySelector('[data-testid=table-list] [data-testid=table-row]')!.getBoundingClientRect();
+    const row = document.querySelector<HTMLElement>('[data-testid=table-list] [data-testid=table-row]')!;
     const bounds = bar.getBoundingClientRect();
-    expect.soft(row.left).toBeCloseTo(bounds.left);
-    expect.soft(row.right).toBeCloseTo(bounds.right);
+    const content = row.querySelector('span')!.getBoundingClientRect();
+    expect.soft(row.getBoundingClientRect().top - search.bottom).toBeGreaterThanOrEqual(10);
+    expect.soft(content.right).toBeCloseTo(bounds.right);
+    const main = bar.closest('main')!;
+    expect.soft(main.scrollWidth).toBe(main.clientWidth);
     expect.soft(filter.left - search.right).toBeGreaterThanOrEqual(15);
     expect.soft(display.left - filter.right).toBeGreaterThanOrEqual(20);
     expect(display.right).toBeLessThanOrEqual(bounds.right + 1);
@@ -120,6 +124,16 @@ test.each([320, 510, 2561])('aligns the full list and spaces the search actions 
     await page.getByRole('button', { name: 'Filter' }).click();
     expect(present).toHaveBeenCalledOnce();
     expect(present.mock.calls[0][0].modalDisplayStyle).toBe(initialWidth < 800 ? 'bottom-sheet' : 'popup');
+
+    if (initialWidth < 600) {
+        expect.soft(content.left).toBeCloseTo(search.left);
+        row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    }
+    const checkbox = page.getByTestId('table-row').getByRole('checkbox');
+    await expect.element(checkbox).toBeVisible();
+    expect(checkbox.element().getBoundingClientRect().left).toBeCloseTo(search.left);
+    const indicator = row.querySelector('[data-testid=checkbox] input + div > div:first-child')!;
+    expect(indicator.getBoundingClientRect().left).toBeCloseTo(search.left);
 });
 
 test.each([320, 1000])('only offers display settings beside search for an empty filter list at %i px', async (initialWidth) => {
