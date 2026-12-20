@@ -292,12 +292,12 @@ test('switches between a filter dot and pills and remeasures the table when the 
     await expect.poll(pill).not.toBeNull();
     expect(header.querySelector('.icon.dot')).toBeNull();
     expect(pill()?.textContent).toContain('test');
-    header.querySelector<HTMLButtonElement>('.filter-pills .add button')!.click();
+    header.querySelector<HTMLButtonElement>('.list-filter-pills .add button')!.click();
     await expect.poll(() => present.mock.calls.length).toBe(1);
 
     const body = table.querySelector<HTMLElement>('.table-body')!;
     const measure = vi.spyOn(body, 'getBoundingClientRect');
-    header.querySelector<HTMLButtonElement>('.filter-pills .clear button')!.click();
+    header.querySelector<HTMLButtonElement>('.list-filter-pills .clear button')!.click();
     await expect.poll(pill).toBeNull();
     expect(isEmptyFilter(tableObjectFetcher.baseFilter)).toBe(true);
     await expect.poll(() => measure.mock.calls.length).toBeGreaterThan(0);

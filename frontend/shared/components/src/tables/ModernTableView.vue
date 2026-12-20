@@ -47,7 +47,7 @@
                     <template v-if="canFilter || displayPreferences" #default>
                         <STFilterButton
                             v-if="canFilter"
-                            :active="!(showFilterPills && selectedGroupUIFilter) && !isEmptyFilter(tableObjectFetcher.baseFilter)"
+                            :active="filterButtonActive"
                             @click="editFilter"
                         />
                         <TableDisplayMenu
@@ -59,9 +59,7 @@
                     </template>
                 </STSearchBar>
 
-                <div v-if="showFilterPills && selectedGroupUIFilter?.filters.length" class="filter-pills">
-                    <UIFilterPills :filter="selectedGroupUIFilter" @add="editFilter" />
-                </div>
+                <ListFilterPills :filter="pillsFilter" @add="editFilter" />
             </div>
 
             <TableListBody
@@ -127,10 +125,9 @@
 
 <script lang="ts" setup generic="Value extends TableListable">
 import { reportBrowserException } from '#errors/reportCaughtException';
-import UIFilterPills from '#filters/components/UIFilterPills.vue';
-import { filterSheetWidth } from '#filters/components/useEditFilterInGroup.ts';
-import { filterBottomSheetWidth, useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
-import { GroupUIFilter, GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
+import ListFilterPills from '#filters/components/ListFilterPills.vue';
+import { useListFilter } from '#filters/components/useListFilter.ts';
+import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useUIFilterInUrl } from '#filters/useUIFilterInUrl.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -150,12 +147,10 @@ import { AsyncTableAction, MenuTableAction } from '#tables/classes/TableAction.t
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import type { TableSlots } from '#tables/hooks/useTableViewPreferences';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
-import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
-import { ComponentWithProperties, defineRoute, NavigationController, useCanPop, useNavigate, usePop, usePresent } from '@stamhoofd/browser-navigation';
-import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { ComponentWithProperties, defineRoute, useCanPop, useNavigate, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { isEmptyFilter, LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
+import { LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Component, ComputedRef, Ref } from 'vue';
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, watchEffect } from 'vue';
@@ -283,8 +278,6 @@ const columns = computed(() => {
 const canPop = useCanPop();
 const pop = usePop();
 const present = usePresent();
-const { presentPositionableSheet } = usePositionableSheet();
-const { presentFilterList } = useFilterListSheet();
 
 const deviceWidth = useDeviceWidth();
 const isMobile = computed(() => deviceWidth.value < 600);
@@ -573,39 +566,7 @@ function doRefresh() {
     }
 }
 
-const canFilter = computed(() => !!props.filterBuilders?.length);
-
-// Below this width (phones) the table only shows a dot on the filter button, and the filter button opens the active filters in a bottom sheet
-const showFilterPills = computed(() => canFilter.value && deviceWidth.value >= filterBottomSheetWidth);
-const selectedGroupUIFilter = computed(() => selectedUIFilter.value instanceof GroupUIFilter ? selectedUIFilter.value : null);
-
-async function editFilter(event: MouseEvent) {
-    if (!props.filterBuilders?.length) {
-        return;
-    }
-    const filter = selectedUIFilter.value ?? props.filterBuilders[0].create();
-    if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filter;
-    }
-
-    // Without pills (on a phone), a bottom sheet lists the active filters and adds new ones
-    if (!showFilterPills.value) {
-        await presentFilterList(event, filter);
-        return;
-    }
-
-    // Next to the pills, the compact filter sheet adds a filter
-    if (!(filter instanceof GroupUIFilter)) {
-        return;
-    }
-    await presentPositionableSheet(event, {
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('../filters/UIFilterSheetRootView.vue'), { filter }),
-            }),
-        ],
-    }, { width: filterSheetWidth });
-}
+const { canFilter, pillsFilter, filterButtonActive, editFilter } = useListFilter({ filterBuilders: () => props.filterBuilders, selectedUIFilter });
 
 async function handleAction(action: TableAction<Value>, event: MouseEvent) {
     if (action.needsSelection && !action.allowAutoSelectAll && getExpectedSelectionLength() === 0) {
@@ -708,10 +669,6 @@ defineExpose({
 
         > h1 + p {
             padding-bottom: 15px;
-        }
-
-        > .filter-pills {
-            padding-top: 12px;
         }
     }
 }

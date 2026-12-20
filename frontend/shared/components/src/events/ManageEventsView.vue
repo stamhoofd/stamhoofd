@@ -17,20 +17,10 @@
                 {{ $t('%uB') }}
             </h1>
 
-            <div class="input-with-buttons">
-                <div>
-                    <form class="input-icon-container icon search small gray" @submit.prevent="blurFocus">
-                        <input v-model="searchQuery" class="input" name="search" type="search" inputmode="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t(`%KC`)">
-                    </form>
-                </div>
-                <div>
-                    <button type="button" class="button text" @click="editFilter">
-                        <span class="icon filter" />
-                        <span class="hide-small">{{ $t('%2J') }}</span>
-                        <span v-if="!isEmptyFilter(fetcher.baseFilter)" class="icon dot primary" />
-                    </button>
-                </div>
-            </div>
+            <STSearchBar v-model="searchQuery">
+                <STFilterButton :active="filterButtonActive" @click="editFilter" />
+            </STSearchBar>
+            <ListFilterPills :filter="pillsFilter" @add="editFilter" />
 
             <ScrollableSegmentedControl v-model="selectedYear" :items="years" :labels="yearLabels" />
 
@@ -51,12 +41,16 @@
                 </STList>
             </div>
 
-            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" />
+            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
         </main>
     </div>
 </template>
 
 <script setup lang="ts">
+import ListFilterPills from '#filters/components/ListFilterPills.vue';
+import { useListFilter } from '#filters/components/useListFilter.ts';
+import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
+import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useAppContext } from '#context/appContext.ts';
@@ -64,7 +58,7 @@ import { useEventsObjectFetcher } from '#fetchers/useEventsObjectFetcher.ts';
 import { useEventTypes } from '#hooks/useEventTypes.ts';
 import { defineRoute, useNavigate, usePresent } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { Event, isEmptyFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { Event, LimitedFilteredRequest } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref, watch, watchEffect } from 'vue';
@@ -79,7 +73,6 @@ import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
-import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import ScrollableSegmentedControl from '../inputs/ScrollableSegmentedControl.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import EventRow from './components/EventRow.vue';
@@ -100,12 +93,13 @@ const organization = useOrganization();
 const platform = usePlatform();
 const eventTypes = useEventTypes();
 const $navigate = useNavigate();
-const { presentFilterList } = useFilterListSheet();
 const auth = useAuth();
 const eventPermissions = useEventPermissions();
 
 const filterBuilders = useEventUIFilterBuilders({ platform: platform.value, organizations: organization.value ? [organization.value] : [], app: useAppContext() });
 const selectedUIFilter = ref(createDefaultUIFilter()) as Ref<null | UIFilter>;
+// Before useUIFilterInUrl: a filter from the URL is not the default filter of the list
+const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 useUIFilterInUrl(selectedUIFilter, filterBuilders);
 
 const yearLabels = computed(() => {
@@ -253,10 +247,6 @@ watchEffect(() => {
     fetcher.setFilter(filter);
 });
 
-function blurFocus() {
-    (document.activeElement as HTMLElement)?.blur();
-}
-
 async function addEvent(template?: Event) {
     if (eventTypes.value.length === 0) {
         if (auth.hasFullPlatformAccess()) {
@@ -302,16 +292,6 @@ async function onClickEvent(event: Event) {
     }
 
     await $navigate(Routes.Event, { properties: { event, onSaveDuplicate: onSaveDuplicateEvent } });
-}
-
-async function editFilter(event: MouseEvent) {
-    if (!filterBuilders.value) {
-        return;
-    }
-    if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filterBuilders.value[0].create();
-    }
-    await presentFilterList(event, selectedUIFilter.value);
 }
 
 async function onSaveDuplicateEvent(event: Event) {

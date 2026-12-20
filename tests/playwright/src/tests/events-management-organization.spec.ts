@@ -237,7 +237,7 @@ test.describe('Events management', () => {
         });
     });
 
-    test('the filter button lists the active filters, where + Filter adds one that filters the events', async ({
+    test('the filter button opens the compact filter sheet, and the active filters show as pills below the search bar', async ({
         page,
         pages,
     }) => {
@@ -248,18 +248,39 @@ test.describe('Events management', () => {
         await loginAndOpenEventsTab({ page, pages, scenario });
         await expect(eventRow(page, scenario.names.visibleNationalA)).toHaveCount(1);
 
-        await page.locator('#settings-view .input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        const main = page.locator('#settings-view');
+        const pills = main.getByTestId('filter-pill');
+        await expect(pills).toHaveCount(0);
+
+        await main.getByRole('button', { name: 'Filter', exact: true }).click();
         const sheet = page.locator('.positionable-sheet');
-        const filters = sheet.getByRole('group', { name: 'Filters' });
-        await filters.getByRole('button', { name: 'Filter', exact: true }).click();
         await sheet.getByRole('option', { name: 'Lokale groep', exact: true }).click();
         await sheet.getByRole('option', { name: /Events Organization/ }).click();
-        await page.keyboard.press('Escape');
+        await expect(async () => {
+            await page.keyboard.press('Escape');
+            await expect(sheet).toHaveCount(0, { timeout: 500 });
+        }).toPass();
 
-        // A tick applies right away, and Escape goes back to the active filters
-        await expect(filters.getByTestId('filter-pill')).toHaveText([/Lokale groep\s*is\s*Events Organization/]);
+        await expect(pills).toHaveText([/Lokale groep\s*is\s*Events Organization/]);
+        await expect(main.getByTestId('filter-active')).toHaveCount(0);
         await expect(eventRow(page, scenario.names.visibleNationalA)).toHaveCount(0);
         await expect(eventRow(page, scenario.names.invisibleOrganization)).toHaveCount(1);
+
+        // + next to the pills opens the compact filter sheet too
+        await main.getByRole('button', { name: 'Filter toevoegen' }).click();
+        await expect(sheet.getByRole('combobox', { name: 'Filter op…' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+
+        // Without results, the empty state says a filter is active and clears the filters
+        await main.getByTestId('search-input').fill('no event has this name');
+        await expect(main.getByText('Geen resultaten gevonden voor deze filter')).toBeVisible();
+        await main.getByRole('button', { name: 'Filters wissen' }).click();
+        await expect(pills).toHaveCount(0);
+        await expect(main.getByText('Geen activiteiten gevonden')).toBeVisible();
+
+        await main.getByTestId('search-input').fill('');
+        await expect(eventRow(page, scenario.names.visibleNationalA)).toHaveCount(1);
     });
 });
 

@@ -18,20 +18,10 @@
             <p class="style-description">
                 {{ $t('%Km') }}
             </p>
-            <div class="input-with-buttons">
-                <div>
-                    <form class="input-icon-container icon search small gray" @submit.prevent="blurFocus">
-                        <input v-model="searchQuery" class="input" name="search" type="search" inputmode="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t(`%KC`)">
-                    </form>
-                </div>
-                <div>
-                    <button type="button" class="button text" @click="editFilter">
-                        <span class="icon filter" />
-                        <span class="hide-small">{{ $t('%2J') }}</span>
-                        <span v-if="!isEmptyFilter(fetcher.baseFilter)" class="icon dot primary" />
-                    </button>
-                </div>
-            </div>
+            <STSearchBar v-model="searchQuery">
+                <STFilterButton :active="filterButtonActive" @click="editFilter" />
+            </STSearchBar>
+            <ListFilterPills :filter="pillsFilter" @add="editFilter" />
             <ScrollableSegmentedControl v-model="selectedTab" :items="tabItems" :labels="yearLabels" />
             <div v-for="(group, index) of groupedTemplates" :key="group.title" class="container">
                 <hr v-if="index > 0">
@@ -55,12 +45,16 @@
                 </STList>
             </div>
 
-            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%1Ia`)" />
+            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%1Ia`)" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
         </main>
     </div>
 </template>
 
 <script lang="ts" setup>
+import ListFilterPills from '@stamhoofd/components/filters/components/ListFilterPills.vue';
+import { useListFilter } from '@stamhoofd/components/filters/components/useListFilter.ts';
+import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
+import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { defineRoute, useNavigate, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -77,9 +71,8 @@ import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vu
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useInfiniteObjectFetcher } from '@stamhoofd/components/tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '@stamhoofd/components/tables/InfiniteObjectFetcherEnd.vue';
-import { useFilterListSheet } from '@stamhoofd/components/filters/components/useFilterListSheet.ts';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { DocumentTemplatePrivate, isEmptyFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { DocumentTemplatePrivate, LimitedFilteredRequest } from '@stamhoofd/structures';
 import { FiscalDocumentYearHelper, Formatter } from '@stamhoofd/utility';
 
 import { notDeletedDocumentTemplatesFilter, useDocumentTemplateUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/document-templates.ts';
@@ -102,7 +95,6 @@ const firstYearToShow = fiscalDocumentYearHelper.year;
 const organization = useRequiredOrganization();
 const present = usePresent();
 const navigate = useNavigate();
-const { presentFilterList } = useFilterListSheet();
 
 defineRoute({
     name: Routes.DocumentTemplate,
@@ -194,6 +186,8 @@ const yearLabels = tabItems.map((y) => {
 
 const filterBuilders = useDocumentTemplateUIFilterBuilders();
 const selectedUIFilter = ref(filterBuilders[0].fromFilter(notDeletedDocumentTemplatesFilter)) as Ref<null | UIFilter>;
+// Before useUIFilterInUrl: a filter from the URL is not the default filter of the list
+const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 useUIFilterInUrl(selectedUIFilter, filterBuilders);
 
 watchEffect(() => {
@@ -201,10 +195,6 @@ watchEffect(() => {
     const filter = selectedUIFilter.value ? selectedUIFilter.value.build() : null;
     fetcher.setFilter(filter);
 });
-
-function blurFocus() {
-    (document.activeElement as HTMLElement)?.blur();
-}
 
 function addDocument() {
     let year: number;
@@ -235,16 +225,6 @@ function addDocument() {
 
 async function openTemplate(template: DocumentTemplatePrivate) {
     await navigate(Routes.DocumentTemplate, { properties: { template } });
-}
-
-async function editFilter(event: MouseEvent) {
-    if (!filterBuilders) {
-        return;
-    }
-    if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filterBuilders[0].create();
-    }
-    await presentFilterList(event, selectedUIFilter.value);
 }
 
 function getRequiredFilter(): StamhoofdFilter | null {

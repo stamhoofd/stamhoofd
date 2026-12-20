@@ -29,13 +29,10 @@
                     </p>
                 </div>
                 <div>
-                    <button type="button" class="button text" @click="editFilter">
-                        <span class="icon filter" />
-                        <span class="hide-small">{{ $t('%2J') }}</span>
-                        <span v-if="!isEmptyFilter(fetcher.baseFilter)" class="icon dot primary" />
-                    </button>
+                    <STFilterButton :active="filterButtonActive" @click="editFilter" />
                 </div>
             </div>
+            <ListFilterPills :filter="pillsFilter" @add="editFilter" />
 
             <hr>
             <div v-for="(group, index) of groupedLogs" :key="group.title" class="container">
@@ -47,17 +44,20 @@
                 </STList>
             </div>
 
-            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%ZR`)" />
+            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%ZR`)" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
         </main>
     </div>
 </template>
 
 <script setup lang="ts">
+import ListFilterPills from '#filters/components/ListFilterPills.vue';
+import { useListFilter } from '#filters/components/useListFilter.ts';
+import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import DateSelection from '#inputs/DateSelection.vue';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
 import type { AuditLog } from '@stamhoofd/structures';
-import { isEmptyFilter, mergeFilters } from '@stamhoofd/structures';
+import { mergeFilters } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, onActivated, ref, watch } from 'vue';
@@ -69,7 +69,6 @@ import { useUIFilterInUrl } from '../filters/useUIFilterInUrl';
 
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
-import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import AuditLogRow from './components/AuditLogRow.vue';
 import type { AuditLogCustomRenderers } from './components/RenderTextComponent';
 
@@ -85,10 +84,10 @@ const props = withDefaults(
         customRenderers: undefined,
     });
 
-const { presentFilterList } = useFilterListSheet();
-
 const filterBuilders = useAuditLogUIFilterBuilders();
 const selectedUIFilter = ref(null) as Ref<null | UIFilter>;
+// Before useUIFilterInUrl: a filter from the URL is not the default filter of the list
+const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 useUIFilterInUrl(selectedUIFilter, filterBuilders);
 const startDate = ref(null) as Ref<Date | null>;
 const endDate = ref(null) as Ref<Date | null>;
@@ -132,16 +131,6 @@ watch(() => {
     console.log('Set filter in UI', JSON.stringify(filter, undefined, 2));
     fetcher.setFilter(filter);
 }, { immediate: true });
-
-async function editFilter(event: MouseEvent) {
-    if (!filterBuilders) {
-        return;
-    }
-    if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filterBuilders[0].create();
-    }
-    await presentFilterList(event, selectedUIFilter.value);
-}
 
 function groupLogs(logs: AuditLog[]) {
     const queue: {

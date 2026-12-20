@@ -6,20 +6,10 @@
             </p>
             <h1>{{ $t('%eG', {group: group.settings.name}) }}</h1>
 
-            <div class="input-with-buttons">
-                <div>
-                    <form class="input-icon-container icon search small gray" @submit.prevent="blurFocus">
-                        <input v-model="searchQuery" class="input" name="search" type="search" inputmode="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t(`%KC`)">
-                    </form>
-                </div>
-                <div>
-                    <button type="button" class="button text" @click="editFilter">
-                        <span class="icon filter" />
-                        <span class="hide-small">{{ $t('%2J') }}</span>
-                        <span v-if="!isEmptyFilter(fetcher.baseFilter)" class="icon dot primary" />
-                    </button>
-                </div>
-            </div>
+            <STSearchBar v-model="searchQuery">
+                <STFilterButton :active="filterButtonActive" @click="editFilter" />
+            </STSearchBar>
+            <ListFilterPills :filter="pillsFilter" @add="editFilter" />
 
             <p v-if="fetcher.objects.length > 1 && canSelectAll || canUnselectAll" class="style-description-small for-input">
                 {{ $t('%ZO') }}  <button v-if="canSelectAll" class="inline-link" type="button" @click="selectAllResults">
@@ -34,25 +24,16 @@
             <STList v-if="fetcher.objects.length">
                 <RegisterItemCheckboxRow v-for="member in fetcher.objects" :key="member.id" :member="member" :group="group" :group-organization="groupOrganization" :checkout="props.checkout" />
             </STList>
-            <InfiniteObjectFetcherEnd :empty-message="$t('%eI')" :fetcher="fetcher">
-                <template #empty>
-                    <p v-if="isEmptyFilter(fetcher.baseFilter)" class="info-box">
-                        {{ $t('%eI') }}
-                    </p>
-                    <p v-else class="info-box with-button">
-                        {{ $t('%ZbR') }}
-
-                        <button class="button text" type="button" @click="resetFilter">
-                            {{ $t('%ZbS') }}
-                        </button>
-                    </p>
-                </template>
-            </InfiniteObjectFetcherEnd>
+            <InfiniteObjectFetcherEnd :empty-message="$t('%eI')" :fetcher="fetcher" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
         </SaveView>
     </ExternalOrganizationContainer>
 </template>
 
 <script setup lang="ts">
+import ListFilterPills from '#filters/components/ListFilterPills.vue';
+import { useListFilter } from '#filters/components/useListFilter.ts';
+import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
+import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import ExternalOrganizationContainer from '#containers/ExternalOrganizationContainer.vue';
@@ -62,9 +43,8 @@ import type { UIFilter } from '#filters/UIFilter.ts';
 
 import { useErrors } from '#errors/useErrors.ts';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
-import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import type { Group, Organization, PlatformMember, RegisterCheckout, SortList } from '@stamhoofd/structures';
-import { assertSort, isEmptyFilter, LimitedFilteredRequest, MembersBlob, PaginatedResponseDecoder, PlatformFamily, RegisterItem, SortItemDirection } from '@stamhoofd/structures';
+import { assertSort, LimitedFilteredRequest, MembersBlob, PaginatedResponseDecoder, PlatformFamily, RegisterItem, SortItemDirection } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { computed, ref, watchEffect } from 'vue';
 import { useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from '../filters/filter-builders/members';
@@ -94,7 +74,6 @@ const searchQuery = ref('');
 const context = useContext();
 const contextOrganization = useOrganization();
 const platform = usePlatform();
-const { presentFilterList } = useFilterListSheet();
 const navigate = useNavigationActions();
 const errors = useErrors();
 const saving = ref(false);
@@ -102,20 +81,7 @@ const auth = useAuth();
 
 const { filterBuilders, loading } = useAdvancedMemberWithRegistrationsBlobUIFilterBuilders();
 const selectedUIFilter = ref(filterBuilders.value[0].fromFilter(props.group.getRecommendedFilter(auth.hasSomePlatformAccess() || STAMHOOFD.userMode === 'organization' ? (contextOrganization.value ?? null) : null))) as Ref<null | UIFilter>;
-
-async function editFilter(event: MouseEvent) {
-    if (!filterBuilders.value) {
-        return;
-    }
-    if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filterBuilders.value[0].create();
-    }
-    await presentFilterList(event, selectedUIFilter.value);
-}
-
-function resetFilter() {
-    selectedUIFilter.value = null;
-}
+const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 
 function extendSort(list: SortList): SortList {
     return assertSort(list, [
@@ -184,10 +150,6 @@ watchEffect(() => {
     const filter = selectedUIFilter.value ? selectedUIFilter.value.build() : null;
     fetcher.setFilter(filter);
 });
-
-function blurFocus() {
-    (document.activeElement as HTMLElement)?.blur();
-}
 
 const canSelectAll = computed(() => {
     if (!props.checkout.isAdminFromSameOrganization) {

@@ -155,11 +155,16 @@ test.describe('Audit log type filter @audit', () => {
             await expect(main.getByText(text, { exact: true })).toBeVisible();
         }
 
-        await main.locator('button').filter({ hasText: /^\s*Filter\s*$/ }).click();
+        // The filter button opens the compact filter sheet, + next to the pills too. A tick filters the log right away.
         const sheet = page.locator('.positionable-sheet');
-        const pills = sheet.getByTestId('filter-pill');
-        const addFilter = () => sheet.getByRole('group', { name: 'Filters' }).getByRole('button', { name: 'Filter', exact: true }).click();
-        await addFilter();
+        const pills = main.getByTestId('filter-pill');
+        const closeSheet = async () => {
+            await expect(async () => {
+                await page.keyboard.press('Escape');
+                await expect(sheet).toHaveCount(0, { timeout: 500 });
+            }).toPass();
+        };
+        await main.getByRole('button', { name: 'Filter', exact: true }).click();
 
         // Categories that never appear in the log of an organization outside a platform are left out, as a filter and in Categorie
         await expect(sheet.getByRole('option', { name: 'Leden', exact: true })).toBeVisible();
@@ -170,13 +175,12 @@ test.describe('Audit log type filter @audit', () => {
         await expect(categories.getByRole('option', { name: 'Aansluitingen' })).toHaveCount(0);
         await expect(categories.getByRole('option', { name: 'Lokale groepen' })).toHaveCount(0);
 
-        // Several categories in one filter show the logs of any of them
+        // Several categories in one filter show the logs of any of them, in one pill below the search bar
         await categories.getByRole('option', { name: 'Leden' }).click();
         await categories.getByRole('option', { name: 'Webshops en bestellingen' }).click();
-        // A tick applies right away, and Escape comes back to the active filters
-        await expect(sheet.getByRole('button', { name: 'Toepassen' })).toHaveCount(0);
-        await page.keyboard.press('Escape');
+        await closeSheet();
         await expect(pills).toHaveText([/Categorie\s*is\s*Leden, Webshops en bestellingen/]);
+        await expect(main.getByTestId('filter-active')).toHaveCount(0);
 
         await expect(main.getByText(memberAdded, { exact: true })).toBeVisible();
         await expect(main.getByText(memberEdited, { exact: true })).toBeVisible();
@@ -184,14 +188,12 @@ test.describe('Audit log type filter @audit', () => {
         await expect(main.getByText(webshopEdited, { exact: true })).toBeVisible();
         await expect(main.getByText(memberRegistered, { exact: true })).toHaveCount(0);
 
-        // + Filter adds a filter next to it, which narrows the logs
-        await addFilter();
+        // + next to the pills adds a filter, which narrows the logs
+        await main.getByRole('button', { name: 'Filter toevoegen' }).click();
         await sheet.getByRole('option', { name: 'Webshops en bestellingen', exact: true }).click();
         await sheet.getByRole('option', { name: 'Nieuwe bestellingen' }).click();
-        await page.keyboard.press('Escape');
+        await closeSheet();
         await expect(pills).toHaveCount(2);
-        await page.keyboard.press('Escape');
-        await expect(sheet).toHaveCount(0);
 
         await expect(main.getByText(orderAdded, { exact: true })).toBeVisible();
         await expect(main.getByText(memberAdded, { exact: true })).toHaveCount(0);

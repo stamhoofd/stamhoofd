@@ -7,13 +7,10 @@
                 </form>
             </div>
             <div>
-                <button type="button" class="button text" @click="editFilter">
-                    <span class="icon filter" />
-                    <span class="hide-small">{{ $t('%2J') }}</span>
-                    <span v-if="!isEmptyFilter(fetcher.baseFilter)" class="icon dot primary" />
-                </button>
+                <STFilterButton :active="filterButtonActive" @click="editFilter" />
             </div>
         </div>
+        <ListFilterPills :filter="pillsFilter" @add="editFilter" />
 
         <div v-for="group of groupedEvents" :key="group.title" class="container">
             <hr>
@@ -24,19 +21,21 @@
             </STList>
         </div>
 
-        <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" />
+        <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
     </div>
 </template>
 
 <script setup lang="ts">
+import ListFilterPills from '#filters/components/ListFilterPills.vue';
+import { useListFilter } from '#filters/components/useListFilter.ts';
+import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import EventRow from '#events/components/EventRow.vue';
 import { useEventsObjectFetcher } from '#fetchers/useEventsObjectFetcher.ts';
 import type { UIFilter } from '#filters/UIFilter.ts';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
-import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import type { Organization, PlatformMember } from '@stamhoofd/structures';
-import { Event, isEmptyFilter } from '@stamhoofd/structures';
+import { Event } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref, watchEffect } from 'vue';
@@ -54,7 +53,6 @@ defineEmits<{
 type ObjectType = Event;
 
 const searchQuery = ref('');
-const { presentFilterList } = useFilterListSheet();
 
 const { filterBuilders, createRecommendedUIFilter, getRequiredFilter } = useRegisterMemberEventsFilter({
     member: props.member,
@@ -62,6 +60,7 @@ const { filterBuilders, createRecommendedUIFilter, getRequiredFilter } = useRegi
 });
 
 const selectedUIFilter = ref(createRecommendedUIFilter()) as Ref<null | UIFilter>;
+const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 
 const objectFetcher = useEventsObjectFetcher({
     get requiredFilter() {
@@ -85,10 +84,4 @@ function blurFocus() {
     (document.activeElement as HTMLElement)?.blur();
 }
 
-async function editFilter(event: MouseEvent) {
-    if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filterBuilders.value[0].create();
-    }
-    await presentFilterList(event, selectedUIFilter.value);
-}
 </script>

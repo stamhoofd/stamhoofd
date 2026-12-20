@@ -13,20 +13,10 @@
                 {{ $t(`%1Cz`) }}
             </p>
 
-            <div class="input-with-buttons">
-                <div>
-                    <form class="input-icon-container icon search small gray" @submit.prevent="blurFocus">
-                        <input v-model="searchQuery" class="input" name="search" type="search" inputmode="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t(`%KC`)">
-                    </form>
-                </div>
-                <div>
-                    <button type="button" class="button text" @click="editFilter">
-                        <span class="icon filter" />
-                        <span class="hide-small">{{ $t('%2J') }}</span>
-                        <span v-if="!isEmptyFilter(fetcher.baseFilter)" class="icon dot primary" />
-                    </button>
-                </div>
-            </div>
+            <STSearchBar v-model="searchQuery">
+                <STFilterButton :active="filterButtonActive" @click="editFilter" />
+            </STSearchBar>
+            <ListFilterPills :filter="pillsFilter" @add="editFilter" />
             <hr>
 
             <div v-for="(group, index) of groupedEmails" :key="group.title" class="container">
@@ -45,12 +35,16 @@
                     {{ $t('%Y9') }}
                 </button>
             </p>
-            <InfiniteObjectFetcherEnd v-else :fetcher="fetcher" :empty-message="$t(`%1ET`)" />
+            <InfiniteObjectFetcherEnd v-else :fetcher="fetcher" :empty-message="$t(`%1ET`)" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
         </main>
     </div>
 </template>
 
 <script setup lang="ts">
+import ListFilterPills from '#filters/components/ListFilterPills.vue';
+import { useListFilter } from '#filters/components/useListFilter.ts';
+import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
+import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
 import { useEmailsObjectFetcher } from '#fetchers/useEmailsObjectFetcher.ts';
 import { useAdminEmailFilterBuilders } from '#filters/filterBuilders.ts';
 import type { UIFilter } from '#filters/UIFilter.ts';
@@ -61,11 +55,10 @@ import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
-import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import type { EmailPreview, PlatformMember, StamhoofdFilter } from '@stamhoofd/structures';
-import { isEmptyFilter, LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
+import { LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref, watchEffect } from 'vue';
@@ -81,12 +74,13 @@ const props = withDefaults(defineProps<{
 
 const searchQuery = ref('');
 const $navigate = useNavigate();
-const { presentFilterList } = useFilterListSheet();
 
 const buildFilters = useAdminEmailFilterBuilders();
 const filterBuilders = buildFilters();
 const organization = useOrganization();
 const selectedUIFilter = ref(createDefaultUIFilter()) as Ref<null | UIFilter>;
+// Before useUIFilterInUrl: a filter from the URL is not the default filter of the list
+const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 useUIFilterInUrl(selectedUIFilter, filterBuilders);
 
 enum Routes {
@@ -181,22 +175,8 @@ watchEffect(() => {
     fetcher.setFilter(filter);
 });
 
-function blurFocus() {
-    (document.activeElement as HTMLElement)?.blur();
-}
-
 async function onClickEmail(email: EmailPreview) {
     await $navigate(Routes.Email, { properties: { email } });
-}
-
-async function editFilter(event: MouseEvent) {
-    if (!filterBuilders) {
-        return;
-    }
-    if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filterBuilders[0].create();
-    }
-    await presentFilterList(event, selectedUIFilter.value);
 }
 
 function getRequiredFilter(): StamhoofdFilter | null {

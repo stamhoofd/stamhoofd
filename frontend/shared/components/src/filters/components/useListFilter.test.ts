@@ -1,0 +1,125 @@
+import '@stamhoofd/scss/components/buttons.scss';
+import '@stamhoofd/scss/components/icons.scss';
+import 'virtual:vite-svg-2-webfont.css';
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { FilterWrapperMarker } from '@stamhoofd/structures';
+import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
+import STBottomSheet from '@stamhoofd/ui/overlays/STBottomSheet.vue';
+import { Formatter } from '@stamhoofd/utility';
+import { describe, expect, test } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import type { Ref } from 'vue';
+import { computed, defineComponent, h, ref } from 'vue';
+import TestAppWithModalStackComponent from '../../../tests/helpers/TestAppWithModalStackComponent.vue';
+import STErrorsDefault from '../../errors/STErrorsDefault.vue';
+import STNavigationBar from '../../navigation/STNavigationBar.vue';
+import InfiniteObjectFetcherEnd from '../../tables/InfiniteObjectFetcherEnd.vue';
+import { GroupUIFilterBuilder } from '../GroupUIFilter';
+import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
+import type { UIFilter } from '../UIFilter';
+import ListFilterPills from './ListFilterPills.vue';
+import { useListFilter } from './useListFilter';
+
+const ageGroups = new MultipleChoiceFilterBuilder({
+    name: 'Leeftijdsgroep',
+    icon: 'group',
+    options: ['Kapoenen', 'Welpen'].map(name => new MultipleChoiceUIFilterOption(name, name.toLowerCase())),
+    wrapper: { groupId: { $in: FilterWrapperMarker } },
+});
+const root = new GroupUIFilterBuilder({ icon: 'category', builders: [ageGroups] });
+const filterBuilders = [root, ageGroups];
+
+/** An empty list with a filter button, pills and an empty state, like the events overview. */
+async function renderList(width: number, defaultFilter: StamhoofdFilter | null = null) {
+    const selectedUIFilter = ref(defaultFilter ? root.fromFilter(defaultFilter) : null) as Ref<UIFilter | null>;
+    const fetcher = { objects: [], hasMoreObjects: false, setReachedEnd: () => {} };
+    const List = defineComponent({
+        setup() {
+            const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
+            return () => h('div', [
+                h(STFilterButton, { active: filterButtonActive.value, onClick: editFilter }),
+                h(ListFilterPills, { filter: pillsFilter.value, onAdd: editFilter }),
+                h(InfiniteObjectFetcherEnd, { fetcher: fetcher as any, emptyMessage: 'Geen activiteiten gevonden', filtered: hasActiveFilter.value, onClearFilter: clearFilter }),
+            ]);
+        },
+    });
+
+    await page.viewport(width, 800);
+    render(TestAppWithModalStackComponent, {
+        props: { root: new ComponentWithProperties(List) },
+        // The editor views use globals that the app registers in VueGlobalHelper
+        global: {
+            config: { globalProperties: { $t: (key: string, replacements?: Record<string, string>) => $t(key, replacements), capitalizeFirstLetter: (text: string) => Formatter.capitalizeFirstLetter(text) } as any },
+            components: { STErrorsDefault, STNavigationBar },
+            directives: { autofocus: {}, tooltip: {} },
+            provide: { navigation_bottomSheetSurface: STBottomSheet },
+        },
+    });
+    return computed(() => selectedUIFilter.value?.build() ?? null);
+}
+
+/** Escape goes back one view at a time in a sheet. */
+async function closeSheets() {
+    await expect.poll(async () => {
+        await userEvent.keyboard('{Escape}');
+        return document.querySelector('.positionable-sheet');
+    }).toBeNull();
+}
+
+const filterButton = () => page.getByRole('button', { name: 'Filter', exact: true });
+const filterDot = () => document.querySelector('[data-testid="filter-active"]');
+
+describe('useListFilter', () => {
+    test('on desktop, the filter button opens the compact filter sheet and the new filter shows as a pill', async () => {
+        const builtFilter = await renderList(1000);
+        await expect.element(page.getByText('Geen activiteiten gevonden')).toBeVisible();
+        expect(page.getByTestId('filter-pill').elements()).toHaveLength(0);
+
+        await filterButton().click();
+        await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeVisible();
+        expect(document.querySelector('.positionable-sheet')).not.toBeNull();
+        // The compact sheet, not the list of active filters
+        expect(page.getByRole('group', { name: 'Filters', exact: true }).elements()).toHaveLength(0);
+
+        // A tick filters the list right away and adds the pill below the search bar
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Kapoenen/);
+        expect(builtFilter.value).toEqual({ groupId: { $in: ['kapoenen'] } });
+        // The pills show the filter, so the filter button has no dot
+        expect(filterDot()).toBeNull();
+        await expect.element(page.getByText('Geen resultaten gevonden voor deze filter')).toBeVisible();
+
+        await closeSheets();
+
+        // + next to the pills opens the compact sheet again
+        await page.getByRole('button', { name: 'Filter toevoegen' }).click();
+        await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeVisible();
+    });
+
+    test('the empty state with an active filter clears the filters', async () => {
+        const builtFilter = await renderList(1000, { groupId: { $in: ['welpen'] } });
+        await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
+        await expect.element(page.getByText('Geen resultaten gevonden voor deze filter')).toBeVisible();
+
+        await page.getByRole('button', { name: 'Filters wissen' }).click();
+
+        await expect.element(page.getByText('Geen activiteiten gevonden')).toBeVisible();
+        expect(page.getByTestId('filter-pill').elements()).toHaveLength(0);
+        expect(builtFilter.value).toBeNull();
+    });
+
+    test('on a phone, the filter button shows a dot instead of pills and opens the active filters in a bottom sheet', async () => {
+        await renderList(390, { groupId: { $in: ['welpen'] } });
+        await expect.element(filterButton()).toBeVisible();
+        expect(filterDot()).not.toBeNull();
+        expect(document.querySelector('.list-filter-pills')).toBeNull();
+
+        await filterButton().click();
+        await expect.element(page.getByRole('group', { name: 'Filters', exact: true }), { timeout: 10_000 }).toBeVisible();
+        expect(document.querySelector('.st-bottom-sheet')).not.toBeNull();
+        await expect.element(page.getByRole('group', { name: 'Filters', exact: true }).getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
+    });
+});
