@@ -134,6 +134,11 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
                 await expect.poll(top).toBeCloseTo(initial);
             }
 
+            // The spring can pass through its starting position before it has settled.
+            await page.keyboard.press('Escape');
+            await expect(sheet).toHaveCount(0);
+            await trigger.tap();
+            await expect(handle).toBeVisible();
             const fields = sheet.getByRole('listbox');
             const scrollTop = () => fields.evaluate(element => element.parentElement!.scrollTop);
             if (browserName === 'chromium') {
@@ -196,8 +201,17 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
             expect(await top()).toBeCloseTo(initial);
             await touch('pointerdown', 0);
             await touch('pointermove', 220);
-            await touch('pointerup', 220);
-            expect(await sheet.count()).toBe(0);
+            const stillOpen = await handle.evaluate(async (element, start) => {
+                const dialog = element.closest('dialog')!;
+                element.dispatchEvent(new PointerEvent('pointerup', {
+                    bubbles: true, pointerType: 'touch', pointerId: 1, isPrimary: true,
+                    clientX: 195, clientY: start + 222, button: 0,
+                }));
+                // Flush the Vue update without allowing a frame for the release animation.
+                await Promise.resolve();
+                return dialog.isConnected && dialog.open;
+            }, initial);
+            expect(stillOpen).toBe(false);
             await expect(trigger).toBeFocused();
         } finally {
             platform.config.featureFlags = flags;
