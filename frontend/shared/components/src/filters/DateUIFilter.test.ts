@@ -138,6 +138,15 @@ describe('DateUIFilter', () => {
             expect(new DateUIFilter({ builder: nullableBuilder, value: null, mode }).build()).toBeNull();
         });
 
+        test.each([UIDateFilterMode.GreaterThan, UIDateFilterMode.LessThan])('choosing %s in the operator choices fills a date', (mode) => {
+            const filter = new DateUIFilter({ builder: nullableBuilder, value: null, mode: UIDateFilterMode.Equals });
+            filter.styledDescription.find(s => s.choices)!.choices!.find(c => c.id === (mode as string))!.action();
+
+            expect(filter.mode).toBe(mode);
+            expect(filter.value).toBeInstanceOf(Date);
+            expect(filter.build()).not.toBeNull();
+        });
+
         test.each([
             { invoicedAt: { $gt: null } },
             { invoicedAt: { $lt: null } },

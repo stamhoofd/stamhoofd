@@ -10,17 +10,11 @@ import { UIDateFilterMode, type DateUIFilterEditor } from './DateUIFilterTypes';
 
 export { UIDateFilterMode } from './DateUIFilterTypes';
 
-function getBeginningOfDay(date: Date | null): Date | null {
-    if (date === null) {
-        return null;
-    }
+function getBeginningOfDay(date: Date): Date {
     return Formatter.luxon(date).startOf('day').toJSDate();
 }
 
-function getEndOfDay(date: Date | null): Date | null {
-    if (date === null) {
-        return null;
-    }
+function getEndOfDay(date: Date): Date {
     return Formatter.luxon(date).endOf('day').toJSDate();
 }
 
@@ -42,7 +36,7 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> implements DateUIF
         if (this.value === null && this.mode === UIDateFilterMode.NotEquals) {
             return { $not: { [this.builder.key]: { $eq: null } } };
         }
-        // After and before need a date: the backend and the in-memory filter read a comparison with null differently
+        // After and before need a date (see setMode): the backend and the in-memory filter read a comparison with null differently
         if (this.value === null) {
             return null;
         }
@@ -92,6 +86,14 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> implements DateUIF
         }
     }
 
+    setMode(mode: UIDateFilterMode) {
+        this.mode = mode;
+        // After and before need a date, also on a nullable builder
+        if (this.value === null && (mode === UIDateFilterMode.GreaterThan || mode === UIDateFilterMode.LessThan)) {
+            this.value = new Date();
+        }
+    }
+
     getComponent(): ComponentWithProperties {
         return AsyncComponent(() => import('./DateUIFilterView.vue'), {
             filter: this,
@@ -138,7 +140,7 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> implements DateUIF
                     id: mode,
                     text: this.getCombinationWord(mode),
                     short: this.getShortCombinationWord(mode),
-                    action: () => this.mode = mode,
+                    action: () => this.setMode(mode),
                     isSelected: () => this.mode === mode,
                 };
             });
