@@ -94,6 +94,10 @@ const settings = useTemplateRef('settings');
 const list = computed(() => props.hasListRow && props.preferences.mode.value === 'list');
 const ordered = computed(() => [...props.columns].sort((a, b) => a.index - b.index));
 const fields = computed(() => list.value ? props.listFields ?? props.columns.filter(column => column.id !== 'name') : ordered.value);
+const sortable = computed(() => ordered.value.filter(column => column.allowSorting));
+const visibleListIds = computed(() => new Set(props.preferences.listColumns.value.map(column => column.id)));
+const enabledCount = computed(() => props.columns.filter(column => column.enabled).length);
+
 const fieldLabels = computed(() => {
     const totals = new Map<string, number>();
     for (const { name } of fields.value) {
@@ -109,9 +113,6 @@ const fieldLabels = computed(() => {
         return $t('{name} ({index})', { name, index });
     });
 });
-const sortable = computed(() => ordered.value.filter(column => column.allowSorting));
-const visibleListIds = computed(() => new Set(props.preferences.listColumns.value.map(column => column.id)));
-const enabledCount = computed(() => props.columns.filter(column => column.enabled).length);
 
 function show(event: MouseEvent) {
     anchor.value = event.currentTarget as HTMLElement;
