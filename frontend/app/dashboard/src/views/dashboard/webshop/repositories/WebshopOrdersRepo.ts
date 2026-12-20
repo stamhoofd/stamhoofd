@@ -838,10 +838,18 @@ export class OrdersStore {
     }
 
     async get(id: string): Promise<PrivateOrder | undefined> {
-        if (this.database.unsavedPayments.has(id)) {
+        await this.assertPaymentCurrent(id);
+        return (await this.readOrder(id))?.order;
+    }
+
+    private async assertPaymentCurrent(id: string) {
+        if (this.needsPaymentRefresh(id)) {
             throw new StalePaymentError();
         }
-        return (await this.readOrder(id))?.order;
+        const marker = await this.paymentInvalidation(id);
+        if (marker) {
+            throw new StalePaymentError(id, marker);
+        }
     }
 
     private async readOrder(id: string, openTransaction?: IDBTransaction) {
@@ -924,7 +932,7 @@ export class OrdersStore {
         }
     }
 
-    private reconcilePayments(order: PrivateOrder, payments: Map<string, PrivatePayment>, preferOrder: (id: string) => boolean, pending?: Map<string, PrivatePayment>, onAccepted?: (id: string) => void) {
+    private reconcilePayments(order: PrivateOrder, payments: Map<string, PrivatePayment>, preferOrder: (id: string, sameStatus: boolean) => boolean, pending?: Map<string, PrivatePayment>, onAccepted?: (id: string) => void) {
         let changed = false;
         // order.payments omits failed payments, which can also supersede an earlier confirmation.
         for (const item of order.balanceItems) {
@@ -935,7 +943,8 @@ export class OrdersStore {
                 if (!confirmed) {
                     continue;
                 }
-                if (payment.updatedAt > confirmed.updatedAt || (payment.updatedAt.getTime() === confirmed.updatedAt.getTime() && preferOrder(payment.id))) {
+                const sameTime = payment.updatedAt.getTime() === confirmed.updatedAt.getTime();
+                if (payment.updatedAt > confirmed.updatedAt || (sameTime && preferOrder(payment.id, payment.status === confirmed.status))) {
                     if (payment.status !== confirmed.status || payment.updatedAt > confirmed.updatedAt) {
                         onAccepted?.(payment.id);
                     }
@@ -964,14 +973,20 @@ export class OrdersStore {
             }
             const { order, syncRevision } = stored;
             const pending = this.database.unsavedPayments.get(id);
-            const preferStored = (paymentId: string) => {
-                const conflict = syncRevision > snapshot.revision || !canReplacePayment(snapshot, revisions, id, paymentId, pending?.get(paymentId));
-                if (conflict) {
+            let alreadyConfirmed = false;
+            const preferStored = (paymentId: string, sameStatus: boolean) => {
+                if (syncRevision <= snapshot.revision && canReplacePayment(snapshot, revisions, id, paymentId, pending?.get(paymentId))) {
+                    return false;
+                }
+                if (sameStatus) {
+                    // Keep the synced details and still record the PATCH revision.
+                    alreadyConfirmed = true;
+                } else {
                     conflicts.add(id);
                 }
-                return conflict;
+                return true;
             };
-            if (this.reconcilePayments(order, payments, preferStored)) {
+            if (this.reconcilePayments(order, payments, preferStored) || alreadyConfirmed) {
                 changed.push(order);
             }
         }));
@@ -1002,12 +1017,17 @@ export class OrdersStore {
         }
         const stored = await this.readOrder(order.id, transaction);
         const latest = stored ? this.orderPayments(stored.order) : snapshot?.cleared?.get(order.id) ?? new Map<string, PrivatePayment>();
-        if (snapshot?.verify && stored && stored.syncRevision > snapshot.revision) {
-            // Overlapping pages can arrive in either order. The server rounds timestamps
-            // to seconds, so neither status is authoritative on a conflicting tie.
+        if (snapshot?.verify) {
+            // A later page can observe a reversal after a PATCH made during this sync.
+            // On a same-second tie neither the page nor the stored status proves which came last.
+            const synced = (stored?.syncRevision ?? 0) > snapshot.revision;
             for (const [id, payment] of this.orderPayments(order)) {
+                const revision = revisions.get(id);
+                if (revision === undefined || (!synced && revision <= snapshot.revision)) {
+                    continue;
+                }
                 const other = latest.get(id);
-                if (revisions.has(id) && other && payment.updatedAt.getTime() === other.updatedAt.getTime() && payment.status !== other.status) {
+                if (other && payment.updatedAt.getTime() === other.updatedAt.getTime() && payment.status !== other.status) {
                     snapshot.verify.set(order.id, null);
                     return;
                 }
@@ -1097,7 +1117,7 @@ export class OrdersStore {
                     const indexBox = createPrivateOrderIndexBox(order);
                     const record = indexBox.encode({ version: Version, medium: EncodeMedium.Database });
                     // Even identical pages can overlap a PATCH. A marker recovery already
-                    // protects every payment by revision and must not trigger another GET.
+                    // records a revision for each payment.
                     objectStore.put(trackSync && !recoveredFromMarker(order.id) ? { ...record, syncRevision: nextRevision } : record);
                 }
             }
@@ -1191,16 +1211,7 @@ export class OrdersStore {
                     reject(new Error('Invalid stored order'));
                     return;
                 }
-                if (this.database.unsavedPayments.has(value.value.id)) {
-                    reject(new StalePaymentError());
-                    return;
-                }
-                this.paymentInvalidation(value.value.id).then((invalidation) => {
-                    if (invalidation) {
-                        throw new StalePaymentError(value.value.id, invalidation);
-                    }
-                    return transform(value);
-                }).then(async (decodedResult) => {
+                this.assertPaymentCurrent(value.value.id).then(() => transform(value)).then(async (decodedResult) => {
                     if (compiledFilter && !compiledFilter(decodedResult)) {
                         totalIterationCount += 1;
                         next();
@@ -1331,7 +1342,7 @@ export class OrdersStore {
     async getAllRaw(): Promise<any []> {
         const db = await this.database.get();
 
-        return await new Promise<any []>((resolve, reject) => {
+        const orders = await new Promise<StoredOrder[]>((resolve, reject) => {
             const transaction = db.transaction([OrdersStore.storeName], 'readonly');
 
             transaction.onerror = (event) => {
@@ -1344,14 +1355,12 @@ export class OrdersStore {
 
             const request: IDBRequest<StoredOrder[]> = objectStore.getAll();
 
-            request.onsuccess = () => {
-                if (this.database.unsavedPayments.size && request.result.some(order => this.database.unsavedPayments.has(order.value.id))) {
-                    reject(new StalePaymentError());
-                    return;
-                }
-                resolve(request.result);
-            };
+            request.onsuccess = () => resolve(request.result);
         });
+        for (const order of orders) {
+            await this.assertPaymentCurrent(order.value.id);
+        }
+        return orders;
     }
 
     async clear(snapshot?: PaymentSnapshot): Promise<void> {
