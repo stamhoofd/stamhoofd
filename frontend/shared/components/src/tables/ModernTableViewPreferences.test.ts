@@ -102,13 +102,18 @@ function mountedPreferences() {
     return vi.mocked(useTableViewPreferences).mock.results[0].value;
 }
 
-test.each([320, 510, 2561])('aligns the full list and spaces the search actions at %i px', async (initialWidth) => {
+test.each([320, 390, 510, 2561])('aligns the full list and spaces the search actions at %i px', async (initialWidth) => {
     const number = new StringFilterBuilder({ key: 'id', name: 'Nummer' });
     const filterBuilders = [new GroupUIFilterBuilder({ icon: 'category', builders: [number] })];
     const { present } = await useTable(true, { enabled: true, initialWidth, filterBuilders });
     const bar = document.querySelector<HTMLElement>('[data-testid=table] .input-with-buttons')!;
     const search = bar.querySelector('input')!.getBoundingClientRect();
-    const [filter, display] = [...bar.querySelectorAll('button')].map(button => button.getBoundingClientRect());
+    const buttons = [...bar.querySelectorAll('button')];
+    const [filter, display] = buttons.map(button => button.getBoundingClientRect());
+    for (const button of buttons) {
+        expect.soft(button.querySelector('.st-icon')!.getBoundingClientRect().width).toBe(20);
+        expect.soft(button.classList.contains('small')).toBe(false);
+    }
     const row = document.querySelector<HTMLElement>('[data-testid=table-list] [data-testid=table-row]')!;
     const bounds = bar.getBoundingClientRect();
     const content = row.querySelector('span')!.getBoundingClientRect();

@@ -2,8 +2,8 @@
 
 .display-settings {
     display: grid;
-    gap: 8px;
-    padding: 8px 14px;
+    gap: 12px;
+    padding: 14px 14px 8px;
     border-bottom: $border-width-thin solid $color-border-lighter;
 
     .display-fields {

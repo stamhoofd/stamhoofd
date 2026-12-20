@@ -1,6 +1,14 @@
 <template>
     <dialog ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu' }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
         <template v-if="variant === 'menu'">
+            <STSheetHandle
+                v-if="phone"
+                @pointerdown="startDrag"
+                @pointermove="moveDrag"
+                @pointerup="endDrag"
+                @pointercancel="endDrag"
+                @lostpointercapture="endDrag"
+            />
             <slot />
             <STButton class="menu-close" variant="icon" icon="close" :label="closeLabel" @click="open = false" />
         </template>
@@ -20,6 +28,8 @@
 </template>
 
 <script setup lang="ts">
+import { BottomSheetGesture } from '@stamhoofd/browser-navigation';
+import STSheetHandle from './STSheetHandle.vue';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { nextTick, onBeforeUnmount, useTemplateRef, watchPostEffect } from 'vue';
 import STButton from '#actions/STButton.vue';
@@ -51,6 +61,7 @@ watchPostEffect((cleanup) => {
         sheet.showModal();
     }
     if (phone) {
+        cleanup(resetDrag);
         return;
     }
     const anchor = props.anchor;
@@ -90,6 +101,71 @@ async function syncClose() {
         if (open.value && dialog.value && !dialog.value.open) {
             dialog.value.showModal();
         }
+    }
+}
+
+// Only the handle captures gestures. The list and the dropdowns keep their native touch behaviour.
+let drag: BottomSheetGesture | undefined;
+let pointer: number | undefined;
+let frame: number | undefined;
+
+function resetDrag() {
+    if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+    }
+    frame = undefined;
+    pointer = undefined;
+    drag = undefined;
+    dialog.value?.style.removeProperty('transform');
+}
+
+function drawDrag(time: number) {
+    const sheet = dialog.value;
+    if (!drag || !sheet) {
+        return;
+    }
+    const moving = drag.frame(time);
+    sheet.style.transform = `translateY(${drag.offset}px)`;
+    frame = moving ? requestAnimationFrame(drawDrag) : undefined;
+    if (!moving && !drag.isTouching && drag.isClosed) {
+        open.value = false;
+    }
+}
+
+function sample(event: PointerEvent) {
+    return { x: event.clientX, y: event.clientY, time: event.timeStamp };
+}
+
+function startDrag(event: PointerEvent) {
+    if (event.button !== 0 || pointer !== undefined || drag?.isClosed || !dialog.value) {
+        return;
+    }
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    pointer = event.pointerId;
+    drag ??= new BottomSheetGesture();
+    drag.start({ ...sample(event), sheetHeight: dialog.value.offsetHeight, scrollTop: 0, maxScrollTop: 0 });
+}
+
+function moveDrag(event: PointerEvent) {
+    if (event.pointerId === pointer && drag?.move(sample(event)) === 'drag' && frame === undefined) {
+        frame = requestAnimationFrame(drawDrag);
+    }
+}
+
+function endDrag(event: PointerEvent) {
+    if (event.pointerId !== pointer || !drag) {
+        return;
+    }
+    pointer = undefined;
+    const release = event.type === 'pointerup' ? drag.end(sample(event)) : drag.cancel(event.timeStamp);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        resetDrag();
+        if (release.decision === 'close') {
+            open.value = false;
+        }
+    } else if (frame === undefined) {
+        frame = requestAnimationFrame(drawDrag);
     }
 }
 

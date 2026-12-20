@@ -1,7 +1,6 @@
 <template>
     <STFilterButton
         v-if="preferences.mode.value"
-        size="small"
         :label="$t('Weergave')"
         icon="sliders"
         aria-haspopup="dialog"
@@ -163,8 +162,8 @@ function directions(column: Field) {
 
 .display-settings {
     display: grid;
-    gap: 8px;
-    padding: 8px 14px;
+    gap: 12px;
+    padding: 14px 14px 8px;
     border-bottom: $border-width-thin solid $color-border-lighter;
 
     .display-fields {
