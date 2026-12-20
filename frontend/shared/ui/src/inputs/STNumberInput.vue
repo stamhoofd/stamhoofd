@@ -66,7 +66,7 @@ const props = withDefaults(defineProps<{
      * when fraction digits is set to 4 and round fraction digits is set to 0, it will round all fractions (0,5 becomes 1)
      */
     roundFractionDigits?: number | null;
-    /** Corrects an out of range or invalid value when the field loses focus. */
+    /** Corrects an out of range or invalid value when the field loses focus, and a missing required value when it mounts. */
     autoFix?: boolean;
     /** Accessible name. Omit when a surrounding label element already names the field. */
     label?: string;
@@ -96,7 +96,9 @@ defineSlots<{
 
 const model = defineModel<number | null>({ default: null });
 const inputElement = useTemplateRef<HTMLInputElement>('input');
-const { text, isValid, multipier, stepModelValue, updateModelValue } = useNumberInputText(computed(() => props), model, inputElement);
+const { text, isValid, multipier, stepModelValue, updateModelValue, validateText } = useNumberInputText(computed(() => props), model, inputElement);
+// Also with autoFix off, where isValid is always true to keep the look of the legacy input boxes
+const valid = computed(() => validateText(text.value, { valueIfNaN: null }).isValid);
 
 // Whole numbers get the keyboard without a decimal separator
 const inputmode = computed(() => (props.roundFractionDigits ?? props.fractionDigits) > 0 ? 'decimal' : 'numeric');
@@ -113,7 +115,7 @@ function onArrowKey(event: KeyboardEvent, add: number) {
 defineExpose({
     focus: (options?: FocusOptions) => inputElement.value?.focus(options),
     /** False while the text is not a number or out of range. An empty optional field is valid and has a null model. */
-    valid: isValid,
+    valid,
 });
 </script>
 

@@ -16,7 +16,7 @@ const props = withDefaults(defineProps<{
     /** Largest allowed price, in 1/10,000 euro (1 euro is 10000). */
     max?: number | null;
     placeholder?: string;
-    /** Text after the amount. */
+    /** Text after the amount. Defaults to the untranslated "euro" of the legacy price inputs. */
     currency?: string;
     disabled?: boolean;
     /** An empty field sets the model to `min` (or 0) instead of null. */
@@ -49,10 +49,17 @@ const model = defineModel<T>('modelValue', {
     required: true,
 });
 
-const numberProps = computed(() => {
-    const { currency: _, ...rest } = props;
-    return rest;
-});
+// Everything except currency, which becomes the suffix
+const numberProps = computed(() => ({
+    min: props.min,
+    max: props.max,
+    placeholder: props.placeholder,
+    disabled: props.disabled,
+    required: props.required,
+    label: props.label,
+    invalid: props.invalid,
+    ignoreArrowKeys: props.ignoreArrowKeys,
+}));
 
 const input = useTemplateRef('input');
 

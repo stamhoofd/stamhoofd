@@ -190,3 +190,15 @@ test('valid tells an empty field apart from text that is not a number', async ()
     expect(value.value).toBe(null);
     expect(field.value!.valid).toBe(false);
 });
+
+test('valid also reports text that is not a number when autoFix is off', async () => {
+    const field = ref<InstanceType<typeof STNumberInput> | null>(null);
+    const screen = render(() => h(STNumberInput, { ref: field, label: 'Aantal', required: false, autoFix: false, modelValue: null }));
+
+    expect(field.value!.valid).toBe(true);
+    await userEvent.click(screen.getByRole('textbox', { name: 'Aantal' }));
+    await userEvent.keyboard('abc');
+    expect(field.value!.valid).toBe(false);
+    // The legacy look without autoFix: no error border while typing
+    expect(screen.container.querySelector('.st-number-input')!.classList.contains('error')).toBe(false);
+});
