@@ -450,6 +450,44 @@ test.each([false, true])('keeps ten explicit selections after opening the menu, 
     }
 });
 
+test('limits destructive actions to matching grouped choices after switching to partial columns', async () => {
+    const { fetcher, grouping, items, selection, find } = await mountList(5);
+    const orders = items.slice(0, 5);
+    setGroupedSort(fetcher);
+    fetcher.totalFilteredCount = orders.length;
+    fetcher.objectFetcher.fetch = async (request) => {
+        const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
+        return { results: orders.filter(order => matches(order)).map(order => ({ ...order })) };
+    };
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    for (const id of ['0', '1', '2']) {
+        find(id)!.querySelector('input')!.click();
+    }
+
+    fetcher.baseFilter = { id: { $in: ['1', '2', '3'] } };
+    fetcher.objects = [orders[1]];
+    fetcher.totalFilteredCount = 3;
+    grouping.value = null;
+    fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    await afterScroll();
+    const handler = vi.fn();
+    const action = new InMemoryTableAction<Item>({ handler, destructive: true, allowAutoSelectAll: false });
+    await action.handle(selection.buildSelectionObject());
+    expect(handler).toHaveBeenCalledExactlyOnceWith([orders[1], orders[2]], true);
+
+    fetcher.baseFilter = { id: { $in: ['3', '4'] } };
+    fetcher.objects = [orders[3]];
+    fetcher.totalFilteredCount = 2;
+    await action.handle(selection.buildSelectionObject());
+    expect(handler).toHaveBeenCalledOnce();
+
+    fetcher.baseFilter = null;
+    fetcher.objects = orders;
+    fetcher.totalFilteredCount = orders.length;
+    expect([...selection.buildSelectionObject().markedRows.keys()]).toEqual(['0', '1', '2']);
+});
+
 test('does not revert a live row updated while fetching the second grouped page', async () => {
     const first = { id: 'a', status: 'new' };
     const second = { id: 'b', status: 'new' };
@@ -584,4 +622,5 @@ test('runs a bulk action on matching orders beyond the loaded groups, except des
     const action = new InMemoryTableAction<Item>({ handler });
     await action.handle(selection.buildSelectionObject());
     expect(handler).toHaveBeenCalledExactlyOnceWith([orders[0], orders[2], orders[3], orders[4], orders[5]], true);
+    expect(fetcher.objects).toEqual(orders.slice(0, 4));
 });

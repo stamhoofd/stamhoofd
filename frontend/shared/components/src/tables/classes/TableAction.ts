@@ -18,8 +18,9 @@ export interface TableActionSelection<T extends ObjectWithId> {
     fetcher: ObjectFetcher<T>;
 
     cachedAllValues?: T[];
+    explicitGroupSelection?: boolean;
     getLoadedRows?: () => T[];
-    invalidateSort?: () => void;
+    invalidateQuery?: (missingRows: boolean) => void;
 
     // Manually selected rows that are already in memory
     markedRows: Map<string, T>;
@@ -181,8 +182,13 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         return await fetchAll(initialRequest, objectFetcher, { ...options, fetchLimitSettings: this.fetchLimitSettings });
     }
 
+    private getRefreshSort(selection: TableActionSelection<T>) {
+        // Explicit choices from a grouped list still need to match the current filter in columns.
+        return selection.fetcher.getBulkSort?.(selection.filter.sort) ?? (selection.explicitGroupSelection ? selection.filter.sort : undefined);
+    }
+
     private getSelectionSync(selection: TableActionSelection<T>) {
-        if (selection.fetcher.getBulkSort?.(selection.filter.sort)) {
+        if (this.getRefreshSort(selection)) {
             return null;
         }
 
@@ -202,21 +208,27 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         if (items) {
             return { items, wereItemsFetched: false };
         }
-        const bulkSort = selection.fetcher.getBulkSort?.(selection.filter.sort);
-        if (bulkSort) {
+        const refreshSort = this.getRefreshSort(selection);
+        if (refreshSort) {
             const live = new Map(selection.markedRows);
+            const pending = new Set<string>();
             for (const row of selection.getLoadedRows?.() ?? selection.cachedAllValues ?? []) {
                 live.set(row.id, row);
+                if (selection.markedRowsAreSelected === null || selection.markedRows.has(row.id) === selection.markedRowsAreSelected) {
+                    pending.add(row.id);
+                }
             }
             const getSortValue = selection.fetcher.getSortValue?.bind(selection.fetcher);
             let sortChanged = false;
+            let missingRows = false;
             // Reconcile each page immediately. A later sync can update those rows while the next page loads.
             const onResultsReceived = (page: T[]) => {
                 for (const item of page) {
+                    pending.delete(item.id);
                     const row = live.get(item.id);
                     if (row && item !== row) {
                         if (getSortValue && !sortChanged) {
-                            sortChanged = bulkSort.some(({ key }) => getSortValue(row, key) !== getSortValue(item, key));
+                            sortChanged = refreshSort.some(({ key }) => getSortValue(row, key) !== getSortValue(item, key));
                         }
                         deepSet(row, item);
                     }
@@ -225,13 +237,14 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             };
             try {
                 const fetched = await this.fetchAll(selection.filter, selection.fetcher, { ...options, onResultsReceived });
+                missingRows = pending.size > 0;
                 for (const row of selection.getLoadedRows?.() ?? []) {
                     live.set(row.id, row);
                 }
                 return { items: fetched.map(item => live.get(item.id) ?? item), wereItemsFetched: true };
             } finally {
-                if (sortChanged) {
-                    selection.invalidateSort?.();
+                if (sortChanged || missingRows) {
+                    selection.invalidateQuery?.(missingRows);
                 }
             }
         }
@@ -253,7 +266,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                         },
                     }))
                 : { items: [], wereItemsFetched: false };
-            if (this.needsSelection && !items.length && data.fetcher.getBulkSort?.(data.filter.sort)) {
+            if (this.needsSelection && !items.length && this.getRefreshSort(data)) {
                 return;
             }
             toast.setProgress(1);

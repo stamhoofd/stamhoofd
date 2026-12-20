@@ -16,7 +16,7 @@ import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import ModernTableView from '#tables/ModernTableView.vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { LimitedFilteredRequest, SortItemDirection, Version } from '@stamhoofd/structures';
+import { compileToInMemoryFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection, Version } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -374,6 +374,49 @@ test.each(['group', 'row', 'unchanged'])('keeps grouped headings and navigation 
     await expect.poll(() => table.objects).toEqual(stored);
     expect(fetch).toHaveBeenCalledTimes(change === 'unchanged' ? 1 : 2);
     await expectDetailNavigation(present, stored);
+});
+
+test.each(['deleted', 'filtered out', 'unchanged'])('refreshes grouped rows and navigation when a requested order is %s', async (change) => {
+    vi.stubGlobal('PromiseComponent', PromiseView);
+    const items = [{ id: 'A', status: 'Created' }, { id: 'B', status: 'Prepared' }, { id: 'C', status: 'Completed' }];
+    const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, routed: true, items });
+    table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
+    table.objectFetcher.requiredFilter = { $not: { status: 'Canceled' } };
+    let stored = items;
+    fetch.mockImplementation(async (request) => {
+        const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
+        return { results: stored.filter(order => matches(order)).map(order => ({ ...order })) };
+    });
+    table.objectFetcher.fetchCount = async request => stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-list] [data-testid=table-row]')];
+    await expect.element(page.getByRole('heading', { name: 'Group Prepared' })).toBeVisible();
+    const [a, b, c] = items;
+    if (change === 'filtered out') {
+        stored = [a, { ...b, status: 'Canceled' }, c];
+    } else {
+        rows()[1].querySelector('input')!.click();
+        if (change === 'deleted') {
+            stored = [a, c];
+        }
+    }
+
+    fetch.mockClear();
+    document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!.click();
+    const { selection } = present.mock.calls.at(-1)![0].components[0].properties;
+    present.mockClear();
+    const handler = vi.fn();
+    await new InMemoryTableAction<Item>({ handler }).handle(selection);
+    if (change === 'deleted') {
+        expect(handler).not.toHaveBeenCalled();
+    } else {
+        expect(handler).toHaveBeenCalledExactlyOnceWith(change === 'unchanged' ? [b] : [a, c], true);
+    }
+    const expected = change === 'unchanged' ? items : [a, c];
+    await expect.poll(() => rows().map(row => row.textContent)).toEqual(expected.map(order => order.id));
+    expect([...document.querySelectorAll('[data-testid=table-list] h2 .label')].map(label => label.textContent)).toEqual(expected.map(order => 'Group ' + order.status));
+    expect(fetch).toHaveBeenCalledTimes(change === 'unchanged' ? 1 : 2);
+    await expectDetailNavigation(present, expected);
 });
 
 test.each(['overlapping', 'short'])('restores grouped navigation after a sync produces a %s page', async (scenario) => {

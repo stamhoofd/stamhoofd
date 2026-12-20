@@ -158,9 +158,9 @@ export function useTableSelection<Value extends TableListable>(
         return objectFetcher.extendSort?.([...sort]) ?? sort;
     }
 
-    function invalidateSort() {
+    function invalidateQuery(missingRows: boolean) {
         if (grouped.value) {
-            props.tableObjectFetcher.reset(false, true);
+            props.tableObjectFetcher.reset(missingRows, true);
         }
     }
 
@@ -169,7 +169,8 @@ export function useTableSelection<Value extends TableListable>(
         const sort = getActionSort();
         // Grouped pages can overlap after a sync even when the row count looks complete.
         const canUseCache = !grouped.value && !selectedInGroup.value && props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length;
-        const getLoadedRows = grouped.value ? () => props.tableObjectFetcher.objects : undefined;
+        const explicitGroupSelection = customMarkedRows === undefined && selectedInGroup.value && markedRowsAreSelected.value;
+        const getLoadedRows = grouped.value || explicitGroupSelection ? () => props.tableObjectFetcher.objects : undefined;
         let forceFilter = true;
         if (customMarkedRows === undefined) {
             // An empty intersection with the filter must not fall back to select-all.
@@ -217,8 +218,9 @@ export function useTableSelection<Value extends TableListable>(
                     search: props.tableObjectFetcher.searchQuery,
                 }),
                 fetcher,
+                explicitGroupSelection,
                 getLoadedRows,
-                invalidateSort,
+                invalidateQuery,
                 markedRows: new Map(customMarkedRows.map(i => [i.id, i])),
                 markedRowsAreSelected: customMarkedRowsSelected ?? true,
                 filterWithoutSelection: props.tableObjectFetcher.filter,
@@ -234,7 +236,7 @@ export function useTableSelection<Value extends TableListable>(
             }),
             fetcher,
             getLoadedRows,
-            invalidateSort,
+            invalidateQuery,
             cachedAllValues: canUseCache ? props.tableObjectFetcher.objects : undefined,
             markedRows: new Map(),
             markedRowsAreSelected: null,
