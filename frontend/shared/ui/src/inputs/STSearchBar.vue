@@ -70,6 +70,10 @@ defineExpose({
 
         &:has(> button ~ button) {
             padding-left: 20px;
+
+            @media (max-width: 360px) {
+                padding-left: 16px;
+            }
         }
     }
 }
