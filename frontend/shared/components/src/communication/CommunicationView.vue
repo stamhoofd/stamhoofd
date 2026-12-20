@@ -60,10 +60,9 @@ import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
-import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
+import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
-import { ComponentWithProperties, defineRoute, NavigationController, useNavigate } from '@stamhoofd/browser-navigation';
-import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import type { EmailPreview, PlatformMember, StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter, LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
@@ -81,7 +80,7 @@ const props = withDefaults(defineProps<{
 
 const searchQuery = ref('');
 const $navigate = useNavigate();
-const { presentPositionableSheet } = usePositionableSheet();
+const { presentFilterList } = useFilterListSheet();
 
 const buildFilters = useAdminEmailFilterBuilders();
 const filterBuilders = buildFilters();
@@ -192,20 +191,10 @@ async function editFilter(event: MouseEvent) {
     if (!filterBuilders) {
         return;
     }
-    const filter = selectedUIFilter.value ?? filterBuilders[0].create();
     if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filter;
+        selectedUIFilter.value = filterBuilders[0].create();
     }
-
-    await presentPositionableSheet(event, {
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('#filters/UIFilterEditor.vue'), {
-                    filter,
-                }),
-            }),
-        ],
-    });
+    await presentFilterList(event, selectedUIFilter.value);
 }
 
 function getRequiredFilter(): StamhoofdFilter | null {

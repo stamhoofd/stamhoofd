@@ -99,12 +99,6 @@ export class StringUIFilter extends UIFilter<StringFilterBuilder> {
         return super.flatten();
     }
 
-    getComponent(): ComponentWithProperties {
-        return AsyncComponent(() => import('./StringUIFilterView.vue'), {
-            filter: this,
-        });
-    }
-
     getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties {
         return AsyncComponent(() => import('./StringUIFilterSheetView.vue'), {
             filter: this,

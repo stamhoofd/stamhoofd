@@ -232,7 +232,9 @@ async function choose(item: FilterSheetItem) {
     const handlers = createHandlers(item, existing);
     // A group gets the title of the item: “Filtergroep (en/of)” is not the name of its builder
     const sheet = filter instanceof GroupUIFilter ? filter.getSheetComponent(handlers, { title: item.label }) : filter.getSheetComponent(handlers);
-    const editor = sheet ?? AsyncComponent(() => import('./UIFilterEditor.vue'), { filter, ...handlers });
-    await show({ components: [editor] });
+    if (!sheet) {
+        return;
+    }
+    await show({ components: [sheet] });
 }
 </script>

@@ -135,6 +135,7 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
 import UIFilterPills from '#filters/components/UIFilterPills.vue';
 import { filterSheetWidth } from '#filters/components/useEditFilterInGroup.ts';
+import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import { GroupUIFilter } from '#filters/GroupUIFilter.ts';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -282,6 +283,7 @@ const canPop = useCanPop();
 const pop = usePop();
 const present = usePresent();
 const { presentPositionableSheet } = usePositionableSheet();
+const { presentFilterList } = useFilterListSheet();
 
 const deviceWidth = useDeviceWidth();
 const isMobile = computed(() => deviceWidth.value < 600);
@@ -580,29 +582,22 @@ async function editFilter(event: MouseEvent) {
     }
 
     // Without pills (on a phone), a bottom sheet lists the active filters and adds new ones
-    if (!showFilterPills.value && filter instanceof GroupUIFilter) {
-        await present({
-            components: [
-                new ComponentWithProperties(NavigationController, {
-                    root: AsyncComponent(() => import('../filters/UIFilterListSheetView.vue'), { filter }),
-                }),
-            ],
-            modalDisplayStyle: 'bottom-sheet',
-        });
+    if (!showFilterPills.value) {
+        await presentFilterList(event, filter);
         return;
     }
 
     // Next to the pills, the compact filter sheet adds a filter
-    const compact = showFilterPills.value && filter instanceof GroupUIFilter;
-    const root = compact
-        ? AsyncComponent(() => import('../filters/UIFilterSheetRootView.vue'), { filter })
-        : AsyncComponent(() => import('../filters/UIFilterEditor.vue'), { filter });
-
+    if (!(filter instanceof GroupUIFilter)) {
+        return;
+    }
     await presentPositionableSheet(event, {
         components: [
-            new ComponentWithProperties(NavigationController, { root }),
+            new ComponentWithProperties(NavigationController, {
+                root: AsyncComponent(() => import('../filters/UIFilterSheetRootView.vue'), { filter }),
+            }),
         ],
-    }, compact ? { width: filterSheetWidth } : undefined);
+    }, { width: filterSheetWidth });
 }
 
 async function handleAction(action: TableAction<Value>, event: MouseEvent) {

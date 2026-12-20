@@ -29,14 +29,12 @@
 </template>
 
 <script setup lang="ts">
-import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
-import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import EventRow from '#events/components/EventRow.vue';
 import { useEventsObjectFetcher } from '#fetchers/useEventsObjectFetcher.ts';
 import type { UIFilter } from '#filters/UIFilter.ts';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
-import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
+import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import type { Organization, PlatformMember } from '@stamhoofd/structures';
 import { Event, isEmptyFilter } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
@@ -56,7 +54,7 @@ defineEmits<{
 type ObjectType = Event;
 
 const searchQuery = ref('');
-const { presentPositionableSheet } = usePositionableSheet();
+const { presentFilterList } = useFilterListSheet();
 
 const { filterBuilders, createRecommendedUIFilter, getRequiredFilter } = useRegisterMemberEventsFilter({
     member: props.member,
@@ -88,19 +86,9 @@ function blurFocus() {
 }
 
 async function editFilter(event: MouseEvent) {
-    const filter = selectedUIFilter.value ?? filterBuilders.value[0].create();
     if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filter;
+        selectedUIFilter.value = filterBuilders.value[0].create();
     }
-
-    await presentPositionableSheet(event, {
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('#filters/UIFilterEditor.vue'), {
-                    filter,
-                }),
-            }),
-        ],
-    });
+    await presentFilterList(event, selectedUIFilter.value);
 }
 </script>

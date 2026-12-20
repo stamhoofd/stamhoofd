@@ -23,7 +23,6 @@ type OpenPill = { filter: UIFilter; segment: FilterPillSegment };
  * - the rest of a relation or filter group pill opens the popover with its conditions;
  * - the operator of another filter opens the list of its operators;
  * - the name and the value open the editor of the filter in the compact filter sheet, without a back arrow.
- * A filter without a view in the compact filter sheet opens UIFilterEditor from every part.
  *
  * `openSegment` returns the part of a pill whose popover is open, for the `open` prop of the pill.
  * `presentGroupPopover` and `presentModeSheet` open the popover and the en/of choice of a filter group directly,
@@ -97,8 +96,6 @@ export function useEditFilterInGroup() {
         const handlers = createFilterEditHandlers(group, filter, { followMode: true });
         const sheetEditor = filter.getSheetComponent(handlers);
         if (!sheetEditor) {
-            const editor = AsyncComponent(() => import('../UIFilterEditor.vue'), { filter, ...handlers });
-            await presentForPill(filter, segment, event, new ComponentWithProperties(NavigationController, { root: editor }));
             return;
         }
 

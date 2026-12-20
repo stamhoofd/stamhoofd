@@ -82,17 +82,11 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
         return clone;
     }
 
-    getComponent(): ComponentWithProperties {
-        return AsyncComponent(() => import('./GroupUIFilterView.vue'), {
-            filter: this,
-        });
-    }
-
     /**
      * A new relation or filter group shows its filters in the compact filter sheet. It is saved once it has its
      * first condition. Its en/of is chosen in the popover of its pill.
      */
-    override getSheetComponent({ saveHandler, appliedHandler }: UIFilterSheetHandlers, { title }: { title?: string } = {}): ComponentWithProperties | null {
+    override getSheetComponent({ saveHandler, appliedHandler }: UIFilterSheetHandlers, { title }: { title?: string } = {}): ComponentWithProperties {
         return AsyncComponent(() => import('./UIFilterSheetRootView.vue'), {
             filter: this,
             title: title ?? Formatter.capitalizeFirstLetter(this.builder.name),

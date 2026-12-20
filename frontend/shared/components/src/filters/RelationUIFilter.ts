@@ -72,13 +72,6 @@ export class RelationUIFilter<T extends string | number | Date | null | boolean>
         };
     }
 
-    getComponent(): ComponentWithProperties {
-        return AsyncComponent(() => import('./RelationUIFilterView.vue'), {
-            ...this.viewProperties,
-            filter: this,
-        });
-    }
-
     override getSheetComponent({ saveHandler, appliedHandler }: UIFilterSheetHandlers): ComponentWithProperties {
         return AsyncComponent(() => import('./RelationUIFilterSheetView.vue'), {
             ...this.viewProperties,
