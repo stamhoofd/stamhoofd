@@ -162,13 +162,43 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
             expect(await top()).toBeCloseTo(initial);
             const birthday = fields.getByRole('option', { name: 'Geboortedatum', exact: true });
             await birthday.tap();
+            if (browserName === 'chromium') {
+                const client = await page.context().newCDPSession(page);
+                const bounds = (await handle.boundingBox())!;
+                const x = bounds.x + bounds.width / 2;
+                const y = bounds.y + bounds.height / 2;
+                try {
+                    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+                    // Move beyond the handle to exercise the browser's implicit touch capture.
+                    for (const distance of [30, 75, 140, 220]) {
+                        await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + distance }] });
+                    }
+                    await expect.poll(top).toBeGreaterThan(initial + 100);
+                } finally {
+                    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                    await client.detach();
+                }
+            } else {
+                await touch('pointerdown', 0);
+                await touch('pointermove', 220);
+                await touch('pointerup', 220);
+            }
+            await expect(sheet).toHaveCount(0);
+            await expect(trigger).toBeFocused();
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await trigger.tap();
+            await expect(birthday).toHaveAttribute('aria-checked', 'true');
+            await touch('pointerdown', 0);
+            await touch('pointermove', 200);
+            await expect.poll(top).toBeGreaterThan(initial + 100);
+            await touch('pointercancel', 200);
+            expect(await sheet.evaluate(element => element.style.transform)).toBe('');
+            expect(await top()).toBeCloseTo(initial);
             await touch('pointerdown', 0);
             await touch('pointermove', 220);
             await touch('pointerup', 220);
-            await expect(sheet).toHaveCount(0);
+            expect(await sheet.count()).toBe(0);
             await expect(trigger).toBeFocused();
-            await trigger.tap();
-            await expect(birthday).toHaveAttribute('aria-checked', 'true');
         } finally {
             platform.config.featureFlags = flags;
             await platform.save();
