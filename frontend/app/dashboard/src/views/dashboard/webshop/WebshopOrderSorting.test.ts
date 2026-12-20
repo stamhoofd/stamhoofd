@@ -1246,7 +1246,11 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each([false, true])('verifies a conflicting bulk payment after a failed write (retry also fails: %s)', async (twice) => {
+    it.each([
+        { twice: false, newer: false },
+        { twice: true, newer: false },
+        { twice: true, newer: true },
+    ])('verifies a conflicting bulk payment after a failed write (retry also fails: $twice, newer reversal: $newer)', async ({ twice, newer }) => {
         const { manager, store, displayed, request, paid, selection } = await usePaymentSelection(true);
         const other = displayed.clone();
         other.id = 'b';
@@ -1256,10 +1260,13 @@ describe('Local webshop order sorting', () => {
         const orders = [displayed, other];
         const confirmed = displayed.clone();
         confirmed.payments[0].status = twice ? PaymentStatus.Created : PaymentStatus.Succeeded;
+        if (newer) {
+            confirmed.payments[0].updatedAt = new Date(confirmed.payments[0].updatedAt.getTime() + 1000);
+        }
         confirmed.updatePricePaid();
         const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(confirmed);
         vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
-            await onResultsReceived([displayed.clone()]);
+            await onResultsReceived([newer ? confirmed.clone() : displayed.clone()]);
         });
         const published: [string, PaymentStatus][] = [];
         GlobalEventBus.addListener(published, 'paymentPatch', (payment: PaymentGeneral) => {
@@ -2034,7 +2041,11 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each([false, true])('resumes a grouped export after multiple marked orders without replaying rows (filtered: %s)', async (filtered) => {
+    it.each([
+        { filtered: false, deleted: false },
+        { filtered: true, deleted: false },
+        { filtered: false, deleted: true },
+    ])('resumes a grouped export after multiple marked orders without replaying rows (filtered: $filtered, deleted: $deleted)', async ({ filtered, deleted }) => {
         const { manager, store, displayed, selection } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
@@ -2052,6 +2063,10 @@ describe('Local webshop order sorting', () => {
         await store.invalidatePayments(marked, { baseRevision: 0, payments: new Map() });
         const refresh = vi.spyOn(second.orders.apiClient, 'getById').mockImplementation(async (id) => {
             const fresh = orders.find(order => order.id === id)!.clone();
+            if (deleted) {
+                fresh.status = OrderStatus.Deleted;
+                return fresh;
+            }
             fresh.payments[0].status = PaymentStatus.Succeeded;
             fresh.updatePricePaid();
             return fresh;
@@ -2066,8 +2081,8 @@ describe('Local webshop order sorting', () => {
                     pages.push(page.map(order => order.id));
                 },
             });
-            expect(pages).toEqual(filtered ? [['a', 'c', 'e']] : [['a', 'b', 'c', 'd'], ['e']]);
-            expect(items.map(order => order.openBalance)).toEqual(filtered ? [100, 100, 100] : [100, 0, 100, 0, 100]);
+            expect(pages).toEqual(filtered || deleted ? [['a', 'c', 'e']] : [['a', 'b', 'c', 'd'], ['e']]);
+            expect(items.map(order => order.openBalance)).toEqual(filtered || deleted ? [100, 100, 100] : [100, 0, 100, 0, 100]);
             expect(refresh.mock.calls.map(([id]) => id)).toEqual(marked);
         } finally {
             second.database.close();
@@ -2201,12 +2216,31 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it('excludes a recovered canceled order before freezing a grouped deletion by indexed status', async () => {
+    it('reads only the target payment marker for each individual order recovery', async () => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        const ids = Array.from({ length: 20 }, (_, i) => 'pending-' + i);
+        const orders = ids.map((id, i) => {
+            const order = displayed.clone();
+            order.id = id;
+            order.number = i + 2;
+            order.payments[0].id = 'payment-' + id;
+            return order;
+        });
+        await store.putAll(orders);
+        await store.invalidatePayments(ids, { baseRevision: 0, payments: new Map() });
+        const reads = vi.spyOn(OrdersStore.prototype, 'paymentInvalidation');
+        onTestFinished(() => reads.mockRestore());
+        vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async id => orders.find(order => order.id === id)!.clone());
+        await manager.orders.refreshInvalidatedCandidates(new Set(ids));
+        expect(reads.mock.calls.length).toBeLessThanOrEqual(ids.length * 6);
+    });
+
+    it.each([OrderStatus.Canceled, OrderStatus.Deleted])('excludes a recovered %s order before freezing a grouped deletion by indexed status', async (status) => {
         const { manager, store, displayed, selection, platform } = await usePaymentSelection(true);
         const other = PrivateOrderWithTickets.create({ id: 'b', number: 2, webshopId: displayed.webshopId, status: OrderStatus.Created });
         await store.putAll([other]);
         const canceled = displayed.clone();
-        canceled.status = OrderStatus.Canceled;
+        canceled.status = status;
         await Storage.keyValue.setItem(`${manager.database.databaseName}:payment-refresh:${displayed.id}`, crypto.randomUUID());
         const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(canceled);
         const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');

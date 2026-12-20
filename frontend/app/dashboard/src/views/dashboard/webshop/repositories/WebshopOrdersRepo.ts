@@ -231,7 +231,8 @@ export class WebshopOrdersRepo {
         return order?.status === OrderStatus.Deleted ? undefined : order;
     }
 
-    private async fetchAndNotify(id: string, invalidation?: string | null) {
+    /** Recovery needs to distinguish an accepted deletion from a missing response. */
+    async fetchAndNotify(id: string, invalidation?: string | null) {
         const order = await this.fetchAndStoreOrder(id, invalidation);
         if (order) {
             await this.store.assertPaymentCurrent(id);
@@ -248,7 +249,7 @@ export class WebshopOrdersRepo {
         // A verification GET can itself overlap a write. Allow one further verification.
         const maxVerifications = 2;
         for (let attempt = verifying ? 1 : 0; attempt <= maxVerifications; attempt++) {
-            const snapshot = await this.store.paymentSnapshot();
+            const snapshot = await this.store.paymentSnapshot(undefined, id);
             if (invalidation) {
                 snapshot.invalidations.set(id, invalidation);
             }
@@ -479,7 +480,7 @@ export class WebshopOrdersRepo {
             signal?.throwIfAborted();
             const marker = await this.store.paymentInvalidation(id);
             if (marker || this.store.needsPaymentRefresh(id)) {
-                const fresh = await this.fetchById(id, marker).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+                const fresh = await this.fetchAndNotify(id, marker).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
                 if (!fresh) {
                     throw new StalePaymentError(id, marker ?? undefined);
                 }
@@ -1014,11 +1015,26 @@ export class OrdersStore {
         }
     }
 
+    private pendingPayments(ids: Iterable<string>) {
+        const pending = this.database.unsavedPayments;
+        const result = new Map<string, UnsavedPaymentUpdate>();
+        if (pending.size) {
+            for (const id of ids) {
+                const update = pending.get(id);
+                if (update) {
+                    result.set(id, update);
+                }
+            }
+        }
+        return result;
+    }
+
     /** Payment timestamps only distinguish seconds. Take the revision before any request that can return payments. */
-    async paymentSnapshot(beforePatch?: Map<string, string[]>): Promise<PaymentSnapshot> {
-        const unsaved = new Map(this.database.unsavedPayments);
+    async paymentSnapshot(beforePatch?: Map<string, string[]>, singleOrderId?: string): Promise<PaymentSnapshot> {
+        const unsaved = singleOrderId === undefined ? new Map(this.database.unsavedPayments) : this.pendingPayments([singleOrderId]);
         const invalidations = new Map<string, string>();
-        if (!beforePatch) {
+        // An individual GET already captured its own marker before taking this snapshot.
+        if (!beforePatch && singleOrderId === undefined) {
             for (const id of unsaved.keys()) {
                 const marker = await this.paymentInvalidation(id);
                 if (marker) {
@@ -1089,16 +1105,20 @@ export class OrdersStore {
 
     async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
         const conflicts = new Set<string>();
+        const newerPayments = new Set<string>();
         try {
-            return await this.applyStoredUpdate(ids, payments, snapshot, conflicts);
+            return await this.applyStoredUpdate(ids, payments, snapshot, conflicts, newerPayments);
         } catch (error) {
             // Retry only the local transaction, reading any concurrent sync again. The PATCH already succeeded.
             reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
             try {
-                return await this.applyStoredUpdate(ids, payments, snapshot, conflicts);
+                return await this.applyStoredUpdate(ids, payments, snapshot, conflicts, newerPayments);
             } catch (retryError) {
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(retryError);
                 // A failed transaction must not turn a known reversal back into a confirmed PATCH.
+                for (const id of newerPayments) {
+                    conflicts.add(id);
+                }
                 const unverified = ids.filter(id => !conflicts.has(id));
                 await this.invalidatePayments(unverified, { baseRevision: snapshot.revision, payments });
                 if (conflicts.size) {
@@ -1137,7 +1157,7 @@ export class OrdersStore {
         return changed;
     }
 
-    private async applyStoredUpdate(ids: string[], confirmed: Map<string, PrivatePayment>, snapshot: PaymentSnapshot, conflicts: Set<string>) {
+    private async applyStoredUpdate(ids: string[], confirmed: Map<string, PrivatePayment>, snapshot: PaymentSnapshot, conflicts: Set<string>, newerPayments: Set<string>) {
         // Reconciliation replaces map entries. A retry must start from the original PATCH response.
         const payments = new Map(confirmed);
         const db = await this.database.get();
@@ -1169,7 +1189,7 @@ export class OrdersStore {
                 }
                 return true;
             };
-            const updated = this.reconcilePayments(order, payments, preferStored);
+            const updated = this.reconcilePayments(order, payments, preferStored, () => newerPayments.add(id));
             if (conflicts.has(id)) {
                 // One conflicting payment requires verification of the entire order before publishing its balance.
                 return;
@@ -1285,7 +1305,7 @@ export class OrdersStore {
         const revision = await requestResult<number | undefined>(settings.get(key));
         const nextRevision = (revision ?? 0) + 1;
         const overlap = !!snapshot && snapshot.revision < (revision ?? 0);
-        const unsaved = new Map(this.database.unsavedPayments);
+        const unsaved = this.pendingPayments(orders.map(order => order.id));
         const verify = snapshot?.verify;
         if (!paymentTransaction) {
             // One key lookup skips per-order checks for ordinary syncs with no local payment actions.

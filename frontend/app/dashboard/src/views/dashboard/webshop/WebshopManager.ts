@@ -335,7 +335,7 @@ export class WebshopManager {
                 }
                 remainingRefreshes--;
                 lastRefresh = error.orderId;
-                const fresh = await this.orders.fetchById(error.orderId, error.invalidation).catch((e) => {
+                const fresh = await this.orders.fetchAndNotify(error.orderId, error.invalidation).catch((e) => {
                     void reportException({ error: e, boundary: 'browser.dashboard.webshop_orders_repo', logger });
                 });
                 // A mutable index can move the refreshed row across the cursor. Only
