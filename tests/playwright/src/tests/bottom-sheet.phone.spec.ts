@@ -54,7 +54,7 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         await expect(sheet).toBeVisible();
     });
 
-    test('scrolls the content to its top first, then moves the sheet in the same movement', async ({ page }) => {
+    test('scrolls the content to its top first, then only bounces the sheet in the same movement', async ({ page }) => {
         const sheet = page.getByRole('dialog');
         const content = sheet.getByRole('main');
         await content.evaluate((element) => {
@@ -70,16 +70,63 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
             await nextFrame(page);
         }
 
-        // 250px down: the first 150px scroll the content to its top, the sheet follows the rest of the way
+        // 250px down: the first 150px scroll the content to its top, the sheet bounces with resistance the rest of the way
         expect(await content.evaluate(element => element.scrollTop)).toBe(0);
-        const offset = await getOffset(page);
-        expect(offset).toBeGreaterThan(50);
-        expect(offset).toBeLessThanOrEqual(100);
+        const offset = (await getOffset(page))!;
+        expect(offset).toBeGreaterThan(10);
+        expect(offset).toBeLessThan(100 * 0.6);
 
         await page.waitForTimeout(150);
         await finger.up();
         await waitForOffset(page, 0);
         expect(await content.evaluate(element => element.scrollTop)).toBe(0);
+    });
+
+    test('does not close when a swipe scrolls the content to its top and keeps going', async ({ page }) => {
+        const sheet = page.getByRole('dialog');
+        const content = sheet.getByRole('main');
+        await content.evaluate((element) => {
+            element.scrollTop = 150;
+        });
+        const box = (await content.boundingBox())!;
+        const start = { x: box.x + box.width / 2, y: box.y + 50 };
+
+        // A fast swipe of 400px (from the top of the content, this closes the sheet), then another one 100ms later, as
+        // when scrolling up with repeated swipes. Both run in the page: between Playwright calls, more time can pass.
+        await flick(content, start, [400, 200]);
+
+        await waitForOffset(page, 0);
+        await expect(sheet).toBeVisible();
+    });
+
+    test('closes on a swipe down on the content when it starts at its top', async ({ page }) => {
+        const sheet = page.getByRole('dialog');
+        const content = sheet.getByRole('main');
+        expect(await content.evaluate(element => element.scrollTop)).toBe(0);
+        const box = (await content.boundingBox())!;
+
+        await flick(content, { x: box.x + box.width / 2, y: box.y + 50 }, 120);
+
+        await expect(sheet).toHaveCount(0);
+    });
+
+    test('closes on a new swipe after scrolling the content to its top and a pause', async ({ page }) => {
+        const sheet = page.getByRole('dialog');
+        const content = sheet.getByRole('main');
+        await content.evaluate((element) => {
+            element.scrollTop = 150;
+        });
+        const box = (await content.boundingBox())!;
+        const start = { x: box.x + box.width / 2, y: box.y + 50 };
+
+        await flick(content, start, 400);
+        await waitForOffset(page, 0);
+        await expect(sheet).toBeVisible();
+        await scrollToTop(content);
+        await page.waitForTimeout(500); // Longer than the scroll lock of 0.4s
+
+        await flick(content, start, 120);
+        await expect(sheet).toHaveCount(0);
     });
 
     test('closes with the back button of the browser', async ({ page }) => {
@@ -254,9 +301,10 @@ class Finger {
 /**
  * A quick swipe of 64ms, dispatched inside the page. The speed of the sheet comes from the time between the events:
  * each call through Playwright can take longer than a frame, and headless pages delay timers, so it waits in the page.
+ * Several distances swipe several times, 100ms apart.
  */
-async function flick(target: Locator, start: { x: number; y: number }, distance: number) {
-    await target.evaluate((element, { start, distance }) => {
+async function flick(target: Locator, start: { x: number; y: number }, distances: number | number[]) {
+    await target.evaluate((element, { start, distances }) => {
         // WebKit only creates touches with the legacy document.createTouch, like Playwright does
         const legacy = document as Document & {
             createTouch?: (view: Window, target: EventTarget, identifier: number, pageX: number, pageY: number, screenX: number, screenY: number) => Touch;
@@ -282,14 +330,28 @@ async function flick(target: Locator, start: { x: number; y: number }, distance:
                 // Events get the time they are created as timestamp
             }
         };
-        dispatch('touchstart', start.y, true);
-        for (let step = 1; step <= 4; step++) {
+        for (const [index, distance] of distances.entries()) {
+            if (index > 0) {
+                // The touch events do not scroll natively: leave the content at its top, where a real swipe would
+                element.scrollTop = 0;
+                wait(100);
+            }
+            dispatch('touchstart', start.y, true);
+            for (let step = 1; step <= 4; step++) {
+                wait(16);
+                dispatch('touchmove', start.y + distance * step / 4, true);
+            }
             wait(16);
-            dispatch('touchmove', start.y + distance * step / 4, true);
+            dispatch('touchend', start.y + distance, false);
         }
-        wait(16);
-        dispatch('touchend', start.y + distance, false);
-    }, { start, distance });
+    }, { start, distances: Array.isArray(distances) ? distances : [distances] });
+}
+
+/** The touch events of the tests do not scroll natively: this puts the content where a real swipe would leave it. */
+async function scrollToTop(content: Locator) {
+    await content.evaluate((element) => {
+        element.scrollTop = 0;
+    });
 }
 
 function bottomOf(box: { y: number; height: number }) {

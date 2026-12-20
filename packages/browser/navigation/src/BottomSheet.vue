@@ -11,6 +11,7 @@
         @touchmove="onTouchMove"
         @touchend.passive="onTouchEnd"
         @touchcancel.passive="onTouchCancel"
+        @scroll.capture.passive="onScroll"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
@@ -287,6 +288,11 @@ function onTouchCancel(event: TouchEvent) {
     }
     gesture.cancel(event.timeStamp);
     endTouch();
+}
+
+/** Scrolling of the content, also momentum after the finger lifted: a swipe right after it only bounces the sheet. */
+function onScroll(event: Event) {
+    gesture.contentScrolled(event.timeStamp);
 }
 
 /** A mouse or pen drags the sheet by its handle, with the same rules as a finger. Wheel scrolling is left alone. */
