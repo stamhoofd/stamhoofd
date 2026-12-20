@@ -9,6 +9,7 @@
         :connector="pill.connector"
         :size="size"
         :readonly="readonly"
+        :interactive="pill.interactive"
     >
         <template v-if="pill.visuals.length" #value-prefix>
             <STThumbnailStack v-if="pill.visuals.every(visual => visual.image)" size="small">

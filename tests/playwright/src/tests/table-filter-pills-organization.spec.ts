@@ -148,13 +148,14 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(count).toHaveText('2 van 4');
         await expect(rows.filter({ hasText: 'Piet Peeters' })).toHaveCount(1);
 
-        // The name of a pill opens its field with the current value, below the name
-        const emailName = pills.nth(1).getByRole('button', { name: 'E-mailadres lid', exact: true });
-        await emailName.click();
+        // The value of a pill opens its field with the current value, below the value. The name is only text.
+        await expect(pills.nth(1).getByRole('button', { name: 'E-mailadres lid', exact: true })).toHaveCount(0);
+        const emailValue = pills.nth(1).getByRole('button', { name: 'peeters', exact: true });
+        await emailValue.click();
         const sheet = page.locator('.positionable-sheet');
         const field = sheet.getByTestId('menu-field');
         await expect(field).toHaveValue('peeters');
-        await expect(emailName).toHaveAttribute('aria-expanded', 'true');
+        await expect(emailValue).toHaveAttribute('aria-expanded', 'true');
         await field.fill('janssens');
         await sheet.getByRole('button', { name: 'Toepassen' }).click();
         await expect(sheet).toHaveCount(0);
@@ -643,8 +644,8 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(count).toHaveText('2 van 4');
         await expect(page.getByTestId('table').locator('[data-testid="table-row"]:visible').filter({ hasText: 'Jan Janssens' })).toHaveCount(1);
 
-        // The name of the pill opens the field with the current value and operator
-        await pills.nth(0).getByRole('button', { name: 'Leeftijd', exact: true }).click();
+        // The value of the pill opens the field with the current value and operator
+        await pills.nth(0).getByRole('button', { name: '7', exact: true }).click();
         await expect(field).toHaveValue('7');
         await expect(sheet.getByRole('option', { name: 'Kleiner dan', exact: true })).toHaveAttribute('aria-checked', 'true');
         await field.fill('100');

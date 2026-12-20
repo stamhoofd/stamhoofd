@@ -248,3 +248,10 @@ export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilte
 export function getOperatorChoices(filter: UIFilter): StyledDescriptionChoice[] {
     return filter.styledDescription[1]?.choices ?? [];
 }
+
+/**
+ * Whether the operator of a filter is a choice: then its pill opens the list of operators.
+ */
+export function hasOperatorChoice(filter: UIFilter): boolean {
+    return getOperatorChoices(filter).length > 1;
+}

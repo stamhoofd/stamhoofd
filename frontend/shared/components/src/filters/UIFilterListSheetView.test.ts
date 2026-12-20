@@ -251,11 +251,14 @@ describe('UIFilterListSheetView', () => {
         await expect.poll(() => filter.build()).toEqual({ $or: [{ groupId: { $in: ['welpen'] } }, { city: { $contains: 'Gent' } }] });
     });
 
-    test('a pill opens the editor of its filter, and Toepassen comes back to the filters with the edited pill', async () => {
+    test('the value of a pill opens the editor of its filter, and Toepassen comes back to the filters with the edited pill', async () => {
         const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
         await open(filter);
 
-        await page.getByRole('button', { name: 'Leeftijdsgroep', exact: true }).click();
+        // The name has no action of its own, so it is not a button
+        await expect.element(pills().first()).toBeVisible();
+        expect(page.getByRole('button', { name: 'Leeftijdsgroep', exact: true }).elements()).toHaveLength(0);
+        await page.getByRole('button', { name: 'Welpen', exact: true }).click();
         await expect.element(page.getByRole('option', { name: 'Welpen' }), { timeout: 5000 }).toHaveAttribute('aria-checked', 'true');
         await page.getByRole('option', { name: 'Givers' }).click();
         expect(filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
@@ -264,6 +267,19 @@ describe('UIFilterListSheetView', () => {
         await expect.element(filtersList()).toBeVisible();
         await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen', 'givers'] } }, { age: { $gte: 7 } }] });
         expect(pills().elements()).toHaveLength(2);
+    });
+
+    test('the operator of a pill opens the operators over the sheet, and a choice applies right away', async () => {
+        const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
+        await open(filter);
+
+        await pills().first().getByRole('button', { name: 'is', exact: true }).click();
+        await page.getByRole('option', { name: 'is niet', exact: true }).click();
+
+        await expect.poll(() => filter.build()).toEqual({ $and: [{ $not: { groupId: { $in: ['welpen'] } } }, { age: { $gte: 7 } }] });
+        await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+        await expect.element(filtersList()).toBeVisible();
+        await expect.element(pills().first()).toHaveTextContent(/Leeftijdsgroep\s*is niet\s*Welpen/);
     });
 
     test('a pill of a filter that combines with “or” shows as one filter group', async () => {

@@ -36,6 +36,26 @@ test('gives the name, operator, value and remove button their own click zone', a
     expect(onClick).toHaveBeenCalledTimes(3);
 });
 
+test('shows the parts without their own action as text, without a click zone', async () => {
+    const onClick = vi.fn();
+    const screen = render(STFilterPill, { props: { ...ageGroup, interactive: ['value'], onClick } });
+    screen.container.style.setProperty('--color-background-shade', 'rgb(240, 240, 240)');
+    const [name, operator, value, remove] = segments(screen.container);
+
+    expect([name, operator, value, remove].map(segment => segment.tagName)).toEqual(['SPAN', 'SPAN', 'BUTTON', 'BUTTON']);
+    expect([name, operator].map(segment => segment.getAttribute('aria-expanded'))).toEqual([null, null]);
+    expect([name, operator].map(segment => getComputedStyle(segment).cursor)).toEqual(['auto', 'auto']);
+
+    name.click();
+    operator.click();
+    value.click();
+    expect(onClick.mock.calls.map(call => call[0])).toEqual(['value']);
+
+    await screen.rerender({ ...ageGroup, interactive: ['value'], open: 'value' });
+    expect(getComputedStyle(name).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(value).backgroundColor).toBe('rgb(240, 240, 240)');
+});
+
 test('labels the remove button and hides the icons from assistive technology', () => {
     const { container } = render(STFilterPill, { props: ageGroup });
     const remove = container.querySelector('.remove-segment')!;

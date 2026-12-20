@@ -1,17 +1,18 @@
 import type { PropertyFilter, StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
-import type { FilterPillCondition } from '@stamhoofd/ui/inputs/FilterPill.ts';
+import type { FilterPillCondition, FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import type { FilterOptionVisual } from './FilterOptionVisual';
 import { GroupUIFilter, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceUIFilter, MultipleChoiceUIFilterMode } from './MultipleChoiceUIFilter';
 import { RelationUIFilter } from './RelationUIFilter';
 import type { UIFilter, UIFilterBuilder } from './UIFilter';
-import { filterNamePrefixSeparator } from './UIFilter';
+import { filterNamePrefixSeparator, hasOperatorChoice } from './UIFilter';
+import { UnknownUIFilter } from './UnknownUIFilter';
 
 /**
- * What an STFilterPill shows for one filter: its texts and the icons or images of the selected values.
- * Click zones and the open state are up to the caller.
+ * What an STFilterPill shows for one filter: its texts, the icons or images of the selected values, and the parts with their own action.
+ * What a click does and the open state are up to the caller.
  */
 export type UIFilterPillData = {
     icon?: string;
@@ -23,6 +24,8 @@ export type UIFilterPillData = {
     connector?: string;
     /** Icons or images of the selected values, shown before the value text. */
     visuals: FilterOptionVisual[];
+    /** The parts of the pill with their own action. A part that would open the same as another part is only text. */
+    interactive: FilterPillSegment[];
 };
 
 /**
@@ -32,7 +35,7 @@ export type UIFilterPillData = {
 export function getUIFilterPills(filter: StamhoofdFilter, builder: UIFilterBuilder): UIFilterPillData[] {
     const uiFilter = builder.fromFilter(filter);
     if (!uiFilter) {
-        return [{ name: $t('%bn'), visuals: [] }];
+        return [{ name: $t('%bn'), visuals: [], interactive: [] }];
     }
     const flattened = uiFilter.flatten();
     if (!flattened) {
@@ -70,7 +73,22 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
         operator: operator?.trim() || undefined,
         value: value.trim() || undefined,
         visuals: options?.filter(option => option.icon || option.image) ?? [],
+        interactive: getInteractiveSegments(filter),
     };
+}
+
+/**
+ * The operator opens the list of operators when there is a choice, the value opens the editor of the filter.
+ * The name has nothing of its own: you cannot change it. A filter that no builder can read can only be removed.
+ */
+function getInteractiveSegments(filter: UIFilter): FilterPillSegment[] {
+    if (filter instanceof UnknownUIFilter) {
+        return [];
+    }
+    if (hasOperatorChoice(filter)) {
+        return ['operator', 'value'];
+    }
+    return ['value'];
 }
 
 /**
@@ -113,6 +131,8 @@ function getGroupPill(filter: GroupUIFilter): UIFilterPillData {
         conditions: filter.filters.map(getCondition),
         connector,
         visuals: [],
+        // The operator switches Heeft/Heeft geen or en/of, the name and the conditions open the conditions
+        interactive: ['operator', 'name', 'value'],
     };
 }
 

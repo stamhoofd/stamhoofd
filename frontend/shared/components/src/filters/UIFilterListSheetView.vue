@@ -87,7 +87,8 @@ async function edit(filter: UIFilter, segment: FilterPillSegment, event: MouseEv
         await presentGroupPopover(props.filter, segment, event);
         return;
     }
-    if (filter instanceof GroupUIFilter) {
+    // The operator opens the list of operators over the sheet, like in a table. A choice applies right away.
+    if (filter instanceof GroupUIFilter || segment === 'operator') {
         await editFilterInGroup(props.filter, filter, segment, event);
         return;
     }
