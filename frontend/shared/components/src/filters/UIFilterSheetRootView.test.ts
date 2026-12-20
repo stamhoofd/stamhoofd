@@ -333,7 +333,7 @@ describe('UIFilterSheetRootView with the keyboard', () => {
 
         await userEvent.keyboard('leef{ArrowDown}{Enter}');
         await expect.element(page.getByRole('heading', { name: 'Leeftijd' }), { timeout: 5000 }).toBeVisible();
-        await expect.element(page.getByTestId('menu-field')).toHaveFocus();
+        await expect.element(page.getByRole('textbox', { name: 'Leeftijd' })).toHaveFocus();
 
         await userEvent.keyboard('{Escape}');
         await expect.poll(() => page.getByRole('heading', { name: 'Leeftijd' }).query()).toBeNull();
