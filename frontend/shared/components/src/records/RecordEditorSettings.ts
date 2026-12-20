@@ -30,7 +30,7 @@ export class RecordEditorSettings<T extends ObjectWithRecords> {
 }
 
 /**
- * Whom the conditions of a questionnaire or question are about, for the texts of “Wanneer vragen we dit?”.
+ * Whom the conditions of a questionnaire or question are about, for the texts of its checkboxes.
  */
 export function getPropertyFilterAudience(type: RecordEditorType): PropertyFilterAudience {
     switch (type) {

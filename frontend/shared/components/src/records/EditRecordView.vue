@@ -218,11 +218,6 @@
 
         <div v-if="hasFilters" class="container">
             <hr>
-            <STTitle :level="2">
-                {{ $t('Wanneer vragen we dit?') }}
-            </STTitle>
-            <p>{{ propertyFilterTexts.intro }}</p>
-
             <PropertyFilterInput v-model="filter" :allow-optional="false" :builder="filterBuilder" :texts="propertyFilterTexts" />
         </div>
     </SaveView>
@@ -256,7 +251,6 @@ import { FileType, PropertyFilter, RecordAnswerDecoder, RecordChoice, RecordSett
 import { computed } from 'vue';
 
 import { getPropertyFilterTexts } from '#filters/PropertyFilterTexts.ts';
-import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { RecordEditorSettings } from './RecordEditorSettings';
 import { createDefaultRecordChoices, getRecordTypeGroups, isRecordTypeRequiredByDefault } from './recordTypes';
 import { getPropertyFilterAudience, RecordEditorType } from './RecordEditorSettings';

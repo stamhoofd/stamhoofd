@@ -11,7 +11,7 @@ export enum OptionalFor {
 }
 
 /**
- * What the two checkboxes of “Wanneer vragen we dit?” show for a PropertyFilter.
+ * What the checkboxes “Enkel voor sommige leden” and “Optioneel” show for a PropertyFilter.
  * The conditions are stored filters; the view turns them into pills.
  */
 export type PropertyFilterChoices = {

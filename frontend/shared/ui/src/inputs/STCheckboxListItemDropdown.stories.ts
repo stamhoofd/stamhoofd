@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { computed, ref } from 'vue';
 import STList from '../layout/STList.vue';
-import STTitle from '../typography/STTitle.vue';
 import { conditionsPlaceholder, defaultPillsPlaceholder } from '../../tests/conditionPlaceholders.ts';
 import STCheckboxListItem from './STCheckboxListItem.vue';
 import STCheckboxListItemDropdown from './STCheckboxListItemDropdown.vue';
@@ -69,8 +68,6 @@ function setupBlock(deviate: boolean | null) {
 }
 
 const blockTemplate = `
-    <STTitle :level="2">Wanneer vragen we dit?</STTitle>
-    <p v-if="!showDeviate" class="style-description">Standaard krijgt iedereen deze vragenlijst en is ze verplicht.</p>
     <STList>
         <STCheckboxListItem v-if="showDeviate" v-model="deviating" title="Afwijken van de standaardinstelling">
             <template #footer>
@@ -95,10 +92,10 @@ const blockTemplate = `
         </STCheckboxListItemDropdown>
     </STList>`;
 
-/** The whole "Wanneer vragen we dit?" block of a questionnaire. "Voor niemand" turns the Optioneel checkbox off. */
+/** The block of a questionnaire that decides when it is asked, without a title of its own. "Voor niemand" turns the Optioneel checkbox off. */
 export const QuestionnaireBlock: Story = {
     render: () => ({
-        components: { STList, STTitle, STCheckboxListItem, STCheckboxListItemDropdown },
+        components: { STList, STCheckboxListItem, STCheckboxListItemDropdown },
         setup: () => setupBlock(null),
         template: blockTemplate,
     }),
@@ -107,7 +104,7 @@ export const QuestionnaireBlock: Story = {
 /** For member data, both checkboxes only work after turning on "Afwijken van de standaardinstelling". */
 export const MemberDataBlock: Story = {
     render: () => ({
-        components: { STList, STTitle, STCheckboxListItem, STCheckboxListItemDropdown },
+        components: { STList, STCheckboxListItem, STCheckboxListItemDropdown },
         setup: () => setupBlock(false),
         template: blockTemplate,
     }),
