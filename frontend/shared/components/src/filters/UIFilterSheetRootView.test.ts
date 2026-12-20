@@ -2,7 +2,7 @@ import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { FilterWrapperMarker, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { FilterWrapperMarker, isEqualFilter, LimitedFilteredRequest } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { reactive } from 'vue';
@@ -12,6 +12,7 @@ import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
+import type { RelationFetcherSubFilterOption } from './RelationFetcher';
 import { RelationFetcher, RelationFetcherSubFilter } from './RelationFetcher';
 import { RelationFilterBuilder } from './RelationUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
@@ -459,9 +460,10 @@ const activities: Activity[] = ['Weekend', 'Kamp', 'Bivak', 'Dagtocht', 'Spaghet
 }));
 
 /** Returns the activities that match the search, two per page. Like the API, a full page always has a next page. */
-function createActivitiesFetcher(): ObjectFetcher<Activity> {
+function createActivitiesFetcher(requestedFilters: StamhoofdFilter[] = []): ObjectFetcher<Activity> {
     return {
         fetch: async (data) => {
+            requestedFilters.push(data.filter);
             const search = data.search?.toLocaleLowerCase() ?? '';
             const matches = activities.filter(activity => activity.name.toLocaleLowerCase().includes(search));
             const offset = (data.pageFilter as { offset: number } | null)?.offset ?? 0;
@@ -475,13 +477,13 @@ function createActivitiesFetcher(): ObjectFetcher<Activity> {
     };
 }
 
-function createActivityBuilder({ name = 'Activiteit', subFilter, withDescription }: { name?: string; subFilter?: RelationFetcherSubFilter; withDescription?: boolean } = {}) {
+function createActivityBuilder({ name = 'Activiteit', subFilter, withDescription, requestedFilters }: { name?: string; subFilter?: RelationFetcherSubFilter; withDescription?: boolean; requestedFilters?: StamhoofdFilter[] } = {}) {
     return new RelationFilterBuilder<string>({
         key: 'activityId',
         name,
         icon: 'event',
         relationFetcher: new RelationFetcher<Activity, string>({
-            fetcher: createActivitiesFetcher(),
+            fetcher: createActivitiesFetcher(requestedFilters),
             getName: activity => activity.name,
             getValue: activity => activity.id,
             getCount: activity => activity.count,
@@ -497,10 +499,26 @@ const relationRoot = new GroupUIFilterBuilder({
     icon: 'category',
     builders: [
         createActivityBuilder(),
-        createActivityBuilder({ name: 'Activiteit per werkjaar', subFilter: new RelationFetcherSubFilter({ getOptions: () => [{ name: '2025-2026', filter: { periodId: '2025' } }] }) }),
         createActivityBuilder({ name: 'Activiteit met datum', withDescription: true }),
     ],
 });
+
+function createPeriods({ loaded, ...options }: { isRequired?: boolean; findDefaultOption?: (option: RelationFetcherSubFilterOption) => boolean; loaded?: () => Promise<void> } = {}) {
+    const periods: RelationFetcherSubFilterOption[] = [{ name: '2025-2026', filter: { periodId: '2025' } }, { name: '2024-2025', filter: { periodId: '2024' } }];
+    return new RelationFetcherSubFilter({
+        name: 'Werkjaar',
+        getOptions: loaded ? () => loaded().then(() => periods) : () => periods,
+        ...options,
+    });
+}
+
+/** The items of a menu with checkmarks, such as the options of a sub filter. */
+function checkmarkItems() {
+    return [...document.querySelectorAll('.st-menu-item')].map(item => ({
+        label: item.querySelector('.label')!.textContent!.trim(),
+        checked: item.getAttribute('aria-checked') === 'true',
+    }));
+}
 
 /** The label of every option, with the text of its count or of another part such as the description. */
 function optionLabels(detail = '.count') {
@@ -568,11 +586,73 @@ describe('UIFilterSheetRootView with a relation filter', () => {
         await expect.poll(() => filter.build()).toEqual({ activityId: { $: '$rel', name: 'Kamp', value: 'kamp' } });
     });
 
-    test('a relation with a sub filter keeps the editor with Toepassen', async () => {
-        await open(reactive<object>(relationRoot.create()) as GroupUIFilter);
+    test('narrows the values to the chosen option of a sub filter, such as a period', async () => {
+        const requestedFilters: StamhoofdFilter[] = [];
+        const filter = reactive<object>(new GroupUIFilterBuilder({ builders: [createActivityBuilder({ subFilter: createPeriods(), requestedFilters })] }).create()) as GroupUIFilter;
+        await open(filter);
+        await page.getByRole('option', { name: 'Activiteit', exact: true }).click();
 
-        await page.getByRole('option', { name: 'Activiteit per werkjaar' }).click();
+        await expect.poll(() => sections()[0], { timeout: 5000 }).toEqual({ title: 'Werkjaar', items: ['Geen filter'] });
+        await page.getByRole('option', { name: 'Geen filter' }).click();
+        await expect.poll(() => checkmarkItems()).toEqual([
+            { label: 'Geen filter', checked: true },
+            { label: '2025-2026', checked: false },
+            { label: '2024-2025', checked: false },
+        ]);
+        await page.getByRole('option', { name: '2025-2026' }).click();
 
-        await expect.element(page.getByRole('button', { name: 'Toepassen' }), { timeout: 5000 }).toBeVisible();
+        await expect.poll(() => sections()[0]).toEqual({ title: 'Werkjaar', items: ['2025-2026'] });
+        await expect.poll(() => requestedFilters.at(-1)).toEqual({ periodId: '2025' });
+
+        // The period only narrows the list: a ticked value is the filter
+        await page.getByRole('option', { name: 'Kamp' }).click();
+        await expect.poll(() => filter.build()).toEqual({ activityId: { $: '$rel', name: 'Kamp', value: 'kamp' } });
+    });
+
+    test('shows the values without a sub filter when its options fail to load', async () => {
+        const requestedFilters: StamhoofdFilter[] = [];
+        const subFilter = createPeriods({ isRequired: true, loaded: () => Promise.reject(new Error('Network error')) });
+        const filter = reactive<object>(new GroupUIFilterBuilder({ builders: [createActivityBuilder({ subFilter, requestedFilters })] }).create()) as GroupUIFilter;
+        await open(filter);
+        await page.getByRole('option', { name: 'Activiteit', exact: true }).click();
+
+        await expect.poll(() => optionLabels().map(([label]) => label), { timeout: 5000 }).toContain('Kamp');
+        expect(requestedFilters[0]).toBeNull();
+        expect(sections()[0].title).toBeUndefined();
+    });
+
+    test('loads the values of the default option of a required sub filter first, also after searching', async () => {
+        const requestedFilters: StamhoofdFilter[] = [];
+        let resolveOptions!: () => void;
+        const optionsLoaded = new Promise<void>((resolve) => {
+            resolveOptions = resolve;
+        });
+        const subFilter = createPeriods({ isRequired: true, findDefaultOption: option => option.name === '2024-2025', loaded: () => optionsLoaded });
+        const filter = reactive<object>(new GroupUIFilterBuilder({ builders: [createActivityBuilder({ subFilter, requestedFilters })] }).create()) as GroupUIFilter;
+        await open(filter);
+        await page.getByRole('option', { name: 'Activiteit', exact: true }).click();
+        await expect.element(page.getByRole('heading', { name: 'Activiteit', exact: true }), { timeout: 5000 }).toBeVisible();
+
+        await userEvent.keyboard('k');
+        await new Promise(resolve => setTimeout(resolve, 800));
+        expect(requestedFilters).toEqual([]);
+
+        resolveOptions();
+        // The search matches Weekend and Kamp
+        await expect.poll(() => optionLabels().map(([label]) => label), { timeout: 5000 }).toContain('Kamp');
+        expect(requestedFilters.length).toBeGreaterThan(0);
+        expect(requestedFilters.every(f => isEqualFilter(f, { periodId: '2024' }))).toBe(true);
+
+        // While searching, the first value is selected instead of the sub filter
+        expect(document.querySelector('.st-menu-item[aria-selected=true] .label')?.textContent?.trim()).toBe('Weekend');
+        await userEvent.keyboard('{Backspace}');
+        await expect.poll(() => sections()[0]).toEqual({ title: 'Werkjaar', items: ['2024-2025'] });
+
+        // A required sub filter has no “Geen filter”
+        await page.getByRole('option', { name: '2024-2025' }).click();
+        await expect.poll(() => checkmarkItems()).toEqual([
+            { label: '2025-2026', checked: false },
+            { label: '2024-2025', checked: true },
+        ]);
     });
 });

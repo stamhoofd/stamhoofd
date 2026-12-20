@@ -79,14 +79,7 @@ export class RelationUIFilter<T extends string | number | Date | null | boolean>
         });
     }
 
-    /**
-     * The compact editor has no place for a sub filter (such as the period of a group), so those relations keep
-     * UIFilterEditor.
-     */
-    override getSheetComponent({ saveHandler, appliedHandler }: UIFilterSheetHandlers): ComponentWithProperties | null {
-        if (this.relationFetcher.subFilter) {
-            return null;
-        }
+    override getSheetComponent({ saveHandler, appliedHandler }: UIFilterSheetHandlers): ComponentWithProperties {
         return AsyncComponent(() => import('./RelationUIFilterSheetView.vue'), {
             ...this.viewProperties,
             filter: this,

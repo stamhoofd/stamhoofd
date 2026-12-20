@@ -100,11 +100,7 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> implements DateUIF
         });
     }
 
-    getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties | null {
-        // The sheet has no operators for an inverted filter or a filter without a date (nullable builders): those keep the old editor
-        if (this.isInverted || this.value === null) {
-            return null;
-        }
+    getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties {
         return AsyncComponent(() => import('./DateUIFilterSheetView.vue'), {
             filter: this,
             ...handlers,
