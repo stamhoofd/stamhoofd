@@ -1246,7 +1246,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it('retries both payments from the original bulk PATCH after a conflicting sync and failed write', async () => {
+    it.each([false, true])('verifies a conflicting bulk payment after a failed write (retry also fails: %s)', async (twice) => {
         const { manager, store, displayed, request, paid, selection } = await usePaymentSelection(true);
         const other = displayed.clone();
         other.id = 'b';
@@ -1255,17 +1255,25 @@ describe('Local webshop order sorting', () => {
         await store.putAll([other]);
         const orders = [displayed, other];
         const confirmed = displayed.clone();
-        confirmed.payments[0].status = PaymentStatus.Succeeded;
+        confirmed.payments[0].status = twice ? PaymentStatus.Created : PaymentStatus.Succeeded;
         confirmed.updatePricePaid();
         const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(confirmed);
         vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
             await onResultsReceived([displayed.clone()]);
         });
+        const published: [string, PaymentStatus][] = [];
+        GlobalEventBus.addListener(published, 'paymentPatch', (payment: PaymentGeneral) => {
+            published.push([payment.id, payment.status]);
+        });
+        onTestFinished(() => GlobalEventBus.removeListener(published));
         const write = vi.spyOn(OrdersStore.prototype, 'putAll');
         onTestFinished(() => write.mockRestore());
         request.mockImplementationOnce(async () => {
             await manager.orders.fetchAllUpdated();
             write.mockRejectedValueOnce(new Error('Write failed'));
+            if (twice) {
+                write.mockRejectedValueOnce(new Error('Retry failed'));
+            }
             return { data: orders.map(order => PaymentGeneral.create({ ...order.payments[0], status: PaymentStatus.Succeeded })) };
         });
 
@@ -1279,9 +1287,16 @@ describe('Local webshop order sorting', () => {
         });
         expect(request).toHaveBeenCalledOnce();
         expect(request.mock.calls[0][0].body.changes).toHaveLength(2);
-        for (const order of orders) {
-            expect(order.openBalance).toBe(0);
-            expect((await store.get(order.id))!.openBalance).toBe(0);
+        if (twice) {
+            expect.soft(displayed.openBalance).toBe(100);
+            expect.soft(published).toEqual([[displayed.payments[0].id, PaymentStatus.Created]]);
+            await expect(store.get(other.id)).rejects.toMatchObject({ code: 'loading_failed' });
+            expect((await store.get(displayed.id))!.openBalance).toBe(100);
+        } else {
+            for (const order of orders) {
+                expect(order.openBalance).toBe(0);
+                expect((await store.get(order.id))!.openBalance).toBe(0);
+            }
         }
         expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
     });

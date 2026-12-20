@@ -566,6 +566,26 @@ test('limits destructive actions to matching grouped choices after switching to 
     expect([...selection.buildSelectionObject().markedRows.keys()]).toEqual(['0', '1', '2']);
 });
 
+test('refreshes an explicit selection when the selected order was deleted beyond the loaded page', async () => {
+    const handler = vi.fn();
+    const invalidateQuery = vi.fn();
+    const action = new InMemoryTableAction<Item>({ handler, singleSelection: true, allowAutoSelectAll: false });
+    await action.handle({
+        filter: new LimitedFilteredRequest({ sort: [{ key: 'group', order: SortItemDirection.DESC }], limit: 10, filter: { id: { $in: ['deleted'] } } }),
+        fetcher: {
+            getBulkSort: sort => sort,
+            fetchCount: async () => 0,
+            fetch: async () => ({ results: [] }),
+        },
+        getLoadedRows: () => [{ id: 'other' }],
+        invalidateQuery,
+        markedRows: new Map([['deleted', { id: 'deleted' }]]),
+        markedRowsAreSelected: true,
+    });
+    expect(handler).not.toHaveBeenCalled();
+    expect(invalidateQuery).toHaveBeenCalledExactlyOnceWith(true);
+});
+
 test('does not revert a live row updated while fetching the second grouped page', async () => {
     const first = { id: 'a', status: 'new' };
     const second = { id: 'b', status: 'new' };
