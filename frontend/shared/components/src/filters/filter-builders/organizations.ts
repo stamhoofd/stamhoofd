@@ -355,7 +355,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                     ifNotBase(new GroupUIFilterBuilder({
                         name: $t('%1EH'),
                         icon: 'links',
-                        description: $t('%7f'),
+                        description: $t('Op basis van hun leden'),
                         builders: getOrganizationMemberUIFilterBuilders(),
                         wrapper: {
                             members: {
@@ -366,7 +366,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                     ifNotPlatform(ifNotBase(new GroupUIFilterBuilder({
                         name: $t('%K5'),
                         icon: 'links',
-                        description: $t('%1dr'),
+                        description: $t('Op basis van hun beheerders'),
                         builders: getOrganizationAdminUIFilterBuilders(),
                         wrapper: {
                             admins: {
@@ -377,7 +377,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                     ifNotBase(new GroupUIFilterBuilder({
                         name: $t('%1Ke'),
                         icon: 'links',
-                        description: $t('%1CI'),
+                        description: $t('Gekoppelde vzw of bedrijf'),
                         builders: getOrganizationCompanyFilterBuilders(),
                         wrapper: {
                             companies: {
@@ -388,7 +388,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                     ifNotBase(new GroupUIFilterBuilder({
                         name: $t('%tw'),
                         icon: 'links',
-                        description: $t('%Zbm'),
+                        description: $t('Met een documentsjabloon'),
                         builderGroups: documentTemplateFilterBuilders[0].builderGroups,
                         wrapper: {
                             documentTemplates: {

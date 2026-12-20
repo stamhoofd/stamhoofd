@@ -30,6 +30,12 @@ export interface BaseUIFilterBuilder {
     icon?: string;
 
     /**
+     * Explanation of the filter, such as which registrations a relation looks at. Shown below the name in the list of
+     * filters of the compact filter sheet.
+     */
+    description?: string;
+
+    /**
      * Context shown gray before the name in a filter pill, such as the questionnaire of a question ("Medische fiche").
      * `name` starts with this prefix and `filterNamePrefixSeparator`, so lists and descriptions keep the full name.
      */
@@ -125,11 +131,16 @@ export type UIFilterSheetHandlers = {
     /** Only for a filter that is already in the table: removes it. */
     deleteHandler?: (() => void) | null;
     /**
-     * Only in the filter sheet on a phone, where the table is hidden behind the sheet. Choice filters then save once,
-     * with Toepassen, instead of after every change. After Toepassen the editor calls this instead of closing the
-     * sheet, to go back to the list of active filters.
+     * In the filter sheet on a phone, where the table is hidden behind the sheet, and for the conditions of a new
+     * filter group. Choice filters then save once, with Toepassen, instead of after every change. After Toepassen the
+     * editor calls this instead of closing the sheet, to go back to the list of active filters or of the group.
      */
     appliedHandler?: (() => Promise<void>) | null;
+    /**
+     * Only for a new filter group: called when its view closes, to merge it into the filters it was added to when it
+     * combines its conditions the same way (`cleanUpFilterInGroup`).
+     */
+    closeHandler?: (() => void) | null;
 };
 
 export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilterBuilder> {

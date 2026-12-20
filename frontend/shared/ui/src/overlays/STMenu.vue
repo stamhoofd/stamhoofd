@@ -445,6 +445,22 @@ function onKeydown(event: KeyboardEvent) {
             padding-left: 15px;
         }
 
+        // On touch screens, the back arrow gets a touch area of 44 × 44 px from the top left corner of the header,
+        // a few pixels into the row below. It never reaches above the header, where a bottom sheet has its handle.
+        @media (pointer: coarse) {
+            position: relative;
+
+            > .st-button {
+                position: static;
+
+                &::after {
+                    inset: 0 auto auto 0;
+                    width: 44px;
+                    height: 44px;
+                }
+            }
+        }
+
         > .header-icon {
             display: flex;
             flex: none;

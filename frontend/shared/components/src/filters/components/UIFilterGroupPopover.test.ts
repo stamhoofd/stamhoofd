@@ -228,25 +228,33 @@ describe('UIFilterGroupPopover', () => {
 
             await page.getByRole('button', { name: 'Filter', exact: true }).click();
             await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
-            await expect.element(page.getByRole('heading', { name: 'Filtergroep (en/of)' }), { timeout: 5000 }).toBeVisible();
+            // The subgroup slides to its own conditions, where + Filter adds each one and Toepassen comes back
+            const subgroup = page.getByRole('group', { name: 'Filtergroep' });
+            await expect.element(subgroup, { timeout: 5000 }).toBeVisible();
 
-            await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+            await subgroup.getByRole('button', { name: 'Filter', exact: true }).click();
+            await page.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Leeftijdsgroep' }).click();
             await page.getByRole('option', { name: 'Welpen' }).click();
+            await page.getByRole('button', { name: 'Toepassen' }).click();
             // The new subgroup gets its pill with its first condition
             await expect.poll(conditionTexts).toEqual([
                 ['Leeftijdsgroep', 'is', 'Givers'],
                 ['Werkjaar', 'is', '2024-2025'],
                 ['en', 'Leeftijdsgroep is Welpen'],
+                ['Leeftijdsgroep', 'is', 'Welpen'],
             ]);
 
-            await page.getByRole('button', { name: 'Terug' }).click();
-            await page.getByRole('option', { name: 'Werkjaar' }).click();
+            await subgroup.getByRole('button', { name: 'Filter', exact: true }).click();
+            await page.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Werkjaar' }).click();
             await page.getByRole('option', { name: '2025-2026' }).click();
+            await page.getByRole('button', { name: 'Toepassen' }).click();
 
             await expect.poll(conditionTexts).toEqual([
                 ['Leeftijdsgroep', 'is', 'Givers'],
                 ['Werkjaar', 'is', '2024-2025'],
                 ['en', 'Leeftijdsgroep is Welpen en Werkjaar is 2025-2026'],
+                ['Leeftijdsgroep', 'is', 'Welpen'],
+                ['Werkjaar', 'is', '2025-2026'],
             ]);
             expect(table.build()).toEqual({
                 $and: [

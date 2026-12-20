@@ -712,7 +712,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             new GroupUIFilterBuilder({
                 name: $t('%c0'),
                 icon: 'links',
-                description: $t('%c1'),
+                description: $t('Enkel het huidige werkjaar'),
                 builderGroups: getRegistrationFilters({ periodId: currentPeriodId }).value,
                 wrapper: currentRegistrationWrapper(currentPeriodId, FilterWrapperMarker),
             }),
@@ -725,7 +725,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             new GroupUIFilterBuilder({
                 name: $t('%BU'),
                 icon: 'links',
-                description: $t('%8U'),
+                description: $t('Ook vorige werkjaren'),
                 builderGroups: getRegistrationFilters().value,
                 wrapper: registrationWrapper,
             }),
@@ -736,7 +736,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 new GroupUIFilterBuilder({
                     name: $t('%BV'),
                     icon: 'links',
-                    description: $t('%BW'),
+                    description: $t('Een aansluiting van het lid'),
                     builderGroups: membershipFilters.value,
                     wrapper: {
                         platformMemberships: {
@@ -813,7 +813,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             new GroupUIFilterBuilder({
                 name: $t('%c2'),
                 icon: 'links',
-                description: $t('%c3'),
+                description: $t('Ook afgelopen functies'),
                 builders: responsibilitiesFilters,
                 wrapper: {
                     responsibilities: {
@@ -897,7 +897,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
     otherData.push(simpleBooleanFilterFactory({
         name: $t('%1MN'),
         icon: 'key',
-        description: $t('%1MO'),
+        description: $t('Accounts die het lid beheren'),
         optionNames: {
             true: $t('%1MP'),
             false: $t('%1MQ'),
@@ -980,7 +980,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
     otherData.push(simpleMultipleChoiceFilterFactory({
         name: $t('%17z'),
         icon: 'warning',
-        description: $t('%1MR'),
+        description: $t('Niet ingevulde gegevens'),
         filterMode: MultipleChoiceUIFilterMode.Or,
         options: missingDataOptions,
     }));
@@ -1169,7 +1169,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
                 new MultipleChoiceFilterBuilder({
                     name: $t('%Bb'),
                     icon: 'lock',
-                    description: $t('%Bc'),
+                    description: $t('Niet meer aan te passen'),
                     options: [
                         new MultipleChoiceUIFilterOption($t('%Bb'), true),
                         new MultipleChoiceUIFilterOption($t('%Bd'), false),
@@ -1199,7 +1199,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
                 new MultipleChoiceFilterBuilder({
                     name: $t('%BP'),
                     icon: 'receipt',
-                    description: $t('%BQ'),
+                    description: $t('Lid betaalt rechtstreeks'),
                     options: [
                         new MultipleChoiceUIFilterOption($t('%BR'), true),
                         new MultipleChoiceUIFilterOption($t('%BS'), false),

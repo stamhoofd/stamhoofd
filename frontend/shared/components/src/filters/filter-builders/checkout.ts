@@ -13,7 +13,7 @@ export function getCartFilterBuilder(webshop: Webshop) {
     return new GroupUIFilterBuilder({
         name: $t('%1DQ'),
         icon: 'links',
-        description: $t('%17R'),
+        description: $t('Op basis van de artikels'),
         builders: [
             new NumberFilterBuilder({
                 name: $t('%17T'),

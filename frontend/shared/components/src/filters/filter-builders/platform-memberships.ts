@@ -111,7 +111,7 @@ export function useGetPlatformMembershipsUIFilterBuilders(organization: Organiza
             relations.push(new GroupUIFilterBuilder({
                 name: $t('%1Ok'),
                 icon: 'links',
-                description: $t('%1PD'),
+                description: $t('Wie de aansluiting betaalt'),
                 builderGroups: organizationFilterBuilders.getOrganizationUIFilterBuilderGroups(),
                 wrapper: {
                     organization: FilterWrapperMarker,

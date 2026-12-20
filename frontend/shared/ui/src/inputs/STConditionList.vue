@@ -21,7 +21,7 @@
             <span v-else-if="row.connector === 'word'" class="connector">{{ modeWord }}</span>
 
             <component :is="row.condition" v-if="row.condition" />
-            <STButton v-else variant="outline" :size="controlSize" icon="plus" @click="emit('add', $event)">
+            <STButton v-else ref="add" variant="outline" :size="controlSize" icon="plus" @click="emit('add', $event)">
                 {{ addLabel ?? defaultAddLabel }}
             </STButton>
         </div>
@@ -32,7 +32,7 @@
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
 import type { VNode } from 'vue';
-import { Comment, computed, Fragment, provide, Text } from 'vue';
+import { Comment, computed, Fragment, provide, Text, useTemplateRef } from 'vue';
 import STButton from '../actions/STButton.vue';
 import type { ConditionMode } from './ConditionList.ts';
 import STDropdown from './STDropdown.vue';
@@ -69,6 +69,14 @@ const slots = defineSlots<{
     /** One STFilterPill per condition. A subgroup is a filter group pill. */
     default?(): VNode[];
 }>();
+
+// The add button is rendered in the loop over the rows, so the ref is a list with that one button
+const addButton = useTemplateRef<InstanceType<typeof STButton>[]>('add');
+
+defineExpose({
+    /** Focuses the add button, e.g. in a view that shows the list without a field to type in. */
+    focusAdd: (options?: FocusOptions) => (addButton.value?.[0]?.$el as HTMLElement | undefined)?.focus(options),
+});
 
 const $t = useTranslate();
 const defaultLabel = $t('Voorwaarden van de filter');

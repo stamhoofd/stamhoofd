@@ -150,4 +150,44 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(pills).toHaveCount(0);
         await expect(count).toHaveText('4');
     });
+
+    test('builds a filter group (en/of) in the bottom sheet: Toepassen of a condition comes back to the group, Toepassen of the group to the filters', async ({ page }) => {
+        test.setTimeout(90_000);
+        await openAllMembers(page, await seed());
+
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+
+        await page.locator('.input-with-buttons button:has(.icon.filter)').click();
+        const sheet = page.getByRole('dialog');
+        await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
+
+        // The group starts empty, with only + Filter
+        const group = sheet.getByRole('group', { name: 'Filtergroep' });
+        await expect(sheet.getByRole('heading', { name: 'Filtergroep' })).toBeVisible();
+        const conditions = group.getByTestId('condition-pill');
+        await expect(conditions).toHaveCount(0);
+        const toepassen = sheet.getByRole('button', { name: 'Toepassen' });
+
+        await group.getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
+        await sheet.getByRole('option', { name: /Welpen/ }).click();
+        await toepassen.click();
+        await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Welpen/]);
+
+        await group.getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Straatnaam', exact: true }).click();
+        await sheet.getByTestId('menu-field').fill('Dorpstraat');
+        await toepassen.click();
+        await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Welpen/, /Straatnaam\s*bevat\s*Dorpstraat/]);
+        await expect(group.getByRole('combobox', { name: 'Combineer de voorwaarden met' })).toHaveValue('or');
+
+        // The editor it came from is gone once the sheet stops sliding
+        await expect(toepassen).toHaveCount(1);
+        await toepassen.click();
+        await expect(sheet.getByRole('group', { name: 'Filters' })).toBeVisible();
+        await expect(sheet.getByTestId('filter-pill')).toHaveText([/Leeftijdsgroep is Welpen of Straatnaam bevat Dorpstraat/]);
+        await expect(count).toHaveText('2 van 4');
+    });
 });

@@ -49,7 +49,7 @@ const props = defineProps<{
     description?: string;
     /** Marks every occurrence of this text in the label, e.g. the search query. */
     highlight?: string;
-    /** Gray icon on the left, e.g. the icon of a filter. */
+    /** Icon on the left, e.g. the icon of a filter. Same color as the icons in a context menu. */
     icon?: string;
     /** checkbox: a checkbox on the left, to choose several items. checkmark: a checkmark on the right when checked, to choose one item. */
     check?: 'checkbox' | 'checkmark';
@@ -187,7 +187,6 @@ onBeforeUnmount(() => {
     > .arrow {
         display: flex;
         flex: none;
-        color: $color-gray-4;
     }
 
     > .text {

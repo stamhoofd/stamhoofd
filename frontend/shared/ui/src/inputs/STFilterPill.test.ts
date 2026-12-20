@@ -173,3 +173,43 @@ test('keeps a short value complete and truncates a long name at full width', () 
     expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
     expect(value.scrollWidth).toBe(value.clientWidth);
 });
+
+const relation: PillProps = { icon: 'links', operator: 'Heeft', name: 'historische inschrijving', connector: 'en', conditions: [{ name: 'werkjaar', operator: 'is', value: '2025-2026' }] };
+const group: PillProps = { connector: 'of', conditions: [{ name: 'Leeftijdsgroep', operator: 'is', value: 'Givers' }, { name: '(…)' }] };
+
+test.each([
+    ['with a value', { icon: 'history', name: 'Leeftijd', operator: '≥', value: '7' }, '.value-segment'],
+    ['without a value', { icon: 'ticket', name: 'Kortingscode', operator: 'is leeg' }, '.name-segment'],
+    ['with only a name', { icon: 'warning', name: 'Onbekende filter' }, '.name-segment'],
+    ['with only an operator', { operator: 'is leeg' }, '.operator-segment'],
+    ['of a relation', relation, '.value-segment'],
+    ['of a group', group, '.value-segment'],
+] as const)('gives the extra width of a full-width pill %s to one part, not to the remove button', (_, props, growing) => {
+    const { container } = render(() => h('div', { style: 'width: 480px' }, [
+        h(STFilterPill, { ...props, size: 'large' }),
+        h(STFilterPill, { ...props, size: 'large', width: 'full' }),
+    ]));
+    const [auto, full] = [...container.querySelectorAll<HTMLElement>('.st-filter-pill')];
+    const widths = (pill: HTMLElement) => segments(pill).map(segment => segment.getBoundingClientRect().width);
+    const extra = full.getBoundingClientRect().width - auto.getBoundingClientRect().width;
+    const index = segments(full).indexOf(full.querySelector<HTMLElement>(growing)!);
+    const expected = widths(auto);
+    expected[index] += extra;
+
+    expect(full.getBoundingClientRect().width).toBe(480);
+    expect(extra).toBeGreaterThan(0);
+    widths(full).forEach((width, i) => expect(width).toBeCloseTo(expected[i], 1));
+    expect(full.querySelector('.remove-segment')!.getBoundingClientRect().width).toBe(40);
+});
+
+test('truncates a long name without a value at full width', () => {
+    const { container } = render(() => h('div', { style: 'width: 240px' }, [
+        h(STFilterPill, { icon: 'warning', name: 'Ontbrekende gegevens van het lid', operator: 'is leeg', size: 'large', width: 'full' }),
+    ]));
+    const name = container.querySelector<HTMLElement>('.name-segment .text')!;
+
+    expect(container.querySelector('.st-filter-pill')!.getBoundingClientRect().width).toBe(240);
+    expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
+    expect(container.querySelector('.operator-segment')!.textContent).toBe('is leeg');
+    expect(container.querySelector('.remove-segment')!.getBoundingClientRect().width).toBe(40);
+});
