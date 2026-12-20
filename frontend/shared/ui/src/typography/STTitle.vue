@@ -4,8 +4,8 @@
             {{ prefix }}
         </slot>
     </aside>
-    <component :is="tag" v-bind="$attrs" :class="headingClass">
-        <template v-if="hasActions">
+    <component :is="tag" v-bind="$attrs" :class="headingClass()">
+        <template v-if="hasActions()">
             <div>
                 <slot />
                 <span v-if="$slots.suffix" class="title-suffix">
@@ -56,23 +56,26 @@ defineSlots<{
 
 const slots = useSlots();
 const tag = computed(() => `h${props.level}` as const);
-const hasActions = computed(() => !!slots.actions && props.level === 2);
+// Slots are not reactive, so this is checked on every render: a parent can add the actions slot later with v-if
+function hasActions() {
+    return !!slots.actions && props.level === 2;
+}
 
 if (slots.actions && props.level !== 2) {
     console.warn('STTitle: the actions slot is only supported for level 2');
 }
 
 // Views style headings without a class (`main > h1:not([class])`), so never render an empty class attribute
-const headingClass = computed(() => {
+function headingClass() {
     const classes: string[] = [];
     if (props.size === 'large') {
         classes.push('larger');
     }
-    if (hasActions.value) {
+    if (hasActions()) {
         classes.push('style-with-button');
     }
     return classes.length ? classes : undefined;
-});
+}
 </script>
 
 <style scoped>

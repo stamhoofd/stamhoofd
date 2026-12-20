@@ -72,6 +72,8 @@ describe('useFilterListSheet', () => {
 
         await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Kapoenen/);
         expect(builtFilter.value).toEqual({ groupId: { $in: ['kapoenen'] } });
+        // The list opened without filters: Wissen shows once there is one
+        await expect.element(page.getByRole('button', { name: 'Wissen' })).toBeVisible();
     });
 
     test('opens the active filters in a bottom sheet on a phone', async () => {
