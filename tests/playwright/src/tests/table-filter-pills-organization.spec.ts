@@ -290,6 +290,9 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
         await sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
         await sheet.getByRole('option', { name: /Jins/ }).click();
+        // Escape goes back to the filters, the next Escape closes the sheet
+        await page.keyboard.press('Escape');
+        await expect(sheet.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
         await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Jins/]);
