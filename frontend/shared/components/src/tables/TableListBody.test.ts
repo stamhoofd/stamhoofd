@@ -832,7 +832,7 @@ test('exports the filtered orders after manually clearing the last match with a 
     expect(selection.hasSelection.value).toBe(false);
 });
 
-async function mountSortedOrders(search = '') {
+async function mountSortedOrders(search = '', getRevision = () => 0) {
     const table = await mountList(120);
     const { fetcher, grouping, items, selection, find, viewport } = table;
     const orders = items.slice(0, 120).reverse();
@@ -853,7 +853,8 @@ async function mountSortedOrders(search = '') {
         const next = offset + results.length < matches.length
             ? new LimitedFilteredRequest({ ...request, pageFilter: { id: results.at(-1)!.id } })
             : undefined;
-        return { results, next };
+        const revision = getRevision();
+        return { results, next, isCurrent: async () => revision === getRevision() };
     };
     selection.isAllSelected.value = true;
     await toggleFirstRows(table, 119);
@@ -965,10 +966,17 @@ test.each([
     await menu.unmount();
 });
 
-test('recounts grouped exclusions when a sync replaces an excluded order beyond the first page', async () => {
-    const { fetcher, selection, orders, find } = await mountSortedOrders('Peeters');
+test.each(['refresh', 'sort'])('recounts grouped exclusions after replacing an excluded order beyond the first page (%s)', async (change) => {
+    let revision = 0;
+    const { fetcher, grouping, selection, orders, find } = await mountSortedOrders('Peeters', () => revision);
     orders[119] = { id: 'new' };
-    fetcher.reset(true, true);
+    revision++;
+    if (change === 'sort') {
+        grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+        fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping.value);
+    } else {
+        fetcher.reset(true, true);
+    }
     await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
     await expect.poll(() => selection.getExpectedSelectionLength()).toBe(2);
     expect(fetcher.totalFilteredCount).toBe(120);

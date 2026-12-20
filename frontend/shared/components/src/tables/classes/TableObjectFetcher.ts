@@ -149,7 +149,10 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     reset(total = false, filteredCount = false) {
         console.info('Reset');
-        this.isFirstPageCurrent = undefined;
+        // A sort change keeps the counts. Validate their old snapshot against the replacement page.
+        if (total || filteredCount) {
+            this.isFirstPageCurrent = undefined;
+        }
         this.groupedIds?.clear();
         this.recoveringGroupedPages = false;
 
@@ -443,7 +446,9 @@ export class TableObjectFetcher<O extends { id: string }> {
                     this.recoverGroupedPages();
                     return;
                 }
-                this.isFirstPageCurrent ??= data.isCurrent;
+                if (!this.objects.length) {
+                    this.isFirstPageCurrent = data.isCurrent;
+                }
                 this.resetRetryCount();
 
                 const groupedIds = this.groupedIds;
