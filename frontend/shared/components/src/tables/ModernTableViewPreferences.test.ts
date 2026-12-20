@@ -132,6 +132,8 @@ test.each([320, 510, 2561])('aligns the full list and spaces the search actions 
     const checkbox = page.getByTestId('table-row').getByRole('checkbox');
     await expect.element(checkbox).toBeVisible();
     expect(checkbox.element().getBoundingClientRect().left).toBeCloseTo(search.left);
+    const indicator = row.querySelector('[data-testid=checkbox] input + div > div:first-child')!;
+    expect(indicator.getBoundingClientRect().left).toBeCloseTo(search.left);
 });
 
 test.each([320, 1000])('only offers display settings beside search for an empty filter list at %i px', async (initialWidth) => {

@@ -451,6 +451,8 @@ test.describe('Webshop order list @table-list-view', () => {
         await expect(first.getByRole('checkbox')).toBeVisible();
         const input = (await search.boundingBox())!;
         expect((await first.getByRole('checkbox').boundingBox())!.x).toBeCloseTo(input.x);
+        const indicator = first.getByTestId('checkbox').locator('input + div > div:first-child');
+        expect((await indicator.boundingBox())!.x).toBeCloseTo(input.x);
         expect((await first.boundingBox())!.y - input.y - input.height).toBeGreaterThanOrEqual(10);
     }
 
