@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'vitest';
+import type { GroupUIFilter } from './GroupUIFilter';
+import { GroupUIFilterBuilder } from './GroupUIFilter';
+import type { StringUIFilter } from './StringUIFilter';
 import { StringFilterBuilder, StringFilterMode } from './StringUIFilter';
 
 describe('StringUIFilter', () => {
@@ -36,5 +39,17 @@ describe('StringUIFilter', () => {
 
     test('a new text filter without a value is dropped', () => {
         expect(builder.create().flatten()).toBeNull();
+    });
+
+    test('a group reads an empty filter back as one filter', () => {
+        const root = new GroupUIFilterBuilder({ builders: [builder] });
+        const filter = builder.create();
+        filter.mode = StringFilterMode.Empty;
+        const built = filter.build()!;
+
+        const decoded = root.fromFilter(built) as GroupUIFilter;
+        expect(decoded.filters).toHaveLength(1);
+        expect((decoded.filters[0] as StringUIFilter).mode).toBe(StringFilterMode.Empty);
+        expect(decoded.build()).toEqual(built);
     });
 });

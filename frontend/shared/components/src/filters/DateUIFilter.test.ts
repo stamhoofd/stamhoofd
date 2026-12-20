@@ -1,5 +1,9 @@
+import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { DateFilterBuilder, DateUIFilter, UIDateFilterMode } from './DateUIFilter';
+import type { GroupUIFilter } from './GroupUIFilter';
+import { GroupUIFilterBuilder } from './GroupUIFilter';
+import { StringFilterBuilder } from './StringUIFilter';
 
 describe('DateUIFilter', () => {
     const builder = new DateFilterBuilder({
@@ -33,6 +37,77 @@ describe('DateUIFilter', () => {
 
         expect(new DateUIFilter({ builder, value, mode: UIDateFilterMode.LessThan }).build()).toEqual({
             createdAt: { $lt: startOfDay },
+        });
+    });
+
+    describe('reads a built filter back', () => {
+        const root = new GroupUIFilterBuilder({ builders: [builder, new StringFilterBuilder({ key: 'name', name: 'Name' })] });
+        const nameFilter = { name: { $contains: 'Peeters' } };
+
+        test.each(Object.values(UIDateFilterMode))('%s', (mode) => {
+            const built = new DateUIFilter({ builder, value, mode }).build()!;
+
+            const decoded = builder.fromFilter(built) as DateUIFilter;
+            expect(decoded).toBeInstanceOf(DateUIFilter);
+            expect(decoded.mode).toBe(mode);
+            expect(decoded.build()).toEqual(built);
+
+            const alone = root.fromFilter(built) as GroupUIFilter;
+            expect(alone.filters).toHaveLength(1);
+            expect((alone.filters[0] as DateUIFilter).mode).toBe(mode);
+            expect(alone.build()).toEqual(built);
+
+            const withOtherFilter = root.fromFilter({ $and: [built, nameFilter] }) as GroupUIFilter;
+            expect(withOtherFilter.filters).toHaveLength(2);
+            expect((withOtherFilter.filters[0] as DateUIFilter).mode).toBe(mode);
+            expect(withOtherFilter.build()).toEqual({ $and: [built, nameFilter] });
+        });
+
+        test('keeps an or group whose first filter another builder reads on its own', () => {
+            const group: StamhoofdFilter = {
+                $or: [
+                    { name: { $eq: '' } },
+                    { createdAt: { $lt: startOfDay } },
+                ],
+            };
+
+            const decoded = root.fromFilter(group) as GroupUIFilter;
+            expect(decoded.filters).toHaveLength(2);
+            expect(decoded.build()).toEqual(group);
+        });
+
+        test('reads a day inside an or group', () => {
+            const day = new DateUIFilter({ builder, value, mode: UIDateFilterMode.Equals }).build()!;
+            const group: StamhoofdFilter = { $or: [day, nameFilter] };
+
+            const decoded = root.fromFilter(group) as GroupUIFilter;
+            expect(decoded.filters).toHaveLength(2);
+            expect((decoded.filters[0] as DateUIFilter).mode).toBe(UIDateFilterMode.Equals);
+            expect(decoded.build()).toEqual(group);
+        });
+
+        test('keeps a day with an extra condition as it is', () => {
+            const filter: StamhoofdFilter = {
+                $and: [
+                    { createdAt: { $gte: startOfDay, $ne: null } },
+                    { createdAt: { $lte: endOfDay } },
+                ],
+            };
+
+            expect(builder.fromFilter(filter)).toBeNull();
+            expect(root.fromFilter({ $or: [filter, nameFilter] })!.build()).toEqual({ $or: [filter, nameFilter] });
+        });
+
+        test('keeps a range over more than one day', () => {
+            const range: StamhoofdFilter = {
+                $and: [
+                    { createdAt: { $gte: startOfDay } },
+                    { createdAt: { $lte: new Date('2026-03-02T22:59:59.999Z') } },
+                ],
+            };
+
+            expect(builder.fromFilter(range)).toBeNull();
+            expect(root.fromFilter(range)!.build()).toEqual(range);
         });
     });
 
