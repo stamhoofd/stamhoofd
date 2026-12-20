@@ -5,8 +5,9 @@ import { userEvent } from 'vitest/browser';
 import { defineComponent, type DirectiveBinding, h, nextTick, reactive, ref, shallowRef } from 'vue';
 import { Column } from './classes/Column';
 import type { TableGrouping } from './hooks/useTableViewPreferences';
-import { InMemoryTableAction } from './classes/TableAction';
+import { InMemoryTableAction, type TableAction } from './classes/TableAction';
 import { TableObjectFetcher } from './classes/TableObjectFetcher';
+import TableActionsContextMenu from './TableActionsContextMenu.vue';
 import TableListBody from './TableListBody.vue';
 import { useTableSelection } from './useTableSelection';
 
@@ -35,13 +36,14 @@ async function mountList(loaded = 10000, mobile = false, groupingSupport: 'enabl
     const retry = vi.fn();
     const open = vi.fn();
     const present = vi.fn();
+    const actions: TableAction<Item>[] = [];
     const grouping = shallowRef<TableGrouping<Item> | null>(null);
     let selection!: ReturnType<typeof useTableSelection<Item>>;
     const heights = reactive(new Map<string, number>());
     render(defineComponent({
         setup() {
             const supportsGrouping = groupingSupport === 'unsupported' ? undefined : ref(groupingSupport === 'enabled');
-            selection = useTableSelection({ tableObjectFetcher: fetcher, actions: [] }, ref(mobile), ref(true), open, supportsGrouping);
+            selection = useTableSelection({ tableObjectFetcher: fetcher, actions }, ref(mobile), ref(true), open, supportsGrouping);
             return () => h('main', { style: 'height: 400px; width: 500px; overflow: auto' }, [
                 h('header', { style: 'height: 50px' }),
                 h(TableListBody<Item>, { fetcher, selection, grouping: grouping.value, name: (row: Item) => row.id }, {
@@ -71,7 +73,7 @@ async function mountList(loaded = 10000, mobile = false, groupingSupport: 'enabl
     await expect.poll(() => top('0')).toBe(50);
     // Let the initial ResizeObserver delivery settle before simulating a user scroll.
     await afterScroll();
-    return { list, viewport, items, fetcher, setVisible, rows, find, top, heights, open, present, longPress, retry, grouping, selection };
+    return { list, viewport, items, fetcher, setVisible, rows, find, top, heights, open, present, longPress, retry, grouping, selection, actions };
 }
 
 test('reuses a bounded window and requests the destination when jumping to unloaded rows', async () => {
@@ -413,7 +415,7 @@ function setGroupedSort(fetcher: TableObjectFetcher<Item>) {
     fetcher.objectFetcher.getBulkSort = sort => sort[0]?.key === 'group' ? sort : undefined;
 }
 
-async function selectFirstRows({ find, viewport, selection }: Awaited<ReturnType<typeof mountList>>, count: number) {
+async function toggleFirstRows({ find, viewport }: Awaited<ReturnType<typeof mountList>>, count: number) {
     await afterScroll();
     find('0')!.querySelector('input')!.click();
     viewport.scrollTop = viewport.scrollHeight;
@@ -421,7 +423,6 @@ async function selectFirstRows({ find, viewport, selection }: Awaited<ReturnType
     await expect.poll(() => find(last)).toBeDefined();
     find(last)!.querySelector('label')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
     await nextTick();
-    expect(selection.getExpectedSelectionLength()).toBe(count);
 }
 
 test.each([
@@ -444,7 +445,8 @@ test.each([
         setGroupedSort(fetcher);
         grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
     }
-    await selectFirstRows(list, count);
+    await toggleFirstRows(list, count);
+    expect(selection.getExpectedSelectionLength()).toBe(count);
     if (end === 'columns') {
         grouping.value = null;
         fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
@@ -480,7 +482,7 @@ test.each(['unsupported', 'flag off'] as const)('keeps the selection optimizatio
         fetcher.objectFetcher.getBulkSort = () => undefined;
     }
     fetcher.totalFilteredCount = 11;
-    await selectFirstRows(list, 10);
+    await toggleFirstRows(list, 10);
     const actionSelection = selection.buildSelectionObject();
     expect(actionSelection.markedRowsAreSelected).toBe(false);
     expect([...actionSelection.markedRows.keys()]).toEqual(['10']);
@@ -620,6 +622,69 @@ test('offers single-order actions for the matching selection and restores hidden
     await afterScroll();
     expect([...selection.buildSelectionObject().markedRows.keys()]).toEqual(['0', '1']);
     expect(find('0')!.querySelector('input')!.checked).toBe(true);
+});
+
+test('offers single-order menu actions for the remaining grouped order without changing exclusions', async () => {
+    const list = await mountList(11, false, 'enabled');
+    const { fetcher, grouping, items, selection, find, present, actions } = list;
+    const orders = items.slice(0, 12);
+    const names = ['Open', 'Bewerken', 'Kopieer'];
+    const handled = vi.fn();
+    for (const name of names) {
+        actions.push(new InMemoryTableAction<Item>({
+            name, singleSelection: true, allowAutoSelectAll: false,
+            handler: selected => handled(name, selected.map(order => order.id)),
+        }));
+    }
+    setGroupedSort(fetcher);
+    fetcher.objectFetcher.fetch = async (request) => {
+        const matches = compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers);
+        return { results: orders.filter(order => matches(order)) };
+    };
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    fetcher.baseFilter = { id: { $in: orders.slice(0, 11).map(order => order.id) } };
+    fetcher.totalFilteredCount = 11;
+    selection.isAllSelected.value = true;
+    await toggleFirstRows(list, 10);
+
+    async function checkMenu(id: string, action?: string) {
+        await expect.poll(() => find(id)?.querySelector('input')?.checked).toBe(true);
+        find(id)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        const props = present.mock.calls.at(-1)![0].components[0].properties;
+        expect(props.selection.markedRowsAreSelected).toBe(false);
+        const menu = render(TableActionsContextMenu, {
+            props,
+            global: {
+                config: { globalProperties: { $t, STAMHOOFD } as any },
+                provide: { reactive_navigation_pop: vi.fn().mockResolvedValue(undefined) },
+            },
+        });
+        await nextTick();
+        const titles = [...document.querySelectorAll<HTMLElement>('[data-testid=context-menu-item-title]')];
+        const visible = titles.map(title => title.textContent).filter(name => names.includes(name!));
+        if (action) {
+            expect(visible).toEqual(names);
+            await userEvent.click(titles.find(title => title.textContent === action)!);
+            await expect.poll(() => handled.mock.calls.at(-1)).toEqual([action, [id]]);
+        } else {
+            expect(visible).toEqual([]);
+        }
+        await menu.unmount();
+        const saved = selection.buildSelectionObject();
+        expect(saved.markedRowsAreSelected).toBe(false);
+        expect([...saved.markedRows.keys()]).toEqual(orders.slice(0, 10).map(order => order.id));
+    }
+
+    await checkMenu('10', 'Open');
+    fetcher.baseFilter = { id: { $in: ['0', '11'] } };
+    fetcher.objects = [orders[0], orders[11]];
+    fetcher.totalFilteredCount = 2;
+    await checkMenu('11', 'Bewerken');
+    await checkMenu('11', 'Kopieer');
+    fetcher.baseFilter = { id: { $in: ['0', '10', '11'] } };
+    fetcher.objects = [orders[0], orders[10], orders[11]];
+    fetcher.totalFilteredCount = 3;
+    await checkMenu('10');
 });
 
 test('only ignores a hidden exclusion once all distinct grouped rows have loaded', async () => {

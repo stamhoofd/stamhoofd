@@ -351,10 +351,14 @@ export function useTableSelection<Value extends TableListable>(
         isRightClicking.value = true;
         const filteredActions = props.actions.filter(a => a.needsSelection);
         let selection: TableActionSelection<Value>;
+        let singleSelection: TableActionSelection<Value> | undefined;
 
         if (row.cachedSelectionValue && showSelection.value) {
-            // Use full selection
             selection = buildSelectionObject();
+            // Pin single-row actions to the clicked order while bulk actions keep the inverse filter.
+            if (grouped.value && !markedRowsAreSelected.value && props.tableObjectFetcher.totalFilteredCount === values.value.length && groupedSelectionCount.value === 1) {
+                singleSelection = buildSelectionObject([row.value], true);
+            }
 
             filteredActions.push(new AsyncTableAction({
                 name: $t('%12A'),
@@ -394,6 +398,7 @@ export function useTableSelection<Value extends TableListable>(
                 isRightClicking.value = false;
             },
             selection,
+            singleSelection,
         });
 
         await present(displayedComponent.setDisplayStyle('overlay'));
