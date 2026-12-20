@@ -42,7 +42,7 @@ export class TableObjectFetcher<O extends { id: string }> {
     _objectReferenceCache: Map<string, O & AutoEncoder> = new Map();
     objects: O[] = [];
     private groupedIds: Set<string> | null = null;
-    private recoveringOverlap = false;
+    private recoveringGroupedPages = false;
     baseFilter: StamhoofdFilter | null = null;
     searchQuery = '';
 
@@ -148,7 +148,7 @@ export class TableObjectFetcher<O extends { id: string }> {
     reset(total = false, filteredCount = false) {
         console.info('Reset');
         this.groupedIds?.clear();
-        this.recoveringOverlap = false;
+        this.recoveringGroupedPages = false;
 
         this.abortRunningFetches();
 
@@ -368,14 +368,17 @@ export class TableObjectFetcher<O extends { id: string }> {
 
                 const groupedIds = this.groupedIds;
                 if (groupedIds) {
-                    // A sync can move an order across the cursor. Skipping its second occurrence would leave a different order missing.
+                    // A sync can move an order across the cursor in either direction, leaving a duplicate or a gap.
                     const ids = new Set(data.results.map(o => o.id));
-                    if (ids.size !== data.results.length || data.results.some(o => groupedIds.has(o.id))) {
-                        if (this.recoveringOverlap) {
+                    const overlaps = ids.size !== data.results.length || data.results.some(o => groupedIds.has(o.id));
+                    const expected = this.totalFilteredCount;
+                    const endsEarly = !data.next && this.objects.length > 0 && expected !== null && this.objects.length + data.results.length < expected;
+                    if (overlaps || (endsEarly && !this.recoveringGroupedPages)) {
+                        if (this.recoveringGroupedPages) {
                             throw new Error('Overlapping grouped pages after refresh');
                         }
                         this.reset(true, true);
-                        this.recoveringOverlap = true;
+                        this.recoveringGroupedPages = true;
                         return;
                     }
                     for (const id of ids) {

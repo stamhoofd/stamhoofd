@@ -345,7 +345,7 @@ test('starts a new Shift range after reversing groups and keeps the selected IDs
     await expect.poll(selected).toEqual(['C', 'B', 'A']);
 });
 
-test('restores grouped navigation after a sync moves an order across the page boundary', async () => {
+test.each(['overlapping', 'short'])('restores grouped navigation after a sync produces a %s page', async (scenario) => {
     vi.stubGlobal('PromiseComponent', PromiseView);
     const items = ['A', 'B', 'C', 'D'].map(id => ({ id }));
     const { extra, present, tableObjectFetcher: table } = await useTable(true, { enabled: true, routed: true, items });
@@ -353,26 +353,24 @@ test('restores grouped navigation after a sync moves an order across the page bo
     table.minimumLimit = 2;
     table.fetchMargin = 4;
     const [a, b, c, d] = items;
-    const pages = [[a, b], [d, a], [b, c], [d, a]];
+    const overlap = scenario === 'overlapping';
+    const expected = overlap ? [b, c, d, a] : [c, a, b, d];
+    const pages = [[a, b], overlap ? [d, a] : [d], expected.slice(0, 2), expected.slice(2)];
     table.objectFetcher.fetch = async () => {
         const results = pages.shift()!;
         return { results, next: pages.length % 2 ? new LimitedFilteredRequest({ limit: 2 }) : undefined };
     };
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['B', 'C', 'D', 'A']);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(expected.map(item => item.id));
     document.querySelector<HTMLButtonElement>('[data-testid=table-list] [data-testid=table-row] button')!.click();
     await expect.poll(() => present.mock.calls.length).toBe(1);
     const root = present.mock.calls[0][0].components[0].properties.root;
     const { properties } = await root.properties.promise();
-    expect(properties.item).toEqual(b);
-    expect(properties.getPrevious(b)).toBeNull();
-    expect(properties.getNext(b)).toEqual(c);
-    expect(properties.getNext(c)).toEqual(d);
-    expect(properties.getNext(d)).toEqual(a);
-    expect(properties.getNext(a)).toBeNull();
-    expect(properties.getPrevious(a)).toEqual(d);
-    expect(properties.getPrevious(d)).toEqual(c);
-    expect(properties.getPrevious(c)).toEqual(b);
+    expect(properties.item).toEqual(expected[0]);
+    for (const [index, item] of expected.entries()) {
+        expect(properties.getPrevious(item)).toEqual(expected[index - 1] ?? null);
+        expect(properties.getNext(item)).toEqual(expected[index + 1] ?? null);
+    }
 });
 
 test('navigates through grouped orders in both directions without opening headings', async () => {
