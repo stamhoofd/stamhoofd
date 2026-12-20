@@ -270,7 +270,7 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     private finishGroupedRecovery() {
-        if (!this.recoveringGroupedPages || this.fetchingFilteredCount || this.totalFilteredCount === null) {
+        if (!this.recoveringGroupedPages || this.fetchingCount || this.fetchingFilteredCount || this.totalFilteredCount === null) {
             return;
         }
         // A valid first page alone doesn't prove the failed window has been restored.
@@ -280,11 +280,13 @@ export class TableObjectFetcher<O extends { id: string }> {
         }
     }
 
-    private receiveFilteredCount(count: number) {
-        this.totalFilteredCount = count;
-        this.fetchingFilteredCount = false;
+    private reconcileGroupedCounts() {
+        const count = this.totalFilteredCount;
+        if (!this.groupedIds || count === null || this.fetchingFilteredCount) {
+            return;
+        }
         // A sync between the count and the page read can add or remove rows.
-        if (this.groupedIds && (this.objects.length > count || (!this.nextRequest && this.objects.length < count))) {
+        if ((this.totalCount !== null && count > this.totalCount) || this.objects.length > count || (!this.nextRequest && this.objects.length < count)) {
             this.recoverGroupedPages();
             return;
         }
@@ -359,9 +361,10 @@ export class TableObjectFetcher<O extends { id: string }> {
                     this.fetchingCount = false;
 
                     if (!hasFilter) {
-                        this.receiveFilteredCount(c);
+                        this.totalFilteredCount = c;
+                        this.fetchingFilteredCount = false;
                     }
-
+                    this.reconcileGroupedCounts();
                     this.fetchIfNeeded().catch(reportPageFetchFailure);
                 }).catch(logUnlessAborted);
             }
@@ -375,8 +378,10 @@ export class TableObjectFetcher<O extends { id: string }> {
                         // Discard old requests
                         return;
                     }
-                    this.receiveFilteredCount(c);
+                    this.totalFilteredCount = c;
+                    this.fetchingFilteredCount = false;
                     if (this.groupedIds) {
+                        this.reconcileGroupedCounts();
                         this.fetchIfNeeded().catch(reportPageFetchFailure);
                     }
                 }).catch(logUnlessAborted);

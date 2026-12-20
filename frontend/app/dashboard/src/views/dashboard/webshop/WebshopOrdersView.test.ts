@@ -1,7 +1,7 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { Address, Platform, PrivateOrder, SortItemDirection, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, PaymentMethod, Platform, PrivateOrder, SortItemDirection, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -13,7 +13,7 @@ import { OrdersStore } from './repositories/WebshopOrdersRepo';
 
 vi.mock('./orders/useOrdersObjectFetcher', { spy: true });
 
-test('groups orders by distinct time ranges across dates and clears grouping when the webshop drops the second range', async () => {
+test('updates grouping for distinct time ranges, checkout types and payment methods as the webshop changes', async () => {
     const platform = Platform.create({});
     platform.config.featureFlags.push('table-list-view');
     const context = new SessionContext(null, platform);
@@ -75,10 +75,34 @@ test('groups orders by distinct time ranges across dates and clears grouping whe
 
     const refreshed = preview.clone();
     refreshed.meta.checkoutMethods[1].timeSlots.timeSlots = [];
-    manager.preview.deepSet(refreshed);
+    manager.preview.deepSet(refreshed.clone());
     await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual(rowSort);
     await expect.poll(contents).toEqual([rows[2], rows[1], rows[0]]);
     await display.click();
     await expect.element(grouping).toHaveValue('');
     expect(options()).not.toContain('timeSlot');
+
+    for (const field of ['checkoutMethod', 'paymentMethod']) {
+        expect(options()).not.toContain(field);
+        const expanded = refreshed.clone();
+        if (field === 'checkoutMethod') {
+            expanded.meta.checkoutMethods.push(WebshopOnSiteMethod.create({ address: Address.create({}) }));
+        } else {
+            expanded.meta.paymentConfiguration.paymentMethods = [PaymentMethod.Transfer, PaymentMethod.PointOfSale];
+        }
+        manager.preview.deepSet(expanded);
+        await expect.poll(options).toContain(field);
+        await grouping.selectOptions(field);
+        await page.getByRole('button', { name: 'Klaar' }).click();
+        await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual([{ key: field, order: SortItemDirection.ASC }, ...rowSort]);
+
+        manager.preview.deepSet(refreshed.clone());
+        expect(manager.preview.meta.checkoutMethods).toHaveLength(2);
+        expect(manager.preview.meta.paymentConfiguration.paymentMethods.length).toBeLessThan(2);
+        await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual(rowSort);
+        await expect.poll(contents).toEqual([rows[2], rows[1], rows[0]]);
+        await display.click();
+        await expect.element(grouping).toHaveValue('');
+        expect(options()).not.toContain(field);
+    }
 });

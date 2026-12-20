@@ -146,6 +146,56 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
+    test.each(['cached', 'total first', 'filtered first'])('recounts when a grouped search finds more orders than the total (%s)', async (sequence) => {
+        const orders = [{ id: 'a' }];
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: {
+                fetch: async () => ({ results: [...orders] }),
+                fetchCount: async () => orders.length,
+            },
+        });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 9);
+        await flushPromises();
+        expect(table.totalCount).toBe(1);
+
+        orders.push({ id: 'b' });
+        let release!: () => void;
+        const delayed = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        if (sequence !== 'cached') {
+            table.totalCount = null;
+            const total = vi.fn(async () => orders.length).mockImplementationOnce(async () => {
+                if (sequence === 'filtered first') {
+                    await delayed;
+                }
+                return 1;
+            });
+            table.objectFetcher.fetchCount = async (request) => {
+                if (!request.search) {
+                    return total();
+                }
+                if (sequence === 'total first') {
+                    await delayed;
+                }
+                return orders.length;
+            };
+        }
+        table.setSearchQuery('Anne');
+        table.delayFetchUntil = null;
+        await table.fetchIfNeeded();
+        await flushPromises();
+        release();
+        await flushPromises();
+        expect(table.objects).toEqual(orders);
+        expect(table.totalFilteredCount).toBe(2);
+        expect(table.totalCount).toBe(2);
+        expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
     test('stops after one automatic restart when grouped pages keep overlapping', async () => {
         const fetch = vi.fn(async () => ({ results: [{ id: 'a' }, { id: 'a' }] }));
         const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount: async () => 2 } });
