@@ -254,9 +254,9 @@ test.describe('Events management', () => {
         await filters.getByRole('button', { name: 'Filter', exact: true }).click();
         await sheet.getByRole('option', { name: 'Lokale groep', exact: true }).click();
         await sheet.getByRole('option', { name: /Events Organization/ }).click();
-        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        await page.keyboard.press('Escape');
 
-        // Toepassen goes back to the active filters
+        // A tick applies right away, and Escape goes back to the active filters
         await expect(filters.getByTestId('filter-pill')).toHaveText([/Lokale groep\s*is\s*Events Organization/]);
         await expect(eventRow(page, scenario.names.visibleNationalA)).toHaveCount(0);
         await expect(eventRow(page, scenario.names.invisibleOrganization)).toHaveCount(1);

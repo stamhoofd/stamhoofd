@@ -90,7 +90,7 @@ describe('UIFilterListSheetView', () => {
         await expect.poll(() => pills().elements()).toHaveLength(1);
     });
 
-    test('adds a choice filter with Toepassen and goes back to the filters, without changing the table while ticking', async () => {
+    test('adds a choice filter on every tick, and back comes back to the filters with the new pill', async () => {
         const filter = readFilter({ age: { $gte: 7 } });
         await open(filter);
 
@@ -99,12 +99,12 @@ describe('UIFilterListSheetView', () => {
         await expect.element(page.getByRole('heading', { name: 'Leeftijdsgroep' }), { timeout: 5000 }).toBeVisible();
 
         await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { groupId: { $in: ['kapoenen'] } }] });
         await page.getByRole('option', { name: 'Givers' }).click();
         await expect.element(page.getByRole('option', { name: 'Givers' })).toHaveAttribute('aria-checked', 'true');
-        // The table behind the sheet only changes with Toepassen
-        expect(filter.build()).toEqual({ age: { $gte: 7 } });
+        expect(page.getByRole('button', { name: 'Toepassen' }).query()).toBeNull();
 
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await page.getByRole('button', { name: 'Terug' }).click();
 
         await expect.element(filtersList()).toBeVisible();
         await expect.poll(() => filter.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { groupId: { $in: ['kapoenen', 'givers'] } }] });
@@ -145,7 +145,7 @@ describe('UIFilterListSheetView', () => {
         await openFilterList();
         await page.getByRole('option', { name: 'Leden', exact: true }).click();
         await page.getByRole('option', { name: 'Selecteer alles' }).click();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await page.getByRole('button', { name: 'Terug' }).click();
 
         await expect.element(filtersList()).toBeVisible();
         await expect.poll(() => pills().elements().length).toBe(2);
@@ -155,13 +155,13 @@ describe('UIFilterListSheetView', () => {
         expect(orGroup.filters).toHaveLength(1);
     });
 
-    test('going back without Toepassen adds nothing', async () => {
+    test('going back from a choice filter without ticking adds nothing', async () => {
         const filter = readFilter(null);
         await open(filter);
 
         await openFilterList();
         await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
-        await page.getByRole('option', { name: 'Welpen' }).click();
+        await expect.element(page.getByRole('option', { name: 'Welpen' }), { timeout: 5000 }).toBeVisible();
         await page.getByRole('button', { name: 'Terug' }).click();
         await page.getByRole('button', { name: 'Terug' }).click();
 
@@ -198,7 +198,7 @@ describe('UIFilterListSheetView', () => {
         await expect.element(pills().nth(0)).toHaveTextContent(/Leeftijd/);
     });
 
-    test('builds a filter group (en/of) in the sheet: each Toepassen of a condition comes back to the group, its Toepassen to the filters', async () => {
+    test('builds a filter group (en/of) in the sheet: each condition comes back to the group, and back from the group to the filters', async () => {
         const filter = readFilter(null);
         await open(filter);
 
@@ -208,28 +208,27 @@ describe('UIFilterListSheetView', () => {
         await expect.element(group, { timeout: 5000 }).toBeVisible();
         await expect.element(page.getByRole('heading', { name: 'Filtergroep' })).toBeVisible();
 
-        const toepassen = page.getByRole('button', { name: 'Toepassen' });
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
         await page.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Leeftijdsgroep' }).click();
         await page.getByRole('option', { name: 'Welpen' }).click();
-        await toepassen.click();
+        await page.getByRole('button', { name: 'Terug' }).click();
         await expect.element(group.getByTestId('condition-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
 
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
         await page.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Gemeente' }).click();
         await page.getByTestId('menu-field').fill('Gent');
-        await toepassen.click();
+        await page.getByRole('button', { name: 'Toepassen' }).click();
         await expect.element(group.getByTestId('condition-pill').nth(1)).toHaveTextContent(/Gemeente\s*bevat\s*Gent/);
         await expect.element(group.getByRole('combobox', { name: 'Combineer de voorwaarden met' })).toHaveValue('or');
 
-        // The group view and the editor it came from each have Toepassen while the sheet slides
-        await expect.poll(() => toepassen.elements()).toHaveLength(1);
-        await toepassen.click();
+        // The group has no Toepassen: every change is in the table already
+        await expect.poll(() => page.getByRole('button', { name: 'Toepassen' }).elements()).toHaveLength(0);
+        await page.getByRole('button', { name: 'Terug' }).click();
         await expect.element(filtersList()).toBeVisible();
         await expect.poll(() => filter.build()).toEqual({ $or: [{ groupId: { $in: ['welpen'] } }, { city: { $contains: 'Gent' } }] });
     });
 
-    test('the value of a pill opens the editor of its filter, and Toepassen comes back to the filters with the edited pill', async () => {
+    test('the value of a pill opens the editor of its filter, which applies every tick and keeps it when going back', async () => {
         const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
         await open(filter);
 
@@ -239,12 +238,30 @@ describe('UIFilterListSheetView', () => {
         await page.getByRole('button', { name: 'Welpen', exact: true }).click();
         await expect.element(page.getByRole('option', { name: 'Welpen' }), { timeout: 5000 }).toHaveAttribute('aria-checked', 'true');
         await page.getByRole('option', { name: 'Givers' }).click();
-        expect(filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen', 'givers'] } }, { age: { $gte: 7 } }] });
+        expect(page.getByRole('button', { name: 'Toepassen' }).query()).toBeNull();
+        await userEvent.keyboard('{Escape}');
 
         await expect.element(filtersList()).toBeVisible();
-        await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen', 'givers'] } }, { age: { $gte: 7 } }] });
+        expect(filter.build()).toEqual({ $and: [{ groupId: { $in: ['welpen', 'givers'] } }, { age: { $gte: 7 } }] });
         expect(pills().elements()).toHaveLength(2);
+    });
+
+    test('a pill whose values are all unticked disappears, and comes back at the same position when ticked again', async () => {
+        const filter = readFilter({ $and: [{ groupId: { $in: ['welpen'] } }, { age: { $gte: 7 } }] });
+        await open(filter);
+
+        await page.getByRole('button', { name: 'Welpen', exact: true }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ age: { $gte: 7 } });
+        await page.getByRole('option', { name: 'Givers' }).click();
+        await expect.poll(() => filter.build()).toEqual({ $and: [{ groupId: { $in: ['givers'] } }, { age: { $gte: 7 } }] });
+        await page.getByRole('option', { name: 'Givers' }).click();
+        await page.getByRole('button', { name: 'Terug' }).click();
+
+        await expect.element(filtersList()).toBeVisible();
+        expect(filter.build()).toEqual({ age: { $gte: 7 } });
+        expect(pills().elements()).toHaveLength(1);
     });
 
     test('the operator of a pill opens the operators over the sheet, and a choice applies right away', async () => {

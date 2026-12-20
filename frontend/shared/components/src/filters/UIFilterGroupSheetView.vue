@@ -1,5 +1,5 @@
 <template>
-    <STMenu :title="title" width="wide" :submit-label="appliedHandler ? $t('%bt') : undefined" @submit="apply">
+    <STMenu :title="title" width="wide">
         <template #list-prefix>
             <STConditionList ref="conditions" v-model:mode="mode" :label="title" @add="add">
                 <UIFilterPill
@@ -34,13 +34,13 @@ import { getUIFilterPill } from './UIFilterPillData';
 
 /**
  * A new filter group (en/of) in the compact filter sheet: its conditions as pills, the en/of choice from the second
- * condition, and + Filter, which slides to the filters and comes back here after Toepassen. Every change saves the
- * group, and a group without conditions is not saved.
+ * condition, and + Filter, which slides to the filters and comes back here once a filter is added. Every change saves
+ * the group, and a group without conditions is not saved.
  */
 const props = defineProps<{
     /** The new filter group. */
     filter: GroupUIFilter;
-} & UIFilterSheetHandlers>();
+} & Pick<UIFilterSheetHandlers, 'saveHandler' | 'closeHandler'>>();
 
 const show = useShow();
 const navigationController = useNavigationController();
@@ -88,9 +88,5 @@ async function add() {
             AsyncComponent(() => import('./UIFilterSheetRootView.vue'), { filter: group, title, nested: true, appliedHandler: backToGroup }),
         ],
     });
-}
-
-async function apply() {
-    await props.appliedHandler?.();
 }
 </script>

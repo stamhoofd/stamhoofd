@@ -173,7 +173,9 @@ test.describe('Audit log type filter @audit', () => {
         // Several categories in one filter show the logs of any of them
         await categories.getByRole('option', { name: 'Leden' }).click();
         await categories.getByRole('option', { name: 'Webshops en bestellingen' }).click();
-        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        // A tick applies right away, and Escape comes back to the active filters
+        await expect(sheet.getByRole('button', { name: 'Toepassen' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
         await expect(pills).toHaveText([/Categorie\s*is\s*Leden, Webshops en bestellingen/]);
 
         await expect(main.getByText(memberAdded, { exact: true })).toBeVisible();
@@ -186,7 +188,7 @@ test.describe('Audit log type filter @audit', () => {
         await addFilter();
         await sheet.getByRole('option', { name: 'Webshops en bestellingen', exact: true }).click();
         await sheet.getByRole('option', { name: 'Nieuwe bestellingen' }).click();
-        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        await page.keyboard.press('Escape');
         await expect(pills).toHaveCount(2);
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);

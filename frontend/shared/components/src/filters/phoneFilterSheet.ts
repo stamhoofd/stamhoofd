@@ -6,7 +6,7 @@ import type { GroupUIFilter } from './GroupUIFilter';
  * The filter sheet of a table on a phone, to present as a bottom sheet.
  *
  * With active filters it opens on the list of active filters ("Filters"). Without them it opens the list of all
- * filters right away: after Toepassen, "Filters" with the new pill replaces it. Back from that list closes the sheet,
+ * filters right away: once a filter is added, "Filters" with the new pill replaces it. Back from that list closes the sheet,
  * because there is no view before it.
  */
 export function createPhoneFilterSheet(filter: GroupUIFilter): ComponentWithProperties {

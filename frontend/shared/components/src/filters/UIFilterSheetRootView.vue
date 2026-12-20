@@ -27,7 +27,7 @@ import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import STMenuSearch from '@stamhoofd/ui/overlays/STMenuSearch.vue';
 import STMenuSection from '@stamhoofd/ui/overlays/STMenuSection.vue';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, ref, toRaw } from 'vue';
+import { computed, onActivated, ref, toRaw } from 'vue';
 import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { combinesWithOr, createFilterEditHandlers, oppositeMode, wrapFilterInRelation } from './GroupUIFilterEditing';
 import type { UIFilter, UIFilterBuilder, UIFilterSheetHandlers } from './UIFilter';
@@ -52,7 +52,10 @@ const props = withDefaults(defineProps<{
     list?: GroupUIFilterBuilder | null;
     /** A chosen filter follows the en/of of `filter`, also “of”, for a list of conditions that shows its en/of choice. */
     followMode?: boolean;
-    /** Passed to the editor of the chosen filter, see UIFilterSheetHandlers. */
+    /**
+     * Passed to the editor of the chosen filter, see UIFilterSheetHandlers. Also called when this list shows again
+     * after an editor changed the filters, such as going back from a choice filter that saves every tick.
+     */
     appliedHandler?: UIFilterSheetHandlers['appliedHandler'];
 }>(), {
     title: undefined,
@@ -81,6 +84,17 @@ type FilterSheetSection = {
 
 const show = useShow();
 const query = ref('');
+
+// The filter before an editor opened. When it changed once this list shows again, such as after going back from a
+// choice filter that saves every tick, appliedHandler is called.
+let filterBeforeEditor: string | null = null;
+onActivated(() => {
+    const before = filterBeforeEditor;
+    filterBeforeEditor = null;
+    if (before !== null && props.appliedHandler && JSON.stringify(props.filter.build()) !== before) {
+        props.appliedHandler().catch(console.error);
+    }
+});
 
 // In the root of a list, a new filter is added with “en”, also next to a filter group with “of”
 const followsMode = props.nested || props.followMode;
@@ -244,6 +258,7 @@ async function choose(item: FilterSheetItem) {
     if (!sheet) {
         return;
     }
+    filterBeforeEditor = JSON.stringify(props.filter.build());
     await show({ components: [sheet] });
 }
 </script>

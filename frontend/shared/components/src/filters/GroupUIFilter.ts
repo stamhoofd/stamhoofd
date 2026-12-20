@@ -96,7 +96,6 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
             return AsyncComponent(() => import('./UIFilterGroupSheetView.vue'), {
                 filter: this,
                 saveHandler,
-                appliedHandler,
             });
         }
         return AsyncComponent(() => import('./UIFilterSheetRootView.vue'), {

@@ -6,7 +6,7 @@ import { FilterWrapperMarker } from '@stamhoofd/structures';
 import STBottomSheet from '@stamhoofd/ui/overlays/STBottomSheet.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { describe, expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import type { Ref } from 'vue';
 import { computed, defineComponent, h, ref } from 'vue';
@@ -68,7 +68,7 @@ describe('useFilterListSheet', () => {
         await page.getByRole('group', { name: 'Filters' }).getByRole('button', { name: 'Filter', exact: true }).click();
         await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
         await page.getByRole('option', { name: 'Kapoenen' }).click();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await page.getByRole('button', { name: 'Terug' }).click();
 
         await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Kapoenen/);
         expect(builtFilter.value).toEqual({ groupId: { $in: ['kapoenen'] } });
@@ -76,14 +76,29 @@ describe('useFilterListSheet', () => {
         await expect.element(page.getByRole('button', { name: 'Wissen' })).toBeVisible();
     });
 
-    test('opens the list of filters in a bottom sheet on a phone without active filters, and the active filters after Toepassen', async () => {
+    test('below the filter button, a tick applies right away, and Escape comes back to the active filters with the pill', async () => {
+        const builtFilter = await renderList(1000);
+        await expect.element(page.getByRole('group', { name: 'Filters' }), { timeout: 10_000 }).toBeVisible();
+
+        await page.getByRole('group', { name: 'Filters' }).getByRole('button', { name: 'Filter', exact: true }).click();
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await expect.poll(() => builtFilter.value).toEqual({ groupId: { $in: ['welpen'] } });
+        expect(page.getByRole('button', { name: 'Toepassen' }).query()).toBeNull();
+
+        await userEvent.keyboard('{Escape}');
+        await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
+        expect(builtFilter.value).toEqual({ groupId: { $in: ['welpen'] } });
+    });
+
+    test('opens the list of filters in a bottom sheet on a phone without active filters, and the active filters after going back', async () => {
         const builtFilter = await renderList(390);
         await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeVisible();
         expect(document.querySelector('.st-bottom-sheet')).not.toBeNull();
 
         await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
         await page.getByRole('option', { name: 'Kapoenen' }).click();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await page.getByRole('button', { name: 'Terug' }).click();
 
         await expect.element(page.getByRole('group', { name: 'Filters' }), { timeout: 10_000 }).toBeVisible();
         await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Kapoenen/);

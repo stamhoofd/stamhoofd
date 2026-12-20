@@ -23,7 +23,19 @@ const city = new StringFilterBuilder({ key: 'city', name: 'Gemeente', icon: 'loc
 const email = new StringFilterBuilder({ key: 'email', name: 'E-mailadres', icon: 'email' });
 // A named group without a relation, like a questionnaire: it slides to a list of its own filters
 const contact = new GroupUIFilterBuilder({ name: 'Contactgegevens', icon: 'user', builders: [email] });
-const root = new GroupUIFilterBuilder({ icon: 'category', builders: [ageGroups, city, contact] });
+const defaultAgeGroup = new MultipleChoiceFilterBuilder({
+    name: 'Standaard leeftijdsgroep',
+    icon: 'group',
+    options: ['Kapoenen', 'Welpen'].map(name => new MultipleChoiceUIFilterOption(name, name.toLowerCase())),
+    wrapper: { defaultAgeGroupId: { $in: FilterWrapperMarker } },
+});
+const registration = new GroupUIFilterBuilder({
+    name: 'huidige inschrijving',
+    icon: 'links',
+    builders: [defaultAgeGroup],
+    wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
+});
+const root = new GroupUIFilterBuilder({ icon: 'category', builders: [ageGroups, city, contact, registration] });
 
 function readFilter(filter: StamhoofdFilter | null) {
     return reactive<object>(filter ? root.fromFilter(filter)! : root.create()) as GroupUIFilter;
@@ -41,11 +53,11 @@ async function open(filter: GroupUIFilter) {
 async function addAgeGroup(name: string) {
     await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
     await page.getByRole('option', { name }).click();
-    await page.getByRole('button', { name: 'Toepassen' }).click();
+    await page.getByRole('button', { name: 'Terug' }).click();
 }
 
 describe('createPhoneFilterSheet', () => {
-    test('without active filters, opens the list of filters, and Toepassen shows the active filters with the new pill', async () => {
+    test('without active filters, opens the list of filters, and adding a filter shows the active filters with the new pill', async () => {
         const filter = readFilter(null);
         await open(filter);
 
@@ -69,6 +81,76 @@ describe('createPhoneFilterSheet', () => {
         await expect.element(activeFilters()).toBeVisible();
     });
 
+    test('without active filters, a tick applies right away, and back shows the active filters with the new pill', async () => {
+        const filter = readFilter(null);
+        await open(filter);
+        await expect.element(filterList(), { timeout: 10_000 }).toBeVisible();
+
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['welpen'] } });
+        expect(page.getByRole('button', { name: 'Toepassen' }).query()).toBeNull();
+
+        await page.getByRole('button', { name: 'Terug' }).click();
+        await expect.element(activeFilters(), { timeout: 10_000 }).toBeVisible();
+        await expect.element(pills().nth(0)).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
+        expect(page.getByRole('button', { name: 'Terug' }).query()).toBeNull();
+    });
+
+    test('a tick inside a relation applies right away, and back shows the active filters with the relation pill', async () => {
+        const filter = readFilter(null);
+        await open(filter);
+        await expect.element(filterList(), { timeout: 10_000 }).toBeVisible();
+
+        await page.getByRole('option', { name: 'Huidige inschrijving' }).click();
+        await page.getByRole('option', { name: 'Standaard leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ registrations: { $elemMatch: { defaultAgeGroupId: { $in: ['welpen'] } } } });
+        expect(page.getByRole('button', { name: 'Toepassen' }).query()).toBeNull();
+
+        await page.getByRole('button', { name: 'Terug' }).click();
+        await expect.element(activeFilters(), { timeout: 10_000 }).toBeVisible();
+        await expect.element(pills().nth(0)).toHaveTextContent(/huidige inschrijving/i);
+        expect(filter.build()).toEqual({ registrations: { $elemMatch: { defaultAgeGroupId: { $in: ['welpen'] } } } });
+    });
+
+    test('back without a change stays on the list of filters, also after an empty filter group or a tick that was undone', async () => {
+        const filter = readFilter(null);
+        await open(filter);
+        await expect.element(filterList(), { timeout: 10_000 }).toBeVisible();
+
+        await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
+        await expect.element(page.getByRole('group', { name: 'Filtergroep' }), { timeout: 5000 }).toBeVisible();
+        await page.getByRole('button', { name: 'Terug' }).click();
+        await expect.element(filterList()).toBeVisible();
+
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await page.getByRole('button', { name: 'Terug' }).click();
+        await expect.element(filterList()).toBeVisible();
+
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('button', { name: 'Terug' }).click();
+        await expect.element(filterList()).toBeVisible();
+        expect(activeFilters().query()).toBeNull();
+        expect(filter.filters).toHaveLength(0);
+    });
+
+    test('tapping next to the sheet keeps what is ticked, also when editing a pill', async () => {
+        const filter = readFilter({ groupId: { $in: ['kapoenen'] } });
+        await open(filter);
+        await expect.element(activeFilters(), { timeout: 10_000 }).toBeVisible();
+
+        await page.getByRole('button', { name: 'Kapoenen', exact: true }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['kapoenen', 'welpen'] } });
+
+        (page.getByTestId('bottom-sheet-backdrop').element() as HTMLElement).click();
+        await expect.poll(() => sheet().query()).toBeNull();
+        expect(filter.build()).toEqual({ groupId: { $in: ['kapoenen', 'welpen'] } });
+    });
+
     test('without active filters, Escape on the list without choosing closes the sheet', async () => {
         const filter = readFilter(null);
         await open(filter);
@@ -84,7 +166,7 @@ describe('createPhoneFilterSheet', () => {
         expect(filter.filters).toHaveLength(0);
     });
 
-    test('a filter in a named group, such as a questionnaire, also comes back to the active filters after Toepassen', async () => {
+    test('a filter in a named group, such as a questionnaire, also comes back to the active filters once added', async () => {
         const filter = readFilter(null);
         await open(filter);
         await expect.element(filterList(), { timeout: 10_000 }).toBeVisible();

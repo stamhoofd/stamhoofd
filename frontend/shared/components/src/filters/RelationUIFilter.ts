@@ -72,12 +72,11 @@ export class RelationUIFilter<T extends string | number | Date | null | boolean>
         };
     }
 
-    override getSheetComponent({ saveHandler, appliedHandler }: UIFilterSheetHandlers): ComponentWithProperties {
+    override getSheetComponent({ saveHandler }: UIFilterSheetHandlers): ComponentWithProperties {
         return AsyncComponent(() => import('./RelationUIFilterSheetView.vue'), {
             ...this.viewProperties,
             filter: this,
             saveHandler,
-            appliedHandler,
         });
     }
 

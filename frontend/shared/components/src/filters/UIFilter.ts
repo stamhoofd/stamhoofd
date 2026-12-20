@@ -131,9 +131,9 @@ export type UIFilterSheetHandlers = {
     /** Only for a filter that is already in the table: removes it. */
     deleteHandler?: (() => void) | null;
     /**
-     * In the filter sheet on a phone, where the table is hidden behind the sheet, and for the conditions of a new
-     * filter group. Choice filters then save once, with Toepassen, instead of after every change. After Toepassen the
-     * editor calls this instead of closing the sheet, to go back to the list of active filters or of the group.
+     * Where the editor was opened from a view to go back to, such as the list of active filters or a new filter group.
+     * Called instead of closing the sheet once a filter is added or changed: after Toepassen of a number, date or text
+     * filter, and when the list of filters shows again after a choice filter that saves every tick.
      */
     appliedHandler?: (() => Promise<void>) | null;
 };
