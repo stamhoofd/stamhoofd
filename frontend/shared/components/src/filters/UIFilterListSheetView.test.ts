@@ -3,11 +3,13 @@ import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { FilterWrapperMarker } from '@stamhoofd/structures';
+import { FilterWrapperMarker, Platform } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { reactive } from 'vue';
+import { reactive, toRaw } from 'vue';
+import { AuditLogTypeCategory, getAuditLogTypeCategoryName } from '#audit-logs/auditLogTypeCategories.ts';
 import { openInBottomSheet } from '../../tests/helpers/openInBottomSheet';
+import { getAuditLogUIFilterBuilders } from './filterBuilders';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
@@ -126,28 +128,31 @@ describe('UIFilterListSheetView', () => {
         await expect.element(pills().nth(0)).toHaveTextContent(/Allergieën/);
     });
 
-    test('a root that combines with “of” by default, like the audit log, adds a filter as one more “of” condition', async () => {
-        const orRoot = new GroupUIFilterBuilder({ icon: 'category', builders: [ageGroups, city], defaultMode: GroupUIFilterMode.Or });
-        const filter = reactive<object>(orRoot.create()) as GroupUIFilter;
+    test('+ Filter in the audit log adds a filter next to a filter group with “of” and one condition, instead of inside it', async () => {
+        const context = { isPlatform: false, isOrganizationLog: true, platform: Platform.create({}), packages: { members: true, webshops: true } };
+        const [auditRoot, ...builders] = getAuditLogUIFilterBuilders(context);
+        const users = builders.find(b => b.name === getAuditLogTypeCategoryName(AuditLogTypeCategory.Users, context)) as MultipleChoiceFilterBuilder;
+        const usersFilter = users.create();
+        usersFilter.selectedOptions = [users.multipleChoiceOptions[0]];
+        const orGroup = (auditRoot as GroupUIFilterBuilder).create();
+        orGroup.mode = GroupUIFilterMode.Or;
+        orGroup.filters = [usersFilter];
+        const filter = reactive<object>((auditRoot as GroupUIFilterBuilder).create()) as GroupUIFilter;
+        filter.filters.push(orGroup);
         await open(filter);
+        await expect.element(pills().nth(0)).toHaveTextContent(/^of/);
 
         await openFilterList();
-        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
-        await page.getByRole('option', { name: 'Kapoenen' }).click();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
-        await expect.element(filtersList()).toBeVisible();
-        expect(filter.mode).toBe(GroupUIFilterMode.Or);
-
-        await openFilterList();
-        await page.getByRole('option', { name: 'Gemeente' }).click();
-        await expect.element(page.getByRole('heading', { name: 'Gemeente' }), { timeout: 5000 }).toBeVisible();
-        await userEvent.keyboard('Gent');
+        await page.getByRole('option', { name: 'Leden', exact: true }).click();
+        await page.getByRole('option', { name: 'Selecteer alles' }).click();
         await page.getByRole('button', { name: 'Toepassen' }).click();
 
         await expect.element(filtersList()).toBeVisible();
-        await expect.poll(() => filter.build()).toEqual({ $or: [{ groupId: { $in: ['kapoenen'] } }, { city: { $contains: 'Gent' } }] });
-        // One filter group pill, because the pills can only be combined with “en”
-        await expect.poll(() => pills().elements().length).toBe(1);
+        await expect.poll(() => pills().elements().length).toBe(2);
+        await expect.element(pills().nth(0)).toHaveTextContent(/^of/);
+        expect(filter.mode).toBe(GroupUIFilterMode.And);
+        expect(toRaw(filter.filters[0])).toBe(orGroup);
+        expect(orGroup.filters).toHaveLength(1);
     });
 
     test('going back without Toepassen adds nothing', async () => {

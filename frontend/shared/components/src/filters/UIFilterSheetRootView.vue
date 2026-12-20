@@ -82,8 +82,8 @@ type FilterSheetSection = {
 const show = useShow();
 const query = ref('');
 
-// A root that combines its filters with “of” by default (the audit log) adds a filter as one more “of” condition
-const followsMode = props.nested || props.followMode || props.filter.builder.defaultMode === GroupUIFilterMode.Or;
+// In the root of a list, a new filter is added with “en”, also next to a filter group with “of”
+const followsMode = props.nested || props.followMode;
 
 const builder = computed(() => props.list ?? props.filter.builder);
 const listTitle = computed(() => props.list ? Formatter.capitalizeFirstLetter(props.list.name) : undefined);
@@ -203,7 +203,6 @@ function createHandlers(item: FilterSheetItem, existing: UIFilter | undefined): 
     const relation = item.relation;
     const handlers = createFilterEditHandlers(props.filter, existing, {
         followMode: followsMode,
-        keepGroup: item.key === andOrGroupKey,
         wrap: relation ? edited => wrapFilterInRelation(relation, edited) : undefined,
         onChange: () => {
             // Back in the list, all filters show again to add the next one

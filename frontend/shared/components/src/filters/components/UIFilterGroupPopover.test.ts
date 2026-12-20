@@ -11,8 +11,7 @@ import { reactive } from 'vue';
 import TestAppWithModalStackComponent from '../../../tests/helpers/TestAppWithModalStackComponent.vue';
 import STErrorsDefault from '../../errors/STErrorsDefault.vue';
 import STNavigationBar from '../../navigation/STNavigationBar.vue';
-import type { GroupUIFilter } from '../GroupUIFilter';
-import { GroupUIFilterBuilder } from '../GroupUIFilter';
+import { GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
 import UIFilterGroupPopover from './UIFilterGroupPopover.vue';
 
@@ -190,17 +189,16 @@ describe('UIFilterGroupPopover', () => {
                 ],
             });
 
-            // A subgroup that combines like its group adds nothing, so it is merged into it once its popover closes
+            // The subgroup stays a group once its popover closes, also with the same en/of as its group
             await userEvent.keyboard('{Escape}');
             await expect.poll(conditionTexts).toEqual([
                 ['Leeftijdsgroep', 'is', 'Givers'],
-                ['Werkjaar', 'is', '2025-2026'],
-                ['Leeftijdsgroep', 'is', 'Givers'],
+                ['of', 'Werkjaar is 2025-2026 of Leeftijdsgroep is Givers'],
             ]);
-            expect(group.filters).toHaveLength(3);
+            expect(group.filters).toHaveLength(2);
         });
 
-        test('replaces a subgroup with one condition by that condition once its popover closes', async () => {
+        test('keeps a subgroup with one condition once its popover closes', async () => {
             const { table, group } = readGroup();
             await renderInApp(group);
 
@@ -210,8 +208,9 @@ describe('UIFilterGroupPopover', () => {
 
             await expect.poll(conditionTexts).toEqual([
                 ['Leeftijdsgroep', 'is', 'Givers'],
-                ['Leeftijdsgroep', 'is', 'Givers'],
+                ['en', 'Leeftijdsgroep is Givers'],
             ]);
+            expect(group.filters[1]).toBeInstanceOf(GroupUIFilter);
             expect(table.build()).toEqual({
                 $and: [
                     { groupId: { $in: ['kapoenen'] } },

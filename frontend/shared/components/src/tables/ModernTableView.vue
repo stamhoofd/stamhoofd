@@ -131,7 +131,7 @@ import { reportBrowserException } from '#errors/reportCaughtException';
 import UIFilterPills from '#filters/components/UIFilterPills.vue';
 import { filterSheetWidth } from '#filters/components/useEditFilterInGroup.ts';
 import { filterBottomSheetWidth, useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
-import { GroupUIFilter } from '#filters/GroupUIFilter.ts';
+import { GroupUIFilter, GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
@@ -326,7 +326,14 @@ const sortDirection = ref(props.defaultSortDirection ?? SortItemDirection.ASC) a
 
 const values = computed(() => props.tableObjectFetcher.objects);
 const searchQuery = ref(props.defaultSearch ?? '');
-const selectedUIFilter = ref(props.filterBuilders?.length && props.defaultFilter ? props.filterBuilders[0]?.fromFilter(props.defaultFilter) : null) as Ref<null | UIFilter>;
+function readDefaultFilter(): UIFilter | null {
+    const builder = props.filterBuilders?.[0];
+    if (!builder || !props.defaultFilter) {
+        return null;
+    }
+    return builder instanceof GroupUIFilterBuilder ? builder.fromStoredFilter(props.defaultFilter) : builder.fromFilter(props.defaultFilter);
+}
+const selectedUIFilter = ref(readDefaultFilter()) as Ref<null | UIFilter>;
 
 watchEffect(() => {
     props.tableObjectFetcher.setSearchQuery(searchQuery.value);

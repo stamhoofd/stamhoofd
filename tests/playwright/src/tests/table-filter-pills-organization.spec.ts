@@ -437,7 +437,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(page.getByTestId('filter-pill')).toHaveText([/Gemeente bevat Antwerpen of Straatnaam bevat Dorpstraat of Leeftijd ≥ 7/]);
     });
 
-    test('builds a filter group with a subgroup: Gemeente is Antwerpen of (Straatnaam is Kerkstraat en Leeftijd ≥ 7), and switches the whole table between en and of', async ({ page }) => {
+    test('builds a filter group with a subgroup: Gemeente is Antwerpen of (Straatnaam is Kerkstraat en Leeftijd ≥ 7), and switches it between en and of', async ({ page }) => {
         test.setTimeout(120_000);
         await page.setViewportSize({ width: 1280, height: 900 });
         await openAllMembers(page, await seed());
@@ -493,10 +493,10 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await closeSheets(page);
         await expect(pills).toHaveText([/^of\s*Gemeente bevat Antwerpen of \(…\)$/]);
 
-        // The only filter group of the table is the table itself: its popover switches the whole table between en and of
+        // The filter group stays a group when it is the only filter of the table, and its popover switches it between en and of
         await pills.first().getByRole('button', { name: /Gemeente bevat Antwerpen/ }).click();
         await modes.selectOption('and');
-        await expect(pills).toHaveText([/Gemeente\s*bevat\s*Antwerpen/, /^en\s*Straatnaam bevat Kerkstraat en Leeftijd ≥ 7$/]);
+        await expect(pills).toHaveText([/^en\s*Gemeente bevat Antwerpen en \(…\)$/]);
         await expect(count).toHaveText('1 van 4');
         await expect(rows).toHaveText([/An Peeters/]);
 
@@ -506,11 +506,11 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
 
-        // The operator of the pill switches it too. The subgroup with “en” then adds nothing, so each condition gets a pill.
+        // The operator of the pill switches it too, and the subgroup with “en” stays a group
         await pills.first().getByRole('button', { name: 'of', exact: true }).click();
         await sheet.getByRole('option', { name: 'en', exact: true }).click();
         await expect(sheet).toHaveCount(0);
-        await expect(pills).toHaveText([/Gemeente\s*bevat\s*Antwerpen/, /Straatnaam\s*bevat\s*Kerkstraat/, /Leeftijd\s*≥\s*7/]);
+        await expect(pills).toHaveText([/^en\s*Gemeente bevat Antwerpen en \(…\)$/]);
         await expect(count).toHaveText('1 van 4');
     });
 

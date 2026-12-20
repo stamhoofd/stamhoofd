@@ -4,6 +4,8 @@ import { AuditLogTypeCategory, auditLogTypeOrder, getAuditLogTypeCategory, getAu
 import { describe, expect, test } from 'vitest';
 import { getAuditLogUIFilterBuilders } from './filterBuilders';
 import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
+import { addFilterToGroup } from './GroupUIFilterEditing';
+import type { MultipleChoiceUIFilter } from './MultipleChoiceUIFilter';
 import { MultipleChoiceFilterBuilder } from './MultipleChoiceUIFilter';
 
 const platformWithEventNotifications = Platform.create({});
@@ -12,11 +14,11 @@ platformWithEventNotifications.config.featureFlags.push('event-notifications');
 const platformAdmin: AuditLogTypeContext = { isPlatform: true, isOrganizationLog: false, platform: platformWithEventNotifications };
 
 function getBuilders(options: AuditLogTypeContext = platformAdmin, packages = { members: true, webshops: true }) {
-    const [root, ...categoryBuilders] = getAuditLogUIFilterBuilders({ ...options, packages });
-    if (!(root instanceof GroupUIFilterBuilder) || !categoryBuilders.every(b => b instanceof MultipleChoiceFilterBuilder)) {
-        throw new Error('Expected a root group with one multiple choice filter per category');
+    const [root, category, ...categoryBuilders] = getAuditLogUIFilterBuilders({ ...options, packages });
+    if (!(root instanceof GroupUIFilterBuilder) || !(category instanceof MultipleChoiceFilterBuilder) || !categoryBuilders.every(b => b instanceof MultipleChoiceFilterBuilder)) {
+        throw new Error('Expected a root group with the category filter and one multiple choice filter per category');
     }
-    return { root, categoryBuilders: categoryBuilders as MultipleChoiceFilterBuilder[] };
+    return { root, category, categoryBuilders: categoryBuilders as MultipleChoiceFilterBuilder[] };
 }
 
 describe('audit log type filters', () => {
@@ -38,28 +40,48 @@ describe('audit log type filters', () => {
         }
     });
 
-    test('combines categories that are added separately with or', () => {
-        const { root, categoryBuilders } = getBuilders();
-        const [members, registrations] = categoryBuilders;
+    test('combines categories with “or” in one filter, and filters added next to it with “en”', () => {
+        const { root, category, categoryBuilders } = getBuilders();
+        const [first, second] = category.multipleChoiceOptions;
+        const members = categoryBuilders[0];
+        const typesOf = (index: number) => categoryBuilders[index].multipleChoiceOptions.map(o => o.value);
 
         const filter = root.create();
-        expect(filter.mode).toBe(GroupUIFilterMode.Or);
+        expect(filter.mode).toBe(GroupUIFilterMode.And);
+        expect(category.name).toBe('Categorie');
+        expect(category.multipleChoiceOptions.map(o => o.name)).toEqual(categoryBuilders.map(b => b.name));
 
-        // Same as adding each filter from the filter menu
+        const categoryFilter = category.create();
+        categoryFilter.selectedOptions = [first, second];
+        addFilterToGroup(filter, categoryFilter);
+
         const membersFilter = members.create();
-        membersFilter.selectedOptions = [...members.multipleChoiceOptions];
-        filter.filters.push(membersFilter.flatten()!);
-
-        const registrationsFilter = registrations.create();
-        registrationsFilter.selectedOptions = [registrations.multipleChoiceOptions[0]];
-        filter.filters.push(registrationsFilter.flatten()!);
+        membersFilter.selectedOptions = [members.multipleChoiceOptions[0]];
+        addFilterToGroup(filter, membersFilter);
 
         expect(filter.build()).toEqual({
-            $or: [
-                { type: { $in: members.multipleChoiceOptions.map(o => o.value) } },
-                { type: { $in: [registrations.multipleChoiceOptions[0].value] } },
+            $and: [
+                { type: { $in: [...typesOf(0), ...typesOf(1)] } },
+                { type: { $in: [members.multipleChoiceOptions[0].value] } },
             ],
         });
+    });
+
+    test('reads a filter on all types of some categories back as those categories', () => {
+        const { root, category, categoryBuilders } = getBuilders();
+        const typesOf = (index: number) => categoryBuilders[index].multipleChoiceOptions.map(o => o.value);
+
+        const read = root.fromStoredFilter({ type: { $in: [...typesOf(1), ...typesOf(0)] } }).filters[0];
+        expect(read.builder).toBe(category);
+        expect((read as MultipleChoiceUIFilter).selectedOptions).toEqual(category.multipleChoiceOptions.slice(0, 2));
+
+        const inverted = root.fromStoredFilter({ $not: { type: { $in: typesOf(2) } } }).filters[0];
+        expect(inverted.builder).toBe(category);
+        expect(inverted.isInverted).toBe(true);
+
+        // Some types of a category are a filter of that category
+        const partial = root.fromStoredFilter({ type: { $in: typesOf(0).slice(0, 1) } }).filters[0];
+        expect(partial.builder).toBe(categoryBuilders[0]);
     });
 
     test('leaves out types that never appear in the log of an organization', () => {

@@ -22,7 +22,7 @@ import { computed, onBeforeUnmount, reactive } from 'vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import type { GroupUIFilter } from '../GroupUIFilter';
 import { GroupUIFilterMode } from '../GroupUIFilter';
-import { cleanUpFiltersInGroup, removeFilterFromGroup } from '../GroupUIFilterEditing';
+import { removeEmptyFiltersInGroup, removeFilterFromGroup } from '../GroupUIFilterEditing';
 import { getUIFilterPill } from '../UIFilterPillData';
 import UIFilterPill from './UIFilterPill.vue';
 import { filterSheetWidth, useEditFilterInGroup } from './useEditFilterInGroup';
@@ -34,7 +34,7 @@ import { filterSheetWidth, useEditFilterInGroup } from './useEditFilterInGroup';
 const props = withDefaults(defineProps<{
     /** A relation or filter group that is part of the filter of a table. */
     filter: GroupUIFilter;
-    /** Called when the popover closes, to remove a group without conditions or replace a group with one condition. */
+    /** Called when the popover closes, to remove a group without conditions. */
     closeHandler?: (() => void) | null;
 }>(), {
     closeHandler: null,
@@ -64,7 +64,7 @@ async function add(event: MouseEvent) {
 }
 
 onBeforeUnmount(() => {
-    cleanUpFiltersInGroup(group);
+    removeEmptyFiltersInGroup(group);
     props.closeHandler?.();
 });
 </script>

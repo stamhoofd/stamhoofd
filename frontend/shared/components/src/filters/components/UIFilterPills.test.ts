@@ -13,7 +13,7 @@ import STErrorsDefault from '../../errors/STErrorsDefault.vue';
 import STNavigationBar from '../../navigation/STNavigationBar.vue';
 import { h, nextTick, reactive } from 'vue';
 import { DateFilterBuilder } from '../DateUIFilter';
-import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from '../GroupUIFilter';
+import { GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from '../NumberUIFilter';
 import { SimpleNumberFilterBuilder } from '../SimpleNumberUIFilter';
@@ -255,16 +255,6 @@ describe('UIFilterPills', () => {
         await add.click();
 
         expect(added).toEqual([add.element()]);
-    });
-
-    test('combines filters added after an “of” group with “and” once one filter is left', async () => {
-        const filter = readFilter({ $or: [{ groupId: { $in: ['givers'] } }, { age: { $gt: 16 } }] });
-        filter.filters.splice(1, 1);
-        renderPills(filter);
-        await nextTick();
-
-        filter.filters.push(age.create());
-        expect(filter.mode).toBe(GroupUIFilterMode.And);
     });
 
     describe('editing a filter', () => {
@@ -525,7 +515,7 @@ describe('UIFilterPills', () => {
             return [...document.querySelectorAll('[data-testid="filter-pill"]')].map(pill => [...pill.querySelectorAll('.text')].map(part => part.textContent!.replace(/\s+/g, ' ').trim()));
         }
 
-        test('opens a filter group in a popover, and splits it into pills once it is switched to “en” and closed', async () => {
+        test('opens a filter group in a popover, and keeps it as one pill once it is switched to “en” and closed', async () => {
             await page.viewport(1000, 800);
             const filter = readFilter({ $and: [{ age: { $gte: 7 } }, { $or: [{ groupId: { $in: ['givers'] } }, { status: { $in: ['paid'] } }] }] });
             renderInApp(filter);
@@ -539,8 +529,23 @@ describe('UIFilterPills', () => {
             await mode.selectOptions('and');
             await userEvent.keyboard('{Escape}');
 
-            await expect.poll(barPillTexts).toEqual([['Leeftijd', '≥', '7'], ['Leeftijdsgroep', 'is', 'Givers'], ['Status', 'is', 'Betaald']]);
-            expect(filter.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { groupId: { $in: ['givers'] } }, { status: { $in: ['paid'] } }] });
+            await expect.poll(() => document.querySelectorAll('.positionable-sheet').length).toBe(0);
+            expect(barPillTexts()).toEqual([['Leeftijd', '≥', '7'], ['en', 'Leeftijdsgroep is Givers en Status is Betaald']]);
+            expect(filter.build()).toEqual({ $and: [{ age: { $gte: 7 } }, { $and: [{ groupId: { $in: ['givers'] } }, { status: { $in: ['paid'] } }] }] });
+        });
+
+        test('keeps a filter group with one condition once its popover closes', async () => {
+            await page.viewport(1000, 800);
+            const filter = readFilter({ $and: [{ age: { $gte: 7 } }, { $or: [{ groupId: { $in: ['givers'] } }, { status: { $in: ['paid'] } }] }] });
+            renderInApp(filter);
+
+            await page.getByRole('button', { name: 'Leeftijdsgroep is Givers of Status is Betaald' }).click();
+            await page.getByTestId('condition-pill').nth(1).getByRole('button', { name: 'Status verwijderen' }).click();
+            await userEvent.keyboard('{Escape}');
+
+            await expect.poll(() => document.querySelectorAll('.positionable-sheet').length).toBe(0);
+            expect(barPillTexts()).toEqual([['Leeftijd', '≥', '7'], ['of', 'Leeftijdsgroep is Givers']]);
+            expect(filter.filters[1]).toBeInstanceOf(GroupUIFilter);
         });
 
         test('switches the whole table between “of” and “en” from the filter group pill of a table with “of”', async () => {
@@ -572,8 +577,8 @@ describe('UIFilterPills', () => {
             await expect.element(page.getByRole('option', { name: 'of', exact: true }), { timeout: 5000 }).toHaveAttribute('aria-checked', 'true');
             await page.getByRole('option', { name: 'en', exact: true }).click();
 
-            // A filter group with “en” in a table with “en” adds nothing, so it is split into pills
-            await expect.poll(barPillTexts).toEqual([['Leeftijd', '≥', '7'], ['Leeftijdsgroep', 'is', 'Givers'], ['Status', 'is', 'Betaald']]);
+            // The filter group stays one pill, also with the same en/of as the table
+            await expect.poll(barPillTexts).toEqual([['Leeftijd', '≥', '7'], ['en', 'Leeftijdsgroep is Givers en Status is Betaald']]);
         });
 
         test('switches the whole table to “en” with the operator of its filter group pill', async () => {

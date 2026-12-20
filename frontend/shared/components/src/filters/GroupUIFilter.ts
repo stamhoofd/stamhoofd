@@ -54,6 +54,10 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
         return c;
     }
 
+    /**
+     * The same filter with fewer groups: without empty groups, a group with one condition as that condition, and a group
+     * that combines like its parent merged into it. Only for reading a stored filter: edits by the user keep their groups.
+     */
     flatten() {
         if (this.filters.length === 0) {
             return null;
@@ -87,13 +91,12 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
      * relation its filters. Both are saved once they have their first condition. The en/of of a relation is chosen
      * in the popover of its pill.
      */
-    override getSheetComponent({ saveHandler, appliedHandler, closeHandler }: UIFilterSheetHandlers): ComponentWithProperties {
+    override getSheetComponent({ saveHandler, appliedHandler }: UIFilterSheetHandlers): ComponentWithProperties {
         if (!this.builder.isRelation) {
             return AsyncComponent(() => import('./UIFilterGroupSheetView.vue'), {
                 filter: this,
                 saveHandler,
                 appliedHandler,
-                closeHandler,
             });
         }
         return AsyncComponent(() => import('./UIFilterSheetRootView.vue'), {
@@ -322,6 +325,24 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
         }
         group.isInverted = !group.isInverted;
         return group;
+    }
+
+    /**
+     * Reads a stored filter, such as from the URL or local storage, as the root filter of a list. Reading simplifies the
+     * filter (see `flatten`), and a filter that is not an “en” group, such as one with “of”, becomes the only filter of
+     * an “en” root, so the pills of the list combine with “en” and + Filter adds a filter next to it.
+     */
+    fromStoredFilter(filter: StamhoofdFilter): GroupUIFilter {
+        const flattened = this.fromFilter(filter)?.flatten() ?? null;
+        if (flattened instanceof GroupUIFilter && flattened.builder === this && !flattened.isInverted && flattened.mode === GroupUIFilterMode.And) {
+            return flattened;
+        }
+        const root = this.create();
+        if (flattened) {
+            root.mode = GroupUIFilterMode.And;
+            root.filters = [flattened];
+        }
+        return root;
     }
 
     fromFilter(filter: StamhoofdFilter): UIFilter | null {

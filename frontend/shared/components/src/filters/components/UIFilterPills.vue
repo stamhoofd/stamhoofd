@@ -16,7 +16,6 @@
 import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import STFilterPillBar from '@stamhoofd/ui/inputs/STFilterPillBar.vue';
 import type { GroupUIFilter } from '../GroupUIFilter';
-import { cleanUpFiltersInGroup } from '../GroupUIFilterEditing';
 import type { UIFilter } from '../UIFilter';
 import { getUIFilterPill } from '../UIFilterPillData';
 import UIFilterPill from './UIFilterPill.vue';
@@ -41,7 +40,7 @@ async function edit(filter: UIFilter, segment: FilterPillSegment, event: MouseEv
     // The filter group pill of a table with “of” edits the table itself: switching it to “en” splits it into pills
     if (isOrGroup.value) {
         if (segment === 'operator') {
-            await presentModeSheet(props.filter, event, () => cleanUpFiltersInGroup(props.filter));
+            await presentModeSheet(props.filter, event);
             return;
         }
         await presentGroupPopover(props.filter, segment, event);

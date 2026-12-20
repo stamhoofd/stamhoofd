@@ -28,7 +28,7 @@ import UIFilterPill from './components/UIFilterPill.vue';
 import { useEditFilterInGroup } from './components/useEditFilterInGroup';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterMode } from './GroupUIFilter';
-import { cleanUpFiltersInGroup, removeFilterFromGroup } from './GroupUIFilterEditing';
+import { removeEmptyFiltersInGroup, removeFilterFromGroup } from './GroupUIFilterEditing';
 import type { UIFilter, UIFilterSheetHandlers } from './UIFilter';
 import { getUIFilterPill } from './UIFilterPillData';
 
@@ -67,9 +67,8 @@ onMounted(focusAdd);
 onActivated(focusAdd);
 
 onBeforeUnmount(() => {
-    cleanUpFiltersInGroup(group);
+    removeEmptyFiltersInGroup(group);
     props.saveHandler(group);
-    props.closeHandler?.();
 });
 
 function remove(filter: UIFilter) {
