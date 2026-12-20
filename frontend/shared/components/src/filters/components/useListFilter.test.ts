@@ -72,7 +72,7 @@ const filterButton = () => page.getByRole('button', { name: 'Filter', exact: tru
 const filterDot = () => document.querySelector('[data-testid="filter-active"]');
 
 describe('useListFilter', () => {
-    test('on desktop, the filter button opens the compact filter sheet and the new filter shows as a pill', async () => {
+    test('on desktop, the filter button opens the compact filter sheet, the new filter shows as a pill, and the empty state clears it', async () => {
         const builtFilter = await renderList(1000);
         await expect.element(page.getByText('Geen activiteiten gevonden')).toBeVisible();
         expect(page.getByTestId('filter-pill').elements()).toHaveLength(0);
@@ -97,18 +97,20 @@ describe('useListFilter', () => {
         // + next to the pills opens the compact sheet again
         await page.getByRole('button', { name: 'Filter toevoegen' }).click();
         await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeVisible();
-    });
+        await closeSheets();
 
-    test('the empty state with an active filter clears the filters', async () => {
-        const builtFilter = await renderList(1000, { groupId: { $in: ['welpen'] } });
-        await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
-        await expect.element(page.getByText('Geen resultaten gevonden voor deze filter')).toBeVisible();
-
+        // The empty state clears the filters
         await page.getByRole('button', { name: 'Filters wissen' }).click();
-
         await expect.element(page.getByText('Geen activiteiten gevonden')).toBeVisible();
         expect(page.getByTestId('filter-pill').elements()).toHaveLength(0);
         expect(builtFilter.value).toBeNull();
+    });
+
+    test('the empty state does not blame the default filter of a list', async () => {
+        await renderList(1000, { groupId: { $in: ['welpen'] } });
+        await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
+        await expect.element(page.getByText('Geen activiteiten gevonden')).toBeVisible();
+        expect(page.getByRole('button', { name: 'Filters wissen' }).elements()).toHaveLength(0);
     });
 
     test('on a phone, the filter button shows a dot instead of pills and opens the active filters in a bottom sheet', async () => {

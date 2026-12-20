@@ -81,7 +81,7 @@ const auth = useAuth();
 
 const { filterBuilders, loading } = useAdvancedMemberWithRegistrationsBlobUIFilterBuilders();
 const selectedUIFilter = ref(filterBuilders.value[0].fromFilter(props.group.getRecommendedFilter(auth.hasSomePlatformAccess() || STAMHOOFD.userMode === 'organization' ? (contextOrganization.value ?? null) : null))) as Ref<null | UIFilter>;
-const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
+const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter, defaultFilter: () => null });
 
 function extendSort(list: SortList): SortList {
     return assertSort(list, [

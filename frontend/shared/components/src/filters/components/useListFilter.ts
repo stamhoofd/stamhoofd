@@ -2,7 +2,8 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
-import { isEmptyFilter } from '@stamhoofd/structures';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { isEmptyFilter, isEqualFilter } from '@stamhoofd/structures';
 import type { MaybeRefOrGetter, Ref } from 'vue';
 import { computed, toValue } from 'vue';
 import { GroupUIFilter } from '../GroupUIFilter';
@@ -19,15 +20,21 @@ import { filterBottomSheetWidth, useFilterListSheet } from './useFilterListSheet
  *
  * `selectedUIFilter` is the root filter of the list. The filter button creates it from the first builder when it is
  * still null.
+ *
+ * `defaultFilter` is the filter a list starts with (a permission or recommended filter): an empty list with that filter
+ * shows its normal empty message, not that a filter is active. It is the filter of `selectedUIFilter` at setup by default.
  */
 export function useListFilter(options: {
     filterBuilders: MaybeRefOrGetter<UIFilterBuilders | null | undefined>;
     selectedUIFilter: Ref<UIFilter | null>;
+    defaultFilter?: () => StamhoofdFilter | null;
 }) {
     const deviceWidth = useDeviceWidth();
     const { presentFilterList } = useFilterListSheet();
     const { presentPositionableSheet } = usePositionableSheet();
     const { selectedUIFilter } = options;
+    const initialFilter = selectedUIFilter.value?.build() ?? null;
+    const defaultFilter = options.defaultFilter ?? (() => initialFilter);
 
     const canFilter = computed(() => !!toValue(options.filterBuilders)?.length);
     const showFilterPills = computed(() => canFilter.value && deviceWidth.value >= filterBottomSheetWidth);
@@ -36,11 +43,13 @@ export function useListFilter(options: {
     /** The root filter to show as pills, or null when there are no pills to show. */
     const pillsFilter = computed(() => showFilterPills.value && rootFilter.value?.filters.length ? rootFilter.value : null);
 
-    /** Whether the selected filter filters anything, e.g. to tell why a list is empty. */
-    const hasActiveFilter = computed(() => !!selectedUIFilter.value && !isEmptyFilter(selectedUIFilter.value.build()));
+    const builtFilter = computed(() => selectedUIFilter.value?.build() ?? null);
+
+    /** Whether the filter differs from the default filter, to tell why a list is empty and offer to clear it. */
+    const hasActiveFilter = computed(() => !isEmptyFilter(builtFilter.value) && !isEqualFilter(builtFilter.value, defaultFilter()));
 
     /** The dot on the filter button, for when the active filters don't show as pills. */
-    const filterButtonActive = computed(() => !(showFilterPills.value && rootFilter.value) && hasActiveFilter.value);
+    const filterButtonActive = computed(() => !(showFilterPills.value && rootFilter.value) && !isEmptyFilter(builtFilter.value));
 
     async function editFilter(event: MouseEvent) {
         const builders = toValue(options.filterBuilders);
@@ -73,5 +82,5 @@ export function useListFilter(options: {
         selectedUIFilter.value = null;
     }
 
-    return { canFilter, showFilterPills, pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter };
+    return { canFilter, pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter };
 }
