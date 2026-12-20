@@ -6,6 +6,7 @@ import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import STFilterPill from './STFilterPill.vue';
 import STFilterPillBar from './STFilterPillBar.vue';
+import STFilterPillBarSection from './STFilterPillBarSection.vue';
 
 function renderBar(count: number, width: number, listeners: { onAdd?: (event: MouseEvent) => void; onClear?: (event: MouseEvent) => void } = {}) {
     return render(() => h('div', { style: `width: ${width}px` }, [
@@ -102,4 +103,33 @@ test('read-only: shows only the pills, without + and Wissen', () => {
     expect(screen.container.querySelector('.st-filter-pill')).not.toBeNull();
     expect(screen.container.querySelectorAll('button')).toHaveLength(0);
     expect(screen.container.querySelector('[role="group"]')).toBeNull();
+});
+
+test('read-only: keeps more space between sections than between the pills of a section', () => {
+    const pill = (name: string) => h(STFilterPill, { size: 'small', readonly: true, name, operator: '≥', value: '18' });
+    const screen = render(() => h('div', { style: 'width: 900px' }, [
+        h(STFilterPillBar, { readonly: true }, () => [
+            h(STFilterPillBarSection, () => [pill('Leeftijd'), pill('Lengte')]),
+            h(STFilterPillBarSection, () => [pill('Gewicht')]),
+        ]),
+    ]));
+    const [first, second, third] = [...screen.container.querySelectorAll('.st-filter-pill')].map(element => element.getBoundingClientRect());
+
+    expect(second.left - first.right).toBe(6);
+    expect(third.left - second.right).toBe(16);
+    expect(third.top).toBe(first.top);
+});
+
+test('read-only: a section that does not fit starts on the next line without extra space', () => {
+    const pill = (name: string) => h(STFilterPill, { size: 'small', readonly: true, name, operator: '≥', value: '18' });
+    const screen = render(() => h('div', { style: 'width: 260px' }, [
+        h(STFilterPillBar, { readonly: true }, () => [
+            h(STFilterPillBarSection, () => [pill('Leeftijd')]),
+            h(STFilterPillBarSection, () => [pill('Een heel lange naam')]),
+        ]),
+    ]));
+    const [first, second] = [...screen.container.querySelectorAll('.st-filter-pill')].map(element => element.getBoundingClientRect());
+
+    expect(second.top - first.bottom).toBe(8);
+    expect(second.left).toBe(first.left);
 });
