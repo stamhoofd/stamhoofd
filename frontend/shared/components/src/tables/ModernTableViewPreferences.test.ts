@@ -1,6 +1,7 @@
 import '@stamhoofd/scss/base/responsive-helpers.scss';
 import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/inputs.scss';
+import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
 import type { UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth';
@@ -101,8 +102,9 @@ function mountedPreferences() {
 }
 
 test.each([320, 510, 2561])('aligns the full list and spaces the search actions at %i px', async (initialWidth) => {
-    const filterBuilders = [new StringFilterBuilder({ key: 'id', name: 'Nummer' })];
-    await useTable(true, { enabled: true, initialWidth, filterBuilders });
+    const number = new StringFilterBuilder({ key: 'id', name: 'Nummer' });
+    const filterBuilders = [new GroupUIFilterBuilder({ icon: 'category', builders: [number] })];
+    const { present } = await useTable(true, { enabled: true, initialWidth, filterBuilders });
     const bar = document.querySelector<HTMLElement>('[data-testid=table] .input-with-buttons')!;
     const search = bar.querySelector('input')!.getBoundingClientRect();
     const [filter, display] = [...bar.querySelectorAll('button')].map(button => button.getBoundingClientRect());
@@ -114,10 +116,14 @@ test.each([320, 510, 2561])('aligns the full list and spaces the search actions 
     expect.soft(display.left - filter.right).toBeGreaterThanOrEqual(20);
     expect(display.right).toBeLessThanOrEqual(bounds.right + 1);
     expect(search.width).toBeGreaterThan(100);
+
+    await page.getByRole('button', { name: 'Filter' }).click();
+    expect(present).toHaveBeenCalledOnce();
+    expect(present.mock.calls[0][0].modalDisplayStyle).toBe(initialWidth < 800 ? 'bottom-sheet' : 'popup');
 });
 
-test('only offers display settings beside search for an empty filter list', async () => {
-    await useTable(true, { enabled: true, filterBuilders: [] });
+test.each([320, 1000])('only offers display settings beside search for an empty filter list at %i px', async (initialWidth) => {
+    await useTable(true, { enabled: true, initialWidth, filterBuilders: [] });
     const display = page.getByRole('button', { name: 'Weergave' });
     await expect.element(display).toBeVisible();
     expect(page.getByRole('button', { name: 'Filter' }).query()).toBeNull();
