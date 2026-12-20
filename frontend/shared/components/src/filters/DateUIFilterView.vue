@@ -30,7 +30,7 @@
                 {{ $t('%bK') }}
             </p>
 
-            <component :is="DateSelection" v-if="filter.mode === UIDateFilterMode.GreaterThan" ref="input" v-model="filter.value" :required="!filter.builder.nullable" class="option" :placeholder="filter.builder.nullable ? $t('%Rs') : $t(`%bM`)" />
+            <component :is="DateSelection" v-if="filter.mode === UIDateFilterMode.GreaterThan" ref="input" v-model="filter.value" class="option" :placeholder="$t(`%bM`)" />
         </STListItem>
 
         <STListItem :selectable="true" element-name="label">
@@ -41,7 +41,7 @@
                 {{ $t('%bL') }}
             </p>
 
-            <component :is="DateSelection" v-if="filter.mode === UIDateFilterMode.LessThan" ref="input" v-model="filter.value" :required="!filter.builder.nullable" class="option" :placeholder="filter.builder.nullable ? $t('%Rs') : $t(`%bM`)" />
+            <component :is="DateSelection" v-if="filter.mode === UIDateFilterMode.LessThan" ref="input" v-model="filter.value" class="option" :placeholder="$t(`%bM`)" />
         </STListItem>
     </STList>
 </template>
@@ -52,13 +52,17 @@ import DateSelection from '../inputs/DateSelection.vue';
 import type { DateUIFilterEditor } from './DateUIFilterTypes';
 import { UIDateFilterMode } from './DateUIFilterTypes';
 
-defineProps<{
+const props = defineProps<{
     filter: DateUIFilterEditor;
 }>();
 
 const input = ref<HTMLInputElement | null>(null);
 
 async function onChange() {
+    // After and before need a date, also when the filter allows an empty date
+    if (props.filter.value === null && (props.filter.mode === UIDateFilterMode.GreaterThan || props.filter.mode === UIDateFilterMode.LessThan)) {
+        props.filter.value = new Date();
+    }
     await nextTick();
     input.value?.focus?.();
 }

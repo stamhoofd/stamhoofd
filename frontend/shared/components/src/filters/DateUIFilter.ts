@@ -34,13 +34,17 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> implements DateUIF
         Object.assign(this, data);
     }
 
-    doBuild(): StamhoofdFilter {
+    doBuild(): StamhoofdFilter | null {
         // A nullable builder allows an empty date: Equals and NotEquals then filter on an empty value
         if (this.value === null && this.mode === UIDateFilterMode.Equals) {
             return { [this.builder.key]: { $eq: null } };
         }
         if (this.value === null && this.mode === UIDateFilterMode.NotEquals) {
             return { $not: { [this.builder.key]: { $eq: null } } };
+        }
+        // After and before need a date: the backend and the in-memory filter read a comparison with null differently
+        if (this.value === null) {
+            return null;
         }
 
         switch (this.mode) {
@@ -232,7 +236,7 @@ export class DateFilterBuilder implements UIFilterBuilder<DateUIFilter> {
 
         const lessThan = unwrapFilterByPath(unwrapped, [this.key, '$lt']);
 
-        if (lessThan instanceof Date || (lessThan === null && this.nullable)) {
+        if (lessThan instanceof Date) {
             return new DateUIFilter({
                 builder: this,
                 value: lessThan,
@@ -242,7 +246,7 @@ export class DateFilterBuilder implements UIFilterBuilder<DateUIFilter> {
 
         const greaterThan = unwrapFilterByPath(unwrapped, [this.key, '$gt']);
 
-        if (greaterThan instanceof Date || (greaterThan === null && this.nullable)) {
+        if (greaterThan instanceof Date) {
             return new DateUIFilter({
                 builder: this,
                 value: greaterThan,
