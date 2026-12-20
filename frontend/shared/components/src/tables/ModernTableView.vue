@@ -69,7 +69,7 @@
                 v-if="list && preferences"
                 :fetcher="tableObjectFetcher"
                 :selection="selection"
-                :name="rowName"
+                :name="props.listRowName ?? rowName"
             >
                 <template #default="{ row }">
                     <slot name="list-row" :row="row" :columns="preferences.listColumns.value" />
@@ -184,6 +184,8 @@ const props = withDefaults(
         allColumns: Column<Value, any>[];
         /** Configurable fields of the custom row, independent of the legacy column configuration. */
         listFields?: readonly Column<Value, any>[];
+        /** Accessible row name when there is no name column. */
+        listRowName?: (row: Value) => string;
         prefixColumn?: Column<Value, any> | null;
         defaultSortColumn?: Column<Value, any> | null;
         defaultSortDirection?: SortItemDirection | null;

@@ -11,6 +11,7 @@
             :actions="actions"
             :all-columns="allColumns"
             :list-fields="listFields"
+            :list-row-name="registration => registration.member.member.name"
             :estimated-rows="estimatedRows"
             :route
             :default-sort-column="defaultSortColumn"

@@ -7,10 +7,14 @@
         :column-configuration-id="configurationId"
         :actions="actions"
         :all-columns="allColumns"
+        :list-fields="listFields"
         :prefix-column="allColumns[0]"
         :estimated-rows="estimatedRows"
         :route
     >
+        <template #list-row="{ row, columns }">
+            <OrganizationListRow :organization="row" :columns="columns" />
+        </template>
         <template #empty>
             {{ $t('%39') }}
         </template>
@@ -22,6 +26,7 @@ import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
+import OrganizationListRow from '@stamhoofd/components/organizations/components/OrganizationListRow.vue';
 import type { ComponentExposed } from '@stamhoofd/components/VueGlobalHelper.ts';
 
 import type { RecipientChooseOneOption, RecipientMultipleChoiceOption } from '@stamhoofd/components/email/EmailView.vue';
@@ -278,6 +283,8 @@ const allColumns: Column<ObjectType, any>[] = [
         enabled: false,
     }),
 ];
+
+const listFields = allColumns.filter(column => column.id !== 'name');
 
 const route = {
     component: async () => (await import('./OrganizationView.vue')).default,

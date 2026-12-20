@@ -49,9 +49,9 @@ async function loginAs({ page, user }: { page: Page; user: User }) {
     }, { organizationId, tokenString });
 }
 
-async function createOrganization(): Promise<Organization> {
+async function createOrganization(name = 'PaymentsExport'): Promise<Organization> {
     const organization = await new OrganizationFactory({
-        name: `PaymentsExport${WorkerData.id}`,
+        name: `${name}${WorkerData.id}`,
         // Webshops only: with the members package the dashboard shows a second 'Meer' button, which the dashboard helper can't tell apart
         packages: [STPackageBundle.Webshops],
     }).create();
@@ -156,6 +156,46 @@ function getCell(headers: Row, row: Row, header: string): string | number | Date
     expect(index, `Expected column ${header} to exist`).toBeGreaterThanOrEqual(0);
     return row[index];
 }
+
+test.describe('Payments list @table-list-view', () => {
+    test.beforeAll(() => {
+        TestUtils.setPermanentEnvironment('userMode', 'organization');
+    });
+
+    test('shows the payment method icon only while its list field is enabled', async ({ page }) => {
+        const organization = await createOrganization('PaymentsList');
+        organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'table-list-view'];
+        await organization.save();
+        const group = await new GroupFactory({ organization, name: new TranslatedString('Kapoenen'), price: 40_0000 }).create();
+        const member = await new MemberFactory({ organization, firstName: 'Eva', lastName: 'Peeters' }).create();
+        await createPaidRegistration({ organization, member, group, price: 40_0000 });
+        const user = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        await loginAs({ page, user });
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/boekhouding/betalingen`);
+        const row = page.getByTestId('table-list').getByTestId('table-row');
+        const icon = row.locator('.st-thumbnail .location');
+        await expect(row).toContainText('Ter plaatse');
+        await expect(icon).toBeVisible();
+        await page.getByRole('button', { name: 'Weergave', exact: true }).click();
+        const method = page.getByRole('option', { name: 'Betaalmethode', exact: true });
+        await method.click();
+        await expect(method).toHaveAttribute('aria-checked', 'false');
+        await page.keyboard.press('Escape');
+        await expect(row).not.toContainText('Ter plaatse');
+        await expect(icon).toHaveCount(0);
+        await page.reload();
+        await expect(row).toBeVisible();
+        await expect(icon).toHaveCount(0);
+        await page.getByRole('button', { name: 'Weergave', exact: true }).click();
+        await method.click();
+        await page.keyboard.press('Escape');
+        await expect(row).toContainText('Ter plaatse');
+        await expect(icon).toBeVisible();
+    });
+});
 
 test.describe('Payments Excel export @payments-export', () => {
     test.beforeAll(() => {

@@ -2,6 +2,21 @@ import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import STTableRowTitle from './STTableRowTitle.vue';
+import STThumbnail from '../typography/STThumbnail.vue';
+
+test('keeps the thumbnail and value visible when the title is truncated', () => {
+    const { container } = render(STTableRowTitle, {
+        props: { title: 'Een lange naam voor een vereniging op een smal scherm', value: '€ 12' },
+        slots: { left: () => h(STThumbnail, { initials: 'ABC', size: 'large' }) },
+    });
+    container.style.width = '200px';
+    const thumbnail = container.querySelector('.st-thumbnail')!.getBoundingClientRect();
+    const title = container.querySelector('.title')!;
+    expect(thumbnail.width).toBeGreaterThan(0);
+    expect(thumbnail.right).toBeLessThan(title.getBoundingClientRect().left);
+    expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
+    expect(container.querySelector('.value')!.getBoundingClientRect().right).toBeCloseTo(container.getBoundingClientRect().right);
+});
 
 test('omits empty metadata and values', () => {
     const { container } = render(STTableRowTitle, { props: { title: 'Activiteit' } });
