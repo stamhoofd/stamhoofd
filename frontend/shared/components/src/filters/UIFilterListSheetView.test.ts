@@ -176,17 +176,16 @@ describe('UIFilterListSheetView', () => {
         await expect.element(pills().nth(0)).toHaveTextContent(/Leeftijd/);
     });
 
-    test('adds a filter group (en/of) with the full editor and comes back to the filters', async () => {
+    test('adds a filter group (en/of) with a condition, applies it with Toepassen and comes back to the filters', async () => {
         const filter = readFilter(null);
         await open(filter);
 
         await openFilterList();
         await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
-        await page.getByRole('heading', { name: 'Leeftijdsgroep' }).click();
-        await page.getByText('Welpen').click();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
-        // Back in the editor of the group
-        await expect.element(page.getByText(/Met een filtergroep/)).toBeVisible();
+        await expect.element(page.getByRole('heading', { name: 'Filtergroep (en/of)' }), { timeout: 5000 }).toBeVisible();
+        await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Welpen' }).click();
+        expect(filter.filters).toHaveLength(0);
         await page.getByRole('button', { name: 'Toepassen' }).click();
 
         await expect.element(filtersList()).toBeVisible();
