@@ -59,11 +59,11 @@ describe('Local webshop order sorting', () => {
             const first = PrivateOrder.create({ id: 'b', number: 2, webshopId: preview.id });
             const last = PrivateOrder.create({ id: 'a', number: 1, webshopId: preview.id });
             if (key === 'checkoutMethod') {
-                first.data.checkoutMethod = WebshopOnSiteMethod.create({ address: Address.create({}) });
-                last.data.checkoutMethod = WebshopTakeoutMethod.create({ address: Address.create({}) });
+                first.data.checkoutMethod = WebshopTakeoutMethod.create({ address: Address.create({}) });
+                last.data.checkoutMethod = WebshopOnSiteMethod.create({ address: Address.create({}) });
             } else if (key === 'paymentMethod') {
-                first.data.paymentMethod = PaymentMethod.Bancontact;
-                last.data.paymentMethod = PaymentMethod.Transfer;
+                first.data.paymentMethod = PaymentMethod.Transfer;
+                last.data.paymentMethod = PaymentMethod.PointOfSale;
             } else {
                 const date = new Date();
                 first.data.timeSlot = WebshopTimeSlot.create({ date, startTime: 480 });
@@ -72,11 +72,20 @@ describe('Local webshop order sorting', () => {
             await store.putAll([last, first]);
 
             const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
-            const sort = fetcher.extendSort!([{ key, order: ASC }, { key: 'validAt', order: ASC }]);
-            const page = await fetcher.fetch(new LimitedFilteredRequest({ limit: 1, sort }));
-            expect(page.results.map(order => order.id)).toEqual(['b']);
-            const next = await fetcher.fetch(page.next!);
-            expect(next.results.map(order => order.id)).toEqual(['a']);
+            for (const direction of [ASC, DESC]) {
+                const sort = fetcher.extendSort!([{ key, order: direction }, { key: 'validAt', order: ASC }]);
+                const page = await fetcher.fetch(new LimitedFilteredRequest({ limit: 1, sort }));
+                const next = await fetcher.fetch(page.next!);
+                expect([...page.results, ...next.results].map(order => order.id)).toEqual(direction === ASC ? ['b', 'a'] : ['a', 'b']);
+            }
+            if (key !== 'timeSlotTime') {
+                // Method row sorts still use the stored enum keys, even within a status group.
+                for (const prefix of [[], [{ key: 'status', order: ASC }]]) {
+                    const sort = fetcher.extendSort!([...prefix, { key, order: ASC }]);
+                    const page = await fetcher.fetch(new LimitedFilteredRequest({ limit: 3, sort }));
+                    expect(page.results.map(order => order.id)).toEqual(['a', 'b']);
+                }
+            }
         } finally {
             await manager.database.delete();
         }

@@ -48,7 +48,15 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
         objectFetcher: { fetch, fetchCount: async () => 1 },
     })) as unknown as TableObjectFetcher<Item>;
     const column = new Column<Item, string>({ name: 'name', getValue: item => item.id });
-    const extra = new Column<Item, string>({ name: 'extra', enabled: false, getValue: item => 'extra ' + item.id });
+    const extra = new Column<Item, string>({
+        name: 'extra', enabled: false, getValue: item => 'extra ' + item.id,
+        compare: (a, b) => a.localeCompare(b),
+        group: {
+            sortKey: 'groupIndex',
+            getName: key => 'Group ' + key,
+            getFilter: key => ({ extra: key }),
+        },
+    });
     render(ModernTableView<Item>, {
         props: {
             title: 'Items',
@@ -281,4 +289,31 @@ test('only tracks nested order changes for column widths while columns are visib
     mountedPreferences().setMode('columns');
     await expect.poll(() => table().querySelector('.table-row')?.textContent).toContain('new order');
     expect(readDetails).toHaveBeenCalled();
+});
+
+test('groups by a hidden field and removes the group sort outside the active list', async () => {
+    const { flags, tableObjectFetcher } = await useTable(true, { enabled: true });
+    const rowSort = [{ key: 'name', order: SortItemDirection.ASC }];
+    const groupSort = [{ key: 'groupIndex', order: SortItemDirection.DESC }, ...rowSort];
+    const trigger = page.getByRole('button', { name: 'Weergave' });
+    await trigger.click();
+    await page.getByRole('combobox', { name: 'Groeperen op' }).selectOptions('extra');
+    await page.getByRole('combobox', { name: 'Volgorde groepen' }).selectOptions('DESC');
+    await page.getByRole('button', { name: 'Klaar' }).click();
+    await expect.poll(() => tableObjectFetcher.sort).toEqual(groupSort);
+    const header = page.getByRole('heading', { name: 'Group extra existing row' });
+    await expect.element(header).toBeVisible();
+    const preferences = mountedPreferences();
+    expect(preferences.listColumns.value.map(c => c.id)).toEqual(['name']);
+    preferences.setMode('columns');
+    await expect.poll(() => tableObjectFetcher.sort).toEqual(rowSort);
+    expect(header.query()).toBeNull();
+    preferences.setMode('list');
+    await expect.poll(() => tableObjectFetcher.sort).toEqual(groupSort);
+    flags.pop();
+    await expect.poll(() => tableObjectFetcher.sort).toEqual(rowSort);
+    expect(header.query()).toBeNull();
+    flags.push('table-list-view');
+    await expect.element(header).toBeVisible();
+    expect(tableObjectFetcher.sort).toEqual(groupSort);
 });

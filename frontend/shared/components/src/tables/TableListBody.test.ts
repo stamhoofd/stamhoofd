@@ -1,13 +1,26 @@
-import { LimitedFilteredRequest } from '@stamhoofd/structures';
+import { LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
-import { defineComponent, type DirectiveBinding, h, nextTick, reactive, ref } from 'vue';
+import { defineComponent, type DirectiveBinding, h, nextTick, reactive, ref, shallowRef } from 'vue';
+import { Column } from './classes/Column';
+import type { TableGrouping } from './hooks/useTableViewPreferences';
 import { TableObjectFetcher } from './classes/TableObjectFetcher';
 import TableListBody from './TableListBody.vue';
 import { useTableSelection } from './useTableSelection';
 
 type Item = { id: string };
+
+const groupColumn = new Column<Item, number>({
+    name: 'Group',
+    getValue: item => Math.floor(Number(item.id) / 2),
+    compare: (a, b) => a - b,
+    group: {
+        getName: key => 'Group ' + key,
+        getFilter: key => ({ group: { $eq: key } }),
+        getStyle: key => key === 1 ? { color: 'success', icon: 'box' } : {},
+    },
+});
 
 async function mountList(loaded = 10000, mobile = false) {
     const items = Array.from({ length: 10000 }, (_, i) => ({ id: String(i) }));
@@ -21,13 +34,15 @@ async function mountList(loaded = 10000, mobile = false) {
     const retry = vi.fn();
     const open = vi.fn();
     const present = vi.fn();
+    const grouping = shallowRef<TableGrouping<Item> | null>(null);
+    let selection!: ReturnType<typeof useTableSelection<Item>>;
     const heights = reactive(new Map<string, number>());
     render(defineComponent({
         setup() {
-            const selection = useTableSelection({ tableObjectFetcher: fetcher, actions: [] }, ref(mobile), ref(true), open);
+            selection = useTableSelection({ tableObjectFetcher: fetcher, actions: [] }, ref(mobile), ref(true), open);
             return () => h('main', { style: 'height: 400px; width: 500px; overflow: auto' }, [
                 h('header', { style: 'height: 50px' }),
-                h(TableListBody<Item>, { fetcher, selection, name: (row: Item) => row.id }, {
+                h(TableListBody<Item>, { fetcher, selection, grouping: grouping.value, name: (row: Item) => row.id }, {
                     default: ({ row }: { row: Item }) => h('div', { style: { height: (heights.get(row.id) ?? 74) + 'px' } }, row.id),
                 }),
                 fetcher.errorState && h('button', { style: 'height: 60px', onClick: retry }, 'Retry'),
@@ -54,7 +69,7 @@ async function mountList(loaded = 10000, mobile = false) {
     await expect.poll(() => top('0')).toBe(50);
     // Let the initial ResizeObserver delivery settle before simulating a user scroll.
     await afterScroll();
-    return { list, viewport, items, fetcher, setVisible, rows, find, top, heights, open, present, longPress, retry };
+    return { list, viewport, items, fetcher, setVisible, rows, find, top, heights, open, present, longPress, retry, grouping, selection };
 }
 
 test('reuses a bounded window and requests the destination when jumping to unloaded rows', async () => {
@@ -208,4 +223,69 @@ test('positions both occurrences of an order from overlapping pages', async () =
     await afterScroll();
     expect(rows().map(row => row.textContent)).toEqual(['0', '1', '1', '2']);
     expect(top('2')).toBe(350);
+});
+
+test('renders one static heading per group across pages, direction and filter changes', async () => {
+    const { list, fetcher, grouping, top, items } = await mountList(1);
+    const headings = () => [...list.querySelectorAll('h2')];
+    const labels = () => headings().map(header => header.textContent);
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(labels()).toEqual(['Group 0']);
+    expect(top('0')).toBe(84);
+    fetcher.objects.push(...items.slice(1, 4));
+    fetcher.totalFilteredCount = 4;
+    await afterScroll();
+    expect(labels()).toEqual(['Group 0', 'Group 1']);
+    expect(headings()[0].dataset.variant).toBeUndefined();
+    expect(headings()[1].dataset.variant).toBe('success');
+    expect(headings()[1].querySelector('.symbol')).not.toBeNull();
+    expect(list.getAttribute('aria-busy')).toBe('false');
+    expect(top('2')).toBe(318);
+    expect(list.clientHeight).toBe(468);
+
+    grouping.value = { column: groupColumn, direction: SortItemDirection.DESC };
+    fetcher.objects.reverse();
+    await afterScroll();
+    expect(labels()).toEqual(['Group 1', 'Group 0']);
+    fetcher.objects = [items[1]];
+    fetcher.totalFilteredCount = 1;
+    await afterScroll();
+    expect(labels()).toEqual(['Group 0']);
+    grouping.value = null;
+    await afterScroll();
+    expect(labels()).toEqual([]);
+    expect(top('1')).toBe(50);
+});
+
+test('keeps selection, row actions and the context menu on object indices across headings', async () => {
+    const { fetcher, grouping, find, rows, open, present, selection } = await mountList(4);
+    fetcher.totalFilteredCount = 4;
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(rows().map(row => row.dataset.index)).toEqual(['0', '1', '2', '3']);
+    find('2')!.querySelector('button')!.click();
+    expect(open).toHaveBeenCalledExactlyOnceWith({ id: '2' });
+    find('1')!.querySelector('input')!.click();
+    find('3')!.querySelector('label')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    await nextTick();
+    find('2')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    const menu = present.mock.calls.at(-1)![0].components[0].properties;
+    expect([...menu.selection.markedRows.keys()]).toEqual(['1', '2', '3']);
+    selection.isAllSelected.value = true;
+    await nextTick();
+    expect(rows().every(row => row.querySelector('input')!.checked)).toBe(true);
+    expect(selection.getExpectedSelectionLength()).toBe(4);
+});
+
+test('virtualizes headings and requests object indices at the bottom of a grouped list', async () => {
+    const { viewport, list, grouping, setVisible, find } = await mountList();
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(list.clientHeight).toBe(1170000);
+    viewport.scrollTop = viewport.scrollHeight;
+    await expect.poll(() => find('9999')?.getBoundingClientRect().bottom).toBe(viewport.getBoundingClientRect().bottom);
+    expect(list.querySelectorAll('h2').length).toBeLessThan(5);
+    expect(setVisible.mock.calls.at(-1)?.[1]).toBe(9999);
+    expect(setVisible.mock.calls.at(-1)![0]).toBeGreaterThan(9985);
 });

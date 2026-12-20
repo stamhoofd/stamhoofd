@@ -3,6 +3,8 @@
         v-if="preferences.mode.value"
         :label="$t('%1Zb')"
         icon="sliders"
+        :active="!!grouping"
+        :active-description="$t('Groepering actief')"
         aria-haspopup="dialog"
         :aria-expanded="open"
         @click="show"
@@ -28,6 +30,24 @@
                         @update:model-value="preferences.setMode"
                     />
                     <div class="display-fields">
+                        <template v-if="groupable.length">
+                            <label class="display-field">
+                                <span>{{ $t('Groeperen op') }}</span>
+                                <STDropdown :label="$t('Groeperen op')" width="full" :disabled="!list" :model-value="grouping?.column.id ?? ''" @update:model-value="setGroup">
+                                    <option value="">{{ $t('Niet groeperen') }}</option>
+                                    <option v-for="column in groupable" :key="column.id" :value="column.id">{{ column.name }}</option>
+                                </STDropdown>
+                            </label>
+                            <label class="display-field">
+                                <span>{{ $t('Volgorde groepen') }}</span>
+                                <STDropdown :label="$t('Volgorde groepen')" width="full" :disabled="!grouping" :model-value="grouping?.direction ?? ''" @update:model-value="setGroupDirection">
+                                    <template v-if="grouping">
+                                        <option v-for="(label, direction) in groupDirections(grouping.column)" :key="direction" :value="direction">{{ label }}</option>
+                                    </template>
+                                    <option v-else value="">–</option>
+                                </STDropdown>
+                            </label>
+                        </template>
                         <template v-if="sortable.length">
                             <label class="display-field">
                                 <span>{{ $t('%aEv') }}</span>
@@ -94,6 +114,8 @@ const settings = useTemplateRef('settings');
 const list = computed(() => props.hasListRow && props.preferences.mode.value === 'list');
 const ordered = computed(() => [...props.columns].sort((a, b) => a.index - b.index));
 const fields = computed(() => list.value ? props.listFields ?? props.columns.filter(column => column.id !== 'name') : ordered.value);
+const groupable = computed(() => (props.listFields ?? props.columns).filter(column => column.group));
+const grouping = computed(() => list.value ? props.preferences.grouping.value : null);
 const sortable = computed(() => ordered.value.filter(column => column.allowSorting));
 const visibleListIds = computed(() => new Set(props.preferences.listColumns.value.map(column => column.id)));
 const enabledCount = computed(() => props.columns.filter(column => column.enabled).length);
@@ -174,6 +196,29 @@ function toggle(column: Field) {
     props.preferences.setListColumns(visibleListIds.value.has(column.id) ? selected.filter(field => field.id !== column.id) : [...selected, column]);
 }
 
+function setGroup(id: string) {
+    const column = groupable.value.find(field => field.id === id);
+    props.preferences.setGrouping(column ? { column, direction: SortItemDirection.ASC } : null);
+}
+
+function setGroupDirection(direction: SortItemDirection) {
+    if (grouping.value) {
+        props.preferences.setGrouping({ column: grouping.value.column, direction });
+    }
+}
+
+function groupDirections(column: Field) {
+    switch (column.id) {
+        case 'status':
+            return { ASC: $t('Nieuw eerst'), DESC: $t('Geannuleerd eerst') };
+        case 'checkoutMethod':
+        case 'paymentMethod':
+            return { ASC: $t('A tot Z'), DESC: $t('Z tot A') };
+        default:
+            return directions(column);
+    }
+}
+
 function setSort(id: string) {
     const column = sortable.value.find(field => field.id === id);
     if (column) {
@@ -193,6 +238,7 @@ function directions(column: Field) {
         case 'updatedAt':
         case 'validAt':
             return { ASC: $t('%aF8'), DESC: $t('%aGU') };
+        case 'timeSlot':
         case 'timeSlotDate':
         case 'timeSlotTime':
             return { ASC: $t('%aFq'), DESC: $t('%aEn') };

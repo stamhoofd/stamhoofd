@@ -1,6 +1,7 @@
-import { CheckoutMethodType, type PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { Formatter } from '@stamhoofd/utility';
+import { CheckoutMethodType, CheckoutMethodTypeHelper, OrderStatus, type PaymentMethod, PaymentMethodHelper, type PrivateOrderWithTickets } from '@stamhoofd/structures';
+import { Formatter, Sorter } from '@stamhoofd/utility';
 import { Column } from '#tables/classes/Column';
+import { compareCheckoutMethods, comparePaymentMethods, orderStatusGroup } from './orderListMetadata';
 
 type OrderColumn = Column<PrivateOrderWithTickets, any>;
 
@@ -34,6 +35,60 @@ function method(order: PrivateOrderWithTickets) {
     return location && location !== checkout.typeName ? checkout.typeName + ' · ' + location : checkout.typeName;
 }
 
+// The row can show more detail than its index key, e.g. a date as well as a time range.
+class GroupedOrderField<Key> extends Column<PrivateOrderWithTickets, Key> {
+    constructor(settings: ConstructorParameters<typeof Column<PrivateOrderWithTickets, Key>>[0], private readonly formatOrder: (order: PrivateOrderWithTickets) => string) {
+        super(settings);
+    }
+
+    override getFormattedValue(order: PrivateOrderWithTickets) {
+        return this.formatOrder(order);
+    }
+}
+
+function compareIndexStrings(a: string | null, b: string | null) {
+    // The generated indexes store missing methods and times as empty strings.
+    const left = a?.toLocaleLowerCase() ?? '';
+    const right = b?.toLocaleLowerCase() ?? '';
+    return left < right ? -1 : (left > right ? 1 : 0);
+}
+
+function timeRange(index: string | null) {
+    if (!index) {
+        return $t('Geen tijdstip');
+    }
+    // WebshopTimeSlot.timeIndex concatenates two HHMM values, independently of the date.
+    return Number(index.slice(0, 2)) + ':' + index.slice(2, 4) + ' - ' + Number(index.slice(4, 6)) + ':' + index.slice(6);
+}
+
+function groupedField(column: OrderColumn): OrderColumn {
+    const { id, name, icon, enabled } = column;
+    if (id === 'status') {
+        return new GroupedOrderField<OrderStatus>({
+            id, name, icon, enabled,
+            getValue: order => order.status,
+            compare: (a, b) => Sorter.byEnumValue(a, b, OrderStatus),
+            group: {
+                ...orderStatusGroup,
+                getFilter: status => ({ status: { $eq: status } }),
+            },
+        }, order => column.getFormattedValue(order));
+    }
+    if (id === 'paymentMethod') {
+        return new GroupedOrderField<PaymentMethod>({
+            id, name, icon, enabled,
+            getValue: order => order.data.paymentMethod,
+            getStyleForObject: order => column.getStyleFor(order),
+            compare: comparePaymentMethods,
+            group: {
+                getName: key => PaymentMethodHelper.getNameCapitalized(key),
+                getFilter: key => ({ paymentMethod: { $eq: key } }),
+            },
+        }, order => column.getFormattedValue(order));
+    }
+    return column;
+}
+
 export function getOrderListFields(columns: readonly OrderColumn[]): OrderColumn[] {
     const replaced = ['name', 'number', 'openBalance', 'totalPrice', 'status', 'timeSlotDate', 'timeSlotTime', 'checkoutMethod', 'location'];
     return [
@@ -50,12 +105,26 @@ export function getOrderListFields(columns: readonly OrderColumn[]): OrderColumn
         }),
         new Column<PrivateOrderWithTickets, string>({ id: 'articles', name: $t('%Rv'), getValue: articles }),
         new Column<PrivateOrderWithTickets, string>({ id: 'comments', name: $t('%aEu'), getValue: order => order.data.comments.trim() }),
-        ...columns.filter(column => column.id === 'status'),
-        new Column<PrivateOrderWithTickets, string>({
+        ...columns.filter(column => column.id === 'status').map(groupedField),
+        new GroupedOrderField<string | null>({
             id: 'timeSlot', name: $t('%1GD'), icon: 'date-time',
-            getValue: order => order.data.timeSlot?.toString() ?? '',
-        }),
-        new Column<PrivateOrderWithTickets, string>({ id: 'checkoutMethod', name: $t('%Zop'), icon: 'location', getValue: method }),
-        ...columns.filter(column => !replaced.includes(column.id)),
+            getValue: order => order.data.timeSlot?.timeIndex ?? null,
+            compare: compareIndexStrings,
+            group: {
+                sortKey: 'timeSlotTime',
+                getName: timeRange,
+                getFilter: key => ({ timeSlotTime: { $eq: key } }),
+            },
+        }, order => order.data.timeSlot?.toString() ?? ''),
+        new GroupedOrderField<CheckoutMethodType | null>({
+            id: 'checkoutMethod', name: $t('%Zop'), icon: 'location',
+            getValue: order => order.data.checkoutMethod?.type ?? null,
+            compare: (a, b) => a && b ? compareCheckoutMethods(a, b) : compareIndexStrings(a, b),
+            group: {
+                getName: key => key === null ? $t('Geen methode') : CheckoutMethodTypeHelper.getName(key),
+                getFilter: key => ({ checkoutMethod: { $eq: key } }),
+            },
+        }, method),
+        ...columns.filter(column => !replaced.includes(column.id)).map(groupedField),
     ];
 }

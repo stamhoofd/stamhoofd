@@ -30,7 +30,7 @@ export function getTableSort<T>(rowSort: SortList, grouping: TableGrouping<T> | 
     if (!grouping?.column.group || rowSort.length !== 1 || rowSort[0].key === 'id') {
         return rowSort;
     }
-    return [{ key: grouping.column.id, order: grouping.direction }, ...rowSort];
+    return [{ key: grouping.column.group.sortKey ?? grouping.column.id, order: grouping.direction }, ...rowSort];
 }
 
 export class TableObjectFetcher<O extends { id: string }> {

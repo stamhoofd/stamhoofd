@@ -10,7 +10,7 @@ import type { CountFilteredRequest, InMemoryFilterRunner, SortItem, SortList, St
 import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, privateOrderWithTicketsFilterCompilers, SortItemDirection, Version } from '@stamhoofd/structures';
 import { IndexBoxDecoder } from '../IndexBox';
 import type { OrderIndexedDBIndex, OrderIndexKey, OrderIndexLookup, OrderSortItem } from '../ordersIndexedDBSorters';
-import { compareIndexKeys, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getIndexKeysOfFilter, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
+import { compareIndexKeys, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getIndexKeysOfFilter, getMethodRanks, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
 import type { WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress } from './syncProgress';
@@ -544,7 +544,8 @@ export class OrdersStore {
             return { ids: [], idOffset: 0, cursorFor: () => null };
         }
         const token = await this.getChangeToken();
-        const sortKey = JSON.stringify(sort);
+        const methodRanks = getMethodRanks(sort[0].key);
+        const sortKey = JSON.stringify([sort, methodRanks ? [...methodRanks.keys()] : null]);
         const compare = (a: IDBValidKey[], b: IDBValidKey[]) => {
             for (const [i, item] of sort.entries()) {
                 const c = compareIndexKeys(a[i], b[i]);
@@ -568,7 +569,7 @@ export class OrdersStore {
             ]);
             entries = [];
             for (const id of all.keys()) {
-                entries.push([groupedOrderKey(sort[0].key, groups.get(id)), groupedOrderKey(sort[1].key, rows.get(id)), id]);
+                entries.push([groupedOrderKey(sort[0].key, groups.get(id), methodRanks), groupedOrderKey(sort[1].key, rows.get(id), null), id]);
             }
             entries.sort(compare);
             sortedIds = entries.map(entry => entry[2]);

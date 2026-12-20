@@ -1,16 +1,37 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, type Ref, shallowRef, watch } from 'vue';
 import type { TableObjectFetcher } from '../classes/TableObjectFetcher';
-import { TableScroll } from '../classes/TableScroll';
+import type { TableGrouping } from './useTableViewPreferences';
+import { TableScroll, type TableScrollItem } from '../classes/TableScroll';
 import type { TableListable } from '../useTableSelection';
 
 const estimate = 100;
 const overscan = 3;
 
-export function useTableListScroll<Value extends TableListable>(list: Readonly<Ref<{ $el: HTMLElement } | null>>, fetcher: () => TableObjectFetcher<Value>) {
+function headerVariant(color?: string) {
+    switch (color) {
+        case 'primary':
+        case 'secondary':
+        case 'tertiary':
+        case 'success':
+        case 'error':
+            return color;
+    }
+}
+
+type ListItem = TableScrollItem & {
+    objectIndex: number;
+    header?: { label: string; icon?: string; variant: ReturnType<typeof headerVariant> };
+};
+
+export function useTableListScroll<Value extends TableListable>(
+    list: Readonly<Ref<{ $el: HTMLElement } | null>>,
+    fetcher: () => TableObjectFetcher<Value>,
+    grouping: () => TableGrouping<Value> | null | undefined,
+) {
     const scroll = new TableScroll([], 0);
     const heights = new Map<string, number>();
     const layout = shallowRef({
-        indices: [] as { index: number; key: string }[],
+        indices: [] as { index: number; key: string; item: ListItem }[],
         style: { height: '0px', paddingTop: '0px' },
     });
     let nextKey = 0;
@@ -18,17 +39,37 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
         const { objects, totalFilteredCount, errorState } = fetcher();
         const loaded = objects.length;
         const count = errorState ? loaded : totalFilteredCount ?? loaded + 20;
+        const column = grouping()?.column;
+        const group = column?.group;
+        const result: ListItem[] = [];
         // Pages can overlap. Keep the first occurrence stable as later pages arrive.
         const occurrences = new Map<string, number>();
-        return Array.from({ length: count }, (_, index) => {
-            if (index >= loaded) {
-                return { id: 'loading:' + index, estimatedHeight: estimate };
-            }
-            const id = objects[index].id;
+        function uniqueId(id: string) {
             const occurrence = occurrences.get(id) ?? 0;
             occurrences.set(id, occurrence + 1);
-            return { id: 'row:' + occurrence + ':' + id, estimatedHeight: estimate };
-        });
+            return occurrence + ':' + id;
+        }
+
+        for (let objectIndex = 0; objectIndex < count; objectIndex++) {
+            if (objectIndex >= loaded) {
+                result.push({ id: 'loading:' + objectIndex, objectIndex, estimatedHeight: estimate });
+                continue;
+            }
+
+            const object = objects[objectIndex];
+            if (column && group && (objectIndex === 0 || column.doCompare(objects[objectIndex - 1], object) !== 0)) {
+                const key = group.getKey(object);
+                const style = group.getStyle?.(key);
+                result.push({
+                    id: uniqueId('header:' + JSON.stringify([column.id, key])),
+                    objectIndex,
+                    estimatedHeight: 34,
+                    header: { label: group.getName(key), icon: style?.icon, variant: headerVariant(style?.color) },
+                });
+            }
+            result.push({ id: uniqueId('row:' + object.id), objectIndex, estimatedHeight: estimate });
+        }
+        return result;
     });
 
     let viewport: HTMLElement;
@@ -51,7 +92,7 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
         const end = last ? Math.min(items.value.length, last.index + overscan + 1) : 0;
         let padding = first?.top ?? 0;
         for (let i = start; first && i < first.index; i++) {
-            padding -= heights.get(items.value[i].id) ?? estimate;
+            padding -= heights.get(items.value[i].id) ?? items.value[i].estimatedHeight;
         }
 
         // Keep overlapping nodes in place and recycle the ones leaving the window.
@@ -60,18 +101,18 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
         const indices = Array.from({ length: end - start }, (_, offset) => {
             const index = start + offset;
             const key = previous.find(row => row.index === index)?.key ?? spare.pop()?.key ?? String(nextKey++);
-            return { index, key };
+            return { index, key, item: items.value[index] };
         });
         layout.value = { indices, style: { height: scroll.totalHeight + 'px', paddingTop: Math.max(0, padding) + 'px' } };
         if (end > start && !fetcher().errorState) {
-            fetcher().setVisible(start, end - 1);
+            fetcher().setVisible(items.value[start].objectIndex, items.value[end - 1].objectIndex);
         }
         void nextTick(() => {
             const root = list.value?.$el;
             if (!root || indices !== layout.value.indices) {
                 return;
             }
-            const elements = new Set(root.querySelectorAll(':scope > [data-index]'));
+            const elements = new Set(root.querySelectorAll(':scope > [data-scroll-index]'));
             for (const element of observed) {
                 if (!elements.has(element)) {
                     observer.unobserve(element);
@@ -94,7 +135,7 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
     function measure() {
         const measurements = new Map<string, number>();
         for (const element of observed) {
-            const index = Number(element.getAttribute('data-index'));
+            const index = Number(element.getAttribute('data-scroll-index'));
             const id = items.value[index]?.id;
             const height = element.getBoundingClientRect().height;
             if (id && height > 0 && heights.get(id) !== height) {
@@ -123,7 +164,7 @@ export function useTableListScroll<Value extends TableListable>(list: Readonly<R
     function reload() {
         const atStart = scroll.scrollTop === 0;
         // Keep the frame's original anchor while a reset temporarily shows skeletons.
-        if (!atStart && scroll.visible[0]?.id.startsWith('row:')) {
+        if (!atStart && !scroll.visible[0]?.id.startsWith('loading:')) {
             apply = scroll.beginFrame();
         }
         if (fetcher().objects.length >= items.value.length) {

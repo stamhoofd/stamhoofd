@@ -1,4 +1,6 @@
 import { AutoEncoder, field, NumberDecoder, StringDecoder } from '@stamhoofd/common-encoding';
+import { compareCheckoutMethods, comparePaymentMethods } from '@stamhoofd/components/webshops/orderListMetadata';
+import { CheckoutMethodType, PaymentMethod } from '@stamhoofd/structures';
 import type { InMemoryFilterDefinitions } from '@stamhoofd/structures/filters/InMemoryFilter.js';
 import type { SortDefinition, SortDefinitions } from '@stamhoofd/common-filters/Sorters';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilterTypes';
@@ -89,7 +91,23 @@ const statusRank = new Map(Object.values(OrderStatus).map((status, index) => [st
 
 export type OrderSortItem = SortItem & { key: OrderIndexKey };
 
-export function groupedOrderKey(key: OrderIndexKey, value: IDBValidKey | undefined): IDBValidKey {
+export function getMethodRanks(key: OrderIndexKey) {
+    let methods: string[];
+    if (key === OrderIndexedDBIndex.CheckoutMethod) {
+        methods = Object.values(CheckoutMethodType).sort(compareCheckoutMethods);
+    } else if (key === OrderIndexedDBIndex.PaymentMethod) {
+        methods = Object.values(PaymentMethod).sort(comparePaymentMethods);
+    } else {
+        return null;
+    }
+    // Missing methods are stored as the empty string and sort first in ascending order.
+    return new Map(['', ...methods].map((method, rank) => [method.toLocaleLowerCase(), rank]));
+}
+
+export function groupedOrderKey(key: OrderIndexKey, value: IDBValidKey | undefined, methodRanks = getMethodRanks(key)): IDBValidKey {
+    if (methodRanks && typeof value === 'string') {
+        return methodRanks.get(value) ?? value;
+    }
     if (key === OrderIndexedDBIndex.Status && typeof value === 'string') {
         return statusRank.get(value) ?? value;
     }

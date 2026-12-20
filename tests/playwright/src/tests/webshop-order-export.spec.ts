@@ -11,6 +11,7 @@ import type { User } from '@stamhoofd/models';
 import { OrderFactory, Organization, OrganizationFactory, Ticket, Token, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
+    OrderStatus,
     PaymentMethod,
     Permissions,
     STPackageBundle,
@@ -472,7 +473,7 @@ test.describe('Webshop order list @table-list-view', () => {
             productCount: 1,
             paymentMethods: [PaymentMethod.PointOfSale],
         });
-        await new OrderFactory({ webshop, firstName: 'Bob', lastName: 'Peeters' }).create();
+        await new OrderFactory({ webshop, firstName: 'Bob', lastName: 'Peeters', status: OrderStatus.Completed }).create();
         await new OrderFactory({ webshop, firstName: 'Jane', lastName: 'Janssens' }).create();
         const admin = await new UserFactory({
             organization,
@@ -505,7 +506,15 @@ test.describe('Webshop order list @table-list-view', () => {
 
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
         await page.getByRole('radio', { name: 'Lijst' }).click();
+        await page.getByRole('combobox', { name: 'Groeperen op' }).selectOption('status');
         await page.mouse.click(10, 10);
+        const headers = list.getByRole('heading', { level: 2 });
+        await expect(headers).toHaveText(['Nieuw', 'Voltooid']);
+        await page.getByRole('button', { name: 'Weergave', exact: true }).click();
+        await page.getByRole('combobox', { name: 'Volgorde groepen' }).selectOption('DESC');
+        await page.keyboard.press('Escape');
+        await expect(headers).toHaveText(['Voltooid', 'Nieuw']);
+        await expect(list.getByTestId('table-row')).toContainText(['Bob Peeters', 'Jane Janssens']);
         const row = list.getByTestId('table-row').filter({ hasText: 'Jane Janssens' });
         await expect(row).toBeVisible();
         await row.scrollIntoViewIfNeeded();

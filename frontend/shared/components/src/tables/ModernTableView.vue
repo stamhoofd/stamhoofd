@@ -66,6 +66,7 @@
             <TableListBody
                 v-if="list && preferences"
                 :fetcher="tableObjectFetcher"
+                :grouping="preferences.grouping.value"
                 :selection="selection"
                 :name="props.listRowName ?? rowName"
             >
@@ -544,7 +545,7 @@ watchEffect(() => {
             key: sortBy.value.id,
             order: sortDirection.value,
         },
-    ]);
+    ], list.value ? preferences?.grouping.value : null);
 });
 
 const emit = defineEmits<{

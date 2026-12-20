@@ -109,7 +109,7 @@ test('keeps list fields independent of column visibility when switching and reop
     expect.soft(label.top - control.bottom).toBeGreaterThanOrEqual(12);
     expect(page.getByTestId('sheet-handle').query()).toBeNull();
     expect(field('Naam').query()).toBeNull();
-    expect(dropdown('Groeperen op').query()).toBeNull();
+    await expect.element(dropdown('Groeperen op')).toHaveValue('');
     await field('Status').click();
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
     await dropdown('Sorteren op').selectOptions('number');
@@ -282,4 +282,34 @@ test('counts a question and a built-in column with the same id separately', asyn
     await expect.element(field('Nummer')).toHaveAttribute('aria-checked', 'false');
     await expect.element(field('number')).toHaveAttribute('aria-checked', 'true');
     await expect.element(field('number')).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('keeps grouping independent of visible fields and row order, only in list mode', async () => {
+    const { trigger, onSort } = await showMenu();
+    const group = dropdown('Groeperen op');
+    const direction = dropdown('Volgorde groepen');
+    await expect.element(direction).toBeDisabled();
+    await field('Status').click();
+    await group.selectOptions('status');
+    await expect.element(direction).toHaveValue('ASC');
+    await direction.selectOptions('DESC');
+    await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
+    await expect.element(dropdown('Volgorde rijen')).toHaveValue('ASC');
+    expect(onSort).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(trigger).toHaveAttribute('aria-description', 'Groepering actief');
+    await trigger.click();
+    await expect.element(direction).toHaveValue('DESC');
+    await page.getByRole('radio', { name: 'Kolommen' }).click();
+    await expect.element(group).toBeDisabled();
+    await expect.element(group).toHaveValue('');
+    await expect.element(direction).toBeDisabled();
+    await page.getByRole('radio', { name: 'Lijst' }).click();
+    await expect.element(group).toHaveValue('status');
+    await expect.element(direction).toHaveValue('DESC');
+    await group.selectOptions('');
+    await expect.element(direction).toBeDisabled();
+    await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
+    await page.getByRole('button', { name: 'Klaar' }).click();
+    expect(trigger.element().hasAttribute('aria-description')).toBe(false);
 });
