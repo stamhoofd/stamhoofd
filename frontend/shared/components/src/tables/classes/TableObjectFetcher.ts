@@ -362,11 +362,13 @@ export class TableObjectFetcher<O extends { id: string }> {
             }
 
             const fetchUntil = this.totalFilteredCount !== null ? Math.min(this.totalFilteredCount, this.currentEndIndex + 1 + this.fetchMargin) : (this.currentEndIndex + 1 + this.fetchMargin); // +1 is required to convert index to total items
-            if (fetchUntil > this.objects.length) {
+            // A full page can end at a stale count while its cursor still has another matching order.
+            const verifyEnd = !!this.groupedIds && this.objects.length > 0 && this.objects.length === this.totalFilteredCount;
+            if (fetchUntil > this.objects.length || verifyEnd) {
                 console.log('has ', this.objects.length, 'objects', 'fetch until', fetchUntil);
 
                 // Fetch next page
-                const limit = Math.max(this.minimumLimit, Math.min(this.limit, fetchUntil - this.objects.length));
+                const limit = verifyEnd ? 1 : Math.max(this.minimumLimit, Math.min(this.limit, fetchUntil - this.objects.length));
 
                 // Override limit
                 this.nextRequest.limit = limit;
@@ -395,7 +397,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     const overlaps = ids.size !== data.results.length || data.results.some(o => groupedIds.has(o.id));
                     const expected = this.totalFilteredCount;
                     const loaded = this.objects.length + data.results.length;
-                    const endsEarly = !data.next && this.objects.length > 0 && expected !== null && loaded < expected;
+                    const endsEarly = !data.next && expected !== null && loaded < expected;
                     if (overlaps || endsEarly || (expected !== null && loaded > expected)) {
                         this.recoverGroupedPages();
                         return;
@@ -416,7 +418,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     }
                     return o;
                 });
-                this.nextRequest = data.next ?? null;
+                this.nextRequest = verifyEnd ? null : data.next ?? null;
 
                 if (!this.groupedIds && STAMHOOFD.environment === 'development') {
                     for (const o of this.objects) {

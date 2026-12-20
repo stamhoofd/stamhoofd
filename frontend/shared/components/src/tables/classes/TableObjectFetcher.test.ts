@@ -199,6 +199,48 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
+    test('checks for more grouped orders when a full page ends at the original count', async () => {
+        const orders = Array.from({ length: 21 }, (_, i) => ({ id: String(i) }));
+        const fetchCount = vi.fn<ObjectFetcher<Item>['fetchCount']>().mockResolvedValueOnce(20).mockResolvedValue(21);
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async (request) => {
+            const start = Number(request.pageFilter?.start ?? 0);
+            const results = orders.slice(start, start + request.limit);
+            const next = results.length === request.limit
+                ? new LimitedFilteredRequest({ limit: request.limit, pageFilter: { start: start + request.limit } })
+                : undefined;
+            return { results, next };
+        });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+        table.minimumLimit = 10;
+        table.limit = 10;
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 19);
+        await flushPromises();
+        expect(table.totalFilteredCount).toBe(21);
+        table.setVisible(0, 20);
+        await flushPromises();
+        expect(table.objects).toEqual(orders);
+        expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
+    test('recovers when the first grouped page is shorter than its count', async () => {
+        const orders = [{ id: 'a' }, { id: 'b' }];
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockResolvedValueOnce({ results: orders.slice(0, 1) })
+            .mockResolvedValue({ results: orders });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount: async () => 2 } });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 1);
+        await flushPromises();
+        expect(table.totalFilteredCount).toBe(2);
+        expect(table.objects).toEqual(orders);
+        expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
     test.each([false, true])('reloads grouped rows if a page contains more orders than counted (late count: %s)', async (late) => {
         const orders = Array.from({ length: 13 }, (_, i) => ({ id: String(i) }));
         let release!: (count: number) => void;

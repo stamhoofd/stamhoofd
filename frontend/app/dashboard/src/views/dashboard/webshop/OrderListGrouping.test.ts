@@ -9,7 +9,9 @@ import { compareIndexKeys, getOrderIndexKey, groupedOrderKey, OrderIndexedDBInde
 function fields() {
     const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: order => order.status });
     const payment = new Column<PrivateOrderWithTickets, string>({ name: 'paymentMethod', enabled: false, icon: 'card', getValue: () => 'Bancontact, iDEAL' });
-    return { status, payment, list: getOrderListFields([status, payment]) };
+    const method = new Column<PrivateOrderWithTickets, string>({ name: 'checkoutMethod', enabled: false, getValue: () => '' });
+    const time = new Column<PrivateOrderWithTickets, string>({ name: 'timeSlotTime', enabled: false, getValue: () => '' });
+    return { status, payment, list: getOrderListFields([status, payment, method, time]) };
 }
 
 function orders() {
@@ -63,6 +65,15 @@ test.each([
             expect(group.getStyle!(key)).toEqual(orderStatusGroup.getStyle(order.status));
             expect(splitIndexFilter({ $not: filter }, null).coversFilter).toBe(true);
         }
+    }
+});
+
+test('keeps row fields available without offering unavailable grouping options', () => {
+    const [, first] = orders();
+    for (const id of ['timeSlot', 'checkoutMethod']) {
+        const field = getOrderListFields([]).find(column => column.id === id)!;
+        expect(field.group).toBeUndefined();
+        expect(field.getFormattedValue(first)).toBe(fields().list.find(column => column.id === id)!.getFormattedValue(first));
     }
 });
 
