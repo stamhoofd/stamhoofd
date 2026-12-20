@@ -13,7 +13,10 @@ export function useGroupsRelationFetcher() {
     } });
     const fetchRegistrationPeriods = useFetchRegistrationPeriods();
 
-    return ({ periodId, type, defaultPeriodId, isPeriodRequired, organizationIds }: { periodId?: string; type?: GroupType | GroupType[]; defaultPeriodId?: string; isPeriodRequired?: boolean; organizationIds?: string[] } = {}) => {
+    /**
+     * @param showCount Set to false when the table that uses the filter can return fewer members than the group has.
+     */
+    return ({ periodId, type, defaultPeriodId, isPeriodRequired, organizationIds, showCount = true }: { periodId?: string; type?: GroupType | GroupType[]; defaultPeriodId?: string; isPeriodRequired?: boolean; organizationIds?: string[]; showCount?: boolean } = {}) => {
         const filter: StamhoofdFilter = {};
 
         if (type) {
@@ -75,7 +78,7 @@ export function useGroupsRelationFetcher() {
             getDescription,
             getImage: group => group.settings.squarePhoto,
             getInitials: getGroupInitials,
-            getCount: group => group.getMemberCount(),
+            getCount: showCount ? group => group.getMemberCount() : undefined,
             filter,
             subFilter,
             sort: [{ key: 'name', order: SortItemDirection.ASC }, { key: 'periodId', order: SortItemDirection.ASC }],

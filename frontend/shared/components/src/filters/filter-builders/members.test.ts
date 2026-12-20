@@ -1,6 +1,6 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { DefaultAgeGroup, Group, GroupSettings, GroupType, MemberResponsibility, Organization, Permissions, Platform, PlatformConfig, PlatformMembershipType, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { DefaultAgeGroup, Event, Group, GroupCategoryTree, GroupSettings, GroupType, MemberResponsibility, Organization, Permissions, Platform, PlatformConfig, PlatformMembershipType, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { describe, expect, test } from 'vitest';
@@ -12,7 +12,8 @@ import { MultipleChoiceFilterBuilder } from '../MultipleChoiceUIFilter';
 import type { RelationUIFilter } from '../RelationUIFilter';
 import { RelationFilterBuilder } from '../RelationUIFilter';
 import type { UIFilter, UIFilterBuilder } from '../UIFilter';
-import { useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from './members';
+import type { MemberTableScope } from './members';
+import { getMemberTableScope, useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from './members';
 
 const kapoenen = DefaultAgeGroup.create({ names: ['Kapoenen'] });
 const groepsleiding = MemberResponsibility.create({ name: 'Groepsleiding' });
@@ -28,7 +29,7 @@ function createPlatform() {
     });
 }
 
-function getFilterBuilders({ platform, organization, app, organizationAdminOnly = false }: { platform: Platform; organization: Organization | null; app: 'dashboard' | 'admin'; organizationAdminOnly?: boolean }) {
+function getFilterBuilders({ platform, organization, app, organizationAdminOnly = false, scope }: { platform: Platform; organization: Organization | null; app: 'dashboard' | 'admin'; organizationAdminOnly?: boolean; scope?: MemberTableScope }) {
     const context = new SessionContext(organization, platform);
     const fullAccess = Permissions.create({ level: PermissionLevel.Full });
     context.user = UserWithMembers.create({
@@ -41,7 +42,7 @@ function getFilterBuilders({ platform, organization, app, organizationAdminOnly 
     let builders: UIFilterBuilder[] = [];
     render(defineComponent({
         setup() {
-            builders = useAdvancedMemberWithRegistrationsBlobUIFilterBuilders().filterBuilders.value;
+            builders = useAdvancedMemberWithRegistrationsBlobUIFilterBuilders({ scope }).filterBuilders.value;
             return () => null;
         },
     }), {
@@ -226,6 +227,90 @@ describe('quick filters for members of an organization', () => {
         const read = readFilter(root, filter);
         expect(read.builder).toBe(findBuilder(builders, $t('%BU'), GroupUIFilterBuilder));
         expect(read.build()).toEqual(filter);
+    });
+});
+
+describe('quick filters for a table with a part of the members of an organization', () => {
+    const platform = createPlatform();
+    const organization = Organization.create({ name: 'Scouts Gent' });
+    const periodId = organization.period.period.id;
+
+    function createGroup(type: GroupType) {
+        return Group.create({
+            type,
+            periodId,
+            settings: GroupSettings.create({ name: new TranslatedString('Kapoenen'), registeredMembers: 12 }),
+        });
+    }
+
+    function getCountOption(builder: RelationFilterBuilder<string | number | boolean | Date | null>, type: GroupType) {
+        const object = type === GroupType.EventRegistration
+            ? Event.create({ name: 'Kamp', group: createGroup(type) })
+            : createGroup(type);
+        return builder.relationFetcher.resultsToOptions([object])[0];
+    }
+
+    function setup(scope?: MemberTableScope) {
+        TestUtils.setEnvironment('userMode', 'organization');
+        return getFilterBuilders({ platform, organization, app: 'dashboard', scope }).builders;
+    }
+
+    test('a table with every member shows Wachtlijst and the number of members per group', () => {
+        const builders = setup({ type: 'all' });
+        expect(builders.slice(1, 4).map(b => b.name)).toEqual([$t('%wH'), $t('%1IQ'), $t('%1IR')]);
+        expect(getCountOption(findBuilder(builders, $t('%wH'), RelationFilterBuilder), GroupType.Membership).count).toBe(12);
+        expect(getCountOption(findBuilder(builders, $t('%1IQ'), RelationFilterBuilder), GroupType.WaitingList).count).toBe(12);
+        expect(getCountOption(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBe(12);
+    });
+
+    test('a table with only registered members has no Wachtlijst quick filter', () => {
+        const builders = setup({ type: 'registered', periodId });
+        expect(builders.slice(1, 4).map(b => b.name)).toEqual([$t('%wH'), $t('%1IR'), $t('%H2')]);
+        expect(builders.map(b => b.name)).not.toContain($t('%1IQ'));
+    });
+
+    test('a table with only registered members of the current period shows the number of members per age group, not per activity', () => {
+        const builders = setup({ type: 'registered', periodId });
+        expect(getCountOption(findBuilder(builders, $t('%wH'), RelationFilterBuilder), GroupType.Membership).count).toBe(12);
+        expect(getCountOption(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBeUndefined();
+    });
+
+    test('a table with only registered members of another period shows no number of members per age group', () => {
+        const builders = setup({ type: 'registered', periodId: 'other-period' });
+        expect(getCountOption(findBuilder(builders, $t('%wH'), RelationFilterBuilder), GroupType.Membership).count).toBeUndefined();
+    });
+
+    test('a table with a part of the registered members, such as one age group, has no Wachtlijst quick filter and no numbers', () => {
+        const builders = setup({ type: 'limited-registered' });
+        expect(builders.slice(1, 4).map(b => b.name)).toEqual([$t('%wH'), $t('%1IR'), $t('%H2')]);
+        expect(getCountOption(findBuilder(builders, $t('%wH'), RelationFilterBuilder), GroupType.Membership).count).toBeUndefined();
+        expect(getCountOption(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBeUndefined();
+    });
+
+    test('a table with another part of the members, such as a waiting list, keeps the group quick filters without numbers', () => {
+        const builders = setup({ type: 'limited' });
+        expect(builders.slice(1, 4).map(b => b.name)).toEqual([$t('%wH'), $t('%1IQ'), $t('%1IR')]);
+        expect(getCountOption(findBuilder(builders, $t('%wH'), RelationFilterBuilder), GroupType.Membership).count).toBeUndefined();
+        expect(getCountOption(findBuilder(builders, $t('%1IQ'), RelationFilterBuilder), GroupType.WaitingList).count).toBeUndefined();
+        expect(getCountOption(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBeUndefined();
+    });
+});
+
+describe('getMemberTableScope', () => {
+    const empty = { customFilter: null, group: null, category: null, periodId: null, hasOrganization: true };
+
+    test.each([
+        { label: 'all members of all periods', props: {}, scope: { type: 'all' } },
+        { label: 'all members of the platform', props: { hasOrganization: false }, scope: { type: 'all' } },
+        { label: 'Alle leden of a period', props: { periodId: 'period-1' }, scope: { type: 'registered', periodId: 'period-1' } },
+        { label: 'members with a registration in a period on the platform', props: { periodId: 'period-1', hasOrganization: false }, scope: { type: 'limited' } },
+        { label: 'a category', props: { category: GroupCategoryTree.create({}), periodId: 'period-1' }, scope: { type: 'limited-registered' } },
+        { label: 'an age group', props: { group: Group.create({ type: GroupType.Membership }), periodId: 'period-1' }, scope: { type: 'limited-registered' } },
+        { label: 'a waiting list', props: { group: Group.create({ type: GroupType.WaitingList }) }, scope: { type: 'limited' } },
+        { label: 'an activity', props: { group: Group.create({ type: GroupType.EventRegistration }) }, scope: { type: 'limited' } },
+        { label: 'a custom filter', props: { customFilter: { responsibilities: { $elemMatch: { endDate: null } } } }, scope: { type: 'limited' } },
+    ])('$label', ({ props, scope }) => {
+        expect(getMemberTableScope({ ...empty, ...props })).toEqual(scope);
     });
 });
 

@@ -14,7 +14,10 @@ export function useEventGroupsRelationFetcher() {
 
     const organization = useOrganization();
 
-    return ({ periodId }: { periodId?: string } = {}) => {
+    /**
+     * @param showCount Set to false when the table that uses the filter can return fewer members than the activity has.
+     */
+    return ({ periodId, showCount = true }: { periodId?: string; showCount?: boolean } = {}) => {
         const filter = periodId
             ? {
                     group: {
@@ -31,7 +34,7 @@ export function useEventGroupsRelationFetcher() {
             getName: event => event.name,
             getValue: event => getGroup(event).id,
             getImage: event => event.meta.coverPhoto,
-            getCount: event => getGroup(event).getMemberCount(),
+            getCount: showCount ? event => getGroup(event).getMemberCount() : undefined,
             getDescription: (event) => {
                 if (!organization.value) {
                     const organizationName = event.meta.organizationCache?.name;
