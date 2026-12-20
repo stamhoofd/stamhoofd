@@ -1491,6 +1491,13 @@ describe('Local webshop order sorting', () => {
         vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
             await onResultsReceived([other.clone()]);
         });
+        const fetched: [string, number][] = [];
+        manager.orders.eventBus.addListener(fetched, 'fetched', (updated) => {
+            for (const order of updated) {
+                fetched.push([order.id, order.openBalance]);
+            }
+        });
+        onTestFinished(() => manager.orders.eventBus.removeListener(fetched));
         const confirmed: [string, PaymentStatus][] = [];
         const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
             if (reversed) {
@@ -1518,6 +1525,7 @@ describe('Local webshop order sorting', () => {
         expect(verify).toHaveBeenCalledExactlyOnceWith(other.id);
         expect((await store.get(displayed.id))!.openBalance).toBe(reversed ? 100 : 0);
         await expect(store.get(other.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        expect.soft(fetched).toEqual([[displayed.id, reversed ? 100 : 0]]);
         expect.soft(confirmed).toEqual([['payment', reversed ? PaymentStatus.Created : PaymentStatus.Succeeded]]);
         expect.soft(displayed.openBalance).toBe(reversed ? 100 : 0);
         expect(other.openBalance).toBe(100);

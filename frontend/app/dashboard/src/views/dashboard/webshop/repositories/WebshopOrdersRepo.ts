@@ -419,33 +419,59 @@ export class WebshopOrdersRepo {
 
     /** Reconcile the PATCH response and return the order IDs whose payments could not be verified. */
     async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
-        const { changed, conflicts } = await this.store.updatePayments(ids, payments, snapshot);
-        if (changed.length) {
-            await this.eventBus.sendEvent('fetched', changed);
+        const { changed, conflicts, accepted } = await this.store.updatePayments(ids, payments, snapshot);
+        if (!conflicts.size) {
+            if (changed.length) {
+                await this.eventBus.sendEvent('fetched', changed);
+            }
+            return new Set<string>();
         }
-        // A sync or another PATCH may have observed a reversal in the same second.
-        const unresolved: string[] = [];
+
+        const unresolved = new Set<string>();
         for (const id of conflicts) {
-            const fresh = await this.fetchAndNotify(id).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
-            if (!fresh) {
-                unresolved.push(id);
+            const fresh = await this.fetchAndStoreOrder(id).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+            if (fresh) {
+                accepted.set(id, fresh);
+            } else {
+                unresolved.add(id);
+            }
+        }
+        if (unresolved.size) {
+            await this.store.invalidatePayments([...unresolved], { baseRevision: snapshot.revision, payments: new Map() });
+        }
+
+        // Another tab can reverse an earlier payment while we verify an unrelated conflict.
+        await this.store.refreshSyncEvents(accepted, snapshot);
+        const patched = new Set(payments.keys());
+        payments.clear();
+        const fetched: PrivateOrder[] = [];
+        const deleted: PrivateOrder[] = [];
+        for (const id of ids) {
+            const order = accepted.get(id);
+            if (!order || this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id)) {
+                unresolved.add(id);
                 continue;
             }
-            if (fresh.status === OrderStatus.Deleted) {
+            if (order.status === OrderStatus.Deleted) {
+                deleted.push(order);
                 continue;
             }
-            for (const item of fresh.balanceItems) {
+            fetched.push(order);
+            for (const item of order.balanceItems) {
                 for (const { payment } of item.payments) {
-                    if (payments.has(payment.id)) {
+                    if (patched.has(payment.id)) {
                         payments.set(payment.id, payment);
                     }
                 }
             }
         }
-        if (unresolved.length) {
-            await this.store.invalidatePayments(unresolved, { baseRevision: snapshot.revision, payments: new Map() });
+        if (fetched.length) {
+            await this.eventBus.sendEvent('fetched', fetched);
         }
-        return new Set(unresolved);
+        if (deleted.length) {
+            await this.eventBus.sendEvent('deleted', deleted);
+        }
+        return unresolved;
     }
 
     async refreshInvalidatedCandidates(ids: ReadonlySet<string>, signal?: AbortSignal) {
@@ -1072,7 +1098,7 @@ export class OrdersStore {
             } catch (retryError) {
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(retryError);
                 await this.invalidatePayments(ids, { baseRevision: snapshot.revision, payments });
-                return { changed: [], conflicts: new Set<string>() };
+                return { changed: [], conflicts: new Set<string>(), accepted: new Map<string, PrivateOrder>() };
             }
         }
     }
@@ -1112,6 +1138,7 @@ export class OrdersStore {
         const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
         const conflicts = new Set<string>();
         const changed: PrivateOrder[] = [];
+        const accepted = new Map<string, PrivateOrder>();
         const syncRevisions = new Map<string, number>();
         await Promise.all(ids.map(async (id) => {
             const [stored, revisions] = await Promise.all([this.readOrder(id, transaction), paymentRevisions(transaction, id)]);
@@ -1142,6 +1169,7 @@ export class OrdersStore {
                 // One conflicting payment requires verification of the entire order before publishing its balance.
                 return;
             }
+            accepted.set(id, order);
             if (alreadyConfirmed && !updated) {
                 // A concurrent sync can see the new payment status before the balance item's paid amount changes.
                 order.updatePricePaid();
@@ -1157,7 +1185,7 @@ export class OrdersStore {
         for (const [id, payment] of payments) {
             confirmed.set(id, payment);
         }
-        return { changed, conflicts };
+        return { changed, conflicts, accepted };
     }
 
     private orderPayments(order: PrivateOrder) {
