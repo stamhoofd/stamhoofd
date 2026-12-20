@@ -1,7 +1,9 @@
+import '@stamhoofd/scss/base/reset.scss';
+import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { cdp, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import STMenu from './STMenu.vue';
@@ -526,6 +528,52 @@ async function renderSubMenu(prefix: 'search' | 'field' | 'none', options: { can
     }), { global: { provide: { reactive_navigation_can_pop: options.canPop ?? true, reactive_navigation_pop: pop } } });
     return { screen, pop, text, clicks };
 }
+
+/** The box around the center of the element in which a tap lands on that element, measured in steps of half a pixel. */
+function touchArea(element: Element) {
+    const rect = element.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const reach = (dx: number, dy: number) => {
+        let distance = 0;
+        while (distance < 100 && element.contains(document.elementFromPoint(x + dx * (distance + 0.5), y + dy * (distance + 0.5)))) {
+            distance += 0.5;
+        }
+        return distance;
+    };
+    const area = { left: x - reach(-1, 0), right: x + reach(1, 0), top: y - reach(0, -1), bottom: y + reach(0, 1) };
+    const corners = [[area.left, area.top], [area.right, area.top], [area.left, area.bottom], [area.right, area.bottom]]
+        .map(([cornerX, cornerY]) => element.contains(document.elementFromPoint(cornerX, cornerY)));
+    return { ...area, width: area.right - area.left, height: area.bottom - area.top, corners };
+}
+
+test('gives the back arrow a touch area of at least 44 × 44 px on touch screens, without making the header higher', async () => {
+    for (const prefix of ['search', 'field'] as const) {
+        const { screen } = await renderSubMenu(prefix);
+        // Room around the menu, so every point of the touch area lies inside the viewport
+        screen.container.style.padding = '50px';
+        const back = screen.getByRole('button', { name: 'Terug' }).element();
+        const header = back.closest('.header')!.getBoundingClientRect();
+
+        expect(touchArea(back).width).toBeLessThan(44);
+
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+        try {
+            expect(matchMedia('(pointer: coarse)').matches).toBe(true);
+            const area = touchArea(back);
+            expect(area.width).toBeGreaterThanOrEqual(44);
+            expect(area.height).toBeGreaterThanOrEqual(44);
+            expect(area.corners).toEqual([true, true, true, true]);
+            // A bottom sheet has its handle right above the header
+            expect(back.contains(document.elementFromPoint(area.left + 1, header.top - 1))).toBe(false);
+            expect(back.getBoundingClientRect().width).toBe(20);
+            expect(back.closest('.header')!.getBoundingClientRect().height).toBe(40);
+        } finally {
+            await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+        }
+        await screen.unmount();
+    }
+});
 
 /** Types in the focused input like a person: the value changes and the input event updates the v-model. */
 async function type(value: string) {
