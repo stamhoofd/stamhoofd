@@ -12,7 +12,7 @@ import { IndexBoxDecoder } from './IndexBox';
 import { filterNeedsTickets } from './orderTicketFilters';
 import type { OrderIndexedDBIndex } from './ordersIndexedDBSorters';
 import { WebshopDatabase } from './repositories/WebshopDatabase';
-import { OrdersStore, WebshopOrdersRepo } from './repositories/WebshopOrdersRepo';
+import { OrdersStore, StalePaymentError, WebshopOrdersRepo } from './repositories/WebshopOrdersRepo';
 import { WebshopSettingsStore } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsRepo, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import type { SyncProgress } from './repositories/syncProgress';
@@ -314,7 +314,7 @@ export class WebshopManager {
         ids?: string[];
         idOffset?: number;
         signal?: AbortSignal;
-    }): Promise<number> {
+    }, retry = true): Promise<number> {
         const db = await this.database.get();
         const openTransaction = db.transaction([OrdersStore.storeName, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');
         const decoder = new IndexBoxDecoder(PrivateOrderWithTickets as Decoder<PrivateOrderWithTickets>);
@@ -347,8 +347,18 @@ export class WebshopManager {
                     order.tickets = await this.tickets.getForOrder(order.id, true, openTransaction);
                 }
 
+                retry = false;
                 options.callback(order);
             },
+        }).catch(async (error: unknown) => {
+            if (error instanceof StalePaymentError && error.orderId && error.invalidation && !options.signal?.aborted) {
+                // A network refresh ends the cursor transaction. Only restart if no rows were delivered.
+                const fresh = await this.orders.fetchById(error.orderId, error.invalidation);
+                if (fresh && retry) {
+                    return this.streamOrdersWithPatchedTickets(options, false);
+                }
+            }
+            throw error;
         });
     }
 

@@ -35,12 +35,14 @@ function orderLoadingError(error: unknown) {
     });
 }
 
-function stalePaymentError() {
-    return new SimpleError({
-        code: 'loading_failed',
-        message: 'Local order payment data is stale',
-        human: $t('De betaalgegevens van deze bestelling zijn niet bijgewerkt op dit toestel. Vernieuw de bestellingen en probeer opnieuw.'),
-    });
+export class StalePaymentError extends SimpleError {
+    constructor(readonly orderId?: string, readonly invalidation?: string) {
+        super({
+            code: 'loading_failed',
+            message: 'Local order payment data is stale',
+            human: $t('De betaalgegevens van deze bestelling zijn niet bijgewerkt op dit toestel. Vernieuw de bestellingen en probeer opnieuw.'),
+        });
+    }
 }
 
 /**
@@ -303,7 +305,7 @@ export class WebshopOrdersRepo {
             if (invalidation || this.store.needsPaymentRefresh(order.id)) {
                 const fresh = await this.fetchById(order.id, invalidation);
                 if (!fresh || this.store.needsPaymentRefresh(order.id) || await this.store.paymentInvalidation(order.id)) {
-                    throw stalePaymentError();
+                    throw new StalePaymentError();
                 }
                 order.balanceItems = fresh.balanceItems;
             }
@@ -334,7 +336,7 @@ export class WebshopOrdersRepo {
         }
         if (unresolved.length) {
             await this.store.invalidatePayments(unresolved, new Map());
-            throw stalePaymentError();
+            throw new StalePaymentError();
         }
     }
 
@@ -803,7 +805,7 @@ export class OrdersStore {
 
     async get(id: string): Promise<PrivateOrder | undefined> {
         if (this.database.unsavedPayments.has(id)) {
-            throw stalePaymentError();
+            throw new StalePaymentError();
         }
         return (await this.readOrder(id))?.order;
     }
@@ -840,7 +842,7 @@ export class OrdersStore {
         return `${this.database.databaseName}:payment-refresh:${id}`;
     }
 
-    paymentInvalidation(id: string) {
+    async paymentInvalidation(id: string) {
         return Storage.keyValue.getItem(this.paymentInvalidationKey(id));
     }
 
@@ -879,7 +881,7 @@ export class OrdersStore {
         }
     }
 
-    private reconcilePayments(order: PrivateOrder, payments: Map<string, PrivatePayment>, preferOrder: (id: string) => boolean, pending?: Map<string, PrivatePayment>) {
+    private reconcilePayments(order: PrivateOrder, payments: Map<string, PrivatePayment>, preferOrder: (id: string) => boolean, pending?: Map<string, PrivatePayment>, onAccepted?: (id: string) => void) {
         let changed = false;
         // order.payments omits failed payments, which can also supersede an earlier confirmation.
         for (const item of order.balanceItems) {
@@ -891,6 +893,9 @@ export class OrdersStore {
                     continue;
                 }
                 if (payment.updatedAt > confirmed.updatedAt || (payment.updatedAt.getTime() === confirmed.updatedAt.getTime() && preferOrder(payment.id))) {
+                    if (payment.status !== confirmed.status || payment.updatedAt > confirmed.updatedAt) {
+                        onAccepted?.(payment.id);
+                    }
                     payments.set(payment.id, payment.clone());
                     continue;
                 }
@@ -948,7 +953,7 @@ export class OrdersStore {
     }
 
     /** Only read orders touched by a payment action, under the write lock shared with other stores and tabs. */
-    private async reconcileStoredPayments(order: PrivateOrder, transaction: IDBTransaction, pending?: Map<string, PrivatePayment>, snapshot?: PaymentSnapshot) {
+    private async reconcileStoredPayments(order: PrivateOrder, transaction: IDBTransaction, nextRevision: number, pending?: Map<string, PrivatePayment>, snapshot?: PaymentSnapshot) {
         if (order.status === OrderStatus.Deleted || !order.balanceItems.some(item => item.payments.length)) {
             return;
         }
@@ -957,7 +962,18 @@ export class OrdersStore {
             return;
         }
         const latest = await this.readPayments(order.id, transaction) ?? snapshot?.cleared?.get(order.id) ?? new Map<string, PrivatePayment>();
-        this.reconcilePayments(order, latest, id => canReplacePayment(snapshot, revisions, order.id, id, pending?.get(id)), pending);
+        // An older sync still in flight must not undo a same-second reversal. Only advance
+        // the changed payment, so overlapping syncs can still update other payments.
+        let changed = false;
+        this.reconcilePayments(order, latest, id => canReplacePayment(snapshot, revisions, order.id, id, pending?.get(id)), pending, (id) => {
+            if (snapshot && revisions.has(id)) {
+                revisions.set(id, nextRevision);
+                changed = true;
+            }
+        });
+        if (changed) {
+            transaction.objectStore(WebshopSettingsStore.storeName).put(revisions, [WebshopSettingsKeys.OrdersPaymentRevision, order.id]);
+        }
     }
 
     async putAll(orders: PrivateOrder[], { paymentTransaction, payments, snapshot }: { paymentTransaction?: IDBTransaction; payments?: Map<string, PrivatePayment>; snapshot?: PaymentSnapshot } = {}) {
@@ -969,7 +985,7 @@ export class OrdersStore {
         const trackSync = snapshot && revision !== undefined;
         const unsaved = new Map(this.database.unsavedPayments);
         if (!paymentTransaction && (revision || unsaved.size)) {
-            await Promise.all(orders.map(order => this.reconcileStoredPayments(order, transaction, unsaved.get(order.id), snapshot)));
+            await Promise.all(orders.map(order => this.reconcileStoredPayments(order, transaction, nextRevision, unsaved.get(order.id), snapshot)));
         }
         const confirmed = paymentTransaction ? orders : orders.filter(order => unsaved.has(order.id));
         if (confirmed.length) {
@@ -1109,10 +1125,15 @@ export class OrdersStore {
                     return;
                 }
                 if (this.database.unsavedPayments.has(value.value.id)) {
-                    reject(stalePaymentError());
+                    reject(new StalePaymentError());
                     return;
                 }
-                transform(value).then(async (decodedResult) => {
+                this.paymentInvalidation(value.value.id).then((invalidation) => {
+                    if (invalidation) {
+                        throw new StalePaymentError(value.value.id, invalidation);
+                    }
+                    return transform(value);
+                }).then(async (decodedResult) => {
                     if (compiledFilter && !compiledFilter(decodedResult)) {
                         totalIterationCount += 1;
                         next();
@@ -1258,7 +1279,7 @@ export class OrdersStore {
 
             request.onsuccess = () => {
                 if (this.database.unsavedPayments.size && request.result.some(order => this.database.unsavedPayments.has(order.value.id))) {
-                    reject(stalePaymentError());
+                    reject(new StalePaymentError());
                     return;
                 }
                 resolve(request.result);
