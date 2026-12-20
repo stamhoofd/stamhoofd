@@ -111,6 +111,29 @@ describe('DateUIFilter', () => {
         });
     });
 
+    describe('without a date on a nullable builder', () => {
+        const nullableBuilder = new DateFilterBuilder({ key: 'invoicedAt', name: 'Invoice date', nullable: true });
+
+        test.each([
+            [UIDateFilterMode.Equals, { invoicedAt: { $eq: null } }],
+            [UIDateFilterMode.NotEquals, { $not: { invoicedAt: { $eq: null } } }],
+        ])('%s filters on an empty date and reads back', (mode, expected) => {
+            const built = new DateUIFilter({ builder: nullableBuilder, value: null, mode }).build()!;
+            expect(built).toEqual(expected);
+
+            const decoded = nullableBuilder.fromFilter(built) as DateUIFilter;
+            expect(decoded).toBeInstanceOf(DateUIFilter);
+            expect(decoded.mode).toBe(mode);
+            expect(decoded.value).toBeNull();
+            expect(decoded.build()).toEqual(built);
+
+            const group = new GroupUIFilterBuilder({ builders: [nullableBuilder] }).fromFilter(built) as GroupUIFilter;
+            expect(group.filters).toHaveLength(1);
+            expect((group.filters[0] as DateUIFilter).mode).toBe(mode);
+            expect(group.build()).toEqual(built);
+        });
+    });
+
     test('every operator choice has a short form', () => {
         const filter = builder.create();
         const choices = filter.styledDescription.find(s => s.choices)?.choices ?? [];

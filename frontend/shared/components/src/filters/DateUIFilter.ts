@@ -35,6 +35,14 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> implements DateUIF
     }
 
     doBuild(): StamhoofdFilter {
+        // A nullable builder allows an empty date: Equals and NotEquals then filter on an empty value
+        if (this.value === null && this.mode === UIDateFilterMode.Equals) {
+            return { [this.builder.key]: { $eq: null } };
+        }
+        if (this.value === null && this.mode === UIDateFilterMode.NotEquals) {
+            return { $not: { [this.builder.key]: { $eq: null } } };
+        }
+
         switch (this.mode) {
             case UIDateFilterMode.Equals: return {
                 $and: [
