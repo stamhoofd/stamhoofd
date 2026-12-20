@@ -61,7 +61,9 @@ watchPostEffect((cleanup) => {
         sheet.showModal();
     }
     if (phone) {
-        cleanup(resetDrag);
+        if (props.variant === 'menu') {
+            cleanup(resetDrag);
+        }
         return;
     }
     const anchor = props.anchor;
