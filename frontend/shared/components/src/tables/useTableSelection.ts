@@ -208,9 +208,11 @@ export function useTableSelection<Value extends TableListable>(
             const count = matchingMarkedRows.value?.length ?? markedRows.size;
             if (markedRowsAreSelected.value) {
                 return count > 0 && count === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);
-            } else {
-                return partialSelectionCount.value !== 'blocked' && count === 0;
             }
+            if (!matchingMarkedRows.value && typeof partialSelectionCount.value === 'number') {
+                return partialSelectionCount.value === props.tableObjectFetcher.totalFilteredCount;
+            }
+            return partialSelectionCount.value !== 'blocked' && count === 0;
         },
         set: (selected: boolean) => {
             markedRowsAreSelected.value = !selected;
@@ -443,6 +445,34 @@ export function useTableSelection<Value extends TableListable>(
         }
     }
 
+    // Both menus are built synchronously. Resolve a lone selection beyond the loaded
+    // page as soon as the count is confirmed, without changing the bulk exclusions.
+    const needsHiddenSingle = computed(() => !markedRowsAreSelected.value && partialSelectionCount.value === 1
+        && (grouped.value || selectedInGroup.value) && values.value.length > 0
+        && values.value.every(row => markedRows.value.has(row.id)));
+    const hiddenSingleQuery = computed(() => needsHiddenSingle.value ? buildSelectionObject([...markedRows.value.values()], false) : null);
+    const hiddenSingle = shallowRef<{ query: TableActionSelection<Value>; row: Value } | null>(null);
+    watch(hiddenSingleQuery, async (query, _, onCleanup) => {
+        hiddenSingle.value = null;
+        if (!query) {
+            return;
+        }
+        const controller = new AbortController();
+        onCleanup(() => controller.abort());
+        const { signal } = controller;
+        try {
+            const request = new LimitedFilteredRequest({ ...query.filter, limit: 2 });
+            const { results, next } = await query.fetcher.fetch(request, { bulk: true, signal });
+            if (!signal.aborted && !next && results.length === 1) {
+                hiddenSingle.value = { query, row: results[0] };
+            }
+        } catch (error) {
+            if (!signal.aborted) {
+                reportCaughtException('browser.table.hidden_selection')(error);
+            }
+        }
+    });
+
     function buildMenuSelection() {
         const selection = buildSelectionObject();
         // Pin single-row actions to the remaining order while bulk actions keep the inverse filter.
@@ -450,6 +480,10 @@ export function useTableSelection<Value extends TableListable>(
             const remaining = values.value.filter(row => !selection.markedRows.has(row.id));
             if (remaining.length === 1) {
                 return { selection, singleSelection: buildSelectionObject(remaining, true) };
+            }
+            const single = hiddenSingle.value;
+            if (!remaining.length && single && single.query === hiddenSingleQuery.value) {
+                return { selection, singleSelection: buildSelectionObject([single.row], true) };
             }
         }
         return { selection };

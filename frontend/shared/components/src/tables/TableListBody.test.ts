@@ -1,4 +1,5 @@
-import { compileToInMemoryFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection } from '@stamhoofd/structures';
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { compileToInMemoryFilter, type CountFilteredRequest, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
@@ -7,9 +8,10 @@ import { Column } from './classes/Column';
 import type { TableGrouping } from './hooks/useTableViewPreferences';
 import { InMemoryTableAction, type TableAction } from './classes/TableAction';
 import { TableObjectFetcher } from './classes/TableObjectFetcher';
+import ModernTableView from './ModernTableView.vue';
 import TableActionsContextMenu from './TableActionsContextMenu.vue';
 import TableListBody from './TableListBody.vue';
-import { useTableSelection } from './useTableSelection';
+import { useTableSelection, VisibleRow } from './useTableSelection';
 
 type Item = { id: string; status?: string };
 
@@ -875,6 +877,8 @@ test.each([
     { entry: 'context', layout: 'columns' },
     { entry: 'general', layout: 'regrouped' },
     { entry: 'context', layout: 'regrouped' },
+    { entry: 'general', layout: 'unloaded' },
+    { entry: 'context', layout: 'unloaded' },
 ])('offers single-order actions in the $entry menu after refreshing 119 exclusions across pages ($layout)', async ({ entry, layout }) => {
     const { fetcher, grouping, selection, find, actions, present, orders } = await mountSortedOrders('Peeters');
     expect(selection.getExpectedSelectionLength()).toBe(1);
@@ -888,7 +892,25 @@ test.each([
     expect(fetcher.objects).toHaveLength(10);
     expect(selection.getExpectedSelectionLength()).toBe(1);
 
-    if (layout !== 'grouped') {
+    const remaining = orders[0];
+    if (layout === 'unloaded') {
+        const fetch = vi.spyOn(fetcher.objectFetcher, 'fetch');
+        orders.reverse();
+        grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+        fetcher.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping.value);
+        await expect.poll(() => fetcher.objects[0]?.id).toBe('0');
+        await expect.poll(() => selection.buildMenuSelection().singleSelection?.markedRows.has(remaining.id)).toBe(true);
+        fetcher.currentEndIndex = 19;
+        await fetcher.fetchIfNeeded();
+        await nextTick();
+        expect(fetcher.objects).toHaveLength(20);
+        expect(fetcher.objects.some(row => row.id === remaining.id)).toBe(false);
+        const lookups = fetch.mock.calls.filter(([, options]) => options?.bulk);
+        expect(lookups).toHaveLength(1);
+        expect(lookups[0][0]).toMatchObject({
+            search: 'Peeters', limit: 2, filter: { $not: { id: { $in: orders.slice(0, 119).map(order => order.id) } } },
+        });
+    } else if (layout !== 'grouped') {
         grouping.value = null;
         fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
         await expect.poll(() => fetcher.objects[0]?.id).toBe('119');
@@ -898,10 +920,12 @@ test.each([
             await expect.poll(() => fetcher.objects[0]?.id).toBe('119');
         }
     }
-    fetcher.reset(true, true);
-    await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
-    await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
-    expect(fetcher.objects).toHaveLength(10);
+    if (layout !== 'unloaded') {
+        fetcher.reset(true, true);
+        await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
+        await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
+        expect(fetcher.objects).toHaveLength(10);
+    }
     expect(fetcher.nextRequest).not.toBeNull();
 
     const names = ['Open', 'Bewerken', 'Kopieer'];
@@ -911,7 +935,13 @@ test.each([
             name, singleSelection: true, allowAutoSelectAll: false, handler: handled,
         }));
     }
-    if (entry === 'context') {
+    if (entry === 'context' && layout === 'unloaded') {
+        // The row that initiated the menu is no longer on the loaded page after sorting.
+        const row = new VisibleRow<Item>();
+        row.value = remaining;
+        row.cachedSelectionValue = true;
+        await selection.onRightClickRow(row, new MouseEvent('contextmenu'));
+    } else if (entry === 'context') {
         find('119')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
     }
     const props = entry === 'context'
@@ -931,7 +961,7 @@ test.each([
     expect(props.selection.markedRowsAreSelected).toBe(false);
     expect(props.selection.markedRows.size).toBe(119);
     await userEvent.click(titles.find(title => title.textContent === 'Open')!);
-    await expect.poll(() => handled.mock.calls).toEqual([[[orders[0]], true]]);
+    await expect.poll(() => handled.mock.calls).toEqual([[[remaining], true]]);
     await menu.unmount();
 });
 
@@ -1074,6 +1104,62 @@ test.each(['remaining order', 'new choice', 'failed count', 'new order'])('check
         expect(current.markedRowsAreSelected).toBe(false);
         expect([...current.markedRows.keys()]).toEqual(scenario === 'new choice' ? ['0'] : ['0', '1']);
     }
+});
+
+test('offers deselect all after a partial search hides the only exclusion and restores it on widening', async () => {
+    const orders = Array.from({ length: 121 }, (_, i) => ({ id: String(i) }));
+    const matches = (request: CountFilteredRequest) => (request.search ? orders.slice(1) : orders)
+        .filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers));
+    const present = vi.fn();
+    const table = reactive(new TableObjectFetcher<Item>({
+        objectFetcher: {
+            getBulkSort: sort => sort,
+            fetchCount: async request => matches(request).length,
+            fetch: async (request) => {
+                const rows = matches(request);
+                const results = rows.slice(0, request.limit);
+                return { results, next: rows.length > results.length ? new LimitedFilteredRequest({ ...request }) : undefined };
+            },
+        },
+    })) as unknown as TableObjectFetcher<Item>;
+    vi.spyOn(table, 'setVisible').mockImplementation(() => {});
+    table.currentEndIndex = 9;
+    render(ModernTableView<Item>, {
+        props: { title: 'Orders', allColumns: [groupColumn], tableObjectFetcher: table, columnConfigurationId: crypto.randomUUID() },
+        slots: { 'list-row': ({ row }: { row: Item }) => [h('span', row.id)] },
+        global: {
+            provide: {
+                $context: { platform: { config: { featureFlags: ['table-list-view'] } }, organization: null },
+                navigation_currentComponent: new ComponentWithProperties(ModernTableView<Item>, {}),
+                reactive_navigation_present: present,
+            },
+            config: { globalProperties: { $t, $isIOS: false } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+    const openMenu = () => {
+        document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!.click();
+        return present.mock.calls.at(-1)![0].components[0].properties;
+    };
+    const first = () => document.querySelector<HTMLInputElement>('[data-testid=table-row] input');
+    await expect.poll(() => table.objects.length).toBe(10);
+    const all = openMenu();
+    await all.actions.find((action: TableAction<Item>) => action.name === $t('%eH')).handle(all.selection);
+    await expect.poll(() => first()?.checked).toBe(true);
+    first()!.click();
+    const search = document.querySelector<HTMLInputElement>('[data-testid=search-input]')!;
+    await userEvent.fill(search, 'Peeters');
+    await expect.poll(() => table.totalFilteredCount).toBe(120);
+    await expect.poll(() => first()?.checked).toBe(true);
+    expect(table.objects.length).toBeLessThan(120);
+    const filtered = openMenu();
+    expect(filtered.actions.map((action: TableAction<Item>) => action.name)).toContain($t('%126'));
+    expect([...filtered.selection.markedRows.keys()]).toEqual(['0']);
+    await userEvent.fill(search, '');
+    await expect.poll(() => table.totalFilteredCount).toBe(121);
+    await expect.poll(() => first()?.checked).toBe(false);
+    expect([...openMenu().selection.markedRows.keys()]).toEqual(['0']);
 });
 
 test('only ignores a hidden exclusion once all distinct grouped rows have loaded', async () => {
