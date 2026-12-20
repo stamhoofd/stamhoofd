@@ -267,8 +267,8 @@ export class TableObjectFetcher<O extends { id: string }> {
     private receiveFilteredCount(count: number) {
         this.totalFilteredCount = count;
         this.fetchingFilteredCount = false;
-        // The last page can arrive before its count, leaving no cursor for the missing rows.
-        if (this.groupedIds && !this.nextRequest && this.objects.length < count) {
+        // A sync between the count and the page read can add or remove rows.
+        if (this.groupedIds && (this.objects.length > count || (!this.nextRequest && this.objects.length < count))) {
             this.recoverGroupedPages();
         }
     }
@@ -394,8 +394,9 @@ export class TableObjectFetcher<O extends { id: string }> {
                     const ids = new Set(data.results.map(o => o.id));
                     const overlaps = ids.size !== data.results.length || data.results.some(o => groupedIds.has(o.id));
                     const expected = this.totalFilteredCount;
-                    const endsEarly = !data.next && this.objects.length > 0 && expected !== null && this.objects.length + data.results.length < expected;
-                    if (overlaps || endsEarly) {
+                    const loaded = this.objects.length + data.results.length;
+                    const endsEarly = !data.next && this.objects.length > 0 && expected !== null && loaded < expected;
+                    if (overlaps || endsEarly || (expected !== null && loaded > expected)) {
                         this.recoverGroupedPages();
                         return;
                     }

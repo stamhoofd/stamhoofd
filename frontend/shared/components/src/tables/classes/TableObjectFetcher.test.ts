@@ -199,6 +199,42 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
+    test.each([false, true])('reloads grouped rows if a page contains more orders than counted (late count: %s)', async (late) => {
+        const orders = Array.from({ length: 13 }, (_, i) => ({ id: String(i) }));
+        let release!: (count: number) => void;
+        const delayed = new Promise<number>((resolve) => {
+            release = resolve;
+        });
+        const fetchCount = vi.fn<ObjectFetcher<Item>['fetchCount']>()
+            .mockResolvedValue(13)
+            .mockReturnValueOnce(late ? delayed : Promise.resolve(12));
+        let page = 0;
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async () => {
+            page++;
+            return page % 2 === 1
+                ? { results: orders.slice(0, 10), next: new LimitedFilteredRequest({ limit: 10 }) }
+                : { results: orders.slice(10) };
+        });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+        table.minimumLimit = 10;
+        table.limit = 10;
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 12);
+        await flushPromises();
+        if (late) {
+            expect(fetch).toHaveBeenCalledTimes(2);
+            release(12);
+            await flushPromises();
+        }
+        expect(table.totalFilteredCount).toBe(13);
+        expect(table.totalCount).toBe(13);
+        expect(table.objects).toEqual(orders);
+        expect(table.errorState).toBeNull();
+        expect(fetchCount).toHaveBeenCalledTimes(2);
+        table.destroy();
+    });
+
     test('only active list grouping reaches the query and changing direction resets pagination', async () => {
         const scope = effectScope();
         const flags = reactive<string[]>([]);
