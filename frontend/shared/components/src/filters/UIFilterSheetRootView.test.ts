@@ -594,6 +594,97 @@ describe('UIFilterSheetRootView with the keyboard', () => {
         await expect.poll(() => sheet()).toBeNull();
         expect(filter.build()).toEqual({ groupId: { $in: ['kapoenen'] } });
     });
+
+    describe('in a relation filter, where the server searches the values', () => {
+        const groupNames = ['Kapoenen', 'Welpen', 'Jong Givers', 'Givers'];
+        const requestedSearches: (string | null)[] = [];
+        const groupRelation = new RelationFilterBuilder<string>({
+            key: 'groupId',
+            name: 'Leeftijdsgroep',
+            icon: 'group',
+            relationFetcher: new RelationFetcher<{ id: string; name: string }, string>({
+                fetcher: {
+                    // Like the API, it searches the exact text
+                    fetch: async (data) => {
+                        requestedSearches.push(data.search);
+                        return { results: groupNames
+                            .filter(groupName => groupName.toLocaleLowerCase().includes(data.search?.toLocaleLowerCase() ?? ''))
+                            .map(groupName => ({ id: groupName.toLowerCase(), name: groupName })) };
+                    },
+                    fetchCount: async () => groupNames.length,
+                },
+                getName: group => group.name,
+                getValue: group => group.id,
+            }),
+        });
+        const groupRoot = new GroupUIFilterBuilder({ builders: [name, groupRelation] });
+        const options = () => [...document.querySelectorAll('.st-menu-item .label')].map(label => label.textContent!.trim());
+
+        test('“leef”, Enter, “kap” and a space ticks Kapoenen, and every Escape after that takes one step back', async () => {
+            const filter = reactive<object>(groupRoot.create()) as GroupUIFilter;
+            await open(filter);
+
+            await userEvent.keyboard('leef{Enter}');
+            await expect.element(page.getByRole('heading', { name: 'Leeftijdsgroep' }), { timeout: 5000 }).toBeVisible();
+            await userEvent.keyboard('kap');
+            // Search is debounced
+            await expect.poll(() => options(), { timeout: 5000 }).toEqual(['Kapoenen']);
+            await expect.poll(() => selected()).toBe('Kapoenen');
+
+            await userEvent.keyboard(' ');
+            await expect.poll(() => filter.build()).toEqual({ groupId: { $: '$rel', name: 'Kapoenen', value: 'kapoenen' } });
+            expect(search()!.value).toBe('kap');
+
+            // The first Escape clears the query and stays
+            await userEvent.keyboard('{Escape}');
+            expect(search()!.value).toBe('');
+            expect(page.getByRole('heading', { name: 'Leeftijdsgroep' }).query()).not.toBeNull();
+
+            // The next one goes back to the filters, where saving the filter cleared the query
+            await userEvent.keyboard('{Escape}');
+            await expect.poll(() => page.getByRole('heading', { name: 'Leeftijdsgroep' }).query()).toBeNull();
+            await expect.poll(() => document.activeElement).toBe(search());
+            expect(search()!.value).toBe('');
+            await expect.poll(() => selected()).toBe('Leeftijdsgroep');
+
+            await userEvent.keyboard('{Escape}');
+            await expect.poll(() => sheet()).toBeNull();
+            expect(filter.build()).toEqual({ groupId: { $: '$rel', name: 'Kapoenen', value: 'kapoenen' } });
+        });
+
+        test('keeps a space as text when a value continues with a space after the query, and finds the same values with that space', async () => {
+            const filter = reactive<object>(groupRoot.create()) as GroupUIFilter;
+            await open(filter);
+
+            await userEvent.keyboard('leef{Enter}');
+            await expect.element(page.getByRole('heading', { name: 'Leeftijdsgroep' }), { timeout: 5000 }).toBeVisible();
+            await userEvent.keyboard('jong');
+            await expect.poll(() => options(), { timeout: 5000 }).toEqual(['Jong Givers']);
+
+            const searches = requestedSearches.length;
+            await userEvent.keyboard(' ');
+            expect(search()!.value).toBe('jong ');
+            expect(filter.filters).toHaveLength(0);
+            // Without the space, the query stays the same, so the values do not load again
+            await new Promise(resolve => setTimeout(resolve, 700));
+            expect(requestedSearches.length).toBe(searches);
+            expect(options()).toEqual(['Jong Givers']);
+        });
+
+        test('ticks Kapoenen when “kap” and the space are typed before the server found it', async () => {
+            const filter = reactive<object>(groupRoot.create()) as GroupUIFilter;
+            await open(filter);
+
+            await userEvent.keyboard('leef{Enter}');
+            await expect.element(page.getByRole('heading', { name: 'Leeftijdsgroep' }), { timeout: 5000 }).toBeVisible();
+            await expect.poll(() => options(), { timeout: 5000 }).toEqual(groupNames);
+            await userEvent.keyboard('kap ');
+            expect(options()).toEqual([]);
+
+            await expect.poll(() => filter.build(), { timeout: 5000 }).toEqual({ groupId: { $: '$rel', name: 'Kapoenen', value: 'kapoenen' } });
+            expect(search()!.value).toBe('kap');
+        });
+    });
 });
 
 type Activity = { id: string; name: string; count: number | null };
@@ -605,10 +696,11 @@ const activities: Activity[] = ['Weekend', 'Kamp', 'Bivak', 'Dagtocht', 'Spaghet
 }));
 
 /** Returns the activities that match the search, two per page. Like the API, a full page always has a next page. */
-function createActivitiesFetcher(requestedFilters: StamhoofdFilter[] = []): ObjectFetcher<Activity> {
+function createActivitiesFetcher(requestedFilters: StamhoofdFilter[] = [], requestedSearches: (string | null)[] = []): ObjectFetcher<Activity> {
     return {
         fetch: async (data) => {
             requestedFilters.push(data.filter);
+            requestedSearches.push(data.search);
             const search = data.search?.toLocaleLowerCase() ?? '';
             const matches = activities.filter(activity => activity.name.toLocaleLowerCase().includes(search));
             const offset = (data.pageFilter as { offset: number } | null)?.offset ?? 0;
@@ -622,13 +714,13 @@ function createActivitiesFetcher(requestedFilters: StamhoofdFilter[] = []): Obje
     };
 }
 
-function createActivityBuilder({ name = 'Activiteit', subFilter, withDescription, requestedFilters }: { name?: string; subFilter?: RelationFetcherSubFilter; withDescription?: boolean; requestedFilters?: StamhoofdFilter[] } = {}) {
+function createActivityBuilder({ name = 'Activiteit', subFilter, withDescription, requestedFilters, requestedSearches }: { name?: string; subFilter?: RelationFetcherSubFilter; withDescription?: boolean; requestedFilters?: StamhoofdFilter[]; requestedSearches?: (string | null)[] } = {}) {
     return new RelationFilterBuilder<string>({
         key: 'activityId',
         name,
         icon: 'event',
         relationFetcher: new RelationFetcher<Activity, string>({
-            fetcher: createActivitiesFetcher(requestedFilters),
+            fetcher: createActivitiesFetcher(requestedFilters, requestedSearches),
             getName: activity => activity.name,
             getValue: activity => activity.id,
             getCount: activity => activity.count,
@@ -709,6 +801,19 @@ describe('UIFilterSheetRootView with a relation filter', () => {
         // A selected value that is not in the results only shows while it matches the search
         await page.getByRole('combobox', { name: 'Zoeken' }).fill('weekend');
         await expect.poll(() => optionLabels().map(([label]) => label), { timeout: 5000 }).toEqual(['Weekend']);
+    });
+
+    test('searches without the spaces around the search query, which stay in the field', async () => {
+        const requestedSearches: (string | null)[] = [];
+        const builder = createActivityBuilder({ requestedSearches });
+        await open(reactive<object>(new GroupUIFilterBuilder({ builders: [builder] }).create()) as GroupUIFilter);
+
+        await page.getByRole('option', { name: 'Activiteit', exact: true }).click();
+        const search = page.getByRole('combobox', { name: 'Zoeken' });
+        await search.fill(' kam ');
+        await expect.poll(() => optionLabels().map(([label]) => label), { timeout: 5000 }).toEqual(['Kamp']);
+        await expect.element(search).toHaveValue(' kam ');
+        expect(requestedSearches.at(-1)).toBe('kam');
     });
 
     test('shows the description of each value in the compact view', async () => {

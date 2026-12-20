@@ -96,6 +96,18 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         }).toPass();
     }
 
+    /** Creates an age group per name, with a registration of each of its members. */
+    async function seedAgeGroups(organization: Organization, groups: Record<string, Member[]>) {
+        for (const [name, members] of Object.entries(groups)) {
+            const group = await new GroupFactory({ organization, name: new TranslatedString(name) }).create();
+            for (const member of members) {
+                await new RegistrationFactory({ member, group }).create();
+            }
+            await GroupService.refreshOccupancy(group);
+            await group.save();
+        }
+    }
+
     /**
      * Adds a text filter with the compact filter sheet, which the add button of the pills opens too. Applying closes the sheet.
      */
@@ -174,18 +186,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await page.setViewportSize({ width: 1280, height: 900 });
         const seeded = await seed();
         const [janPeeters, pietPeeters, anPeeters] = seeded.members;
-        const groups = {
-            Kapoenen: [janPeeters, pietPeeters],
-            Welpen: [anPeeters],
-        };
-        for (const [name, members] of Object.entries(groups)) {
-            const group = await new GroupFactory({ organization: seeded.organization, name: new TranslatedString(name) }).create();
-            for (const member of members) {
-                await new RegistrationFactory({ member, group }).create();
-            }
-            await GroupService.refreshOccupancy(group);
-            await group.save();
-        }
+        await seedAgeGroups(seeded.organization, { Kapoenen: [janPeeters, pietPeeters], Welpen: [anPeeters] });
         await openAllMembers(page, seeded);
 
         const count = page.locator('.title-suffix');
@@ -601,6 +602,63 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
 
         await expect(page.getByTestId('filter-pill')).toHaveText([/Gemeente\s*bevat\s*Gent/]);
         await expect(count).toHaveText('3 van 4');
+    });
+
+    test('ticks a value with a space after its search query, and goes back out with one Escape per step', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        const seeded = await seed();
+        const [janPeeters, pietPeeters, anPeeters] = seeded.members;
+        await seedAgeGroups(seeded.organization, { 'Kapoenen': [janPeeters, pietPeeters], 'Welpen': [anPeeters], 'Jong Givers': [] });
+        await openAllMembers(page, seeded);
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).focus();
+        await page.keyboard.press('Enter');
+        const sheet = page.locator('.positionable-sheet');
+        const filters = sheet.getByRole('combobox', { name: 'Filter op…' });
+        await expect(filters).toBeFocused();
+
+        await page.keyboard.type('leef');
+        await expect(sheet.getByRole('option').first()).toHaveText('Leeftijdsgroep');
+        await page.keyboard.press('Enter');
+        await expect(sheet.getByRole('heading', { name: 'Leeftijdsgroep' })).toBeVisible();
+        const search = sheet.getByRole('combobox', { name: 'Zoeken' });
+        await expect(search).toBeFocused();
+
+        // A value that continues with a space after the query keeps the space as text
+        await page.keyboard.type('jong');
+        const jongGivers = sheet.getByRole('option', { name: /Jong Givers/ });
+        await expect(jongGivers).toHaveAttribute('aria-selected', 'true');
+        await page.keyboard.press(' ');
+        await expect(search).toHaveValue('jong ');
+        await expect(jongGivers).toHaveAttribute('aria-selected', 'true');
+        await expect(jongGivers).toHaveAttribute('aria-checked', 'false');
+        await expect(page.getByTestId('filter-pill')).toHaveCount(0);
+
+        await page.keyboard.press('Escape');
+        await expect(search).toHaveValue('');
+        // Typed in one go, before the server found Kapoenen: the space waits for the results and ticks it
+        await page.keyboard.type('kap ');
+        const kapoenen = sheet.getByRole('option', { name: /Kapoenen/ });
+        await expect(kapoenen).toHaveAttribute('aria-checked', 'true');
+        await expect(sheet.getByRole('option')).toHaveCount(1);
+        await expect(search).toHaveValue('kap');
+        await expect(page.getByTestId('filter-pill')).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
+        await expect(count).toHaveText('2 van 4');
+
+        // The first Escape clears the query, the next goes back to the filters, the last closes the sheet
+        await page.keyboard.press('Escape');
+        await expect(search).toHaveValue('');
+        await expect(sheet.getByRole('heading', { name: 'Leeftijdsgroep' })).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(sheet.getByRole('heading', { name: 'Leeftijdsgroep' })).toHaveCount(0);
+        await expect(filters).toBeFocused();
+        await expect(filters).toHaveValue('');
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await expect(page.getByTestId('filter-pill')).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
     });
 
     test('adds a number filter with the field above its operators, and changes the operator with the keyboard', async ({ page }) => {

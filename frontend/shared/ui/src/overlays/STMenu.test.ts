@@ -2,7 +2,7 @@ import '@stamhoofd/scss/base/reset.scss';
 import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { cdp, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
@@ -740,7 +740,7 @@ test('ticks the selected value with a space after a search query, unless a value
         setup: () => () => h(STMenu, { title: 'Leeftijdsgroep' }, {
             prefix: () => h(STMenuSearch, { 'modelValue': query.value, 'onUpdate:modelValue': (value: string) => { query.value = value; } }),
             default: () => values
-                .filter(name => name.toLowerCase().includes(query.value.toLowerCase()))
+                .filter(name => name.toLowerCase().includes(query.value.trim().toLowerCase()))
                 .map(name => h(STMenuItem, { key: name, label: name, check: 'checkbox', onClick: () => clicks.push(name) })),
         }),
     }));
@@ -752,6 +752,94 @@ test('ticks the selected value with a space after a search query, unless a value
     await type('jong');
     expect(await press(' ')).toBe(false);
     expect(clicks).toEqual(['Kapoenen']);
+
+    // The query is trimmed: a second space after “jong” is still text, and a space before “kap” changes nothing
+    await type('jong ');
+    expect(await press(' ')).toBe(false);
+    await type(' kap');
+    expect(await press(' ')).toBe(true);
+    expect(clicks).toEqual(['Kapoenen', 'Kapoenen']);
+});
+
+describe('a space typed while the server searches, before a value is selected', () => {
+    const values = ['Kapoenen', 'Welpen', 'Jong Givers'];
+
+    /** Like a relation filter: a new query empties the list until the results of the server are there. */
+    async function renderServerSearch() {
+        const clicks: string[] = [];
+        const query = ref('');
+        const loading = ref(false);
+        const results = ref(values);
+        await renderFocused(defineComponent({
+            setup: () => () => h(STMenu, { title: 'Leeftijdsgroep', loading: loading.value }, {
+                prefix: () => h(STMenuSearch, { 'modelValue': query.value, 'onUpdate:modelValue': (value: string) => {
+                    query.value = value;
+                    loading.value = true;
+                    results.value = [];
+                } }),
+                default: () => results.value.map(name => h(STMenuItem, { key: name, label: name, check: 'checkbox', onClick: () => clicks.push(name) })),
+            }),
+        }));
+        const respond = async () => {
+            results.value = values.filter(name => name.toLowerCase().includes(query.value.trim().toLowerCase()));
+            loading.value = false;
+            await settle();
+        };
+        return { clicks, query, respond };
+    }
+
+    test('ticks the first result once it is there', async () => {
+        const { clicks, query, respond } = await renderServerSearch();
+
+        await type('kap');
+        expect(await press(' ')).toBe(true);
+        expect(query.value).toBe('kap');
+        expect(clicks).toEqual([]);
+
+        await respond();
+        expect(clicks).toEqual(['Kapoenen']);
+        expect(query.value).toBe('kap');
+    });
+
+    test('types the space when a result continues with a space after the query, or nothing matches', async () => {
+        const { clicks, query, respond } = await renderServerSearch();
+
+        await type('jong');
+        expect(await press(' ')).toBe(true);
+        await respond();
+        expect(query.value).toBe('jong ');
+
+        await type('xyz');
+        expect(await press(' ')).toBe(true);
+        await respond();
+        expect(query.value).toBe('xyz ');
+        expect(clicks).toEqual([]);
+    });
+
+    test('types the space before the next character when typing goes on before the results are there', async () => {
+        const { clicks, query, respond } = await renderServerSearch();
+
+        await type('jong');
+        await userEvent.keyboard(' g');
+        expect(query.value).toBe('jong g');
+
+        await respond();
+        expect(query.value).toBe('jong g');
+        expect(clicks).toEqual([]);
+    });
+
+    test('forgets the space when Escape clears the query before the results are there', async () => {
+        const { clicks, query, respond } = await renderServerSearch();
+
+        await type('kap');
+        expect(await press(' ')).toBe(true);
+        await press('Escape');
+        expect(query.value).toBe('');
+
+        await respond();
+        expect(query.value).toBe('');
+        expect(clicks).toEqual([]);
+    });
 });
 
 test('selects the item that opened the next view again when the menu shows again, also when the list rendered again', async () => {
@@ -805,20 +893,6 @@ test('leaves Escape and Backspace to what covers the menu, such as the calendar 
     expect(await press('Escape')).toBe(false);
     expect(await press('Backspace')).toBe(false);
     expect(pop).not.toHaveBeenCalled();
-});
-
-test('keeps a space after the query as text when the server searches the items', async () => {
-    const clicks: string[] = [];
-    await renderFocused(defineComponent({
-        setup: () => () => h(STMenu, { title: 'Leden' }, {
-            prefix: () => h(STMenuSearch, { serverSearch: true }),
-            default: () => h(STMenuItem, { label: 'Jan Peeters', check: 'checkbox', onClick: () => clicks.push('Jan Peeters') }),
-        }),
-    }));
-
-    await type('peeters');
-    expect(await press(' ')).toBe(false);
-    expect(clicks).toEqual([]);
 });
 
 test('ignores Backspace that is still held down after going back, so the search query of the menu stays', async () => {
