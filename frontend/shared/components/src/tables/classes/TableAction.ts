@@ -19,6 +19,7 @@ export interface TableActionSelection<T extends ObjectWithId> {
 
     cachedAllValues?: T[];
     getLoadedRows?: () => T[];
+    invalidateSort?: () => void;
 
     // Manually selected rows that are already in memory
     markedRows: Map<string, T>;
@@ -201,28 +202,38 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         if (items) {
             return { items, wereItemsFetched: false };
         }
-        if (selection.fetcher.getBulkSort?.(selection.filter.sort)) {
+        const bulkSort = selection.fetcher.getBulkSort?.(selection.filter.sort);
+        if (bulkSort) {
             const live = new Map(selection.markedRows);
             for (const row of selection.getLoadedRows?.() ?? selection.cachedAllValues ?? []) {
                 live.set(row.id, row);
             }
+            const getSortValue = selection.fetcher.getSortValue?.bind(selection.fetcher);
+            let sortChanged = false;
             // Reconcile each page immediately. A later sync can update those rows while the next page loads.
-            const fetched = await this.fetchAll(selection.filter, selection.fetcher, {
-                ...options,
-                onResultsReceived(page) {
-                    for (const item of page) {
-                        const row = live.get(item.id);
-                        if (row && item !== row) {
-                            deepSet(row, item);
+            const onResultsReceived = (page: T[]) => {
+                for (const item of page) {
+                    const row = live.get(item.id);
+                    if (row && item !== row) {
+                        if (getSortValue && !sortChanged) {
+                            sortChanged = bulkSort.some(({ key }) => getSortValue(row, key) !== getSortValue(item, key));
                         }
+                        deepSet(row, item);
                     }
-                    return options.onResultsReceived?.(page);
-                },
-            });
-            for (const row of selection.getLoadedRows?.() ?? []) {
-                live.set(row.id, row);
+                }
+                return options.onResultsReceived?.(page);
+            };
+            try {
+                const fetched = await this.fetchAll(selection.filter, selection.fetcher, { ...options, onResultsReceived });
+                for (const row of selection.getLoadedRows?.() ?? []) {
+                    live.set(row.id, row);
+                }
+                return { items: fetched.map(item => live.get(item.id) ?? item), wereItemsFetched: true };
+            } finally {
+                if (sortChanged) {
+                    selection.invalidateSort?.();
+                }
             }
-            return { items: fetched.map(item => live.get(item.id) ?? item), wereItemsFetched: true };
         }
         const fetched = await this.fetchAll(selection.filter, selection.fetcher, options);
         return { items: fetched, wereItemsFetched: true };

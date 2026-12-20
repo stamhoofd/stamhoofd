@@ -8,7 +8,7 @@ import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
 import type { UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth';
 import { Column } from '#tables/classes/Column';
-import type { TableAction } from '#tables/classes/TableAction';
+import { InMemoryTableAction, type TableAction } from '#tables/classes/TableAction';
 import ColumnSelectorContextMenu from '#tables/ColumnSelectorContextMenu.vue';
 import ColumnSortingContextMenu from '#tables/ColumnSortingContextMenu.vue';
 import { TableObjectFetcher } from '#tables/classes/TableObjectFetcher';
@@ -25,7 +25,7 @@ import { defineComponent, h, reactive } from 'vue';
 
 vi.mock('#tables/hooks/useTableViewPreferences', { spy: true });
 
-type Item = { id: string };
+type Item = { id: string; status?: string; name?: string };
 const id = 'view-preferences-integration';
 const legacyKey = 'column-configuration-' + id;
 const modeKey = 'table-view-mode-' + id;
@@ -53,7 +53,7 @@ async function useTable(hasSlot: boolean, { context = true, initialWidth = 1000,
     })) as unknown as TableObjectFetcher<Item>;
     const column = new Column<Item, string>({ name: 'name', getValue: item => item.id });
     const extra = new Column<Item, string>({
-        name: 'extra', enabled: false, getValue: item => 'extra ' + item.id,
+        name: 'extra', enabled: false, getValue: item => item.status ?? 'extra ' + item.id,
         compare: (a, b) => a.localeCompare(b),
         group: {
             sortKey: 'groupIndex',
@@ -345,6 +345,37 @@ test('starts a new Shift range after reversing groups and keeps the selected IDs
     await expect.poll(selected).toEqual(['C', 'B', 'A']);
 });
 
+test.each(['group', 'row', 'unchanged'])('keeps grouped headings and navigation in sync after export (%s sort key)', async (change) => {
+    vi.stubGlobal('PromiseComponent', PromiseView);
+    const items = ['A', 'B', 'C', 'D'].map(id => ({ id, name: id, status: id === 'D' ? 'Completed' : 'New' }));
+    const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, routed: true, items });
+    table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
+    table.objectFetcher.getSortValue = (item, key) => key === 'groupIndex' ? item.status : item.name;
+    let stored = items;
+    fetch.mockImplementation(async () => ({ results: stored.map(item => ({ ...item })) }));
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    const headings = () => [...document.querySelectorAll('[data-testid=table-list] h2 .label')].map(label => label.textContent);
+    await expect.poll(headings).toEqual(['Group New', 'Group Completed']);
+
+    const [a, b, c, d] = items;
+    if (change === 'group') {
+        stored = [a, c, { ...b, status: 'Completed' }, d];
+    } else if (change === 'row') {
+        stored = [a, c, { ...b, name: 'Z' }, d];
+    }
+    fetch.mockClear();
+    document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!.click();
+    const { selection } = present.mock.calls.at(-1)![0].components[0].properties;
+    present.mockClear();
+    const handler = vi.fn();
+    await new InMemoryTableAction<Item>({ handler }).handle(selection);
+    expect(handler).toHaveBeenCalledWith(stored, true);
+    await expect.poll(headings).toEqual(['Group New', 'Group Completed']);
+    await expect.poll(() => table.objects).toEqual(stored);
+    expect(fetch).toHaveBeenCalledTimes(change === 'unchanged' ? 1 : 2);
+    await expectDetailNavigation(present, stored);
+});
+
 test.each(['overlapping', 'short'])('restores grouped navigation after a sync produces a %s page', async (scenario) => {
     vi.stubGlobal('PromiseComponent', PromiseView);
     const items = ['A', 'B', 'C', 'D'].map(id => ({ id }));
@@ -362,6 +393,10 @@ test.each(['overlapping', 'short'])('restores grouped navigation after a sync pr
     };
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
     await expect.poll(() => table.objects.map(item => item.id)).toEqual(expected.map(item => item.id));
+    await expectDetailNavigation(present, expected);
+});
+
+async function expectDetailNavigation(present: ReturnType<typeof vi.fn>, expected: Item[]) {
     document.querySelector<HTMLButtonElement>('[data-testid=table-list] [data-testid=table-row] button')!.click();
     await expect.poll(() => present.mock.calls.length).toBe(1);
     const root = present.mock.calls[0][0].components[0].properties.root;
@@ -371,7 +406,7 @@ test.each(['overlapping', 'short'])('restores grouped navigation after a sync pr
         expect(properties.getPrevious(item)).toEqual(expected[index - 1] ?? null);
         expect(properties.getNext(item)).toEqual(expected[index + 1] ?? null);
     }
-});
+}
 
 test('navigates through grouped orders in both directions without opening headings', async () => {
     vi.stubGlobal('PromiseComponent', PromiseView);

@@ -13,6 +13,8 @@ export interface ObjectFetcher<O> {
     extendSort?(list: SortList): SortList;
     /** Override the default bulk order when a selection must follow the displayed sort. */
     getBulkSort?(sort: SortList): SortList | undefined;
+    /** Comparable value of a sort key before and after refreshing a row. */
+    getSortValue?(row: O, key: string): unknown;
     requiredFilter?: StamhoofdFilter | null | undefined;
     /** Keep explicit IDs separate from select-all. Verify them against the local store or the server before acting. */
     preserveExplicitSelection?: 'local' | 'server';

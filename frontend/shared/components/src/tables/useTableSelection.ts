@@ -158,6 +158,12 @@ export function useTableSelection<Value extends TableListable>(
         return objectFetcher.extendSort?.([...sort]) ?? sort;
     }
 
+    function invalidateSort() {
+        if (grouped.value) {
+            props.tableObjectFetcher.reset(false, true);
+        }
+    }
+
     function buildSelectionObject(customMarkedRows?: Value[], customMarkedRowsSelected?: boolean): TableActionSelection<Value> {
         const fetcher = props.tableObjectFetcher.objectFetcher;
         const sort = getActionSort();
@@ -212,6 +218,7 @@ export function useTableSelection<Value extends TableListable>(
                 }),
                 fetcher,
                 getLoadedRows,
+                invalidateSort,
                 markedRows: new Map(customMarkedRows.map(i => [i.id, i])),
                 markedRowsAreSelected: customMarkedRowsSelected ?? true,
                 filterWithoutSelection: props.tableObjectFetcher.filter,
@@ -227,6 +234,7 @@ export function useTableSelection<Value extends TableListable>(
             }),
             fetcher,
             getLoadedRows,
+            invalidateSort,
             cachedAllValues: canUseCache ? props.tableObjectFetcher.objects : undefined,
             markedRows: new Map(),
             markedRowsAreSelected: null,

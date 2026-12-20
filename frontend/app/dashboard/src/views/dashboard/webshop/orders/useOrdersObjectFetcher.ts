@@ -91,6 +91,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         getBulkSort(list: SortList) {
             return list.length === 3 && featureEnabled('table-list-view') ? groupedSort(list) : undefined;
         },
+        getSortValue(order: ObjectType, key: string) {
+            return ordersIndexedDBSorters.get(key)?.getValue(order);
+        },
         /**
          * Only the first read waits for the network: until then the stored orders can be missing or outdated.
          * Later reads use the stored orders right away, and the sync updates the table when it brings in changes.
