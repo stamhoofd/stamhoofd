@@ -82,6 +82,11 @@ export class TableObjectFetcher<O extends { id: string }> {
         return this._abortController.signal;
     }
 
+    /** Capture this check before a later search replaces the first page. */
+    get firstPageVersionCheck() {
+        return this.isFirstPageCurrent;
+    }
+
     nextRequest: LimitedFilteredRequest | null = null;
 
     constructor({ objectFetcher, maxLimit }: { objectFetcher: ObjectFetcher<O>; maxLimit?: number }) {

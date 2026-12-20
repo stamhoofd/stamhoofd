@@ -1056,8 +1056,12 @@ test('clears the last grouped selection on the first page after sorting 120 orde
     expect(selection.hasSelection.value).toBe(false);
 });
 
-test.each(['known total', 'unknown total', 'failed count', 'new choice', 'deleted exclusion'])('keeps the last exclusion tied to the original search after clearing it (%s)', async (scenario) => {
-    const { fetcher, selection, find, stored, orders } = await mountSortedOrders('Peeters');
+test.each([
+    'known total', 'unknown total', 'failed count', 'new choice', 'deleted exclusion',
+    'replaced exclusion', 'replaced exclusion before clearing search',
+])('keeps the last exclusion tied to the original search (%s)', async (scenario) => {
+    let revision = 0;
+    const { fetcher, selection, find, stored, orders } = await mountSortedOrders('Peeters', () => revision);
     const originalCount = fetcher.objectFetcher.fetchCount;
     let finish!: () => void;
     const delayed = new Promise<void>(resolve => finish = resolve);
@@ -1074,21 +1078,31 @@ test.each(['known total', 'unknown total', 'failed count', 'new choice', 'delete
     find('119')!.querySelector('input')!.click();
     expect(count).toHaveBeenCalledOnce();
     expect(count.mock.calls[0][0].search).toBe('Peeters');
-    if (scenario === 'deleted exclusion') {
+    const replaced = scenario.startsWith('replaced exclusion');
+    if (scenario === 'deleted exclusion' || replaced) {
         expect(orders.pop()?.id).toBe('0');
         expect(stored.pop()?.id).toBe('0');
+        if (replaced) {
+            const replacement = { id: 'new' };
+            orders.push(replacement);
+            stored.push(replacement);
+            expect(orders).toHaveLength(120);
+        }
+        revision++;
         fetcher.totalCount = stored.length;
     }
-    fetcher.setSearchQuery('');
-    await expect.poll(() => find('121')?.querySelector('input')?.checked).toBe(false);
+    if (scenario !== 'replaced exclusion') {
+        fetcher.setSearchQuery('');
+        await expect.poll(() => find('121')?.querySelector('input')?.checked).toBe(false);
+    }
     expect(count.mock.calls[0][1]?.signal?.aborted).toBe(false);
     const cancel = new InMemoryTableAction<Item>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
     const checkDisabled = async () => {
         const { selection: current } = selection.buildMenuSelection();
-        expect(selection.hasSelection.value).toBe(false);
-        expect(cancel.isDisabled(selection.hasSelection.value, current)).toBe(true);
         await cancel.handle(current);
         expect(cancel.handler).not.toHaveBeenCalled();
+        expect(selection.hasSelection.value).toBe(false);
+        expect(cancel.isDisabled(selection.hasSelection.value, current)).toBe(true);
     };
     await checkDisabled();
     if (scenario === 'new choice') {
@@ -1104,8 +1118,8 @@ test.each(['known total', 'unknown total', 'failed count', 'new choice', 'delete
         return;
     }
     await checkDisabled();
-    expect(find('120')!.querySelector('input')!.checked).toBe(false);
-    if (scenario === 'failed count') {
+    expect(find(scenario === 'replaced exclusion' ? '119' : '120')!.querySelector('input')!.checked).toBe(false);
+    if (scenario === 'failed count' || replaced) {
         expect(current.markedRowsAreSelected).toBe(true);
         expect(current.markedRows.size).toBe(0);
         return;

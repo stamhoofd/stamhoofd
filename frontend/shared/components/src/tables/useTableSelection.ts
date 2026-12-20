@@ -69,6 +69,7 @@ export function useTableSelection<Value extends TableListable>(
     type ExclusionCheck = {
         controller: AbortController;
         loadSignal: AbortSignal;
+        isCurrent?: () => Promise<boolean>;
         queryChanged: boolean;
         total: number | null;
         counts?: { remaining: number; excluded: number };
@@ -153,7 +154,7 @@ export function useTableSelection<Value extends TableListable>(
             partialSelectionCount.value = null;
         } else if (pendingCheck && !pendingCheck.queryChanged && !pendingCheck.loadSignal.aborted && pendingCheck.total === null && total !== null) {
             pendingCheck.total = total;
-            finishExclusionCheck(pendingCheck);
+            void finishExclusionCheck(pendingCheck);
         }
     }, { flush: 'sync' });
 
@@ -605,7 +606,7 @@ export function useTableSelection<Value extends TableListable>(
         row.cachedSelectionValue = selected;
     }
 
-    function finishExclusionCheck(check: ExclusionCheck) {
+    async function finishExclusionCheck(check: ExclusionCheck) {
         if (pendingCheck !== check || check.controller.signal.aborted || !check.counts) {
             return;
         }
@@ -613,19 +614,39 @@ export function useTableSelection<Value extends TableListable>(
         if (remaining > 0 && check.total === null) {
             return;
         }
-        pendingCheck = undefined;
         // If every original match was excluded, the remaining orders arrived during the check.
         if (remaining === 0 || (check.total !== null && excluded >= check.total)) {
+            pendingCheck = undefined;
             isAllSelected.value = false;
-        } else {
-            partialSelectionCount.value = check.queryChanged ? null : remaining;
+            return;
         }
+        // A replacement can leave the total unchanged while introducing a new, unmarked order.
+        if (check.isCurrent) {
+            let current = false;
+            try {
+                current = await check.isCurrent();
+            } catch (error) {
+                if (!check.controller.signal.aborted) {
+                    reportCaughtException('browser.table.selection_count')(error);
+                }
+            }
+            if (pendingCheck !== check || check.controller.signal.aborted) {
+                return;
+            }
+            if (!current) {
+                pendingCheck = undefined;
+                return;
+            }
+        }
+        pendingCheck = undefined;
+        partialSelectionCount.value = check.queryChanged ? null : remaining;
     }
 
     async function checkLastExclusion(total: number | null) {
         const check: ExclusionCheck = {
             controller: new AbortController(),
             loadSignal: props.tableObjectFetcher.loadSignal,
+            isCurrent: props.tableObjectFetcher.firstPageVersionCheck,
             queryChanged: false,
             total,
         };
@@ -645,7 +666,7 @@ export function useTableSelection<Value extends TableListable>(
             }
             const excluded = remaining === 0 ? 0 : await fetcher.fetchCount(excludedRequest, { signal });
             check.counts = { remaining, excluded };
-            finishExclusionCheck(check);
+            await finishExclusionCheck(check);
         } catch (error) {
             if (!signal.aborted) {
                 reportCaughtException('browser.table.selection_count')(error);
