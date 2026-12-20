@@ -14,9 +14,10 @@
 
 <script setup lang="ts">
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { usePresentLoaded } from '#containers/usePresentLoaded.ts';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import type { PushOptions } from '@stamhoofd/browser-navigation';
-import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import type { ConditionMode } from '@stamhoofd/ui/inputs/ConditionList.ts';
 import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
@@ -46,7 +47,7 @@ const props = withDefaults(defineProps<{
     label: undefined,
 });
 
-const present = usePresent();
+const presentLoaded = usePresentLoaded();
 const { presentPositionableSheet } = usePositionableSheet();
 const { editFilterInGroup, openSegment } = useEditFilterInGroup();
 const isMobile = useIsMobile();
@@ -92,7 +93,8 @@ async function presentSheet(event: MouseEvent, sheet: ComponentWithProperties) {
         components: [new ComponentWithProperties(NavigationController, { root: sheet })],
     };
     if (isMobile) {
-        await present({ ...options, modalDisplayStyle: 'bottom-sheet' });
+        // The bottom sheet slides up at the height of its first view, so load that view first
+        await presentLoaded({ ...options, modalDisplayStyle: 'bottom-sheet' });
         return;
     }
     await presentPositionableSheet(event, options, { width: filterSheetWidth });

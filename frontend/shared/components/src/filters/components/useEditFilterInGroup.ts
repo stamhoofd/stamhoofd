@@ -49,9 +49,14 @@ export function useEditFilterInGroup() {
                 open.value = null;
             }
         };
+        const previous = open.value;
         open.value = opened;
         try {
-            await presentPositionableSheet(event, { components: [component] }, width ? { width } : undefined);
+            const presented = await presentPositionableSheet(event, { components: [component] }, width ? { width } : undefined);
+            // Ignored while the previous popover is still loading
+            if (!presented && open.value === opened) {
+                open.value = previous;
+            }
         } catch (error) {
             if (open.value === opened) {
                 open.value = null;

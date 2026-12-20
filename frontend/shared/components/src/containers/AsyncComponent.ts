@@ -220,13 +220,21 @@ export function AsyncComponent(
 }
 
 /**
- * Loads the view of an AsyncComponent, also when it is the root of a NavigationController, before it is presented.
- * A sheet that sizes itself to its view then opens at that size, instead of at the size of a loading view that it
- * animates away from once the view loaded.
+ * How long a sheet waits for the view of an AsyncComponent before it opens with a loading view instead. A loaded chunk
+ * takes far less; a chunk that still has to come over the network opens like before, without a long wait after the click.
+ */
+const loadBeforePresentTimeout = 300;
+
+/**
+ * Loads the view of an AsyncComponent, or of an AsyncComponent that is the `root` of a NavigationController, before it
+ * is presented. A sheet that sizes itself to its view then opens at that size, instead of at the size of a loading view
+ * that it animates away from once the view loaded.
  *
- * Returns the loaded view instead of an AsyncComponent, with the other properties that were set on the AsyncComponent,
- * such as vnode hooks. The root of a NavigationController is replaced in place, so references to the controller stay
- * valid. When loading fails, the AsyncComponent is kept and shows the error.
+ * - The loaded view gets the properties that were set on the AsyncComponent, such as vnode hooks.
+ * - The root of a NavigationController is replaced in place, so references to the controller stay valid.
+ * - The component stays as it is when it is no AsyncComponent, when it carries navigation state that only PromiseView
+ *   passes on (routes, history, provide), when loading fails (it shows the error) or when loading takes longer than
+ *   `loadBeforePresentTimeout`.
  */
 export async function loadAsyncComponent(component: ComponentWithProperties): Promise<ComponentWithProperties> {
     if (component.component === NavigationController) {
@@ -236,15 +244,18 @@ export async function loadAsyncComponent(component: ComponentWithProperties): Pr
         }
         return component;
     }
-    if (!asyncComponents.has(component)) {
+    if (!asyncComponents.has(component) || component.checkRoutes || component.historyIndex !== null || Object.keys(component.provide).length > 0) {
         return component;
     }
     const { promise, ...properties } = component.properties as { promise: () => Promise<ComponentWithProperties> };
-    try {
-        const view = await promise();
-        Object.assign(view.properties, properties);
-        return view;
-    } catch {
+    // PromiseView loads it again when this fails or takes too long, which reuses the module the browser is loading
+    const view = await Promise.race([
+        promise().catch(() => null),
+        sleep(loadBeforePresentTimeout).then(() => null),
+    ]);
+    if (!view) {
         return component;
     }
+    Object.assign(view.properties, properties);
+    return view;
 }

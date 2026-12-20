@@ -12,6 +12,7 @@ import { defineComponent, h, reactive } from 'vue';
 import { renderInModalStack } from '../../tests/helpers/openFilterSheet';
 import { usePositionableSheet } from '../tables/usePositionableSheet';
 import { filterSheetWidth, useEditFilterInGroup } from './components/useEditFilterInGroup';
+import UIFilterConditionList from './components/UIFilterConditionList.vue';
 import { useFilterListSheet } from './components/useFilterListSheet';
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
@@ -243,6 +244,11 @@ const OpenFilterList = defineComponent({
     },
 });
 
+const ConditionList = defineComponent({
+    props: { filter: { type: Object, required: true } },
+    setup: () => () => h(UIFilterConditionList, { 'builder': root, 'modelValue': null, 'onUpdate:modelValue': () => {} }),
+});
+
 async function renderApp(opener: Component, filter: GroupUIFilter, props: Record<string, unknown> = {}, options: { phone?: boolean } = {}) {
     // Like chunks the browser already loaded: the views still load asynchronously, but without waiting for the network
     await Promise.all([
@@ -320,6 +326,16 @@ describe('Animations of the compact filter sheet', () => {
         const stop = recordFrames();
         await page.getByRole('button', { name: 'Open' }).click();
         await expect.element(page.getByRole('group', { name: 'Filters' }), { timeout: 10_000 }).toBeVisible();
+        await waitUntilSettled();
+        expectOpenAtFinalSize(stop());
+    });
+
+    test('opens the filters from + Voorwaarde in a bottom sheet on a phone at their final size', { timeout: 60_000 }, async () => {
+        await renderApp(ConditionList, reactive<object>(root.create()) as GroupUIFilter, {}, { phone: true });
+
+        const stop = recordFrames();
+        await page.getByRole('button', { name: /Voorwaarde/ }).click();
+        await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeVisible();
         await waitUntilSettled();
         expectOpenAtFinalSize(stop());
     });
