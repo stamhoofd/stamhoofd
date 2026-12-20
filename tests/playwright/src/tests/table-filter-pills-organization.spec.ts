@@ -614,7 +614,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(field).toBeFocused();
         await expect(sheet.getByRole('option', { name: 'Groter dan', exact: true })).toHaveAttribute('aria-checked', 'true');
         await page.keyboard.type('15');
-        await expect(sheet.locator('.float-input')).toHaveText(/15\s*€/);
+        await expect(sheet.locator('.float-input')).toHaveText(/15\s*euro/);
         await page.keyboard.press('Enter');
         await expect(sheet).toHaveCount(0);
 
