@@ -167,6 +167,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
             expect(await top()).toBeCloseTo(initial);
             const birthday = fields.getByRole('option', { name: 'Geboortedatum', exact: true });
             await birthday.tap();
+            await expect(birthday).toHaveAttribute('aria-checked', 'true');
             if (browserName === 'chromium') {
                 const client = await page.context().newCDPSession(page);
                 const bounds = (await handle.boundingBox())!;
@@ -190,6 +191,13 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
             }
             await expect(sheet).toHaveCount(0);
             await expect(trigger).toBeFocused();
+            // The dialog has left the DOM. Wait for the browser to paint the table again before tapping it.
+            expect(await trigger.evaluate(element => new Promise<boolean>((resolve) => {
+                requestAnimationFrame(() => requestAnimationFrame(() => {
+                    const rect = element.getBoundingClientRect();
+                    resolve(element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)));
+                }));
+            }))).toBe(true);
             await trigger.tap();
             await expect(trigger).toHaveAttribute('aria-expanded', 'true');
             await expect(birthday).toHaveAttribute('aria-checked', 'true');
