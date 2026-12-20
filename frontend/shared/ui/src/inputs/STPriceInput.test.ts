@@ -101,3 +101,11 @@ test('valid is false while the text is not an amount', async () => {
     await userEvent.keyboard('abc');
     expect(field.value!.valid).toBe(false);
 });
+
+test('keeps text that is not an amount without autoFix', async () => {
+    const { value, input } = renderPriceInput({ autoFix: false }, 5_0000);
+
+    await type(input, 'abc');
+    await expect.element(input).toHaveValue('abc');
+    expect(value.value).toBeNaN();
+});

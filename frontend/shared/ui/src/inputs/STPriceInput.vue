@@ -21,6 +21,8 @@ const props = withDefaults(defineProps<{
     disabled?: boolean;
     /** An empty field sets the model to `min` (or 0) instead of null. */
     required?: boolean;
+    /** Corrects an out of range or invalid amount when the field loses focus, and a missing required amount when it mounts. */
+    autoFix?: boolean;
     /** Accessible name. Omit when a surrounding label element already names the field. */
     label?: string;
     /** Shows the error border, e.g. when the parent rejects the value. Out of range or invalid text always shows it. */
@@ -34,6 +36,7 @@ const props = withDefaults(defineProps<{
     currency: 'euro',
     disabled: false,
     required: true,
+    autoFix: true,
     label: undefined,
     invalid: false,
     ignoreArrowKeys: false,
@@ -56,6 +59,7 @@ const numberProps = computed(() => ({
     placeholder: props.placeholder,
     disabled: props.disabled,
     required: props.required,
+    autoFix: props.autoFix,
     label: props.label,
     invalid: props.invalid,
     ignoreArrowKeys: props.ignoreArrowKeys,
