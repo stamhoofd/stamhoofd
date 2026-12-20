@@ -58,5 +58,7 @@ const input = useTemplateRef('input');
 
 defineExpose({
     focus: (options?: FocusOptions) => input.value?.focus(options),
+    /** False while the text is not an amount or out of range. An empty optional field is valid and has a null model. */
+    valid: computed(() => input.value?.valid ?? true),
 });
 </script>

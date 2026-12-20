@@ -112,6 +112,8 @@ function onArrowKey(event: KeyboardEvent, add: number) {
 
 defineExpose({
     focus: (options?: FocusOptions) => inputElement.value?.focus(options),
+    /** False while the text is not a number or out of range. An empty optional field is valid and has a null model. */
+    valid: isValid,
 });
 </script>
 

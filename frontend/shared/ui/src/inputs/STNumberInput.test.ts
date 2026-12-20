@@ -169,3 +169,24 @@ test('focus() focuses the input', () => {
     field.value!.focus();
     expect(document.activeElement).toBe(screen.container.querySelector('input'));
 });
+
+test('valid tells an empty field apart from text that is not a number', async () => {
+    const field = ref<InstanceType<typeof STNumberInput> | null>(null);
+    const value = ref<number | null>(null);
+    const screen = render(() => h(STNumberInput, {
+        'ref': field,
+        'label': 'Aantal',
+        'required': false,
+        'modelValue': value.value,
+        'onUpdate:modelValue': (newValue: number | null) => {
+            value.value = newValue;
+        },
+    }));
+    const input = screen.getByRole('textbox', { name: 'Aantal' });
+
+    expect(field.value!.valid).toBe(true);
+    await userEvent.click(input);
+    await userEvent.keyboard('abc');
+    expect(value.value).toBe(null);
+    expect(field.value!.valid).toBe(false);
+});

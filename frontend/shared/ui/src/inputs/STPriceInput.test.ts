@@ -91,3 +91,13 @@ test('uses the decimal keyboard', () => {
     const { input } = renderPriceInput();
     expect(input.element()).toHaveAttribute('inputmode', 'decimal');
 });
+
+test('valid is false while the text is not an amount', async () => {
+    const field = ref<{ valid: boolean } | null>(null);
+    const screen = render(() => h(STPriceInput, { ref: field, label: 'Bedrag', required: false, modelValue: null }));
+
+    expect(field.value!.valid).toBe(true);
+    await userEvent.click(screen.getByRole('textbox', { name: 'Bedrag' }));
+    await userEvent.keyboard('abc');
+    expect(field.value!.valid).toBe(false);
+});
