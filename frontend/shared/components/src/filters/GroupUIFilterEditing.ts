@@ -11,7 +11,7 @@ function filtersToInsert(group: GroupUIFilter, filter: UIFilter): UIFilter[] {
     if (!flattened) {
         return [];
     }
-    const merge = flattened instanceof GroupUIFilter && flattened.builder === group.builder && flattened.mode === group.mode;
+    const merge = flattened instanceof GroupUIFilter && flattened.builder === group.builder && flattened.mode === group.mode && !flattened.isInverted;
     return merge ? flattened.filters : [flattened];
 }
 

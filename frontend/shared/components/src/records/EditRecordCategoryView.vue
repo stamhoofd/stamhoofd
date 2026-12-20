@@ -49,18 +49,12 @@
 
         <div v-if="defaultEnabled && (hasFilters || (allowChildCategories && patchedCategory.getAllRecords().length > 1))" class="container">
             <hr>
-            <h2>{{ $t('%iK') }}</h2>
-            <p v-if="!hasFilters">
-                {{ $t('%iL') }}
-            </p>
-            <p v-else-if="allowChildCategories && patchedCategory.getAllRecords().length > 1">
-                {{ $t('%iM') }}
-            </p>
-            <p v-else>
-                {{ $t('%iN') }}
-            </p>
+            <STTitle :level="2">
+                {{ $t('Wanneer vragen we dit?') }}
+            </STTitle>
+            <p>{{ propertyFilterTexts.intro }}</p>
 
-            <PropertyFilterInput v-model="filter" :allow-optional="allowChildCategories && patchedCategory.getAllRecords().length > 1" :builder="filterBuilder" />
+            <PropertyFilterInput v-model="filter" :allow-optional="allowChildCategories && patchedCategory.getAllRecords().length > 1" :builder="filterBuilder" :texts="propertyFilterTexts" />
         </div>
 
         <template #navigation-buttons>
@@ -93,8 +87,10 @@ import { CenteredMessage } from '../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '../types/NavigationActions';
 
+import { getPropertyFilterTexts } from '#filters/PropertyFilterTexts.ts';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import type { RecordEditorSettings } from './RecordEditorSettings';
-import { RecordEditorType } from './RecordEditorSettings';
+import { getPropertyFilterAudience, RecordEditorType } from './RecordEditorSettings';
 import EditRecordCategoryRecordsBox from './components/EditRecordCategoryRecordsBox.vue';
 import STInputBox from '#inputs/STInputBox.vue';
 import STCard from '#layout/STCard.vue';
@@ -123,6 +119,7 @@ const present = usePresent();
 const saving = ref(false);
 const deleting = ref(false);
 const filterBuilder = computed(() => props.settings.filterBuilder(patchedRootCategories.value));
+const propertyFilterTexts = getPropertyFilterTexts('questionnaire', getPropertyFilterAudience(props.settings.type));
 const app = useAppContext();
 const type = props.settings.type;
 const isRootCategory = computed(() => patchedRootCategories.value.some(c => c.id === props.categoryId));

@@ -41,7 +41,7 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
     });
 
-    test('Questions and child categories can be added and edited in a checkout step', async ({ page }) => {
+    async function openWebshopSettings(page: Page) {
         const created = await new OrganizationFactory({
             name: `RecordCategoryShop${WorkerData.id}-${Date.now()}`,
             packages: [STPackageBundle.Webshops],
@@ -67,6 +67,11 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
         await dashboard.openTab(DashboardTab.Webshops);
         await page.getByTestId('webshop-menu-item').filter({ hasText: webshop.meta.name }).click();
         await page.getByRole('heading', { name: 'Contactgegevens' }).click();
+        return webshop;
+    }
+
+    test('Questions and child categories can be added and edited in a checkout step', async ({ page }) => {
+        const webshop = await openWebshopSettings(page);
 
         // Built-in contact person fields are added from the navigation bar
         await topView(page).getByTestId('customer-settings-add-button').click();
@@ -136,5 +141,47 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
         expect(step.records.map(r => [r.name.toString(), r.type, r.required])).toEqual([['Opmerking voor de leiding', RecordType.Text, false]]);
         expect(step.childCategories.map(c => c.name.toString())).toEqual(['Noodcontact']);
         expect(step.childCategories[0].records.map(r => [r.name.toString(), r.type])).toEqual([['Noodnummer', RecordType.Phone]]);
+    });
+
+    test('A question is only asked when a checkbox of the same step is checked', async ({ page }) => {
+        const webshop = await openWebshopSettings(page);
+
+        await topView(page).getByText('Nieuwe stap').click();
+        await topView(page).locator('input[placeholder="Titel"]').first().fill('Medische fiche');
+        await addRecord(page, 'Allergieën', 'Aankruisvakje', 'empty-records-add-button');
+        await addRecord(page, 'Welke allergieën?', 'Tekstveld (één lijn)');
+
+        await topView(page).getByText('Welke allergieën?', { exact: true }).click();
+        await expect(topView(page).getByRole('heading', { name: 'Vraag bewerken', level: 1 }).first()).toBeVisible();
+        await expect(topView(page).getByRole('heading', { name: 'Wanneer vragen we dit?', level: 2 })).toBeVisible();
+
+        await topView(page).getByRole('checkbox', { name: /^Enkel voor sommige bestellingen/ }).check();
+        await topView(page).getByRole('button', { name: 'Voorwaarde' }).click();
+        await page.getByRole('option', { name: 'Medische fiche' }).click();
+        await expect(page.getByRole('heading', { name: 'Medische fiche', level: 2 })).toBeVisible();
+        await page.getByRole('option', { name: 'Allergieën', exact: true }).click();
+        await page.getByRole('option', { name: 'Selecteer Aangevinkt', exact: true }).click();
+        // A click next to the filter sheet closes it
+        await page.locator('.positionable-sheet').last().click({ position: { x: 5, y: 5 } });
+        await expect(page.locator('.positionable-sheet')).toHaveCount(0);
+
+        const pill = topView(page).getByTestId('condition-pill');
+        await expect(pill).toHaveCount(1);
+        await expect(pill).toContainText('Medische fiche ›');
+        await expect(pill).toContainText('Allergieën');
+        await expect(pill).toContainText('Aangevinkt');
+
+        // Save the question, the step and the webshop settings
+        await topView(page).getByTestId('save-button').click();
+        await expect(topView(page).getByRole('heading', { name: 'Vraag bewerken', level: 1 })).toHaveCount(0);
+        await topView(page).getByTestId('save-button').click();
+        await expect(topView(page).getByText('Medische fiche', { exact: true })).toBeVisible();
+        await topView(page).getByTestId('save-button').click();
+
+        await expect.poll(async () => (await Webshop.getByID(webshop.id))!.meta.recordCategories.length).toBe(1);
+        const [step] = (await Webshop.getByID(webshop.id))!.meta.recordCategories;
+        const [allergies, which] = step.records;
+        expect(which.name.toString()).toBe('Welke allergieën?');
+        expect(which.filter?.enabledWhen).toEqual({ recordAnswers: { [allergies.id]: { selected: { $in: [true] } } } });
     });
 });

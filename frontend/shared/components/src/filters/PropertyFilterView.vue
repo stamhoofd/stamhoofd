@@ -15,8 +15,13 @@
             {{ $t('%1Ir') }}
         </p>
 
-        <!-- Todo: hier selector: nieuwe filter maken of bestaande filter bewerken, of opslaan als niewue filter -->
-        <PropertyFilterInput v-model="editingConfiguration" :builder="builder" :required="!parentConfiguration" :disabled-text="$t('%1Is')" :disabled-description="parentConfiguration ? propertyFilterToString(parentConfiguration, builder) : ''" />
+        <STTitle :level="2">
+            {{ $t('Wanneer vragen we dit?') }}
+        </STTitle>
+        <p v-if="!parentConfiguration">
+            {{ texts.intro }}
+        </p>
+        <PropertyFilterInput v-model="editingConfiguration" :builder="builder" :default-configuration="parentConfiguration" :texts="texts" />
     </SaveView>
 </template>
 
@@ -27,9 +32,10 @@ import { Version } from '@stamhoofd/structures';
 import { shallowRef } from 'vue';
 
 import { CenteredMessage } from '../overlays/CenteredMessage';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import PropertyFilterInput from './PropertyFilterInput.vue';
+import type { PropertyFilterTexts } from './PropertyFilterTexts';
 import type { UIFilterBuilder } from './UIFilter';
-import { propertyFilterToString } from './UIFilter';
 
 const props = withDefaults(defineProps<{
     title?: string;
@@ -38,6 +44,7 @@ const props = withDefaults(defineProps<{
     parentConfiguration?: PropertyFilter | null;
     configuration: PropertyFilter | null;
     setConfiguration: (configuration: PropertyFilter | null) => void;
+    texts: PropertyFilterTexts;
 }>(), {
     title: '',
     options: () => ({}),

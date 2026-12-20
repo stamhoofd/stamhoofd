@@ -1,7 +1,7 @@
 <template>
-    <STMenu :title="title" :label="$t('%2J')">
+    <STMenu :title="list ? listTitle : title" :label="$t('%2J')">
         <template #prefix>
-            <STMenuSearch v-model="query" :placeholder="$t('Filter op…')" />
+            <STMenuSearch v-model="query" :placeholder="list ? $t('%KC') : $t('Filter op…')" />
         </template>
         <STMenuSection v-for="section of sections" :key="section.key" :title="section.title">
             <STMenuItem
@@ -31,6 +31,7 @@ import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { combinesWithOr, createFilterEditHandlers, wrapFilterInRelation } from './GroupUIFilterEditing';
 import type { UIFilter, UIFilterBuilder, UIFilterSheetHandlers } from './UIFilter';
+import { filterNamePrefixSeparator } from './UIFilter';
 
 const props = withDefaults(defineProps<{
     /** The root filter of a table, or a relation or filter group. A chosen filter is added to it, or edited when it already has one. */
@@ -44,10 +45,19 @@ const props = withDefaults(defineProps<{
     nested?: boolean;
     /** For a new relation that is not in the table yet: called with `filter` after every change to its filters. */
     saveHandler?: ((filter: UIFilter) => void) | null;
+    /**
+     * A list of filters without a relation, such as the questions of a questionnaire, to show instead of the filters of
+     * `filter`. A chosen filter is still added to `filter`.
+     */
+    list?: GroupUIFilterBuilder | null;
+    /** A chosen filter follows the en/of of `filter`, also “of”, for a list of conditions that shows its en/of choice. */
+    followMode?: boolean;
 }>(), {
     title: undefined,
     nested: false,
     saveHandler: null,
+    list: null,
+    followMode: false,
 });
 
 type FilterSheetItem = {
@@ -68,8 +78,22 @@ type FilterSheetSection = {
 const show = useShow();
 const query = ref('');
 
-const builder = computed(() => props.filter.builder);
+const builder = computed(() => props.list ?? props.filter.builder);
+const listTitle = computed(() => props.list ? Formatter.capitalizeFirstLetter(props.list.name) : undefined);
 const advancedTitle = $t('%HQ');
+
+/**
+ * A group of filters without a relation, such as a questionnaire: it slides to its filters instead of adding a filter group.
+ */
+function isFilterList(filterBuilder: UIFilterBuilder): filterBuilder is GroupUIFilterBuilder {
+    return filterBuilder instanceof GroupUIFilterBuilder && !filterBuilder.isRelation;
+}
+
+/** Inside a questionnaire, its questions are listed without the name of the questionnaire before them. */
+function withoutNamePrefix(filterBuilder: UIFilterBuilder) {
+    const prefix = filterBuilder.namePrefix ? filterBuilder.namePrefix + filterNamePrefixSeparator : null;
+    return prefix && filterBuilder.name.startsWith(prefix) ? filterBuilder.name.slice(prefix.length) : filterBuilder.name;
+}
 
 // Builders have no id, so items get a key per builder that stays the same while searching
 const builderKeys = new WeakMap<object, string>();
@@ -88,7 +112,7 @@ function toItem(filterBuilder: UIFilterBuilder, relation?: GroupUIFilterBuilder)
         key: (relation ? keyOf(relation) + '-' : '') + keyOf(filterBuilder),
         builder: filterBuilder,
         relation,
-        label: Formatter.capitalizeFirstLetter(filterBuilder.name),
+        label: Formatter.capitalizeFirstLetter(props.list ? withoutNamePrefix(filterBuilder) : filterBuilder.name),
         icon: filterBuilder.icon ?? 'filter',
     };
 }
@@ -100,6 +124,9 @@ const allSections = computed<FilterSheetSection[]>(() => {
         title: group.title,
         items: group.builders.map(b => toItem(b)),
     }));
+    if (props.list) {
+        return sections;
+    }
     const andOrGroup: FilterSheetItem = {
         key: 'and-or-group',
         builder: builder.value.andOrGroupBuilder,
@@ -137,7 +164,8 @@ const sections = computed<FilterSheetSection[]>(() => {
         ...relations.value.map(relation => ({
             key: 'relation-' + keyOf(relation),
             title: Formatter.capitalizeFirstLetter(relation.name),
-            items: relation.creatableBuilderGroups.flatMap(group => group.builders).map(b => toItem(b, relation)).filter(matches),
+            // A filter of a list is added as it is, a filter of a relation inside that relation
+            items: relation.creatableBuilderGroups.flatMap(group => group.builders).map(b => toItem(b, isFilterList(relation) ? undefined : relation)).filter(matches),
         })),
     ];
     return results.filter(section => section.items.length > 0);
@@ -161,7 +189,7 @@ function findExistingFilter(item: FilterSheetItem): UIFilter | undefined {
 function createHandlers(item: FilterSheetItem, existing: UIFilter | undefined): UIFilterSheetHandlers {
     const relation = item.relation;
     return createFilterEditHandlers(props.filter, existing, {
-        followMode: props.nested,
+        followMode: props.nested || props.followMode,
         wrap: relation ? edited => wrapFilterInRelation(relation, edited) : undefined,
         onChange: () => {
             // Back in the list, all filters show again to add the next one
@@ -172,6 +200,19 @@ function createHandlers(item: FilterSheetItem, existing: UIFilter | undefined): 
 }
 
 async function choose(item: FilterSheetItem) {
+    if (item.key !== 'and-or-group' && isFilterList(item.builder)) {
+        await show({
+            components: [
+                AsyncComponent(() => import('./UIFilterSheetRootView.vue'), {
+                    filter: props.filter,
+                    list: item.builder,
+                    followMode: props.followMode,
+                    saveHandler: props.saveHandler,
+                }),
+            ],
+        });
+        return;
+    }
     const existing = findExistingFilter(item);
     const filter = existing ?? item.builder.create();
     const handlers = createHandlers(item, existing);

@@ -67,6 +67,7 @@ import { PatchMap } from '@stamhoofd/common-encoding';
 import { usePresent } from '@stamhoofd/browser-navigation';
 
 import PropertyFilterPills from '#filters/components/PropertyFilterPills.vue';
+import { getPropertyFilterTexts } from '#filters/PropertyFilterTexts.ts';
 import { useFinancialSupportSettings } from '#groups/hooks/useFinancialSupportSettings.ts';
 import { useEmitPatch } from '#hooks/useEmitPatch.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
@@ -306,6 +307,7 @@ async function editPropertyFilterConfiguration(property: MemberPropertyWithFilte
                 title,
                 options,
                 builder: settings.filterBuilder([]),
+                texts: getPropertyFilterTexts('question', 'members'),
                 setConfiguration: (configuration: PropertyFilter | null) => {
                     addPatch({
                         [property]: configuration,
@@ -387,6 +389,7 @@ async function editInheritedFilterConfiguration(categoryId: string) {
                 configuration: props.recordsConfiguration.inheritedRecordCategories.get(categoryId) ?? PropertyFilter.createDefault(),
                 title: category.name,
                 builder: settings.filterBuilder([]),
+                texts: getPropertyFilterTexts('questionnaire', 'members'),
                 setConfiguration: (configuration: PropertyFilter) => {
                     const patchMap = new PatchMap() as PatchMap<string, PropertyFilter | null>;
                     patchMap.set(
