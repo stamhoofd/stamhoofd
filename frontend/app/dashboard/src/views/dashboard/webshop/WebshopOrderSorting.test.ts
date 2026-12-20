@@ -702,18 +702,147 @@ describe('Local webshop order sorting', () => {
                 await expect(remaining).rejects.toThrow('Verification failed');
                 expect(fetched).toEqual([]);
                 expect(last.orders.apiClient.state.syncCursor).toBeNull();
+                await expect(second.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+                const raw: unknown = await second.database.getItemFromStore({ storeName: OrdersStore.storeName, id: displayed.id });
+                expect(raw).toMatchObject({
+                    indexes: { openBalance: reversalFirst ? 100 : 0 },
+                    value: { balanceItems: [{ payments: [{ payment: { status: reversalFirst ? PaymentStatus.Created : PaymentStatus.Succeeded } }] }] },
+                });
             } else {
                 await remaining;
                 expect(fetched.map(order => order.openBalance)).toEqual([100]);
+                const stored = (await second.orders.get(displayed.id))!;
+                expect(stored.openBalance).toBe(100);
+                expect(stored.payments[0].status).toBe(PaymentStatus.Created);
             }
-            const stored = (await second.orders.get(displayed.id))!;
-            expect(stored.openBalance).toBe(fails && !reversalFirst ? 0 : 100);
-            expect(stored.payments[0].status).toBe(fails && !reversalFirst ? PaymentStatus.Succeeded : PaymentStatus.Created);
             expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
         } finally {
             releaseLast();
             second.database.close();
         }
+    });
+
+    it.each(['reversal', 'newer payment', 'another conflict', 'failed retry'])('checks an overlapping verification GET before publishing a payment (%s)', async (outcome) => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const paid = displayed.clone();
+        paid.payments[0].status = PaymentStatus.Succeeded;
+        paid.updatePricePaid();
+        vi.spyOn(second.orders.apiClient, 'getById').mockImplementation(async () => paid.clone());
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await second.orders.fetchById(displayed.id);
+            await onResultsReceived([displayed.clone()]);
+        });
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById');
+        verify.mockImplementation(async () => {
+            if (verify.mock.calls.length === 1 || outcome === 'another conflict') {
+                if (outcome === 'newer payment') {
+                    paid.payments[0].updatedAt = new Date(2000);
+                }
+                await second.orders.fetchById(displayed.id);
+            } else if (outcome === 'failed retry') {
+                throw new Error('Verification failed');
+            }
+            return displayed.clone();
+        });
+        const fetched: PrivateOrder[] = [];
+        manager.orders.eventBus.addListener(fetched, 'fetched', (orders) => {
+            fetched.push(...orders);
+        });
+        try {
+            const sync = manager.orders.fetchAllUpdated();
+            if (outcome === 'another conflict' || outcome === 'failed retry') {
+                if (outcome === 'failed retry') {
+                    await expect(sync).rejects.toThrow('Verification failed');
+                } else {
+                    await expect(sync).rejects.toMatchObject({ code: 'loading_failed' });
+                }
+                expect(fetched).toEqual([]);
+                expect(manager.orders.apiClient.state.syncCursor).toBeNull();
+                expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
+                await expect(second.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+            } else {
+                await sync;
+                const balance = outcome === 'reversal' ? 100 : 0;
+                expect(fetched.map(order => order.openBalance)).toEqual([balance]);
+                expect((await store.get(displayed.id))!.openBalance).toBe(balance);
+            }
+            expect(verify).toHaveBeenCalledTimes(outcome === 'newer payment' ? 1 : 2);
+        } finally {
+            manager.orders.eventBus.removeListener(fetched);
+            second.database.close();
+        }
+    });
+
+    it.each([false, true])('verifies a missing payment in an overlapping sync (another payment present: %s)', async (other) => {
+        const { manager, store, displayed, payment } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const earlier = displayed.clone();
+        earlier.balanceItems[0].payments = [];
+        if (other) {
+            earlier.balanceItems[0].payments.push(BalanceItemPaymentWithPrivatePayment.create({
+                price: 100, payment: PrivatePayment.create({ ...payment, id: 'other' }),
+            }));
+        }
+        await store.putAll([earlier]);
+        const latest = earlier.clone();
+        latest.balanceItems[0].payments.push(BalanceItemPaymentWithPrivatePayment.create({
+            price: 100, payment: PrivatePayment.create({ ...payment, status: PaymentStatus.Succeeded }),
+        }));
+        latest.updatePricePaid();
+        vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(latest.clone());
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(latest.clone());
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await second.orders.fetchById(displayed.id);
+            await onResultsReceived([earlier.clone()]);
+        });
+        try {
+            await manager.orders.fetchAllUpdated();
+            const stored = (await store.get(displayed.id))!;
+            expect(stored.openBalance).toBe(0);
+            expect(stored.payments.map(p => p.id)).toEqual(latest.payments.map(p => p.id));
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            // A later, non-overlapping response can legitimately remove the payment.
+            verify.mockResolvedValueOnce(earlier.clone());
+            expect((await manager.orders.fetchById(displayed.id))!.openBalance).toBe(100);
+            expect(verify).toHaveBeenCalledTimes(2);
+        } finally {
+            second.database.close();
+        }
+    });
+
+    it('publishes only the deletion when a verified order is deleted on a later sync page', async () => {
+        const { manager, store, displayed, request, payment, paid, selection } = await usePaymentSelection(true);
+        const earlier = displayed.clone();
+        const deleted = earlier.clone();
+        deleted.status = OrderStatus.Deleted;
+        deleted.updatedAt = new Date(earlier.updatedAt.getTime() + 1000);
+        const fetched: PrivateOrder[] = [];
+        const removed: PrivateOrder[] = [];
+        manager.orders.eventBus.addListener(fetched, 'fetched', (orders) => {
+            fetched.push(...orders);
+        });
+        manager.orders.eventBus.addListener(removed, 'deleted', (orders) => {
+            removed.push(...orders);
+        });
+        onTestFinished(() => {
+            manager.orders.eventBus.removeListener(fetched);
+            manager.orders.eventBus.removeListener(removed);
+        });
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async () => displayed.clone());
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await paid.handle(selection(true));
+            fetched.length = 0;
+            await onResultsReceived([earlier]);
+            await onResultsReceived([deleted]);
+        });
+        await manager.orders.fetchAllUpdated();
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(await store.get(displayed.id)).toBeUndefined();
+        expect(manager.orders.apiClient.state.syncCursor?.itemUpdatedAt).toEqual(deleted.updatedAt);
+        expect(fetched.map(order => order.id)).toEqual([]);
+        expect(removed).toEqual([deleted]);
     });
 
     it.each([PaymentStatus.Created, PaymentStatus.Succeeded])('verifies a same-second payment on a later sync page after a PATCH in another store (server: %s)', async (status) => {

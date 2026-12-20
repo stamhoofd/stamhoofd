@@ -114,8 +114,8 @@ export class WebshopOrdersRepo {
         const payments = await this.store.paymentSnapshot();
         let hadSuccessfulFetch = false;
 
-        const totalOrders: PrivateOrder[] = [];
-        const verified = new Map<string, PrivateOrder>();
+        const accepted = new Map<string, PrivateOrder>();
+        let lastPageDate: Date | undefined;
 
         let stored = Promise.resolve();
 
@@ -127,12 +127,15 @@ export class WebshopOrdersRepo {
             }
 
             if (orders.length) {
-                totalOrders.push(...orders);
                 const lastOrder = orders[orders.length - 1];
                 // Offline lookups (e.g. while scanning) wait for every queued write, so never queue more than one page
                 await stored;
                 // Moving the cursor once this page and all pages before it are stored lets an interrupted sync resume here
-                stored = this.storeSyncPage(orders, payments, verified).then(async () => this.apiClient.state.setCursor(new Date(lastOrder.updatedAt), { isComplete: false }));
+                stored = this.storeSyncPage(orders, payments, accepted).then(async () => {
+                    // Verification can return a newer order. Only the page advances the sync cursor.
+                    lastPageDate = new Date(lastOrder.updatedAt);
+                    await this.apiClient.state.setCursor(lastPageDate, { isComplete: false });
+                });
             }
         };
 
@@ -142,9 +145,7 @@ export class WebshopOrdersRepo {
         const deletedOrders: PrivateOrder[] = [];
         const fetchedOrders: PrivateOrder[] = [];
 
-        // A verification GET can be newer than the page. Only the page advances the sync cursor.
-        for (const item of totalOrders) {
-            const order = verified.get(item.id) ?? item;
+        for (const order of accepted.values()) {
             if (order.status === OrderStatus.Deleted) {
                 deletedOrders.push(order);
                 continue;
@@ -153,8 +154,8 @@ export class WebshopOrdersRepo {
             fetchedOrders.push(order);
         }
 
-        if (totalOrders.length > 0) {
-            await this.apiClient.state.setCursor(new Date(totalOrders[totalOrders.length - 1].updatedAt), { isComplete: true });
+        if (lastPageDate) {
+            await this.apiClient.state.setCursor(lastPageDate, { isComplete: true });
         }
 
         if (fetchedOrders.length > 0) {
@@ -168,7 +169,7 @@ export class WebshopOrdersRepo {
         await this.apiClient.state.setCompleted();
     }
 
-    private async storeSyncPage(orders: PrivateOrder[], snapshot: PaymentSnapshot, verified: Map<string, PrivateOrder>) {
+    private async storeSyncPage(orders: PrivateOrder[], snapshot: PaymentSnapshot, accepted: Map<string, PrivateOrder>) {
         const verify = new Map<string, string | null>();
         for (const { id } of orders) {
             // After a reload the marker survives without the in-memory payment. This page
@@ -182,12 +183,15 @@ export class WebshopOrdersRepo {
         }
         snapshot.verify = verify;
         await this.store.putAll(orders, { snapshot });
-        await this.verifyOrders(verify, verified);
+        for (const order of orders) {
+            accepted.set(order.id, order);
+        }
+        await this.verifyOrders(verify, accepted);
     }
 
     private async verifyOrders(verify: Map<string, string | null>, verified: Map<string, PrivateOrder>) {
         for (const [id, marker] of verify) {
-            const fresh = await this.fetchAndStoreOrder(id, marker);
+            const fresh = await this.fetchAndStoreOrder(id, marker, true);
             if (!fresh) {
                 throw new StalePaymentError();
             }
@@ -200,11 +204,7 @@ export class WebshopOrdersRepo {
      * @returns undefined if the order does not exist or is deleted
      */
     async fetchById(id: string, invalidation?: string | null): Promise<PrivateOrder | undefined> {
-        const verify = new Map<string, string | null>();
-        let order = await this.fetchAndStoreOrder(id, invalidation, verify);
-        if (verify.has(id)) {
-            order = await this.fetchAndStoreOrder(id, invalidation);
-        }
+        const order = await this.fetchAndStoreOrder(id, invalidation);
         if (!order) {
             return undefined;
         }
@@ -217,21 +217,41 @@ export class WebshopOrdersRepo {
         return order;
     }
 
-    private async fetchAndStoreOrder(id: string, invalidation?: string | null, verify?: Map<string, string | null>) {
-        const payments = await this.store.paymentSnapshot();
+    private async fetchAndStoreOrder(id: string, invalidation?: string | null, verifying = false) {
         if (invalidation === undefined) {
             invalidation = await this.store.paymentInvalidation(id);
         }
-        if (invalidation) {
-            payments.invalidations.set(id, invalidation);
-        }
-        const order = await this.apiClient.getById(id);
-        if (!order) {
-            return undefined;
-        }
 
-        await this.store.putAll([order], { snapshot: { ...payments, verify } });
-        return order;
+        // A verification GET can itself overlap a write. Allow one further verification.
+        const maxVerifications = 2;
+        for (let attempt = verifying ? 1 : 0; attempt <= maxVerifications; attempt++) {
+            const snapshot = await this.store.paymentSnapshot();
+            if (invalidation) {
+                snapshot.invalidations.set(id, invalidation);
+            }
+            snapshot.verify = new Map();
+            try {
+                const order = await this.apiClient.getById(id);
+                if (!order) {
+                    if (attempt === 0) {
+                        return undefined;
+                    }
+                    throw new StalePaymentError();
+                }
+                await this.store.putAll([order], { snapshot });
+                if (!snapshot.verify.has(id)) {
+                    return order;
+                }
+                if (attempt === maxVerifications) {
+                    throw new StalePaymentError();
+                }
+            } catch (error) {
+                if (attempt > 0 && !this.store.needsPaymentRefresh(id) && !await this.store.paymentInvalidation(id)) {
+                    await this.store.invalidatePayments([id], { baseRevision: snapshot.revision, payments: new Map() });
+                }
+                throw error;
+            }
+        }
     }
 
     /**
@@ -456,7 +476,7 @@ type PaymentSnapshot = {
     revision: number;
     unsaved: Map<string, UnsavedPaymentUpdate>;
     invalidations: Map<string, string>;
-    /** Defer conflicting responses to a fresh GET outside the write transaction. Omit for verification GETs. */
+    /** Defer conflicting responses to a fresh GET outside the write transaction. */
     verify?: Map<string, string | null>;
     cleared?: Map<string, Map<string, PrivatePayment>>;
 };
@@ -1051,7 +1071,7 @@ export class OrdersStore {
 
     /** Compare with the stored order only for overlapping responses or locally tracked payments. */
     private async reconcileStoredPayments(order: PrivateOrder, transaction: IDBTransaction, nextRevision: number, overlap: boolean, pending?: UnsavedPaymentUpdate, snapshot?: PaymentSnapshot) {
-        if (snapshot?.verify?.has(order.id) || order.status === OrderStatus.Deleted || !order.balanceItems.some(item => item.payments.length)) {
+        if (snapshot?.verify?.has(order.id) || order.status === OrderStatus.Deleted || (!overlap && !order.balanceItems.some(item => item.payments.length))) {
             return;
         }
         const revisions = await paymentRevisions(transaction, order.id);
@@ -1061,14 +1081,15 @@ export class OrdersStore {
         const stored = await this.readOrder(order.id, transaction);
         const latest = stored ? this.orderPayments(stored.order) : snapshot?.cleared?.get(order.id) ?? new Map<string, PrivatePayment>();
         const synced = snapshot && (stored?.syncRevision ?? 0) > snapshot.revision;
-        if (snapshot?.verify) {
-            // On a same-second tie neither the response nor the stored status proves which came last.
-            for (const [id, payment] of this.orderPayments(order)) {
+        if (overlap && snapshot?.verify) {
+            // A response can predate an added payment as well as a same-second reversal.
+            const incoming = this.orderPayments(order);
+            for (const [id, other] of latest) {
                 if (!synced && (revisions.get(id) ?? 0) <= snapshot.revision) {
                     continue;
                 }
-                const other = latest.get(id);
-                if (other && payment.updatedAt.getTime() === other.updatedAt.getTime() && payment.status !== other.status) {
+                const payment = incoming.get(id);
+                if (!payment || (payment.updatedAt.getTime() === other.updatedAt.getTime() && payment.status !== other.status)) {
                     snapshot.verify.set(order.id, null);
                     return;
                 }
