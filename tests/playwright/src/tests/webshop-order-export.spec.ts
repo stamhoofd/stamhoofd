@@ -447,6 +447,14 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
     });
 });
 
+async function expectSelectedOrdersExport(page: Page, table: TableHelper, filename: string) {
+    const download = page.waitForEvent('download');
+    await table.clickAction('Exporteer naar Excel');
+    const workbook = await readWorkbook(await download, test.info().outputPath(filename));
+    const orders = getSheet(workbook, 'Bestelling per lijn', { withCategoryRow: false });
+    expect(orders.data.map(row => getCell(orders.headers, row, 'Voornaam'))).toEqual(['Bob', 'Jane']);
+}
+
 test.describe('Webshop order list @table-list-view', () => {
     async function expectListAlignment(list: Locator) {
         const search = list.page().getByTestId('table').filter({ has: list }).getByTestId('search-input');
@@ -466,6 +474,8 @@ test.describe('Webshop order list @table-list-view', () => {
 
     test('a Stamhoofd admin enables list view in Experiments and switches back to the existing columns', async ({ page }) => {
         test.slow();
+        // Leave enough space below the third order to test pointer placement without viewport clamping.
+        await page.setViewportSize({ width: 1280, height: 900 });
         const organization = await createWebshopOrganization('OrderList');
         const { webshop } = await TestWebshops.create({
             organization,
@@ -474,6 +484,7 @@ test.describe('Webshop order list @table-list-view', () => {
             paymentMethods: [PaymentMethod.PointOfSale],
         });
         await new OrderFactory({ webshop, firstName: 'Bob', lastName: 'Peeters', status: OrderStatus.Completed }).create();
+        await new OrderFactory({ webshop, firstName: 'Anne', lastName: 'Peeters' }).create();
         await new OrderFactory({ webshop, firstName: 'Jane', lastName: 'Janssens' }).create();
         const admin = await new UserFactory({
             organization,
@@ -515,6 +526,18 @@ test.describe('Webshop order list @table-list-view', () => {
         await page.keyboard.press('Escape');
         await expect(headers).toHaveText(['Voltooid', 'Nieuw']);
         await expect(list.getByTestId('table-row')).toContainText(['Bob Peeters', 'Jane Janssens']);
+        const table = new TableHelper(page);
+        const orderCheckbox = (name: string) => list.getByTestId('table-row').filter({ hasText: name }).getByRole('checkbox');
+        const anne = orderCheckbox('Anne Peeters');
+        await orderCheckbox('Jane Janssens').click();
+        await anne.click();
+        await anne.click();
+        await orderCheckbox('Bob Peeters').click();
+        await expect(anne).not.toBeChecked();
+        await expectSelectedOrdersExport(page, table, 'selected-orders.xlsx');
+        await orderCheckbox('Jane Janssens').click();
+        await orderCheckbox('Bob Peeters').click();
+        await expect(list.getByRole('checkbox', { checked: true })).toHaveCount(0);
         const row = list.getByTestId('table-row').filter({ hasText: 'Jane Janssens' });
         await expect(row).toBeVisible();
         await row.scrollIntoViewIfNeeded();

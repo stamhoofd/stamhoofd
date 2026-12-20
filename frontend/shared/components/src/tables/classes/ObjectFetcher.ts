@@ -92,7 +92,7 @@ export async function fetchAll<T>(initialRequest: LimitedFilteredRequest, object
 
         next.sort = bulkSort ?? objectFetcher.extendSort?.([]) ?? [];
 
-        const data = bulkSort ? await objectFetcher.fetch(next, { bulk: true }) : await objectFetcher.fetch(next);
+        const data: Awaited<ReturnType<typeof objectFetcher.fetch>> = bulkSort ? await objectFetcher.fetch(next, { bulk: true }) : await objectFetcher.fetch(next);
         next = data.next ?? null;
         results.push(...data.results);
 
