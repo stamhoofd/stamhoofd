@@ -104,24 +104,16 @@ export class OrderActionBuilder {
     }
 
     getPaymentActions(): TableAction<PrivateOrder>[] {
-        return [
-            new InMemoryTableAction({
-                name: $t('%1OD'),
-                needsSelection: true,
-                allowAutoSelectAll: false,
-                handler: async (orders: PrivateOrder[]) => {
-                    await this.markPaid(orders, true);
-                },
-            }),
-            new InMemoryTableAction({
-                name: $t('%18v'),
-                needsSelection: true,
-                allowAutoSelectAll: false,
-                handler: async (orders: PrivateOrder[]) => {
-                    await this.markPaid(orders, false);
-                },
-            }),
-        ];
+        return [true, false].map(paid => new AsyncTableAction<PrivateOrder>({
+            name: paid ? $t('%1OD') : $t('%18v'),
+            allowAutoSelectAll: false,
+            handler: async (selection) => {
+                const grouped = !!selection.fetcher.getBulkSort?.(selection.filter.sort);
+                await new InMemoryTableAction<PrivateOrder>({
+                    handler: orders => this.markPaid(orders, paid, grouped),
+                }).handle(selection);
+            },
+        }));
     }
 
     getActions(options?: { includeAdd: boolean }): TableAction<PrivateOrderWithTickets>[] {
@@ -458,7 +450,7 @@ export class OrderActionBuilder {
         }
     }
 
-    async markPaid(orders: PrivateOrder[], paid = true) {
+    async markPaid(orders: PrivateOrder[], paid = true, grouped = false) {
         const data: PatchableArrayAutoEncoder<Payment> = new PatchableArray();
         let willSendEmail = false;
 
@@ -509,15 +501,31 @@ export class OrderActionBuilder {
                     shouldRetry: false,
                 });
 
-                // Update data of existing objects
-                for (const order of orders) {
+                const confirmed = new Map(response.data.map(payment => [payment.id, payment]));
+                const applyPayments = (order: PrivateOrder) => {
+                    let changed = false;
                     for (const payment of order.payments) {
-                        const p = response.data.find(pp => pp.id === payment.id);
+                        const p = confirmed.get(payment.id);
                         if (p) {
                             payment.set(p);
-                            order.updatePricePaid();
+                            changed = true;
                         }
                     }
+                    if (changed) {
+                        order.updatePricePaid();
+                    }
+                    return changed;
+                };
+                const changedIds: string[] = [];
+                for (const order of orders) {
+                    if (applyPayments(order)) {
+                        changedIds.push(order.id);
+                    }
+                }
+                if (grouped && changedIds.length) {
+                    // The next grouped action refreshes even the displayed rows from IndexedDB.
+                    await this.webshopManager.orders.updateStoredOrders(changedIds, applyPayments)
+                        .catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
                 }
                 for (const payment of response.data) {
                     GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));

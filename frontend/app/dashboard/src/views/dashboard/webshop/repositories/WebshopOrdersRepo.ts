@@ -271,6 +271,10 @@ export class WebshopOrdersRepo {
         return this.store.get(id);
     }
 
+    async updateStoredOrders(ids: string[], update: (order: PrivateOrder) => boolean) {
+        await this.store.updateStoredOrders(ids, update);
+    }
+
     async getCandidateIds(indexFilter: StamhoofdFilter): Promise<{ ids: Set<string>; exact: boolean }> {
         return this.store.getCandidateIds(indexFilter);
     }
@@ -703,8 +707,8 @@ export class OrdersStore {
         });
     }
 
-    async get(id: string): Promise<PrivateOrder | undefined> {
-        const rawItem = await this.database.getItemFromStore({ storeName: OrdersStore.storeName, id });
+    async get(id: string, openTransaction?: IDBTransaction): Promise<PrivateOrder | undefined> {
+        const rawItem = await this.database.getItemFromStore({ storeName: OrdersStore.storeName, id, openTransaction });
         if (rawItem) {
             const decoder = new IndexBoxDecoder(PrivateOrder as Decoder<PrivateOrder>);
             return decoder.decode(new ObjectData(rawItem, { version: Version, medium: EncodeMedium.Database }));
@@ -712,12 +716,28 @@ export class OrdersStore {
         return undefined;
     }
 
-    async putAll(orders: PrivateOrder[]) {
+    /**
+     * Apply a confirmed change to the latest stored orders in one transaction. A sync may have
+     * changed or deleted them while the request was in flight. Only save orders that changed.
+     */
+    async updateStoredOrders(ids: string[], update: (order: PrivateOrder) => boolean) {
         const db = await this.database.get();
+        const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
+        const orders = await Promise.all(ids.map(id => this.get(id, transaction)));
+        const changed: PrivateOrder[] = [];
+        for (const order of orders) {
+            if (order && update(order)) {
+                changed.push(order);
+            }
+        }
+        if (changed.length) {
+            await this.putAll(changed, transaction);
+        }
+    }
 
+    async putAll(orders: PrivateOrder[], openTransaction?: IDBTransaction) {
+        const transaction = openTransaction ?? (await this.database.get()).transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
         return new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
-
             this.replaceChangeToken(transaction, () => {
                 for (const order of orders) {
                     this.updateIndexValues(order);

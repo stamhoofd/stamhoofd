@@ -1,11 +1,14 @@
 import { EncodeMedium } from '@stamhoofd/common-encoding';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
+import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentMethod, PaymentStatus, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, LimitedFilteredRequest, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WebshopManager } from './WebshopManager';
 import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
+import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 
@@ -203,7 +206,7 @@ describe('Local webshop order sorting', () => {
         const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
         const sort = fetcher.extendSort!([{ key: 'status', order: ASC }, { key: 'number', order: ASC }]);
         const order = (id: string, status: OrderStatus, number: number) => PrivateOrderWithTickets.create({ id, webshopId: preview.id, status, number });
-        return { store, fetcher, sort, order };
+        return { manager, store, fetcher, sort, order };
     }
 
     it.each([true, false])('refreshes grouped orders before updating the retained balance (loaded: %s)', async (loaded) => {
@@ -240,6 +243,54 @@ describe('Local webshop order sorting', () => {
         });
         expect(retained.openBalance).toBe(0);
         expect(retained.payments[0].status).toBe(PaymentStatus.Succeeded);
+    });
+
+    it.each([true, false])('keeps confirmed payments across consecutive actions (grouped: %s)', async (grouped) => {
+        const { manager, store, fetcher, sort, order } = groupedSelection();
+        const displayed = order('a', OrderStatus.Created, 1);
+        const payment = { id: 'payment', method: PaymentMethod.PointOfSale, price: 100 };
+        displayed.data = OrderData.create({ administrationFee: 100 });
+        displayed.balanceItems = [BalanceItemWithPrivatePayments.create({
+            payments: [BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment: PrivatePayment.create(payment) })],
+        })];
+        await store.putAll([displayed]);
+        const show = vi.spyOn(Toast.prototype, 'show').mockReturnThis();
+        onTestFinished(() => show.mockRestore());
+        const request = vi.fn().mockImplementationOnce(async () => {
+            // A sync finishes while the payment request is in flight.
+            const synced = (await store.get(displayed.id))!;
+            synced.status = OrderStatus.Prepared;
+            await store.putAll([synced]);
+            return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] };
+        }).mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Created })] });
+        const [paid, unpaid] = new OrderActionBuilder({
+            webshopManager: manager,
+            organizationManager: new OrganizationManager({ authenticatedServer: { request } } as unknown as SessionContext),
+            platform: Platform.create({}),
+            present: vi.fn(),
+        }).getPaymentActions();
+        const selection = {
+            fetcher,
+            filter: new LimitedFilteredRequest({
+                limit: 2,
+                sort: grouped ? sort : fetcher.extendSort!([{ key: 'number', order: ASC }]),
+                filter: { id: displayed.id },
+            }),
+            getLoadedRows: () => [displayed],
+            markedRows: new Map([[displayed.id, displayed]]),
+            markedRowsAreSelected: true,
+        };
+        await paid.handle(selection);
+        expect(displayed.openBalance).toBe(0);
+        const stored = (await store.get(displayed.id))!;
+        expect(stored.status).toBe(OrderStatus.Prepared);
+        expect(stored.openBalance).toBe(grouped ? 0 : 100);
+
+        await unpaid.handle(selection);
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(displayed.status).toBe(grouped ? OrderStatus.Prepared : OrderStatus.Created);
+        expect(displayed.openBalance).toBe(100);
+        expect((await store.get(displayed.id))!.payments[0].status).toBe(PaymentStatus.Created);
     });
 
     it('skips grouped selection handlers when the marked order no longer matches', async () => {
