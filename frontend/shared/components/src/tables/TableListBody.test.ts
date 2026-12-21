@@ -1204,6 +1204,7 @@ test.each([
 test.each([
     'remaining order',
     'remaining order before total',
+    'remaining order sorted before total',
     'new choice',
     'failed count',
     'new order',
@@ -1235,6 +1236,9 @@ test.each([
     if (scenario.endsWith('total')) {
         fetcher.totalFilteredCount = null;
     }
+    if (scenario === 'remaining order sorted before total') {
+        vi.spyOn(fetcher, 'firstPageVersionCheck', 'get').mockReturnValue(async () => true);
+    }
     find('1')!.querySelector('input')!.click();
     await nextTick();
     expect(count).toHaveBeenCalledOnce();
@@ -1251,6 +1255,12 @@ test.each([
         fetcher.reset(true, true);
         fetcher.objects = [items[0], items[1], items[3]];
         fetcher.totalFilteredCount = 3;
+    }
+    if (scenario === 'remaining order sorted before total') {
+        const original = fetcher.loadSignal;
+        fetcher.currentEndIndex = -1;
+        fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
+        expect(original.aborted).toBe(true);
     }
     finish();
     await afterScroll();

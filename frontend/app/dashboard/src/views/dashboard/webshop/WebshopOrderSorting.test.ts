@@ -1734,10 +1734,22 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each([false, true])('checks a same-second reversal when two connections receive PATCH responses in reverse order (GET fails: %s)', async (fails) => {
+    it.each([false, true, 'failed writes'] as const)('checks a same-second reversal when two connections receive PATCH responses in reverse order (GET fails: %s)', async (scenario) => {
+        const fails = scenario === true;
         const { manager, displayed, payment, request, paid, unpaid, selection, platform, resultToasts } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const reversal = paymentActions(second, platform);
+        const published: PaymentStatus[] = [];
+        GlobalEventBus.addListener(published, 'paymentPatch', (item: PaymentGeneral) => {
+            published.push(item.status);
+        });
+        onTestFinished(() => GlobalEventBus.removeListener(published));
+        if (scenario === 'failed writes') {
+            vi.spyOn(manager.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+            const write = vi.spyOn(OrdersStore.prototype, 'putAll')
+                .mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+            onTestFinished(() => write.mockRestore());
+        }
         const serverOrder = displayed.clone();
         serverOrder.payments[0].status = PaymentStatus.Succeeded;
         serverOrder.updatePricePaid();
@@ -1753,6 +1765,7 @@ describe('Local webshop order sorting', () => {
         request.mockImplementationOnce(async () => {
             const row = serverOrder.clone();
             await reversal.unpaid.handle({ ...selection(false), markedRows: new Map([[row.id, row]]), getLoadedRows: () => [row] });
+            published.length = 0;
             resultToasts.length = 0;
             return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] };
         });
@@ -1761,6 +1774,7 @@ describe('Local webshop order sorting', () => {
             await paid.handle(selection(true));
             expect(request).toHaveBeenCalledOnce();
             expect(reversal.request).toHaveBeenCalledOnce();
+            expect(published).not.toContain(PaymentStatus.Succeeded);
             expect(refresh).toHaveBeenCalledWith(displayed.id);
             if (fails) {
                 expect(resultToasts).toMatchObject([{ icon: 'error red' }]);
@@ -1772,7 +1786,7 @@ describe('Local webshop order sorting', () => {
                 expect(refresh).toHaveBeenCalledTimes(3);
                 expect(request).toHaveBeenCalledOnce();
             }
-            for (const order of [displayed, (await second.orders.get(displayed.id))!]) {
+            for (const order of [displayed, (await manager.orders.get(displayed.id))!]) {
                 expect(order.payments[0].status).toBe(PaymentStatus.Created);
                 expect(order.openBalance).toBe(100);
             }

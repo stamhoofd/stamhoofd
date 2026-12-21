@@ -35,6 +35,39 @@ test('loads both seating orders and only refreshes the marked payment', async ()
     expect(refresh).toHaveBeenCalledExactlyOnceWith('a');
 });
 
+test('shows valid seats with scans before two delayed payment checks finish', async () => {
+    const { manager, orders } = await setupOrders();
+    const third = PrivateOrder.create({ id: 'c', number: 3, webshopId: manager.preview.id });
+    await new OrdersStore({ database: manager.database }).putAll([third]);
+    const key = manager.database.databaseName + ':payment-refresh:c';
+    await Storage.keyValue.setItem(key, crypto.randomUUID());
+    onTestFinished(async () => {
+        await Storage.keyValue.removeItem(key);
+        await Storage.keyValue.removeItem(key + ':recovered');
+    });
+    const ticket = TicketPrivate.create({ orderId: 'b', secret: 'ticket-b', index: 1, total: 1, scannedAt: new Date(1_750_000_000_000) });
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    let release!: () => void;
+    const delayed = new Promise<void>(resolve => release = resolve);
+    const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async (id) => {
+        await delayed;
+        return id === 'a' ? orders[0].clone() : third.clone();
+    });
+    const show = vi.fn();
+    const loading = manager.getAllOrdersWithPatchedTickets(show);
+    try {
+        await expect.poll(() => refresh.mock.calls.length).toBeGreaterThan(0);
+        expect(show).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({
+            id: 'b', tickets: [expect.objectContaining({ scannedAt: ticket.scannedAt })],
+        })]);
+    } finally {
+        release();
+        await loading;
+    }
+    expect((await loading).map(row => row.id).sort()).toEqual(['a', 'b', 'c']);
+    expect(refresh).toHaveBeenCalledTimes(2);
+});
+
 test('keeps an unaffected reservation and its scan when another payment cannot be refreshed', async () => {
     const { manager } = await setupOrders();
     const ticket = TicketPrivate.create({ orderId: 'b', secret: 'ticket-b', index: 1, total: 1, scannedAt: new Date(1_750_000_000_000) });
