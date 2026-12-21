@@ -75,6 +75,10 @@ function showMenu(event: MouseEvent) {
 // The room the view gets next to the extract in a popup
 $judicial-record-view-width: 600px;
 
+// The room a review gets on a wide screen: the maximum width of the content of a view (700px), with the padding
+// a view has next to the preview (40px on the left, 80px towards the preview, see PreviewPanel.vue)
+$judicial-record-review-view-max-width: 820px;
+
 .judicial-record-pdf-preview {
     // The row of page arrows, in the column where the size of the page follows from it
     --judicial-record-pages-height: 0px;
@@ -132,6 +136,12 @@ $judicial-record-view-width: 600px;
     &.wide > .preview-panel-view > .st-view {
         width: auto;
     }
+}
+
+// A reviewer reads the checks and the decisions next to the extract, so a wide screen gives the view more of its width.
+// The 120px keeps the popup clear of the edges of the screen.
+.popup .preview-panel.judicial-record-preview-panel:has(.judicial-record-pdf-preview):has(.judicial-record-review-view) {
+    --st-popup-width: calc(var(--preview-panel-width) + clamp(#{$judicial-record-view-width}, 100vw - var(--preview-panel-width) - 120px, #{$judicial-record-review-view-max-width}));
 }
 
 // The column keeps its content as wide as in the narrowest column (see PreviewPanel.vue). The pdf
