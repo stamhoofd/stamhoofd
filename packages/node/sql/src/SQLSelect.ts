@@ -86,6 +86,8 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
     _having: SQLWhere | null = null;
     _joins: SQLJoinExpression[] = [];
     _max_execution_time: number | null = null;
+    private fromFirst = false;
+    private ignoredIndex: string | null = null;
     _log = false;
 
     /**
@@ -176,6 +178,18 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
         return this;
     }
 
+    /** Start the join with the FROM table, e.g. to preserve an ordered index scan. */
+    joinFromFirst(): this {
+        this.fromFirst = true;
+        return this;
+    }
+
+    /** Exclude a single index on the FROM table without forcing a particular access plan. */
+    ignoreIndex(index: string): this {
+        this.ignoredIndex = index;
+        return this;
+    }
+
     getSQL(options?: SQLExpressionOptions): SQLQuery {
         if (!this._from) {
             throw new Error('Forgot to define .from(...) for SQLSelect');
@@ -183,8 +197,30 @@ export class SQLSelect<T extends object = SQLResultNamespacedRow>
 
         const query: SQLQuery[] = ['SELECT'];
 
+        const hints: string[] = [];
         if (this._max_execution_time !== null) {
-            query.push('/*+ MAX_EXECUTION_TIME(' + this._max_execution_time + ') */');
+            hints.push('MAX_EXECUTION_TIME(' + this._max_execution_time + ')');
+        }
+        if (this.fromFirst || this.ignoredIndex !== null) {
+            const table = this._from.getName();
+            // Quoted SQL identifiers alone cannot prevent a comment terminator inside a hint.
+            if (
+                !/^\w+$/.test(table) ||
+                (this.ignoredIndex !== null && !/^\w+$/.test(this.ignoredIndex))
+            ) {
+                throw new Error('Invalid table or index in optimizer hint');
+            }
+            if (this.ignoredIndex !== null) {
+                hints.push(
+                    `NO_INDEX(${Database.escapeId(table)} ${Database.escapeId(this.ignoredIndex)})`,
+                );
+            }
+            if (this.fromFirst) {
+                hints.push(`JOIN_PREFIX(${Database.escapeId(table)})`);
+            }
+        }
+        if (hints.length) {
+            query.push('/*+ ' + hints.join(' ') + ' */');
         }
 
         // Create a clone since we are mutating the default namespaces
