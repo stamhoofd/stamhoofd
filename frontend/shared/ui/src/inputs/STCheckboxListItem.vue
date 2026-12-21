@@ -1,11 +1,11 @@
 <template>
-    <STListItem class="st-checkbox-list-item" :disabled="disabled">
+    <STListItem class="st-checkbox-list-item pressable" :disabled="disabled" :data-pressed="pressed ? '' : undefined" @pointerdown="onPointerdown">
         <template #left>
             <!-- STCheckbox only reads the text of an enclosing label, so name it after the text of the label below -->
-            <STCheckbox :id="inputId" v-model="model" :disabled="disabled" :aria-label="description ? `${title} ${description}` : title" />
+            <STCheckbox :id="inputId" ref="checkbox" v-model="model" :disabled="disabled" :pressed="pressed" :aria-label="description ? `${title} ${description}` : title" />
         </template>
 
-        <label :for="inputId" class="text">
+        <label ref="text" :for="inputId" class="text">
             <span class="style-title-list">{{ title }}</span>
             <span v-if="description" class="style-description-small">{{ description }}</span>
         </label>
@@ -26,13 +26,14 @@
 </template>
 
 <script setup lang="ts">
-import { useId } from 'vue';
+import { useId, useTemplateRef } from 'vue';
+import { usePressed } from '../hooks/usePressed.ts';
 import STListItem from '../layout/STListItem.vue';
 import STCheckbox from './STCheckbox.vue';
 
 const model = defineModel<boolean>({ default: false });
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
     /** Already translated. Clicking it toggles the checkbox. */
     title: string;
     /** Short explanation below the title. */
@@ -54,6 +55,14 @@ defineSlots<{
 }>();
 
 const inputId = useId();
+const checkbox = useTemplateRef('checkbox');
+const text = useTemplateRef('text');
+
+// Only the checkbox and its text toggle the checkbox, not the controls in the slots
+const { pressed, onPointerdown } = usePressed((event) => {
+    const target = event.target as Node;
+    return !props.disabled && (!!checkbox.value?.$el.contains(target) || !!text.value?.contains(target));
+});
 </script>
 
 <style lang="scss" scoped>

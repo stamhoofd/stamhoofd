@@ -1,6 +1,14 @@
 <template>
     <div>
-        <label ref="label" :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': !!$slots.default }" :data-size="size" :data-testid="dataTestid" @click="handleClick">
+        <label
+            ref="label"
+            :class="{'checkbox': !onlyLine, 'checkbox-line': onlyLine, manual, 'with-text': !!$slots.default }"
+            :data-size="size"
+            :data-pressed="pressed || ownPressed ? '' : undefined"
+            :data-testid="dataTestid"
+            @click="handleClick"
+            @pointerdown="onPointerdown"
+        >
             <input
                 :id="id"
                 type="checkbox"
@@ -33,13 +41,21 @@
 <script lang="ts" setup>
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { usePressed } from '../hooks/usePressed.ts';
 import { checkboxProps } from './checkboxProps';
 
 const $t = useTranslate();
 const defaultLabel = $t('%jc');
 const model = defineModel<boolean>({ default: false });
 
-const props = defineProps(checkboxProps);
+const props = defineProps({
+    ...checkboxProps,
+    /** Shows the box pressed, e.g. while a finger is on the row around it. */
+    pressed: Boolean,
+});
+
+// Also without the touch listener of an app, which iOS Safari needs to apply .checkbox:active
+const { pressed: ownPressed, onPointerdown } = usePressed(() => !props.disabled && !props.manual);
 
 const slots = defineSlots<{
     /** Visible label next to the check mark. */
@@ -176,6 +192,11 @@ function handleClick(e: MouseEvent) {
             outline: 2px solid $color-primary;
             outline-offset: 2px;
         }
+    }
+
+    // Like .checkbox:active in @stamhoofd/scss/components/checkbox.scss
+    .checkbox[data-pressed] > input:not(:disabled) + div > div:first-child {
+        transform: scale(0.8, 0.8);
     }
 
     .checkbox-line.manual,

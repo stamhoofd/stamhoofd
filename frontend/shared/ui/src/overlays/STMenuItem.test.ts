@@ -4,7 +4,7 @@ import 'virtual:vite-svg-2-webfont.css';
 import { expect, test, vi } from 'vitest';
 import { cdp } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h } from 'vue';
+import { h, nextTick } from 'vue';
 import STMenuItem from './STMenuItem.vue';
 
 test('marks every occurrence of the highlight, ignoring case', () => {
@@ -153,4 +153,76 @@ test('is at least 44 px high on touch screens, with a larger checkbox', async ()
     } finally {
         await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
     }
+});
+
+function pointer(target: Element, type: string, init: PointerEventInit = {}) {
+    target.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', bubbles: true, isPrimary: true, ...init }));
+}
+
+const pressed = ['1', 'matrix(0.8, 0, 0, 0.8, 0, 0)'];
+const released = ['0', 'none'];
+
+/** The opacity of the pressed background and the transform of the checkbox, once their transitions have finished. */
+async function pressedStyles(row: Element) {
+    await nextTick();
+    const box = row.querySelector('.checkbox label > div > div:first-child')!;
+    const read = () => [getComputedStyle(row, '::before').opacity, getComputedStyle(box).transform];
+    // Reading the styles starts the transitions
+    read();
+    document.getAnimations().forEach(animation => animation.finish());
+    return read();
+}
+
+async function scrollTo(element: Element, top: number) {
+    const scrolled = new Promise(resolve => element.addEventListener('scroll', resolve, { once: true }));
+    element.scrollTop = top;
+    await scrolled;
+}
+
+test.each(['pointerup', 'pointercancel'])('shows a pressed background and checkbox while a finger is down, until %s', async (end) => {
+    const screen = render(STMenuItem, { props: { label: 'Kapoenen', check: 'checkbox' } });
+    const row = screen.getByRole('option').element();
+    expect(await pressedStyles(row)).toEqual(released);
+
+    pointer(row, 'pointerdown');
+    expect(await pressedStyles(row)).toEqual(pressed);
+
+    pointer(row, end);
+    expect(await pressedStyles(row)).toEqual(released);
+});
+
+test('ends the pressed state when a scroll moves the item, but not for the 1 px scroll of the iOS fix', async () => {
+    const screen = render({
+        components: { STMenuItem },
+        template: '<div class="list" style="height: 60px; overflow: auto"><STMenuItem label="Kapoenen" check="checkbox" /><div style="height: 500px" /></div>',
+    });
+    const list = screen.container.querySelector('.list')!;
+    const row = screen.getByRole('option').element();
+
+    pointer(row, 'pointerdown');
+    await scrollTo(list, 1);
+    expect(await pressedStyles(row)).toEqual(pressed);
+
+    await scrollTo(list, 30);
+    expect(await pressedStyles(row)).toEqual(released);
+});
+
+test('ends the pressed state when the finger moves away', async () => {
+    const screen = render(STMenuItem, { props: { label: 'Kapoenen', check: 'checkbox' } });
+    const row = screen.getByRole('option').element();
+
+    pointer(row, 'pointerdown', { clientX: 10, clientY: 10 });
+    pointer(row, 'pointermove', { clientX: 12, clientY: 14 });
+    expect(await pressedStyles(row)).toEqual(pressed);
+
+    pointer(row, 'pointermove', { clientX: 10, clientY: 30 });
+    expect(await pressedStyles(row)).toEqual(released);
+});
+
+test('shows no pressed state when disabled', async () => {
+    const screen = render(STMenuItem, { props: { label: 'Kapoenen', check: 'checkbox', disabled: true } });
+    const row = screen.getByRole('option').element();
+
+    pointer(row, 'pointerdown');
+    expect(await pressedStyles(row)).toEqual(released);
 });

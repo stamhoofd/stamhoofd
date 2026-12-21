@@ -330,3 +330,37 @@ test.each([{ onlyLine: false }, { onlyLine: true }])('shows the primary focus ri
     await userEvent.keyboard('[Space]');
     expect(selected.value).toBe(false);
 });
+
+/** The transform of the box, once its transition has finished. */
+async function boxTransform(screen: ReturnType<typeof render>) {
+    await nextTick();
+    const box = screen.container.querySelector('.checkbox > div > div:first-child')!;
+    const read = () => getComputedStyle(box).transform;
+    // Reading the style starts the transition
+    read();
+    document.getAnimations().forEach(animation => animation.finish());
+    return read();
+}
+
+function pointer(target: Element, type: string) {
+    target.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', bubbles: true, isPrimary: true }));
+}
+
+test.each(['pointerup', 'pointercancel'])('shrinks the box while a finger is down, until %s', async (end) => {
+    const screen = render(STCheckbox, { props: { ariaLabel: 'Kapoenen' } });
+    const input = screen.getByRole('checkbox', { name: 'Kapoenen' }).element();
+    expect(await boxTransform(screen)).toBe('none');
+
+    pointer(input, 'pointerdown');
+    expect(await boxTransform(screen)).toBe('matrix(0.8, 0, 0, 0.8, 0, 0)');
+
+    pointer(input, end);
+    expect(await boxTransform(screen)).toBe('none');
+});
+
+test.each([['disabled'], ['manual']] as const)('does not shrink the box when %s', async (prop) => {
+    const screen = render(STCheckbox, { props: { ariaLabel: 'Kapoenen', [prop]: true } });
+
+    pointer(screen.getByRole('checkbox', { name: 'Kapoenen' }).element(), 'pointerdown');
+    expect(await boxTransform(screen)).toBe('none');
+});
