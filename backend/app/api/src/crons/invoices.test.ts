@@ -19,12 +19,20 @@ import {
     PaymentType,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+import { DateTime } from 'luxon';
 import { InvoiceService } from '../services/InvoiceService.js';
-import { createInvoicesFor } from './invoices.js';
+import { createInvoicesFor, MONTHLY_INVOICE_DAY } from './invoices.js';
 
 describe('Cron.invoices', () => {
-    const startOfMonth = () => Formatter.luxon().startOf('month');
+    const brussels = (month: number, day: number, hour = 12) =>
+        DateTime.fromObject({ year: 2026, month, day, hour }, { zone: Formatter.timezone });
+
+    // After the monthly invoice day
+    const now = brussels(12, 20).toJSDate();
+    const startOfMonth = () => brussels(12, 1, 0);
     const lastMonth = () => startOfMonth().minus({ day: 15 }).toJSDate();
+    const beforeMonthlyInvoiceDay = brussels(12, MONTHLY_INVOICE_DAY - 1, 23).toJSDate();
+    const onMonthlyInvoiceDay = brussels(12, MONTHLY_INVOICE_DAY, 0).toJSDate();
 
     beforeEach(() => {
         InvoiceCounter.clearAll();
@@ -64,6 +72,7 @@ describe('Cron.invoices', () => {
         price,
         paidAt,
         type = PaymentType.Payment,
+        method = PaymentMethod.Bancontact,
     }: {
         organization: Organization;
         payingOrganization: Organization;
@@ -72,12 +81,13 @@ describe('Cron.invoices', () => {
         price: number;
         paidAt: Date;
         type?: PaymentType;
+        method?: PaymentMethod;
     }) => {
         const payment = new Payment();
         payment.organizationId = organization.id;
         payment.payingOrganizationId = payingOrganization.id;
         payment.customer = customer;
-        payment.method = PaymentMethod.Bancontact;
+        payment.method = method;
         payment.status = PaymentStatus.Succeeded;
         payment.type = type;
         payment.price = price;
@@ -94,46 +104,212 @@ describe('Cron.invoices', () => {
         return payment;
     };
 
-    test('all payments before the current month are invoiced together', async () => {
-        const context = await init();
+    const invoiceIdOf = async (payment: Payment) => (await Payment.getByID(payment.id))!.invoiceId;
+
+    test('a payment of at least five euro is invoiced the day after it was paid', async () => {
+        const context = await init({ unitPrice: 5_0000 });
+        const payment = await createPayment({
+            ...context,
+            price: 5_0000,
+            paidAt: brussels(12, 19, 10).toJSDate(),
+        });
+
+        await createInvoicesFor(context.organization, { now: brussels(12, 19, 23).toJSDate() });
+        expect(await invoiceIdOf(payment)).toBeNull();
+
+        await createInvoicesFor(context.organization, { now: brussels(12, 20, 0).toJSDate() });
+        expect(await invoiceIdOf(payment)).not.toBeNull();
+    });
+
+    test('a refund of at least five euro is invoiced the day after it was paid', async () => {
+        const context = await init({ unitPrice: -5_0000 });
+        const refund = await createPayment({
+            ...context,
+            price: -5_0000,
+            paidAt: brussels(12, 19).toJSDate(),
+            type: PaymentType.Refund,
+        });
+
+        await createInvoicesFor(context.organization, { now });
+
+        expect(await invoiceIdOf(refund)).not.toBeNull();
+    });
+
+    test('the monthly invoice day is after the fee payments of the previous month and before the VAT deadline', () => {
+        // The last fee payments of the previous month are created on the 2nd
+        expect(MONTHLY_INVOICE_DAY).toBeGreaterThanOrEqual(3);
+        // Invoices are due by the 15th of the next month
+        expect(MONTHLY_INVOICE_DAY).toBeLessThanOrEqual(15);
+    });
+
+    test('a refund below five euro waits for the monthly invoice', async () => {
+        const context = await init({ unitPrice: -4_9900 });
+        const refund = await createPayment({
+            ...context,
+            price: -4_9900,
+            paidAt: brussels(12, 5).toJSDate(),
+            type: PaymentType.Refund,
+        });
+
+        await createInvoicesFor(context.organization, { now });
+        expect(await invoiceIdOf(refund)).toBeNull();
+
+        await createInvoicesFor(context.organization, {
+            now: DateTime.fromObject(
+                { year: 2027, month: 1, day: MONTHLY_INVOICE_DAY },
+                { zone: Formatter.timezone },
+            ).toJSDate(),
+        });
+        expect(await invoiceIdOf(refund)).not.toBeNull();
+    });
+
+    test('payments below five euro wait for the monthly invoice', async () => {
+        const context = await init({ unitPrice: 3_0000 });
         const current = await createPayment({
             ...context,
-            price: 10_0000,
+            price: 3_0000,
             paidAt: startOfMonth().toJSDate(),
         });
         const last = await createPayment({
             ...context,
-            balanceItem: await createBalanceItem(context.organization, 10_0000),
-            price: 10_0000,
+            balanceItem: await createBalanceItem(context.organization, 3_0000),
+            price: 3_0000,
             paidAt: startOfMonth().minus({ second: 1 }).toJSDate(),
         });
         const old = await createPayment({
             ...context,
-            balanceItem: await createBalanceItem(context.organization, 10_0000),
-            price: 10_0000,
+            balanceItem: await createBalanceItem(context.organization, 3_0000),
+            price: 3_0000,
             paidAt: startOfMonth().minus({ month: 6 }).toJSDate(),
         });
 
-        await createInvoicesFor(context.organization);
+        await createInvoicesFor(context.organization, { now: beforeMonthlyInvoiceDay });
+        expect(await invoiceIdOf(last)).toBeNull();
 
-        expect((await Payment.getByID(current.id))!.invoiceId).toBeNull();
+        // Payments of the month before last were already due on the previous monthly invoice day
+        const oldInvoiceId = await invoiceIdOf(old);
+        expect(oldInvoiceId).not.toBeNull();
 
-        const invoiceId = (await Payment.getByID(last.id))!.invoiceId;
+        await createInvoicesFor(context.organization, { now: onMonthlyInvoiceDay });
+        expect(await invoiceIdOf(current)).toBeNull();
+        const invoiceId = await invoiceIdOf(last);
         expect(invoiceId).not.toBeNull();
-        expect((await Payment.getByID(old.id))!.invoiceId).toBe(invoiceId);
+        expect(invoiceId).not.toBe(oldInvoiceId);
+
         const invoice = (await Invoice.getByID(invoiceId!))!;
         expect(invoice.isReceipt).toBe(false);
-        expect(invoice.number).toBe('000001');
-        expect(invoice.totalWithVAT).toBe(20_0000);
+        expect(invoice.totalWithVAT).toBe(3_0000);
     });
 
-    test('a payment below four euro is invoiced', async () => {
-        const context = await init({ unitPrice: 3_0000 });
-        const payment = await createPayment({ ...context, price: 3_0000, paidAt: lastMonth() });
+    test('AccountDeductions payments wait for the monthly invoice and are not added to daily invoices', async () => {
+        const context = await init({ unitPrice: 20_0000 });
+        const lastMonthDeduction = await createPayment({
+            ...context,
+            price: 20_0000,
+            paidAt: startOfMonth().minus({ day: 1 }).toJSDate(),
+            method: PaymentMethod.AccountDeductions,
+        });
+        const deduction = await createPayment({
+            ...context,
+            balanceItem: await createBalanceItem(context.organization, 20_0000),
+            price: 20_0000,
+            paidAt: brussels(12, 2).toJSDate(),
+            method: PaymentMethod.AccountDeductions,
+        });
+        const bancontact = await createPayment({
+            ...context,
+            balanceItem: await createBalanceItem(context.organization, 10_0000),
+            price: 10_0000,
+            paidAt: brussels(12, 2).toJSDate(),
+        });
 
-        await createInvoicesFor(context.organization);
+        await createInvoicesFor(context.organization, { now: beforeMonthlyInvoiceDay });
+        expect(await invoiceIdOf(lastMonthDeduction)).toBeNull();
+        expect(await invoiceIdOf(deduction)).toBeNull();
+        expect(await invoiceIdOf(bancontact)).not.toBeNull();
 
-        expect((await Payment.getByID(payment.id))!.invoiceId).not.toBeNull();
+        await createInvoicesFor(context.organization, { now: onMonthlyInvoiceDay });
+        expect(await invoiceIdOf(lastMonthDeduction)).not.toBeNull();
+        expect(await invoiceIdOf(deduction)).toBeNull();
+    });
+
+    test('an invoice of at most two cents waits three months', async () => {
+        const context = await init({ unitPrice: 200 });
+        const recent = await createPayment({
+            ...context,
+            price: 200,
+            paidAt: brussels(9, MONTHLY_INVOICE_DAY, 1).toJSDate(),
+            method: PaymentMethod.AccountDeductions,
+        });
+
+        const otherPayer = {
+            ...context,
+            payingOrganization: await new OrganizationFactory({}).create(),
+            customer: PaymentCustomer.create({
+                company: Company.create({ name: 'Other paying club' }),
+            }),
+        };
+        const old = await createPayment({
+            ...otherPayer,
+            balanceItem: await createBalanceItem(context.organization, 200),
+            price: 200,
+            paidAt: brussels(9, MONTHLY_INVOICE_DAY - 1).toJSDate(),
+            method: PaymentMethod.AccountDeductions,
+        });
+
+        await createInvoicesFor(context.organization, { now: onMonthlyInvoiceDay });
+        expect(await invoiceIdOf(recent)).toBeNull();
+        expect(await invoiceIdOf(old)).not.toBeNull();
+
+        // The waiting invoice is made on the next monthly invoice day, not on the day it turns
+        // three months old
+        await createInvoicesFor(context.organization, { now: brussels(12, 31).toJSDate() });
+        expect(await invoiceIdOf(recent)).toBeNull();
+
+        await createInvoicesFor(context.organization, {
+            now: DateTime.fromObject(
+                { year: 2027, month: 1, day: MONTHLY_INVOICE_DAY },
+                { zone: Formatter.timezone },
+            ).toJSDate(),
+        });
+        expect(await invoiceIdOf(recent)).not.toBeNull();
+    });
+
+    test('a credit note of at most two cents waits three months', async () => {
+        const context = await init({ unitPrice: -200 });
+        const refund = await createPayment({
+            ...context,
+            price: -200,
+            paidAt: brussels(11, 20).toJSDate(),
+            type: PaymentType.Refund,
+        });
+
+        await createInvoicesFor(context.organization, { now: onMonthlyInvoiceDay });
+
+        expect(await invoiceIdOf(refund)).toBeNull();
+    });
+
+    test('payments of at most two cents do not wait when they add up to more', async () => {
+        const context = await init({ unitPrice: 100 });
+        const fee = await createPayment({
+            ...context,
+            price: 100,
+            paidAt: brussels(11, 20).toJSDate(),
+            method: PaymentMethod.AccountDeductions,
+        });
+        const otherFee = await createPayment({
+            ...context,
+            balanceItem: await createBalanceItem(context.organization, 200),
+            price: 200,
+            paidAt: brussels(11, 21).toJSDate(),
+            method: PaymentMethod.AccountDeductions,
+        });
+
+        await createInvoicesFor(context.organization, { now: onMonthlyInvoiceDay });
+
+        const invoiceId = await invoiceIdOf(fee);
+        expect(invoiceId).not.toBeNull();
+        expect(await invoiceIdOf(otherFee)).toBe(invoiceId);
     });
 
     test('the payment limit applies per paying organization, so no payer is skipped', async () => {
@@ -162,7 +338,7 @@ describe('Cron.invoices', () => {
             payments.push(created);
         }
 
-        await createInvoicesFor(context.organization, { maxPaymentsPerPayer: 2 });
+        await createInvoicesFor(context.organization, { maxPaymentsPerPayer: 2, now });
 
         for (const [oldest, older, newest] of payments) {
             const invoiceId = (await Payment.getByID(oldest.id))!.invoiceId;
@@ -187,8 +363,8 @@ describe('Cron.invoices', () => {
             .mockRejectedValueOnce(expected);
         setExceptionReporter(report);
         try {
-            await createInvoicesFor(context.organization);
-            await createInvoicesFor(context.organization);
+            await createInvoicesFor(context.organization, { now });
+            await createInvoicesFor(context.organization, { now });
             expect(create).toHaveBeenCalledTimes(2);
             expect(report.mock.calls).toEqual([['backend.invoice.create', unexpected]]);
             expect((await Payment.getByID(payment.id))?.invoiceId).toBeNull();
@@ -207,7 +383,7 @@ describe('Cron.invoices', () => {
             type: PaymentType.Refund,
         });
 
-        await createInvoicesFor(context.organization);
+        await createInvoicesFor(context.organization, { now });
 
         const invoiceId = (await Payment.getByID(refund.id))!.invoiceId;
         expect(invoiceId).not.toBeNull();
@@ -229,7 +405,7 @@ describe('Cron.invoices', () => {
         });
 
         const emailsBefore = (await EmailMocker.transactional.getSucceededEmails()).length;
-        await createInvoicesFor(context.organization);
+        await createInvoicesFor(context.organization, { now });
 
         // Goods moved, so this needs a zero invoice, which is not supported yet
         expect((await Payment.getByID(payment.id))!.invoiceId).toBeNull();
@@ -251,7 +427,7 @@ describe('Cron.invoices', () => {
             type: PaymentType.Refund,
         });
 
-        await createInvoicesFor(context.organization);
+        await createInvoicesFor(context.organization, { now });
 
         const invoiceId = (await Payment.getByID(payment.id))!.invoiceId;
         expect(invoiceId).not.toBeNull();

@@ -11,6 +11,7 @@ import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import {
     EmailTemplateType,
     InvoiceStruct,
+    PaymentMethod,
     PaymentStatus,
     Replacement,
 } from '@stamhoofd/structures';
@@ -35,7 +36,7 @@ const iterator = useSavedIterator(
 
 const bootAt = new Date();
 
-/** The monthly pass completes when the saved iterator exhausts the organization scan. */
+/** A pass completes when the saved iterator exhausts the organization scan, once a day. */
 async function invoices(): Promise<CronJobResult> {
     if (STAMHOOFD.environment !== 'development') {
         // Do not run within 5 hours after boot
@@ -43,12 +44,7 @@ async function invoices(): Promise<CronJobResult> {
             return 'startup_grace';
         }
 
-        // Once a month, from the 10th on: the payments of the previous month are invoiced
-        const today = Formatter.luxon();
-        if (today.day < 10) {
-            return 'outside_window';
-        }
-        if (Formatter.luxon(iterator.lastFullRun).hasSame(today, 'month')) {
+        if (Formatter.luxon(iterator.lastFullRun).hasSame(Formatter.luxon(), 'day')) {
             return 'already_completed';
         }
     }
@@ -73,23 +69,83 @@ async function invoices(): Promise<CronJobResult> {
 /** Payments of one paying organization that are fetched for a single run. */
 const MAX_PAYMENTS_PER_PAYER = 5_000;
 
+/**
+ * Payments of at least this amount (or refunds of it) are invoiced the day after they were paid,
+ * unless they were paid with AccountDeductions. Other payments wait for the monthly invoice.
+ */
+const DAILY_INVOICE_MINIMUM = 5_0000;
+
+/**
+ * From this day on, all payments of the previous month are invoiced. Belgian VAT rules require
+ * the invoice by the 15th of the next month.
+ *
+ * The AccountDeductions payments of the application fees of a UTC day are created by the daily
+ * stripe-invoices cron, after the nightly settlement sync stored the fees. Because a UTC day ends
+ * after the Brussels day, the last payments of the previous month are created on the 2nd. The extra
+ * days leave room for a failed sync or a deploy. Fees stored later than that (after several failed
+ * syncs, or fees without a payer that wait ORPHANED_FEE_DELAY_DAYS) get a separate invoice.
+ */
+export const MONTHLY_INVOICE_DAY = 5;
+
+/**
+ * An invoice of at most this amount (a few cents of application fees) waits until its oldest
+ * payment is NEGLIGIBLE_INVOICE_DELAY_MONTHS old on a monthly invoice day, so more payments can
+ * join it.
+ */
+const NEGLIGIBLE_INVOICE_AMOUNT = 200;
+const NEGLIGIBLE_INVOICE_DELAY_MONTHS = 3;
+
+function getInvoiceCutoffs(now: Date) {
+    const today = Formatter.luxon(now).startOf('day');
+    const month = today.startOf('month');
+    const monthly = today.day >= MONTHLY_INVOICE_DAY ? month : month.minus({ months: 1 });
+
+    // Only moves on the monthly invoice day, so a negligible invoice is made together with the
+    // other monthly invoices instead of on a random day
+    const lastMonthlyInvoiceDay = monthly.plus({ days: MONTHLY_INVOICE_DAY - 1 });
+    const negligible = lastMonthlyInvoiceDay.minus({ months: NEGLIGIBLE_INVOICE_DELAY_MONTHS });
+
+    return {
+        /** Payments paid before this date are invoiced when they qualify for a daily invoice */
+        daily: today.toJSDate(),
+        /** All payments paid before this date are invoiced */
+        monthly: monthly.toJSDate(),
+        /** Negligible invoices are made when a payment was paid before this date */
+        negligible: negligible.toJSDate(),
+    };
+}
+
 export async function createInvoicesFor(
     organization: Organization,
-    { maxPaymentsPerPayer = MAX_PAYMENTS_PER_PAYER }: { maxPaymentsPerPayer?: number } = {},
+    {
+        maxPaymentsPerPayer = MAX_PAYMENTS_PER_PAYER,
+        now = new Date(),
+    }: { maxPaymentsPerPayer?: number; now?: Date } = {},
 ) {
     const seller = organization.meta.companies[0];
     if (!seller) {
         return;
     }
 
-    // Payments of the current month wait for next month's run
-    const endDate = Formatter.luxon().startOf('month').toJSDate();
+    const cutoffs = getInvoiceCutoffs(now);
 
     const uninvoiced = <T extends object>(query: SQLSelect<T>) =>
         query
             .where('organizationId', organization.id)
             .where('status', PaymentStatus.Succeeded)
-            .where('paidAt', '<', endDate)
+            .where(
+                SQL.where('paidAt', '<', cutoffs.monthly).or(
+                    SQL.where('paidAt', '<', cutoffs.daily)
+                        .and('method', '!=', PaymentMethod.AccountDeductions)
+                        .and(
+                            SQL.where('price', '>=', DAILY_INVOICE_MINIMUM).or(
+                                'price',
+                                '<=',
+                                -DAILY_INVOICE_MINIMUM,
+                            ),
+                        ),
+                ),
+            )
             .where('invoiceId', null)
             .where('customer', '!=', null)
             .where('payingOrganizationId', '!=', null)
@@ -144,6 +200,15 @@ export async function createInvoicesFor(
         }
 
         for (const payments of groups.values()) {
+            const total = payments.reduce((sum, payment) => sum + payment.price, 0);
+            if (
+                total !== 0 &&
+                Math.abs(total) <= NEGLIGIBLE_INVOICE_AMOUNT &&
+                !payments.some((payment) => payment.paidAt! < cutoffs.negligible)
+            ) {
+                continue;
+            }
+
             // Group from last to newest (so we use the last customer details if the address changed during the month)
             payments.sort((a, b) => Sorter.byDateValue(a.createdAt, b.createdAt));
             const customer = payments[0].customer!.dynamicName;
