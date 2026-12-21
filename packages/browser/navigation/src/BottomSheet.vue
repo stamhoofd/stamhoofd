@@ -5,7 +5,7 @@
         class="bottom-sheet"
         :label="label"
         :viewport="viewport"
-        :inert="closing"
+        :inert="closing || !isFocused"
         @close="onBackdropClose"
         @touchstart.passive="onTouchStart"
         @touchmove="onTouchMove"

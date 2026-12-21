@@ -2,7 +2,7 @@
     <div class="modal-stack-component">
         <NavigationController
             ref="navigationController"
-            :inert="aboveBottomSheet"
+            :inert="hasBottomSheet"
             animation-type="modal"
             :disable-animations="disableAnimations"
             :root="root"
@@ -61,7 +61,7 @@ function returnToHistoryIndex() {
     return navigationController.value?.returnToHistoryIndex();
 }
 
-const aboveBottomSheet = computed(() => stackComponent.value?.getFocusedComponent()?.component === BottomSheet);
+const hasBottomSheet = computed(() => stackComponent.value?.children.some((child: ComponentWithProperties) => child.component === BottomSheet) ?? false);
 const navigationFocused = computed(() => parentIsFocused.value && !stackComponent.value?.getFocusedComponent());
 
 const customProvide = computed(() => {
@@ -88,13 +88,13 @@ async function present(options: PushOptions) {
         showInStack(new ComponentWithProperties(BottomSheet, {
             label: options.bottomSheetLabel,
             root: wrapWithNavigationController(component), // Animates height changes of the views inside it
-        }, { forceCanHaveFocus: !HistoryManager.active }), component, options);
+        }), component, options);
         return;
     }
 
     // Views pushed on the root navigation controller would open behind a bottom sheet, so present them above it
     let style = requestedStyle === 'bottom-sheet' ? 'sheet' : requestedStyle;
-    if (style === 'cover' && aboveBottomSheet.value) {
+    if (style === 'cover' && hasBottomSheet.value) {
         style = 'popup';
     }
 
@@ -102,7 +102,7 @@ async function present(options: PushOptions) {
         (style === 'popup' || style === 'sheet' || style === 'side-view')
         && (
             options.forceModalDisplay === true
-            || aboveBottomSheet.value
+            || hasBottomSheet.value
             || getWidth() > 800
             || (style === 'sheet' && getWidth() > 700)
         )
@@ -136,6 +136,9 @@ function showInStack(c: ComponentWithProperties, component: ComponentWithPropert
         adjustHistory,
         invalid: options.invalidHistory ?? false,
     });
+    if (!HistoryManager.active) {
+        c.forceCanHaveFocus.value = true;
+    }
     c.assignHistoryIndex();
     stackComponent.value?.show(c);
 }
@@ -152,6 +155,7 @@ function replace(component: ComponentWithPropertiesType, animated = true) {
 defineExpose({
     present: shallowRef(present),
     stackComponent: stackComponent,
+    hasBottomSheet,
     replace,
 });
 

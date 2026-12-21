@@ -22,7 +22,7 @@
 <script setup lang="ts">
 import { ComponentWithProperties, useDismiss, usePresent } from '@stamhoofd/browser-navigation';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
-import { defineComponent, h, nextTick, onBeforeUnmount, onUnmounted, useCssModule, useTemplateRef, watch, watchPostEffect } from 'vue';
+import { defineComponent, h, nextTick, onBeforeUnmount, onMounted, onUnmounted, useCssModule, useTemplateRef, watch, watchPostEffect } from 'vue';
 import STButton from '#actions/STButton.vue';
 import STTitle from '#typography/STTitle.vue';
 
@@ -62,30 +62,32 @@ const MenuClose = () => h(STButton, {
 });
 
 const present = usePresent();
-watch(() => open.value && props.variant === 'bottom-sheet', (shown, _, onCleanup) => {
-    if (!shown) {
-        return;
-    }
-    // Navigation owns the sheet, including swipe, backdrop, Escape and browser back.
-    const Menu = defineComponent({
-        setup() {
-            dismissSheet = useDismiss();
-            onUnmounted(() => {
-                dismissSheet = undefined;
-                open.value = false;
-            });
-            return () => [slots.default(), h(MenuClose)];
-        },
-    });
-    onCleanup(() => {
-        void dismissSheet?.();
-    });
-    void present({
-        components: [new ComponentWithProperties(Menu)],
-        modalDisplayStyle: 'bottom-sheet',
-        bottomSheetLabel: props.title,
-    });
-}, { immediate: true });
+onMounted(() => {
+    watch(() => open.value && props.variant === 'bottom-sheet', async (shown, _, onCleanup) => {
+        if (!shown) {
+            return;
+        }
+        // Navigation owns the sheet, including swipe, backdrop, Escape and browser back.
+        const Menu = defineComponent({
+            setup() {
+                dismissSheet = useDismiss();
+                onUnmounted(() => {
+                    dismissSheet = undefined;
+                    open.value = false;
+                });
+                return () => [slots.default(), h(MenuClose)];
+            },
+        });
+        onCleanup(() => {
+            void dismissSheet?.();
+        });
+        await present({
+            components: [new ComponentWithProperties(Menu)],
+            modalDisplayStyle: 'bottom-sheet',
+            bottomSheetLabel: props.title,
+        });
+    }, { immediate: true });
+});
 
 watchPostEffect((cleanup) => {
     const sheet = dialog.value;
