@@ -17,7 +17,7 @@ import { hasJudicialRecordFeature } from './judicialRecordFeature.js';
  * record status, not two that have to be combined at every call site.
  *
  * A member may act when the status is `NotRequired` or `Ok`; the rest block. Ask it that way round: "is it
- * one of the two", never "is it `Required`", or a fifth blocking value would silently start permitting the
+ * one of the two", never "is it `Required`", or another blocking value would silently start permitting the
  * thing it was added to prevent.
  */
 export enum JudicialRecordStatus {

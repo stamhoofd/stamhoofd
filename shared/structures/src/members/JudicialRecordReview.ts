@@ -10,9 +10,8 @@ import {
 /**
  * The outcome a reviewer gave a delivered extract, or that nobody has looked at it yet.
  *
- * Several of these collapse into one `JudicialRecordStatus`, which is the status the rest of the system acts on.
- * The distinction is kept here so a list can still be filtered on the specific outcome without that becoming a
- * second permanent wire enum alongside `JudicialRecordStatus`.
+ * The rest of the system acts on `JudicialRecordStatus`, which also depends on the responsibilities and the age of
+ * the member and on when the decision was made.
  */
 export enum JudicialRecordReviewDecision {
     /** Delivered and waiting: nobody has looked at it. */
@@ -24,6 +23,15 @@ export enum JudicialRecordReviewDecision {
     /** Refused for now. The member has to deliver another extract. */
     TemporarilyRejected = 'TemporarilyRejected',
 }
+
+/** NotAdmitted is a review instruction only. It must never be stored on a member. */
+export const JudicialRecordReviewAction = {
+    ...JudicialRecordReviewDecision,
+    NotAdmitted: 'NotAdmitted',
+} as const;
+
+export type JudicialRecordReviewAction =
+    (typeof JudicialRecordReviewAction)[keyof typeof JudicialRecordReviewAction];
 
 /**
  * How much a reviewer may write down.
