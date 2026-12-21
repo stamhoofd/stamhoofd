@@ -1,4 +1,5 @@
 import { processError } from '@stamhoofd/node-opentelemetry-process';
+import { assertInstalledDependencies } from './installed-dependencies.js';
 import { execResult } from './process.js';
 import { withCliCleanup } from './telemetry.js';
 import { existsSync } from 'node:fs';
@@ -200,6 +201,8 @@ function turboOutputArgs(context: CliContext): string[] {
 }
 
 export async function buildShared(context: CliContext): Promise<void> {
+    // Without this, a pull that added a workspace dependency without `pnpm install` only fails later, as an import a bundler can not resolve
+    await assertInstalledDependencies(context.rootDir);
     await runValidation(context, 'Shared build', [
         'run',
         'build:shared',
