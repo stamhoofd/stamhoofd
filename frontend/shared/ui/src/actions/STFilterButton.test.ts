@@ -1,4 +1,7 @@
 import '@stamhoofd/scss/base/responsive-helpers.scss';
+import '@stamhoofd/scss/components/buttons.scss';
+import '@stamhoofd/scss/components/icons.scss';
+import 'virtual:vite-svg-2-webfont.css';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -48,5 +51,24 @@ test('translates the active description unless the caller supplies one', async (
         await expect.element(button).toHaveAccessibleDescription('Grouped by status');
     } finally {
         translate.mockRestore();
+    }
+});
+
+test('puts the dot on the icon when the text is hidden on a phone', async () => {
+    const { innerWidth, innerHeight } = window;
+    try {
+        await page.viewport(390, 844);
+        const screen = render(STFilterButton, { props: { active: true } });
+        const button = screen.getByRole('button', { name: 'Filter' }).element();
+        const icon = button.querySelector('.icon.filter')!.getBoundingClientRect();
+        const dot = button.querySelector('.dot')!.getBoundingClientRect();
+        const center = { x: dot.left + dot.width / 2, y: dot.top + dot.height / 2 };
+
+        expect(center.x).toBeGreaterThan(icon.left + icon.width / 2);
+        expect(center.x).toBeLessThanOrEqual(icon.right);
+        expect(center.y).toBeGreaterThanOrEqual(icon.top);
+        expect(center.y).toBeLessThan(icon.top + icon.height / 2);
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
     }
 });

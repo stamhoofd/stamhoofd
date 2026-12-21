@@ -136,4 +136,26 @@ describe('getUIFilterPill', () => {
 
         expect(getUIFilterPill(filter).visuals).toEqual([{ name: 'Jong Givers', value: 'jong-givers', initials }]);
     });
+
+    test('leaves out the name of the filter at the start of a value', () => {
+        const period = new RelationUIFilter<string>({
+            builder: { name: 'Werkjaar', icon: 'calendar' } as RelationFilterBuilder<string>,
+            values: [{ name: 'Werkjaar 2024 - 2025', value: 'period' }],
+        });
+        expect(getUIFilterPill(period).value).toBe('2024 - 2025');
+
+        // Also in the conditions of a relation, and in another case than the name
+        const waitingList = new RelationUIFilter<string>({
+            builder: { name: 'wachtlijst', icon: 'hourglass' } as RelationFilterBuilder<string>,
+            values: [{ name: 'Wachtlijst Givers (2024 - 2025)', value: 'givers' }, { name: 'Wachtlijst', value: 'other' }],
+        });
+        const relation = new GroupUIFilterBuilder({
+            name: 'historische inschrijving',
+            builders: [],
+            wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
+        }).create();
+        relation.filters = [waitingList];
+        // A value that is only the name of the filter stays complete
+        expect(getUIFilterPill(relation).conditions).toEqual([{ name: 'Wachtlijst', operator: 'is', value: 'Givers (2024 - 2025), Wachtlijst' }]);
+    });
 });

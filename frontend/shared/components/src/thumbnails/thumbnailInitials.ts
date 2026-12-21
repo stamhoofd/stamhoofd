@@ -11,9 +11,12 @@ export type ThumbnailInitials = {
     color: string | null;
 };
 
-/** Same letters and color as GroupAvatar: the first letters of two words of the name, and a hue from the id. Null when the name has no letters. */
-export function getGroupInitials(group: Group): ThumbnailInitials | null {
-    return withLetters(group.settings.getShortCode(2), ColorHelper.getColorForId(group.id));
+/**
+ * Same letters and color as GroupAvatar: the first letters of two words of the name, and a hue from the id. Null when the name has no letters.
+ * @param name The name as it is shown, when it differs from the name of the group.
+ */
+export function getGroupInitials(group: Group, name?: string): ThumbnailInitials | null {
+    return withLetters(name === undefined ? group.settings.getShortCode(2) : Formatter.firstLetters(name, 2), ColorHelper.getColorForId(group.id));
 }
 
 /** Same letters and color as OrganizationAvatar: the first letters of three words of the name, and the color of the organization. Null when the name has no letters. */
