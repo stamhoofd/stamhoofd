@@ -132,6 +132,7 @@ async function addPeriod() {
                     arr.addPatch(patch);
                     addArrayPatch(arr);
                 },
+                deleteHandler: null,
             }),
         ],
     });

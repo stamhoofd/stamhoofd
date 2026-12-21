@@ -294,10 +294,13 @@ async function updateHasFocus() {
         }
     } else {
         hasFocus.value = false;
-        updateText();
 
         // if changed
         if (hasFocus.value !== initial) {
+            // Only save the typed date when the field loses the focus. These listeners run for every focus change and
+            // click in the document, and saving then would replace a stored date outside min and max by the limit.
+            updateText();
+
             setTimeout(() => {
                 if (hasFocus.value) {
                     // Changed
@@ -348,6 +351,11 @@ function isFull(value: string, config: InputConfig) {
  * Update the model from the text input values
  */
 function updateText() {
+    // Nothing typed: keep the stored date, also when it is outside min and max
+    if (dayText.value === dayConfig.format(model.value) && monthText.value === monthConfig.format(model.value) && yearText.value === yearConfig.format(model.value)) {
+        return;
+    }
+
     const date = getTextInputDate();
 
     if (date) {

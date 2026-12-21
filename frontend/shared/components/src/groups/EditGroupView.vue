@@ -505,7 +505,6 @@
                 v-if="type === GroupType.Membership || type === GroupType.EventRegistration || waitingList"
                 icon="clock"
                 :title="$t('%1IQ')"
-                class="container"
             >
                 <template #summary>
                     <p v-if="waitingList !== null" class="style-description-small">

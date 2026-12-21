@@ -101,6 +101,29 @@ test('limits the date to min and max', async () => {
     expect(value.value).toEqual({ year: 2024, month: 8, day: 1 });
 });
 
+test('a stored date outside min and max stays unchanged while the field has no focus', async () => {
+    const { value } = renderDateInput({ min: { year: 2024, month: 8, day: 1 }, max: { year: 2024, month: 8, day: 5 } }, { year: 2026, month: 12, day: 21 });
+
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    await userEvent.click(outside);
+    await settle();
+    outside.remove();
+
+    expect(value.value).toEqual({ year: 2026, month: 12, day: 21 });
+});
+
+test('a stored date outside min and max stays unchanged when the field gets and loses the focus without typing', async () => {
+    const { day, value } = renderDateInput({ min: { year: 2024, month: 8, day: 1 }, max: { year: 2024, month: 8, day: 5 } }, { year: 2026, month: 12, day: 21 });
+
+    await userEvent.click(day);
+    await settle();
+    await userEvent.click(document.body);
+    await settle();
+
+    expect(value.value).toEqual({ year: 2026, month: 12, day: 21 });
+});
+
 test('arrow up and down change the focused part', async () => {
     const { year } = renderDateInput({ max: { year: 2025, month: 1, day: 1 } }, { year: 2024, month: 6, day: 15 });
     await userEvent.click(year);
