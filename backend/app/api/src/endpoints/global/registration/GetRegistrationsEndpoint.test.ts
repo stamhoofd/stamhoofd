@@ -39,6 +39,10 @@ import {
     PermissionRoleDetailed,
     Permissions,
     PermissionsResourceKey,
+    RecordCategory,
+    RecordCheckboxAnswer,
+    RecordSettings,
+    RecordType,
     ResourcePermissions,
     SortItemDirection,
     TranslatedString,
@@ -2351,6 +2355,186 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
                 registrations.otherResponsibility.id,
                 registrations.former.id,
             ]);
+        });
+    });
+
+    describe('Questionnaire answers', () => {
+        // A group with a questionnaire, and an admin who can only read that group
+        let organization: Organization;
+        let group: Group;
+        let otherGroup: Group;
+        let allergies: RecordSettings;
+        let otherRecord: RecordSettings;
+        let withAllergies: Registration;
+        let withoutAllergies: Registration;
+        let readerHeaders: { authorization: string };
+
+        async function createHeaders(groupIds: string[]) {
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({
+                    level: PermissionLevel.None,
+                    resources: new Map([
+                        [
+                            PermissionsResourceType.Groups,
+                            new Map(
+                                groupIds.map((id) => [
+                                    id,
+                                    ResourcePermissions.create({ level: PermissionLevel.Read }),
+                                ]),
+                            ),
+                        ],
+                    ]),
+                }),
+            }).create();
+            const token = await SessionService.createSession(user);
+            return { authorization: 'Bearer ' + token.accessToken };
+        }
+
+        async function createGroupWithQuestion(record: RecordSettings) {
+            const created = await new GroupFactory({ organization, period }).create();
+            created.settings.recordCategories = [
+                RecordCategory.create({
+                    name: TranslatedString.create('Medische fiche'),
+                    records: [record],
+                }),
+            ];
+            await created.save();
+            return created;
+        }
+
+        async function createRegistration(
+            registrationGroup: Group,
+            record: RecordSettings,
+            selected: boolean,
+        ) {
+            const member = await new MemberFactory({}).create();
+            const registration = await new RegistrationFactory({
+                member,
+                group: registrationGroup,
+            }).create();
+            registration.recordAnswers = new Map([
+                [record.id, RecordCheckboxAnswer.create({ settings: record, selected })],
+            ]);
+            await registration.save();
+            return registration;
+        }
+
+        const fetchIds = async (filter: StamhoofdFilter, headers = readerHeaders) => {
+            const response = await testServer.test(
+                endpoint,
+                Request.get({
+                    path: baseUrl,
+                    host: organization.getApiHost(),
+                    query: new LimitedFilteredRequest({ filter, limit: 10 }),
+                    headers,
+                }),
+            );
+            return response.body.results.registrations.map((r) => r.id);
+        };
+
+        const count = async (filter: StamhoofdFilter) => {
+            const response = await testServer.test(
+                new GetRegistrationsCountEndpoint(),
+                Request.get({
+                    path: `${baseUrl}/count`,
+                    host: organization.getApiHost(),
+                    query: new CountFilteredRequest({ filter }),
+                    headers: readerHeaders,
+                }),
+            );
+            return response.body.count;
+        };
+
+        const checked = (record: RecordSettings): StamhoofdFilter => ({
+            recordAnswers: { [record.id]: { selected: { $in: [true] } } },
+        });
+
+        beforeAll(async () => {
+            // The beforeEach that sets the user mode only runs after this beforeAll
+            TestUtils.setEnvironment('userMode', 'platform');
+            organization = await new OrganizationFactory({ period }).create();
+
+            allergies = RecordSettings.create({
+                name: TranslatedString.create('Allergieën'),
+                type: RecordType.Checkbox,
+            });
+            otherRecord = RecordSettings.create({
+                name: TranslatedString.create('Foto’s'),
+                type: RecordType.Checkbox,
+            });
+            group = await createGroupWithQuestion(allergies);
+            otherGroup = await createGroupWithQuestion(otherRecord);
+
+            withAllergies = await createRegistration(group, allergies, true);
+            withoutAllergies = await createRegistration(group, allergies, false);
+            await createRegistration(otherGroup, otherRecord, true);
+
+            readerHeaders = await createHeaders([group.id]);
+        });
+
+        test('An admin who can read the group filters its registrations on an answer', async () => {
+            const filter: StamhoofdFilter = [
+                { groupId: group.id, deactivatedAt: null },
+                checked(allergies),
+            ];
+
+            expect(await fetchIds(filter)).toEqual([withAllergies.id]);
+            expect(await count(filter)).toBe(1);
+            expect(await fetchIds([{ groupId: group.id }, { $not: checked(allergies) }])).toEqual([
+                withoutAllergies.id,
+            ]);
+        });
+
+        test('An admin who cannot read the group cannot filter on its answers, even when its registrations are visible to every admin', async () => {
+            group.settings.allowViewRegistrations = true;
+            await group.save();
+            try {
+                const headers = await createHeaders([otherGroup.id]);
+
+                await expect(
+                    fetchIds([{ groupId: group.id }, checked(allergies)], headers),
+                ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+            } finally {
+                group.settings.allowViewRegistrations = false;
+                await group.save();
+            }
+        });
+
+        test('Filtering on an answer requires that the admin can read every filtered group', async () => {
+            otherGroup.settings.allowViewRegistrations = true;
+            await otherGroup.save();
+            try {
+                await expect(
+                    fetchIds([{ groupId: { $in: [group.id, otherGroup.id] } }, checked(allergies)]),
+                ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+            } finally {
+                otherGroup.settings.allowViewRegistrations = false;
+                await otherGroup.save();
+            }
+
+            const headers = await createHeaders([group.id, otherGroup.id]);
+            expect(
+                await fetchIds(
+                    [{ groupId: { $in: [group.id, otherGroup.id] } }, checked(allergies)],
+                    headers,
+                ),
+            ).toEqual([withAllergies.id]);
+        });
+
+        test('Filtering on an answer requires a filter on groups the admin can read', async () => {
+            await expect(fetchIds(checked(allergies))).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
+            await expect(
+                fetchIds({ $or: [{ groupId: group.id }, checked(allergies)] }),
+            ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+        });
+
+        test('Only the questions of the questionnaires of the filtered groups are accepted', async () => {
+            await expect(fetchIds([{ groupId: group.id }, checked(otherRecord)])).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
         });
     });
 });

@@ -101,9 +101,24 @@ const props = withDefaults(
 
 const waitingList = computed(() => props.group && props.group.type === GroupType.WaitingList);
 
+const platform = usePlatform();
+const filterPeriodId = props.periodId ?? props.group?.periodId ?? props.organization?.period?.period?.id ?? platform.value.period.id;
+const filterPeriodName = (filterPeriodId === props.organization?.period.period.id ? props.organization.period.period.name : null) ?? (filterPeriodId === platform.value?.period.id ? platform.value.period.name : null) ?? (filterPeriodId === props.group?.settings.period?.id ? props.group.settings.period?.name : null);
+
+const organizationRegistrationPeriod = computed(() => {
+    if (props.organizationPeriod) {
+        return props.organizationPeriod;
+    }
+
+    const periodId = filterPeriodId;
+
+    return props.organization?.periods?.organizationPeriods?.find(p => p.period.id === periodId);
+});
+
 const { filterBuilders, loading: isLoadingFilters } = useAdvancedRegistrationWithMemberUIFilterBuilders({
     multipleGroups: props.organization === null || props.category !== null,
     currentGroup: props.group,
+    currentGroupPeriod: organizationRegistrationPeriod,
     periodId: getTablePeriodId({ periodId: props.periodId, group: props.group }),
 });
 
@@ -134,10 +149,7 @@ const organizationScope = useOrganization();
 
 const modernTableView = ref(null) as Ref<null | ComponentExposed<typeof ModernTableView>>;
 const auth = useAuth();
-const platform = usePlatform();
 const isPlatform = STAMHOOFD.userMode === 'platform';
-const filterPeriodId = props.periodId ?? props.group?.periodId ?? props.organization?.period?.period?.id ?? platform.value.period.id;
-const filterPeriodName = (filterPeriodId === props.organization?.period.period.id ? props.organization.period.period.name : null) ?? (filterPeriodId === platform.value?.period.id ? platform.value.period.name : null) ?? (filterPeriodId === props.group?.settings.period?.id ? props.group.settings.period?.name : null);
 
 const defaultFilter: StamhoofdFilter = getDefaultFilter();
 
@@ -197,16 +209,6 @@ function getDefaultFilter(): StamhoofdFilter {
 
     return null;
 }
-
-const organizationRegistrationPeriod = computed(() => {
-    if (props.organizationPeriod) {
-        return props.organizationPeriod;
-    }
-
-    const periodId = filterPeriodId;
-
-    return props.organization?.periods?.organizationPeriods?.find(p => p.period.id === periodId);
-});
 
 useGlobalEventListener('members-deleted', async () => {
     tableObjectFetcher.reset(true, true);

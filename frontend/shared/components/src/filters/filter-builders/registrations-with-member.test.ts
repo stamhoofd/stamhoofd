@@ -1,10 +1,12 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { Event, Group, GroupSettings, GroupType, Organization, Permissions, Platform, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { Event, Group, GroupSettings, GroupType, Organization, Permissions, Platform, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent } from 'vue';
+import type { GroupUIFilter } from '../GroupUIFilter';
 import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import { RelationFilterBuilder } from '../RelationUIFilter';
 import type { UIFilterBuilder } from '../UIFilter';
@@ -85,5 +87,65 @@ describe('member filters in the registrations table', () => {
         const currentRegistration = findGroupBuilder(builders, '%c0');
         expect(findRelationBuilder(currentRegistration.builders, '%14Z').relationFetcher.filter).toHaveProperty('periodId', 'past-period');
         expect(currentRegistration.wrapper).toHaveProperty('registrations.$elemMatch.$and.1', { periodId: 'past-period' });
+    });
+});
+
+describe('questionnaires in the registrations table of a group', () => {
+    const allergies = RecordSettings.create({ name: TranslatedString.create('Allergieën'), type: RecordType.Checkbox });
+    const photos = RecordSettings.create({ name: TranslatedString.create('Foto’s'), type: RecordType.Checkbox });
+    const group = Group.create({
+        organizationId: organization.id,
+        periodId: organization.period.period.id,
+        settings: GroupSettings.create({
+            name: new TranslatedString('Kapoenen'),
+            recordCategories: [
+                RecordCategory.create({ name: TranslatedString.create('Medische fiche'), records: [allergies] }),
+                RecordCategory.create({ name: TranslatedString.create('Privacy'), records: [photos] }),
+            ],
+        }),
+    });
+
+    function getRoot(groupLevel: PermissionLevel) {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const context = new SessionContext(organization, Platform.create({}));
+        context.user = UserWithMembers.create({
+            email: 'admin@example.com',
+            permissions: UserPermissions.create({
+                organizationPermissions: new Map([[organization.id, Permissions.create({
+                    level: PermissionLevel.None,
+                    resources: new Map([[PermissionsResourceType.Groups, new Map([[group.id, ResourcePermissions.create({ level: groupLevel })]])]]),
+                })]]),
+            }),
+        });
+
+        let builders: UIFilterBuilder[] = [];
+        render(defineComponent({
+            setup() {
+                builders = useAdvancedRegistrationWithMemberUIFilterBuilders({ multipleGroups: false, currentGroup: group }).filterBuilders.value;
+                return () => null;
+            },
+        }), {
+            global: {
+                provide: {
+                    $context: context,
+                    stamhoofd_app: 'dashboard',
+                },
+            },
+        });
+        return builders[0] as GroupUIFilterBuilder;
+    }
+
+    test('lists each questionnaire of the group as a group of its questions before Geavanceerd, only for an admin who can read the group', () => {
+        const groups = getRoot(PermissionLevel.Read).creatableBuilderGroups;
+
+        expect(groups.slice(1).map(g => ({ title: g.title, names: g.builders.map(b => b.name) }))).toEqual([
+            { title: 'Medische fiche', names: ['Medische fiche → Allergieën'] },
+            { title: 'Privacy', names: ['Privacy → Foto’s'] },
+            { title: $t('%HQ'), names: [$t('%16d')] },
+        ]);
+        const read = getRoot(PermissionLevel.Read).fromFilter({ recordAnswers: { [allergies.id]: { selected: { $in: [true] } } } }) as GroupUIFilter;
+        expect(read.filters.map(f => f.builder.name)).toEqual(['Medische fiche → Allergieën']);
+
+        expect(getRoot(PermissionLevel.None).creatableBuilderGroups.map(g => g.title)).not.toContain('Medische fiche');
     });
 });

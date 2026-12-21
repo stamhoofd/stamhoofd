@@ -12,6 +12,7 @@ import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
 import { baseRegistrationFilterCompilers } from './base-registration-filter-compilers.js';
 import { memberFilterCompilers } from './members.js';
 import { organizationFilterCompilers } from './organizations.js';
+import { createRecordAnswersFilter } from './record-answers.js';
 
 export const memberJoin = SQL.join(Member.table).where(
     SQL.column(Member.table, 'id'),
@@ -33,11 +34,18 @@ export const organizationJoin = SQL.join(Organization.table).where(
  *
  * `judicialRecordMinimumAges` is only needed to support the `member.judicialRecordStatus` key, the same way
  * `memberFilterCompilers` needs them. The registrations list resolves them.
+ *
+ * `checkRecordAnswersFilter` throws when the admin may not filter on the answers to a record. Without it, the
+ * `recordAnswers` key is unknown.
  */
 export const registrationFilterCompilers = ({
     judicialRecordMinimumAges,
-}: { judicialRecordMinimumAges?: Map<string, number> } = {}): SQLFilterDefinitions =>
-    new Map([
+    checkRecordAnswersFilter,
+}: {
+    judicialRecordMinimumAges?: Map<string, number>;
+    checkRecordAnswersFilter?: (recordId: string) => Promise<void>;
+} = {}): SQLFilterDefinitions => {
+    const definitions: SQLFilterDefinitions = new Map([
         ...baseSQLFilterCompilers,
         ...baseRegistrationFilterCompilers,
         [
@@ -179,3 +187,16 @@ export const registrationFilterCompilers = ({
         ],
         ['organization', createJoinedRelationFilter(organizationJoin, organizationFilterCompilers)],
     ]);
+
+    if (checkRecordAnswersFilter) {
+        definitions.set(
+            'recordAnswers',
+            createRecordAnswersFilter({
+                column: SQL.column(Registration.table, 'recordAnswers'),
+                path: '$.value',
+                checkPermission: checkRecordAnswersFilter,
+            }),
+        );
+    }
+    return definitions;
+};
