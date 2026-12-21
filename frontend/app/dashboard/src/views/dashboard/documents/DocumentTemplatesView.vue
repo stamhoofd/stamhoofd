@@ -66,6 +66,7 @@ import { defineRoute, useNavigate, usePresent } from '@stamhoofd/browser-navigat
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { useDocumentTemplatesObjectFetcher } from '@stamhoofd/components/fetchers/useDocumentTemplatesObjectFetcher.ts';
 import type { UIFilter } from '@stamhoofd/components/filters/UIFilter.ts';
+import { useUIFilterInUrl } from '@stamhoofd/components/filters/useUIFilterInUrl.ts';
 
 import { useGlobalEventListener } from '@stamhoofd/components/hooks/useGlobalEventListener.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
@@ -193,6 +194,7 @@ const yearLabels = tabItems.map((y) => {
 
 const filterBuilders = useDocumentTemplateUIFilterBuilders();
 const selectedUIFilter = ref(filterBuilders[0].fromFilter(notDeletedDocumentTemplatesFilter)) as Ref<null | UIFilter>;
+useUIFilterInUrl(selectedUIFilter, filterBuilders);
 
 watchEffect(() => {
     fetcher.setSearchQuery(searchQuery.value);

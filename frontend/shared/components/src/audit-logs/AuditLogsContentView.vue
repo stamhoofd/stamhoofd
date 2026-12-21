@@ -65,6 +65,7 @@ import { useErrors } from '../errors/useErrors';
 import { useAuditLogsObjectFetcher } from '#fetchers/useAuditLogsObjectFetcher.ts';
 import { useAuditLogUIFilterBuilders } from '../filters/filterBuilders';
 import type { UIFilter } from '../filters/UIFilter';
+import { useUIFilterInUrl } from '../filters/useUIFilterInUrl';
 
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
@@ -88,6 +89,7 @@ const { presentFilterList } = useFilterListSheet();
 
 const filterBuilders = useAuditLogUIFilterBuilders();
 const selectedUIFilter = ref(null) as Ref<null | UIFilter>;
+useUIFilterInUrl(selectedUIFilter, filterBuilders);
 const startDate = ref(null) as Ref<Date | null>;
 const endDate = ref(null) as Ref<Date | null>;
 const errors = useErrors();

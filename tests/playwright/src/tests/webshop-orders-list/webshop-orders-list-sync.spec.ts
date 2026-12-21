@@ -85,8 +85,11 @@ test.describe('Orders list changes @webshop-orders-list', () => {
             return tickets.every(t => t.scannedAt !== null);
         }).toBe(true);
 
-        // A reloaded tab B reads the same from the local database
+        // A reloaded tab B keeps its filter, which is in the URL, and reads the same from the local database
         await pageB.reload();
+        await tableB.expectCount(canceledOrders.length - 1, 29);
+        await pageB.getByRole('button', { name: 'Wissen' }).click();
+        await tableB.expectCount(29);
         await tableB.addChoiceFilter('Ticket scanstatus', ['Alle tickets gescand']);
         // Canceling an order deletes its tickets
         const allScanned = [...orders.filter(o => ticketScanStatus(o) === 'all' && o !== deleted && o !== canceled), scanned];

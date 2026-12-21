@@ -226,6 +226,25 @@ export type UrlQueryConstructors<Query> = {
 };
 export type UrlMatchResult<Params> = { params: Params; url: string; query: URLSearchParams };
 
+function encodeQueryComponent(text: string): string {
+    // Same characters as rison.quote: these are allowed in a query string, so the URL keeps Rison filters readable
+    return encodeURIComponent(text)
+        .replace(/%2C/g, ',')
+        .replace(/%3A/g, ':')
+        .replace(/%40/g, '@')
+        .replace(/%24/g, '$')
+        .replace(/%2F/g, '/')
+        .replace(/%20/g, '+');
+}
+
+/**
+ * Like URLSearchParams.toString(), but leaves ( ) ! ' * , : @ $ / unencoded so values such as filters stay readable.
+ * URLSearchParams reads the result back to the same values.
+ */
+export function formatSearchParams(query: URLSearchParams): string {
+    return [...query].map(([key, value]) => encodeQueryComponent(key) + '=' + encodeQueryComponent(value)).join('&');
+}
+
 export function mergeSearchParams(
     a: URLSearchParams | null,
     b: URLSearchParams | null,

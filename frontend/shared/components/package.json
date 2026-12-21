@@ -29,6 +29,7 @@
         "@stamhoofd/frontend-storage": "workspace:*",
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
+        "@stamhoofd/common-filters": "workspace:*",
         "@stamhoofd/common-networking": "workspace:*",
         "@stamhoofd/browser-navigation": "workspace:*",
         "@simplewebauthn/browser": "13.3.0",

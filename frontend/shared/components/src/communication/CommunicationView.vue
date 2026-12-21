@@ -54,6 +54,7 @@
 import { useEmailsObjectFetcher } from '#fetchers/useEmailsObjectFetcher.ts';
 import { useAdminEmailFilterBuilders } from '#filters/filterBuilders.ts';
 import type { UIFilter } from '#filters/UIFilter.ts';
+import { useUIFilterInUrl } from '#filters/useUIFilterInUrl.ts';
 
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
@@ -86,6 +87,7 @@ const buildFilters = useAdminEmailFilterBuilders();
 const filterBuilders = buildFilters();
 const organization = useOrganization();
 const selectedUIFilter = ref(createDefaultUIFilter()) as Ref<null | UIFilter>;
+useUIFilterInUrl(selectedUIFilter, filterBuilders);
 
 enum Routes {
     Email = 'bericht',
