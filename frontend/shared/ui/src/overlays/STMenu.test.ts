@@ -168,9 +168,81 @@ test('selects an item when the mouse moves over it, without taking the focus fro
 
     await item.hover();
     expect(selectedLabel(screen.container)).toBe('Jonggivers');
+    expect(highlightedLabel(screen.container)).toBe('Jonggivers');
     await item.click();
     expect(clicks).toEqual(['Jonggivers']);
     expect(document.activeElement?.tagName).toBe('INPUT');
+});
+
+function highlightedLabel(container: HTMLElement) {
+    return [...container.querySelectorAll('.st-menu-item[data-active] .label')].map(label => label.textContent).join(', ') || null;
+}
+
+function pointer(target: Element, type: string, pointerType: string) {
+    target.dispatchEvent(new PointerEvent(type, { pointerType, bubbles: true, isPrimary: true }));
+}
+
+test('shows the background of the selected item only after a key, like :focus-visible', async () => {
+    const { screen } = await renderSearchMenu();
+
+    // Enter already chooses the first item, but it does not look selected yet
+    expect(selectedLabel(screen.container)).toBe('Kapoenen');
+    expect(highlightedLabel(screen.container)).toBe(null);
+
+    await press('ArrowDown');
+    expect(highlightedLabel(screen.container)).toBe('Welpen');
+});
+
+test('shows the background of the selected item after typing in the search field with a hardware keyboard', async () => {
+    const { screen } = await renderSearchMenu();
+
+    await press('w');
+    expect(highlightedLabel(screen.container)).toBe('Kapoenen');
+});
+
+test('shows no selected item on a touch screen until an arrow key, and hides it again after a touch', async () => {
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        const { screen, clicks } = await renderSearchMenu();
+        const input = screen.container.querySelector('input')!;
+        input.focus();
+
+        // Typing on the on-screen keyboard
+        await press('w');
+        expect(highlightedLabel(screen.container)).toBe(null);
+
+        // Only a hardware keyboard has arrow keys
+        await press('ArrowDown');
+        expect(highlightedLabel(screen.container)).toBe('Welpen');
+
+        // A tap: the browser follows the touch with a mouse move and a click on the row
+        const row = screen.getByRole('option', { name: 'Givers', exact: true }).element();
+        pointer(row, 'pointerdown', 'touch');
+        row.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+        pointer(row, 'pointermove', 'touch');
+        (row as HTMLElement).click();
+        await settle();
+        expect(clicks).toEqual(['Givers']);
+        expect(highlightedLabel(screen.container)).toBe(null);
+        expect(selectedLabel(screen.container)).toBe('Welpen');
+    } finally {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
+});
+
+test('shows the selection in the next menu after a key, and starts without it once no menu is open', async () => {
+    const first = await renderSearchMenu();
+    await press('ArrowDown');
+    expect(highlightedLabel(first.screen.container)).toBe('Welpen');
+
+    // Like the next view in the same sheet, opened with Enter
+    const next = await renderSearchMenu();
+    expect(highlightedLabel(next.screen.container)).toBe('Kapoenen');
+
+    await first.screen.unmount();
+    await next.screen.unmount();
+    const later = await renderSearchMenu();
+    expect(highlightedLabel(later.screen.container)).toBe(null);
 });
 
 test('shows a message when there are no items', async () => {

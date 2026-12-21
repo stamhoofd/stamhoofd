@@ -18,7 +18,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Een rij van 32 px in een [STMenu](/docs/overlays-stmenu--docs). Links een icoon, checkbox, waarde-icoon of afbeelding; in het midden de tekst; rechts een aantal, vinkje of pijl.',
+                    'Een rij van 32 px (44 px op een touchscreen) in een [STMenu](/docs/overlays-stmenu--docs). Links een icoon, checkbox, waarde-icoon of afbeelding; in het midden de tekst; rechts een aantal, vinkje of pijl.',
                     '',
                     '- `icon`: het grijze icoon van bv. een filter. Een waarde met een eigen icoon of afbeelding gaat in `#left` (een [STThumbnail](/docs/typography-stthumbnail--docs) of een gekleurde [STIcon](/docs/typography-sticon--docs)).',
                     '- `check="checkbox"`: meerdere keuzes. `check="checkmark"`: één keuze, met een vinkje rechts.',

@@ -2,6 +2,7 @@ import '@stamhoofd/scss/components/icons.scss';
 import '@stamhoofd/scss/components/checkbox.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test, vi } from 'vitest';
+import { cdp } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import STMenuItem from './STMenuItem.vue';
@@ -141,4 +142,15 @@ test('wraps a long label instead of cutting it off', () => {
 test('is 32 px high', () => {
     const screen = render(STMenuItem, { props: { label: 'Leeftijd', icon: 'history' } });
     expect(screen.getByRole('option').element().getBoundingClientRect().height).toBe(32);
+});
+
+test('is at least 44 px high on touch screens, with a larger checkbox', async () => {
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        const screen = render(STMenuItem, { props: { label: 'Kapoenen', check: 'checkbox' } });
+        expect(screen.getByRole('option').element().getBoundingClientRect().height).toBe(44);
+        expect(screen.container.querySelector('.checkbox label > div > div:first-child')!.getBoundingClientRect().width).toBe(20);
+    } finally {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
 });

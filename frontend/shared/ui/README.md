@@ -97,9 +97,12 @@ legacy row and menu buttons as the sole focus targets. A direct re-export would 
 including decorative check marks. [STA-1776](https://linear.app/stamhoofd/issue/STA-1776/maak-zelfstandige-checkboxacties-in-bestaande-rijbuttons-bereikbaar)
 tracks separate keyboard access to the existing row actions.
 
-`STCheckbox` is reachable with Tab, toggles with space and shows a primary focus ring around the box.
+`STCheckbox` is reachable with Tab, toggles with space and shows a primary focus ring around the box. On touch screens
+(`pointer: coarse`) the box is 22 px instead of 18 px, and 20 px instead of 16 px with `size="small"`.
 `STMenuItem` marks its checkbox `inert`: the menu selects rows with the arrow keys, so the checkbox only shows the state
-and is no extra tab stop.
+and is no extra tab stop. On touch screens its rows are at least 44 px high. Like `:focus-visible`, the selected row only gets
+its gray background after an arrow key, typing on a hardware keyboard or a mouse hover. A touch hides it again, while Enter
+still chooses the selected row. After Enter, the next view of the sheet shows its selected row right away.
 
 ### Group headers
 

@@ -1,5 +1,5 @@
 import type { InjectionKey, Ref } from 'vue';
-import { inject, provide } from 'vue';
+import { inject, onBeforeUnmount, onMounted, provide, ref } from 'vue';
 
 export type MenuItemRegistration = {
     id: string;
@@ -29,10 +29,14 @@ type MenuContext = {
     listId: string;
     /** Id of the selected item, or null while the field above the list has the selection. */
     activeId: Readonly<Ref<string | null>>;
+    /** The selected item shows its background: only after a key or the mouse moved the selection, like `:focus-visible`. */
+    showsActive: Readonly<Ref<boolean>>;
     registerItem: (item: MenuItemRegistration) => () => void;
     /** Returns a function to call when the field disappears, with whether it had the focus. */
     registerField: (field: MenuFieldRegistration) => (hadFocus: boolean) => void;
     select: (id: string | null) => void;
+    /** The mouse moved over an item: selects it and shows the selection. */
+    hover: (id: string) => void;
     /** A click, Enter or space on an item: submits for a checked checkmark item, otherwise clicks the item. */
     choose: (id: string) => void;
     /** Selects the first item once the items for a new search query have rendered. */
@@ -52,4 +56,25 @@ export function provideMenu(context: MenuContext) {
 /** The surrounding STMenu, or null outside a menu. */
 export function useMenu(): MenuContext | null {
     return inject(key, null);
+}
+
+/**
+ * Like the input modality behind `:focus-visible`, shared by all menus: after Enter opened the next view of a sheet, that
+ * view shows its selection right away. It resets once no menu is open, so the next sheet starts without a selection.
+ */
+const showsSelection = ref(false);
+let openMenus = 0;
+
+/** Whether the selected item of a menu shows its background. Only for STMenu. */
+export function useSelectionVisibility() {
+    onMounted(() => {
+        openMenus++;
+    });
+    onBeforeUnmount(() => {
+        openMenus--;
+        if (openMenus === 0) {
+            showsSelection.value = false;
+        }
+    });
+    return showsSelection;
 }

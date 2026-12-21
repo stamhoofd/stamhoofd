@@ -7,10 +7,10 @@
         :aria-selected="active"
         :aria-checked="check ? checked : undefined"
         :aria-disabled="disabled || undefined"
-        :data-active="active ? '' : undefined"
+        :data-active="active && menu?.showsActive.value ? '' : undefined"
         :data-disabled="disabled ? '' : undefined"
         @mousedown.prevent
-        @mousemove="onHover"
+        @pointermove="onHover"
         @click="onClick"
     >
         <span v-if="check === 'checkbox'" class="checkbox" inert>
@@ -136,9 +136,10 @@ function onClick() {
     }
 }
 
-function onHover() {
-    if (!props.disabled && !active.value) {
-        menu?.select(id);
+// Only a mouse: a finger that scrolls the list or taps an item does not select it
+function onHover(event: PointerEvent) {
+    if (event.pointerType === 'mouse' && !props.disabled && !(active.value && menu?.showsActive.value)) {
+        menu?.hover(id);
     }
 }
 
@@ -183,6 +184,14 @@ onBeforeUnmount(() => {
     user-select: none;
     touch-action: manipulation;
     -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+
+    // A comfortable touch target on touch screens. The horizontal padding stays, so the labels line up with the header.
+    @media (pointer: coarse) {
+        gap: 12px;
+        min-height: 44px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
 
     &[data-active] {
         background: $color-background-shade-darker;
