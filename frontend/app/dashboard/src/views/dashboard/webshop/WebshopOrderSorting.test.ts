@@ -1808,6 +1808,56 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each(['payment', 'status', 'replacement'])('verifies an order PATCH against its original payment marker (%s)', async (conflict) => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        const snapshot = await store.paymentSnapshot();
+        const key = manager.database.databaseName + ':payment-refresh:' + displayed.id;
+        await Storage.keyValue.setItem(key, crypto.randomUUID());
+        const replacement = crypto.randomUUID();
+        const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+        patches.addPatch(PrivateOrder.patch({ id: displayed.id, status: OrderStatus.Prepared }));
+        const patched = displayed.clone();
+        patched.status = OrderStatus.Prepared;
+        const earlier = displayed.clone();
+        if (conflict !== 'status') {
+            earlier.status = patched.status;
+            earlier.payments[0].status = PaymentStatus.Succeeded;
+            earlier.updatePricePaid();
+        }
+        vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+        vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+            await store.putAll([earlier], { snapshot });
+            return [patched.clone()];
+        });
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            if (conflict === 'replacement') {
+                await Storage.keyValue.setItem(key, replacement);
+            }
+            return patched.clone();
+        });
+        const invalidated = vi.fn();
+        const fetched = vi.fn();
+        manager.orders.eventBus.addListener(invalidated, 'invalidated', invalidated);
+        manager.orders.eventBus.addListener(fetched, 'fetched', fetched);
+        onTestFinished(() => {
+            manager.orders.eventBus.removeListener(invalidated);
+            manager.orders.eventBus.removeListener(fetched);
+        });
+        const result = manager.orders.putPatches(patches);
+        if (conflict === 'replacement') {
+            await expect(result).rejects.toMatchObject({ code: 'loading_failed', orderId: displayed.id });
+            expect(invalidated).toHaveBeenCalledOnce();
+            expect(fetched).not.toHaveBeenCalled();
+            expect(await store.paymentInvalidation(displayed.id)).toBe(replacement);
+        } else {
+            await expect(result).resolves.toMatchObject([{ id: displayed.id, status: OrderStatus.Prepared }]);
+            expect(invalidated).not.toHaveBeenCalled();
+            expect(fetched).toHaveBeenCalledOnce();
+            expect(await store.paymentInvalidation(displayed.id)).toBeFalsy();
+        }
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+    });
+
     it.each(['invalidate a', 'invalidate b', 'update b'])('checks the order PATCH batch after a concurrent change during verification of a (%s)', async (change) => {
         const { manager, displayed, store } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);

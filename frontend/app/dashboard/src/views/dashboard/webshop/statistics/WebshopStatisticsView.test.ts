@@ -42,7 +42,7 @@ test('recovers the remaining payment before publishing statistics after an empty
     expect(manager.database.unsavedPayments.has('b')).toBe(false);
 });
 
-test.each(['stale order', 'failed ticket stream', 'complete cache'])('only publishes complete offline statistics (%s)', async (scenario) => {
+test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing order', 'incomplete tickets'])('only publishes complete offline statistics (%s)', async (scenario) => {
     const context = new SessionContext(null, Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
@@ -56,9 +56,17 @@ test.each(['stale order', 'failed ticket stream', 'complete cache'])('only publi
         await manager.database.delete();
     });
 
-    await store.putAll(['a', 'b'].map((id, i) => PrivateOrder.create({
+    const orders = ['a', 'b'].map((id, i) => PrivateOrder.create({
         id, number: i + 1, webshopId: preview.id, data: OrderData.create({ administrationFee: (i + 1) * 1_0000 }),
-    })));
+    }));
+    const missing = scenario === 'missing order';
+    if (missing) {
+        await Storage.keyValue.setItem(manager.database.databaseName + ':payment-refresh:b', crypto.randomUUID());
+    } else {
+        await store.putAll(orders);
+        await manager.orders.apiClient.state.setCompleted();
+    }
+    vi.spyOn(manager.tickets, 'hasCompletedSync', 'get').mockReturnValue(scenario !== 'incomplete tickets');
     if (scenario === 'stale order') {
         await store.invalidatePayments(['b'], { baseRevision: 0, payments: new Map() });
     }
@@ -66,7 +74,14 @@ test.each(['stale order', 'failed ticket stream', 'complete cache'])('only publi
     const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
     const ticketError = new SimpleError({ code: 'loading_failed', message: 'Failed to read tickets', human: 'Tickets niet beschikbaar' });
     vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
-    vi.spyOn(manager.orders, 'fetchAllUpdated').mockRejectedValue(offline);
+    if (missing) {
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived(orders);
+        });
+        vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValueOnce(offline);
+    } else {
+        vi.spyOn(manager.orders, 'fetchAllUpdated').mockRejectedValue(offline);
+    }
     const stream = vi.spyOn(manager.orders, 'stream');
     vi.spyOn(manager.tickets, 'fetchAllUpdated').mockRejectedValue(offline);
     vi.spyOn(manager.tickets, 'streamAll').mockImplementation(async (callback) => {
@@ -85,12 +100,18 @@ test.each(['stale order', 'failed ticket stream', 'complete cache'])('only publi
         },
     });
 
-    await expect.poll(() => stream.mock.calls.length).toBe(1);
+    if (missing) {
+        await expect.poll(() => toasts.length).toBe(1);
+        expect((await store.get('a'))?.id).toBe('a');
+        expect(manager.orders.hasCompletedSync).toBe(false);
+    } else {
+        await expect.poll(() => stream.mock.calls.length).toBe(1);
+    }
     if (scenario === 'stale order') {
         await expect(stream.mock.results[0].value).rejects.toMatchObject({ orderId: 'b', delivered: 1 });
     }
     const complete = scenario === 'complete cache';
-    const error = scenario === 'stale order' ? new StalePaymentError('b') : complete ? offline : ticketError;
+    const error = scenario === 'stale order' ? new StalePaymentError('b') : scenario === 'failed ticket stream' ? ticketError : offline;
     await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(error).message);
     await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent(complete ? '2' : '-');
     await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent(complete ? '€ 1,50 / bestelling' : '-');

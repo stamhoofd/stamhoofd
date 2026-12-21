@@ -1304,7 +1304,7 @@ export class OrdersStore {
         const synced = snapshot && (stored?.syncRevision ?? cleared?.syncRevision ?? 0) > snapshot.revision;
         if (overlap && snapshot?.verify) {
             if (synced && stored && stored.order.status !== order.status && stored.order.updatedAt.getTime() === order.updatedAt.getTime()) {
-                snapshot.verify.set(order.id, null);
+                snapshot.verify.set(order.id, snapshot.invalidations.get(order.id) ?? null);
                 return;
             }
             // The response can predate either an added payment or a removed refund.
@@ -1316,7 +1316,7 @@ export class OrdersStore {
                 const payment = incoming.get(id);
                 const other = latest.get(id);
                 if (!payment || !other || (payment.updatedAt.getTime() === other.updatedAt.getTime() && !samePayment(payment, other))) {
-                    snapshot.verify.set(order.id, null);
+                    snapshot.verify.set(order.id, snapshot.invalidations.get(order.id) ?? null);
                     return;
                 }
             }

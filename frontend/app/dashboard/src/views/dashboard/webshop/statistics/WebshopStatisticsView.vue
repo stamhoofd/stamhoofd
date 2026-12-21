@@ -451,13 +451,16 @@ async function reload() {
 
         // Show one sync warning only if the offline cache can still be read in full.
         let syncError: unknown;
-        const onSyncError = (error: unknown) => {
-            if (!Request.isAbortError(error)) {
-                reportBrowserException('browser.dashboard.webshop_statistics_view', error);
-                syncError ??= error;
+        const onSyncError = (error: unknown, hasCompletedSync: boolean) => {
+            // A stream cannot detect orders or tickets missing from an interrupted initial download.
+            if (!hasCompletedSync || Request.isAbortError(error)) {
+                throw error;
             }
+            reportBrowserException('browser.dashboard.webshop_statistics_view', error);
+            syncError ??= error;
         };
-        await props.webshopManager.orders.fetchAllUpdated().catch(onSyncError);
+        const { orders, tickets } = props.webshopManager;
+        await orders.fetchAllUpdated().catch(error => onSyncError(error, orders.hasCompletedSync));
         if (!syncError) {
             // An empty incremental sync can leave a payment that another tab recovered in the local queue.
             await props.webshopManager.orders.refreshInvalidatedCandidates(null);
@@ -506,7 +509,7 @@ async function reload() {
             // Store the updated tickets locally first: the graphs read the local database only, so
             // streaming network results here (which are not stored) makes both totals diverge.
 
-            await props.webshopManager.tickets.fetchAllUpdated().catch(onSyncError);
+            await tickets.fetchAllUpdated().catch(error => onSyncError(error, tickets.hasCompletedSync));
 
             await props.webshopManager.tickets.streamAll((ticket: TicketPrivate) => {
                 if (!orderIds.has(ticket.orderId)) {
