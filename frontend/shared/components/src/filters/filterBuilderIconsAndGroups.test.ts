@@ -1,6 +1,6 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { DefaultAgeGroup, EventNotificationType, Group, GroupOptionMenu, GroupPrice, GroupSettings, MemberResponsibility, Organization, OrganizationRecordsConfiguration, OrganizationTag, Permissions, Platform, PlatformConfig, PlatformEventType, PlatformMembershipType, PrivateWebshop, RecordCategory, RecordSettings, RecordType, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { DefaultAgeGroup, EventNotificationType, FilterWrapperMarker, Group, GroupOptionMenu, GroupPrice, GroupSettings, MemberResponsibility, Organization, OrganizationRecordsConfiguration, OrganizationTag, Permissions, Platform, PlatformConfig, PlatformEventType, PlatformMembershipType, PrivateWebshop, RecordCategory, RecordSettings, RecordType, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { describe, expect, test } from 'vitest';
@@ -15,7 +15,7 @@ import { getWebshopOrderUIFilterBuilders } from './filter-builders/orders';
 import { useGetOrganizationUIFilterBuilders } from './filter-builders/organizations';
 import { usePaymentsUIFilterBuilders } from './filter-builders/payments';
 import { useGetPlatformMembershipsUIFilterBuilders } from './filter-builders/platform-memberships';
-import { getFilterBuildersForRecordCategories } from './filter-builders/record-categories';
+import { getFilterBuilderGroupsForRecordCategories } from './filter-builders/record-categories';
 import { useAdvancedRegistrationWithMemberUIFilterBuilders } from './filter-builders/registrations-with-member';
 import { useGetUserAccountUIFilterBuilders } from './filter-builders/user-accounts';
 import { useGetWebshopUIFilterBuilders } from './filter-builders/webshops';
@@ -99,7 +99,7 @@ function getAllTableBuilders(organization: Organization | null): UIFilterBuilder
         ...getInvoicesUIFilterBuilders(),
         ...getMemberBaseFilters(),
         ...getMemberFilterBuildersForInheritedRecords(),
-        ...getFilterBuildersForRecordCategories(recordCategories),
+        ...getFilterBuilderGroupsForRecordCategories(recordCategories, { wrapper: { details: FilterWrapperMarker } }).flatMap(group => group.builders),
         ...getFilterBuildersForOptionMenus(createGroup().settings.optionMenus),
         ...getWebshopOrderUIFilterBuilders(webshop),
         getCartFilterBuilder(webshop),

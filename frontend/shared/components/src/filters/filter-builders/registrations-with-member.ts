@@ -23,7 +23,7 @@ import { createMemberWithRegistrationsBlobFilterBuilderGroups, useAdvancedPlatfo
 import { useGetOrganizationUIFilterBuilders } from './organizations';
 import { useAdvancedRegistrationsUIFilterBuilders } from './registrations';
 import { getFilterBuildersForOptionMenus } from './option-menus';
-import { getFilterBuildersForRecordCategories } from './record-categories';
+import { getFilterBuilderGroupsForRecordCategories } from './record-categories';
 
 /**
  * @param periodId The period of the table: the member quick filters list the groups and activities of this period.
@@ -86,18 +86,6 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
                 all.push(
                     ...optionMenusFilters,
                 );
-            }
-            if (currentGroup.settings.recordCategories.length > 0) {
-                const recordCategoriesFilters = getFilterBuildersForRecordCategories(currentGroup.settings.recordCategories);
-
-                relations.push(new GroupUIFilterBuilder({
-                    name: $t('%8i'),
-                    icon: 'links',
-                    builders: recordCategoriesFilters,
-                    wrapper: {
-                        details: FilterWrapperMarker,
-                    },
-                }));
             }
         }
 
@@ -237,6 +225,7 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
             builderGroups: [
                 { builders: all },
                 { title: $t('%HQ'), builders: relations },
+                ...getFilterBuilderGroupsForRecordCategories(currentGroup?.settings.recordCategories ?? [], { wrapper: { details: FilterWrapperMarker } }),
             ],
         });
         return [root, ...root.builders];

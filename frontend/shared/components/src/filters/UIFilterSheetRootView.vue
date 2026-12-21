@@ -83,6 +83,8 @@ type FilterSheetItem = {
     label: string;
     description?: string;
     icon: string;
+    /** The title of its group that the label leaves out. */
+    leftOutOfLabel?: string;
     /** While searching: where the search matched the label, or null when it matched a keyword or the title of its group. */
     match?: FilterSearchMatch | null;
 };
@@ -114,10 +116,14 @@ function isFilterList(filterBuilder: UIFilterBuilder): filterBuilder is GroupUIF
     return filterBuilder instanceof GroupUIFilterBuilder && !filterBuilder.isRelation;
 }
 
-/** Inside a questionnaire, its questions are listed without the name of the questionnaire before them. */
+/** Inside a list, its filters are listed without the name of the list before them. */
 function withoutNamePrefix(filterBuilder: UIFilterBuilder) {
-    const prefix = filterBuilder.namePrefix ? filterBuilder.namePrefix + filterNamePrefixSeparator : null;
-    return prefix && filterBuilder.name.startsWith(prefix) ? filterBuilder.name.slice(prefix.length) : filterBuilder.name;
+    return withoutPrefix(filterBuilder.name, filterBuilder.namePrefix);
+}
+
+function withoutPrefix(name: string, prefix: string | undefined) {
+    const prefixWithSeparator = prefix ? prefix + filterNamePrefixSeparator : null;
+    return prefixWithSeparator && name.startsWith(prefixWithSeparator) ? name.slice(prefixWithSeparator.length) : name;
 }
 
 // Builders have no id, so items get a key per builder that stays the same while searching
@@ -132,12 +138,18 @@ function keyOf(object: object) {
     return key;
 }
 
-function toItem(filterBuilder: UIFilterBuilder, relation?: GroupUIFilterBuilder): FilterSheetItem {
+/**
+ * In a group, such as a questionnaire, its filters are listed without the title of the group before their name, such as
+ * “Allergieën” in “Medische fiche”.
+ */
+function toItem(filterBuilder: UIFilterBuilder, { relation, groupTitle }: { relation?: GroupUIFilterBuilder; groupTitle?: string } = {}): FilterSheetItem {
+    const name = props.list ? withoutNamePrefix(filterBuilder) : withoutPrefix(filterBuilder.name, groupTitle);
     return {
         key: (relation ? keyOf(relation) + '-' : '') + keyOf(filterBuilder),
         builder: filterBuilder,
         relation,
-        label: Formatter.capitalizeFirstLetter(props.list ? withoutNamePrefix(filterBuilder) : filterBuilder.name),
+        label: Formatter.capitalizeFirstLetter(name),
+        leftOutOfLabel: !props.list && name !== filterBuilder.name ? groupTitle : undefined,
         description: filterBuilder.description || undefined,
         icon: filterBuilder.icon ?? 'filter',
     };
@@ -148,7 +160,7 @@ const allSections = computed<FilterSheetSection[]>(() => {
     const sections: FilterSheetSection[] = builder.value.creatableBuilderGroups.map((group, index) => ({
         key: 'group-' + index,
         title: group.title,
-        items: group.builders.map(b => toItem(b)),
+        items: group.builders.map(b => toItem(b, { groupTitle: group.title })),
     }));
     if (props.list) {
         return sections;
@@ -188,8 +200,9 @@ const sections = computed<FilterSheetSection[]>(() => {
     // The title of a group finds all its filters, such as the address filters for “adres”. Only from the start of a
     // word and from three characters, so a short search like “ge” does not show whole groups.
     const matchesGroupTitle = (groupTitle: string | undefined) => search.value.length >= minimumFilterSearchLengthInsideWord && groupTitle !== undefined && matchesFilterSearchAtWordStart(search.value, groupTitle);
-    // The label only marks what matched in it, not a keyword or the title of its group
-    const withMatch = (item: FilterSheetItem): FilterSheetItem => ({ ...item, match: findFilterSearchMatch(search.value, item.label) });
+    // The label only marks what matched in it, not a keyword or the title of its group. Search results have no group
+    // titles, so a label without the title of its group shows that title below it, like “Medische fiche” below “Allergieën”.
+    const withMatch = (item: FilterSheetItem): FilterSheetItem => ({ ...item, match: findFilterSearchMatch(search.value, item.label), description: item.description ?? item.leftOutOfLabel });
     const matches = (item: FilterSheetItem, groupTitle: string | undefined) => !!item.match || matchesGroupTitle(groupTitle) || matchesFilterSearch(search.value, item.builder.keywords ?? []);
     const results: FilterSheetSection[] = [
         { key: 'results', items: allSections.value.flatMap(section => section.items.map(withMatch).filter(item => matches(item, section.title))) },
@@ -198,7 +211,7 @@ const sections = computed<FilterSheetSection[]>(() => {
             title: Formatter.capitalizeFirstLetter(relation.name),
             items: relation.creatableBuilderGroups.flatMap(group => group.builders
                 // A filter of a list is added as it is, a filter of a relation inside that relation
-                .map(b => withMatch(toItem(b, isFilterList(relation) ? undefined : relation)))
+                .map(b => withMatch(toItem(b, { relation: isFilterList(relation) ? undefined : relation, groupTitle: group.title })))
                 .filter(item => matches(item, group.title)),
             ),
         })),

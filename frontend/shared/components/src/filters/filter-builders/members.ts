@@ -22,10 +22,10 @@ import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterMode, MultipleChoice
 import { NumberFilterBuilder } from '../NumberUIFilter';
 import { UINumberFilterMode } from '../UINumberFilterMode.ts';
 import { StringFilterBuilder } from '../StringUIFilter';
-import type { UIFilter, UIFilterBuilder, UIFilterBuilders } from '../UIFilter';
+import type { UIFilterBuilder, UIFilterBuilders } from '../UIFilter';
 import type { UIFilterBuilderGroup } from '../UIFilterBuilderGroup';
 import { simpleBooleanFilterFactory, simpleMultipleChoiceFilterFactory } from './helpers';
-import { getFilterBuildersForRecordCategories } from './record-categories';
+import { getFilterBuilderGroupsForRecordCategories } from './record-categories';
 import type { RegistrationFilterBuilderFactory } from './registrations';
 import { useAdvancedRegistrationsUIFilterBuilders } from './registrations';
 
@@ -913,25 +913,11 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         return auth.hasResourceAccess(PermissionsResourceType.RecordCategories, recordCategory.id) || auth.getPlatformAccessibleOrganizationTags(PermissionLevel.Full) === 'all';
     }
 
-    const recordCategoriesFilterBuilders: UIFilterBuilder<UIFilter>[] = [];
-    recordCategoriesFilterBuilders.push(
-        ...getFilterBuildersForRecordCategories(
-            platform.config.recordsConfiguration.recordCategories.filter(filterRecordCategory),
-            undefined,
-            { includeNullable: true },
-        ),
-    );
-
+    const recordCategories = [
+        ...platform.config.recordsConfiguration.recordCategories,
+        ...(organization.value?.meta.recordsConfiguration.recordCategories ?? []),
+    ].filter(filterRecordCategory);
     if (organization.value !== null) {
-        // Also include complex filters
-        recordCategoriesFilterBuilders.push(
-            ...getFilterBuildersForRecordCategories(
-                organization.value.meta.recordsConfiguration.recordCategories.filter(filterRecordCategory),
-                undefined,
-                { includeNullable: true },
-            ),
-        );
-
         payments.push(
             new NumberFilterBuilder({
                 name: $t('%76'),
@@ -1049,19 +1035,6 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         options: missingDataOptions,
     }));
 
-    if (recordCategoriesFilterBuilders.length > 0) {
-        relations.push(
-            new GroupUIFilterBuilder({
-                name: $t('%8i'),
-                icon: 'links',
-                builders: recordCategoriesFilterBuilders,
-                wrapper: {
-                    details: FilterWrapperMarker,
-                },
-            }),
-        );
-    }
-
     const builderGroups: UIFilterBuilderGroup[] = [
         { builders: quickFilters },
         { title: $t('%1aW'), builders: personalData },
@@ -1071,6 +1044,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         { builders: otherData },
         { title: $t('%1EI'), builders: registrations },
         { title: $t('%HQ'), builders: relations },
+        ...getFilterBuilderGroupsForRecordCategories(recordCategories, { includeNullable: true, wrapper: { details: FilterWrapperMarker } }),
     ];
     return builderGroups;
 }
@@ -1517,9 +1491,8 @@ export function useMemberWithRegistrationsBlobFilterBuilders() {
             builderGroups: [
                 { title: $t('%1aW'), builders: getMemberBaseFilters(recordConfiguration) },
                 { builders: [missingData] },
-                // Relation filters come before the questionnaires: a questionnaire group has no wrapper and would otherwise read their filters first
                 { title: $t('%HQ'), builders: [registrationsRelation] },
-                { title: $t('%8i'), builders: getFilterBuildersForRecordCategories(recordConfiguration.recordCategories) },
+                ...getFilterBuilderGroupsForRecordCategories(recordConfiguration.recordCategories),
             ],
         });
         return [root, ...root.builders];

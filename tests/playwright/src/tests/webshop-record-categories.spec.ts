@@ -159,8 +159,8 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
 
         await topView(page).getByRole('checkbox', { name: /^Enkel voor sommige bestellingen/ }).check();
         await topView(page).getByRole('button', { name: 'Voorwaarde' }).click();
-        await page.getByRole('option', { name: 'Medische fiche' }).click();
-        await expect(page.getByRole('heading', { name: 'Medische fiche', level: 2 })).toBeVisible();
+        // The questions of a questionnaire are listed below its title, without first choosing the questionnaire
+        await expect(page.getByRole('group', { name: 'Medische fiche' })).toBeVisible();
         await page.getByRole('option', { name: 'Allergieën', exact: true }).click();
         await page.getByRole('option', { name: 'Selecteer Aangevinkt', exact: true }).click();
         // A click next to the filter sheet closes it

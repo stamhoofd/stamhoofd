@@ -12,7 +12,7 @@ import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModal
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import { Validator } from '../errors/Validator';
 import STNavigationBar from '../navigation/STNavigationBar.vue';
-import { getFilterBuildersForRecordCategories } from './filter-builders/record-categories';
+import { getFilterBuilderGroupsForRecordCategories } from './filter-builders/record-categories';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
@@ -37,7 +37,7 @@ function createBuilder() {
     return new GroupUIFilterBuilder({
         builderGroups: [
             { title: 'Lid', builders: [ageGroups, age] },
-            { title: 'Vragenlijsten', builders: getFilterBuildersForRecordCategories([medical]) },
+            ...getFilterBuilderGroupsForRecordCategories([medical]),
         ],
     });
 }
@@ -127,13 +127,11 @@ describe('PropertyFilterInput', () => {
         await expect.poll(pills).toEqual(['Leeftijdsgroep is Kapoenen']);
     });
 
-    test('adds a question of a questionnaire through the questionnaire', async () => {
+    test('adds a question of a questionnaire from the first list of filters', async () => {
         const model = await renderInput(PropertyFilter.createDefault());
 
         await checkbox('Enkel voor sommige leden').click();
-        await addCondition(0, 'Medische fiche');
-        await expect.element(page.getByRole('heading', { name: 'Medische fiche' }), { timeout: 5000 }).toBeVisible();
-        await page.getByRole('option', { name: 'Allergieën', exact: true }).click();
+        await addCondition(0, 'Allergieën');
         await page.getByRole('option', { name: 'Selecteer Aangevinkt', exact: true }).click();
 
         await expect.poll(() => model.value?.enabledWhen).toEqual({ recordAnswers: { [allergies.id]: { selected: { $in: [true] } } } });
