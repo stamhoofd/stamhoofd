@@ -58,6 +58,11 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         const filter = selection.filter.filter;
         const matches = filter && filterNeedsTickets(filter) ? compileOrderFilter(filter) : null;
         const result = await super.getSelection(selection, options);
+        // Detail views may hold tickets from before the action captured its change token.
+        if (!result.wereItemsFetched && result.items.length) {
+            syncSignal.throwIfAborted();
+            await tickets.refreshOrders(result.items, db);
+        }
         const refresh: RefreshTickets = async (orders) => {
             // Another tab can scan while the column dialog is open. Only local writes identify affected orders.
             for (let attempt = 0; attempt <= 2; attempt++) {

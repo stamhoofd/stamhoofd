@@ -32,7 +32,6 @@ export class WebshopTicketsRepo {
     private readonly sync = new SharedSync();
     private readonly patchesStore: WebshopTicketPatchesStore;
     private readonly apiClient: WebshopTicketsApiClient;
-    private readonly database: WebshopDatabase;
     private readonly settingsStore: WebshopSettingsStore;
 
     private readonly patchSync = new SharedSync();

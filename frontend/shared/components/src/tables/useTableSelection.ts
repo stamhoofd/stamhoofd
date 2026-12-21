@@ -521,7 +521,7 @@ export function useTableSelection<Value extends TableListable>(
         const getFilteredCount = () => props.tableObjectFetcher.totalFilteredCount;
         const table = props.tableObjectFetcher;
         const awaitingPage = table.fetchingData || table.errorState || table.retryTimer || (table.nextRequest && !table.objects.length);
-        const explicitGroupSelection = selectedInGroup.value && (markedRowsAreSelected.value || markedRows.size > 0 || !!lastExclusion.value || !!customMarkedRows);
+        const explicitGroupSelection = selectedInGroup.value;
         const isPageCurrent = grouped.value || explicitGroupSelection ? table.selectionVersionCheck ?? (awaitingPage ? null : undefined) : undefined;
         const hasLoadedAllRows = () => {
             return !table.nextRequest && !table.fetchingData && (table.visibleCount === null || table.objects.length === table.visibleCount);

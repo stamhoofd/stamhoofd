@@ -242,7 +242,8 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 return { items: [], wereItemsFetched: false };
             }
             // Without a group sort, fetching checks membership but the user chose the order.
-            const keepSelectionOrder = selection.markedRowsAreSelected && !selection.fetcher.getBulkSort?.(selection.filter.sort);
+            const grouped = !!selection.fetcher.getBulkSort?.(selection.filter.sort);
+            const keepSelectionOrder = selection.markedRowsAreSelected && !grouped;
             const requiresCurrentSelection = this.requiresCurrentSelection(selection);
             if (requiresCurrentSelection && selection.isPageCurrent === null) {
                 return { items: [], wereItemsFetched: false };
@@ -294,7 +295,8 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 const fetched = await this.fetchAll(selection.filter, selection.fetcher, { ...options, onResultsReceived });
                 membershipChanged = pending.size > 0;
                 const total = selection.getFilteredCount?.();
-                if (!selection.markedRowsAreSelected) {
+                // Column actions fetch by ID, which need not match the displayed order.
+                if (grouped && !selection.markedRowsAreSelected) {
                     // A new group can precede every loaded row. Only selected rows appear in the export.
                     let index = 0;
                     for (const row of loaded) {
@@ -329,9 +331,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                     refreshed = false;
                     // A status action must not substitute a different order after the menu opened.
                     if (requiresCurrentSelection) {
-                        if (selection.markedRows.size) {
-                            selection.onStaleSelection?.();
-                        }
+                        selection.onStaleSelection?.();
                         return { items: [], wereItemsFetched: true };
                     }
                 }
