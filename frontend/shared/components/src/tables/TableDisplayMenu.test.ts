@@ -183,8 +183,8 @@ test('keeps duplicate numbers in view even for truncated questions on a phone', 
     expect(number.getBoundingClientRect().width).toBeGreaterThan(0);
 });
 
-test('reserves the names of other fields when numbering duplicates', async () => {
-    await showMenu(false, [question('Kleur', true), question('Kleur', false), question('Kleur (1)', true)]);
+test.each(['Kleur (1)', 'Kleur  (1)'])('reserves %s when numbering duplicates', async (reserved) => {
+    await showMenu(false, [question('Kleur', true), question('Kleur', false), question(reserved, true)]);
     await page.getByRole('radio', { name: 'Kolommen' }).click();
     expect(field('Kleur (1)').elements()).toHaveLength(1);
     expect(field('Kleur (2)').elements()).toHaveLength(1);
@@ -199,7 +199,7 @@ test('keeps webshop questions numbered consistently when only the list calls the
     const first = column('question-a', 'Nummer');
     const second = column('question-b', 'Nummer');
     const number = column('number', '#');
-    const columns = [number, first, second];
+    const columns = [number, first, second, column('timeSlotTime', 'Tijdstip')];
     const listFields = getOrderListFields(columns);
     render(defineComponent({
         setup() {
@@ -222,6 +222,7 @@ test('keeps webshop questions numbered consistently when only the list calls the
     const trigger = page.getByRole('button', { name: 'Weergave' });
     await trigger.click();
     await page.getByRole('radio', { name: 'Kolommen' }).click();
+    expect.soft(field('Tijdstip').elements()).toHaveLength(1);
     await field('Nummer (2)').click();
     expect(second.enabled).toBe(false);
     await userEvent.keyboard('{Escape}');
@@ -230,6 +231,7 @@ test('keeps webshop questions numbered consistently when only the list calls the
     await trigger.click();
     await expect.element(field('Nummer (2)')).toHaveAttribute('aria-checked', 'false');
     await page.getByRole('radio', { name: 'Lijst' }).click();
+    expect.soft(field('Tijdstip').elements()).toHaveLength(1);
     const options = page.getByRole('listbox').getByRole('option', { name: /^Nummer/ });
     await expect.element(options.last()).toHaveAccessibleName('Nummer (2)');
     await expect.element(options.first()).toHaveAccessibleName('Nummer (3)');

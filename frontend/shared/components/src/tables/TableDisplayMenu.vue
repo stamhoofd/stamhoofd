@@ -103,15 +103,23 @@ const fieldNumbers = computed(() => {
     // Match the same field across layouts, even when columns have been reordered.
     // Legacy questions can also share an ID within one layout.
     const groups = new Map<string, Field[][]>();
+    const duplicates = new Set<string>();
     for (const columns of [props.columns, props.listFields ?? []]) {
         const used = new Set<Field[]>();
+        const names = new Set<string>();
         for (const field of columns) {
-            const group = groups.get(field.name) ?? [];
+            const name = field.name.trim().replace(/\s+/g, ' ');
+            if (names.has(name)) {
+                duplicates.add(name);
+            }
+            names.add(name);
+
+            const group = groups.get(name) ?? [];
             const same = group.find(entry => entry[0].id === field.id && !used.has(entry));
             const entry = same ?? [];
             if (!same) {
                 group.push(entry);
-                groups.set(field.name, group);
+                groups.set(name, group);
             }
             entry.push(field);
             used.add(entry);
@@ -119,18 +127,16 @@ const fieldNumbers = computed(() => {
     }
 
     const numbers = new Map<Field, number>();
-    for (const [name, group] of groups) {
-        if (group.length > 1) {
-            let number = 1;
-            for (const fields of group) {
-                while (groups.has(numberedLabel(name, number))) {
-                    number++;
-                }
-                for (const field of fields) {
-                    numbers.set(field, number);
-                }
+    for (const name of duplicates) {
+        let number = 1;
+        for (const fields of groups.get(name)!) {
+            while (groups.has(numberedLabel(name, number))) {
                 number++;
             }
+            for (const field of fields) {
+                numbers.set(field, number);
+            }
+            number++;
         }
     }
     return numbers;
