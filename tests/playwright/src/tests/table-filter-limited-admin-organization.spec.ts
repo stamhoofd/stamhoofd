@@ -94,6 +94,7 @@ test.describe('The filters of an admin with limited rights @filter-limited-admin
         await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
         const sheet = page.locator('.positionable-sheet');
         // There are no activities or waiting lists the admin can read, so those filters would open to an empty list
+        await expect(sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true })).toBeVisible();
         await expect(sheet.getByRole('option', { name: 'Activiteit', exact: true })).toHaveCount(0);
         await expect(sheet.getByRole('option', { name: 'Wachtlijst', exact: true })).toHaveCount(0);
         await sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();

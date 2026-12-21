@@ -18,18 +18,13 @@ export function useChoosableOptionCheck() {
     const organization = useOrganization();
     const results = shallowReactive(new Map<string, boolean>());
     const started = new Set<string>();
-    const keys = new WeakMap<object, string>();
-    let nextKey = 0;
 
     return <OBJECT extends { id: string }, T extends string | number | Date | null | boolean>(relationFetcher: RelationFetcher<OBJECT, T>): (() => boolean) => {
         if (!organization.value || auth.hasFullAccess()) {
             return () => true;
         }
-        // One check per fetcher and filter, also when the filter builders are created again
-        if (!keys.has(relationFetcher.fetcher)) {
-            keys.set(relationFetcher.fetcher, String(nextKey++));
-        }
-        const key = keys.get(relationFetcher.fetcher)! + ':' + JSON.stringify(relationFetcher.filter ?? null);
+        // One check per list, also for the same list in another filter or when the filter builders are created again
+        const key = JSON.stringify([relationFetcher.fetcher.requiredFilter ?? null, relationFetcher.filter ?? null]);
         if (!started.has(key)) {
             started.add(key);
             relationFetcher.hasChoosableOption().then((hasOption) => {

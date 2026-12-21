@@ -844,13 +844,14 @@ describe('group filters of an admin with limited rights', () => {
         });
         const quickFilterNames = (builders: UIFilterBuilder[]) => (builders[0] as GroupUIFilterBuilder).creatableBuilderGroups[0].builders.map(builder => builder.name);
         const registrationFilterNames = (builders: UIFilterBuilder[]) => findBuilder(builders, $t('%c0'), GroupUIFilterBuilder).creatableBuilderGroups.flatMap(group => group.builders).map(builder => builder.name);
-        const createMemberBuilders = (withWelpen: boolean) => {
+        const createMemberBuilders = (mock: ReturnType<typeof request>) => {
             TestUtils.setEnvironment('userMode', 'organization');
-            return createBuilders({ platform, organization, app: 'dashboard', permissions, request: request(withWelpen), useBuilders: () => useAdvancedMemberWithRegistrationsBlobUIFilterBuilders({ scope: { type: 'all' } }).filterBuilders.value });
+            return createBuilders({ platform, organization, app: 'dashboard', permissions, request: mock, useBuilders: () => useAdvancedMemberWithRegistrationsBlobUIFilterBuilders({ scope: { type: 'all' } }).filterBuilders.value });
         };
 
         // The same builders change: a filter that the table already created keeps the builders it was created with
-        const builders = createMemberBuilders(false);
+        const withoutWelpen = request(false);
+        const builders = createMemberBuilders(withoutWelpen);
         // Shown until the check finished
         expect(quickFilterNames(builders)).toEqual(expect.arrayContaining([$t('%wH'), $t('%1IQ'), $t('%1IR')]));
 
@@ -862,11 +863,24 @@ describe('group filters of an admin with limited rights', () => {
         expect(registrationFilterNames(builders)).not.toContain($t('%1IR'));
         // A filter that is already in the table can still be read
         expect(findBuilder(builders, $t('%1IR'), RelationFilterBuilder)).toBeDefined();
+        // One request per list (age groups, waiting lists and activities), shared with the Huidige inschrijving filters
+        expect(withoutWelpen).toHaveBeenCalledTimes(3);
 
-        const withWelpen = createMemberBuilders(true);
+        const withWelpen = createMemberBuilders(request(true));
         await expect.poll(() => quickFilterNames(withWelpen)).not.toContain($t('%1IR'));
         expect(quickFilterNames(withWelpen)).toContain($t('%wH'));
         expect(registrationFilterNames(withWelpen)).toContain($t('%14Z'));
+    });
+
+    test('keeps the group filters when the check fails', async () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const request = vi.fn(() => Promise.reject(new Error('Network error')));
+        const builders = createBuilders({ platform, organization, app: 'dashboard', permissions, request, useBuilders: () => useAdvancedMemberWithRegistrationsBlobUIFilterBuilders({ scope: { type: 'all' } }).filterBuilders.value });
+
+        await expect.poll(() => request.mock.calls.length).toBe(3);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const names = (builders[0] as GroupUIFilterBuilder).creatableBuilderGroups[0].builders.map(builder => builder.name);
+        expect(names).toEqual(expect.arrayContaining([$t('%wH'), $t('%1IQ'), $t('%1IR')]));
     });
 
     test('filters that the server does not check for access keep every group', () => {

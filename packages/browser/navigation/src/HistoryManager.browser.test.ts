@@ -27,7 +27,7 @@ describe('HistoryManager.setUrl', () => {
         HistoryManager.pushState(null, null);
         const sheetIndex = HistoryManager.counter;
         HistoryManager.setUrl(tableUrl, undefined, sheetIndex);
-        // A view in the sheet without a state of its own
+        // A view in the sheet without a URL of its own
         HistoryManager.pushState(null, null);
         await expect.poll(addressBar).toBe('/leden');
 
@@ -53,5 +53,22 @@ describe('HistoryManager.setUrl', () => {
 
         expect(addressBar()).toBe('/leden/jan');
         expect(HistoryManager.getStateUrl(tableIndex).transformedHref).toBe('/leden?filter=(age:($gte:18))');
+    });
+
+    test('a popup that changes the URL it inherited does not change the URL of the view below it', async () => {
+        const paymentUrl = new ReactiveUrl({ url: 'betalingen/1' });
+        HistoryManager.pushState(paymentUrl, null);
+        const paymentIndex = HistoryManager.counter;
+        // A popup without a URL of its own, such as the audit logs of the payment, with a filter in its URL
+        HistoryManager.pushState(null, null);
+        const popupIndex = HistoryManager.counter;
+        HistoryManager.setUrl(paymentUrl, undefined, popupIndex);
+        HistoryManager.setUrl(new ReactiveUrl({ url: 'betalingen/1', query: new URLSearchParams({ filter: '(type:x)' }) }), undefined, popupIndex);
+        await expect.poll(addressBar).toBe('/betalingen/1?filter=(type:x)');
+
+        // The payment view sets its URL again after the popup closed
+        HistoryManager.setUrl(paymentUrl, undefined, paymentIndex);
+
+        expect(HistoryManager.getStateUrl(paymentIndex).transformedHref).toBe('/betalingen/1');
     });
 });

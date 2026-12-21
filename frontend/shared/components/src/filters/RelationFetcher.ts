@@ -143,7 +143,8 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
 
     /**
      * Whether the list has an option the user can choose, without a request when every object is choosable. Loads one
-     * page: when more pages follow, a later page can have one.
+     * page: when more pages follow, a later page can have one. The request is built like the one of the list
+     * (`configureInfiniteObjectFetcher` and `InfiniteObjectFetcher`), without a search query.
      */
     async hasChoosableOption(): Promise<boolean> {
         if (!this.canChoose) {

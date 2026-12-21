@@ -250,11 +250,13 @@ class HistoryManagerStatic {
     }
 
     /**
-     * Sets the URL of a state, and of the later states that inherited its previous URL.
+     * Sets the URL of a state, and of the later states that inherited its previous URL. A state that inherited its
+     * previous URL from an earlier state, such as a popup, only changes its own URL.
      */
     private replaceStateUrl(state: HistoryState, url: HistoryUrl) {
         const previous = state.url;
-        if (previous && url && previous !== url) {
+        const isInherited = this.states.some(earlier => earlier.index < state.index && earlier.url === previous);
+        if (previous && url && previous !== url && !isInherited) {
             this.replacedUrls.set(previous, url);
             for (const later of this.states) {
                 if (later.index > state.index && later.url === previous) {

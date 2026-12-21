@@ -3,7 +3,6 @@ import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
 import { RelationFilterBuilder } from '#filters/RelationUIFilter.ts';
 import { useEventGroupsRelationFetcher } from '#filters/relation-fetchers/event-groups.ts';
 import { useGroupsRelationFetcher } from '#filters/relation-fetchers/groups.ts';
-import { useChoosableOptionCheck } from '#filters/relation-fetchers/useChoosableOptionCheck.ts';
 import { useRegistrationPeriodsRelationFetcher } from '#filters/relation-fetchers/useRegistrationPeriodsRelationFetcher.ts';
 import { useFinancialSupportSettings } from '#groups/hooks/useFinancialSupportSettings.ts';
 import { useAuth } from '#hooks/useAuth.ts';
@@ -43,7 +42,7 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
     const auth = useAuth();
     const app = useAppContext();
 
-    const { loading, getRegistrationFilters } = useAdvancedRegistrationsUIFilterBuilders();
+    const { loading, getRegistrationFilters, choosableOptionCheck } = useAdvancedRegistrationsUIFilterBuilders();
     const { loading: loadingMembershipFilters, builderGroups: membershipFilters } = useAdvancedPlatformMembershipUIFilterBuilders();
     const { getOrganizationUIFilterBuilderGroups } = useGetOrganizationUIFilterBuilders({ onlyBaseFilters: true });
     const financialSupportSettings = useFinancialSupportSettings();
@@ -51,7 +50,6 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
     const registrationPeriodsRelationFetcher = useRegistrationPeriodsRelationFetcher();
     const groupsRelationFetcher = useGroupsRelationFetcher();
     const eventGroupsRelationFetcher = useEventGroupsRelationFetcher();
-    const choosableOptionCheck = useChoosableOptionCheck();
 
     const filterBuilders = computed(() => {
         const all: UIFilterBuilder<UIFilter>[] = [];

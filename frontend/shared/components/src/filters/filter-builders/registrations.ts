@@ -188,5 +188,6 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
     return {
         loading,
         getRegistrationFilters,
+        choosableOptionCheck,
     };
 }
