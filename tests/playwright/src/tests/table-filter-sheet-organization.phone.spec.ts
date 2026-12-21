@@ -292,9 +292,16 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(count).toHaveText('2 van 4');
         await sheet.getByRole('button', { name: 'Terug' }).click();
         await expect(pills.nth(0)).toHaveText(/Leeftijdsgroep\s*is\s*Kapoenen, Welpen/);
-        // The value is readable: the initials of the groups make way when the pill is too narrow for them
-        const valueText = pills.nth(0).getByRole('button', { name: 'Kapoenen, Welpen', exact: true }).locator('.text');
-        await expect.poll(() => valueText.evaluate(text => text.scrollWidth <= Math.ceil(text.getBoundingClientRect().width))).toBe(true);
+        // The icon and the initials of the groups stay visible; the text is cut off within the pill and the screen
+        const valueButton = pills.nth(0).getByRole('button', { name: 'Kapoenen, Welpen', exact: true });
+        await expect(pills.nth(0).locator('.name-segment .pill-icon')).toBeVisible();
+        await expect(valueButton.locator('.value-prefix .st-thumbnail')).toHaveCount(2);
+        await expect(valueButton.locator('.value-prefix')).toBeVisible();
+        // Measured in one frame, after the sheet has slid back
+        await expect.poll(() => pills.nth(0).evaluate((pill) => {
+            const right = pill.getBoundingClientRect().right;
+            return right <= window.innerWidth && [...pill.querySelectorAll('.text')].every(text => text.getBoundingClientRect().right <= right);
+        })).toBe(true);
 
         // Ticking in a pill and tapping next to the sheet keeps the tick
         await pills.nth(0).getByRole('button', { name: 'Kapoenen, Welpen', exact: true }).click();

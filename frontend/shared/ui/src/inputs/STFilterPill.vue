@@ -1,6 +1,5 @@
 <template>
     <span
-        ref="pill"
         class="st-filter-pill"
         :data-size="pillSize"
         :data-width="pillWidth"
@@ -65,8 +64,7 @@
 
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, inject, onBeforeUnmount, onMounted, useId, useTemplateRef, watch } from 'vue';
-import { useResizeObserver } from '../hooks/useResizeObserver.ts';
+import { computed, inject, useId } from 'vue';
 import STIcon from '../typography/STIcon.vue';
 import type { FilterPillCondition, FilterPillSegment } from './FilterPill.ts';
 import { filterPillLayoutKey } from './FilterPill.ts';
@@ -189,13 +187,13 @@ const growingSegment = computed<FilterPillSegment | null>(() => {
     return segments.value.at(-1) ?? null;
 });
 
-// A growing value is a flexible track: the name first gets its natural width, the value the rest. The value keeps at
-// least 6em, or its own width when that is less (measured in fitValue), so a short value stays complete and a long one
-// partly visible when the name alone is too long.
+// The name and the value grow equally up to their own width. At full width the growing part has an auto maximum, so it
+// then stretches over the space that is left. So a short value stays complete and the name gets the rest, and a long
+// name and a long value share the space. Only their text truncates.
 const columns = computed(() => {
     const columns: string[] = segments.value.map((segment) => {
         if (segment === growingSegment.value) {
-            return segment === 'value' ? 'minmax(min(6em, var(--pill-value-width, 6em), 100%), 1fr)' : 'minmax(0, auto)';
+            return 'minmax(0, auto)';
         }
         return segment === 'operator' ? 'max-content' : 'minmax(0, max-content)';
     });
@@ -225,82 +223,6 @@ const conditionTokens = computed(() => {
 });
 
 const fullValue = computed(() => props.conditions ? conditionTokens.value.map(token => token.text).join('') : props.value);
-
-// A full-width pill on a phone can be too narrow for its value. Then the images of the values make way first, the icon
-// of the filter next, and then the name gives up width, down to 4em. A relation reads as a sentence without its name
-// (“Heeft · Wachtlijst is Givers”), so last its name makes way completely. Every check starts from the full pill, so a
-// wider pill shows them again.
-const compactSteps = ['value-prefix', 'icons'] as const;
-const pillElement = useTemplateRef<HTMLElement>('pill');
-
-// The widths without transforms, such as a popup that scales while another one opens on top of it: scrollWidth ignores them.
-// The texts are found by class: a ref inside the v-for of the segments would be a list.
-function fitValue() {
-    const pill = pillElement.value;
-    if (!pill) {
-        return;
-    }
-    const name = pill.querySelector<HTMLElement>('.name-segment > .text');
-    const valueSegment = pill.querySelector<HTMLElement>('.value-segment');
-    const value = valueSegment?.querySelector<HTMLElement>(':scope > .text');
-    delete pill.dataset.compact;
-    name?.style.removeProperty('max-width');
-    pill.style.removeProperty('--pill-value-width');
-    if (pillWidth.value !== 'full' || !valueSegment || !value || !pill.offsetWidth) {
-        return;
-    }
-    const scale = pill.getBoundingClientRect().width / pill.offsetWidth;
-    const width = (element: HTMLElement) => element.getBoundingClientRect().width / scale;
-    // How many pixels of the value are cut off. scrollWidth is rounded, so a text with a fractional width is no wider than its box.
-    const cutOffWidth = () => value.scrollWidth - Math.ceil(width(value));
-
-    // A short value keeps only its own width, not 6em, so a long name gets the rest. Measured again once its images hide.
-    const fitValueColumn = () => pill.style.setProperty('--pill-value-width', `${naturalWidth(valueSegment, value, width)}px`);
-    fitValueColumn();
-
-    for (const step of compactSteps) {
-        if (cutOffWidth() <= 0) {
-            return;
-        }
-        pill.dataset.compact = step;
-        fitValueColumn();
-    }
-    const missing = cutOffWidth();
-    if (missing > 0 && name) {
-        const minWidth = 4 * parseFloat(getComputedStyle(pill).fontSize);
-        const nameWidth = width(name);
-        if (nameWidth > minWidth) {
-            // 1 px extra for the rounding of the widths
-            name.style.maxWidth = `${Math.max(minWidth, nameWidth - missing - 1)}px`;
-        }
-    }
-    if (props.conditions && name && cutOffWidth() > 0) {
-        name.style.removeProperty('max-width');
-        pill.dataset.compact = 'name';
-    }
-}
-
-/**
- * The width of the value segment with its whole text: its border, padding, the visible images before the text and the text.
- * 1 px extra, because scrollWidth rounds the width of the text down.
- */
-function naturalWidth(segment: HTMLElement, text: HTMLElement, width: (element: HTMLElement) => number) {
-    const style = getComputedStyle(segment);
-    const prefix = segment.querySelector<HTMLElement>(':scope > .value-prefix');
-    // A hidden prefix has no width
-    const prefixWidth = prefix?.offsetWidth ? width(prefix) + parseFloat(style.columnGap) : 0;
-    const edges = parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-    return Math.ceil(edges + prefixWidth + text.scrollWidth + 1);
-}
-
-useResizeObserver(pillElement, () => fitValue());
-onMounted(() => {
-    fitValue();
-    // A web font that loads later changes the width of the texts, but not the size of the pill
-    document.fonts.addEventListener('loadingdone', fitValue);
-});
-onBeforeUnmount(() => document.fonts.removeEventListener('loadingdone', fitValue));
-watch(() => [props.icon, props.name, props.namePrefix, props.operator, props.value, conditionTokens.value, pillSize.value, pillWidth.value], fitValue, { flush: 'post' });
 </script>
 
 <style lang="scss" scoped>
@@ -413,6 +335,7 @@ button.segment {
 }
 
 .text {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -424,6 +347,7 @@ button.segment {
 
 .pill-icon {
     --st-icon-size: var(--pill-icon-size);
+    flex: none;
     color: $color-gray-1;
 }
 
@@ -443,22 +367,5 @@ button.segment {
 
 .st-filter-pill[data-width='full'] .segment > .text {
     max-width: none;
-}
-
-.st-filter-pill[data-compact] .value-prefix,
-.st-filter-pill:is([data-compact='icons'], [data-compact='name']) .name-segment > .pill-icon {
-    display: none;
-}
-
-// The name of a relation keeps its place in the grid, without width, so the conditions stay in their column. It stays
-// in the accessible description of the conditions and in the label of the remove button.
-.st-filter-pill[data-compact='name'] .name-segment {
-    visibility: hidden;
-    padding: 0;
-    border: 0;
-
-    > .text {
-        max-width: 0;
-    }
 }
 </style>

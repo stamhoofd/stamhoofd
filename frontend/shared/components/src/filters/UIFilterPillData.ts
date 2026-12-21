@@ -22,7 +22,7 @@ export type UIFilterPillData = {
     value?: string;
     conditions?: FilterPillCondition[];
     connector?: string;
-    /** Images, initials or icons of the selected values, shown before the value text. */
+    /** Images, initials or icons of the values named in the value text (at most two), shown before it. */
     visuals: FilterOptionVisual[];
     /** The parts of the pill with their own action. A part that would open the same as another part is only text. */
     interactive: FilterPillSegment[];
@@ -73,7 +73,8 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
         ...name,
         operator: operator?.trim() || undefined,
         value: value.trim() || undefined,
-        visuals: options?.filter(option => option.image || option.initials || option.icon) ?? [],
+        // Only the values named in the text, so the images always fit next to it in a pill on a phone
+        visuals: options?.slice(0, maxVisibleValues).filter(option => option.image || option.initials || option.icon) ?? [],
         interactive: getInteractiveSegments(filter),
     };
 }
