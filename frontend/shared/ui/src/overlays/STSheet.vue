@@ -2,7 +2,7 @@
     <dialog v-if="variant !== 'bottom-sheet'" ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu', 'fit-content': height === 'content' }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
         <template v-if="variant === 'menu'">
             <slot />
-            <STButton class="menu-close" variant="icon" icon="close" :label="closeLabel" @click="open = false" />
+            <MenuClose />
         </template>
         <div v-else class="content">
             <div class="sheet-close">
@@ -22,7 +22,7 @@
 <script setup lang="ts">
 import { ComponentWithProperties, useDismiss, usePresent } from '@stamhoofd/browser-navigation';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
-import { defineComponent, nextTick, onBeforeUnmount, onUnmounted, useTemplateRef, watch, watchPostEffect } from 'vue';
+import { defineComponent, h, nextTick, onBeforeUnmount, onUnmounted, useCssModule, useTemplateRef, watch, watchPostEffect } from 'vue';
 import STButton from '#actions/STButton.vue';
 import STTitle from '#typography/STTitle.vue';
 
@@ -46,25 +46,39 @@ const phone = useIsPhone();
 const open = defineModel<boolean>('open', { required: true });
 const dialog = useTemplateRef('dialog');
 
+let dismissSheet: ReturnType<typeof useDismiss> | undefined;
+const styles = useCssModule();
+const MenuClose = () => h(STButton, {
+    class: styles.menuClose,
+    variant: 'icon',
+    icon: 'close',
+    label: props.closeLabel,
+    onClick: () => {
+        if (dismissSheet) {
+            return dismissSheet();
+        }
+        open.value = false;
+    },
+});
+
 const present = usePresent();
 watch(() => open.value && props.variant === 'bottom-sheet', (shown, _, onCleanup) => {
     if (!shown) {
         return;
     }
     // Navigation owns the sheet, including swipe, backdrop, Escape and browser back.
-    let dismiss: ReturnType<typeof useDismiss> | undefined;
     const Menu = defineComponent({
         setup() {
-            dismiss = useDismiss();
+            dismissSheet = useDismiss();
             onUnmounted(() => {
-                dismiss = undefined;
+                dismissSheet = undefined;
                 open.value = false;
             });
-            return () => slots.default();
+            return () => [slots.default(), h(MenuClose)];
         },
     });
     onCleanup(() => {
-        void dismiss?.();
+        void dismissSheet?.();
     });
     void present({
         components: [new ComponentWithProperties(Menu)],
@@ -181,17 +195,6 @@ function dismiss(event: MouseEvent) {
         }
     }
 
-    .menu-close {
-        flex: none;
-        align-self: flex-end;
-        margin: 0 8px calc(8px + var(--safe-bottom, 0px));
-
-        &:not(:focus-visible) {
-            position: absolute;
-            clip-path: inset(50%);
-        }
-    }
-
     &::backdrop {
         background: transparent;
     }
@@ -251,6 +254,19 @@ function dismiss(event: MouseEvent) {
                 background: rgba(0, 0, 0, 0.5);
             }
         }
+    }
+}
+</style>
+
+<style module lang="scss">
+.menuClose {
+    flex: none;
+    align-self: flex-end;
+    margin: 0 8px calc(8px + var(--safe-bottom, var(--st-safe-area-bottom, 0px)));
+
+    &:not(:focus-visible) {
+        position: absolute;
+        clip-path: inset(50%);
     }
 }
 </style>

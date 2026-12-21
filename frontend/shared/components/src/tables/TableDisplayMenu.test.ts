@@ -74,11 +74,13 @@ test.each([false, true])('names the display menu without a redundant heading or 
     await expect.element(dialog).not.toBeInTheDocument();
 });
 
-test('can dismiss the desktop menu from inside and return focus to the trigger', async () => {
+test.each([false, true])('can dismiss the menu from inside and return focus to the trigger (mobile: %s)', async (mobile) => {
     const label = 'Welke allergieën of dieetwensen moeten we kennen?';
-    const { trigger } = await showMenu(false, [question(label, true)]);
+    const { trigger } = await showMenu(mobile, [question(label, true)]);
     const dialog = page.getByRole('dialog', { name: 'Weergave' });
-    await dialog.getByRole('radio', { name: 'Kolommen' }).click();
+    if (!mobile) {
+        await dialog.getByRole('radio', { name: 'Kolommen' }).click();
+    }
     const last = field(label);
     const close = dialog.getByRole('button', { name: 'Sluiten' });
     const button = close.element() as HTMLButtonElement;

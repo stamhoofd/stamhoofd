@@ -88,7 +88,7 @@ async function present(options: PushOptions) {
         showInStack(new ComponentWithProperties(BottomSheet, {
             label: options.bottomSheetLabel,
             root: wrapWithNavigationController(component), // Animates height changes of the views inside it
-        }), component, options);
+        }, { forceCanHaveFocus: !HistoryManager.active }), component, options);
         return;
     }
 
