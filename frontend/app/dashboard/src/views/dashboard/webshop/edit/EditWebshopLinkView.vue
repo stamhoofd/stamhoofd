@@ -167,9 +167,9 @@ function created() {
     hasOrders.value = !!props.webshopManager?.orders.hasFetchedOne;
 
     if (!hasOrders.value && props.webshopManager) {
-        props.webshopManager.orders.stream({ callback: () => {
-            hasOrders.value = true;
-        }, limit: 1 }).catch(reportCaughtException('browser.dashboard.edit_webshop_link_view'));
+        props.webshopManager.orders.countAll().then((count) => {
+            hasOrders.value = count > 0;
+        }).catch(reportCaughtException('browser.dashboard.edit_webshop_link_view'));
     }
 }
 

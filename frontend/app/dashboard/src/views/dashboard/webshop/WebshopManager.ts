@@ -403,6 +403,7 @@ export class WebshopManager {
      * Get all orders with patched tickets.
      */
     async getAllOrdersWithPatchedTickets(): Promise<PrivateOrderWithTickets[]> {
+        await this.orders.refreshInvalidatedCandidates(null);
         const allOrders = await this.orders.getAllRaw();
 
         const db = await this.database.get();

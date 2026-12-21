@@ -458,6 +458,10 @@ async function reload() {
             }
         };
         await props.webshopManager.orders.fetchAllUpdated().catch(onSyncError);
+        if (!syncError) {
+            // An empty incremental sync can leave a payment that another tab recovered in the local queue.
+            await props.webshopManager.orders.refreshInvalidatedCandidates(null);
+        }
 
         await props.webshopManager.orders.stream({
             callback: (order: Order) => {
