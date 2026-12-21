@@ -1977,3 +1977,82 @@ it('refreshes the online column total after switching back and searching across 
     await expect.poll(() => table.totalCount).toBe(3);
     await expect.poll(title).toBe('3');
 });
+
+it.each([false, true])('hides cached orders when a column search loses access (switched back: %s)', async (switchBack) => {
+    const { table, manager, sync, grouping } = await useTicketOrders(switchBack);
+    const sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    const denied = new SimpleError({ code: 'permission_denied', statusCode: 403, message: 'Access denied' });
+    sync.mockRejectedValueOnce(offline);
+    table.setSort(sort, switchBack ? grouping : null);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.length).toBe(2);
+
+    const response = pause();
+    sync.mockImplementationOnce(async () => {
+        await response.pending;
+        throw denied;
+    });
+    table.setSort(sort);
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    expect(table.objects).toHaveLength(2);
+    response.resume();
+    await expect.poll(() => table.errorState?.message).toBe(denied.message);
+    expect(table.objects).toEqual([]);
+    expect(table.totalCount).toBeNull();
+
+    const read = vi.spyOn(manager, 'streamOrdersWithPatchedTickets');
+    sync.mockRejectedValueOnce(offline);
+    table.setSearchQuery('');
+    table.delayFetchUntil = null;
+    await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: denied.code });
+    expect(read).not.toHaveBeenCalled();
+    table.reset(true, true);
+    await expect.poll(() => table.objects.length).toBe(2);
+});
+
+it('retries a slow first page locally when a sync repeatedly returns the same ticket', async () => {
+    const { table, manager, sync, ticket, fetcher } = await useTicketOrders();
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.length).toBe(2);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 6_000);
+    onTestFinished(() => clock.mockRestore());
+    const read = manager.streamOrdersWithPatchedTickets.bind(manager);
+    const release = pause();
+    const ready = pause();
+    const stored = pause();
+    const stream = vi.spyOn(manager, 'streamOrdersWithPatchedTickets').mockImplementation(async (options) => {
+        const result = await read(options);
+        if (options.withTickets !== false) {
+            ready.resume();
+            await stored.pending;
+        }
+        return result;
+    });
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    const scanned = ticket.clone();
+    scanned.scannedAt = new Date();
+    sync.mockClear().mockImplementation(async () => {
+        await ready.pending;
+        await tickets.putAll([scanned]);
+        await manager.tickets.eventBus.sendEvent('fetched', [scanned]);
+        release.resume();
+    });
+    fetcher.prepareOnlineRetry!();
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    const pending = table.fetchIfNeeded();
+    await release.pending;
+    await new Promise(resolve => setTimeout(resolve, 0));
+    clock.mockReturnValue(Date.now() + 6_000);
+    stored.resume();
+    await pending;
+    await expect.poll(() => table.objects[0]?.ticketScanStatus).toBe('all');
+    expect(stream.mock.calls.filter(([options]) => options.withTickets !== false)).toHaveLength(2);
+    expect(sync).toHaveBeenCalledOnce();
+});

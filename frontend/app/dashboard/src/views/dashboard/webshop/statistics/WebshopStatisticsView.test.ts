@@ -89,7 +89,7 @@ test('closing statistics during a ticket write does not reopen the database or s
     expect(toasts).toHaveLength(0);
 });
 
-test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing order', 'missing order after completed sync', 'missing order before first page', 'incomplete tickets', 'completed in another tab', 'tickets completed in another tab', 'tickets cleared in another tab', 'payment recovered in another tab', 'newer failed payment'])('only publishes complete offline statistics (%s)', async (scenario) => {
+test.each(['denied orders', 'denied tickets', 'stale order', 'failed ticket stream', 'complete cache', 'missing order', 'missing order after completed sync', 'missing order before first page', 'incomplete tickets', 'completed in another tab', 'tickets completed in another tab', 'tickets cleared in another tab', 'payment recovered in another tab', 'newer failed payment'])('only publishes complete offline statistics (%s)', async (scenario) => {
     const context = new SessionContext(null, Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
@@ -167,6 +167,7 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
     }
 
     const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    const denied = new SimpleError({ code: 'permission_denied', statusCode: 403, message: 'Access denied', human: 'Geen toegang' });
     const ticketError = new SimpleError({ code: 'loading_failed', message: 'Failed to read tickets', human: 'Tickets niet beschikbaar' });
     vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
     if (missing && !beforePage) {
@@ -175,11 +176,11 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
         });
         vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValueOnce(offline);
     } else {
-        vi.spyOn(manager.orders, 'fetchAllUpdated').mockRejectedValue(offline);
+        vi.spyOn(manager.orders, 'fetchAllUpdated').mockRejectedValue(scenario === 'denied orders' ? denied : offline);
     }
     const stream = vi.spyOn(manager.orders, 'stream');
-    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockRejectedValue(offline);
-    vi.spyOn(manager.tickets, 'streamAll').mockImplementation(async (callback) => {
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockRejectedValue(scenario === 'denied tickets' ? denied : offline);
+    const ticketStream = vi.spyOn(manager.tickets, 'streamAll').mockImplementation(async (callback) => {
         callback(TicketPrivate.create({ orderId: 'a', secret: 'ticket', index: 1, total: 1, scannedAt: new Date() }));
         if (scenario === 'failed ticket stream') {
             throw ticketError;
@@ -195,7 +196,11 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
         },
     });
 
-    if (missing) {
+    if (scenario.startsWith('denied')) {
+        await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(denied).message);
+        expect(ticketStream).not.toHaveBeenCalled();
+        expect(stream).toHaveBeenCalledTimes(scenario === 'denied orders' ? 0 : 1);
+    } else if (missing) {
         await expect.poll(() => toasts.length).toBe(1);
         expect((await store.get('a'))?.id).toBe('a');
         if (!beforePage) {
@@ -208,8 +213,8 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
         await expect(stream.mock.results[0].value).rejects.toMatchObject({ orderId: 'b', delivered: 1 });
     }
     const complete = recovered || scenario === 'complete cache' || completedElsewhere || ticketsCompletedElsewhere;
-    const ordersComplete = complete || ticketsCleared || scenario === 'incomplete tickets' || scenario === 'failed ticket stream';
-    const error = scenario === 'stale order' || newer ? new StalePaymentError('b') : scenario === 'failed ticket stream' ? ticketError : offline;
+    const ordersComplete = scenario === 'denied tickets' || complete || ticketsCleared || scenario === 'incomplete tickets' || scenario === 'failed ticket stream';
+    const error = scenario.startsWith('denied') ? denied : scenario === 'stale order' || newer ? new StalePaymentError('b') : scenario === 'failed ticket stream' ? ticketError : offline;
     await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(error).message);
     await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent(ordersComplete ? '2' : '-');
     await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent(ordersComplete ? '€ 1,50 / bestelling' : '-');
