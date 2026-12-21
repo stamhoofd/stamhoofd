@@ -639,6 +639,10 @@ export function useTableSelection<Value extends TableListable>(
         }
         pendingCheck = undefined;
         partialSelectionCount.value = check.queryChanged ? null : remaining;
+        // The column view may have recycled rows while this check blocked the selection.
+        for (const row of visibleRows.value) {
+            row.cachedSelectionValue = getSelectionValue(row);
+        }
     }
 
     async function checkLastExclusion(total: number | null) {
