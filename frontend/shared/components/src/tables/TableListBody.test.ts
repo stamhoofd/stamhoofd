@@ -2250,11 +2250,7 @@ test.each([
     fetcher.objects = orders.slice(0, 1);
     fetcher.totalFilteredCount = 1;
     await action.handle(selection.buildSelectionObject());
-    if (columns) {
-        expect(handler).toHaveBeenLastCalledWith([], true);
-    } else {
-        expect(handler).toHaveBeenCalledOnce();
-    }
+    expect(handler).toHaveBeenCalledOnce();
     expect(selection.getExpectedSelectionLength()).toBe(0);
 });
 
@@ -2607,7 +2603,7 @@ test.each(['added before verification', 'deselect visible', 'three hidden matche
     expect(handler).toHaveBeenCalledExactlyOnceWith(scenario === 'deselect visible' ? items.slice(4, 6) : original, true);
 });
 
-test.each([false, true, 'replacement', 'after verification'] as const)('checks the hidden order when deselecting the visible order during a count (toggle again: %s)', async (toggleAgain) => {
+test.each([false, true, 'replacement', 'after verification', 'unrelated scan'] as const)('checks the hidden order when deselecting the visible order during a count (toggle again: %s)', async (toggleAgain) => {
     const replaced = toggleAgain === 'replacement';
     const { orders, fetcher, selection, find, collapseSecondGroup } = await mountOrderGroups(4);
     const [a, hidden, b, visible] = orders;
@@ -2645,12 +2641,16 @@ test.each([false, true, 'replacement', 'after verification'] as const)('checks t
     onTestFinished(() => release());
     const verify = vi.spyOn(fetcher.objectFetcher, 'fetch').mockImplementationOnce(async (request, options) => {
         await loading;
-        return fetch(request, options);
+        const page = await fetch(request, options);
+        // An external scan can change the displayed tickets without changing filter membership.
+        return toggleAgain === 'unrelated scan'
+            ? { ...page, isCurrent: async () => false, isSelectionCurrent: async () => true }
+            : page;
     });
     let opening = selection.buildMenuSelection();
     fail();
     await expect.poll(() => verify.mock.calls.length).toBe(1);
-    if (toggleAgain) {
+    if (toggleAgain && toggleAgain !== 'unrelated scan') {
         const input = find(visible.id)!.querySelector('input')!;
         input.click();
         await nextTick();
@@ -2665,7 +2665,7 @@ test.each([false, true, 'replacement', 'after verification'] as const)('checks t
     }
     release();
     const menu = (await opening)!;
-    if (toggleAgain) {
+    if (toggleAgain && toggleAgain !== 'unrelated scan') {
         expect.soft(verify.mock.calls[0][1]?.signal?.aborted).toBe(true);
         expect.soft(verify).toHaveBeenCalledTimes(2);
     }

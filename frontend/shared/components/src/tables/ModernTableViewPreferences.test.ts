@@ -441,7 +441,7 @@ test.each([false, true])('removes a group scanned in another tab during export (
         return { results: [{ ...items[1], name: 'Scanned' }] };
     };
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    const completed = page.getByRole('heading', { name: 'Group Completed' });
+    const completed = page.getByRole('button', { name: 'Group Completed' });
     await expect.element(completed).toBeVisible();
     if (explicit) {
         const rows = document.querySelectorAll<HTMLInputElement>('[data-testid=table-row] input');
@@ -464,7 +464,7 @@ test('keeps headings unique while a grouped export waits for its second page', a
     table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
     table.objectFetcher.getSortValue = (item, key) => key === 'groupIndex' ? item.status : item.id;
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
-    const headings = () => [...document.querySelectorAll('[data-testid=table-list] h2 .label')].map(label => label.textContent);
+    const headings = () => [...document.querySelectorAll('[data-testid=table-list] button[aria-expanded] .label')].map(label => label.textContent);
     const expected = ['Group New', 'Group Completed'];
     await expect.poll(headings).toEqual(expected);
 

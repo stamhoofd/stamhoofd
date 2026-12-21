@@ -282,7 +282,7 @@ async function groupByStatus() {
     const display = await openDisplaySettings();
     await page.getByRole('combobox', { name: 'Groeperen op' }).selectOptions('status');
     await display.close();
-    const heading = () => document.querySelector('[data-testid=table-list] h2 .label')?.textContent;
+    const heading = () => document.querySelector('[data-testid=table-list] button[aria-expanded] .label')?.textContent;
     await expect.poll(heading).toBe(OrderStatusHelper.getName(OrderStatus.Created));
     return heading;
 }

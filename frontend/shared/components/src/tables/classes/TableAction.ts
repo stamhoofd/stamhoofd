@@ -238,6 +238,9 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         }
         const refreshSort = this.getRefreshSort(selection);
         if (refreshSort) {
+            if (selection.markedRowsAreSelected && !selection.markedRows.size) {
+                return { items: [], wereItemsFetched: false };
+            }
             // Without a group sort, fetching checks membership but the user chose the order.
             const keepSelectionOrder = selection.markedRowsAreSelected && !selection.fetcher.getBulkSort?.(selection.filter.sort);
             const requiresCurrentSelection = this.requiresCurrentSelection(selection);

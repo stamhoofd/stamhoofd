@@ -504,7 +504,7 @@ export class TableObjectFetcher<O extends { id: string }> {
 
         // Without a page version we cannot validate offline totals after a reconnect.
         // Request all counts alongside the first page so they wait for the same sync.
-        const offlineRetry = this.objectFetcher.isOffline && (this.retryCount > 0 || !this.isFirstPageCurrent) && !this.objects.length;
+        const offlineRetry = this.objectFetcher.isOffline && (this.retryCount > 0 || (this.groupedIds && !this.isFirstPageCurrent)) && !this.objects.length;
         if (offlineRetry) {
             this.abortRunningFetches();
             this.groupCountGeneration++;

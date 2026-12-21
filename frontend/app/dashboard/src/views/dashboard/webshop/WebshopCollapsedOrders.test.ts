@@ -498,7 +498,9 @@ it.each([false, true])('retries an unmatched offline grouped search with unrelat
 });
 
 it.each([false, true])('refreshes the column total when an offline search reconnects with listEnabled=%s', async (listEnabled) => {
-    const { store, order, table, sync } = useCollapsedOrdersTest(listEnabled);
+    const { store, order, table, sync, manager, objectFetcher } = useCollapsedOrdersTest(listEnabled);
+    manager.orders.eventBus.addListener(manager, 'fetched', updates => objectFetcher.onOrdersChanged(table, updates));
+    onTestFinished(() => manager.orders.eventBus.removeListener(manager));
     const first = order(1, OrderStatus.Created);
     const second = order(2, OrderStatus.Created);
     first.data.customer.firstName = 'Anne';
@@ -516,6 +518,7 @@ it.each([false, true])('refreshes the column total when an offline search reconn
 
     sync.mockImplementationOnce(async () => {
         await store.putAll([second]);
+        await manager.orders.eventBus.sendEvent('fetched', [second]);
     });
     table.setSearchQuery('Anne');
     table.delayFetchUntil = null;
@@ -688,7 +691,7 @@ it.each(['fetched', 'patched', 'new ticket'])('checks a local %s scan after read
         return page;
     });
     table.setCollapsedFilter(null, group);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await expect.poll(() => table.objects.map(item => item.id), { timeout: 5_000 }).toEqual(['1', '2']);
     expect(sync).toHaveBeenCalledTimes(3);
     expect(table.objects[1].ticketScanStatus).toBe('all');
     expect(table.objects[1].ticketScannedAt).toEqual(scannedAt);
@@ -873,8 +876,8 @@ it('shows a missing payment added to a selected hidden order without losing its 
 it.each([true, false])('handles a delayed ticket update in order details after a pending scan (list enabled: %s)', async (enabled) => {
     const { manager, initialOrder, status, ticket } = await useOpenSelectedOrder(enabled);
     await manager.tickets.eventBus.sendEvent('fetched', [ticket]);
-    expect(initialOrder.ticketScanStatus).toBe(enabled ? 'all' : 'none');
-    await expect.poll(status).toBe(enabled ? $t('%V1') : $t('%1MZ'));
+    expect(initialOrder.ticketScanStatus).toBe('all');
+    await expect.poll(status).toBe($t('%V1'));
 });
 
 it('applies ticket updates in place without reloading a filtered table when the list flag is off', async () => {

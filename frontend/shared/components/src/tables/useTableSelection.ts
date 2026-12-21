@@ -260,7 +260,10 @@ export function useTableSelection<Value extends TableListable>(
 
     function fetchRemainingRows(filter: LimitedFilteredRequest, options: { signal: AbortSignal; bulk: boolean }) {
         const request = new LimitedFilteredRequest({ ...filter, limit: 2 });
-        return props.tableObjectFetcher.objectFetcher.fetch(request, options);
+        return props.tableObjectFetcher.objectFetcher.fetch(request, options).then(page => ({
+            ...page,
+            isCurrent: page.isSelectionCurrent ?? page.isCurrent,
+        }));
     }
 
     const waitingForTotal = computed(() => {
@@ -518,12 +521,12 @@ export function useTableSelection<Value extends TableListable>(
         const getFilteredCount = () => props.tableObjectFetcher.totalFilteredCount;
         const table = props.tableObjectFetcher;
         const awaitingPage = table.fetchingData || table.errorState || table.retryTimer || (table.nextRequest && !table.objects.length);
-        const isPageCurrent = grouped.value ? table.selectionVersionCheck ?? (awaitingPage ? null : undefined) : undefined;
+        const explicitGroupSelection = selectedInGroup.value && (markedRowsAreSelected.value || markedRows.size > 0 || !!lastExclusion.value || !!customMarkedRows);
+        const isPageCurrent = grouped.value || explicitGroupSelection ? table.selectionVersionCheck ?? (awaitingPage ? null : undefined) : undefined;
         const hasLoadedAllRows = () => {
             return !table.nextRequest && !table.fetchingData && (table.visibleCount === null || table.objects.length === table.visibleCount);
         };
         const canUseCache = !grouped.value && !selectedInGroup.value && getFilteredCount() === props.tableObjectFetcher.objects.length;
-        const explicitGroupSelection = selectedInGroup.value && (customMarkedRowsSelected ?? (markedRowsAreSelected.value || !!lastExclusion.value));
         const getLoadedRows = grouped.value || explicitGroupSelection ? () => props.tableObjectFetcher.objects : undefined;
         function invalidateQuery(membershipChanged: boolean) {
             if (grouped.value || explicitGroupSelection || localSelection) {

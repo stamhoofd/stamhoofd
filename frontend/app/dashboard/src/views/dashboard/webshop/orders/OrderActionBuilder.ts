@@ -39,18 +39,20 @@ function ticketSelectionChanged() {
 }
 
 class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets> {
-    constructor(private readonly manager: WebshopManager, settings: ConstructorParameters<typeof InMemoryTableAction<PrivateOrderWithTickets>>[0]) {
+    constructor(private readonly builder: OrderActionBuilder, settings: ConstructorParameters<typeof InMemoryTableAction<PrivateOrderWithTickets>>[0]) {
         super(settings);
     }
 
     override async getSelection(selection: TableActionSelection<PrivateOrderWithTickets>, options: FetchAllOptions<PrivateOrderWithTickets>) {
-        if (!selection.explicitGroupSelection && !selection.fetcher.getBulkSort?.(selection.filter.sort)) {
+        const { webshopManager, organizationManager, platform } = this.builder;
+        if (!selection.explicitGroupSelection && !selection.fetcher.getBulkSort?.(selection.filter.sort)
+            && !manualFeatureFlag('table-list-view', organizationManager.$context, platform)) {
             return super.getSelection(selection, options);
         }
 
         // Local scans update visible rows in place, but can miss a hidden order from an earlier page.
-        const { tickets, syncSignal } = this.manager;
-        const db = await this.manager.database.get();
+        const { tickets, syncSignal } = webshopManager;
+        const db = await webshopManager.database.get();
         let changedOrders = tickets.captureLocalVersion(db);
         let external = await tickets.getChangeToken(false);
         const filter = selection.filter.filter;
@@ -143,7 +145,7 @@ export class OrderActionBuilder {
     }
 
     getTicketStatusActions(): TableAction<PrivateOrderWithTickets>[] {
-        return [true, false].map(scan => new TicketSelectionAction(this.webshopManager, {
+        return [true, false].map(scan => new TicketSelectionAction(this, {
             name: scan ? $t('%V1') : $t('%1MZ'),
             needsSelection: true,
             allowAutoSelectAll: false,
@@ -279,7 +281,7 @@ export class OrderActionBuilder {
                     })]
                 : []),
 
-            new TicketSelectionAction(this.webshopManager, {
+            new TicketSelectionAction(this, {
                 name: $t('%V8'),
                 enabled: () => this.webshopManager.hasRead,
                 icon: 'download',
