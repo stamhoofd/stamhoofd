@@ -153,6 +153,27 @@ export class Formatter {
     }
 
     /**
+     * 1 = jan
+     */
+    static monthShort(index: number): string {
+        const monthNames = [
+            $t('jan'),
+            $t('feb'),
+            $t('mrt'),
+            $t('apr'),
+            $t('mei'),
+            $t('jun'),
+            $t('jul'),
+            $t('aug'),
+            $t('sep'),
+            $t('okt'),
+            $t('nov'),
+            $t('dec'),
+        ];
+        return monthNames[index - 1];
+    }
+
+    /**
      * 1-31
      */
     static day(date: Date): string {
@@ -529,6 +550,27 @@ export class Formatter {
             join +
             Formatter.endDate(endDate, false, differentYear, includeTime)
         );
+    }
+
+    /**
+     * Short date range without times, always with the year:
+     * 11 nov 2026, 11 - 17 nov 2026, 25 nov - 3 dec 2026 or 31 dec 2026 - 5 jan 2027
+     */
+    static dateRangeShort(startDate: Date, endDate: Date): string {
+        const start = DateTime.fromJSDate(startDate).setZone(this.timezone);
+        const end = DateTime.fromJSDate(endDate).setZone(this.timezone);
+        const endText = `${end.day} ${this.monthShort(end.month)} ${end.year}`;
+
+        if (start.year !== end.year) {
+            return `${start.day} ${this.monthShort(start.month)} ${start.year} - ${endText}`;
+        }
+        if (start.month !== end.month) {
+            return `${start.day} ${this.monthShort(start.month)} - ${endText}`;
+        }
+        if (start.day !== end.day) {
+            return `${start.day} - ${endText}`;
+        }
+        return endText;
     }
 
     /**
