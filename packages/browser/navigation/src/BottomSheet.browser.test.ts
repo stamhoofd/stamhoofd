@@ -142,9 +142,9 @@ let restoreVisualViewport: (() => void) | null = null;
 let restoreVirtualKeyboard: (() => void) | null = null;
 
 /** Stands in for navigator.virtualKeyboard of Chrome on Android, where the keyboard lies over the page. */
-function fakeVirtualKeyboard() {
+function fakeVirtualKeyboard(overlaysContent = true) {
     const original = Object.getOwnPropertyDescriptor(navigator, 'virtualKeyboard');
-    const keyboard = Object.assign(new EventTarget(), { boundingRect: new DOMRect(0, 0, 0, 0), overlaysContent: true });
+    const keyboard = Object.assign(new EventTarget(), { boundingRect: new DOMRect(0, 0, 0, 0), overlaysContent });
     Object.defineProperty(navigator, 'virtualKeyboard', { configurable: true, get: () => keyboard });
     restoreVirtualKeyboard = () => {
         if (original) {
@@ -177,7 +177,10 @@ function fakeVisualViewport() {
         }
     };
     return {
-        /** Like iOS: the keyboard shrinks the visual viewport, and the browser can scroll it down to show the field. */
+        /**
+         * Hides `height` at the bottom of the visual viewport: the keyboard on iOS, which can also scroll it down to show
+         * the field, or the autofill bar of Chrome on Android above a keyboard that overlays the page.
+         */
         keyboard(height: number, offsetTop = 0) {
             viewport.offsetTop = offsetTop;
             viewport.height = window.innerHeight - height - offsetTop;
@@ -708,6 +711,56 @@ describe('BottomSheet', () => {
 
         keyboard.open(0);
         await expect.poll(() => query('content')!.style.paddingBottom).toBe('0px');
+    });
+
+    test('pads the autofill bar of Chrome on Android above a keyboard that lies over the page', async () => {
+        const keyboard = fakeVirtualKeyboard();
+        const viewport = fakeVisualViewport();
+        const stack = await mount();
+        await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
+        await nextTick();
+        await waitForOffset(0);
+        const field = query('field')!;
+        field.focus();
+
+        keyboard.open(300);
+        await expect.poll(() => query('content')!.style.paddingBottom).toBe('300px');
+        // After the keyboard animation, Chrome shrinks the visual viewport by its autofill bar above the keyboard,
+        // without moving it (offsetTop 0) and without changing innerHeight
+        const autofillBar = 48;
+        viewport.keyboard(autofillBar);
+        expect(window.innerHeight).toBe(phone.height);
+
+        const visibleBottom = phone.height - 300 - autofillBar;
+        await expect.poll(() => query('content')!.style.paddingBottom).toBe(`${300 + autofillBar}px`);
+        await expect.poll(() => field.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
+
+        const content = query('content')!;
+        content.scrollTop = content.scrollHeight;
+        await nextFrame();
+        expect(query('last')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
+
+        keyboard.open(0);
+        viewport.keyboard(0);
+        await expect.poll(() => query('content')!.style.paddingBottom).toBe('0px');
+    });
+
+    test('only follows the visual viewport when the keyboard does not overlay the page', async () => {
+        const keyboard = fakeVirtualKeyboard(false);
+        const viewport = fakeVisualViewport();
+        const stack = await mount();
+        await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
+        await nextTick();
+        await waitForOffset(0);
+        query('field')!.focus();
+
+        // The browser resizes the page for the keyboard itself, so its rect is not a part the page has to pad
+        keyboard.open(300);
+        viewport.keyboard(48);
+
+        await expect.poll(() => query('content')!.style.paddingBottom).toBe('48px');
+        await nextFrame();
+        expect(query('content')!.style.paddingBottom).toBe('48px');
     });
 
     test('handles all viewport events of a frame at once', async () => {

@@ -203,14 +203,16 @@ function renderFrame() {
     }
 }
 
-type VirtualKeyboard = EventTarget & { boundingRect: DOMRectReadOnly };
+type VirtualKeyboard = EventTarget & { boundingRect: DOMRectReadOnly; overlaysContent: boolean };
 
 function getVirtualKeyboard() {
     return (navigator as Navigator & { virtualKeyboard?: VirtualKeyboard }).virtualKeyboard ?? null;
 }
 
 function readViewport() {
-    return getBottomSheetViewport(window.innerHeight, window.visualViewport ?? null, getVirtualKeyboard()?.boundingRect.height ?? 0);
+    const keyboard = getVirtualKeyboard();
+    const keyboardHeight = keyboard?.overlaysContent ? keyboard.boundingRect.height : 0;
+    return getBottomSheetViewport(window.innerHeight, window.visualViewport ?? null, keyboardHeight);
 }
 
 /** The keyboard opened, closed or iOS moved the visible part of the page. Handled once per animation frame. */
