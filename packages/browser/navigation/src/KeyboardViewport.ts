@@ -1,7 +1,9 @@
 /**
- * The screen, in pixels: the height of the layout viewport (the area `position: fixed` uses), and how much of it at the
- * top and the bottom is not visible. The bottom is mostly the virtual keyboard. Bottom sheets and the app-wide
- * `--keyboard-height` (ViewportHelper in @stamhoofd/components) both use it.
+ * The screen, in pixels: the height of the layout viewport (the area `position: fixed` uses), how far iOS scrolled the
+ * visible part of the page down (`top`), and the part at the bottom of the screen the keyboard covers (`bottom`). Bottom
+ * sheets and the app-wide `--keyboard-height` (ViewportHelper in @stamhoofd/components) both use it.
+ *
+ * `bottom` does not depend on `top`: it is the one value a bottom sheet pads, however the keyboard is reported.
  */
 export type KeyboardViewport = {
     height: number;
@@ -29,31 +31,57 @@ export function getOverlaidKeyboardHeight(): number {
 }
 
 /**
+ * The height of the keyboard that a native app reports (the Keyboard plugin of Capacitor). The keyboard lies over the
+ * web view, which does not resize. Bottom sheets listen to `change` on `events`.
+ */
+export class NativeKeyboard {
+    private static current = 0;
+    static readonly events = new EventTarget();
+
+    static get height() {
+        return this.current;
+    }
+
+    static setHeight(height: number) {
+        const next = Number.isFinite(height) && height > 0 ? height : 0;
+        if (next === this.current) {
+            return;
+        }
+        this.current = next;
+        this.events.dispatchEvent(new Event('change'));
+    }
+}
+
+/**
  * The visible part of the screen:
  * - `visualViewport` shrinks when the keyboard opens (iOS Safari, Android without the VirtualKeyboard API), and iOS
- *   moves it down (`offsetTop`) to show the focused field;
+ *   moves it down (`offsetTop`) to show the focused field. The keyboard covers what the visual viewport leaves out of
+ *   the screen, wherever iOS moved it;
  * - with `navigator.virtualKeyboard.overlaysContent` (Chrome on Android, set by the apps) the keyboard lies over the
  *   page without resizing anything: only `keyboardHeight` tells how high it is. Chrome still shrinks the visual
- *   viewport by its autofill bar (passwords, cards, addresses), which lies above the keyboard, so both add up.
+ *   viewport by its autofill bar (passwords, cards, addresses), which lies above the keyboard, so both add up;
+ * - a native app reports the keyboard itself (`nativeKeyboardHeight`). The web view may also shrink its visual
+ *   viewport by the keyboard, so the larger of both counts.
  *
  * Only pass `keyboardHeight` while the keyboard overlays the page: `getOverlaidKeyboardHeight()`.
  */
-export function getKeyboardViewport(layoutHeight: number, visual: KeyboardVisualViewport | null, keyboardHeight = 0): KeyboardViewport {
+export function getKeyboardViewport(layoutHeight: number, visual: KeyboardVisualViewport | null, keyboardHeight = 0, nativeKeyboardHeight = 0): KeyboardViewport {
     if (!(layoutHeight > 0) || !Number.isFinite(layoutHeight)) {
         return { height: 0, top: 0, bottom: 0 };
     }
     const top = visual ? clamp(visual.offsetTop, 0, layoutHeight) : 0;
-    const visibleBottom = visual && Number.isFinite(visual.height) ? clamp(top + visual.height, top, layoutHeight) : layoutHeight;
-    const hiddenBelow = layoutHeight - visibleBottom;
-    const keyboard = clamp(keyboardHeight, 0, layoutHeight - top);
+    const visibleHeight = visual && Number.isFinite(visual.height) ? clamp(visual.height, 0, layoutHeight) : layoutHeight;
+    const hiddenBelow = layoutHeight - visibleHeight;
+    const keyboard = clamp(keyboardHeight, 0, layoutHeight);
     let bottom: number;
     if (hiddenBelow < keyboard / 2) {
         // A bar above the keyboard, such as the autofill bar of Chrome on Android
-        bottom = Math.min(hiddenBelow + keyboard, layoutHeight - top);
+        bottom = Math.min(hiddenBelow + keyboard, layoutHeight);
     } else {
         // The browser shrank the visual viewport by the keyboard too, like an Android WebView can
         bottom = Math.max(hiddenBelow, keyboard);
     }
+    bottom = Math.max(bottom, clamp(nativeKeyboardHeight, 0, layoutHeight));
     return { height: Math.round(layoutHeight), top: Math.round(top), bottom: Math.round(bottom) };
 }
 

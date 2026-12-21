@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { getKeyboardViewport } from './KeyboardViewport.js';
+import { getKeyboardViewport, NativeKeyboard } from './KeyboardViewport.js';
 
 const layoutHeight = 844;
 
@@ -12,8 +12,22 @@ describe('getKeyboardViewport', () => {
         expect(getKeyboardViewport(layoutHeight, { offsetTop: 0, height: 508 })).toEqual({ height: 844, top: 0, bottom: 336 });
     });
 
-    test('follows the visual viewport when iOS scrolls it down to show the focused field', () => {
-        expect(getKeyboardViewport(layoutHeight, { offsetTop: 120, height: 508 })).toEqual({ height: 844, top: 120, bottom: 216 });
+    test('follows the visual viewport when iOS scrolls it down to show the focused field, with the same keyboard', () => {
+        expect(getKeyboardViewport(layoutHeight, { offsetTop: 120, height: 508 })).toEqual({ height: 844, top: 120, bottom: 336 });
+    });
+
+    test('does not count a scroll of iOS as keyboard before the visual viewport shrinks', () => {
+        expect(getKeyboardViewport(layoutHeight, { offsetTop: 120, height: layoutHeight })).toEqual({ height: 844, top: 120, bottom: 0 });
+    });
+
+    test('uses the keyboard height a native app reports, which the scroll of the web view does not change', () => {
+        expect(getKeyboardViewport(layoutHeight, { offsetTop: 0, height: layoutHeight }, 0, 336)).toEqual({ height: 844, top: 0, bottom: 336 });
+        expect(getKeyboardViewport(layoutHeight, { offsetTop: 120, height: layoutHeight }, 0, 336)).toEqual({ height: 844, top: 120, bottom: 336 });
+    });
+
+    test('does not count the keyboard of a native app twice when the web view also leaves it out of the visual viewport', () => {
+        expect(getKeyboardViewport(layoutHeight, { offsetTop: 0, height: 600 }, 0, 336)).toEqual({ height: 844, top: 0, bottom: 336 });
+        expect(getKeyboardViewport(layoutHeight, { offsetTop: 120, height: 508 }, 0, 336)).toEqual({ height: 844, top: 120, bottom: 336 });
     });
 
     test('stays above a keyboard that overlays the page without resizing it (VirtualKeyboard API)', () => {
@@ -39,5 +53,23 @@ describe('getKeyboardViewport', () => {
         expect(getKeyboardViewport(layoutHeight, { offsetTop: 0.4, height: 507.7 })).toEqual({ height: 844, top: 0, bottom: 336 });
         expect(getKeyboardViewport(layoutHeight, { offsetTop: Number.NaN, height: Number.NaN }, Number.NaN)).toEqual({ height: 844, top: 0, bottom: 0 });
         expect(getKeyboardViewport(0, { offsetTop: 0, height: 0 })).toEqual({ height: 0, top: 0, bottom: 0 });
+    });
+});
+
+describe('NativeKeyboard', () => {
+    test('tells listeners when the height changes, and ignores values that are not a height', () => {
+        const changes: number[] = [];
+        const listener = () => changes.push(NativeKeyboard.height);
+        NativeKeyboard.events.addEventListener('change', listener);
+        try {
+            NativeKeyboard.setHeight(336);
+            NativeKeyboard.setHeight(336);
+            NativeKeyboard.setHeight(Number.NaN);
+            NativeKeyboard.setHeight(-10);
+        } finally {
+            NativeKeyboard.events.removeEventListener('change', listener);
+            NativeKeyboard.setHeight(0);
+        }
+        expect(changes).toEqual([336, 0]);
     });
 });
