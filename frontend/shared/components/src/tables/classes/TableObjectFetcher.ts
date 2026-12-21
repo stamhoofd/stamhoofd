@@ -139,15 +139,20 @@ export class TableObjectFetcher<O extends { id: string }> {
         return count;
     }
 
+    private get retainedMembership() {
+        // A continuation or heading can invalidate the local first page even without a preceding toggle.
+        return this.retainedSelection ?? (this.objectFetcher.preserveExplicitSelection === 'local' ? this.selectionVersionCheck : undefined);
+    }
+
     private async validateRetainedPage(validate: () => Promise<boolean>, signal: AbortSignal) {
-        const membership = this.retainedSelection;
+        const membership = this.retainedMembership;
         const current = await validate();
         if (current || signal.aborted || !membership) {
             return current;
         }
         // A ticket scan can invalidate displayed rows without changing the selection.
         const stale = membership === validate || !await membership();
-        if (stale && !signal.aborted && membership === this.retainedSelection) {
+        if (stale && !signal.aborted && membership === this.retainedMembership) {
             this.staleSelectionGeneration++;
         }
         return false;
@@ -155,7 +160,8 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     /** Only the original query may schedule recovery for a stale heading or selection. */
     async checkPageVersion(validate: () => Promise<boolean>, signal: AbortSignal, heading?: StamhoofdFilter) {
-        const current = await this.validateRetainedPage(validate, signal);
+        // A pending menu checks its own exclusions before asking for a page refresh.
+        const current = heading ? await this.validateRetainedPage(validate, signal) : await validate();
         if (signal.aborted || (this.firstPageVersionCheck !== validate && this.selectionVersionCheck !== validate)) {
             return false;
         }

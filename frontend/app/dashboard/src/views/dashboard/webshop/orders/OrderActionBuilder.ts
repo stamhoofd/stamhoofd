@@ -130,6 +130,22 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
     }
 }
 
+// Recipient actions forward a filter directly, so they bypass the checks when fetching selected rows.
+async function canUseRecipientFilter(selection: TableActionSelection<PrivateOrder>) {
+    if (selection.markedRowsAreSelected !== false || selection.fetcher.preserveExplicitSelection !== 'local') {
+        return true;
+    }
+    if (selection.isPageCurrent === null) {
+        return false;
+    }
+    if (selection.isPageCurrent && !await selection.isPageCurrent()) {
+        selection.onStaleSelection?.();
+        selection.invalidateQuery?.(true);
+        return false;
+    }
+    return true;
+}
+
 export class OrderActionBuilder {
     webshopManager: WebshopManager;
     organizationManager: OrganizationManager;
@@ -305,7 +321,9 @@ export class OrderActionBuilder {
                 priority: 10,
                 groupIndex: 3,
                 handler: async (selection: TableActionSelection<PrivateOrder>) => {
-                    await this.openMail(selection);
+                    if (await canUseRecipientFilter(selection)) {
+                        await this.openMail(selection);
+                    }
                 },
             }),
 
@@ -341,7 +359,9 @@ export class OrderActionBuilder {
                         priority: 7,
                         groupIndex: 3,
                         handler: async (selection: TableActionSelection<PrivateOrder>) => {
-                            await this.syncWithMailchimp(selection);
+                            if (await canUseRecipientFilter(selection)) {
+                                await this.syncWithMailchimp(selection);
+                            }
                         },
                     })]
                 : []),

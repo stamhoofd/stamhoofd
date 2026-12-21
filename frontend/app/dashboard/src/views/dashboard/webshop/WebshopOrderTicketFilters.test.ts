@@ -11,7 +11,8 @@ import type { SelectableWorkbook } from '@stamhoofd/frontend-excel-export/Select
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { Address, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, SortItemDirection, TicketPrivate, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, SortItemDirection, TicketPrivate, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
+import { MailchimpSettings } from '@stamhoofd/structures/mailchimp/MailchimpSettings.js';
 import type { MockInstance } from 'vitest';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -317,6 +318,71 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
         expect(selection.hasSelection.value).toBe(false);
     } else {
         expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([['1']]);
+    }
+});
+
+it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].map(swap => ({ action, swap }))))('keeps the original ticket selection for $action (swap: $swap)', async ({ action, swap }) => {
+    const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
+    const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
+    await orders.putAll([order(3), order(4, OrderStatus.Prepared), order(5, OrderStatus.Prepared)]);
+    await new WebshopTicketsStore({ database: manager.database }).putAll([replacement]);
+    table.minimumLimit = 2;
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 1);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '4']);
+    await expect.poll(() => table.totalFilteredCount).toBe(4);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PrivateOrderWithTickets>();
+    excluded.currentIndex = 0;
+    excluded.value = table.objects[0];
+    selection.toggleRow(excluded, false);
+    expect(selection.getExpectedSelectionLength()).toBe(3);
+    const recipient = action === 'send' || action === 'sync';
+    const opened = recipient ? await selection.buildMenuSelection() : undefined;
+    const original = table.firstPageVersionCheck;
+    if (swap) {
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        onTestFinished(() => second.closeDatabase());
+        vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+        await second.tickets.putPatches([
+            TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }),
+            TicketPrivate.patch({ id: replacement.id, secret: replacement.secret, scannedAt: null }),
+        ]);
+    }
+
+    const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({ mailchimp: MailchimpSettings.create({ audienceId: 'test' }) }) });
+    const context = { organization, auth: { hasFullAccess: () => true } } as unknown as SessionContext;
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('mailchimp', 'table-list-view');
+    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present: vi.fn() });
+    if (recipient) {
+        const recipients = vi.spyOn(builder, action === 'send' ? 'openMail' : 'syncWithMailchimp').mockResolvedValue();
+        await builder.getActions().find(item => item.icon === action)!.handle(opened!.selection);
+        expect(recipients).toHaveBeenCalledTimes(swap ? 0 : 1);
+    } else {
+        if (action === 'scroll') {
+            table.setVisible(1, 2);
+            await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '4', '5']);
+        } else {
+            await table.fetchGroupCount({ status: { $eq: OrderStatus.Created } }, new AbortController().signal);
+        }
+        if (swap) {
+            await expect.poll(() => table.firstPageVersionCheck).not.toBe(original);
+        }
+        await expect.poll(() => table.fetchingData).toBe(false);
+        await expect.poll(() => table.totalFilteredCount).toBe(4);
+        const menu = (await selection.buildMenuSelection())!;
+        const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+        await builder.getStatusActions()[0].handle(menu.selection);
+        expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual(swap ? [] : [['1', '4', '5']]);
+    }
+    if (swap) {
+        const recovery = (await selection.buildMenuSelection())!;
+        expect(recovery.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
     }
 });
 
