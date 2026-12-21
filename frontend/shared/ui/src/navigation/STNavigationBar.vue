@@ -571,7 +571,7 @@ onDeactivated(() => {
         }
     }
 
-    // Other helper styles (need to revalidate). For legacy .input markup in the bar: remove once these bars use STInput.
+    // Other helper styles (need to revalidate). For legacy .input markup in the bar: remove once these bars use STInput (STA-1905).
     .input {
         width: 220px;
         display: inline-block;

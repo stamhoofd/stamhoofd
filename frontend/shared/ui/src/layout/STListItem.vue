@@ -205,7 +205,7 @@ button.st-list-item {
                 }
             }
 
-            // For legacy .button markup in the right slot: remove once these rows use STButton
+            // For legacy .button markup in the right slot: remove once these rows use STButton (STA-1905)
             > .button {
                 margin: -5px 5px;
 
@@ -225,6 +225,7 @@ button.st-list-item {
                 margin: 0;
                 }
 
+                // Legacy .button markup (STA-1905)
                 > .button {
                 margin: -5px 0;
                 }
