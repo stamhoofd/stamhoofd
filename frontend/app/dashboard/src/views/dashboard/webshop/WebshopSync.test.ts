@@ -495,20 +495,26 @@ it.each(['snapshot', 'page', 'notification'])('stops order sync during a payment
     if (step === 'snapshot') {
         manager.database.setUnsavedPayments(id, { baseRevision: 0, token, payments: new Map() });
     }
+    // Publish the key so the payment index checks it on the page and before notification.
+    await Storage.keyValue.setItem(key, token);
     const get = Storage.keyValue.getItem.bind(Storage.keyValue);
     let reads = 0;
     const marker = vi.spyOn(Storage.keyValue, 'getItem').mockImplementation(async (name) => {
-        if (name === key && ++reads === (step === 'notification' ? 2 : 1)) {
-            manager.closeDatabase();
-            return token;
+        if (name === key) {
+            if (++reads === (step === 'notification' ? 2 : 1)) {
+                manager.closeDatabase();
+                return token;
+            }
+            return null;
         }
         return get(name);
     });
     const open = vi.spyOn(window.indexedDB, 'open');
-    onTestFinished(() => {
+    onTestFinished(async () => {
         marker.mockRestore();
         open.mockRestore();
         manager.database.setUnsavedPayments(id, null);
+        await Storage.keyValue.removeItem(key);
     });
     request.mockResolvedValue({ data: { results: [order(1)], next: null } });
     await expect(manager.orders.fetchAllUpdated()).rejects.toMatchObject({ name: 'AbortError' });
