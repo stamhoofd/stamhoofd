@@ -3,6 +3,7 @@ import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
 import { RelationFilterBuilder } from '#filters/RelationUIFilter.ts';
 import { useEventGroupsRelationFetcher } from '#filters/relation-fetchers/event-groups.ts';
 import { useGroupsRelationFetcher } from '#filters/relation-fetchers/groups.ts';
+import { useChoosableOptionCheck } from '#filters/relation-fetchers/useChoosableOptionCheck.ts';
 import { useRegistrationPeriodsRelationFetcher } from '#filters/relation-fetchers/useRegistrationPeriodsRelationFetcher.ts';
 import { useFinancialSupportSettings } from '#groups/hooks/useFinancialSupportSettings.ts';
 import { useAuth } from '#hooks/useAuth.ts';
@@ -50,6 +51,7 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
     const registrationPeriodsRelationFetcher = useRegistrationPeriodsRelationFetcher();
     const groupsRelationFetcher = useGroupsRelationFetcher();
     const eventGroupsRelationFetcher = useEventGroupsRelationFetcher();
+    const choosableOptionCheck = useChoosableOptionCheck();
 
     const filterBuilders = computed(() => {
         const all: UIFilterBuilder<UIFilter>[] = [];
@@ -117,6 +119,7 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
             membershipFilters,
             groupsRelationFetcher,
             eventGroupsRelationFetcher,
+            choosableOptionCheck,
             // The table returns registrations, so a number of members per group is never the number of rows
             scope: { type: 'limited', periodId },
         });

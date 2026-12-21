@@ -7,10 +7,10 @@ import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
-import type { Organization, User } from '@stamhoofd/models';
-import { MemberFactory, OrganizationFactory, UserFactory } from '@stamhoofd/models';
+import type { Member, Organization, User } from '@stamhoofd/models';
+import { GroupFactory, MemberFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, RegistrationFactory, RegistrationPeriod, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Address, appToUri, MemberDetails, Permissions, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
+import { Address, appToUri, MemberDetails, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { WorkerData } from '../helpers/index.js';
@@ -24,7 +24,7 @@ test.describe('The filters of a table are kept in the URL @filter-url', () => {
         await WorkerData.resetDatabase();
     });
 
-    async function seed(): Promise<{ organization: Organization; user: User }> {
+    async function seed(): Promise<{ organization: Organization; user: User; members: Member[] }> {
         const runId = `${WorkerData.id}-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
         const organization = await new OrganizationFactory({
             name: `Filter URL ${runId}`,
@@ -39,8 +39,9 @@ test.describe('The filters of a table are kept in the URL @filter-url', () => {
             { firstName: 'An', lastName: 'Peeters', city: 'Antwerpen' },
             { firstName: 'Jan', lastName: 'Janssens', city: 'Gent' },
         ];
+        const created: Member[] = [];
         for (const { firstName, lastName, city } of members) {
-            await new MemberFactory({
+            created.push(await new MemberFactory({
                 organization,
                 details: MemberDetails.create({
                     firstName,
@@ -49,7 +50,7 @@ test.describe('The filters of a table are kept in the URL @filter-url', () => {
                     address: Address.create({ street: 'Kerkstraat', number: '1', postalCode: '9000', city, country: Country.Belgium }),
                 }),
                 generateData: false,
-            }).create();
+            }).create());
         }
 
         const user = await new UserFactory({
@@ -60,7 +61,7 @@ test.describe('The filters of a table are kept in the URL @filter-url', () => {
             permissions: Permissions.create({ level: PermissionLevel.Full }),
         }).create();
 
-        return { organization, user };
+        return { organization, user, members: created };
     }
 
     async function signIn(page: Page, { organization, user }: { organization: Organization; user: User }) {
@@ -140,6 +141,36 @@ test.describe('The filters of a table are kept in the URL @filter-url', () => {
         await page.reload();
         await expect(page.locator('.title-suffix')).toHaveText('4');
         await expect(page.getByTestId('filter-pill')).toHaveCount(0);
+    });
+
+    test('keeps a filter that is ticked in the sheet after a reload while the sheet is still open', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        const seeded = await seed();
+        const period = await RegistrationPeriod.getByID(seeded.organization.periodId);
+        if (!period) {
+            throw new Error('Missing registration period for organization');
+        }
+        await new OrganizationRegistrationPeriodFactory({ organization: seeded.organization, period }).create();
+        const juniors = await new GroupFactory({ organization: seeded.organization, period, name: new TranslatedString('Juniors') }).create();
+        await new RegistrationFactory({ member: seeded.members[0], group: juniors }).create();
+
+        await signIn(page, seeded);
+        await openAllMembers(page, seeded.organization);
+        await expect(page.locator('.title-suffix')).toHaveText('4');
+
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        const sheet = page.locator('.positionable-sheet');
+        await sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
+        await sheet.getByRole('option', { name: /Juniors/ }).click();
+        await expect(page.locator('.title-suffix')).toHaveText('1 van 4');
+        // The URL follows the filter while the sheet is open
+        await expect(page).toHaveURL(/[?&]filter=/);
+        await expect(sheet).toBeVisible();
+
+        await page.reload();
+        await expect(page.locator('.title-suffix')).toHaveText('1 van 4');
+        await expect(page.getByTestId('filter-pill')).toHaveText([/Leeftijdsgroep\s*is\s*Juniors/]);
     });
 
     test('keeps a filter that is too long for the URL after a reload', async ({ page }) => {

@@ -3,7 +3,7 @@ import { Request } from '@stamhoofd/common-networking';
 import type { InfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import type { Image, SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { LimitedFilteredRequest } from '@stamhoofd/structures';
+import { LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
 import { markRaw, shallowReactive } from 'vue';
 import type { ThumbnailInitials } from '../thumbnails/thumbnailInitials';
 import type { FilterOptionVisual } from './FilterOptionVisual';
@@ -139,6 +139,23 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         if (this.limit) {
             infiniteObjectFetcher.limit = this.limit;
         }
+    }
+
+    /**
+     * Whether the list has an option the user can choose, without a request when every object is choosable. Loads one
+     * page: when more pages follow, a later page can have one.
+     */
+    async hasChoosableOption(): Promise<boolean> {
+        if (!this.canChoose) {
+            return true;
+        }
+        const sort = this.sort ?? [];
+        const { results, next } = await this.fetcher.fetch(new LimitedFilteredRequest({
+            filter: mergeFilters([this.filter ?? null, this.fetcher.requiredFilter ?? null]),
+            sort: this.fetcher.extendSort ? this.fetcher.extendSort([...sort]) : sort,
+            limit: this.limit ?? 100,
+        }), { shouldRetry: false });
+        return !!next || results.some(this.canChoose);
     }
 
     resultsToOptions(results: OBJECT[]): RelationFilterOption<T>[] {

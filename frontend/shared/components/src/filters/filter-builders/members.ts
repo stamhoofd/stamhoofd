@@ -1,6 +1,7 @@
 import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
 import { useEventGroupsRelationFetcher } from '#filters/relation-fetchers/event-groups.ts';
 import { useGroupsRelationFetcher } from '#filters/relation-fetchers/groups.ts';
+import { useChoosableOptionCheck } from '#filters/relation-fetchers/useChoosableOptionCheck.ts';
 import { useRegistrationPeriodsRelationFetcher } from '#filters/relation-fetchers/useRegistrationPeriodsRelationFetcher.ts';
 import { RelationFilterBuilder } from '#filters/RelationUIFilter.ts';
 import { useFinancialSupportSettings } from '#groups/hooks/useFinancialSupportSettings.ts';
@@ -90,13 +91,14 @@ export function useAdvancedMemberWithRegistrationsBlobUIFilterBuilders({ scope =
     const auth = useAuth();
     const groupsRelationFetcher = useGroupsRelationFetcher();
     const eventGroupsRelationFetcher = useEventGroupsRelationFetcher();
+    const choosableOptionCheck = useChoosableOptionCheck();
 
     return {
         loading: computed(() => loading.value || loadingMembershipFilters.value),
         filterBuilders: computed(() => {
             const root = new GroupUIFilterBuilder({
                 icon: 'category',
-                builderGroups: createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters, groupsRelationFetcher, eventGroupsRelationFetcher, scope }),
+                builderGroups: createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters, groupsRelationFetcher, eventGroupsRelationFetcher, choosableOptionCheck, scope }),
             });
             return [root, ...root.builders];
         }),
@@ -130,7 +132,7 @@ const registrationWrapper: WrapperFilter = {
     },
 };
 
-export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters, groupsRelationFetcher, eventGroupsRelationFetcher, scope = { type: 'all' } }: { organization: Ref<Organization | null, Organization | null>; $platform: ReturnType<typeof usePlatform>; $user: ReturnType<typeof useUser>; financialSupportSettings: ReturnType<typeof useFinancialSupportSettings>; auth: ReturnType<typeof useAuth>; getRegistrationFilters: RegistrationFilterBuilderFactory; membershipFilters: ComputedRef<UIFilterBuilderGroup[]>; groupsRelationFetcher: ReturnType<typeof useGroupsRelationFetcher>; eventGroupsRelationFetcher: ReturnType<typeof useEventGroupsRelationFetcher>; scope?: MemberTableScope }): UIFilterBuilderGroup[] {
+export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organization, $user, $platform, financialSupportSettings, auth, getRegistrationFilters, membershipFilters, groupsRelationFetcher, eventGroupsRelationFetcher, choosableOptionCheck, scope = { type: 'all' } }: { organization: Ref<Organization | null, Organization | null>; $platform: ReturnType<typeof usePlatform>; $user: ReturnType<typeof useUser>; financialSupportSettings: ReturnType<typeof useFinancialSupportSettings>; auth: ReturnType<typeof useAuth>; getRegistrationFilters: RegistrationFilterBuilderFactory; membershipFilters: ComputedRef<UIFilterBuilderGroup[]>; groupsRelationFetcher: ReturnType<typeof useGroupsRelationFetcher>; eventGroupsRelationFetcher: ReturnType<typeof useEventGroupsRelationFetcher>; choosableOptionCheck: ReturnType<typeof useChoosableOptionCheck>; scope?: MemberTableScope }): UIFilterBuilderGroup[] {
     const platform = $platform.value;
     const user = $user.value;
     const isPlatform = STAMHOOFD.userMode === 'platform';
@@ -180,6 +182,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             // In a table with the registered members of this period, a group has as many rows as members
             const showAgeGroupCount = scope.type === 'all' || scope.type === 'registered';
 
+            const ageGroups = groupsRelationFetcher({ periodId: groupsPeriodId, type: GroupType.Membership, showCount: showAgeGroupCount, onlyReadable: true });
             quickFilters.push(new RelationFilterBuilder({
                 name: $t('%wH'),
                 icon: 'group',
@@ -187,18 +190,21 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 type: GroupType.Membership,
                 key: 'groupId',
                 wrapper: registrationWrapper,
-                relationFetcher: groupsRelationFetcher({ periodId: groupsPeriodId, type: GroupType.Membership, showCount: showAgeGroupCount, onlyReadable: true }),
+                relationFetcher: ageGroups,
+                allowCreation: choosableOptionCheck(ageGroups),
             }));
 
             // Members on a waiting list are mostly not registered, so this would find no one in a table with only registered members
             if (scope.type !== 'registered' && scope.type !== 'limited-registered') {
+                const waitingLists = groupsRelationFetcher({ periodId: groupsPeriodId, type: GroupType.WaitingList, showCount: scope.type === 'all', onlyReadable: true });
                 quickFilters.push(new RelationFilterBuilder({
                     name: $t('%1IQ'),
                     icon: 'hourglass',
                     type: GroupType.WaitingList,
                     key: 'groupId',
                     wrapper: registrationWrapper,
-                    relationFetcher: groupsRelationFetcher({ periodId: groupsPeriodId, type: GroupType.WaitingList, showCount: scope.type === 'all', onlyReadable: true }),
+                    relationFetcher: waitingLists,
+                    allowCreation: choosableOptionCheck(waitingLists),
                 }));
             }
         } else if (isPlatform && platform.config.defaultAgeGroups.length > 0) {
@@ -219,13 +225,15 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             }));
         }
 
+        const events = eventGroupsRelationFetcher({ periodId: filterPeriodId, showCount: scope.type === 'all', onlyReadable: true });
         quickFilters.push(new RelationFilterBuilder({
             name: $t('%1IR'),
             icon: 'event',
             type: GroupType.EventRegistration,
             key: 'groupId',
             wrapper: registrationWrapper,
-            relationFetcher: eventGroupsRelationFetcher({ periodId: filterPeriodId, showCount: scope.type === 'all', onlyReadable: true }),
+            relationFetcher: events,
+            allowCreation: choosableOptionCheck(events),
         }));
     }
 
