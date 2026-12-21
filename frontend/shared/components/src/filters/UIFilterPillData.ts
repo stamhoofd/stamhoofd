@@ -73,8 +73,7 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
         ...name,
         operator: operator?.trim() || undefined,
         value: value.trim() || undefined,
-        // Only the values named in the text, so the images always fit next to it in a pill on a phone
-        visuals: options?.slice(0, maxVisibleValues).filter(option => option.src || option.image || option.initials || option.icon) ?? [],
+        visuals: getVisuals(filter),
         interactive: getInteractiveSegments(filter),
     };
 }
@@ -104,6 +103,22 @@ function getSelectedOptions(filter: UIFilter): ({ name: string } & FilterOptionV
         return filter.values;
     }
     return null;
+}
+
+const hasVisual = (visual: FilterOptionVisual) => !!(visual.src || visual.image || visual.initials || visual.icon);
+
+/**
+ * The images, initials or icons of the values named in the text only, so they always fit next to it in a pill on a phone.
+ */
+function getVisuals(filter: UIFilter): FilterOptionVisual[] {
+    if (filter instanceof RelationUIFilter) {
+        // A value read from a stored filter, such as from the URL, only has its name and value: its image or initials
+        // load through the relation fetcher
+        return filter.values.slice(0, maxVisibleValues)
+            .map(option => hasVisual(option) ? option : (filter.relationFetcher.getVisual(option.value) ?? option))
+            .filter(hasVisual);
+    }
+    return getSelectedOptions(filter)?.slice(0, maxVisibleValues).filter(hasVisual) ?? [];
 }
 
 /**

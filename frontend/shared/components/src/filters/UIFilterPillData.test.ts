@@ -1,10 +1,26 @@
+import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
+import type { LimitedFilteredRequest } from '@stamhoofd/structures';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import { computed } from 'vue';
 import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterMode, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
-import type { RelationFilterBuilder } from './RelationUIFilter';
-import { RelationUIFilter } from './RelationUIFilter';
+import { RelationFetcher } from './RelationFetcher';
+import { RelationFilterBuilder, RelationUIFilter } from './RelationUIFilter';
 import { getUIFilterPill } from './UIFilterPillData';
+
+type Group = { id: string; name: string };
+
+/** A relation fetcher of groups that shows their initials, and loads them from the server with `fetch`. */
+function groupsRelationFetcher(fetch: ObjectFetcher<Group>['fetch'] = () => Promise.resolve({ results: [] })) {
+    return new RelationFetcher<Group, string>({
+        fetcher: { fetch, fetchCount: () => Promise.resolve(0) },
+        getName: group => group.name,
+        getValue: group => group.id,
+        getInitials: group => ({ letters: group.name[0], color: '#006622' }),
+        valueFilterKey: 'id',
+    });
+}
 
 function multipleChoice(mode: MultipleChoiceUIFilterMode, selected: number) {
     const builder = new MultipleChoiceFilterBuilder({
@@ -110,6 +126,7 @@ describe('getUIFilterPill', () => {
         const builder = { name: 'Leeftijdsgroep', icon: 'group' } as RelationFilterBuilder<string>;
         const filter = new RelationUIFilter<string>({
             builder,
+            relationFetcher: groupsRelationFetcher(),
             values: [
                 { name: 'Kapoenen', value: 'kapoenen', icon: 'group' },
                 { name: 'Welpen', value: 'welpen' },
@@ -127,6 +144,7 @@ describe('getUIFilterPill', () => {
         const builder = { name: 'Leeftijdsgroep', icon: 'group' } as RelationFilterBuilder<string>;
         const filter = new RelationUIFilter<string>({
             builder,
+            relationFetcher: groupsRelationFetcher(),
             values: ['Kapoenen', 'Welpen', 'Jonggivers', 'Givers', 'Jins'].map(name => ({ name, value: name, initials: { letters: name[0], color: '#006622' } })),
         });
 
@@ -141,6 +159,7 @@ describe('getUIFilterPill', () => {
         const initials = { letters: 'JG', color: '#006622' };
         const filter = new RelationUIFilter<string>({
             builder,
+            relationFetcher: groupsRelationFetcher(),
             values: [
                 { name: 'Jong Givers', value: 'jong-givers', initials },
                 { name: 'Welpen', value: 'welpen' },
@@ -150,9 +169,32 @@ describe('getUIFilterPill', () => {
         expect(getUIFilterPill(filter).visuals).toEqual([{ name: 'Jong Givers', value: 'jong-givers', initials }]);
     });
 
+    test('loads the initials of the values of a filter read from a stored filter, such as from the URL', async () => {
+        const groups: Group[] = [{ id: 'kapoenen', name: 'Kapoenen' }, { id: 'welpen', name: 'Welpen' }, { id: 'givers', name: 'Givers' }];
+        const fetch = vi.fn((request: LimitedFilteredRequest) => {
+            const ids = (request.filter as { id: { $in: string[] } }).id.$in;
+            return Promise.resolve({ results: groups.filter(group => ids.includes(group.id)) });
+        });
+        const builder = new RelationFilterBuilder<string>({ key: 'groupId', name: 'Leeftijdsgroep', icon: 'group', relationFetcher: groupsRelationFetcher(fetch) });
+        const filter = new GroupUIFilterBuilder({ builders: [builder] }).fromStoredFilter({
+            groupId: { $in: groups.map(group => ({ $: '$rel', name: group.name, value: group.id })) },
+        }).filters[0];
+        const pill = computed(() => getUIFilterPill(filter));
+
+        // The stored filter only has the names and values
+        expect(pill.value.value).toBe('Kapoenen, Welpen +1');
+        expect(pill.value.visuals).toEqual([]);
+
+        await vi.waitFor(() => expect(pill.value.visuals.map(visual => visual.initials?.letters)).toEqual(['K', 'W']));
+        // One request, only for the values named in the text
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(fetch.mock.calls[0][0].filter).toEqual({ id: { $in: ['kapoenen', 'welpen'] } });
+    });
+
     test('leaves out the name of the filter at the start of a related object', () => {
         const period = new RelationUIFilter<string>({
             builder: { name: 'Werkjaar', icon: 'calendar' } as RelationFilterBuilder<string>,
+            relationFetcher: groupsRelationFetcher(),
             values: [{ name: 'Werkjaar 2024 - 2025', value: 'period' }],
         });
         expect(getUIFilterPill(period).value).toBe('2024 - 2025');
@@ -160,6 +202,7 @@ describe('getUIFilterPill', () => {
         // Also in the conditions of a relation, and in another case than the name
         const waitingList = new RelationUIFilter<string>({
             builder: { name: 'wachtlijst', icon: 'hourglass' } as RelationFilterBuilder<string>,
+            relationFetcher: groupsRelationFetcher(),
             values: [{ name: 'Wachtlijst Givers (2024 - 2025)', value: 'givers' }, { name: 'Wachtlijst', value: 'other' }],
         });
         const relation = new GroupUIFilterBuilder({

@@ -1,7 +1,11 @@
+import { reportBrowserException } from '#errors/reportCaughtException';
 import type { InfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import type { Image, SortList, StamhoofdFilter } from '@stamhoofd/structures';
+import { LimitedFilteredRequest } from '@stamhoofd/structures';
+import { markRaw, shallowReactive } from 'vue';
 import type { ThumbnailInitials } from '../thumbnails/thumbnailInitials';
+import type { FilterOptionVisual } from './FilterOptionVisual';
 import type { RelationFilterOption, RelationFetcherSubFilterOption, RelationFetcherContract, RelationFetcherSubFilterContract } from './RelationFilterTypes';
 
 export type { RelationFetcherSubFilterOption } from './RelationFilterTypes';
@@ -71,12 +75,19 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private readonly getInitials?: (object: OBJECT) => ThumbnailInitials | null;
     private readonly getCount?: (object: OBJECT) => number | null;
     private readonly canChoose?: (object: OBJECT) => boolean;
+    private readonly valueFilterKey?: string;
     readonly filter?: StamhoofdFilter;
     private readonly limit?: number;
     private readonly sort?: SortList;
     readonly subFilter?: RelationFetcherSubFilter;
 
-    constructor({ fetcher, getName, getListName, getDescription, getValue, getImage, getInitials, getCount, canChoose, filter, limit, sort, compare, subFilter }: {
+    // The visuals loaded by getVisual. Reactive, so a pill that read a value before it loaded shows it once it arrives.
+    private readonly visuals = shallowReactive(new Map<T, FilterOptionVisual>());
+    // Not reactive: getVisual adds to them while a pill renders
+    private readonly requestedValues = markRaw(new Set<T>());
+    private pendingValues = markRaw<T[]>([]);
+
+    constructor({ fetcher, getName, getListName, getDescription, getValue, getImage, getInitials, getCount, canChoose, valueFilterKey, filter, limit, sort, compare, subFilter }: {
         fetcher: ObjectFetcher<OBJECT>;
         getName: (object: OBJECT) => string;
         /** Name in the list while an option of the sub filter is chosen, when that option already says part of the name. */
@@ -91,6 +102,8 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         getCount?: (object: OBJECT) => number | null;
         /** Leaves the objects out of the list that the user cannot filter on, such as groups the admin cannot read. */
         canChoose?: (object: OBJECT) => boolean;
+        /** The key to filter the objects on by their value, such as `id`, so getVisual can load the image or initials of a value. */
+        valueFilterKey?: string;
         filter?: StamhoofdFilter;
         limit?: number;
         sort?: SortList;
@@ -108,6 +121,7 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         this.getInitials = getInitials;
         this.getCount = getCount;
         this.canChoose = canChoose;
+        this.valueFilterKey = valueFilterKey;
         this.filter = filter;
         this.limit = limit;
         this.sort = sort;
@@ -137,19 +151,65 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
             if (this.getDescription) {
                 option.description = this.getDescription(object);
             }
-            const image = this.getImage?.(object);
-            if (image) {
-                option.image = image;
-            }
-            const initials = this.getInitials?.(object);
-            if (initials) {
-                option.initials = initials;
-            }
+            Object.assign(option, this.getVisualOfObject(object));
             const count = this.getCount?.(object);
             if (count !== undefined && count !== null) {
                 option.count = count;
             }
             return option;
         });
+    }
+
+    private getVisualOfObject(object: OBJECT): FilterOptionVisual {
+        const visual: FilterOptionVisual = {};
+        const image = this.getImage?.(object);
+        if (image) {
+            visual.image = image;
+        }
+        const initials = this.getInitials?.(object);
+        if (initials) {
+            visual.initials = initials;
+        }
+        return visual;
+    }
+
+    /**
+     * The image or initials of a value. A stored filter, such as in the URL or sessionStorage, only keeps the name and
+     * the value of an option, so a pill of a restored filter looks them up here. Null until the object of the value has
+     * loaded, or when it has no image or initials. The values asked for at the same moment load in one request.
+     */
+    getVisual(value: T): FilterOptionVisual | null {
+        // A value null is an option such as “no group”, without an object
+        if (value === null || !this.valueFilterKey || (!this.getImage && !this.getInitials)) {
+            return null;
+        }
+        if (!this.requestedValues.has(value)) {
+            this.requestedValues.add(value);
+            this.pendingValues.push(value);
+            if (this.pendingValues.length === 1) {
+                queueMicrotask(() => {
+                    void this.loadVisuals();
+                });
+            }
+        }
+        return this.visuals.get(value) ?? null;
+    }
+
+    private async loadVisuals() {
+        const values = this.pendingValues;
+        this.pendingValues = markRaw([]);
+        if (!this.valueFilterKey) {
+            return;
+        }
+        try {
+            const filter = { [this.valueFilterKey]: { $in: values } };
+            const { results } = await this.fetcher.fetch(new LimitedFilteredRequest({ filter, limit: values.length }), { shouldRetry: false });
+            for (const object of results) {
+                this.visuals.set(this.getValue(object), this.getVisualOfObject(object));
+            }
+        } catch (error) {
+            // The pill shows the value without its image
+            reportBrowserException('browser.components.relation_fetcher_visuals', error);
+        }
     }
 }

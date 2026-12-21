@@ -43,7 +43,7 @@
                 </span>
                 <span class="text" :title="fullValue">
                     <template v-if="conditions">
-                        <span v-for="(token, index) in conditionTokens" :key="index" :class="{ muted: token.muted }">{{ token.text }}</span>
+                        <span v-for="(token, index) in conditionTokens" :key="index" :class="['token', token.kind, { muted: token.kind === 'connector' || token.kind === 'operator' }]">{{ token.text }}</span>
                     </template>
                     <template v-else>{{ value }}</template>
                 </span>
@@ -205,18 +205,20 @@ const columns = computed(() => {
 
 const fullName = computed(() => props.namePrefix ? `${props.namePrefix} › ${props.name}` : props.name);
 
+// The name of a condition shortens first, so its value stays readable (“Inschrijvingsgroep is Juniors” becomes
+// “Inschr… is Juniors”). A condition without a value, such as a subgroup “(…)”, shortens like a value.
 const conditionTokens = computed(() => {
-    const tokens: { text: string; muted: boolean }[] = [];
+    const tokens: { text: string; kind: 'connector' | 'name' | 'operator' | 'value' }[] = [];
     for (const condition of props.conditions ?? []) {
         if (tokens.length && props.connector) {
-            tokens.push({ text: ` ${props.connector}`, muted: true });
+            tokens.push({ text: ` ${props.connector}`, kind: 'connector' });
         }
-        tokens.push({ text: (tokens.length ? ' ' : '') + condition.name, muted: false });
+        tokens.push({ text: (tokens.length ? ' ' : '') + condition.name, kind: condition.value ? 'name' : 'value' });
         if (condition.operator) {
-            tokens.push({ text: ` ${condition.operator}`, muted: true });
+            tokens.push({ text: ` ${condition.operator}`, kind: 'operator' });
         }
         if (condition.value) {
-            tokens.push({ text: ` ${condition.value}`, muted: false });
+            tokens.push({ text: ` ${condition.value}`, kind: 'value' });
         }
     }
     return tokens;
@@ -343,6 +345,30 @@ button.segment {
 
 .muted {
     color: $color-gray-1;
+}
+
+// The names of the conditions shorten first, then the values. The gray words keep their width.
+.value-segment[data-conditions] > .text {
+    display: flex;
+
+    > .token {
+        flex: none;
+        // Keeps the space at the start of a part
+        white-space: pre;
+    }
+
+    > .name,
+    > .value {
+        flex-shrink: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    // Many times faster than the values, so the values only shorten once the names are gone
+    > .name {
+        flex-shrink: 1000;
+    }
 }
 
 .pill-icon {
