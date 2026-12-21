@@ -51,7 +51,8 @@
                     v-for="(column, index) in fields"
                     :key="list ? column.id : index"
                     :label="column.name"
-                    :aria-label="column.name"
+                    :count="fieldNumbers.get(column)"
+                    :aria-label="fieldLabel(column)"
                     check="checkbox"
                     :checked="list ? visibleListIds.has(column.id) : column.enabled"
                     :disabled="!list && column.enabled && enabledCount === 1"
@@ -97,6 +98,58 @@ const fields = computed(() => list.value ? props.listFields ?? props.columns.fil
 const sortable = computed(() => ordered.value.filter(column => column.allowSorting));
 const visibleListIds = computed(() => new Set(props.preferences.listColumns.value.map(column => column.id)));
 const enabledCount = computed(() => props.columns.filter(column => column.enabled).length);
+
+const fieldNumbers = computed(() => {
+    // Match the same field across layouts, even when columns have been reordered.
+    // Legacy questions can also share an ID within one layout.
+    const groups = new Map<string, Field[][]>();
+    const duplicates = new Set<string>();
+    for (const columns of [props.columns, props.listFields ?? []]) {
+        const used = new Set<Field[]>();
+        const names = new Set<string>();
+        for (const field of columns) {
+            const name = field.name.trim().replace(/\s+/g, ' ');
+            if (names.has(name)) {
+                duplicates.add(name);
+            }
+            names.add(name);
+
+            const group = groups.get(name) ?? [];
+            const same = group.find(entry => entry[0].id === field.id && !used.has(entry));
+            const entry = same ?? [];
+            if (!same) {
+                group.push(entry);
+                groups.set(name, group);
+            }
+            entry.push(field);
+            used.add(entry);
+        }
+    }
+
+    const numbers = new Map<Field, number>();
+    for (const name of duplicates) {
+        let number = 1;
+        for (const fields of groups.get(name)!) {
+            while (groups.has(numberedLabel(name, number))) {
+                number++;
+            }
+            for (const field of fields) {
+                numbers.set(field, number);
+            }
+            number++;
+        }
+    }
+    return numbers;
+});
+
+function numberedLabel(name: string, index: number) {
+    return name + ' ' + $t('({index})', { index });
+}
+
+function fieldLabel(column: Field) {
+    const number = fieldNumbers.value.get(column);
+    return number ? numberedLabel(column.name, number) : column.name;
+}
 
 function show(event: MouseEvent) {
     anchor.value = event.currentTarget as HTMLElement;

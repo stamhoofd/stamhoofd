@@ -16,7 +16,6 @@
 import bancontact from '@stamhoofd/assets/images/partners/icons/bancontact.svg';
 import bancontactPay from '@stamhoofd/assets/images/partners/icons/bancontact-pay.svg';
 import ideal from '@stamhoofd/assets/images/partners/icons/ideal.svg';
-import mastercard from '@stamhoofd/assets/images/partners/icons/mastercard.svg';
 import type { PaymentGeneral } from '@stamhoofd/structures';
 import { PaymentMethod, PaymentStatus, PaymentType } from '@stamhoofd/structures';
 import STTableRowFooter from '@stamhoofd/ui/layout/STTableRowFooter.vue';
@@ -39,7 +38,7 @@ const method = computed<{ src?: string; icon: string }>(() => {
         case PaymentMethod.Bancontact: return { src: bancontact, icon: 'card' };
         case PaymentMethod.Payconiq: return { src: bancontactPay, icon: 'card' };
         case PaymentMethod.iDEAL: return { src: ideal, icon: 'bank' };
-        case PaymentMethod.CreditCard: return { src: mastercard, icon: 'card' };
+        case PaymentMethod.CreditCard: return { icon: 'card' };
         case PaymentMethod.PointOfSale: return { icon: 'location' };
         case PaymentMethod.Transfer: return { icon: 'bank' };
         case PaymentMethod.DirectDebit: return { icon: 'date-time' };

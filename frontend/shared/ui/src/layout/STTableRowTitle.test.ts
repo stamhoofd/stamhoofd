@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import STTableRowTitle from './STTableRowTitle.vue';
+import STSecondaryText from '../typography/STSecondaryText.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 
 test('keeps the thumbnail and value visible when the title is truncated', () => {
@@ -11,7 +12,7 @@ test('keeps the thumbnail and value visible when the title is truncated', () => 
     });
     container.style.width = '200px';
     const thumbnail = container.querySelector('.st-thumbnail')!.getBoundingClientRect();
-    const title = container.querySelector('.title')!;
+    const title = container.querySelector('.title strong')!;
     expect(thumbnail.width).toBeGreaterThan(0);
     expect(thumbnail.right).toBeLessThan(title.getBoundingClientRect().left);
     expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
@@ -50,14 +51,53 @@ test('truncates a long title inside its own box and keeps the full value visible
     const props = { title: 'Kookatelier voor kinderen en hun grootouders', suffix: 'Groep B', value: '€ 134,00' };
     const { container } = render(STTableRowTitle, { props });
     container.style.width = '240px';
-    const title = container.querySelector('.title')!;
+    const title = container.querySelector('.title strong')!;
     const value = container.querySelector('.value')!;
     expect(title.scrollWidth).toBeGreaterThan(title.clientWidth);
     expect(getComputedStyle(title).textOverflow).toBe('ellipsis');
     expect(getComputedStyle(title).overflowX).toBe('hidden');
-    expect(title.getAttribute('title')).toBe(`${props.title} ${props.suffix}`);
+    expect(container.querySelector('.title')!.getAttribute('title')).toBe(`${props.title} ${props.suffix}`);
     expect(value.textContent).toBe(props.value);
     expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
     expect(value.getBoundingClientRect().left).toBeGreaterThan(title.getBoundingClientRect().right);
     expect(value.getBoundingClientRect().right).toBeCloseTo(container.getBoundingClientRect().right);
+});
+
+test.each(['#123456', '12ab34cd'])('keeps the identifier %s visible beside a long name on a phone', (suffix) => {
+    const { container } = render(STTableRowTitle, {
+        props: { title: 'Alexandra Van den Nieuwenhuysen', suffix, value: '€ 123,45' },
+        slots: { left: () => h(STThumbnail, { icon: 'card', size: 'large' }) },
+    });
+    container.style.width = '240px';
+    const name = container.querySelector('.title strong')!;
+    const identifier = container.querySelector('.suffix')!;
+    const value = container.querySelector('.value')!;
+    const text = document.createRange();
+    text.selectNodeContents(identifier);
+    expect(text.getBoundingClientRect().right).toBeLessThan(value.getBoundingClientRect().left);
+    expect(text.getBoundingClientRect().top).toBeGreaterThanOrEqual(name.getBoundingClientRect().bottom);
+    expect(name.getBoundingClientRect().width).toBeGreaterThan(0);
+    expect(value.scrollWidth).toBeLessThanOrEqual(value.clientWidth);
+    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
+});
+
+test('keeps the name readable with an order number, payment warning and total on a phone', () => {
+    const { container } = render(STTableRowTitle, {
+        props: { title: 'Alexandra Willems', suffix: '#123456', value: '€ 134,00' },
+        slots: { right: () => h(STSecondaryText, { icon: 'warning', variant: 'warning', label: 'Nog € 123,45' }) },
+    });
+    container.style.width = '220px';
+    const name = container.querySelector('.title strong')!.getBoundingClientRect();
+    const number = container.querySelector('.suffix')!.getBoundingClientRect();
+    const warning = container.querySelector('.st-secondary-text')!;
+    const total = container.querySelector('.value')!;
+    for (const amount of [warning.lastElementChild!, total]) {
+        const range = document.createRange();
+        range.selectNodeContents(amount);
+        expect.soft(range.getClientRects().length).toBe(1);
+    }
+    expect.soft(warning.getBoundingClientRect().top).toBeGreaterThanOrEqual(total.getBoundingClientRect().bottom);
+    expect(name.width).toBeGreaterThanOrEqual(60);
+    expect(number.top).toBeGreaterThanOrEqual(name.bottom);
+    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
 });
