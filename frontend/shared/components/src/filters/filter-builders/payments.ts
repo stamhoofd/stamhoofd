@@ -1,7 +1,7 @@
 import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import type { WrapperFilter } from '@stamhoofd/structures';
-import { FilterWrapperMarker, PaymentMethod, PaymentMethodHelper, PaymentStatus, PaymentStatusHelper, PaymentType, PaymentTypeHelper, getApplicableBalanceItemTypes, getBalanceItemTypeName } from '@stamhoofd/structures';
+import { FilterWrapperMarker, PaymentMethod, PaymentMethodHelper, PaymentStatus, PaymentStatusHelper, PaymentType, PaymentTypeHelper, getApplicableBalanceItemTypes, getBalanceItemTypeName, unwrapFilter, wrapFilter } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { DateFilterBuilder } from '../DateUIFilter';
 import { getCustomerUIFilterBuilder, useBalanceItemRelationFilterBuilders } from '../filterBuilders';
@@ -48,17 +48,31 @@ export class PaymentFilterBuilders {
         });
     }
 
+    /**
+     * Pending and created payments have the same name, so they are one choice (the Pending option) that filters on both.
+     * A filter on only one of them also reads back as that choice.
+     */
     static get status() {
+        const wrapper: WrapperFilter = { status: { $in: FilterWrapperMarker } };
+        const getStatuses = (option: PaymentStatus) => option === PaymentStatus.Pending ? [PaymentStatus.Pending, PaymentStatus.Created] : [option];
+        const getOption = (status: PaymentStatus) => status === PaymentStatus.Created ? PaymentStatus.Pending : status;
+
         return new MultipleChoiceFilterBuilder({
             name: $t('%1A'),
             icon: 'flag',
-            options: Object.values(PaymentStatus).map((status) => {
+            options: Object.values(PaymentStatus).filter(s => s !== PaymentStatus.Created).map((status) => {
                 return new MultipleChoiceUIFilterOption(PaymentStatusHelper.getNameCapitalized(status), status, getPaymentStatusStyle(status));
             }),
-            wrapper: {
-                status: {
-                    $in: FilterWrapperMarker,
-                },
+            wrapFilter: (chosen) => {
+                const options = (Array.isArray(chosen) ? chosen : [chosen]) as PaymentStatus[];
+                return wrapFilter(options.flatMap(getStatuses), wrapper);
+            },
+            unwrapFilter: (filter) => {
+                const result = unwrapFilter(filter, wrapper);
+                if (!result.match || result.leftOver || !Array.isArray(result.markerValue)) {
+                    return null;
+                }
+                return [...new Set((result.markerValue as PaymentStatus[]).map(getOption))];
             },
         });
     }
