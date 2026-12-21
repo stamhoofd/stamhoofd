@@ -29,21 +29,50 @@ type RecordCategoryFilterOptions = {
 };
 
 /**
- * The questions of the questionnaires as one group of filters per questionnaire, titled with its name, in the order of
- * the questionnaires. The questions of a subcategory follow the questions of their questionnaire, with the name of the
- * subcategory before them. A questionnaire without questions to filter on gets no group.
+ * From this number of questions, subcategories included, a questionnaire is one filter in the list, named after it,
+ * that slides to its questions. A smaller questionnaire lists its questions below its title.
+ */
+const maximumInlineQuestions = 5;
+
+/**
+ * The questions of the questionnaires, in the order of the questionnaires. A small questionnaire is a group titled with
+ * its name, and a subcategory a group titled with the name of its questionnaire and its own name. Each large
+ * questionnaire is one filter list in a group “Vragenlijsten”, at the place of the first one, with its subcategories as
+ * titles inside it. A questionnaire without questions to filter on is left out.
  *
  * With a wrapper, a last group without a title reads filters from before the questionnaires were groups, such as in a
  * link: then the questions were inside one relation “Vragenlijsten” with that wrapper. That relation can't be added.
  * Its group comes after the questionnaires, so a filter on one question reads as that question.
  */
 export function getFilterBuilderGroupsForRecordCategories(categories: RecordCategory[], options: RecordCategoryFilterOptions = {}): UIFilterBuilderGroup[] {
-    const groups: UIFilterBuilderGroup[] = categories
-        .map(category => ({
-            title: category.name.toString(),
-            builders: getFilterBuildersForRecordCategory(category, category.name.toString(), options),
-        }))
-        .filter(group => group.builders.length > 0);
+    const groups: UIFilterBuilderGroup[] = [];
+    let largeQuestionnaires: UIFilterBuilderGroup | null = null;
+
+    for (const category of categories) {
+        const name = category.name.toString();
+        const sections = getSectionsForRecordCategory(category, name, options);
+        const questionCount = sections.reduce((count, section) => count + section.builders.length, 0);
+        if (questionCount === 0) {
+            continue;
+        }
+        if (questionCount <= maximumInlineQuestions) {
+            groups.push(...sections.map(section => ({ title: section.prefix, builders: section.builders })));
+            continue;
+        }
+        if (!largeQuestionnaires) {
+            largeQuestionnaires = { title: $t('%8i'), builders: [] };
+            groups.push(largeQuestionnaires);
+        }
+        largeQuestionnaires.builders.push(new GroupUIFilterBuilder({
+            name,
+            icon: 'file',
+            builderGroups: sections.map(section => ({
+                // Inside the list, a subcategory is titled without the name of its questionnaire
+                title: section.prefix === name ? undefined : section.prefix.slice(name.length + filterNamePrefixSeparator.length),
+                builders: section.builders,
+            })),
+        }));
+    }
 
     if (options.wrapper && groups.length > 0) {
         groups.push({
@@ -62,22 +91,23 @@ export function getFilterBuilderGroupsForRecordCategories(categories: RecordCate
 }
 
 /**
- * The questions of a category and of its subcategories. `namePrefix` is the name of the category, after the name of
- * its questionnaire for a subcategory.
+ * The questions of a category, and after them those of each of its subcategories. `prefix` is the name of the
+ * category, after the name of its questionnaire for a subcategory, and the name prefix of its questions.
  */
-function getFilterBuildersForRecordCategory(category: RecordCategory, namePrefix: string, options: RecordCategoryFilterOptions): UIFilterBuilder<UIFilter>[] {
+function getSectionsForRecordCategory(category: RecordCategory, prefix: string, options: RecordCategoryFilterOptions): { prefix: string; builders: UIFilterBuilder<UIFilter>[] }[] {
     const builders: UIFilterBuilder<UIFilter>[] = [];
     for (const record of category.records) {
-        const builder = getFilterBuilderForRecord(record, namePrefix, options);
+        const builder = getFilterBuilderForRecord(record, prefix, options);
         if (builder) {
-            builder.namePrefix = namePrefix;
+            builder.namePrefix = prefix;
             builders.push(builder);
         }
     }
+    const sections = builders.length > 0 ? [{ prefix, builders }] : [];
     for (const child of category.childCategories) {
-        builders.push(...getFilterBuildersForRecordCategory(child, namePrefix + filterNamePrefixSeparator + child.name.toString(), options));
+        sections.push(...getSectionsForRecordCategory(child, prefix + filterNamePrefixSeparator + child.name.toString(), options));
     }
-    return builders;
+    return sections;
 }
 
 function getFilterBuilderForRecord(record: RecordSettings, namePrefix: string, options: RecordCategoryFilterOptions): UIFilterBuilder<UIFilter> | null {

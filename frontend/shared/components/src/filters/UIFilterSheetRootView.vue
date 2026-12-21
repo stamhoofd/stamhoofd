@@ -145,10 +145,11 @@ function keyOf(object: object) {
 
 /**
  * In a group, such as a questionnaire, its filters are listed without the title of the group before their name, such as
- * “Allergieën” in “Medische fiche”.
+ * “Allergieën” in “Medische fiche”. Search results of a list, such as a large questionnaire, are listed below the name
+ * of that list, so their name leaves it out too, and they show the title of their group, such as a subcategory.
  */
-function toItem(filterBuilder: UIFilterBuilder, { relation, groupTitle }: { relation?: GroupUIFilterBuilder; groupTitle?: string } = {}): FilterSheetItem {
-    const name = props.list ? withoutNamePrefix(filterBuilder) : withoutPrefix(filterBuilder.name, groupTitle);
+function toItem(filterBuilder: UIFilterBuilder, { relation, groupTitle, list }: { relation?: GroupUIFilterBuilder; groupTitle?: string; list?: boolean } = {}): FilterSheetItem {
+    const name = props.list || list ? withoutNamePrefix(filterBuilder) : withoutPrefix(filterBuilder.name, groupTitle);
     return {
         key: (relation ? keyOf(relation) + '-' : '') + keyOf(filterBuilder),
         builder: filterBuilder,
@@ -232,17 +233,26 @@ const sections = computed<FilterSheetSection[]>(() => {
                 .filter(option => !!option.match || matchesName);
             return [{ key: 'options-' + item.key, title: item.label, items }];
         });
+    // A list inside a relation, such as a large questionnaire of the member, is not a step of its own: its filters are
+    // listed with the name of the list (and of their subcategory) below them
+    const findInListOfRelation = (relation: GroupUIFilterBuilder, list: GroupUIFilterBuilder) => list.creatableBuilderGroups.flatMap(group => group.builders
+        .map(b => withMatch({ ...toItem(b, { relation, list: true }), leftOutOfLabel: b.namePrefix ?? list.name }))
+        .filter(item => matches(item, group.title)),
+    );
     const results: FilterSheetSection[] = [
         { key: 'results', items: allSections.value.flatMap(section => section.items.map(withMatch).filter(item => matches(item, section.title))) },
         ...optionSections,
         ...relations.value.map(relation => ({
             key: 'relation-' + keyOf(relation),
             title: Formatter.capitalizeFirstLetter(relation.name),
-            items: relation.creatableBuilderGroups.flatMap(group => group.builders
+            items: relation.creatableBuilderGroups.flatMap(group => group.builders.flatMap((b) => {
                 // A filter of a list is added as it is, a filter of a relation inside that relation
-                .map(b => withMatch(toItem(b, { relation: isFilterList(relation) ? undefined : relation, groupTitle: group.title })))
-                .filter(item => matches(item, group.title)),
-            ),
+                if (isFilterList(relation)) {
+                    return [withMatch(toItem(b, { groupTitle: group.title, list: true }))].filter(item => matches(item, group.title));
+                }
+                const item = withMatch(toItem(b, { relation, groupTitle: group.title }));
+                return [...(matches(item, group.title) ? [item] : []), ...(isFilterList(b) ? findInListOfRelation(relation, b) : [])];
+            })),
         })),
     ];
     return results.filter(section => section.items.length > 0);
