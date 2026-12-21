@@ -216,7 +216,7 @@ test.each(['denied orders', 'denied tickets', 'stale order', 'failed ticket stre
         await expect(stream.mock.results[0].value).rejects.toMatchObject({ orderId: 'b', delivered: 1 });
     }
     const complete = recovered || scenario === 'complete cache' || completedElsewhere || ticketsCompletedElsewhere;
-    const ordersComplete = scenario === 'denied tickets' || complete || ticketsCleared || scenario === 'incomplete tickets' || scenario === 'failed ticket stream';
+    const ordersComplete = complete || ticketsCleared || scenario === 'incomplete tickets' || scenario === 'failed ticket stream';
     const error = scenario.startsWith('denied') ? denied : scenario === 'stale order' || newer ? new StalePaymentError('b') : scenario === 'failed ticket stream' ? ticketError : offline;
     await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(error).message);
     await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent(ordersComplete ? '2' : '-');

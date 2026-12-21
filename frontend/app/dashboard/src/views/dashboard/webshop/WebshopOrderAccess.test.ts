@@ -3,7 +3,7 @@ import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableOb
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { CountFilteredRequest, Organization, Platform, PrivateOrder, PrivateWebshop, SortItemDirection, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
+import { CountFilteredRequest, LimitedFilteredRequest, Organization, Platform, PrivateOrder, PrivateWebshop, SortItemDirection, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -47,8 +47,43 @@ async function openShop() {
         await expect(other.fetchCount(new CountFilteredRequest({ filter }))).rejects.toMatchObject({ code: 'permission_denied' });
     }
 
-    return { manager, filter, context, toasts, request, revokeInAnotherTab };
+    return { manager, second, filter, context, toasts, request, revokeInAnotherTab };
 }
+
+test('keeps a denial received before closing during a pending order download', async () => {
+    const { manager, second, request, filter } = await openShop();
+    const delayed = pause();
+    const checked = vi.spyOn(manager, 'verifyOrderAccess');
+    vi.mocked(manager.orders.fetchAllUpdated).mockImplementationOnce(() => delayed.pending);
+    request.mockResolvedValueOnce({ data: { results: [], next: null } });
+    const sync = manager.syncAll({ verifyOrderAccess: true }).catch((error: unknown) => error);
+    await expect.poll(() => checked.mock.settledResults[0]?.type).toBe('rejected');
+    manager.closeDatabase();
+    delayed.resume();
+    await sync;
+
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    request.mockRejectedValue(offline);
+    vi.mocked(second.orders.fetchAllUpdated).mockRejectedValue(offline);
+    const reopened = useOrdersObjectFetcher(second, { requiredFilter: filter }, () => true);
+    await expect(reopened.fetchCount(new CountFilteredRequest({ filter }))).rejects.toMatchObject({ code: 'permission_denied' });
+});
+
+test.each(['page', 'export'])('refuses the next %s after another tab lost access during the sync delay', async (mode) => {
+    const { manager, request, filter, revokeInAnotherTab } = await openShop();
+    await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({ id: 'b', number: 2, webshopId: manager.preview.id })]);
+    const fetcher = useOrdersObjectFetcher(manager, { requiredFilter: filter }, () => true);
+    const row = { key: 'number', order: SortItemDirection.ASC };
+    const sort = fetcher.extendSort!(mode === 'export' ? [{ key: 'status', order: SortItemDirection.ASC }, row] : [row]);
+    const options = { bulk: mode === 'export' };
+    const first = await fetcher.fetch(new LimitedFilteredRequest({ limit: 1, sort, filter }), options);
+    expect(first.next).toBeDefined();
+    await revokeInAnotherTab();
+    request.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    const stream = vi.spyOn(manager, 'streamOrdersWithPatchedTickets');
+    await expect(fetcher.fetch(first.next!, options)).rejects.toMatchObject({ code: 'permission_denied' });
+    expect(stream).not.toHaveBeenCalled();
+});
 
 test.each(['offline', 'denied'])('clears the current table immediately after another tab lost access (%s)', async (mode) => {
     const { manager, filter, request, revokeInAnotherTab } = await openShop();
@@ -74,7 +109,6 @@ test.each(['offline', 'denied'])('clears the current table immediately after ano
         return { data: { results: [], next: null } };
     };
     request.mockImplementation(answer);
-    fetcher.prepareOnlineRetry!();
     const previous = table.loadSignal;
     const read = fetcher.fetchCount(new CountFilteredRequest({ filter })).catch((error: unknown) => error);
     try {

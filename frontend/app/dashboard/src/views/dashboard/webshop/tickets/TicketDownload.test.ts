@@ -4,7 +4,7 @@ import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, SeatingPlan, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, SeatingPlan, TicketPrivate, UserWithMembers, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, KeepAlive } from 'vue';
@@ -12,12 +12,14 @@ import { pause } from '../webshopOrderTestHelpers';
 import { WebshopManager } from '../WebshopManager';
 import OrderView from '../orders/OrderView.vue';
 import WebshopSeatingView from '../orders/WebshopSeatingView.vue';
+import { OrdersStore } from '../repositories/WebshopOrdersRepo';
 import { WebshopTicketsStore } from '../repositories/WebshopTicketsRepo';
 import TicketScannerSetupView from './TicketScannerSetupView.vue';
 import TicketScannerView from './TicketScannerView.vue';
 
-function setup() {
+function setup(user: UserWithMembers | null = null) {
     const context = new SessionContext(Organization.create({}), Platform.create({}));
+    context.user = user;
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
     const manager = new WebshopManager(context, preview);
@@ -119,8 +121,8 @@ test('closing the webshop during a ticket read on the order detail keeps Indexed
     expect(toasts).toHaveLength(0);
 });
 
-test.each(['unknown ticket', 'missing order'])('closing the webshop while checking %s keeps the scanner silent and the database closed', async (step) => {
-    const { context, manager, global, toasts } = setup();
+function setupNativeScanner() {
+    const { context, manager, global, toasts } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
     vi.spyOn(manager, 'syncAll').mockResolvedValue();
     vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
     const previous = AppManager.shared.QRScanner;
@@ -146,6 +148,33 @@ test.each(['unknown ticket', 'missing order'])('closing the webshop while checki
         log.mockRestore();
         await manager.database.delete();
     });
+    return { context, manager, toasts, haptic, log, listen };
+}
+
+test('the scanner refuses a downloaded ticket after losing access in another tab', async () => {
+    const { context, manager, toasts, listen } = setupNativeScanner();
+    const ticket = TicketPrivate.create({ secret: 'known', orderId: '1', index: 1, total: 1 });
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({ id: ticket.orderId, number: 1, webshopId: manager.preview.id })]);
+    await expect.poll(() => listen.mock.calls.length).toBe(1);
+    const second = new WebshopManager(context, manager.preview);
+    try {
+        await second.rememberOrderDenial(second.syncSignal);
+    } finally {
+        second.closeDatabase();
+    }
+    const get = vi.spyOn(manager.tickets, 'get');
+    const success = vi.spyOn(AppManager.shared, 'hapticSuccess').mockImplementation(() => {});
+    onTestFinished(() => success.mockRestore());
+    listen.mock.calls[0][1]({ value: 'https://example.com/tickets/known' });
+    await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(manager.orderAccessError()).message);
+    expect(get).not.toHaveBeenCalled();
+    expect(success).not.toHaveBeenCalled();
+    expect(manager.syncAll).toHaveBeenCalledWith(expect.objectContaining({ verifyOrderAccess: true }));
+});
+
+test.each(['unknown ticket', 'missing order'])('closing the webshop while checking %s keeps the scanner silent and the database closed', async (step) => {
+    const { context, manager, toasts, haptic, log, listen } = setupNativeScanner();
     const ticket = TicketPrivate.create({ secret: 'unknown', orderId: '1', index: 1, total: 1 });
     if (step === 'missing order') {
         await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
