@@ -297,12 +297,11 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(pills.nth(0).locator('.name-segment .pill-icon')).toBeVisible();
         await expect(valueButton.locator('.value-prefix .st-thumbnail')).toHaveCount(2);
         await expect(valueButton.locator('.value-prefix')).toBeVisible();
-        const pillBox = (await pills.nth(0).boundingBox())!;
-        expect(pillBox.x + pillBox.width).toBeLessThanOrEqual(page.viewportSize()!.width);
-        for (const text of await pills.nth(0).locator('.text').all()) {
-            const box = (await text.boundingBox())!;
-            expect(box.x + box.width).toBeLessThanOrEqual(pillBox.x + pillBox.width);
-        }
+        // Measured in one frame, after the sheet has slid back
+        await expect.poll(() => pills.nth(0).evaluate((pill) => {
+            const right = pill.getBoundingClientRect().right;
+            return right <= window.innerWidth && [...pill.querySelectorAll('.text')].every(text => text.getBoundingClientRect().right <= right);
+        })).toBe(true);
 
         // Ticking in a pill and tapping next to the sheet keeps the tick
         await pills.nth(0).getByRole('button', { name: 'Kapoenen, Welpen', exact: true }).click();
