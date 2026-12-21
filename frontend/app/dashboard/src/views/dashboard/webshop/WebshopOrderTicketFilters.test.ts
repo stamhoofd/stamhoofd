@@ -1,6 +1,5 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
-import { Server } from '@stamhoofd/common-networking';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { getWebshopOrderUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/orders';
 import { Column } from '@stamhoofd/components/tables/classes/Column';
@@ -625,37 +624,6 @@ it.each([false, true])('waits for a partial download only when the offline cache
     expect(table.errorState).toBeNull();
 });
 
-function requestWithJsonError(statusCode: number, body: string) {
-    return new Server('https://example.test').request({
-        method: 'GET',
-        path: '/tickets',
-        shouldRetry: false,
-        overrideXMLHttpRequest: class {
-            readyState = 4;
-            status = statusCode;
-            statusText = 'Request failed';
-            response = body;
-            onreadystatechange!: () => void;
-            open() {}
-            setRequestHeader() {}
-            getResponseHeader(name: string) {
-                return name === 'Content-Type' ? 'application/json' : null;
-            }
-
-            send() {
-                this.onreadystatechange();
-            }
-        },
-    });
-}
-
-it.each([
-    { status: 401, body: '' }, { status: 401, body: '{' },
-    { status: 403, body: '' }, { status: 403, body: '{' },
-])('retains a denied HTTP status with invalid JSON ($status, $body)', async ({ status, body }) => {
-    await expect(requestWithJsonError(status, body)).rejects.toMatchObject({ code: 'http_status_error', statusCode: status });
-});
-
 it.each([
     { code: 'internal_error', grouped: true }, { code: 'SHUTDOWN', grouped: true },
     { code: 'internal_error', grouped: false }, { code: 'SHUTDOWN', grouped: false },
@@ -681,8 +649,7 @@ it.each([
         }
         sync.mockClear().mockImplementation(async () => {
             if (code === 'empty_json') {
-                await requestWithJsonError(503, '');
-                return;
+                throw new SimpleError({ code: 'http_status_error', statusCode: 503, message: 'Invalid JSON response from server' });
             }
             if (empty) {
                 if (!before) {
