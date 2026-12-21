@@ -248,7 +248,7 @@ test('stays in place when the virtual keyboard opens: a view inside it pads the 
 });
 
 test('stays in place on the screen when iOS scrolls the page up to show a field', () => {
-    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 100, bottom: 200 } }, slots: { default: content(2000) } });
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 100, bottom: 300 } }, slots: { default: content(2000) } });
     const { surface, backdrop, scroller } = getParts(screen.container);
 
     // Moves down as far as the page moved up, and runs on below the keyboard
@@ -256,7 +256,7 @@ test('stays in place on the screen when iOS scrolls the page up to show a field'
     expect(surface.getBoundingClientRect().bottom).toBe(viewport.height + 100);
     expect(backdrop.getBoundingClientRect().top).toBe(100);
     expect(backdrop.getBoundingClientRect().bottom).toBe(viewport.height + 100);
-    // The keyboard covers the 200px below the visible part and the 100px the sheet moved down
+    // The part of the screen the keyboard covers
     expect(resolveLength(scroller, '--keyboard-height')).toBe('300px');
 });
 
@@ -294,12 +294,23 @@ test('grows a sheet shorter than the screen by the keyboard, so its last element
     expect(screen.container.querySelector<HTMLElement>('[data-testid=last]')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewport.height - 300);
 });
 
-test('does not count the part iOS scrolled away twice when the app also reports the keyboard', () => {
-    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 100, bottom: 200 } }, slots: { default: content(2000) } });
-    // ViewportHelper measures from the top of the page: the 100px scrolled away, the visible part and the keyboard
-    screen.container.style.setProperty('--keyboard-height', '400px');
-    const { scroller } = getParts(screen.container);
+test('pads only the keyboard in its viewport, so it stays in place when the page scrolls, also with the --keyboard-height of the app', async () => {
+    addViewStyle();
+    const view = () => h(STView, null, () => [h('div', { style: { height: '300px' } })]);
+    // The native app reports the keyboard in --keyboard-height, which BottomSheet.vue also passes in the viewport
+    document.documentElement.style.setProperty('--keyboard-height', '300px');
+    onTestFinished(() => {
+        document.documentElement.style.removeProperty('--keyboard-height');
+    });
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 0, bottom: 300 } }, slots: { default: view } });
+    const { surface, scroller } = getParts(screen.container);
+    const before = surface.getBoundingClientRect().top;
+    expect(resolveLength(scroller, '--keyboard-height')).toBe('300px');
 
+    // The web view scrolls the page up 100px to show the field. The keyboard covers as much of the screen as before.
+    await screen.rerender({ label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 100, bottom: 300 } });
+
+    expect(surface.getBoundingClientRect().top - 100).toBe(before);
     expect(resolveLength(scroller, '--keyboard-height')).toBe('300px');
 });
 

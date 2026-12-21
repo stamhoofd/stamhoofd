@@ -34,9 +34,9 @@ const props = withDefaults(defineProps<{
     offset?: number;
     /**
      * The screen in pixels: its height (the layout viewport), how far iOS scrolled the page up to show a focused field
-     * (`top`) and the part at the bottom the virtual keyboard covers (`bottom`). The sheet stays in place on the screen
-     * and runs on below the keyboard. Its content gets the part the keyboard covers as `--keyboard-height`, which views
-     * pad like a bottom safe area. Without it, the sheet uses `--vh` and the `--keyboard-height` of the app.
+     * (`top`) and the part at the bottom of the screen the virtual keyboard covers (`bottom`). The sheet stays in place on
+     * the screen and runs on below the keyboard. Its content gets `bottom` as `--keyboard-height`, which views pad like a
+     * bottom safe area. Without it, the sheet uses `--vh` and the `--keyboard-height` of the app.
      */
     viewport?: { height: number; top: number; bottom: number } | null;
     /** Name of the dialog for screen readers, e.g. the title of the content. */
@@ -121,14 +121,10 @@ defineExpose({
 @use '@stamhoofd/scss/base/variables' as *;
 
 .st-bottom-sheet {
-    // The part of the sheet the virtual keyboard covers. The sheet moves down as far as iOS scrolled the page up
-    // (viewport top), so the keyboard covers that part too. The native apps only report the keyboard in
-    // --keyboard-height, which ViewportHelper and env(keyboard-inset-height) also set on the web. ViewportHelper
-    // measures it from the top of the page, which can include the part iOS scrolled away.
-    --st-bottom-sheet-keyboard: max(
-        calc(var(--st-bottom-sheet-viewport-top, 0px) + var(--st-bottom-sheet-viewport-bottom, 0px)),
-        calc(var(--keyboard-height, 0px) - var(--st-bottom-sheet-viewport-top, 0px))
-    );
+    // The part of the sheet the virtual keyboard covers. With a viewport, only its bottom: BottomSheet.vue already
+    // combines every way the keyboard is reported, and a second source that changes at other moments would move the
+    // sheet down and back up. Without a viewport, the --keyboard-height of the app.
+    --st-bottom-sheet-keyboard: var(--st-bottom-sheet-viewport-bottom, var(--keyboard-height, 0px));
 
     // Covers the whole screen and stays in place on it when the keyboard opens: it runs on below the keyboard, and
     // moves down as far as iOS scrolls the page up to show a focused field.

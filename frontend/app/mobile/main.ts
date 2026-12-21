@@ -11,6 +11,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { Share } from '@capacitor/share';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { HistoryManager } from '@stamhoofd/browser-navigation';
+import { NativeKeyboard } from '@stamhoofd/browser-navigation/KeyboardViewport.js';
 import { ViewportHelper } from '@stamhoofd/components/ViewportHelper.ts';
 import { VueGlobalHelper } from '@stamhoofd/components/VueGlobalHelper.ts';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
@@ -72,6 +73,8 @@ if (Capacitor.getPlatform() === 'ios' || Capacitor.getPlatform() === 'android') 
     Keyboard.addListener('keyboardWillShow', (info) => {
         // console.log('keyboard will show with height:', info.keyboardHeight, info);
         throttledSetKeyboardHeight(info.keyboardHeight);
+        // Bottom sheets animate to this height themselves
+        NativeKeyboard.setHeight(info.keyboardHeight);
         /* document.documentElement.style.setProperty("--keyboard-height", `${info.keyboardHeight}px`);
         requestAnimationFrame(() => {
             document.activeElement?.scrollIntoView({ behavior: 'smooth', block: "start", inline: "center" });
@@ -85,6 +88,7 @@ if (Capacitor.getPlatform() === 'ios' || Capacitor.getPlatform() === 'android') 
     Keyboard.addListener('keyboardWillHide', () => {
         // console.log('keyboard will hide');
         throttledSetKeyboardHeight(0);
+        NativeKeyboard.setHeight(0);
     }).catch(e => console.error(e));
 }
 

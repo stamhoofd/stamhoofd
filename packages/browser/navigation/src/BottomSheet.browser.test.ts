@@ -5,6 +5,7 @@ import { createApp, defineComponent, h, nextTick, ref, type App, type Component,
 import { bottomSheetSurfaceKey } from './BottomSheetSurface.js';
 import { ComponentWithProperties } from './ComponentWithProperties.js';
 import { HistoryManager } from './HistoryManager.js';
+import { NativeKeyboard } from './KeyboardViewport.js';
 import ModalStackComponent from './ModalStackComponent.vue';
 import { useContentState, useDismiss, usePop, useShow } from './utils/navigationHooks.js';
 
@@ -32,7 +33,8 @@ const TestSurface = defineComponent({
         const handle = ref<HTMLElement | null>(null);
         expose({ surface, backdrop, handle });
         // Like the surface in @stamhoofd/ui: the sheet stays where it is on the screen when the keyboard opens (iOS
-        // scrolls the page down by viewport.top), and the content gets the part the keyboard covers as bottom padding.
+        // scrolls the page down by viewport.top), and the content gets the part the keyboard covers (viewport.bottom) as
+        // bottom padding.
         return () => (surfaceRenders++, h('div', { 'data-testid': 'bottom-sheet', 'style': { position: 'fixed', left: '0', right: '0', top: `${props.viewport.top}px`, bottom: `${-props.viewport.top}px` } }, [
             h('div', {
                 'ref': backdrop,
@@ -47,7 +49,7 @@ const TestSurface = defineComponent({
                 'style': { position: 'absolute', left: '0', right: '0', bottom: '0', maxHeight: '100%', display: 'flex', flexDirection: 'column', background: 'white', willChange: 'transform' },
             }, [
                 // Scrolls when the sheet has less room than its content, like the surface in @stamhoofd/ui
-                h('div', { 'data-testid': 'content', 'style': { flex: '1 1 auto', minHeight: '0', overflowY: 'auto', paddingBottom: `${props.viewport.top + props.viewport.bottom}px` } }, slots.default?.()),
+                h('div', { 'data-testid': 'content', 'style': { flex: '1 1 auto', minHeight: '0', overflowY: 'auto', paddingBottom: `${props.viewport.bottom}px` } }, slots.default?.()),
                 // Lies over the top of the content
                 h('div', { 'ref': handle, 'data-testid': 'handle', 'style': { position: 'absolute', top: '0', left: '0', right: '0', height: '20px', touchAction: 'none' } }),
             ]),
@@ -149,6 +151,7 @@ afterEach(async () => {
     restoreVisualViewport = null;
     restoreVirtualKeyboard?.();
     restoreVirtualKeyboard = null;
+    NativeKeyboard.setHeight(0);
     confirmations = [];
     showLoadedContent = null;
     app?.unmount();
@@ -206,7 +209,68 @@ function fakeVisualViewport() {
             viewport.dispatchEvent(new Event('resize'));
             viewport.dispatchEvent(new Event('scroll'));
         },
+        /** iOS moves the visible part of the page down to show the focused field, without resizing it yet. */
+        scroll(offsetTop: number) {
+            viewport.offsetTop = offsetTop;
+            viewport.dispatchEvent(new Event('scroll'));
+        },
+        /** The visible part of the page gets `height` high, like on iOS during the keyboard animation. */
+        resize(height: number) {
+            viewport.height = height;
+            viewport.dispatchEvent(new Event('resize'));
+        },
     };
+}
+
+/**
+ * Where the top of the sheet is drawn on the screen, once per frame until the returned function is called. Measured
+ * after the frame, when the sheet handled the viewport events of that frame. iOS draws the page `offsetTop` higher.
+ */
+function recordSheetTops() {
+    const frames: { time: number; top: number }[] = [];
+    let running = true;
+    const sample = (time: number) => {
+        setTimeout(() => {
+            const surface = query('surface');
+            if (running && surface) {
+                frames.push({ time, top: surface.getBoundingClientRect().top - (window.visualViewport?.offsetTop ?? 0) });
+            }
+        });
+        if (running) {
+            requestAnimationFrame(sample);
+        }
+    };
+    requestAnimationFrame(sample);
+    return () => {
+        running = false;
+        return frames;
+    };
+}
+
+/**
+ * While the keyboard opens, the top of the sheet only moves up: never down and back up. It follows changes of the
+ * keyboard height as one smooth movement, also when they arrive halfway: no jumps, and it moves over several frames.
+ */
+function expectMovesUpSmoothly(frames: { time: number; top: number }[], from: number, to: number) {
+    const tops = frames.map(frame => frame.top);
+    const trace = tops.map(top => top.toFixed(1)).join(', ');
+    expect(tops[0], trace).toBeCloseTo(from, 0);
+    expect(tops.at(-1), trace).toBeCloseTo(to, 0);
+    expectMonotonic(tops, -1);
+    for (let i = 1; i < frames.length; i++) {
+        const speed = Math.abs(tops[i] - tops[i - 1]) / Math.max(1, frames[i].time - frames[i - 1].time);
+        // The spring moves at most about 1.5 px per ms here; a jump of a whole keyboard in one frame is 10 px per ms
+        expect(speed, `frame ${i} of ${trace}`).toBeLessThanOrEqual(2.5);
+    }
+    expect(tops.filter((top, i) => i > 0 && Math.abs(top - tops[i - 1]) > 0.5).length, trace).toBeGreaterThanOrEqual(5);
+}
+
+/** Waits `count` frames, and a task after the last one. */
+async function frames(count: number) {
+    for (let i = 0; i < count; i++) {
+        await nextFrame();
+    }
+    await sleep(0);
 }
 
 function nextFrame() {
@@ -428,7 +492,7 @@ function expectMonotonic(values: number[], direction: 1 | -1) {
 }
 
 /** The top of the sheet never moves faster than `max` px per ms between two frames, so it does not jump. */
-function expectNoJumpsOfTop(frames: FrameSample[], max: number) {
+function expectNoJumpsOfTop(frames: { time: number; top: number }[], max: number) {
     for (let i = 1; i < frames.length; i++) {
         const speed = Math.abs(frames[i].top - frames[i - 1].top) / Math.max(1, frames[i].time - frames[i - 1].time);
         expect(speed, `frame ${i} of ${frames.map(frame => frame.top.toFixed(1)).join(', ')}`).toBeLessThanOrEqual(max);
@@ -712,7 +776,7 @@ describe('BottomSheet', () => {
         // iOS moves the page up by 100px: the sheet moves down as much, so it stays in place on the screen
         await expect.poll(() => query('bottom-sheet')!.getBoundingClientRect().top).toBe(100);
         expect(query('surface')!.getBoundingClientRect().top).toBe(before.top + 100);
-        // The keyboard covers the 300px below the visible part and the 100px the sheet moved down
+        // The visible part is 300px high: the keyboard covers the other 400px of the screen
         expect(query('content')!.style.paddingBottom).toBe('400px');
         const visibleBottom = phone.height - 300;
         await expect.poll(() => query('field')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
@@ -788,6 +852,110 @@ describe('BottomSheet', () => {
         await expect.poll(() => query('content')!.style.paddingBottom).toBe('48px');
         await nextFrame();
         expect(query('content')!.style.paddingBottom).toBe('48px');
+    });
+
+    describe('follows the keyboard smoothly, without moving down and back up', () => {
+        // The sheet is shorter than the screen, so the padding for the keyboard makes it higher
+        const restTop = phone.height - sheetHeight;
+
+        test('a keyboard that overlays the page, with an autofill bar that appears halfway (Chrome on Android)', async () => {
+            const keyboard = fakeVirtualKeyboard();
+            const viewport = fakeVisualViewport();
+            const stack = await mount();
+            await presentSheet(stack);
+            const stop = recordSheetTops();
+            await frames(2);
+
+            keyboard.open(150);
+            await frames(3);
+            viewport.keyboard(48);
+            await frames(45);
+
+            expectMovesUpSmoothly(stop(), restTop, restTop - 150 - 48);
+        });
+
+        test('iOS scrolls the visual viewport first and resizes it over a few frames, then QuickType appears', async () => {
+            const viewport = fakeVisualViewport();
+            const stack = await mount();
+            await presentSheet(stack);
+            const stop = recordSheetTops();
+            await frames(2);
+
+            viewport.scroll(60);
+            await frames(1);
+            for (const height of [650, 600, 550]) {
+                viewport.resize(height);
+                await frames(1);
+            }
+            await frames(2);
+            // The QuickType bar above the keyboard
+            viewport.resize(506);
+            await frames(45);
+
+            expectMovesUpSmoothly(stop(), restTop, restTop - (phone.height - 506));
+        });
+
+        test('the native app reports the keyboard height while the web view scrolls and resizes, then QuickType appears', async () => {
+            const viewport = fakeVisualViewport();
+            const stack = await mount();
+            await presentSheet(stack);
+            const stop = recordSheetTops();
+            await frames(2);
+
+            NativeKeyboard.setHeight(150);
+            await frames(2);
+            // The web view scrolls the page to show the field, and later also leaves the keyboard out of its visual
+            // viewport. Neither changes the part of the screen the keyboard covers.
+            viewport.scroll(60);
+            await frames(2);
+            viewport.resize(phone.height - 150);
+            await frames(1);
+            NativeKeyboard.setHeight(194);
+            await frames(45);
+
+            expectMovesUpSmoothly(stop(), restTop, restTop - 194);
+        });
+
+        test('a push and a pop that interrupts it, while the sheet follows the keyboard', async () => {
+            const keyboard = fakeVirtualKeyboard();
+            const stack = await mount();
+            await presentSheet(stack);
+            const stop = recordSheetTops();
+            await frames(2);
+
+            keyboard.open(150);
+            await frames(2);
+            query('sheet-view')!.dispatchEvent(new CustomEvent('show-detail', { detail: detailHeight.short }));
+            await expect.poll(() => query('detail-view')).not.toBeNull();
+            await sleep(100);
+            query('detail-view')!.dispatchEvent(new CustomEvent('pop-detail'));
+            await frames(45);
+
+            const samples = stop();
+            expect(samples.at(-1)!.top).toBeCloseTo(restTop - 150, 0);
+            // The keyboard spring and the height animation add up, at most about 4 px per ms
+            expectNoJumpsOfTop(samples, 5);
+        });
+
+        test('keeps a field that gets the focus while the sheet opens right above the keyboard', async () => {
+            const keyboard = fakeVisualViewport();
+            const stack = await mount();
+            await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
+            await nextTick();
+            await expect.poll(() => getOffset() ?? 0).toBeGreaterThan(0);
+            expect(getOffset()).toBeGreaterThan(50);
+
+            query('field')!.focus();
+            keyboard.keyboard(300);
+            await waitForOffset(0);
+            await frames(30);
+
+            // Scrolled as far as needed for the keyboard, not as far as the sheet was still moving up
+            const visibleBottom = phone.height - 300;
+            const field = query('field')!.getBoundingClientRect();
+            expect(field.bottom).toBeLessThanOrEqual(visibleBottom);
+            expect(field.bottom).toBeGreaterThan(visibleBottom - 40);
+        });
     });
 
     test('handles all viewport events of a frame at once', async () => {

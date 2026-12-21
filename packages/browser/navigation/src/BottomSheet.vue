@@ -26,7 +26,8 @@ import { inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounte
 
 import { BottomSheetGesture } from './BottomSheetGesture.js';
 import { bottomSheetSurfaceKey, type BottomSheetSurface, type BottomSheetSurfaceInstance } from './BottomSheetSurface.js';
-import { getKeyboardViewport, getOverlaidKeyboardHeight, getVirtualKeyboard, type KeyboardViewport } from './KeyboardViewport.js';
+import { KeyboardFollowSpring } from './KeyboardFollowSpring.js';
+import { getKeyboardViewport, getOverlaidKeyboardHeight, getVirtualKeyboard, NativeKeyboard, type KeyboardViewport } from './KeyboardViewport.js';
 import { type ComponentWithProperties, useCurrentComponent } from './ComponentWithProperties';
 import ComponentWithPropertiesInstance from './ComponentWithPropertiesInstance.js';
 import { navigationSizeAnimatorKey, type NavigationSizeAnimator } from './NavigationSizeAnimator.js';
@@ -57,6 +58,9 @@ let asking = false;
 /** Where the virtual keyboard is. The surface pads its content for it. */
 const viewport = ref<KeyboardViewport>(readViewport());
 let viewportFrameRequest: number | null = null;
+/** Moves the sheet to where the keyboard puts it, as a Web Animation of `translate` that adds to the others. */
+const keyboardSpring = new KeyboardFollowSpring();
+let keyboardAnimation: Animation | null = null;
 
 const gesture = new BottomSheetGesture();
 let frameRequest: number | null = null;
@@ -130,6 +134,10 @@ const sizeAnimator: NavigationSizeAnimator = {
                 : [{ translate: '0 0' }, { translate: `0 ${-distance}px` }],
             { duration: sizeAnimationDuration, easing: sizeAnimationEasing, fill: 'forwards' },
         );
+        // This animation replaces the translate of earlier ones: the keyboard animation starts again on top, to add to it
+        if (keyboardAnimation) {
+            playKeyboardAnimation(surfaceElement, timelineTime());
+        }
         let running = true;
         animation.onfinish = () => {
             if (!running) {
@@ -149,13 +157,19 @@ const sizeAnimator: NavigationSizeAnimator = {
             }
             running = false;
             // The sheet gets the height it is drawn with, so it stays where it is
-            const visibleSheetHeight = sheetHeightWhileAnimating - translateYOf(surfaceElement);
+            const visibleSheetHeight = sheetHeightWhileAnimating - (translateYOf(surfaceElement) - keyboardSpring.at(timelineTime()).position);
             apply({ width: to.width, height: visibleSheetHeight - extraHeight });
             animation.cancel();
         };
     },
 };
 provide(navigationSizeAnimatorKey, sizeAnimator);
+
+/** The time of the current frame, which Web Animations use. */
+function timelineTime() {
+    const time = document.timeline.currentTime;
+    return typeof time === 'number' ? time : performance.now();
+}
 
 function translateYOf(element: HTMLElement) {
     const [, y] = getComputedStyle(element).translate.split(' ');
@@ -278,10 +292,13 @@ function renderFrame() {
 }
 
 function readViewport() {
-    return getKeyboardViewport(window.innerHeight, window.visualViewport ?? null, getOverlaidKeyboardHeight());
+    return getKeyboardViewport(window.innerHeight, window.visualViewport ?? null, getOverlaidKeyboardHeight(), NativeKeyboard.height);
 }
 
-/** The keyboard opened, closed or iOS moved the visible part of the page. Handled once per animation frame. */
+/**
+ * The keyboard opened, closed or changed height, or iOS moved the visible part of the page. Handled once per animation
+ * frame, whichever way the browser or the app reports it.
+ */
 function onViewportChange() {
     if (viewportFrameRequest === null) {
         viewportFrameRequest = requestAnimationFrame(updateViewport);
@@ -295,9 +312,53 @@ function updateViewport() {
     if (next.height === current.height && next.top === current.top && next.bottom === current.bottom) {
         return;
     }
+    // Read before anything is written in this frame
+    const heightBefore = getSurfaceElement()?.offsetHeight ?? 0;
     viewport.value = next;
-    // The sheet shrinks in the same frame; keep the field the user is typing in visible
-    nextTick(keepFocusVisible).catch(console.error);
+    nextTick(() => {
+        // Keep the field the user is typing in visible, then move the sheet to its new height from where it is drawn
+        keepFocusVisible();
+        followKeyboard(heightBefore);
+    }).catch(console.error);
+}
+
+/**
+ * The padding for the keyboard changed the height of a sheet shorter than the screen, so its top moved at once. The
+ * sheet keeps being drawn where it was, and a spring moves it to its new place from there. A change that arrives
+ * halfway moves it on from where it is drawn: the sheet never jumps, and moves the same way as the keyboard.
+ */
+function followKeyboard(heightBefore: number) {
+    const surfaceElement = getSurfaceElement();
+    if (!surfaceElement || heightBefore <= 0) {
+        return;
+    }
+    const delta = surfaceElement.offsetHeight - heightBefore;
+    if (Math.abs(delta) < 0.5 || reducedMotion) {
+        return;
+    }
+    const time = timelineTime();
+    keyboardSpring.shift(delta, time);
+    playKeyboardAnimation(surfaceElement, time);
+}
+
+/** Plays the keyboard spring from `time` on as a Web Animation, which the browser runs off the main thread. */
+function playKeyboardAnimation(surfaceElement: HTMLElement, time: number) {
+    const positions = keyboardSpring.pathFrom(time, animationStep);
+    const animation = surfaceElement.animate(
+        positions.map(position => ({ translate: `0 ${position}px` })),
+        // Adds to the animation of a push or pop, which also moves the sheet with translate
+        { duration: Math.max(1, (positions.length - 1) * animationStep), easing: 'linear', composite: 'add' },
+    );
+    animation.startTime = time;
+    // The new animation covers the old one from this frame on
+    keyboardAnimation?.cancel();
+    keyboardAnimation = animation;
+    animation.onfinish = () => {
+        if (keyboardAnimation === animation) {
+            keyboardAnimation = null;
+        }
+        animation.cancel();
+    };
 }
 
 /**
@@ -314,16 +375,23 @@ function keepFocusVisible() {
     if (!container) {
         return;
     }
+    // Where they are once the sheet rests, not where they are drawn now: the sheet can be halfway an animation that
+    // follows the keyboard, opens it or changes its height. At rest, it lies at the bottom of the surface element's parent.
+    const parent = surfaceElement.parentElement;
+    const drawnOffset = parent ? surfaceElement.getBoundingClientRect().bottom - parent.getBoundingClientRect().bottom : 0;
     const fieldRect = field.getBoundingClientRect();
     const containerRect = container.getBoundingClientRect();
+    const fieldTop = fieldRect.top - drawnOffset;
+    const fieldBottom = fieldRect.bottom - drawnOffset;
     const { height, top, bottom } = viewport.value;
-    const visibleTop = Math.max(containerRect.top, top);
-    const visibleBottom = height > 0 ? Math.min(containerRect.bottom, height - bottom) : containerRect.bottom;
+    const visibleTop = Math.max(containerRect.top - drawnOffset, top);
+    // The keyboard covers `bottom` of the screen, which starts `top` down the page
+    const visibleBottom = height > 0 ? Math.min(containerRect.bottom - drawnOffset, top + height - bottom) : containerRect.bottom - drawnOffset;
     const margin = 16;
-    if (fieldRect.bottom + margin > visibleBottom) {
-        container.scrollTop += Math.min(fieldRect.bottom + margin - visibleBottom, fieldRect.top - visibleTop);
-    } else if (fieldRect.top < visibleTop) {
-        container.scrollTop -= visibleTop - fieldRect.top + margin;
+    if (fieldBottom + margin > visibleBottom) {
+        container.scrollTop += Math.min(fieldBottom + margin - visibleBottom, fieldTop - visibleTop);
+    } else if (fieldTop < visibleTop) {
+        container.scrollTop -= visibleTop - fieldTop + margin;
     }
 }
 
@@ -332,6 +400,7 @@ function listenToViewport(listen: boolean) {
     window.visualViewport?.[method]('resize', onViewportChange, { passive: true });
     window.visualViewport?.[method]('scroll', onViewportChange, { passive: true });
     getVirtualKeyboard()?.[method]('geometrychange', onViewportChange, { passive: true });
+    NativeKeyboard.events[method]('change', onViewportChange);
 }
 
 onMounted(() => {
