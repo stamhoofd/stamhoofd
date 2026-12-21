@@ -48,6 +48,11 @@ export const maildevPassword = 'password';
 export const localFilesAccessKey = 'stamhoofd-local';
 export const localFilesSecretKey = 'stamhoofd-local-secret';
 export const localPrimaryBucket = 'stamhoofd-local';
+/**
+ * The default region of RustFS. RustFS refuses to create a bucket with a LocationConstraint for another region,
+ * and the S3 client adds one for every region except this one.
+ */
+export const localFilesRegion = 'us-east-1';
 
 /**
  * Metabase keeps its own state (questions, dashboards, users) in an "application database",
