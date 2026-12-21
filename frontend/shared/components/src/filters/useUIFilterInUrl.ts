@@ -6,6 +6,7 @@ import { isEmptyFilter } from '@stamhoofd/structures';
 import type { MaybeRefOrGetter, Ref } from 'vue';
 import { onScopeDispose, toValue, watch } from 'vue';
 
+import { GroupUIFilterBuilder } from './GroupUIFilter';
 import type { UIFilter, UIFilterBuilders } from './UIFilter';
 
 /**
@@ -81,7 +82,8 @@ export function useUIFilterInUrl(selectedUIFilter: Ref<UIFilter | null>, builder
                 return;
             }
             const builder = toValue(builders)?.[0];
-            const uiFilter = builder?.fromFilter(filter) ?? null;
+            // Like other stored filters: simplified, and an "of" filter inside an "en" root
+            const uiFilter = builder instanceof GroupUIFilterBuilder ? builder.fromStoredFilter(filter) : (builder?.fromFilter(filter) ?? null);
             if (!uiFilter) {
                 throw new Error('No filter builder can read the filter in the URL');
             }

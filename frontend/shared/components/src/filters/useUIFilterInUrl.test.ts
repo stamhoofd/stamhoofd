@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { Ref } from 'vue';
 import { defineComponent, h, nextTick, ref } from 'vue';
-import { GroupUIFilter, GroupUIFilterBuilder } from './GroupUIFilter';
+import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
 import type { UIFilter } from './UIFilter';
@@ -229,5 +229,16 @@ describe('useUIFilterInUrl', () => {
         selected.value = root.fromFilter({ city: { $contains: 'Gent' } });
         await nextTick();
         expect(writtenUrls).toEqual(['/leden/alle?filter=(city:($contains:Gent))']);
+    });
+
+    test('reads the filter like a stored filter: an "of" filter goes inside an "en" root', () => {
+        const filter: StamhoofdFilter = { $or: [{ city: { $contains: 'Gent' } }, { age: { $gte: 12 } }] };
+        openPage('/leden/alle', filter);
+        const selected = setup();
+        const rootFilter = selected.value as GroupUIFilter;
+        expect(rootFilter.mode).toBe(GroupUIFilterMode.And);
+        expect(rootFilter.filters).toHaveLength(1);
+        expect((rootFilter.filters[0] as GroupUIFilter).mode).toBe(GroupUIFilterMode.Or);
+        expect(rootFilter.build()).toEqual(filter);
     });
 });
