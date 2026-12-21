@@ -124,36 +124,28 @@ const moveItemInArray = async <T>(array: T[], from: number, to: number) => {
         margin: 0;
     }
 
-    > .st-list-item {
-        &.list-move {
-            transition: transform 0.2s, opacity 0.2s !important;
-        }
+    // The classes the TransitionGroup (withAnimation) and Sortable (draggable) of the list put on its rows. The doubled
+    // .st-list keeps the specificity these rules had with .st-list-item, so they win over the opacity and position of a
+    // disabled or full-border STListItem.
+    &.st-list > .list-move,
+    &.st-list > .list-enter-active,
+    &.st-list > .list-leave-active {
+        transition: transform 0.2s, opacity 0.2s !important;
+    }
 
-        &.list-enter-active,
-        &.list-leave-active {
-            transition: transform 0.2s, opacity 0.2s !important;
-        }
+    &.st-list > .list-enter-from,
+    &.st-list > .list-leave-to {
+        opacity: 0;
+        transform: translateX(30px);
+    }
 
-        &.list-enter-from,
-        &.list-leave-to {
-            opacity: 0;
-            transform: translateX(30px);
-        }
+    &.st-list > .list-leave-active {
+        position: absolute;
+    }
 
-        &.list-leave-active {
-            position: absolute;
-        }
-
-        &.is-dragging {
-            .middle, .right, .left {
-                visibility: hidden;
-            }
-        }
-
-        &.sortable-drag {
-            opacity: 0.8 !important;
-            cursor: grabbing !important;
-        }
+    &.st-list > .sortable-drag {
+        opacity: 0.8 !important;
+        cursor: grabbing !important;
     }
 
     +.style-button-bar {

@@ -196,6 +196,7 @@ button.st-list-item {
                 }
             }
 
+            // For legacy .button markup in the right slot: remove once these rows use STButton
             > .button {
                 margin: -5px 5px;
 
@@ -429,6 +430,13 @@ button.st-list-item {
                     opacity: 0;
                 }
             }
+        }
+    }
+
+    // The ghost of a row while it is dragged in a draggable STList (its ghostClass): only the empty space shows where the row will drop
+    &.is-dragging {
+        .middle, .right, .left {
+            visibility: hidden;
         }
     }
 
