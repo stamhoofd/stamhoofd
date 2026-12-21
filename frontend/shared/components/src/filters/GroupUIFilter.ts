@@ -169,7 +169,10 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
     }
 }
 
-function containsUnknownFilter(group: GroupUIFilter): boolean {
+/**
+ * Whether a filter group has a filter that no builder could read, such as from an older link.
+ */
+export function containsUnknownFilter(group: GroupUIFilter): boolean {
     return group.filters.some(f => f instanceof UnknownUIFilter || (f instanceof GroupUIFilter && containsUnknownFilter(f)));
 }
 

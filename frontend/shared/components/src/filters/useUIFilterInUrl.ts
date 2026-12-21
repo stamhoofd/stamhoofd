@@ -100,13 +100,16 @@ export function useUIFilterInUrl(selectedUIFilter: Ref<UIFilter | null>, builder
         }
     }
 
-    function getUrlText(filter: StamhoofdFilter | null): string | null {
+    /**
+     * The filter as it goes in the URL: null for the default filter, and for a filter that is too long for a URL.
+     */
+    function getUrlText(filter: StamhoofdFilter | null): { text: string | null; tooLong: boolean } {
         const text = encodeFilterForUrl(normalize(filter));
         if (text === encodeFilterForUrl(getDefaultFilter())) {
-            return null;
+            return { text: null, tooLong: false };
         }
         const urlLength = formatSearchParams(new URLSearchParams([[filterUrlParameter, text]])).length - filterUrlParameter.length - 1;
-        return urlLength > maximumFilterUrlLength ? null : text;
+        return urlLength > maximumFilterUrlLength ? { text: null, tooLong: true } : { text, tooLong: false };
     }
 
     function setUrl(text: string | null) {
@@ -125,15 +128,23 @@ export function useUIFilterInUrl(selectedUIFilter: Ref<UIFilter | null>, builder
     // After reading the URL of the page, always write it: the view URL does not have the query string of the page
     let lastText: string | null | undefined = text !== null ? undefined : (viewUrl.query?.get(filterUrlParameter) ?? null);
 
+    let wasTooLong = false;
+
     watch(() => selectedUIFilter.value?.build() ?? null, (filter) => {
         let text: string | null;
+        let tooLong = false;
         try {
-            text = getUrlText(filter);
+            ({ text, tooLong } = getUrlText(filter));
         } catch (e) {
             // A filter with a value that has no place in a URL: keep the URL without it
             console.error('Could not write the filter in the URL', e);
             text = null;
         }
+        // Once when the filter becomes too long, not again for every change while it stays too long
+        if (tooLong && !wasTooLong) {
+            Toast.info($t('Deze filter is te lang voor de link en verdwijnt als je de pagina herlaadt')).show();
+        }
+        wasTooLong = tooLong;
         if (text === lastText) {
             return;
         }

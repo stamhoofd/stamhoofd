@@ -87,7 +87,10 @@
             <p v-if="errorMessage" class="error-box with-button">
                 {{ errorMessage }}
 
-                <button class="button text" type="button" @click="refresh">
+                <button v-if="hasUnknownFilter" class="button text" type="button" @click="clearFilters">
+                    {{ activeFilterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
+                </button>
+                <button v-else class="button text" type="button" @click="refresh">
                     {{ $t('%Y9') }}
                 </button>
             </p>
@@ -577,7 +580,7 @@ function doRefresh() {
     }
 }
 
-const { canFilter, pillsFilter, filterButtonActive, editFilter } = useListFilter({ filterBuilders: () => props.filterBuilders, selectedUIFilter });
+const { canFilter, pillsFilter, hasUnknownFilter, filterButtonActive, editFilter } = useListFilter({ filterBuilders: () => props.filterBuilders, selectedUIFilter });
 
 async function handleAction(action: TableAction<Value>, event: MouseEvent) {
     if (action.needsSelection && !action.allowAutoSelectAll && getExpectedSelectionLength() === 0) {

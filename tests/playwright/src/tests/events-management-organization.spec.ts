@@ -33,6 +33,7 @@ import {
     Permissions,
     Resolution,
     ResourcePermissions,
+    TranslatedString,
     WaitingListType,
 } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
@@ -42,6 +43,7 @@ import { DashboardTab, WorkerData } from '../helpers/index.js';
 import type { Pages } from '../helpers/index.js';
 
 type Scenario = {
+    organization: Organization;
     organizationUri: string;
     email: string;
     password: string;
@@ -187,6 +189,7 @@ test.describe('Events management', () => {
         }).create();
 
         return {
+            organization,
             organizationUri,
             email,
             password,
@@ -274,13 +277,44 @@ test.describe('Events management', () => {
 
         // Without results, the empty state says a filter is active and clears the filters
         await main.getByTestId('search-input').fill('no event has this name');
-        await expect(main.getByText('Geen resultaten gevonden voor deze filter')).toBeVisible();
-        await main.getByRole('button', { name: 'Filters wissen' }).click();
+        await expect(main.getByText(/Geen resultaten met deze filter(?!s)/)).toBeVisible();
+        await main.getByRole('button', { name: 'Filter wissen' }).click();
         await expect(pills).toHaveCount(0);
         await expect(main.getByText('Geen activiteiten gevonden')).toBeVisible();
 
         await main.getByTestId('search-input').fill('');
         await expect(eventRow(page, scenario.names.visibleNationalA)).toHaveCount(1);
+    });
+
+    test('the registration group filter shows no member counts, and its pill names the group once', async ({
+        page,
+        pages,
+    }) => {
+        const scenario = await seedScenario({
+            seedId: 'group-filter',
+        });
+        await new GroupFactory({ organization: scenario.organization, type: GroupType.Membership, name: new TranslatedString('Kapoenen') }).create();
+
+        await loginAndOpenEventsTab({ page, pages, scenario });
+        await expect(eventRow(page, scenario.names.visibleNationalA)).toHaveCount(1);
+
+        const main = page.locator('#settings-view');
+        await main.getByRole('button', { name: 'Filter', exact: true }).click();
+        const sheet = page.locator('.positionable-sheet');
+        await sheet.getByRole('option', { name: 'Inschrijvingsgroep', exact: true }).click();
+        const kapoenen = sheet.getByRole('option').filter({ hasText: 'Kapoenen' });
+        await expect(kapoenen).toBeVisible();
+        // The number of members of a group says nothing about the events of that group
+        await expect(kapoenen.locator('.count')).toHaveCount(0);
+        await kapoenen.click();
+        await expect(async () => {
+            await page.keyboard.press('Escape');
+            await expect(sheet).toHaveCount(0, { timeout: 500 });
+        }).toPass();
+
+        const pills = main.getByTestId('filter-pill');
+        await expect(pills).toHaveText([/^\s*Inschrijvingsgroep\s*is\s*Kapoenen \([^)]+\)\s*$/]);
+        await expect(main.getByText(/Geen resultaten met deze filter(?!s)/)).toBeVisible();
     });
 });
 

@@ -41,7 +41,7 @@
                 </STList>
             </div>
 
-            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
+            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" :filter-count="activeFilterCount" @clear-filter="clearFilter" />
         </main>
     </div>
 </template>
@@ -99,7 +99,7 @@ const eventPermissions = useEventPermissions();
 const filterBuilders = useEventUIFilterBuilders({ platform: platform.value, organizations: organization.value ? [organization.value] : [], app: useAppContext() });
 const selectedUIFilter = ref(createDefaultUIFilter()) as Ref<null | UIFilter>;
 // Before useUIFilterInUrl: a filter from the URL is not the default filter of the list
-const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
+const { pillsFilter, activeFilterCount, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 useUIFilterInUrl(selectedUIFilter, filterBuilders);
 
 const yearLabels = computed(() => {

@@ -44,6 +44,7 @@ import STIcon from '../typography/STIcon.vue';
 import { useMenu } from './useMenu.ts';
 
 const props = defineProps<{
+    /** Wraps when it does not fit on one line. */
     label: string;
     /** Smaller gray line below the label, e.g. the date of an event. Cut off when it is too long. */
     description?: string;
@@ -195,15 +196,16 @@ onBeforeUnmount(() => {
         flex-direction: column;
         min-width: 0;
 
-        > .label,
         > .description {
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
 
+        // A long label wraps, so it stays readable in a narrow menu
         > .label {
             line-height: 20px;
+            overflow-wrap: anywhere;
 
             > mark {
                 border-radius: 2px;

@@ -6,8 +6,9 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter, isEqualFilter } from '@stamhoofd/structures';
 import type { MaybeRefOrGetter, Ref } from 'vue';
 import { computed, toValue } from 'vue';
-import { GroupUIFilter } from '../GroupUIFilter';
+import { containsUnknownFilter, GroupUIFilter } from '../GroupUIFilter';
 import type { UIFilter, UIFilterBuilders } from '../UIFilter';
+import { UnknownUIFilter } from '../UnknownUIFilter';
 import { filterSheetWidth } from './useEditFilterInGroup';
 import { filterBottomSheetWidth, useFilterListSheet } from './useFilterListSheet';
 
@@ -45,8 +46,25 @@ export function useListFilter(options: {
 
     const builtFilter = computed(() => selectedUIFilter.value?.build() ?? null);
 
-    /** Whether the filter differs from the default filter, to tell why a list is empty and offer to clear it. */
-    const hasActiveFilter = computed(() => !isEmptyFilter(builtFilter.value) && !isEqualFilter(builtFilter.value, defaultFilter()));
+    /**
+     * The number of filters, as in the pills, when the filter differs from the default filter: to tell why a list is
+     * empty and offer to clear the filters. 0 otherwise.
+     */
+    const activeFilterCount = computed(() => {
+        if (isEmptyFilter(builtFilter.value) || isEqualFilter(builtFilter.value, defaultFilter())) {
+            return 0;
+        }
+        return rootFilter.value?.filters.length || 1;
+    });
+
+    /**
+     * Whether the filter has a part that no builder could read, such as from an older link. The server refuses it, so
+     * an error offers to clear the filters instead of trying again.
+     */
+    const hasUnknownFilter = computed(() => {
+        const filter = selectedUIFilter.value;
+        return filter instanceof UnknownUIFilter || (filter instanceof GroupUIFilter && containsUnknownFilter(filter));
+    });
 
     /** The dot on the filter button, for when the active filters don't show as pills. */
     const filterButtonActive = computed(() => !(showFilterPills.value && rootFilter.value) && !isEmptyFilter(builtFilter.value));
@@ -82,5 +100,5 @@ export function useListFilter(options: {
         selectedUIFilter.value = null;
     }
 
-    return { canFilter, pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter };
+    return { canFilter, pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter };
 }

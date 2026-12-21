@@ -113,6 +113,18 @@ test('cuts off a long description on one line', () => {
     expect(screen.container.querySelector('.count')!.getBoundingClientRect().right).toBeLessThanOrEqual(200);
 });
 
+test('wraps a long label instead of cutting it off', () => {
+    const screen = render({
+        components: { STMenuItem },
+        template: '<div style="width: 200px"><STMenuItem label="Aantal belangrijke mislukte verzendingen" icon="email" /></div>',
+    });
+
+    const label = screen.container.querySelector('.label') as HTMLElement;
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+    expect(label.getBoundingClientRect().height).toBe(40);
+    expect(screen.container.querySelector('.st-menu-item')!.getBoundingClientRect().right).toBeLessThanOrEqual(200);
+});
+
 test('is 32 px high', () => {
     const screen = render(STMenuItem, { props: { label: 'Leeftijd', icon: 'history' } });
     expect(screen.getByRole('option').element().getBoundingClientRect().height).toBe(32);

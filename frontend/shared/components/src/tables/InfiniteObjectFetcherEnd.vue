@@ -2,11 +2,11 @@
     <div ref="el" class="infinite-object-fetcher-end">
         <template v-if="!fetcher.hasMoreObjects && fetcher.objects.length === 0">
             <slot name="empty">
-                <p v-if="filtered" class="info-box with-button">
-                    {{ $t('%ZbR') }}
+                <p v-if="filterCount > 0" class="info-box with-button">
+                    {{ filterCount === 1 ? $t('Geen resultaten met deze filter') : $t('Geen resultaten met deze filters') }}
 
                     <button class="button text" type="button" @click="emit('clearFilter')">
-                        {{ $t('Filters wissen') }}
+                        {{ filterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
                     </button>
                 </p>
                 <p v-else class="info-box">
@@ -29,15 +29,15 @@ import type { InfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetche
 const props = withDefaults(defineProps<{
     fetcher: InfiniteObjectFetcher<ObjectType>;
     emptyMessage?: string;
-    /** A filter is active: the empty state says so instead of `emptyMessage`, and offers to clear the filters. */
-    filtered?: boolean;
+    /** `activeFilterCount` of useListFilter: above 0, the empty state says a filter is active instead of `emptyMessage`, and offers to clear the filters. */
+    filterCount?: number;
 }>(), {
     emptyMessage: $t('%1XB'),
-    filtered: false,
+    filterCount: 0,
 });
 
 const emit = defineEmits<{
-    /** “Filters wissen” was clicked. */
+    /** “Filter wissen” or “Filters wissen” was clicked. */
     clearFilter: [];
 }>();
 

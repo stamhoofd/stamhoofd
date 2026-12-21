@@ -25,11 +25,14 @@
             <p v-if="errorMessage" class="error-box with-button">
                 {{ errorMessage }}
 
-                <button class="button text" type="button" @click="refresh">
+                <button v-if="hasUnknownFilter" class="button text" type="button" @click="clearFilter">
+                    {{ activeFilterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
+                </button>
+                <button v-else class="button text" type="button" @click="refresh">
                     {{ $t('%Y9') }}
                 </button>
             </p>
-            <InfiniteObjectFetcherEnd v-else :fetcher="fetcher" :empty-message="$t(`%1ET`)" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
+            <InfiniteObjectFetcherEnd v-else :fetcher="fetcher" :empty-message="$t(`%1ET`)" :filter-count="activeFilterCount" @clear-filter="clearFilter" />
         </main>
     </div>
 </template>
@@ -64,7 +67,7 @@ const $navigate = useNavigate();
 const buildFilters = useEmailFilterBuilders();
 const filterBuilders = buildFilters();
 const selectedUIFilter = ref(createDefaultUIFilter()) as Ref<null | UIFilter>;
-const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
+const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 
 enum Routes {
     Email = 'bericht',
