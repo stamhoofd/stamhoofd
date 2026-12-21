@@ -345,7 +345,7 @@ export class WebshopOrdersRepo {
     /**
      * Patch all orders on the server and store the patched orders in the offline database.
      */
-    async putPatches(patches: PatchableArrayAutoEncoder<PrivateOrder>, onRefreshFailure?: () => void) {
+    async putPatches(patches: PatchableArrayAutoEncoder<PrivateOrder>, onRefreshFailure?: (confirmed: readonly PrivateOrder[]) => void) {
         const orderIds = new Set(patches.getPatches().map(patch => patch.id));
         const payments = await this.store.paymentSnapshot({ orderIds });
         const patched = await this.apiClient.putPatches(patches);
@@ -353,9 +353,9 @@ export class WebshopOrdersRepo {
             return await this.storePatchedOrders(patched, payments);
         } catch (error) {
             if (onRefreshFailure) {
-                // The server accepted the edit. Keep unverified data out of the editor and the list.
+                // Only the submitted change is confirmed. Do not publish the whole response as current.
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
-                onRefreshFailure();
+                onRefreshFailure(patched);
                 return [];
             }
             if (!patches.getPuts().length) {

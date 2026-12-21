@@ -3545,6 +3545,27 @@ describe('Local webshop order sorting', () => {
         expect(lookups).toHaveLength(ids.length);
     });
 
+    it.each([false, true])('acknowledges a saved cancellation when local storage and verification fail (list: %s)', async (enabled) => {
+        const { manager, store, displayed, platform, resultToasts } = await usePaymentSelection(enabled);
+        const { builder } = paymentActions(manager, platform);
+        const reload = vi.spyOn(manager, 'backgroundReloadWebshop').mockImplementation(() => {});
+        vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+        const submit = vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+            abortNextOrderWrite();
+            const canceled = displayed.clone();
+            canceled.status = OrderStatus.Canceled;
+            return [canceled];
+        });
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValueOnce(new Error('Verification offline'));
+        await builder.markAs([displayed], OrderStatus.Canceled);
+        expect(submit).toHaveBeenCalledOnce();
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
+        expect(displayed.status).toBe(OrderStatus.Canceled);
+        expect(reload).toHaveBeenCalledOnce();
+        expect(resultToasts).toMatchObject([{ icon: 'warning yellow' }, { icon: 'warning yellow', message: $t('%VJ') }]);
+    });
+
     it.each(['explicit', 'inverse', 'additional filter', 'list', 'count', 'selection'])('recovers a newly matching order before applying a grouped status filter (%s)', async (mode) => {
         const { manager, store, displayed, selection, fetcher } = await usePaymentSelection(true);
         const other = displayed.clone();

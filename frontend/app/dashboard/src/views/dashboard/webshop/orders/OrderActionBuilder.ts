@@ -408,38 +408,37 @@ export class OrderActionBuilder {
                 patches.addPatch(PrivateOrder.patch({ status, id: order.id }));
             }
 
-            const updatedOrders = await this.webshopManager.orders.putPatches(patches);
+            const originals = new Map(orders.map(order => [order.id, { order, status: order.status }]));
+            let refreshFailed = false;
+            const updatedOrders = await this.webshopManager.orders.putPatches(patches, (confirmed) => {
+                refreshFailed = true;
+                for (const result of confirmed) {
+                    const original = originals.get(result.id);
+                    // Keep concurrent updates and unverified payment data out of the status change.
+                    if (original && original.order.status === original.status && original.order.updatedAt <= result.updatedAt) {
+                        original.order.status = result.status;
+                    }
+                }
+            });
 
             // Move all data to original orders
             for (const order of updatedOrders) {
-                const original = orders.find(o => o.id === order.id);
-                if (original) {
-                    original.set(order);
-                }
+                originals.get(order.id)?.order.set(order);
             }
 
-            if (status === OrderStatus.Deleted) {
+            if (refreshFailed) {
+                new Toast($t('De status is opgeslagen. Vernieuw de bestellingen om de wijzigingen op dit toestel te zien.'), 'warning yellow').setHide(10000).show();
+            } else if (status === OrderStatus.Deleted) {
                 new Toast(orders.length == 1 ? $t('%VG') : $t('%VH'), 'success').setHide(1500).show();
-
-                // Do a slow reload of the webshop stocks
-                if (!wasCanceledOrDeleted) {
-                    this.webshopManager.backgroundReloadWebshop();
-                }
             } else {
                 new Toast($t('%VI'), 'success').setHide(1500).show();
+            }
 
-                if (status == OrderStatus.Canceled) {
-                    new Toast($t('%VJ'), 'warning yellow').setHide(10 * 1000).show();
-
-                    // Do a slow reload of the webshop stocks
-                    if (!wasCanceledOrDeleted) {
-                        this.webshopManager.backgroundReloadWebshop();
-                    }
-                } else {
-                    if (wasCanceledOrDeleted) {
-                        this.webshopManager.backgroundReloadWebshop();
-                    }
-                }
+            if (status === OrderStatus.Canceled) {
+                new Toast($t('%VJ'), 'warning yellow').setHide(10 * 1000).show();
+            }
+            if (wasCanceledOrDeleted !== (status === OrderStatus.Canceled || status === OrderStatus.Deleted)) {
+                this.webshopManager.backgroundReloadWebshop();
             }
         } catch (e) {
             Toast.fromError(e).show();
