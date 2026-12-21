@@ -24,7 +24,7 @@ const meta = {
                     '',
                     'Maten (`size`):',
                     '',
-                    '- `small` (14 px) in een filterpill en `medium` (16 px, standaard) in een lijst met waarden. Initialen tonen de eerste twee letters, zodat een groep overal dezelfde letters heeft; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven.',
+                    '- `small` (14 px) in een filterpill en `medium` (20 px, standaard, zoals de groepsiconen in de zijbalk) in een lijst met waarden. Initialen tonen de eerste twee letters, zodat een groep overal dezelfde letters heeft; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven.',
                     '- `large` (36 px) voor de titel van een rij, zoals de bestaande avatars (`GroupAvatar`, `OrganizationAvatar`, `MemberIcon`, `IconContainer`). Initialen tonen tot drie letters, een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
                     '',
                     'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel.',

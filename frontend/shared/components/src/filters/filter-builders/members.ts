@@ -225,7 +225,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             }));
         }
 
-        const events = eventGroupsRelationFetcher({ periodId: filterPeriodId, showCount: scope.type === 'all', onlyReadable: true });
+        const events = eventGroupsRelationFetcher({ periodId: filterPeriodId, onlyReadable: true });
         quickFilters.push(new RelationFilterBuilder({
             name: $t('%1IR'),
             icon: 'event',

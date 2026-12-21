@@ -1,8 +1,8 @@
 <template>
     <div class="st-menu" :data-width="width" @keydown="onKeydown" @pointerdown.capture="onPointerdown">
         <header v-if="title" class="header" :data-plain="!showBack && !icon ? '' : undefined" :data-back="showBack ? '' : undefined">
-            <!-- A touch area from the top left corner of the header, that never reaches above it, where a bottom sheet has its handle. The arrow is centered in the 40 px header, 9.5 px below its top. -->
-            <STButton v-if="showBack" variant="icon" icon="arrow-back" size="small" :label="backLabel" :touch-area="{ top: 9, left: 10 }" @click="pop()" />
+            <!-- A touch area from the top left corner of the header, that never reaches above it, where a bottom sheet has its handle. The arrow is centered in the 40 px header (39 px above its border): 20 px and 9.5 px below its top, or 24 px and 7.5 px below its top on touch screens. -->
+            <STButton v-if="showBack" variant="icon" icon="arrow-back" :size="coarsePointer ? 'medium' : 'small'" :label="backLabel" :touch-area="{ top: coarsePointer ? 7 : 9, left: 10 }" @click="pop()" />
             <span v-else-if="icon" class="header-icon">
                 <STIcon :name="icon" size="small" />
             </span>
@@ -53,6 +53,7 @@ import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, useId, useSlots, useTemplateRef, watch } from 'vue';
 import STButton from '../actions/STButton.vue';
 import STSpinner from '../feedback/STSpinner.vue';
+import { useCoarsePointer } from '../hooks/useCoarsePointer.ts';
 import STIcon from '../typography/STIcon.vue';
 import type { MenuFieldRegistration, MenuItemRegistration, MenuSearchRegistration } from './useMenu.ts';
 import { provideMenu, useSelectionVisibility } from './useMenu.ts';
@@ -106,6 +107,8 @@ const loadingText = $t('%v1');
 const canPop = useCanPop();
 const pop = usePop();
 const showBack = computed(() => canPop.value && !props.disablePop);
+// A larger back arrow and title on touch screens
+const coarsePointer = useCoarsePointer();
 // False while something covers the menu, such as the calendar of a date field: Escape closes that first
 const isFocused = useFocused();
 
@@ -620,6 +623,11 @@ function onKeydown(event: KeyboardEvent) {
             line-height: 20px;
             text-overflow: ellipsis;
             white-space: nowrap;
+
+            @media (pointer: coarse) {
+                font-size: 17px;
+                line-height: 24px;
+            }
         }
     }
 

@@ -10,7 +10,7 @@ import type { ThumbnailSize } from './useThumbnailStack.ts';
 import { provideThumbnailStack } from './useThumbnailStack.ts';
 
 const props = defineProps<{
-    /** Size of every STThumbnail in the stack, also when a thumbnail sets its own size: small (14 px, in filter pills), medium (16 px, in lists) or large (36 px). Omit to let each STThumbnail use its own size (medium by default). */
+    /** Size of every STThumbnail in the stack, also when a thumbnail sets its own size: small (14 px, in filter pills), medium (20 px, in lists) or large (36 px). Omit to let each STThumbnail use its own size (medium by default). */
     size?: ThumbnailSize;
 }>();
 

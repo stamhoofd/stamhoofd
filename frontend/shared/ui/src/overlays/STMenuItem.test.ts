@@ -97,28 +97,52 @@ test('shows content of the left slot between the checkbox and the label', () => 
     expect(children.slice(0, 3)).toEqual(['checkbox', 'value-image', 'text']);
 });
 
-test('shows content of the right slot after the count and before the checkmark', () => {
-    const screen = render(STMenuItem, {
-        props: { label: 'Weekend', check: 'checkmark', checked: true, count: 12 },
+function renderWithLargeImage(props: { count?: number } = {}) {
+    return render(STMenuItem, {
+        props: { label: 'Weekend', check: 'checkmark', checked: true, ...props },
         slots: { right: () => h(STThumbnail, { src: kapoenen, size: 'large' }) },
     });
+}
 
-    const item = screen.container.querySelector('.st-menu-item')!;
-    const parts = ['text', 'count', 'right', 'checkmark'];
+test('shows content of the right slot before the checkmark, with 6 px of padding above and below', () => {
+    const item = renderWithLargeImage().container.querySelector('.st-menu-item')!;
+
+    const parts = ['text', 'right', 'checkmark'];
     expect([...item.children].map(child => parts.find(part => child.classList.contains(part)))).toEqual(parts);
+    const row = item.getBoundingClientRect();
     const thumbnail = item.querySelector('.right > .st-thumbnail')!.getBoundingClientRect();
     expect(thumbnail.width).toBe(36);
-    // The row grows with the thumbnail and keeps its padding around it
-    expect(item.getBoundingClientRect().height).toBe(42);
+    expect(thumbnail.top - row.top).toBe(6);
+    expect(row.bottom - thumbnail.bottom).toBe(6);
+});
+
+test('has 12 px of padding above and below a large image on touch screens', async () => {
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        const item = renderWithLargeImage().container.querySelector('.st-menu-item')!;
+        const row = item.getBoundingClientRect();
+        const thumbnail = item.querySelector('.right > .st-thumbnail')!.getBoundingClientRect();
+        expect(thumbnail.top - row.top).toBe(12);
+        expect(row.bottom - thumbnail.bottom).toBe(12);
+    } finally {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
+});
+
+test('never shows a count next to a large image', () => {
+    const screen = renderWithLargeImage({ count: 12 });
+
+    expect(screen.container.querySelector('.count')).toBeNull();
+    expect(screen.getByRole('option').element().textContent).not.toContain('12');
 });
 
 test('shows the description below the label and includes it in the name of the option', () => {
-    const screen = render(STMenuItem, { props: { label: 'Weekend', description: 'vr 14 – zo 16 maart', check: 'checkbox', count: 12, highlight: 'week' } });
+    const screen = render(STMenuItem, { props: { label: 'Weekend', description: '14 - 16 mrt 2025', check: 'checkbox', count: 12, highlight: 'week' } });
 
-    const option = screen.getByRole('option', { name: 'Weekend vr 14 – zo 16 maart' }).element();
+    const option = screen.getByRole('option', { name: 'Weekend 14 - 16 mrt 2025' }).element();
     const label = option.querySelector('.label')!;
     const description = option.querySelector('.description')!;
-    expect(description.textContent).toBe('vr 14 – zo 16 maart');
+    expect(description.textContent).toBe('14 - 16 mrt 2025');
     expect(description.getBoundingClientRect().top).toBeGreaterThanOrEqual(label.getBoundingClientRect().bottom);
     // The highlight only marks the label
     expect([...option.querySelectorAll('mark')].map(mark => mark.textContent)).toEqual(['Week']);
@@ -131,7 +155,7 @@ test('has no description element without a description', () => {
 });
 
 test('wraps a long description instead of cutting it off', () => {
-    const description = 'ma 21 juli – do 31 juli 2025 · Scouts en Gidsen Sint-Jan Berchmans uit Antwerpen';
+    const description = '21 - 31 jul 2025 · Scouts en Gidsen Sint-Jan Berchmans uit Antwerpen';
     const screen = render({
         components: { STMenuItem },
         setup: () => ({ description }),
@@ -159,6 +183,19 @@ test('wraps a long label instead of cutting it off', () => {
 test('is 32 px high', () => {
     const screen = render(STMenuItem, { props: { label: 'Leeftijd', icon: 'history' } });
     expect(screen.getByRole('option').element().getBoundingClientRect().height).toBe(32);
+});
+
+test('has 9 px of padding above and below the text on touch screens', async () => {
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        const screen = render(STMenuItem, { props: { label: 'Weekend', description: '11 - 17 nov 2026', check: 'checkbox' } });
+        const row = screen.getByRole('option').element().getBoundingClientRect();
+        const text = screen.container.querySelector('.text')!.getBoundingClientRect();
+        expect(text.top - row.top).toBe(9);
+        expect(row.bottom - text.bottom).toBe(9);
+    } finally {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
 });
 
 test('is at least 44 px high on touch screens, with a larger checkbox', async () => {

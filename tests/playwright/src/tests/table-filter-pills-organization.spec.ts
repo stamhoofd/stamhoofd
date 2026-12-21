@@ -286,7 +286,8 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         const [first, second] = weekends.map(({ startDate, endDate }) => sheet.getByRole('option', { name: `Weekend ${Formatter.dateRangeShort(startDate, endDate)}` }));
         await expect(first.locator('.description')).toHaveText(Formatter.dateRangeShort(weekends[0].startDate, weekends[0].endDate));
         await expect(second.locator('.description')).toHaveText(Formatter.dateRangeShort(weekends[1].startDate, weekends[1].endDate));
-        await expect(second.locator('.count')).toHaveText('2');
+        // Activities never show their number of registrations
+        await expect(second.locator('.count')).toHaveCount(0);
         await expect(sheet.getByRole('button', { name: 'Toepassen' })).toHaveCount(0);
 
         await second.click();

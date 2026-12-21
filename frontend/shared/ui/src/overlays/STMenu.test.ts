@@ -733,6 +733,8 @@ test.each(['web', 'android'] as const)('gives the back arrow a touch area of at 
             await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
             try {
                 expect(matchMedia('(pointer: coarse)').matches).toBe(true);
+                // The arrow grows once the menu notices the touch screen
+                await expect.poll(() => getComputedStyle(back).width).toBe('24px');
                 const area = touchArea(back);
                 expect(area.width).toBeGreaterThanOrEqual(44);
                 expect(area.height).toBeGreaterThanOrEqual(44);
@@ -741,8 +743,8 @@ test.each(['web', 'android'] as const)('gives the back arrow a touch area of at 
                 for (const x of [area.left + 1, area.left + 20, area.right - 1]) {
                     expect(back.contains(document.elementFromPoint(x, header.top - 1))).toBe(false);
                 }
-                // The arrow itself stays 20 px: the padding around it is the touch area
-                expect(getComputedStyle(back).width).toBe('20px');
+                // The arrow itself is 24 px, one step larger than with a mouse: the padding around it is the touch area
+                expect(getComputedStyle(back).width).toBe('24px');
                 expect(back.closest('.header')!.getBoundingClientRect().height).toBe(40);
             } finally {
                 await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
@@ -751,6 +753,30 @@ test.each(['web', 'android'] as const)('gives the back arrow a touch area of at 
         }
     } finally {
         document.body.classList.remove('web-android');
+    }
+});
+
+test('shows a larger title and back arrow on touch screens', async () => {
+    const { screen } = await renderSubMenu('search');
+    const back = screen.getByRole('button', { name: 'Terug' }).element();
+    const title = screen.container.querySelector('.header > .title')!;
+    expect(getComputedStyle(back).width).toBe('20px');
+    expect(getComputedStyle(title).fontSize).toBe('14px');
+
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        await expect.poll(() => getComputedStyle(back).width).toBe('24px');
+        expect(back.getAttribute('data-size')).toBe('medium');
+        expect(getComputedStyle(title).fontSize).toBe('17px');
+        // Both stay centered in the 39 px above the border of the header
+        const header = back.closest('.header')!.getBoundingClientRect();
+        const arrow = back.getBoundingClientRect();
+        const arrowTop = arrow.top + parseFloat(getComputedStyle(back).paddingTop);
+        expect(arrowTop - header.top).toBeCloseTo(7.5, 0);
+        const titleBox = title.getBoundingClientRect();
+        expect(titleBox.top + titleBox.height / 2 - header.top).toBeCloseTo(19.5, 0);
+    } finally {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
     }
 });
 

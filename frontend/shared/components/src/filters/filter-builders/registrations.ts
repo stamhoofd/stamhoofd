@@ -168,7 +168,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
             }));
         }
 
-        const events = eventGroupsRelationFetcher({ periodId, defaultPeriodId, showCount, onlyReadable: true });
+        const events = eventGroupsRelationFetcher({ periodId, defaultPeriodId, onlyReadable: true });
         groupFilters.push(new RelationFilterBuilder({
             name: $t('%1IR'),
             icon: 'event',

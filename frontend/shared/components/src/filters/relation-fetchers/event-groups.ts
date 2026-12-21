@@ -32,11 +32,10 @@ export function useEventGroupsRelationFetcher() {
     /**
      * @param periodId Only list the activities of this period. Without it, a “Werkjaar” sub filter narrows the list.
      * @param defaultPeriodId The period the “Werkjaar” sub filter starts with, such as the period of the table.
-     * @param showCount Set to false when the table that uses the filter can return fewer members than the activity has.
      * @param onlyReadable Only list the activities whose registrations the admin can read, for a filter on registrations
      * that the server checks (`canFilterOnGroup`).
      */
-    return ({ periodId, defaultPeriodId, showCount = true, onlyReadable = false }: { periodId?: string; defaultPeriodId?: string; showCount?: boolean; onlyReadable?: boolean } = {}) => {
+    return ({ periodId, defaultPeriodId, onlyReadable = false }: { periodId?: string; defaultPeriodId?: string; onlyReadable?: boolean } = {}) => {
         const subFilter = periodId
             ? undefined
             : new RelationFetcherSubFilter({
@@ -58,8 +57,8 @@ export function useEventGroupsRelationFetcher() {
             getValue: event => getGroup(event).id,
             valueFilterKey: 'groupId',
             getImage: event => event.meta.coverPhoto,
+            // Activities never show their number of registrations
             largeImage: true,
-            getCount: showCount ? event => getGroup(event).getMemberCount() : undefined,
             canChoose: onlyReadable ? event => canChooseGroup(getGroup(event)) : undefined,
             getDescription: (event) => {
                 const dateRange = Formatter.dateRangeShort(event.startDate, event.endDate);
