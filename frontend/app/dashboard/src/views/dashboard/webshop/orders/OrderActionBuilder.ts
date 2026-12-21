@@ -25,6 +25,7 @@ import { filterNeedsTickets } from '../orderTicketFilters';
 import { compileOrderFilter, StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 import { useOrderPopupAccess } from './useOrderAccess';
+import { getOrderQueryFilter } from './useOrdersObjectFetcher';
 
 type RefreshTickets = () => Promise<PrivateOrderWithTickets[]>;
 // Keep each export dialog tied to its own selection, even when two exports overlap.
@@ -87,7 +88,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
             return super.getSelection(selection, options);
         }
 
-        const filter = selection.filter.filter;
+        const filter = getOrderQueryFilter(selection.filter);
         const matches = filter && filterNeedsTickets(filter) ? compileOrderFilter(filter) : null;
         if (matches && selection.markedRowsAreSelected === null && this.allowAutoSelectAll) {
             return this.getFilteredExport(selection, options);

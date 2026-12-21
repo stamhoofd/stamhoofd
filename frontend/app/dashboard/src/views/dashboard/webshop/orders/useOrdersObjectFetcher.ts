@@ -69,6 +69,10 @@ function searchToFilter(search: string | null): StamhoofdFilter | null {
     return getOrderSearchFilter(search, parsePhoneNumber);
 }
 
+export function getOrderQueryFilter(data: CountFilteredRequest) {
+    return mergeFilters([data.filter, searchToFilter(data.search)]);
+}
+
 /**
  * The key of the order in the sort index, as OrdersStore.sortIds expects it.
  */
@@ -129,7 +133,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
     }
 
     async function getTicketMatches(base: CountFilteredRequest, ticketFilter: StamhoofdFilter, versionSignal: AbortSignal, signal?: AbortSignal) {
-        const filter = mergeFilters([base.filter, searchToFilter(base.search)]);
+        const filter = getOrderQueryFilter(base);
         const { indexFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id), true);
         const key = JSON.stringify([indexFilter, ticketFilter]);
         let shared = ticketMatches.get(versionSignal);
@@ -888,7 +892,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 return count;
             }
 
-            const filter = mergeFilters([data.filter, searchToFilter(data.search)]);
+            const filter = getOrderQueryFilter(data);
             const required = OrderRequiredFilterHelper.getDefault(manager.preview.id);
             const { indexFilter, coversFilter, ticketFilter } = splitIndexFilter(filter, required, listEnabled);
             if (listEnabled) {

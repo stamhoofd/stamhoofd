@@ -21,12 +21,14 @@ import OrderView from './orders/OrderView.vue';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
+import { createScannerContext } from './webshopOrderTestHelpers';
 
 const created = { status: { $eq: OrderStatus.Created } };
 
 function useCollapsedOrdersTest(listEnabled = true) {
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
-    const manager = new WebshopManager({} as SessionContext, preview);
+    const manager = new WebshopManager(createScannerContext(), preview);
+    vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
     const sync = vi.spyOn(manager, 'syncAll').mockResolvedValue();
     const store = new OrdersStore({ database: manager.database });
     const objectFetcher = useOrdersObjectFetcher(manager, {
@@ -302,7 +304,7 @@ it.each([
     await expect.poll(() => table.objects.map(item => item.id)).toEqual(filtered ? ['2', '3', '4', '5'] : ['1', '2', '3', '4', '5']);
     await expect.poll(() => table.totalFilteredCount).toBe(filtered ? 4 : 5);
 
-    const other = new WebshopManager({} as SessionContext, manager.preview);
+    const other = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
     try {
         const undo = TicketPrivate.patch({ id: scanned.id, secret: scanned.secret, scannedAt: null });
         const scan = TicketPrivate.patch({ id: unscanned.id, secret: unscanned.secret, scannedAt: new Date() });

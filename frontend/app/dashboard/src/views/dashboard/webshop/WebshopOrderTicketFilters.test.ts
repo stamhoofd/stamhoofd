@@ -29,7 +29,7 @@ import { createPrivateOrderIndexBox, OrderIndexedDBIndex, orderIndexesInMemoryFi
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
-import { useTicketOrders, useTicketTable, pause } from './webshopOrderTestHelpers';
+import { createScannerContext, useTicketOrders, useTicketTable, pause } from './webshopOrderTestHelpers';
 import { waitForRows } from './webshopTableTestHelpers';
 
 vi.mock('@stamhoofd/components/tables/hooks/useTableViewPreferences', { spy: true });
@@ -40,7 +40,7 @@ it.each([false, true])('checks a local scan on an earlier hidden bulk page befor
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     selection.isAllSelected.value = true;
     const menu = (await selection.buildMenuSelection())!;
@@ -142,7 +142,7 @@ it('rechecks the partial ticket filter before undoing scans on explicit orders',
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     const selected = selection.buildSelectionObject(await manager.getAllOrdersWithPatchedTickets(), true);
     selected.filter.limit = 1;
@@ -183,7 +183,7 @@ it.each([
     table.setSort(sort, grouping);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(matches);
+    await waitForRows(table, () => table.objects.map(item => item.id), matches);
     await expect.poll(() => table.totalFilteredCount).toBe(matches.length);
     selection.isAllSelected.value = true;
     if (exclude) {
@@ -193,7 +193,7 @@ it.each([
         selection.toggleRow(excluded, false);
     }
     table.setSort(sort);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(matches);
+    await waitForRows(table, () => table.objects.map(item => item.id), matches);
     const menu = (await selection.buildMenuSelection())!;
     expect(menu.selection.markedRowsAreSelected).toBe(false);
     expect([...menu.selection.markedRows.keys()]).toEqual(exclude ? ['3'] : []);
@@ -204,7 +204,7 @@ it.each([
     });
     const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
     if (swap) {
-        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
         onTestFinished(() => second.closeDatabase());
         vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
         await second.tickets.putPatches([
@@ -223,7 +223,7 @@ it.each([
     const recovery = (await selection.buildMenuSelection())!;
     expect(recovery.actions?.map(action => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
     await recovery.actions![0].handle(recovery.selection);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(exclude ? ['2', '3'] : ['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), exclude ? ['2', '3'] : ['2']);
     expect(selection.hasSelection.value).toBe(false);
     selection.isAllSelected.value = true;
     expect(selection.isAllSelected.value).toBe(true);
@@ -243,7 +243,7 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
     table.setCollapsedFilter(hidden);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     await expect.poll(() => table.fetchingData).toBe(false);
     expect(table.selectionVersionCheck).toBeDefined();
@@ -280,7 +280,7 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
 
     const swap = mode.endsWith('swap') || mode === 'late count';
     if (swap || mode === 'unfiltered') {
-        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
         onTestFinished(() => second.closeDatabase());
         vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
         const patches = swap
@@ -298,7 +298,7 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
     } else if (mode.startsWith('reverse')) {
         const original = table.firstPageVersionCheck;
         table.setSort([{ key: 'number', order: SortItemDirection.ASC }], { ...grouping, direction: SortItemDirection.DESC });
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
         expect(table.firstPageVersionCheck).not.toBe(original);
     } else {
         if (mode === 'late count') {
@@ -334,7 +334,7 @@ it.each(['send', 'sync'].flatMap(action => [false, true].map(explicit => ({ acti
     ]);
     setTicketFilter('none');
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(1);
     if (explicit) {
         selection.isAllSelected.value = true;
@@ -369,7 +369,7 @@ it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].ma
     table.setFilter({ ticketScanStatus: { $in: ['none'] } });
     table.delayFetchUntil = null;
     table.setVisible(0, 1);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '4']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2', '4']);
     await expect.poll(() => table.totalFilteredCount).toBe(4);
     await expect.poll(() => table.fetchingData).toBe(false);
     selection.isAllSelected.value = true;
@@ -382,7 +382,7 @@ it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].ma
     const opened = recipient ? await selection.buildMenuSelection() : undefined;
     const original = table.firstPageVersionCheck;
     if (swap) {
-        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
         onTestFinished(() => second.closeDatabase());
         vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
         await second.tickets.putPatches([
@@ -403,7 +403,7 @@ it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].ma
     } else {
         if (action === 'scroll') {
             table.setVisible(1, 2);
-            await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '4', '5']);
+            await waitForRows(table, () => table.objects.map(item => item.id), ['2', '4', '5']);
         } else {
             await table.fetchGroupCount({ status: { $eq: OrderStatus.Created } }, new AbortController().signal);
         }
@@ -436,7 +436,7 @@ it.each([false, true])('checks hidden exclusions after a ticket sync while colla
     table.setCollapsedFilter(hidden);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     await expect.poll(() => table.fetchingData).toBe(false);
     expect(fetcher.isOffline).toBe(true);
@@ -488,7 +488,7 @@ it.each([
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '3', '4']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2', '3', '4']);
     await expect.poll(() => table.totalFilteredCount).toBe(4);
     const row = (index: number) => {
         const visible = new VisibleRow<PrivateOrderWithTickets>();
@@ -523,7 +523,7 @@ it('keeps classic Shift range adjustment when the list flag is disabled', async 
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2', '3', '4']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2', '3', '4']);
     const rows = table.objects.map((item, index) => {
         const row = new VisibleRow<PrivateOrderWithTickets>();
         row.currentIndex = index;
@@ -545,7 +545,7 @@ it('blocks retrying a stale selection after a bulk action moves a row into a col
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '3']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2', '3']);
     await expect.poll(() => table.totalFilteredCount).toBe(3);
     selection.isAllSelected.value = true;
     const excluded = new VisibleRow<PrivateOrderWithTickets>();
@@ -553,7 +553,7 @@ it('blocks retrying a stale selection after a bulk action moves a row into a col
     excluded.value = table.objects[0];
     selection.toggleRow(excluded, false);
     const menu = (await selection.buildMenuSelection())!;
-    const second = new WebshopManager({} as SessionContext, manager.preview);
+    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
     onTestFinished(() => second.closeDatabase());
     await new OrdersStore({ database: second.database }).putAll([order(1, OrderStatus.Completed), order(3), order(4)]);
     const builder = new OrderActionBuilder({
@@ -563,7 +563,7 @@ it('blocks retrying a stale selection after a bulk action moves a row into a col
     const change = builder.getStatusActions()[0];
     await change.handle(menu.selection);
     expect(markAs).not.toHaveBeenCalled();
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(3);
     const retry = (await selection.buildMenuSelection())!;
     await change.handle(retry.selection);
@@ -578,7 +578,7 @@ it('keeps the ticket refresh callback off the live column array', async () => {
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     const selected = (await selection.buildMenuSelection())!.selection;
     expect(selected.cachedAllValues).toBe(table.objects);
@@ -597,7 +597,7 @@ it.each([false, true])('stops Excel when another tab loses access during column 
     const { preview, table, selection, setTicketFilter } = await useTicketTable();
     setTicketFilter('none', false);
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     if (explicit) {
         selection.isAllSelected.value = true;
@@ -646,12 +646,12 @@ it.each(['before', 'during', 'unchanged', 'order in columns', 'order in collapse
         setTicketFilter('none', false);
     }
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(collapsed ? [] : [ticket.orderId]);
+    await waitForRows(table, () => table.objects.map(item => item.id), collapsed ? [] : [ticket.orderId]);
     await expect.poll(() => table.totalFilteredCount).toBe(1);
     await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
     const selected = (await selection.buildMenuSelection())!.selection;
     expect(selected.markedRowsAreSelected).toBeNull();
-    const second = new WebshopManager({} as SessionContext, manager.preview);
+    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
     onTestFinished(() => second.closeDatabase());
     vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
     const swap = () => second.tickets.putPatches([
@@ -690,7 +690,7 @@ it.each(['before', 'during', 'unchanged', 'order in columns', 'order in collapse
     await dialog.properties.localExporter(workbook.getFilter());
     const expected = timing === 'unchanged' ? ticket : other;
     expect(rows.mock.calls.slice(2).map(([, values]) => values[0].value)).toEqual([expected.secret]);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(collapsed ? [] : [expected.orderId]);
+    await waitForRows(table, () => table.objects.map(item => item.id), collapsed ? [] : [expected.orderId]);
     await expect.poll(() => table.totalFilteredCount).toBe(1);
 });
 
@@ -704,7 +704,7 @@ it.each([false, true])('verifies explicit select-all before opening a ticket exp
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     selection.isAllSelected.value = true;
     const menu = (await selection.buildMenuSelection())!;
@@ -712,7 +712,7 @@ it.each([false, true])('verifies explicit select-all before opening a ticket exp
     expect(menu.selection.markedRows.size).toBe(0);
     expect(menu.selection.markedRowsAreSelected).toBe(false);
     if (swap) {
-        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
         onTestFinished(() => second.closeDatabase());
         vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
         await second.tickets.putPatches([
@@ -745,6 +745,8 @@ it.each([
     { source: 'download', exclude: true, swap: false },
     { source: 'cancel', exclude: false, swap: true },
     { source: 'cancel', exclude: true, swap: false },
+    { source: 'search', exclude: false, swap: false },
+    { source: 'search', exclude: true, swap: false },
 ])('keeps the selected sheets and protects the next status action when a variant leaves the ticket filter ($source, exclude: $exclude, swap: $swap)', async ({ source, exclude, swap }) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
@@ -758,12 +760,15 @@ it.each([
     const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
     const remaining = TicketPrivate.create({ orderId: '4', secret: 'ticket-4', index: 1, total: 1 });
     await new WebshopTicketsStore({ database: manager.database }).putAll([replacement, remaining]);
+    if (source === 'search') {
+        table.setSearchQuery('Anne');
+    }
     table.setFilter({ ticketScanStatus: { $in: ['none'] } });
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(3);
     selection.isAllSelected.value = true;
     if (exclude) {
@@ -800,11 +805,17 @@ it.each([
         changes.push(replacement.clone());
         changes[1].scannedAt = null;
     }
-    if (source === 'download' || source === 'cancel') {
+    if (source === 'search') {
+        const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
+        onTestFinished(() => second.closeDatabase());
+        const renamed = variant.clone();
+        renamed.data.customer.firstName = 'Bob';
+        await new OrdersStore({ database: second.database }).putAll([renamed]);
+    } else if (source === 'download' || source === 'cancel') {
         await new WebshopTicketsStore({ database: manager.database }).putAll(changes);
         await manager.tickets.eventBus.sendEvent('fetched', changes);
     } else {
-        const writer = source === 'patch' ? manager : new WebshopManager({} as SessionContext, manager.preview);
+        const writer = source === 'patch' ? manager : new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
         if (writer !== manager) {
             onTestFinished(() => writer.closeDatabase());
             vi.spyOn(writer.tickets, 'trySavePatches').mockResolvedValue();
@@ -844,7 +855,7 @@ it.each([false, true])('validates exclusions after a ticket filter settles and t
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(4);
     selection.isAllSelected.value = true;
     const excluded = new VisibleRow<PrivateOrderWithTickets>();
@@ -922,7 +933,7 @@ it.each([false, true])('exports the current product and price when another tab r
         close.mockRestore();
     });
     async function replaceItem() {
-        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
         onTestFinished(() => second.closeDatabase());
         const replacement = ticketOrder('Avond', 250_000);
         await new OrdersStore({ database: second.database }).putAll([replacement]);
@@ -959,7 +970,7 @@ it.each([false, true])('verifies a single hidden selection after opening its det
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '3']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2', '3']);
     await expect.poll(() => table.totalFilteredCount).toBe(3);
     selection.isAllSelected.value = true;
     for (const [index, item] of table.objects.entries()) {
@@ -1008,7 +1019,7 @@ it('omits canceled tickets from Excel without excluding them from the next statu
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Canceled } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id).sort()).toEqual(['1', '2']);
+    await waitForRows(table, () => table.objects.map(item => item.id).sort(), ['1', '2']);
     await expect.poll(() => table.totalFilteredCount).toBe(3);
     selection.isAllSelected.value = true;
     const selected = (await selection.buildMenuSelection())!.selection;
@@ -1033,7 +1044,7 @@ it('omits canceled tickets from Excel without excluding them from the next statu
     const workbook: SelectableWorkbook = dialog.properties.workbook;
     workbook.disableAll();
     workbook.sheets.find(sheet => sheet.id === 'tickets')!.columns.find(column => column.id === 'secret')!.enabled = true;
-    const second = new WebshopManager({} as SessionContext, manager.preview);
+    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
     onTestFinished(() => second.closeDatabase());
     vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
     await second.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }));
@@ -1055,7 +1066,7 @@ it('keeps the column page when retained exclusions are fetched in a different or
     table.setSort(sort, grouping);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['3', '2', '1']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['3', '2', '1']);
     await expect.poll(() => table.totalFilteredCount).toBe(3);
     selection.isAllSelected.value = true;
     const excluded = new VisibleRow<PrivateOrderWithTickets>();
@@ -1063,7 +1074,7 @@ it('keeps the column page when retained exclusions are fetched in a different or
     excluded.value = table.objects[1];
     selection.toggleRow(excluded, false);
     table.setSort(sort);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['3', '2', '1']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['3', '2', '1']);
     const menu = (await selection.buildMenuSelection())!;
     const reset = vi.spyOn(table, 'reset');
     const handler = vi.fn();
@@ -1079,7 +1090,7 @@ it('allows a status change after another tab scanned an excluded order without a
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     selection.isAllSelected.value = true;
     const row = new VisibleRow<PrivateOrderWithTickets>();
@@ -1088,7 +1099,7 @@ it('allows a status change after another tab scanned an excluded order without a
     selection.toggleRow(row, false);
     const menu = await selection.buildMenuSelection();
     expect([...menu!.selection.markedRows.keys()]).toEqual(['2']);
-    const second = new WebshopManager({} as SessionContext, manager.preview);
+    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
     onTestFinished(() => second.closeDatabase());
     vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
     await second.tickets.putPatch(TicketPrivate.patch({ id: other.id, secret: other.secret, scannedAt: new Date() }));
@@ -1198,7 +1209,7 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(filteredLarge ? [] : ['2']);
+    await waitForRows(table, () => table.objects.map(item => item.id), filteredLarge ? [] : ['2']);
     if (filteredLarge) {
         await expect.poll(() => table.totalFilteredCount, { timeout: 15_000 }).toBe(10_000);
         await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
@@ -1217,7 +1228,7 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
         selection.toggleRow(row, false);
         table.setCollapsedFilter(null);
         table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['1', '2']);
     }
     const platform = Platform.create({});
     platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
@@ -1244,7 +1255,7 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
         selected.explicitGroupSelection = false;
     }
     const scannedAt = new Date();
-    const owner = mode.includes('external') ? new WebshopManager({} as SessionContext, manager.preview) : manager;
+    const owner = mode.includes('external') ? new WebshopManager(createScannerContext(manager.database.userId), manager.preview) : manager;
     if (owner !== manager) {
         vi.spyOn(owner.tickets, 'trySavePatches').mockResolvedValue();
         onTestFinished(() => owner.closeDatabase());
@@ -1323,14 +1334,14 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
     if (partial) {
         expect(rows.mock.calls.slice(2).map(([, values]) => values.map(cell => cell.value))).toEqual([[scannedAt, 'Scanner 2']]);
         await expect.poll(() => table.totalFilteredCount).toBe(1);
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual([other.orderId]);
+        await waitForRows(table, () => table.objects.map(item => item.id), [other.orderId]);
         await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
         return;
     }
     if (visibleOnly) {
         expect(rows.mock.calls.slice(2).map(([, values]) => values.map(cell => cell.value))).toEqual([['', '']]);
         await expect.poll(() => table.totalFilteredCount).toBe(1);
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual([]);
+        await waitForRows(table, () => table.objects.map(item => item.id), []);
         await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
         const menu = await selection.buildMenuSelection();
         expect([...menu!.singleSelection!.markedRows.keys()]).toEqual([ticket.orderId]);
@@ -1352,7 +1363,7 @@ it('refreshes an offline hidden menu after another tab removes its only match', 
     await expect.poll(() => table.totalFilteredCount).toBe(1);
     await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
     selection.isAllSelected.value = true;
-    const second = new WebshopManager({} as SessionContext, manager.preview);
+    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
     try {
         const first = ticket.clone();
         first.scannedAt = new Date();
@@ -1370,6 +1381,25 @@ it('refreshes an offline hidden menu after another tab removes its only match', 
     expect(reset).toHaveBeenCalledOnce();
 });
 
+it('refreshes a large export with only the current account’s pending scans', async () => {
+    const { manager, ticket, other, orders, order } = await useTicketOrders();
+    await orders.putAll(Array.from({ length: 99 }, (_, i) => order(i + 3)));
+    const selected = await manager.getAllOrdersWithPatchedTickets();
+    expect(selected).toHaveLength(101);
+    const second = new WebshopManager(createScannerContext('other-scanner'), manager.preview);
+    onTestFinished(() => second.closeDatabase());
+    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+    const scannedAt = new Date();
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt, scannedBy: 'Anne' }));
+    await second.tickets.putPatches([ticket, other].map(item => TicketPrivate.patch({
+        id: item.id, secret: item.secret, scannedAt, scannedBy: 'Bob',
+    })));
+
+    await manager.tickets.refreshOrders(selected, await manager.database.get(), manager.syncSignal);
+    expect(selected.find(item => item.id === ticket.orderId)?.tickets[0]).toMatchObject({ scannedAt, scannedBy: 'Anne' });
+    expect(selected.find(item => item.id === other.orderId)?.tickets[0].scannedAt).toBeNull();
+});
+
 it('refreshes a sparse selection of 101 orders without reading the whole ticket store', async () => {
     const { manager, ticket, orders, order } = await useTicketOrders();
     const extra = Array.from({ length: 998 }, (_, i) => order(i + 3));
@@ -1379,7 +1409,7 @@ it('refreshes a sparse selection of 101 orders without reading the whole ticket 
     })));
     const selected = (await manager.getAllOrdersWithPatchedTickets()).filter(item => item.number! <= 101);
     expect(selected).toHaveLength(101);
-    const second = new WebshopManager({} as SessionContext, manager.preview);
+    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
     onTestFinished(() => second.closeDatabase());
     vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
     const scannedAt = new Date();
@@ -1520,7 +1550,7 @@ it.each([false, true])('rechecks a zero count when the first page arrives before
     if (restart) {
         table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
         table.setVisible(0, 9);
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+        await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
         await expect.poll(() => table.totalFilteredCount).toBe(1);
     } else {
         table.setCollapsedFilter(collapsed);
@@ -1573,7 +1603,7 @@ it.each([true, false])('recovers independent heading changes when the first grou
         table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Completed } } });
     }
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.length).toBe(2);
+    await waitForRows(table, () => table.objects.length, 2);
     const count = fetcher.fetchCount.bind(fetcher);
     const reset = vi.spyOn(table, 'reset');
     for (const [heading, item] of [[OrderStatus.Created, ticket], [OrderStatus.Prepared, other]] as const) {
@@ -1588,7 +1618,7 @@ it.each([true, false])('recovers independent heading changes when the first grou
         });
         await counts.requestGroupCount(heading);
         expect(table.errorState).toBeNull();
-        await expect.poll(() => table.objects.map(order => order.id)).toEqual(item === ticket ? [other.orderId] : []);
+        await waitForRows(table, () => table.objects.map(order => order.id), item === ticket ? [other.orderId] : []);
     }
     expect(reset).toHaveBeenCalledTimes(2);
 });

@@ -278,15 +278,16 @@ export class WebshopTicketsRepo {
         signal.throwIfAborted();
         const transaction = await this.ticketReadTransaction(db);
         const tickets = transaction.objectStore(WebshopTicketsStore.storeName).getAll();
-        const patches = transaction.objectStore(WebshopTicketPatchesStore.storeName).getAll();
-        await new Promise<void>((resolve, reject) => {
-            transaction.oncomplete = () => resolve();
-            transaction.onabort = () => reject(transaction.error ?? new Error('Ticket refresh aborted'));
-        });
+        const [patches] = await Promise.all([
+            this.patchesStore.getAll(transaction),
+            new Promise<void>((resolve, reject) => {
+                transaction.oncomplete = () => resolve();
+                transaction.onabort = () => reject(transaction.error ?? new Error('Ticket refresh aborted'));
+            }),
+        ]);
         signal.throwIfAborted();
         const byOrder = new Map(orders.map(order => [order.id, [] as TicketPrivate[]]));
-        const pending = new Map(patches.result.map(patch => [patch.secret, patch]));
-        const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
+        const pending = new Map(patches.map(patch => [patch.secret, patch]));
         for (const raw of tickets.result) {
             const orderId: unknown = raw.orderId;
             const list = typeof orderId === 'string' ? byOrder.get(orderId) : undefined;
@@ -295,7 +296,7 @@ export class WebshopTicketsRepo {
             }
             const ticket = TicketPrivate.decode(new ObjectData(raw, { version: Version }));
             const patch = pending.get(ticket.secret);
-            const current = patch ? ticket.patch(decoder.decode(new ObjectData(patch, { version: Version }))) : ticket;
+            const current = patch ? ticket.patch(patch) : ticket;
             if (!current.deletedAt) {
                 list.push(current);
             }
@@ -804,19 +805,14 @@ export class WebshopTicketPatchesStore {
         return undefined;
     }
 
-    async getAll(): Promise<AutoEncoderPatchType<TicketPrivate>[]> {
-        const db = await this.database.get();
-        const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
+    async getAll(openTransaction?: IDBTransaction): Promise<AutoEncoderPatchType<TicketPrivate>[]> {
+        const transaction = openTransaction ?? (await this.database.get()).transaction([WebshopTicketPatchesStore.storeName], 'readonly');
         const request = transaction.objectStore(WebshopTicketPatchesStore.storeName).getAll();
         await new Promise<void>((resolve, reject) => {
-            transaction.oncomplete = () => resolve();
-            transaction.onabort = () => reject(transaction.error ?? new Error('Ticket patch read aborted'));
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => resolve();
         });
-
-        // Decode outside the IndexedDB callback so a corrupt record rejects the
-        // read and releases the cross-tab lock held by the writer.
-        const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
-        return new ArrayDecoder(decoder).decode(new ObjectData(request.result, { version: Version }));
+        return new ArrayDecoder(TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>).decode(new ObjectData(request.result, { version: Version }));
     }
 
     private async checkScanStatus(transaction: IDBTransaction, patch: AutoEncoderPatchType<TicketPrivate>, expected: Date | null) {
