@@ -340,7 +340,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await sheet.getByRole('option', { name: 'Historische inschrijving' }).click();
         await expect(sheet.getByRole('heading', { name: 'Historische inschrijving' })).toBeVisible();
         await expect(sheet.getByRole('option').last()).toHaveText('Filtergroep (en/of)');
-        await sheet.getByRole('option', { name: 'Werkjaar' }).click();
+        await sheet.getByRole('option', { name: 'Werkjaar', exact: true }).click();
         await sheet.getByRole('option', { name: /2022 - 2023/ }).click();
 
         // The relation gets its pill with the first condition
