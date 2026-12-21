@@ -55,6 +55,7 @@ const component = useCurrentComponent();
 const modalStack = useModalStackComponent();
 const pop = usePop();
 const isFocused = useFocused();
+const modalSelector = window.CSS?.supports?.('selector(:modal)') ? ':modal' : 'dialog[open]';
 const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const animated = props.root.animated && !reducedMotion;
 
@@ -413,7 +414,7 @@ function keepFocusInside() {
     const element = getSurfaceElement();
     const active = document.activeElement;
     // An overlay outside the modal stack (e.g. a toast) can still receive Tab.
-    if (isFocused.value && !closing.value && element && !element.contains(active) && !active?.closest(':modal')) {
+    if (isFocused.value && !closing.value && element && !element.contains(active) && !active?.closest(modalSelector)) {
         element.focus({ preventScroll: true });
     }
 }
