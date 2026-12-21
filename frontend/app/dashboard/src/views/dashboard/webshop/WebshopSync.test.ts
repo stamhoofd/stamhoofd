@@ -465,3 +465,50 @@ it('stops a direct order download when the webshop closes without an explicit si
     expect.soft(result).toMatchObject({ name: 'AbortError' });
     expect(open).not.toHaveBeenCalled();
 });
+
+it('closes a pending first IndexedDB connection without losing the next connection', async () => {
+    const { manager } = await useTicketOrders();
+    const second = new WebshopManager({} as SessionContext, manager.preview);
+    const open = vi.spyOn(window.indexedDB, 'open');
+    const close = vi.spyOn(IDBDatabase.prototype, 'close');
+    onTestFinished(() => {
+        open.mockRestore();
+        close.mockRestore();
+        second.closeDatabase();
+    });
+    const first = second.database.get().catch((error: unknown) => error);
+    second.closeDatabase();
+    const current = await second.database.get();
+    expect.soft(await first).toMatchObject({ name: 'AbortError' });
+    expect.soft(open).toHaveBeenCalledTimes(2);
+    expect(close).toHaveBeenCalledOnce();
+    expect(await second.database.get()).toBe(current);
+});
+
+it.each(['snapshot', 'page', 'notification'])('stops order sync during a payment marker read at %s', async (step) => {
+    const { manager, request, order } = await useTicketOrders();
+    const id = '1';
+    const key = manager.database.databaseName + ':payment-refresh:' + id;
+    const token = crypto.randomUUID();
+    if (step === 'snapshot') {
+        manager.database.setUnsavedPayments(id, { baseRevision: 0, token, payments: new Map() });
+    }
+    const get = Storage.keyValue.getItem.bind(Storage.keyValue);
+    let reads = 0;
+    const marker = vi.spyOn(Storage.keyValue, 'getItem').mockImplementation(async (name) => {
+        if (name === key && ++reads === (step === 'notification' ? 2 : 1)) {
+            manager.closeDatabase();
+            return token;
+        }
+        return get(name);
+    });
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => {
+        marker.mockRestore();
+        open.mockRestore();
+        manager.database.setUnsavedPayments(id, null);
+    });
+    request.mockResolvedValue({ data: { results: [order(1)], next: null } });
+    await expect(manager.orders.fetchAllUpdated()).rejects.toMatchObject({ name: 'AbortError' });
+    expect(open).not.toHaveBeenCalled();
+});

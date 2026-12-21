@@ -189,3 +189,22 @@ test('closing during a payment refresh skips the next ticket download and detach
     await GlobalEventBus.sendEvent('paymentPatch', payment);
     expect(orders).toHaveBeenCalledOnce();
 });
+
+test('the order detail keeps a pending local scan when an older download arrives', async () => {
+    const { manager, preview, global } = setup();
+    const ticket = TicketPrivate.create({ secret: 'offline', orderId: 'a', index: 1, total: 1 });
+    vi.mocked(manager.tickets.getForOrder).mockResolvedValue([ticket.clone()]);
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    const order = PrivateOrderWithTickets.create({ id: ticket.orderId, number: 1, webshopId: preview.id });
+    render(OrderView, { props: { initialOrder: order, webshopManager: manager, openTicketHandler: vi.fn() }, global });
+    await expect.poll(() => download.mock.calls.length).toBe(1);
+    const scannedAt = new Date();
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt }));
+    expect(order.tickets[0].scannedAt).toEqual(scannedAt);
+    await manager.tickets.eventBus.sendEvent('fetched', [ticket]);
+    expect(order.tickets[0].scannedAt).toEqual(scannedAt);
+});

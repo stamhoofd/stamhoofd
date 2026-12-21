@@ -6,6 +6,7 @@ import type { TableAction } from '@stamhoofd/components/tables/classes/TableActi
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import TableDisplaySheetView from '@stamhoofd/components/tables/TableDisplaySheetView.vue';
 import type { TableDisplay } from '@stamhoofd/components/tables/useTableDisplaySheet';
+import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
@@ -260,6 +261,18 @@ async function renderPaymentOrder() {
     const table: ReturnType<typeof useTableObjectFetcher<PrivateOrderWithTickets>> = vi.mocked(useTableObjectFetcher).mock.results.at(-1)!.value;
     return { manager, store, order, platform, preview, table, first, payment };
 }
+
+test('ignores a cancelled ticket refresh for a payment in the order list', async () => {
+    const { manager, preview, payment, table } = await renderPaymentOrder();
+    await expect.poll(() => table.objects.length).toBe(1);
+    const signal = manager.syncSignal;
+    const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockImplementationOnce(async () => {
+        manager.closeDatabase();
+        signal.throwIfAborted();
+    });
+    await GlobalEventBus.sendEvent('paymentPatch', { id: payment.id, webshopIds: [preview.id] });
+    expect(download).toHaveBeenCalledOnce();
+});
 
 async function groupByStatus() {
     const display = await openDisplaySettings();

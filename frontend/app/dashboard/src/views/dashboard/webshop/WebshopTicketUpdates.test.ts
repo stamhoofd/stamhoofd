@@ -445,3 +445,34 @@ it.each([false, true])('keeps a confirmed scan when an older ticket download com
     await expect.poll(() => table.totalFilteredCount).toBe(mixed ? 0 : 1);
     await expect.poll(() => table.objects.map(item => item.id)).toEqual(mixed ? [] : ['2']);
 });
+
+it.each(['request', 'write'])('does not resend a confirmed scan after closing during the PATCH %s', async (step) => {
+    const { manager, ticket, request, scan } = await useTicketOrders();
+    await scan(ticket, 'patched');
+    vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    const confirmed = (await manager.tickets.get(ticket.secret))!;
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    const put = WebshopTicketsStore.prototype.putAll;
+    const write = vi.spyOn(WebshopTicketsStore.prototype, 'putAll').mockImplementationOnce(async function (this: WebshopTicketsStore, ...args) {
+        const accepted = await put.apply(this, args);
+        if (step === 'write') {
+            manager.closeDatabase();
+        }
+        return accepted;
+    });
+    onTestFinished(() => write.mockRestore());
+    request.mockImplementation(async () => {
+        if (step === 'request') {
+            manager.closeDatabase();
+        }
+        return { data: [confirmed] };
+    });
+    await manager.tickets.trySavePatches();
+    expect(open).not.toHaveBeenCalled();
+    const pending = new WebshopTicketPatchesStore({ database: manager.database });
+    expect.soft(await pending.getAll()).toEqual([]);
+    expect.soft((await manager.tickets.get(ticket.secret, false))?.scannedAt).toEqual(confirmed.scannedAt);
+    await manager.tickets.trySavePatches();
+    expect(request).toHaveBeenCalledOnce();
+});
