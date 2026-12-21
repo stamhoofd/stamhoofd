@@ -227,8 +227,8 @@ it.each([
     expect(selection.getExpectedSelectionLength()).toBe(matches.length);
 });
 
-it.each(['swap', 'unchanged', 'unfiltered'])('checks the original hidden selection after collapsing the excluded group (%s)', async (mode) => {
-    const { manager, table, orders, order, grouping, selection, ticket, other } = await useTicketTable(true, OrderStatus.Prepared);
+it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export unchanged'])('checks the original hidden selection before a bulk action (%s)', async (mode) => {
+    const { manager, table, orders, order, grouping, selection, ticket, other, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
     const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
     if (mode !== 'unfiltered') {
         await orders.putAll([order(3)]);
@@ -251,26 +251,61 @@ it.each(['swap', 'unchanged', 'unfiltered'])('checks the original hidden selecti
     selection.toggleRow(excluded, false);
     expect(selection.getExpectedSelectionLength()).toBe(1);
 
-    if (mode !== 'unchanged') {
-        const second = new WebshopManager({} as SessionContext, manager.preview);
-        onTestFinished(() => second.closeDatabase());
-        vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
-        await second.tickets.putPatches(mode === 'swap' ? [
-            TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }),
-            TicketPrivate.patch({ id: replacement.id, secret: replacement.secret, scannedAt: null }),
-        ] : [TicketPrivate.patch({ id: other.id, secret: other.secret, scannedAt: new Date() })]);
-    }
-    table.setCollapsedFilter({ $and: [hidden, { $not: { status: { $eq: OrderStatus.Prepared } } }] }, { key: OrderStatus.Prepared, start: 0 });
-    await expect.poll(() => table.visibleCount).toBe(0);
-    await expect.poll(() => table.totalFilteredCount).toBe(2);
-    await expect.poll(() => table.fetchingData).toBe(false);
     const builder = new OrderActionBuilder({
         webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
     });
     const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    const opened = mode.startsWith('export') ? await selection.buildMenuSelection() : undefined;
+    const collapse = () => table.setCollapsedFilter({ $and: [hidden, { $not: { status: { $eq: OrderStatus.Prepared } } }] }, { key: OrderStatus.Prepared, start: 0 });
+    const delayed = pause();
+    const generation = table.groupCountGeneration;
+    if (mode === 'late count') {
+        const original = table.firstPageVersionCheck;
+        const count = fetcher.fetchCount.bind(fetcher);
+        const ready = pause();
+        vi.spyOn(fetcher, 'fetchCount').mockImplementationOnce(async (...args) => {
+            const result = await count(...args);
+            ready.resume();
+            await delayed.pending;
+            return result;
+        });
+        collapse();
+        await ready.pending;
+        await expect.poll(() => table.firstPageVersionCheck).not.toBe(original);
+        await expect.poll(() => table.fetchingData).toBe(false);
+    }
+
+    const swap = mode === 'swap' || mode === 'late count' || mode === 'export swap';
+    if (swap || mode === 'unfiltered') {
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        onTestFinished(() => second.closeDatabase());
+        vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+        const patches = swap
+            ? [
+                    TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }),
+                    TicketPrivate.patch({ id: replacement.id, secret: replacement.secret, scannedAt: null }),
+                ]
+            : [TicketPrivate.patch({ id: other.id, secret: other.secret, scannedAt: new Date() })];
+        await second.tickets.putPatches(patches);
+    }
+    if (mode.startsWith('export')) {
+        const exported = vi.spyOn(builder, 'exportToExcel').mockResolvedValue();
+        await builder.getActions().find(action => action.icon === 'download')!.handle(opened!.selection);
+        expect(exported.mock.calls.map(([items]) => items.map(item => item.id))).toEqual(swap ? [] : [['1']]);
+    } else {
+        if (mode === 'late count') {
+            delayed.resume();
+            await expect.poll(() => table.groupCountGeneration).toBeGreaterThan(generation);
+        } else {
+            collapse();
+        }
+        await expect.poll(() => table.visibleCount).toBe(0);
+    }
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await expect.poll(() => table.fetchingData).toBe(false);
     const menu = (await selection.buildMenuSelection())!;
     await builder.getStatusActions()[0].handle(menu.selection);
-    if (mode === 'swap') {
+    if (swap) {
         expect(markAs).not.toHaveBeenCalled();
         expect(menu.actions?.map(action => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
         await menu.actions![0].handle(menu.selection);

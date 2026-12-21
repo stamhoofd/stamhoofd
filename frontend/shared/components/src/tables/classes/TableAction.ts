@@ -207,7 +207,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
     }
 
     private requiresCurrentSelection(selection: TableActionSelection<T>) {
-        return selection.markedRowsAreSelected === false && (this.destructive || !this.allowAutoSelectAll);
+        return selection.markedRowsAreSelected === false && (selection.markedRows.size > 0 || this.destructive || !this.allowAutoSelectAll);
     }
 
     private getRefreshSort(selection: TableActionSelection<T>) {
@@ -329,7 +329,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 if (selection.isPageCurrent && !await selection.isPageCurrent()) {
                     membershipChanged = true;
                     refreshed = false;
-                    // A status action must not substitute a different order after the menu opened.
+                    // Exclusions and destructive actions must stay tied to the selection at menu opening.
                     if (requiresCurrentSelection) {
                         selection.onStaleSelection?.();
                         return { items: [], wereItemsFetched: true };

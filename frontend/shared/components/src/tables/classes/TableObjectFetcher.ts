@@ -102,7 +102,7 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     private isFirstSelectionCurrent?: () => Promise<boolean>;
-    private pageBeforeCollapse?: () => Promise<boolean>;
+    private selectionBeforeCollapse?: () => Promise<boolean>;
 
     nextRequest: LimitedFilteredRequest | null = null;
     // IndexedDB associates its cursor with the exact next request it returned.
@@ -140,14 +140,14 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     private async validateRetainedPage(validate: () => Promise<boolean>, signal: AbortSignal) {
-        const membership = this.selectionVersionCheck;
+        const membership = this.selectionBeforeCollapse;
         const current = await validate();
-        if (current || signal.aborted || validate !== this.pageBeforeCollapse || !membership) {
+        if (current || signal.aborted || !membership) {
             return current;
         }
         // A ticket scan can invalidate displayed rows without changing the selection.
         const stale = membership === validate || !await membership();
-        if (stale && !signal.aborted && validate === this.pageBeforeCollapse) {
+        if (stale && !signal.aborted && membership === this.selectionBeforeCollapse) {
             this.staleSelectionGeneration++;
         }
         return false;
@@ -240,7 +240,7 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     // With hidden rows a short page cannot correct a stale total after a refresh.
     reset(total = this.collapsed !== null, filteredCount = this.collapsed !== null, error: Error | null = null) {
-        this.pageBeforeCollapse = undefined;
+        this.selectionBeforeCollapse = undefined;
         this.recoveringHeading = undefined;
         this.groupCountGeneration++;
         this.restart(total, filteredCount, null, error);
@@ -375,7 +375,8 @@ export class TableObjectFetcher<O extends { id: string }> {
             this.reset(true, true);
             return;
         }
-        this.pageBeforeCollapse = this.firstPageVersionCheck;
+        // A visible count or heading can finish after the replacement page.
+        this.selectionBeforeCollapse = this.selectionVersionCheck;
         this.restart(false, false, group);
     }
 
@@ -556,7 +557,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         const fetchCount = async (request: CountFilteredRequest) => {
             const count = await this.objectFetcher.fetchCount(request, { signal, allowCachedRead });
             // The first page may already be visible when a slower count reads a newer snapshot.
-            if (!signal.aborted && this.isFirstPageCurrent && !await this.isFirstPageCurrent()) {
+            if (!signal.aborted && this.isFirstPageCurrent && !await this.validateRetainedPage(this.isFirstPageCurrent, signal)) {
                 recoverCount();
                 return null;
             }
@@ -748,7 +749,6 @@ export class TableObjectFetcher<O extends { id: string }> {
                 });
                 this.nextRequest = verifyEnd ? null : data.next ?? null;
                 this.skipPrefix = null;
-                this.pageBeforeCollapse = undefined;
                 this.pendingGroup = null;
                 if (this.nextRequest && objects.length > 0 && this.sort.length > 1) {
                     this.pageCursors.set(this.objects.length + objects.length, this.nextRequest);
