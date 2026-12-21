@@ -15,7 +15,7 @@ import { useOrganizationsRelationFetcher } from '../relation-fetchers/organizati
 import { useGetOrganizationUIFilterBuilders } from './organizations';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
-import { getPaymentMethodIcon, getPaymentStatusStyle } from '#payments/paymentIcons.ts';
+import { getPaymentMethodVisual, getPaymentStatusStyle } from '#payments/paymentIcons.ts';
 
 export class PaymentFilterBuilders {
     static get method() {
@@ -23,7 +23,7 @@ export class PaymentFilterBuilders {
             name: $t('%M7'),
             icon: 'card',
             options: Object.values(PaymentMethod).filter(m => m !== PaymentMethod.AccountDeductions).map((method) => {
-                return new MultipleChoiceUIFilterOption(PaymentMethodHelper.getNameCapitalized(method), method, { icon: getPaymentMethodIcon(method) });
+                return new MultipleChoiceUIFilterOption(PaymentMethodHelper.getNameCapitalized(method), method, getPaymentMethodVisual(method));
             }),
             wrapper: {
                 method: {
@@ -38,7 +38,7 @@ export class PaymentFilterBuilders {
             name: $t('%M7'),
             icon: 'card',
             options: Object.values(PaymentMethod).map((method) => {
-                return new MultipleChoiceUIFilterOption(PaymentMethodHelper.getNameCapitalized(method), method, { icon: getPaymentMethodIcon(method) });
+                return new MultipleChoiceUIFilterOption(PaymentMethodHelper.getNameCapitalized(method), method, getPaymentMethodVisual(method));
             }),
             wrapper: {
                 method: {

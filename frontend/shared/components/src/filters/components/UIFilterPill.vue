@@ -12,7 +12,7 @@
         :interactive="pill.interactive"
     >
         <template v-if="pill.visuals.length" #value-prefix>
-            <STThumbnailStack v-if="pill.visuals.every(visual => visual.image || visual.initials)" size="small">
+            <STThumbnailStack v-if="pill.visuals.every(visual => visual.src || visual.image || visual.initials)" size="small">
                 <FilterOptionIcon v-for="(visual, index) in pill.visuals" :key="index" :option="visual" />
             </STThumbnailStack>
             <template v-else>

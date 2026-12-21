@@ -13,11 +13,7 @@
 </template>
 
 <script lang="ts" setup>
-import bancontact from '@stamhoofd/assets/images/partners/icons/bancontact.svg';
-import bancontactPay from '@stamhoofd/assets/images/partners/icons/bancontact-pay.svg';
-import ideal from '@stamhoofd/assets/images/partners/icons/ideal.svg';
 import type { PaymentGeneral } from '@stamhoofd/structures';
-import { PaymentMethod } from '@stamhoofd/structures';
 import STTableRowFooter from '@stamhoofd/ui/layout/STTableRowFooter.vue';
 import STTableRowTitle from '@stamhoofd/ui/layout/STTableRowTitle.vue';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
@@ -26,7 +22,7 @@ import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { computed } from 'vue';
 import type { Column } from '#tables/classes/Column';
-import { getPaymentMethodIcon, getPaymentStatusStyle } from '#payments/paymentIcons.ts';
+import { getPaymentMethodVisual, getPaymentStatusStyle } from '#payments/paymentIcons.ts';
 
 const props = defineProps<{
     payment: PaymentGeneral;
@@ -34,15 +30,7 @@ const props = defineProps<{
 }>();
 
 const title = computed(() => props.payment.customer?.dynamicName || $t('Betaling'));
-const method = computed<{ src?: string; icon: string }>(() => {
-    const icon = getPaymentMethodIcon(props.payment.method, props.payment.type);
-    switch (props.payment.method) {
-        case PaymentMethod.Bancontact: return { src: bancontact, icon };
-        case PaymentMethod.Payconiq: return { src: bancontactPay, icon };
-        case PaymentMethod.iDEAL: return { src: ideal, icon };
-        default: return { icon };
-    }
-});
+const method = computed(() => getPaymentMethodVisual(props.payment.method, props.payment.type));
 
 const fields = computed(() => {
     const { payment, columns } = props;

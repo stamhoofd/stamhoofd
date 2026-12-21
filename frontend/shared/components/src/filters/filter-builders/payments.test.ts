@@ -1,3 +1,6 @@
+import bancontact from '@stamhoofd/assets/images/partners/icons/bancontact.svg';
+import bancontactPay from '@stamhoofd/assets/images/partners/icons/bancontact-pay.svg';
+import ideal from '@stamhoofd/assets/images/partners/icons/ideal.svg';
 import { PaymentMethod, PaymentStatus, PaymentType } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { PaymentFilterBuilders } from './payments';
@@ -12,11 +15,22 @@ describe('PaymentFilterBuilders', () => {
         ]);
     });
 
-    test('the method filter shows the icon of each method', () => {
-        const options = PaymentFilterBuilders.methodForMembershipOrganization.multipleChoiceOptions;
+    test('the method filter shows the logo or icon of each method', () => {
+        const visuals: Record<PaymentMethod, { icon: string; src?: string }> = {
+            [PaymentMethod.Unknown]: { icon: 'help' },
+            [PaymentMethod.PointOfSale]: { icon: 'location' },
+            [PaymentMethod.Transfer]: { icon: 'bank' },
+            [PaymentMethod.DirectDebit]: { icon: 'date-time' },
+            [PaymentMethod.Bancontact]: { icon: 'card', src: bancontact },
+            [PaymentMethod.iDEAL]: { icon: 'bank', src: ideal },
+            [PaymentMethod.Payconiq]: { icon: 'card', src: bancontactPay },
+            [PaymentMethod.CreditCard]: { icon: 'card' },
+            [PaymentMethod.AccountDeductions]: { icon: 'arrow-swap' },
+        };
 
-        expect(options.map(o => o.value)).toEqual(Object.values(PaymentMethod));
-        expect(options.map(o => o.icon)).toEqual(['help', 'location', 'bank', 'date-time', 'card', 'bank', 'card', 'card', 'arrow-swap']);
+        expect(PaymentFilterBuilders.methodForMembershipOrganization.multipleChoiceOptions.map(o => [o.value, { icon: o.icon, src: o.src }])).toEqual(
+            Object.values(PaymentMethod).map(method => [method, { src: undefined, ...visuals[method] }]),
+        );
         expect(PaymentFilterBuilders.method.multipleChoiceOptions.every(o => o.icon)).toBe(true);
     });
 
