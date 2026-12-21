@@ -4,7 +4,7 @@
  */
 export function getSharedOperatorLabels() {
     return {
-        equals: $t('Gelijk aan'),
-        notEquals: $t('Niet gelijk aan'),
+        equals: $t('%aGj'),
+        notEquals: $t('%aF1'),
     };
 }

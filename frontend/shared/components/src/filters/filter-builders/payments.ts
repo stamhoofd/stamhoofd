@@ -183,7 +183,7 @@ export function usePaymentsUIFilterBuilders() {
     const balanceItemRelation = new GroupUIFilterBuilder({
         name: $t('%Ly'),
         icon: 'links',
-        description: $t('Op basis van de betaalde items'),
+        description: $t('%aFi'),
         builderGroups: [
             {
                 builders: [

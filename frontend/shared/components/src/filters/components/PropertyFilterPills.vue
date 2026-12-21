@@ -42,8 +42,8 @@ const props = withDefaults(defineProps<{
 });
 
 const $t = useTranslate();
-const enabledLabel = $t('Gevraagd als');
-const optionalForSomeLabel = $t('Optioneel als');
+const enabledLabel = $t('%aFb');
+const optionalForSomeLabel = $t('%aFy');
 const optionalLabel = $t('%14p');
 const customizedLabel = $t('%1It');
 

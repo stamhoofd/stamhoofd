@@ -90,7 +90,7 @@ export function useBalanceItemRelationFilterBuilders() {
             new RelationFilterBuilder({
                 name: $t('%14Z'),
                 icon: 'group',
-                keywords: [$t('tak')],
+                keywords: [$t('%aEt')],
                 type: GroupType.Membership,
                 key: 'groupId',
                 wrapper: registrationWrapper,
@@ -250,7 +250,7 @@ export function useRegisterItemFilterBuilders() {
             new DateFilterBuilder({
                 name: $t('%17w'),
                 icon: 'calendar',
-                keywords: [$t('verjaardag')],
+                keywords: [$t('%aEo')],
                 key: 'birthDay',
                 wrapper: {
                     member: FilterWrapperMarker,
@@ -259,7 +259,7 @@ export function useRegisterItemFilterBuilders() {
             new MultipleChoiceFilterBuilder({
                 name: $t('%1d'),
                 icon: 'user',
-                keywords: [$t('geslacht')],
+                keywords: [$t('%aFI')],
                 options: [
                     new MultipleChoiceUIFilterOption($t('%XM'), Gender.Female),
                     new MultipleChoiceUIFilterOption($t('%XK'), Gender.Male),
@@ -644,7 +644,7 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
     const groupFilter = new RelationFilterBuilder({
         name: $t('%14Z'),
         icon: 'group',
-        keywords: [$t('tak')],
+        keywords: [$t('%aEt')],
         type: GroupType.Membership,
         key: 'groupIds',
         allowCreation: true,
@@ -684,8 +684,8 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
     // Activities that are open for members of this age: no minimum age or at most this age, and no maximum age or at least this age
     const ageFilter = new SimpleNumberFilterBuilder({
         name: $t('%9S'),
-        operator: $t('past bij'),
-        description: $t('Activiteiten voor deze leeftijd'),
+        operator: $t('%aFE'),
+        description: $t('%aGT'),
         icon: 'history',
         wrapper: {
             $and: [
@@ -836,7 +836,7 @@ export function getAuditLogUIFilterBuilders(context: AuditLogFilterContext) {
         icon: 'category',
         builderGroups: [
             { builders: [getAuditLogCategoryFilterBuilder(categories)] },
-            { title: $t('Types per categorie'), builders: typeFilters },
+            { title: $t('%aFV'), builders: typeFilters },
         ],
     });
     return [root, ...root.builders];

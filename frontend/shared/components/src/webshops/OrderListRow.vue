@@ -27,7 +27,7 @@ const props = defineProps<{
     columns: readonly Column<PrivateOrderWithTickets, any>[];
 }>();
 
-const title = computed(() => props.order.data.customer.name.trim() || $t('Bestelling'));
+const title = computed(() => props.order.data.customer.name.trim() || $t('%W6'));
 
 const fields = computed(() => {
     const { order, columns } = props;

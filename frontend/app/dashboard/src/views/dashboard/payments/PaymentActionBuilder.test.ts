@@ -109,9 +109,9 @@ test.each([true, false])('confirms only the count and total that will actually c
     const unchanged = payment('unchanged', 8000, paid);
     const first = payment('first', 1250, !paid);
     await mark([first, unchanged], paid);
-    expect(confirm.mock.calls[0][0].description).toBe($t('Je wijzigt 1 betaling van {amount}.', { amount: Formatter.price(1250) }));
+    expect(confirm.mock.calls[0][0].description).toBe($t('%aGQ', { amount: Formatter.price(1250) }));
     await mark([first, unchanged, payment('second', 2500, !paid)], paid);
-    expect(confirm.mock.calls[1][0].description).toBe($t('Je wijzigt {count} betalingen voor in totaal {amount}.', { count: 2, amount: Formatter.price(3750) }));
+    expect(confirm.mock.calls[1][0].description).toBe($t('%aF9', { count: 2, amount: Formatter.price(3750) }));
     expect(request).not.toHaveBeenCalled();
 });
 
@@ -230,7 +230,7 @@ test.each([PaymentMethod.Transfer, PaymentMethod.Bancontact])('rejects a selecti
     const online = method === PaymentMethod.Bancontact;
     const payment = PaymentGeneral.create({ method, price: online ? 12_5000 : 0, status: PaymentStatus.Created });
     expect(await mark([payment])).toBe(false);
-    expect(error).toHaveBeenCalledExactlyOnceWith(online ? $t('%MX') : $t('Je kan de betaalstatus van een betaling van nul euro niet wijzigen.'));
+    expect(error).toHaveBeenCalledExactlyOnceWith(online ? $t('%MX') : $t('%aGS'));
     expect(show).toHaveBeenCalledOnce();
     expect(confirm).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
@@ -250,7 +250,7 @@ test.each([true, false])('submits exactly the non-zero manual payments in a mixe
     const online = PaymentGeneral.create({ method: PaymentMethod.Bancontact, price: 9_0000, status });
     const zero = PaymentGeneral.create({ method: PaymentMethod.Transfer, price: 0, status });
     await mark([payment, online, zero], paid);
-    expect(confirm.mock.calls[0][0].description).toBe($t('Je wijzigt 1 betaling van {amount}.', { amount: Formatter.price(12_5000) }));
+    expect(confirm.mock.calls[0][0].description).toBe($t('%aGQ', { amount: Formatter.price(12_5000) }));
     expect(request).toHaveBeenCalledOnce();
     expect(request.mock.calls[0][0].body.getPatches()).toMatchObject([{ id: payment.id, status: paid ? PaymentStatus.Succeeded : PaymentStatus.Created }]);
 });

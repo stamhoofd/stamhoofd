@@ -1,7 +1,7 @@
 <template>
     <STMenu :title="list ? listTitle : title" :label="$t('%2J')">
         <template #prefix>
-            <STMenuSearch v-model="query" :placeholder="list ? $t('%KC') : $t('Filter op…')" />
+            <STMenuSearch v-model="query" :placeholder="list ? $t('%KC') : $t('%aGf')" />
         </template>
         <STMenuSection v-for="section of sections" :key="section.key" :title="section.title">
             <STMenuItem
@@ -168,7 +168,7 @@ const allSections = computed<FilterSheetSection[]>(() => {
     const andOrGroup: FilterSheetItem = {
         key: andOrGroupKey,
         builder: builder.value.andOrGroupBuilder,
-        label: $t('Filtergroep (en/of)'),
+        label: $t('%aEj'),
         icon: 'category',
     };
     // The last one: a questionnaire before it can have the same title

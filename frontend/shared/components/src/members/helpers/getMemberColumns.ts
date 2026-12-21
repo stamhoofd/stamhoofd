@@ -15,9 +15,9 @@ export function formatContinuousMembership(status: ContinuousMembershipStatus) {
         case ContinuousMembershipStatus.Full:
             return $t('%Nf');
         case ContinuousMembershipStatus.Partial:
-            return $t('Gedeeltelijk');
+            return $t('%aFj');
         case ContinuousMembershipStatus.None:
-            return $t('Geen aansluiting');
+            return $t('%aGm');
     }
 }
 

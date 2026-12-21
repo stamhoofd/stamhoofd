@@ -21,10 +21,10 @@ export function getNumberFilterOperators(): NumberFilterOperator[] {
     return [
         { mode: UINumberFilterMode.Equals, label: shared.equals, short: '=' },
         { mode: UINumberFilterMode.NotEquals, label: shared.notEquals, short: '≠' },
-        { mode: UINumberFilterMode.GreaterThan, label: $t('Groter dan'), short: '>' },
-        { mode: UINumberFilterMode.GreaterThanOrEqual, label: $t('Groter dan of gelijk aan'), short: '≥' },
-        { mode: UINumberFilterMode.LessThan, label: $t('Kleiner dan'), short: '<' },
-        { mode: UINumberFilterMode.LessThanOrEqual, label: $t('Kleiner dan of gelijk aan'), short: '≤' },
+        { mode: UINumberFilterMode.GreaterThan, label: $t('%aEh'), short: '>' },
+        { mode: UINumberFilterMode.GreaterThanOrEqual, label: $t('%aGE'), short: '≥' },
+        { mode: UINumberFilterMode.LessThan, label: $t('%aGO'), short: '<' },
+        { mode: UINumberFilterMode.LessThanOrEqual, label: $t('%aGn'), short: '≤' },
     ].map(operator => ({ ...operator, label: `${operator.label} (${operator.short})` }));
 }
 

@@ -298,7 +298,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                     new StringFilterBuilder({
                         name: $t('%1PP'),
                         icon: 'location',
-                        keywords: [$t('woonplaats'), $t('stad')],
+                        keywords: [$t('%aFg'), $t('%aFu')],
                         key: 'city',
                     }),
 
@@ -356,7 +356,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                     ifNotBase(new GroupUIFilterBuilder({
                         name: $t('%1EH'),
                         icon: 'links',
-                        description: $t('Op basis van hun leden'),
+                        description: $t('%aFH'),
                         builders: getOrganizationMemberUIFilterBuilders(),
                         wrapper: {
                             members: {
@@ -367,7 +367,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                     ifNotPlatform(ifNotBase(new GroupUIFilterBuilder({
                         name: $t('%K5'),
                         icon: 'links',
-                        description: $t('Op basis van hun beheerders'),
+                        description: $t('%aFG'),
                         builders: getOrganizationAdminUIFilterBuilders(),
                         wrapper: {
                             admins: {
@@ -378,7 +378,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                     ifNotBase(new GroupUIFilterBuilder({
                         name: $t('%1Ke'),
                         icon: 'links',
-                        description: $t('Gekoppelde vzw of bedrijf'),
+                        description: $t('%aGD'),
                         builders: getOrganizationCompanyFilterBuilders(),
                         wrapper: {
                             companies: {
@@ -389,7 +389,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                     ifNotBase(new GroupUIFilterBuilder({
                         name: $t('%tw'),
                         icon: 'links',
-                        description: $t('Met een documentsjabloon'),
+                        description: $t('%aFS'),
                         builderGroups: documentTemplateFilterBuilders[0].builderGroups,
                         wrapper: {
                             documentTemplates: {

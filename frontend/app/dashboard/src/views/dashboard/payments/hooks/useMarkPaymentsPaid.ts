@@ -23,7 +23,7 @@ async function markPaymentsPaid(context: SessionContext, payments: PaymentGenera
     if (!changes.length && payments.some(payment => !payment.canChangeStatus)) {
         const message = payments.some(payment => ![PaymentMethod.Unknown, PaymentMethod.Transfer, PaymentMethod.PointOfSale].includes(payment.method))
             ? $t('%MX')
-            : $t('Je kan de betaalstatus van een betaling van nul euro niet wijzigen.');
+            : $t('%aGS');
         Toast.error(message).show();
         return false;
     }
@@ -37,8 +37,8 @@ async function markPaymentsPaid(context: SessionContext, payments: PaymentGenera
     if (changes.length > 0) {
         const amount = Formatter.price(changes.reduce((total, payment) => total + payment.price, 0));
         const summary = changes.length === 1
-            ? $t('Je wijzigt 1 betaling van {amount}.', { amount })
-            : $t('Je wijzigt {count} betalingen voor in totaal {amount}.', { count: changes.length, amount });
+            ? $t('%aGQ', { amount })
+            : $t('%aF9', { count: changes.length, amount });
         const hasOrder = changes.some(payment => payment.webshopIds.length > 0);
         if (!await CenteredMessage.confirm({
             title: $t('%MY'),

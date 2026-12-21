@@ -21,32 +21,32 @@ export function getPropertyFilterTexts(subject: PropertyFilterSubject, audience:
     switch (audience) {
         case 'members':
             return {
-                onlySomeTitle: $t('Enkel voor sommige leden'),
-                onlySomeDescription: questionnaire ? $t('Andere leden krijgen deze vragenlijst niet te zien.') : $t('Andere leden krijgen deze vraag niet te zien.'),
-                optionalDescription: questionnaire ? $t('Leden kunnen deze vragenlijst overslaan.') : $t('Leden kunnen deze vraag leeg laten.'),
-                optionalDropdownLabel: $t('Voor wie is dit optioneel?'),
-                optionalForEveryone: $t('Voor iedereen'),
-                optionalForSome: $t('Voor sommige leden'),
-                optionalForNobody: $t('Voor niemand'),
+                onlySomeTitle: $t('%aGK'),
+                onlySomeDescription: questionnaire ? $t('%aEp') : $t('%aGW'),
+                optionalDescription: questionnaire ? $t('%aEy') : $t('%aFO'),
+                optionalDropdownLabel: $t('%aFW'),
+                optionalForEveryone: $t('%aEl'),
+                optionalForSome: $t('%aGi'),
+                optionalForNobody: $t('%aEs'),
             };
         case 'orders':
             return {
-                onlySomeTitle: $t('Enkel voor sommige bestellingen'),
-                onlySomeDescription: questionnaire ? $t('Bij andere bestellingen tonen we deze vragenlijst niet.') : $t('Bij andere bestellingen tonen we deze vraag niet.'),
-                optionalDescription: questionnaire ? $t('Bestellers kunnen deze vragenlijst overslaan.') : $t('Bestellers kunnen deze vraag leeg laten.'),
-                optionalDropdownLabel: $t('Voor welke bestellingen is dit optioneel?'),
-                optionalForEveryone: $t('Voor elke bestelling'),
-                optionalForSome: $t('Voor sommige bestellingen'),
-                optionalForNobody: $t('Voor geen enkele bestelling'),
+                onlySomeTitle: $t('%aGh'),
+                onlySomeDescription: questionnaire ? $t('%aFK') : $t('%aFl'),
+                optionalDescription: questionnaire ? $t('%aFZ') : $t('%aGp'),
+                optionalDropdownLabel: $t('%aFz'),
+                optionalForEveryone: $t('%aFw'),
+                optionalForSome: $t('%aGC'),
+                optionalForNobody: $t('%aF3'),
             };
         case 'other':
             return {
-                onlySomeTitle: $t('Enkel in sommige gevallen'),
-                onlySomeDescription: questionnaire ? $t('In andere gevallen tonen we deze vragenlijst niet.') : $t('In andere gevallen tonen we deze vraag niet.'),
-                optionalDescription: questionnaire ? $t('Deze vragenlijst mag leeg blijven.') : $t('Deze vraag mag leeg blijven.'),
-                optionalDropdownLabel: $t('Wanneer is dit optioneel?'),
+                onlySomeTitle: $t('%aGc'),
+                onlySomeDescription: questionnaire ? $t('%aEz') : $t('%aGe'),
+                optionalDescription: questionnaire ? $t('%aFP') : $t('%aFv'),
+                optionalDropdownLabel: $t('%aGd'),
                 optionalForEveryone: $t('%bW'),
-                optionalForSome: $t('In sommige gevallen'),
+                optionalForSome: $t('%aG9'),
                 optionalForNobody: $t('%1Io'),
             };
     }

@@ -191,10 +191,6 @@
     "original": "Een terugvordering maakt een eerder gelukte betaling van een lid of supporter ongedaan, zonder enige tussenkomst van jouw groep. Bv. bij een laattijdig mislukte betaling of een terugvordering via de creditcard of bank.",
     "translation": "A chargeback reverses a previously successful payment from a member or supporter, without any action needed from your group. For example, this can happen because of a late failed payment, or if a payment is reversed by the credit card company or bank."
   },
-  "%1IK": {
-    "original": "Filter op groep waarvoor is ingeschreven",
-    "translation": "Filter by group you are registered for"
-  },
   "%1Jh": {
     "original": "De groep verbonden aan deze inschrijving",
     "translation": "The group linked to this registration"
@@ -231,10 +227,6 @@
     "original": "Betalingen van groepen",
     "translation": "Payments from groups"
   },
-  "%1MO": {
-    "original": "Filter leden die wel of geen geverifieerd account hebben om de gegevens van leden te wijzigen via ‘Mijn account’.",
-    "translation": "Filter members who do or do not have a verified account to edit members’ data through 'My account'."
-  },
   "%1Mq": {
     "original": "De groep {{org}} werd aangemaakt",
     "translation": "The group {{org}} has been created"
@@ -262,10 +254,6 @@
   "%1P9": {
     "original": "Wat voor groep?",
     "translation": "What type of group?"
-  },
-  "%1PD": {
-    "original": "Groep waar de aansluiting aan aangerekend is",
-    "translation": "Group to which the affiliation is charged"
   },
   "%1PI": {
     "original": "Groep",
@@ -462,10 +450,6 @@
   "%1da": {
     "original": "Via deze koppeling zet je gegevens van Ravot automatisch over naar de groepsadministratie van Scouts en Gidsen Vlaanderen.",
     "translation": "Using this connection, you can automatically transfer data from Ravot to the group administration of Scouts en Gidsen Vlaanderen."
-  },
-  "%1dr": {
-    "original": "Filter alle groepen die een beheerder hebben die aan deze voorwaarden voldoet.",
-    "translation": "Filter all groups with an administrator who meets these criteria."
   },
   "%1e9": {
     "original": "Wissel via de knop links bovenaan tussen het beheerdersportaal en ‘Mijn account’.",
@@ -787,10 +771,6 @@
     "original": "Alle groepen in {name}",
     "translation": "All groups in {name}"
   },
-  "%7f": {
-    "original": "Filter alle groepen die een lid hebben die aan deze voorwaarden voldoet.",
-    "translation": "Filter all groups that have a member who meets these conditions."
-  },
   "%7g": {
     "original": "Aansluiting KSA Nationaal",
     "translation": "Affiliation KSA Nationaal"
@@ -1030,10 +1010,6 @@
   "%BP": {
     "original": "Aanrekening via KSA Nationaal",
     "translation": "Invoicing via KSA National"
-  },
-  "%BQ": {
-    "original": "Sommige aansluitingen verlopen via KSA Nationaal (lid betaalt rechtstreeks aan de koepel) en worden dus ook niet echt aangerekend aan een individuele groep. Je kan deze via deze filter uitsluiten.",
-    "translation": "Some affiliations run via KSA National (member pays directly to the umbrella organisation) and are therefore not really charged to an individual group. You can exclude these via this filter."
   },
   "%BR": {
     "original": "Lid betaalt rechtstreeks aan KSA Nationaal",
@@ -1278,10 +1254,6 @@
   "%ZbD": {
     "original": "{member} is al gekend in ons systeem, maar jouw e-mailadres ({email}) is er niet aan gekoppeld. We kunnen dus niet verifiëren of jij ({email}) wel toegang mag hebben tot {member}: jouw toegang is om veiligheidsredenen geblokkeerd. Om toegang te krijgen heb je de beveiligingscode nodig. Ofwel log je uit en log je daarna opnieuw in met een e-mailadres dat wél al gekend is in het systeem. Neem contact op met de groep om te achterhalen welk e-mailadres dat is, of om een ander e-mailadres toe te kennen aan {member}.",
     "translation": "{member} is already known in our system, but your email address ({email}) is not linked to this account. Because of this, we cannot verify whether you ({email}) are allowed to access {member}: for security reasons, your access has been blocked. To get access, you will need the security code. Alternatively, you can log out and then log back in with an email address that is already recognized by the system. Contact your group to find out which email address that is or to have a different email address linked to {member}."
-  },
-  "%Zbm": {
-    "original": "Filter op groepen met een documentsjabloon dat aan bepaalde voorwaarden voldoet.",
-    "translation": "Filter by groups with a document template that meets certain criteria."
   },
   "%Zd7": {
     "original": "Stel de betaling uit, bv. voor gespreid betalen of een proefperiode. Het verschijnt pas als snelle actie in ‘Mijn account’ vanaf één week voor deze datum (samen met een eventuele automatische e-mail) en moet betaald zijn tegen de ingevulde datum. Het is mogelijk om het al vroeger te betalen, via “Betalingen en openstaande rekening” in ‘Mijn account’ (iets meer verstopt).",
@@ -1670,6 +1642,10 @@
   "%aEg": {
     "original": "De gegevens van deze groep zijn verwijderd. Ze kan niet opnieuw geactiveerd worden.",
     "translation": "This group's data has been deleted. The group cannot be reactivated."
+  },
+  "%aGG": {
+    "original": "Groep van de inschrijving",
+    "translation": "Registration group"
   },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw groep moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",

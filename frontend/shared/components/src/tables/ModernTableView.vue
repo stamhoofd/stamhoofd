@@ -89,7 +89,7 @@
                 {{ errorMessage }}
 
                 <button v-if="offerClearFilters" class="button text" type="button" @click="clearFilter">
-                    {{ activeFilterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
+                    {{ activeFilterCount === 1 ? $t('%aEq') : $t('%aFY') }}
                 </button>
                 <button v-else class="button text" type="button" @click="refresh">
                     {{ $t('%Y9') }}
@@ -110,10 +110,10 @@
                 {{ $t('%gF') }}
             </p>
             <p v-else-if="totalFilteredCount === 0" class="info-box with-button">
-                {{ activeFilterCount === 1 ? $t('Geen resultaten met deze filter') : $t('Geen resultaten met deze filters') }}
+                {{ activeFilterCount === 1 ? $t('%aG1') : $t('%aEk') }}
 
                 <button class="button text" type="button" @click="clearFilter">
-                    {{ activeFilterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
+                    {{ activeFilterCount === 1 ? $t('%aEq') : $t('%aFY') }}
                 </button>
             </p>
         </main>

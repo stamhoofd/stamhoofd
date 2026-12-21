@@ -40,8 +40,8 @@ defineSlots<{
 }>();
 
 const $t = useTranslate();
-const label = $t('Actieve filters');
-const addLabel = $t('Filter toevoegen');
+const label = $t('%aF6');
+const addLabel = $t('%aFk');
 const clearLabel = $t('%fE');
 </script>
 

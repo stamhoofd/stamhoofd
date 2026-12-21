@@ -22,7 +22,7 @@ function getLegacyTranslate(): TranslateFunction {
 
 /**
  * Translates a key, e.g. `const $t = useTranslate()` and `$t('%KC')`. Keep the name $t: the translation tooling
- * finds keys by `$t('...')`.
+ * finds keys by `$t('%aG0')`.
  */
 export function useTranslate(): TranslateFunction {
     return inject(TranslateKey, null) ?? getLegacyTranslate();

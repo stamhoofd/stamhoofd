@@ -55,7 +55,7 @@ const props = defineProps<{
 
 const show = useShow();
 const navigationController = useNavigationController();
-const title = $t('Filters');
+const title = $t('%aF2');
 
 const { isOrGroup, pills, remove, clear } = useRootFilterPills(() => props.filter);
 const { editFilterInGroup, openSegment, presentGroupPopover, presentModeSheet } = useEditFilterInGroup();

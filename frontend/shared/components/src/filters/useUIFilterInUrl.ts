@@ -157,7 +157,7 @@ export function useUIFilterInUrl(selectedUIFilter: Ref<UIFilter | null>, builder
             restore(text);
         } catch (e) {
             console.error('Ignored the filter in the URL', text, e);
-            Toast.error($t('We konden de filter in de link niet toepassen.')).show();
+            Toast.error($t('%aGl')).show();
         }
     } else {
         const storedText = takeStoredFilterOfPage(viewUrl);

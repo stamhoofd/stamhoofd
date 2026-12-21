@@ -55,7 +55,7 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
         customerData.push(new StringFilterBuilder({
             name: $t('%wD'),
             icon: 'smartphone',
-            keywords: [$t('gsm')],
+            keywords: [$t('%aFA')],
             key: 'phone',
         }));
     }
@@ -255,7 +255,7 @@ function getPaymentGroupFilterBuilder() {
     return new GroupUIFilterBuilder({
         name: $t('%1Pr'),
         icon: 'links',
-        description: $t('Betalingen van de bestelling'),
+        description: $t('%aGJ'),
         builders: paymentFilterBuilders,
         wrapper: {
             payments: {

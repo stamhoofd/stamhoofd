@@ -1,7 +1,7 @@
 <template>
     <STMenu :title="title" width="wide">
         <template #list-prefix>
-            <STConditionList ref="conditions" v-model:mode="mode" :label="title" :empty-hint="group.builder.isRelation ? undefined : $t('Voeg voorwaarden toe die je met en/of combineert')" @add="add">
+            <STConditionList ref="conditions" v-model:mode="mode" :label="title" :empty-hint="group.builder.isRelation ? undefined : $t('%aFX')" @add="add">
                 <UIFilterPill
                     v-for="child of group.filters"
                     :key="child.id"
@@ -44,7 +44,7 @@ const props = withDefaults(defineProps<{
     /** “Filtergroep” by default, the name of a relation. */
     title?: string;
 } & Pick<UIFilterSheetHandlers, 'saveHandler'>>(), {
-    title: () => $t('Filtergroep'),
+    title: () => $t('%aGs'),
 });
 
 const show = useShow();

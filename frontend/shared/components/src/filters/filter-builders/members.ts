@@ -185,7 +185,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             quickFilters.push(new RelationFilterBuilder({
                 name: $t('%wH'),
                 icon: 'group',
-                keywords: [$t('tak')],
+                keywords: [$t('%aEt')],
                 type: GroupType.Membership,
                 key: 'groupId',
                 wrapper: registrationWrapper,
@@ -332,10 +332,10 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 name: $t('%7E'),
                 icon: 'membership',
                 options: [
-                    new MultipleChoiceUIFilterOption($t('%1H0'), 'Active'),
-                    new MultipleChoiceUIFilterOption($t('%1IH'), 'Trial'),
-                    new MultipleChoiceUIFilterOption($t('%7F'), 'Expiring'),
-                    new MultipleChoiceUIFilterOption($t('%7G'), 'Inactive'),
+                    new MultipleChoiceUIFilterOption($t('%1H0'), 'Active', { icon: 'success', color: 'success' }),
+                    new MultipleChoiceUIFilterOption($t('%1IH'), 'Trial', { icon: 'trial', color: 'secondary' }),
+                    new MultipleChoiceUIFilterOption($t('%7F'), 'Expiring', { icon: 'clock', color: 'warning' }),
+                    new MultipleChoiceUIFilterOption($t('%7G'), 'Inactive', { icon: 'disabled-bold', color: 'error' }),
                 ],
                 wrapFilter: (f: StamhoofdFilter) => {
                     const choices = Array.isArray(f) ? f : [f];
@@ -648,7 +648,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         new StringFilterBuilder({
             name: $t('%7c'),
             icon: 'smartphone',
-            keywords: [$t('gsm')],
+            keywords: [$t('%aFA')],
             key: 'phone',
         }),
     );
@@ -657,7 +657,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         new StringFilterBuilder({
             name: $t('%7d'),
             icon: 'smartphone',
-            keywords: [$t('gsm')],
+            keywords: [$t('%aFA')],
             key: 'parentPhone',
         }),
     );
@@ -702,7 +702,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         new StringFilterBuilder({
             name: $t('%1PP'),
             icon: 'location',
-            keywords: [$t('woonplaats'), $t('stad')],
+            keywords: [$t('%aFg'), $t('%aFu')],
             key: 'city',
             wrapper: {
                 $or: [
@@ -783,7 +783,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             new GroupUIFilterBuilder({
                 name: $t('%c0'),
                 icon: 'links',
-                description: isCurrentPeriod ? $t('Enkel het huidige werkjaar') : $t('Enkel het geselecteerde werkjaar'),
+                description: isCurrentPeriod ? $t('%aGP') : $t('%aFh'),
                 builderGroups: getRegistrationFilters({ periodId: filterPeriodId, showCount: scope.type === 'all' }).value,
                 wrapper: currentRegistrationWrapper(filterPeriodId, FilterWrapperMarker),
             }),
@@ -796,7 +796,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             new GroupUIFilterBuilder({
                 name: $t('%BU'),
                 icon: 'links',
-                description: $t('Ook vorige werkjaren'),
+                description: $t('%aFn'),
                 builderGroups: getRegistrationFilters({ showCount: scope.type === 'all' }).value,
                 wrapper: registrationWrapper,
             }),
@@ -807,7 +807,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 new GroupUIFilterBuilder({
                     name: $t('%BV'),
                     icon: 'links',
-                    description: $t('Een aansluiting van het lid'),
+                    description: $t('%aF0'),
                     builderGroups: membershipFilters.value,
                     wrapper: {
                         platformMemberships: {
@@ -884,7 +884,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             new GroupUIFilterBuilder({
                 name: $t('%c2'),
                 icon: 'links',
-                description: $t('Ook vroegere functies'),
+                description: $t('%aFx'),
                 builders: responsibilitiesFilters,
                 wrapper: {
                     responsibilities: {
@@ -954,7 +954,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
     otherData.push(simpleBooleanFilterFactory({
         name: $t('%1MN'),
         icon: 'key',
-        description: $t('Accounts die het lid beheren'),
+        description: $t('%aEx'),
         optionNames: {
             true: $t('%1MP'),
             false: $t('%1MQ'),
@@ -1037,7 +1037,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
     otherData.push(simpleMultipleChoiceFilterFactory({
         name: $t('%17z'),
         icon: 'warning',
-        description: $t('Niet ingevulde gegevens'),
+        description: $t('%aGg'),
         filterMode: MultipleChoiceUIFilterMode.Or,
         options: missingDataOptions,
     }));
@@ -1214,7 +1214,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
                 new MultipleChoiceFilterBuilder({
                     name: $t('%Bb'),
                     icon: 'lock',
-                    description: $t('Niet meer aan te passen'),
+                    description: $t('%aF7'),
                     options: [
                         new MultipleChoiceUIFilterOption($t('%Bb'), true),
                         new MultipleChoiceUIFilterOption($t('%Bd'), false),
@@ -1244,7 +1244,7 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
                 new MultipleChoiceFilterBuilder({
                     name: $t('%BP'),
                     icon: 'receipt',
-                    description: $t('Lid betaalt rechtstreeks'),
+                    description: $t('%aFU'),
                     options: [
                         new MultipleChoiceUIFilterOption($t('%BR'), true),
                         new MultipleChoiceUIFilterOption($t('%BS'), false),
@@ -1393,7 +1393,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
         all.push(new DateFilterBuilder({
             name: $t('%17w'),
             icon: 'calendar',
-            keywords: [$t('verjaardag')],
+            keywords: [$t('%aEo')],
             key: 'birthDay',
             allowCreation: options.withoutProperty !== 'birthDay',
         }));
@@ -1412,10 +1412,10 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
             name: $t('%1d'),
             icon: 'user',
             allowCreation: options.withoutProperty !== 'gender',
-            keywords: [$t('geslacht')],
+            keywords: [$t('%aFI')],
             options: [
-                new MultipleChoiceUIFilterOption($t('%XM'), Gender.Female),
-                new MultipleChoiceUIFilterOption($t('%XK'), Gender.Male),
+                new MultipleChoiceUIFilterOption($t('%XM'), Gender.Female, { icon: 'female', color: 'tertiary' }),
+                new MultipleChoiceUIFilterOption($t('%XK'), Gender.Male, { icon: 'male', color: 'primary' }),
                 new MultipleChoiceUIFilterOption($t('%1JG'), Gender.Other),
             ],
             wrapper: {

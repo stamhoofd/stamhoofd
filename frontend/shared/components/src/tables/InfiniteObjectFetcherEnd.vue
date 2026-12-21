@@ -4,7 +4,7 @@
             {{ errorMessage }}
 
             <button v-if="offerClearFilter" class="button text" type="button" @click="emit('clearFilter')">
-                {{ filterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
+                {{ filterCount === 1 ? $t('%aEq') : $t('%aFY') }}
             </button>
             <button v-else class="button text" type="button" @click="fetcher.reset()">
                 {{ $t('%Y9') }}
@@ -13,10 +13,10 @@
         <template v-else-if="!fetcher.hasMoreObjects && fetcher.objects.length === 0">
             <slot name="empty">
                 <p v-if="filterCount > 0" class="info-box with-button">
-                    {{ filterCount === 1 ? $t('Geen resultaten met deze filter') : $t('Geen resultaten met deze filters') }}
+                    {{ filterCount === 1 ? $t('%aG1') : $t('%aEk') }}
 
                     <button class="button text" type="button" @click="emit('clearFilter')">
-                        {{ filterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
+                        {{ filterCount === 1 ? $t('%aEq') : $t('%aFY') }}
                     </button>
                 </p>
                 <p v-else class="info-box">

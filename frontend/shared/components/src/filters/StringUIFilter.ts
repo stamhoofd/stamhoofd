@@ -18,8 +18,8 @@ export type StringFilterOperator = { mode: StringFilterMode; label: string; shor
 export function getStringFilterOperators(): StringFilterOperator[] {
     const shared = getSharedOperatorLabels();
     return [
-        { mode: StringFilterMode.Contains, label: $t('Bevat'), short: $t('%bb') },
-        { mode: StringFilterMode.NotContains, label: $t('Bevat niet'), short: $t('%bc') },
+        { mode: StringFilterMode.Contains, label: $t('%aFe'), short: $t('%bb') },
+        { mode: StringFilterMode.NotContains, label: $t('%aEm'), short: $t('%bc') },
         { mode: StringFilterMode.Equals, label: shared.equals, short: $t('%1G1') },
         { mode: StringFilterMode.NotEquals, label: shared.notEquals, short: $t('%bT') },
         { mode: StringFilterMode.Empty, label: $t('%bj'), short: $t('%bd') },

@@ -18,7 +18,7 @@ export function createPhoneFilterSheet(filter: GroupUIFilter): ComponentWithProp
     const sheet: ComponentWithProperties = new ComponentWithProperties(NavigationController, {
         root: AsyncComponent(() => import('./UIFilterSheetRootView.vue'), {
             filter,
-            title: $t('Filters'),
+            title: $t('%aF2'),
             appliedHandler: async () => {
                 const navigationController = sheet.componentInstance() as InstanceType<typeof NavigationController> | null;
                 if (!navigationController) {

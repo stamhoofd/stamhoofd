@@ -215,10 +215,6 @@
     "original": "Een terugvordering maakt een eerder gelukte betaling van een lid of supporter ongedaan, zonder enige tussenkomst van jouw eenheid. Bv. bij een laattijdig mislukte betaling of een terugvordering via de creditcard of bank.",
     "translation": "Un remboursement annule un paiement précédemment réussi d’un membre ou supporter, sans intervention de votre unité. Par exemple, en cas de paiement tardif échoué ou de remboursement via la carte de crédit ou la banque."
   },
-  "%1IK": {
-    "original": "Filter op eenheid waarvoor is ingeschreven",
-    "translation": "Filtre sur l'unité pour laquelle l'inscription a été faite"
-  },
   "%1IT": {
     "original": "De einddatum van de inschrijving ligt buiten het geselecteerde scoutsjaar.",
     "translation": "La date de fin de l'inscription se trouve en dehors de l'année scoute sélectionnée."
@@ -290,10 +286,6 @@
   "%1P9": {
     "original": "Wat voor eenheid?",
     "translation": "Quel type d’unité ?"
-  },
-  "%1PD": {
-    "original": "Eenheid waar de aansluiting aan aangerekend is",
-    "translation": "Unité à laquelle l’affiliation est imputée"
   },
   "%1PI": {
     "original": "Eenheid",
@@ -518,10 +510,6 @@
   "%1da": {
     "original": "Via deze koppeling zet je gegevens van Keeo automatisch over naar de groepsadministratie van Scouts en Gidsen Vlaanderen.",
     "translation": "Grâce à ce lien, vous transférez automatiquement les données de Keeo vers l’administration de groupe de Scouts et Guides de Flandre."
-  },
-  "%1dr": {
-    "original": "Filter alle eenheden die een beheerder hebben die aan deze voorwaarden voldoet.",
-    "translation": "Filtrez toutes les unités dont un administrateur correspond à ces critères."
   },
   "%1e6": {
     "original": "Je kan geen categorie met bundelkortingen verplaatsen naar een ander scoutsjaar. Verwijder de bundelkortingen eerst.",
@@ -891,10 +879,6 @@
     "original": "Scoutsjaar",
     "translation": "Année scoute"
   },
-  "%7f": {
-    "original": "Filter alle eenheden die een lid hebben die aan deze voorwaarden voldoet.",
-    "translation": "Filtrer toutes les unités qui ont un membre qui répond à ces conditions."
-  },
   "%7g": {
     "original": "Aansluiting FOS Open Scouting",
     "translation": "Connexion FOS Open Scouting"
@@ -1014,10 +998,6 @@
   "%8T": {
     "original": "Stappenplan opstart scoutsjaar",
     "translation": "Guide étape par étape pour le démarrage de l'année scoute"
-  },
-  "%8U": {
-    "original": "Filter op leden die een inschrijving (zowel huidig scoutsjaar of in een afgelopen scoutsjaar) heeft die aan deze voorwaarden voldoet.",
-    "translation": "Filtrez les membres qui ont une inscription (année scoute actuelle ou année scoute passée) qui répond aux conditions."
   },
   "%8X": {
     "original": "Onbekend scoutsjaar",
@@ -1214,10 +1194,6 @@
   "%BP": {
     "original": "Aanrekening via FOS Open Scouting",
     "translation": "Facturation via FOS Open Scouting"
-  },
-  "%BQ": {
-    "original": "Sommige aansluitingen verlopen via FOS Open Scouting (lid betaalt rechtstreeks aan de koepel) en worden dus ook niet echt aangerekend aan een individuele eenheid. Je kan deze via deze filter uitsluiten.",
-    "translation": "Certaines connexions passent par FOS Open Scouting (le membre paie directement à la fédération) et ne sont donc pas réellement facturées à une unité individuelle. Vous pouvez les exclure via ce filtre."
   },
   "%BR": {
     "original": "Lid betaalt rechtstreeks aan FOS Open Scouting",
@@ -1514,10 +1490,6 @@
   "%Zbb": {
     "original": "Vorig scoutsjaar",
     "translation": "Année scoute précédente"
-  },
-  "%Zbm": {
-    "original": "Filter op eenheden met een documentsjabloon dat aan bepaalde voorwaarden voldoet.",
-    "translation": "Filtrer les unités ayant un modèle de document qui remplit certaines conditions."
   },
   "%Zbp": {
     "original": "Naam van het scoutsjaar geassocieerd aan dit item",
@@ -2042,6 +2014,22 @@
   "%aEg": {
     "original": "De gegevens van deze eenheid zijn verwijderd. Ze kan niet opnieuw geactiveerd worden.",
     "translation": "Les données de cette unité ont été supprimées. Elle ne peut pas être réactivée."
+  },
+  "%aFh": {
+    "original": "Enkel het geselecteerde scoutsjaar",
+    "translation": "Uniquement l’année scoute sélectionnée"
+  },
+  "%aFn": {
+    "original": "Ook vorige scoutsjaren",
+    "translation": "Inclure les années scoutes précédentes"
+  },
+  "%aGG": {
+    "original": "Eenheid van de inschrijving",
+    "translation": "Unité liée à l’inscription"
+  },
+  "%aGP": {
+    "original": "Enkel het huidige scoutsjaar",
+    "translation": "Uniquement l’année scoute en cours"
   },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw eenheid moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",

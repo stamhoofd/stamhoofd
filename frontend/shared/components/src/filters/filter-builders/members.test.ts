@@ -390,7 +390,7 @@ describe('Huidige inschrijving relation filter', () => {
             },
         });
         expect(readFilter(root, filter).builder).toBe(currentRegistration);
-        expect(currentRegistration.description).toBe($t('Enkel het geselecteerde werkjaar'));
+        expect(currentRegistration.description).toBe($t('%aFh'));
     });
 
     test.each([
@@ -401,7 +401,7 @@ describe('Huidige inschrijving relation filter', () => {
         const { currentRegistration } = getCurrentRegistration({ scope });
         expect(findBuilder(currentRegistration.builders, $t('%14Z'), RelationFilterBuilder).relationFetcher.filter).toHaveProperty('periodId', currentPeriodId);
         expect(buildAgeGroupFilter(currentRegistration)).toHaveProperty('registrations.$elemMatch.$and.1', { periodId: currentPeriodId });
-        expect(currentRegistration.description).toBe($t('Enkel het huidige werkjaar'));
+        expect(currentRegistration.description).toBe($t('%aGP'));
     });
 
     test('in a table of the current period of an organization on the platform, which differs from the platform period, says the current year', () => {
@@ -410,7 +410,7 @@ describe('Huidige inschrijving relation filter', () => {
         const { builders } = getFilterBuilders({ platform, organization, app: 'dashboard', scope: { type: 'registered', periodId: currentPeriodId } });
         const currentRegistration = findBuilder(builders, $t('%c0'), GroupUIFilterBuilder);
         expect(currentRegistration.wrapper).toHaveProperty('registrations.$elemMatch.$and.1', { periodId: currentPeriodId });
-        expect(currentRegistration.description).toBe($t('Enkel het huidige werkjaar'));
+        expect(currentRegistration.description).toBe($t('%aGP'));
     });
 
     test('in a platform table of a past period, filters on that period', () => {
@@ -779,7 +779,7 @@ describe('questionnaires in the member filters', () => {
 
         const advanced = sections().at(-1);
         expect(advanced?.title).toBe($t('%HQ'));
-        expect(advanced?.items.at(-1)).toEqual([$t('Filtergroep (en/of)'), null]);
+        expect(advanced?.items.at(-1)).toEqual([$t('%aEj'), null]);
     });
 
     test('are groups just before the advanced filters in the conditions of member data', () => {

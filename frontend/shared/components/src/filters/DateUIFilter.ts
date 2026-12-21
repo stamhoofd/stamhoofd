@@ -33,10 +33,10 @@ export type DateFilterOperator = {
  */
 export function getDateFilterOperators(nullable: boolean): DateFilterOperator[] {
     return [
-        { key: UIDateFilterMode.Equals, mode: UIDateFilterMode.Equals, empty: false, label: $t('%Zoo'), short: $t('op') },
-        { key: UIDateFilterMode.NotEquals, mode: UIDateFilterMode.NotEquals, empty: false, label: $t('Niet op'), short: $t('niet op') },
-        { key: UIDateFilterMode.GreaterThan, mode: UIDateFilterMode.GreaterThan, empty: false, label: $t('Na'), short: $t('na') },
-        { key: UIDateFilterMode.LessThan, mode: UIDateFilterMode.LessThan, empty: false, label: $t('Voor'), short: $t('voor') },
+        { key: UIDateFilterMode.Equals, mode: UIDateFilterMode.Equals, empty: false, label: $t('%Zoo'), short: $t('%t3') },
+        { key: UIDateFilterMode.NotEquals, mode: UIDateFilterMode.NotEquals, empty: false, label: $t('%aGF'), short: $t('%aFL') },
+        { key: UIDateFilterMode.GreaterThan, mode: UIDateFilterMode.GreaterThan, empty: false, label: $t('%aGR'), short: $t('%aFB') },
+        { key: UIDateFilterMode.LessThan, mode: UIDateFilterMode.LessThan, empty: false, label: $t('%b7'), short: $t('%aG7') },
         ...(nullable
             ? [
                     { key: 'Empty', mode: UIDateFilterMode.Equals, empty: true, label: $t('%bj'), short: $t('%bd') },

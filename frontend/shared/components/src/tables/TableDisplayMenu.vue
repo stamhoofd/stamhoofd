@@ -1,7 +1,7 @@
 <template>
     <STFilterButton
         v-if="preferences.mode.value"
-        :label="$t('Weergave')"
+        :label="$t('%1Zb')"
         icon="sliders"
         aria-haspopup="dialog"
         :aria-expanded="open"
@@ -11,33 +11,33 @@
         v-if="open && preferences.mode.value"
         v-model:open="open"
         :anchor="anchor"
-        :title="$t('Weergave')"
-        :close-label="$t('Sluiten')"
+        :title="$t('%1Zb')"
+        :close-label="$t('%9b')"
         variant="menu"
         @keydown.esc.stop.prevent="open = false"
     >
-        <STMenu disable-pop :label="$t('Weergave')">
+        <STMenu disable-pop :label="$t('%1Zb')">
             <template #prefix>
                 <div ref="settings" class="display-settings">
                     <STSegmentedControl
                         v-if="!mobile && hasListRow"
                         size="small"
                         :items="['columns', 'list']"
-                        :labels="[$t('Kolommen'), $t('Lijst')]"
+                        :labels="[$t('%Zv9'), $t('%aG2')]"
                         :model-value="preferences.mode.value"
                         @update:model-value="preferences.setMode"
                     />
                     <div class="display-fields">
                         <template v-if="sortable.length">
                             <label class="display-field">
-                                <span>{{ $t('Sorteren op') }}</span>
-                                <STDropdown :label="$t('Sorteren op')" width="full" :model-value="sortBy?.id" @update:model-value="setSort">
+                                <span>{{ $t('%aEv') }}</span>
+                                <STDropdown :label="$t('%aEv')" width="full" :model-value="sortBy?.id" @update:model-value="setSort">
                                     <option v-for="column in sortable" :key="column.id" :value="column.id">{{ column.name }}</option>
                                 </STDropdown>
                             </label>
                             <label v-if="sortBy" class="display-field">
-                                <span>{{ $t('Volgorde rijen') }}</span>
-                                <STDropdown :label="$t('Volgorde rijen')" width="full" :model-value="sortDirection" @update:model-value="setSortDirection">
+                                <span>{{ $t('%aF5') }}</span>
+                                <STDropdown :label="$t('%aF5')" width="full" :model-value="sortDirection" @update:model-value="setSortDirection">
                                     <option v-for="(label, direction) in directions(sortBy)" :key="direction" :value="direction">{{ label }}</option>
                                 </STDropdown>
                             </label>
@@ -45,7 +45,7 @@
                     </div>
                 </div>
             </template>
-            <STMenuSection :title="list ? $t('Zichtbare gegevens') : $t('Kolommen')">
+            <STMenuSection :title="list ? $t('%yK') : $t('%Zv9')">
                 <STMenuItem
                     v-for="(column, index) in fields"
                     :key="list ? column.id : index"
@@ -142,7 +142,7 @@ const fieldNumbers = computed(() => {
 });
 
 function numberedLabel(name: string, index: number) {
-    return name + ' ' + $t('({index})', { index });
+    return name + ' ' + $t('%aFC', { index });
 }
 
 function fieldLabel(column: Field) {
@@ -192,20 +192,20 @@ function directions(column: Field) {
         case 'createdAt':
         case 'updatedAt':
         case 'validAt':
-            return { ASC: $t('Oudste eerst'), DESC: $t('Nieuwste eerst') };
+            return { ASC: $t('%aF8'), DESC: $t('%aGU') };
         case 'timeSlotDate':
         case 'timeSlotTime':
-            return { ASC: $t('Vroegste eerst'), DESC: $t('Laatste eerst') };
+            return { ASC: $t('%aFq'), DESC: $t('%aEn') };
         case 'number':
         case 'totalPrice':
         case 'openBalance':
         case 'amount':
-            return { ASC: $t('Laagste eerst'), DESC: $t('Hoogste eerst') };
+            return { ASC: $t('%aGH'), DESC: $t('%aGI') };
         case 'name':
         case 'email':
-            return { ASC: $t('A tot Z'), DESC: $t('Z tot A') };
+            return { ASC: $t('%aEr'), DESC: $t('%aG6') };
         default:
-            return { ASC: $t('Oplopend'), DESC: $t('Aflopend') };
+            return { ASC: $t('%aGo'), DESC: $t('%aGV') };
     }
 }
 </script>

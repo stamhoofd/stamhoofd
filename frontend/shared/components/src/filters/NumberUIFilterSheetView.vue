@@ -1,7 +1,7 @@
 <template>
     <STMenu :title="title" :submit-label="$t('%bt')" @submit="apply">
         <template #prefix>
-            <STMenuField v-if="time" v-model="timeText" :label="title" :placeholder="$t('Bv. 9:30')" inputmode="text" :invalid="invalid" />
+            <STMenuField v-if="time" v-model="timeText" :label="title" :placeholder="$t('%aGB')" inputmode="text" :invalid="invalid" />
             <!-- Without autoFix, text that is not a number stays in the field when it loses focus, e.g. by clicking Toepassen -->
             <STMenuField v-else @input="invalid = false">
                 <STPriceInput v-if="currency" ref="numberField" v-model="value" :label="title" :placeholder="$t('%1JL')" :required="false" :auto-fix="false" :invalid="invalid" ignore-arrow-keys />

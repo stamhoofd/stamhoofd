@@ -84,9 +84,9 @@ defineExpose({
 });
 
 const $t = useTranslate();
-const defaultLabel = $t('Voorwaarden van de filter');
+const defaultLabel = $t('%aFd');
 const defaultAddLabel = $t('%2J');
-const modeLabel = $t('Combineer de voorwaarden met');
+const modeLabel = $t('%aFN');
 const andLabel = $t('%M1');
 const orLabel = $t('%GT');
 

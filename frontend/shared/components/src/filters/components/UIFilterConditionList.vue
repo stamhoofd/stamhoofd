@@ -1,5 +1,5 @@
 <template>
-    <STConditionList v-model:mode="mode" variant="embedded" :add-label="$t('Voorwaarde')" :label="label" data-testid="condition-list" @add="add">
+    <STConditionList v-model:mode="mode" variant="embedded" :add-label="$t('%aFJ')" :label="label" data-testid="condition-list" @add="add">
         <UIFilterPill
             v-for="child in root.filters"
             :key="child.id"

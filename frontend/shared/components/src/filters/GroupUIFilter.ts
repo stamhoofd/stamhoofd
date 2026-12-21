@@ -128,7 +128,7 @@ export class GroupUIFilter extends UIFilter<GroupUIFilterBuilder> {
         flattened.push(...last);
 
         if (this.isInverted && !this.builder.isRelation) {
-            flattened.unshift({ text: $t('Niet') + ': ', style: 'gray' });
+            flattened.unshift({ text: $t('%aF4') + ': ', style: 'gray' });
         }
 
         if (this.builder.wrapper) {

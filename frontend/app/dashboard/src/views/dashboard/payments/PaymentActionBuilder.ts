@@ -91,7 +91,7 @@ class PaymentSelectionAction extends InMemoryTableAction<PaymentGeneral> {
             throw new SimpleError({
                 code: 'empty_selection',
                 message: 'No selected payments match the current filters',
-                human: $t('Geen van de geselecteerde betalingen voldoet nog aan de filters.'),
+                human: $t('%aFc'),
             });
         }
         return { items, wereItemsFetched: true };
@@ -270,7 +270,7 @@ export class PaymentActionBuilder {
                     if (!await CenteredMessage.confirm({
                         title: text,
                         confirmText: $t('%1Jy'),
-                        description: [$t('Totaalbedrag: {amount}', { amount: Formatter.price(filteredPayments.reduce((total, payment) => total + payment.price, 0)) }), $t('%1KE')].join('\n\n'),
+                        description: [$t('%aFf', { amount: Formatter.price(filteredPayments.reduce((total, payment) => total + payment.price, 0)) }), $t('%1KE')].join('\n\n'),
                     })) {
                         return;
                     }

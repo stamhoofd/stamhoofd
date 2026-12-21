@@ -127,7 +127,7 @@ const $t = useTranslate();
 const isRelation = computed(() => !!props.conditions && !!props.operator && !!props.name);
 // A relation reads as a sentence with its operator: “Heeft historische inschrijving verwijderen”
 const sentenceName = computed(() => isRelation.value ? `${props.operator} ${props.name}` : props.name);
-const removeLabel = computed(() => sentenceName.value ? $t('{filter} verwijderen', { filter: sentenceName.value }) : $t('Filter verwijderen'));
+const removeLabel = computed(() => sentenceName.value ? $t('%aGZ', { filter: sentenceName.value }) : $t('Filter verwijderen'));
 
 const layout = inject(filterPillLayoutKey, null);
 const pillSize = computed(() => props.size ?? layout?.value.size ?? 'medium');

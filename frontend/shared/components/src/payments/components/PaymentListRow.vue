@@ -29,7 +29,7 @@ const props = defineProps<{
     columns: readonly Column<PaymentGeneral, any>[];
 }>();
 
-const title = computed(() => props.payment.customer?.dynamicName || $t('Betaling'));
+const title = computed(() => props.payment.customer?.dynamicName || $t('%kP'));
 const method = computed(() => getPaymentMethodVisual(props.payment.method, props.payment.type));
 
 const fields = computed(() => {

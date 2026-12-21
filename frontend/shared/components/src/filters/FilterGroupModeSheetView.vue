@@ -1,5 +1,5 @@
 <template>
-    <STMenu :title="$t('Combineer de voorwaarden met')">
+    <STMenu :title="$t('%aFN')">
         <STMenuItem
             v-for="option of options"
             :key="option.mode"

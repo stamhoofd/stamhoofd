@@ -13,7 +13,7 @@ export function getCartFilterBuilder(webshop: Webshop) {
     return new GroupUIFilterBuilder({
         name: $t('%1DQ'),
         icon: 'links',
-        description: $t('Op basis van de artikels'),
+        description: $t('%aGa'),
         builders: [
             new NumberFilterBuilder({
                 name: $t('%17T'),
@@ -27,7 +27,7 @@ export function getCartFilterBuilder(webshop: Webshop) {
                 options: webshop.products.map((product) => {
                     return new MultipleChoiceUIFilterOption(product.name, product.id);
                 }),
-                emptyText: $t('Deze webshop heeft nog geen artikels'),
+                emptyText: $t('%aFr'),
                 wrapper: {
                     product: {
                         id: {

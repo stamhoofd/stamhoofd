@@ -163,7 +163,7 @@ function getGroupPill(filter: GroupUIFilter): UIFilterPillData {
         icon: filter.builder.icon,
         // The operator comes first, so the lowercase name of the relation reads as a sentence
         operator: relation ? getRelationOperator(filter) : (showsConnector ? connector : undefined),
-        name: relation ? filter.builder.name : (filter.isInverted ? $t('Niet') : undefined),
+        name: relation ? filter.builder.name : (filter.isInverted ? $t('%aF4') : undefined),
         conditions: filter.filters.map(getCondition),
         connector,
         visuals: [],

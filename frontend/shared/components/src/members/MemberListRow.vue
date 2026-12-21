@@ -1,5 +1,5 @@
 <template>
-    <STTableRowTitle :title="member.name.trim() || $t('Lid')" :suffix="fields.number" :value="fields.age" />
+    <STTableRowTitle :title="member.name.trim() || $t('%1PM')" :suffix="fields.number" :value="fields.age" />
     <STSecondaryText v-if="fields.group" icon="group" :label="fields.group" />
     <STSecondaryText v-if="fields.registration" icon="calendar" :label="fields.registration" />
     <STSecondaryText v-for="detail in fields.details" :key="detail.id" :label="detail.label" />

@@ -147,7 +147,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
             groupFilters.push(new RelationFilterBuilder({
                 name: $t('%14Z'),
                 icon: 'group',
-                keywords: [$t('tak')],
+                keywords: [$t('%aEt')],
                 type: GroupType.Membership,
                 key: 'groupId',
                 allowCreation: choosableOptionCheck(ageGroups),

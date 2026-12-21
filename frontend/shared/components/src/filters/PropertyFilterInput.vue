@@ -1,6 +1,6 @@
 <template>
     <STList data-testid="property-filter-input">
-        <STCheckboxListItem v-if="defaultConfiguration" v-model="deviating" :title="$t('Afwijken van de standaardinstelling')">
+        <STCheckboxListItem v-if="defaultConfiguration" v-model="deviating" :title="$t('%aFa')">
             <template v-if="showsDefault" #footer>
                 <PropertyFilterPills :filter="defaultConfiguration" :builder="builder" />
             </template>
@@ -107,7 +107,7 @@ function validate() {
     const errors = new SimpleErrors();
     if (!locked.value) {
         const message = 'Add at least one condition or uncheck this';
-        const human = $t('Voeg minstens één voorwaarde toe of vink dit uit.');
+        const human = $t('%aFR');
         if (choices.onlySome && !hasConditions(choices.enabledConditions)) {
             errors.addError(new SimpleError({ code: 'missing_conditions', field: 'enabledWhen', message, human }));
         }

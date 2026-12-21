@@ -1579,10 +1579,6 @@
     "original": "Bijhorend lid",
     "translation": "Associated member"
   },
-  "%16e": {
-    "original": "Filter op de leden die bij de inschrijving horen",
-    "translation": "Filter on the members who belong to the registration"
-  },
   "%16f": {
     "original": "Met bundelkortingen kan je korting geven op de tweede, derde, vierde... inschrijving. Een bundelkorting maak je aan en koppel je vervolgens aan één of meerdere activiteiten of inschrijvingsgroepen (of tarieven daarvan) waarop die korting geldt.",
     "translation": "With bundle discounts you can give a discount on the second, third, fourth... registration. You create a bundle discount and then link it to one or more activities or registration groups (or their tariffs) to which that discount applies."
@@ -1774,10 +1770,6 @@
   "%17Q": {
     "original": "Bewaar dit document op een veilige plaats en vernietig het na gebruik.",
     "translation": "Keep this document in a safe place and destroy it after use."
-  },
-  "%17R": {
-    "original": "Filter op bestellingen die minstens één artikel in het winkelmandje hebben die aan deze voorwaarden voldoet",
-    "translation": "Filter on orders that have at least one item in the shopping cart that meets these conditions"
   },
   "%17T": {
     "original": "Aantal stuks",
@@ -2934,10 +2926,6 @@
   "%1CH": {
     "original": "Feitelijke vereniging",
     "translation": "Non-profit association"
-  },
-  "%1CI": {
-    "original": "De gekoppelde bedrijfsgegevens, vzw of feitelijke vereniging. Een groep kan meerdere gekoppelde entiteiten hebben.",
-    "translation": "The linked company data, non-profit or informal association. A group can have several linked entities."
   },
   "%1CJ": {
     "original": "Niet ingevuld",
@@ -4379,10 +4367,6 @@
     "original": "Alle inschrijvingsgroepen",
     "translation": "All registration groups"
   },
-  "%1IK": {
-    "original": "Filter op vereniging waarvoor is ingeschreven",
-    "translation": "Filter by association for which was registered"
-  },
   "%1IL": {
     "original": "Inschrijvingsgroep",
     "translation": "Registration group"
@@ -4502,10 +4486,6 @@
   "%1Ip": {
     "original": "Altijd verplicht",
     "translation": "Always required"
-  },
-  "%1Iq": {
-    "original": "Altijd optioneel",
-    "translation": "Always optional"
   },
   "%1Ir": {
     "original": "Opgelet, je voegt een uitbreiding toe op de standaardinstelling. Wat je instelt komt bovenop de standaardinstelling. ",
@@ -5347,10 +5327,6 @@
     "original": "Accounts",
     "translation": "Accounts"
   },
-  "%1MO": {
-    "original": "Filter leden die wel of geen geverifieerd account hebben om de gegevens van leden te wijzigen via het ledenportaal.",
-    "translation": "Filter members who do or do not have a verified account to edit their data through the member portal."
-  },
   "%1MP": {
     "original": "Heeft een geverifieerd account",
     "translation": "Has a verified account"
@@ -5358,10 +5334,6 @@
   "%1MQ": {
     "original": "Heeft geen geverifieerd account",
     "translation": "Does not have a verified account"
-  },
-  "%1MR": {
-    "original": "Toon leden als één van de geselecteerde gegevens ontbreekt of niet is ingevuld.",
-    "translation": "Show members if any of the selected data is missing or not filled in."
   },
   "%1MS": {
     "original": "Naam (voor- en achternaam)",
@@ -5955,10 +5927,6 @@
     "original": "Type",
     "translation": "Type"
   },
-  "%1PD": {
-    "original": "Vereniging waar de aansluiting aan aangerekend is",
-    "translation": "Association to which the affiliation has been charged"
-  },
   "%1PE": {
     "original": "Er werden nog geen betalingen aangemaakt voor deze aansluiting",
     "translation": "No payments have yet been created for this affiliation"
@@ -6086,10 +6054,6 @@
   "%1Pt": {
     "original": "Nieuw pakket",
     "translation": "New package"
-  },
-  "%1Pv": {
-    "original": "Filter op de betaling(en) van de bestelling",
-    "translation": "Filter by payment(s) for the order"
   },
   "%1Pw": {
     "original": "Dit pakket werd gedeactiveerd",
@@ -7815,10 +7779,6 @@
     "original": "Excl. BTW - Dit bedrag wordt achteraf aangerekend via jouw ingestelde betaalmethode.",
     "translation": "Excl. VAT - This amount will be charged afterward via your selected payment method."
   },
-  "%1Yo": {
-    "original": "Groter dan of gelijk aan...",
-    "translation": "Greater than or equal to..."
-  },
   "%1Yp": {
     "original": "Gesynchroniseerd",
     "translation": "Synchronized"
@@ -8443,10 +8403,6 @@
     "original": "Doorgestuurd",
     "translation": "Forwarded"
   },
-  "%1c4": {
-    "original": "Kleiner dan of gelijk aan...",
-    "translation": "Less than or equal to..."
-  },
   "%1c6": {
     "original": "Tot {x} jaar",
     "translation": "Up to {x} years"
@@ -8695,10 +8651,6 @@
     "original": "Naam vereniging (betaler)",
     "translation": "Association name (payer)"
   },
-  "%1dJ": {
-    "original": "Geen opties",
-    "translation": "No options"
-  },
   "%1dK": {
     "original": "Deze factuur kon niet worden gevonden",
     "translation": "This invoice could not be found"
@@ -8783,10 +8735,6 @@
     "original": "Functies zijn toegangsrechten die je koppelt aan (ingeschreven) leden. Als een lid wordt uitgeschreven, wordt de functie van het lid automatisch op het einde van de maand geschrapt (tenzij je het zelf vroeger schrapt).",
     "translation": "Roles are access rights you assign to (registered) members. If a member is deregistered, their role is automatically removed at the end of the month (unless you remove it yourself sooner)."
   },
-  "%1dk": {
-    "original": "Een betaling kan voor meerdere items tegelijk zijn. Filter op betalingen die een item hebben die aan deze voorwaarden voldoet.",
-    "translation": "A payment may cover multiple items at once. Filter payments containing at least one item matching these criteria."
-  },
   "%1dm": {
     "original": "Instellingen kopiëren",
     "translation": "Copy settings"
@@ -8802,10 +8750,6 @@
   "%1dq": {
     "original": "Enkel beheerders",
     "translation": "Administrators only"
-  },
-  "%1dr": {
-    "original": "Filter alle verenigingen die een beheerder hebben die aan deze voorwaarden voldoet.",
-    "translation": "Filter all associations that have an administrator meeting these criteria."
   },
   "%1dv": {
     "original": "Selecteer naar welke kortingscodes je de instellingen van {code} wilt kopiëren. De codes zelf blijven ongewijzigd.",
@@ -10035,10 +9979,6 @@
     "original": "Inactief",
     "translation": "Inactive"
   },
-  "%7H": {
-    "original": "Actieve aansluiting",
-    "translation": "Active affiliation"
-  },
   "%7I": {
     "original": "De activiteit is enkel zichtbaar voor leden die ingeschreven zijn bij één van deze standaard leeftijdsgroepen.",
     "translation": "The activity is only visible to members registered with one of these default age groups."
@@ -10126,10 +10066,6 @@
   "%7d": {
     "original": "Telefoonnummer ouder",
     "translation": "Parent phone number"
-  },
-  "%7f": {
-    "original": "Filter alle verenigingen die een lid hebben die aan deze voorwaarden voldoet.",
-    "translation": "Filter all associations that have a member who meets these conditions."
   },
   "%7g": {
     "original": "Aansluiting Stamhoofd",
@@ -10314,10 +10250,6 @@
   "%8T": {
     "original": "Stappenplan opstart werkjaar",
     "translation": "Step-by-step plan for starting a work year"
-  },
-  "%8U": {
-    "original": "Filter op leden die een inschrijving (zowel huidig werkjaar of in een afgelopen werkjaar) heeft die aan deze voorwaarden voldoet.",
-    "translation": "Filter on members who have a registration (both current work year or in a past work year) that meets these conditions."
   },
   "%8X": {
     "original": "Onbekend werkjaar",
@@ -10731,10 +10663,6 @@
     "original": "Je kan het huidig werkjaar hier wijzigen. Zorg dat je voor dit werkjaar alle aansluitingen hebt ingesteld. Ga daarvoor naar 'aansluitingen en verzekeringen' en voeg het werkjaar toe en stel de nieuwe prijzen en periodes correct in.",
     "translation": "You can change the current work year here. Make sure you have set up all affiliations for this work year. Go to 'affiliations and insurance' and add the work year and set the new prices and periods correctly."
   },
-  "%AE": {
-    "original": "Met een filtergroep kan je combinaties van 'en' en 'of' maken.",
-    "translation": "With a filter group you can make combinations of 'and' and 'or'."
-  },
   "%AF": {
     "original": "Dit kan op meerdere niveau's worden uitgebreid: per standaard leeftijdsgroep van de koepel, op lokaal niveau van een vereniging en per leeftijdsgroep, wachtlijst of activiteit van een vereniging (of activiteit op nationaal niveau).",
     "translation": "This can be extended at multiple levels: per default age group at the umbrella level, at the local level of an association, and per age group, waiting list, or activity of an association (or activity at national level)."
@@ -11031,10 +10959,6 @@
     "original": "Aanrekening via Stamhoofd",
     "translation": "Invoicing via Stamhoofd"
   },
-  "%BQ": {
-    "original": "Sommige aansluitingen verlopen via Stamhoofd (lid betaalt rechtstreeks aan de koepel) en worden dus ook niet echt aangerekend aan een individuele vereniging. Je kan deze via deze filter uitsluiten.",
-    "translation": "Some affiliations run through Stamhoofd (member pays directly to the federation) and are therefore not really charged to an individual association. You can exclude these using this filter."
-  },
   "%BR": {
     "original": "Lid betaalt rechtstreeks aan Stamhoofd",
     "translation": "Member pays directly to Stamhoofd."
@@ -11055,10 +10979,6 @@
     "original": "aansluitingen",
     "translation": "affiliations"
   },
-  "%BW": {
-    "original": "Filter op leden met een bepaalde aansluiting",
-    "translation": "Filter on members with a specific affiliation"
-  },
   "%BX": {
     "original": "Je hebt niet voldoende rechten om deze aansluiting te vergrendelen",
     "translation": "You do not have sufficient rights to lock this affiliation"
@@ -11078,10 +10998,6 @@
   "%Bb": {
     "original": "Vergrendeld",
     "translation": "Locked"
-  },
-  "%Bc": {
-    "original": "Een aansluiting kan soms worden vergrendeld zodat deze niet meer kan worden aangepast.",
-    "translation": "An affiliation can sometimes be locked so that it can no longer be changed."
   },
   "%Bd": {
     "original": "Niet vergrendeld",
@@ -17003,14 +16919,6 @@
     "original": "Oeps! Om veiligheidsredenen blokkeren we het aantal namen en geboortedata die je kan ingeven in het systeem. Probeer binnen 15 minuten opnieuw.",
     "translation": "Oops! For security reasons, we've temporarily limited how many names and birth dates you can enter into the system. Please try again in 15 minutes."
   },
-  "%ZbR": {
-    "original": "Geen resultaten gevonden voor deze filter",
-    "translation": "No results found for this filter"
-  },
-  "%ZbS": {
-    "original": "Toon alle leden",
-    "translation": "Show all members"
-  },
   "%ZbU": {
     "original": "Naam van een vragenlijst",
     "translation": "Name of a form"
@@ -17050,10 +16958,6 @@
   "%Zbk": {
     "original": "Het tarief {tariffName} werd aangepast, op basis van de richtlijnen van jouw UiTPAS-regio.",
     "translation": "The tarriff {tariffName} has been adjusted based on the guidelines of your UiTPAS region."
-  },
-  "%Zbm": {
-    "original": "Filter op verenigingen met een documentsjabloon dat aan bepaalde voorwaarden voldoet.",
-    "translation": "Filter associations with a document template that meets certain conditions."
   },
   "%Zbn": {
     "original": "Inschrijvings-ID",
@@ -24947,13 +24851,481 @@
     "original": "De gegevens van deze vereniging zijn verwijderd. Ze kan niet opnieuw geactiveerd worden.",
     "translation": "This association's data has been deleted. The association cannot be reactivated."
   },
+  "%aEh": {
+    "original": "Groter dan",
+    "translation": "Greater than"
+  },
+  "%aEj": {
+    "original": "Filtergroep (en/of)",
+    "translation": "Filter group (and/or)"
+  },
+  "%aEk": {
+    "original": "Geen resultaten met deze filters",
+    "translation": "No results match these filters"
+  },
+  "%aEl": {
+    "original": "Voor iedereen",
+    "translation": "For everyone"
+  },
+  "%aEm": {
+    "original": "Bevat niet",
+    "translation": "Does not contain"
+  },
+  "%aEn": {
+    "original": "Laatste eerst",
+    "translation": "Latest first"
+  },
+  "%aEo": {
+    "original": "verjaardag",
+    "translation": "birthday"
+  },
+  "%aEp": {
+    "original": "Andere leden krijgen deze vragenlijst niet te zien.",
+    "translation": "Other members won't see this form."
+  },
+  "%aEq": {
+    "original": "Filter wissen",
+    "translation": "Clear filter"
+  },
+  "%aEr": {
+    "original": "A tot Z",
+    "translation": "A to Z"
+  },
+  "%aEs": {
+    "original": "Voor niemand",
+    "translation": "For no one"
+  },
+  "%aEt": {
+    "original": "tak",
+    "translation": "section"
+  },
+  "%aEu": {
+    "original": "Opmerking",
+    "translation": "Note"
+  },
+  "%aEv": {
+    "original": "Sorteren op",
+    "translation": "Sort by"
+  },
+  "%aEx": {
+    "original": "Accounts die het lid beheren",
+    "translation": "Accounts that manage the member"
+  },
+  "%aEy": {
+    "original": "Leden kunnen deze vragenlijst overslaan.",
+    "translation": "Members can skip this form."
+  },
+  "%aEz": {
+    "original": "In andere gevallen tonen we deze vragenlijst niet.",
+    "translation": "We won't show this form in other cases."
+  },
   "%aF": {
     "original": "Beperk het gebruik van afbeeldingen in e-mails. Afbeeldingen worden bestraft door spamfilters, en e-mails komen daardoor vaker bij spam terecht.",
     "translation": "Limit the use of images in emails. Images are penalised by spam filters, and emails are therefore more likely to end up in spam."
   },
+  "%aF0": {
+    "original": "Een aansluiting van het lid",
+    "translation": "One of the member's affiliations"
+  },
+  "%aF1": {
+    "original": "Niet gelijk aan",
+    "translation": "Not equal to"
+  },
+  "%aF2": {
+    "original": "Filters",
+    "translation": "Filters"
+  },
+  "%aF3": {
+    "original": "Voor geen enkele bestelling",
+    "translation": "For no orders"
+  },
+  "%aF4": {
+    "original": "Niet",
+    "translation": "Not"
+  },
+  "%aF5": {
+    "original": "Volgorde rijen",
+    "translation": "Row order"
+  },
+  "%aF6": {
+    "original": "Actieve filters",
+    "translation": "Active filters"
+  },
+  "%aF7": {
+    "original": "Niet meer aan te passen",
+    "translation": "Can no longer be changed"
+  },
+  "%aF8": {
+    "original": "Oudste eerst",
+    "translation": "Oldest first"
+  },
+  "%aF9": {
+    "original": "Je wijzigt {count} betalingen voor in totaal {amount}.",
+    "translation": "You're changing {count} payments totalling {amount}."
+  },
+  "%aFA": {
+    "original": "gsm",
+    "translation": "mobile phone"
+  },
+  "%aFB": {
+    "original": "na",
+    "translation": "after"
+  },
+  "%aFC": {
+    "original": "({index})",
+    "translation": "({index})"
+  },
+  "%aFE": {
+    "original": "past bij",
+    "translation": "matches"
+  },
+  "%aFG": {
+    "original": "Op basis van hun beheerders",
+    "translation": "Based on their administrators"
+  },
+  "%aFH": {
+    "original": "Op basis van hun leden",
+    "translation": "Based on their members"
+  },
+  "%aFI": {
+    "original": "geslacht",
+    "translation": "gender"
+  },
+  "%aFJ": {
+    "original": "Voorwaarde",
+    "translation": "Condition"
+  },
+  "%aFK": {
+    "original": "Bij andere bestellingen tonen we deze vragenlijst niet.",
+    "translation": "We won't show this form for other orders."
+  },
+  "%aFL": {
+    "original": "niet op",
+    "translation": "not on"
+  },
+  "%aFN": {
+    "original": "Combineer de voorwaarden met",
+    "translation": "Combine the conditions using"
+  },
+  "%aFO": {
+    "original": "Leden kunnen deze vraag leeg laten.",
+    "translation": "Members can leave this question blank."
+  },
+  "%aFP": {
+    "original": "Deze vragenlijst mag leeg blijven.",
+    "translation": "This form can be left blank."
+  },
+  "%aFR": {
+    "original": "Voeg minstens één voorwaarde toe of vink dit uit.",
+    "translation": "Add at least one condition or uncheck this box."
+  },
+  "%aFS": {
+    "original": "Met een documentsjabloon",
+    "translation": "With a document template"
+  },
+  "%aFU": {
+    "original": "Lid betaalt rechtstreeks",
+    "translation": "Member pays directly"
+  },
+  "%aFV": {
+    "original": "Types per categorie",
+    "translation": "Types by category"
+  },
+  "%aFW": {
+    "original": "Voor wie is dit optioneel?",
+    "translation": "Who is this optional for?"
+  },
+  "%aFX": {
+    "original": "Voeg voorwaarden toe die je met en/of combineert",
+    "translation": "Add conditions and combine them using and/or"
+  },
+  "%aFY": {
+    "original": "Filters wissen",
+    "translation": "Clear filters"
+  },
+  "%aFZ": {
+    "original": "Bestellers kunnen deze vragenlijst overslaan.",
+    "translation": "Customers can skip this form."
+  },
+  "%aFa": {
+    "original": "Afwijken van de standaardinstelling",
+    "translation": "Override the default setting"
+  },
+  "%aFb": {
+    "original": "Gevraagd als",
+    "translation": "Asked if"
+  },
+  "%aFc": {
+    "original": "Geen van de geselecteerde betalingen voldoet nog aan de filters.",
+    "translation": "None of the selected payments match the filters anymore."
+  },
+  "%aFd": {
+    "original": "Voorwaarden van de filter",
+    "translation": "Filter conditions"
+  },
+  "%aFe": {
+    "original": "Bevat",
+    "translation": "Contains"
+  },
+  "%aFf": {
+    "original": "Totaalbedrag: {amount}",
+    "translation": "Total amount: {amount}"
+  },
+  "%aFg": {
+    "original": "woonplaats",
+    "translation": "place of residence"
+  },
+  "%aFh": {
+    "original": "Enkel het geselecteerde werkjaar",
+    "translation": "Selected work year only"
+  },
+  "%aFi": {
+    "original": "Op basis van de betaalde items",
+    "translation": "Based on the items paid for"
+  },
+  "%aFj": {
+    "original": "Gedeeltelijk",
+    "translation": "Partially"
+  },
+  "%aFk": {
+    "original": "Filter toevoegen",
+    "translation": "Add filter"
+  },
+  "%aFl": {
+    "original": "Bij andere bestellingen tonen we deze vraag niet.",
+    "translation": "We won't show this question for other orders."
+  },
+  "%aFn": {
+    "original": "Ook vorige werkjaren",
+    "translation": "Include previous work years"
+  },
+  "%aFo": {
+    "original": "Bekijk bestellingen, betalingen, leden en inschrijvingen als lijst. Op de computer kan je via Weergave wisselen tussen lijst en kolommen.",
+    "translation": "View orders, payments, members and registrations as a list. On a computer, you can switch between list and column views using the View menu."
+  },
+  "%aFp": {
+    "original": "Nog {amount}",
+    "translation": "{amount} remaining"
+  },
+  "%aFq": {
+    "original": "Vroegste eerst",
+    "translation": "Earliest first"
+  },
+  "%aFr": {
+    "original": "Deze webshop heeft nog geen artikels",
+    "translation": "This online shop doesn't have any items yet"
+  },
+  "%aFs": {
+    "original": "+ 1 ander artikel",
+    "translation": "+ 1 other item"
+  },
+  "%aFu": {
+    "original": "stad",
+    "translation": "city"
+  },
+  "%aFv": {
+    "original": "Deze vraag mag leeg blijven.",
+    "translation": "This question can be left blank."
+  },
+  "%aFw": {
+    "original": "Voor elke bestelling",
+    "translation": "For every order"
+  },
+  "%aFx": {
+    "original": "Ook vroegere functies",
+    "translation": "Include previous roles"
+  },
+  "%aFy": {
+    "original": "Optioneel als",
+    "translation": "Optional if"
+  },
+  "%aFz": {
+    "original": "Voor welke bestellingen is dit optioneel?",
+    "translation": "Which orders is this optional for?"
+  },
   "%aG": {
     "original": "Vet gedrukte tekst",
     "translation": "Bold text"
+  },
+  "%aG0": {
+    "original": "...",
+    "translation": "..."
+  },
+  "%aG1": {
+    "original": "Geen resultaten met deze filter",
+    "translation": "No results match this filter"
+  },
+  "%aG2": {
+    "original": "Lijst",
+    "translation": "List"
+  },
+  "%aG6": {
+    "original": "Z tot A",
+    "translation": "Z to A"
+  },
+  "%aG7": {
+    "original": "voor",
+    "translation": "before"
+  },
+  "%aG9": {
+    "original": "In sommige gevallen",
+    "translation": "In some cases"
+  },
+  "%aGA": {
+    "original": "Lijstweergave voor tabellen",
+    "translation": "List view for tables"
+  },
+  "%aGB": {
+    "original": "Bv. 9:30",
+    "translation": "E.g. 9:30"
+  },
+  "%aGC": {
+    "original": "Voor sommige bestellingen",
+    "translation": "For some orders"
+  },
+  "%aGD": {
+    "original": "Gekoppelde vzw of bedrijf",
+    "translation": "Connected non-profit association or company"
+  },
+  "%aGE": {
+    "original": "Groter dan of gelijk aan",
+    "translation": "Greater than or equal to"
+  },
+  "%aGF": {
+    "original": "Niet op",
+    "translation": "Not on"
+  },
+  "%aGG": {
+    "original": "Vereniging van de inschrijving",
+    "translation": "Association the registration belongs to"
+  },
+  "%aGH": {
+    "original": "Laagste eerst",
+    "translation": "Lowest first"
+  },
+  "%aGI": {
+    "original": "Hoogste eerst",
+    "translation": "Highest first"
+  },
+  "%aGJ": {
+    "original": "Betalingen van de bestelling",
+    "translation": "Payments for the order"
+  },
+  "%aGK": {
+    "original": "Enkel voor sommige leden",
+    "translation": "Only for some members"
+  },
+  "%aGL": {
+    "original": "Het lid van de inschrijving",
+    "translation": "The registered member"
+  },
+  "%aGN": {
+    "original": "Wie de aansluiting betaalt",
+    "translation": "Who pays for the affiliation"
+  },
+  "%aGO": {
+    "original": "Kleiner dan",
+    "translation": "Less than"
+  },
+  "%aGP": {
+    "original": "Enkel het huidige werkjaar",
+    "translation": "Current work year only"
+  },
+  "%aGQ": {
+    "original": "Je wijzigt 1 betaling van {amount}.",
+    "translation": "You're changing 1 payment of {amount}."
+  },
+  "%aGR": {
+    "original": "Na",
+    "translation": "After"
+  },
+  "%aGS": {
+    "original": "Je kan de betaalstatus van een betaling van nul euro niet wijzigen.",
+    "translation": "You can't change the payment status of a zero-euro payment."
+  },
+  "%aGT": {
+    "original": "Activiteiten voor deze leeftijd",
+    "translation": "Activities for this age"
+  },
+  "%aGU": {
+    "original": "Nieuwste eerst",
+    "translation": "Newest first"
+  },
+  "%aGV": {
+    "original": "Aflopend",
+    "translation": "Descending"
+  },
+  "%aGW": {
+    "original": "Andere leden krijgen deze vraag niet te zien.",
+    "translation": "Other members won't see this question."
+  },
+  "%aGZ": {
+    "original": "{filter} verwijderen",
+    "translation": "Delete {filter}"
+  },
+  "%aGa": {
+    "original": "Op basis van de artikels",
+    "translation": "Based on the items"
+  },
+  "%aGc": {
+    "original": "Enkel in sommige gevallen",
+    "translation": "Only in some cases"
+  },
+  "%aGd": {
+    "original": "Wanneer is dit optioneel?",
+    "translation": "When is this optional?"
+  },
+  "%aGe": {
+    "original": "In andere gevallen tonen we deze vraag niet.",
+    "translation": "In other cases, we won't show this question."
+  },
+  "%aGf": {
+    "original": "Filter op…",
+    "translation": "Filter by…"
+  },
+  "%aGg": {
+    "original": "Niet ingevulde gegevens",
+    "translation": "Missing data"
+  },
+  "%aGh": {
+    "original": "Enkel voor sommige bestellingen",
+    "translation": "Only for some orders"
+  },
+  "%aGi": {
+    "original": "Voor sommige leden",
+    "translation": "For some members"
+  },
+  "%aGj": {
+    "original": "Gelijk aan",
+    "translation": "Equal to"
+  },
+  "%aGk": {
+    "original": "+ {count} andere artikels",
+    "translation": "+ {count} other items"
+  },
+  "%aGl": {
+    "original": "We konden de filter in de link niet toepassen.",
+    "translation": "We couldn't apply the filter in the link."
+  },
+  "%aGm": {
+    "original": "Geen aansluiting",
+    "translation": "No affiliation"
+  },
+  "%aGn": {
+    "original": "Kleiner dan of gelijk aan",
+    "translation": "Less than or equal to"
+  },
+  "%aGo": {
+    "original": "Oplopend",
+    "translation": "Ascending"
+  },
+  "%aGp": {
+    "original": "Bestellers kunnen deze vraag leeg laten.",
+    "translation": "Customers can leave this question blank."
+  },
+  "%aGs": {
+    "original": "Filtergroep",
+    "translation": "Filter group"
   },
   "%aH": {
     "original": "Schuine tekst",
@@ -25207,22 +25579,6 @@
     "original": "is niet gelijk aan",
     "translation": "is not equal to"
   },
-  "%bI": {
-    "original": "Gelijk aan...",
-    "translation": "Equal to..."
-  },
-  "%bJ": {
-    "original": "Niet gelijk aan...",
-    "translation": "Not equal to..."
-  },
-  "%bK": {
-    "original": "Groter dan...",
-    "translation": "Greater than..."
-  },
-  "%bL": {
-    "original": "Kleiner dan...",
-    "translation": "Less than..."
-  },
   "%bM": {
     "original": "Vul datum in",
     "translation": "Enter date"
@@ -25255,10 +25611,6 @@
     "original": "is niet",
     "translation": "is not"
   },
-  "%bU": {
-    "original": "Vul getal in",
-    "translation": "Enter number"
-  },
   "%bV": {
     "original": "Vul een getal in",
     "translation": "Enter a number"
@@ -25266,22 +25618,6 @@
   "%bW": {
     "original": "Altijd",
     "translation": "Always"
-  },
-  "%bX": {
-    "original": "Als...",
-    "translation": "If..."
-  },
-  "%bY": {
-    "original": "Als een vragenlijst niet verplicht is, zal men de stap kunnen overslaan zolang nog niets werd ingevuld. Meestal is het niet nodig om dit te gebruiken. Als de vragenlijst altijd verplicht is om in te vullen, kan je ook nog steeds optionele vragen in die lijst hebben. Meestal is het gewoon duidelijker om optionele vragen te gebruiken. Maar soms wil je bijvoorbeeld 'alles invullen' of 'niets invullen', dan kan je dit best gebruiken.",
-    "translation": "If a form is not mandatory, the step can be skipped as long as nothing has been filled in yet. Usually it is not necessary to use this. If the form is always mandatory to fill in, you can still have optional questions in that list. Usually it is simply clearer to use optional questions. But sometimes you want to, for example, 'fill in everything' or 'fill in nothing', then you can best use this."
-  },
-  "%bZ": {
-    "original": "Wanneer ingeschakeld?",
-    "translation": "When enabled?"
-  },
-  "%ba": {
-    "original": "Wanneer verplicht invullen?",
-    "translation": "When mandatory to fill in?"
   },
   "%bb": {
     "original": "bevat",
@@ -25298,22 +25634,6 @@
   "%be": {
     "original": "is niet leeg",
     "translation": "is not empty"
-  },
-  "%bf": {
-    "original": "Is gelijk aan...",
-    "translation": "Is equal to..."
-  },
-  "%bg": {
-    "original": "Is niet gelijk aan...",
-    "translation": "Is not equal to..."
-  },
-  "%bh": {
-    "original": "Bevat...",
-    "translation": "Contains..."
-  },
-  "%bi": {
-    "original": "Bevat niet...",
-    "translation": "Does not contain..."
   },
   "%bj": {
     "original": "Is leeg",
@@ -25335,14 +25655,6 @@
     "original": "Onleesbare filter",
     "translation": "Unreadable filter"
   },
-  "%bo": {
-    "original": "Verplicht in te vullen als:",
-    "translation": "Mandatory to fill in if:"
-  },
-  "%bp": {
-    "original": "(anders optioneel)",
-    "translation": "(otherwise optional)"
-  },
   "%bq": {
     "original": "Wordt enkel gevraagd als:",
     "translation": "Is only requested if:"
@@ -25350,10 +25662,6 @@
   "%br": {
     "original": "(optioneel)",
     "translation": "(optional)"
-  },
-  "%bs": {
-    "original": "(enkel verplicht invullen als:",
-    "translation": "(only mandatory to fill in if:"
   },
   "%bt": {
     "original": "Toepassen",
@@ -25367,14 +25675,6 @@
     "original": "En",
     "translation": "And"
   },
-  "%bw": {
-    "original": "Of",
-    "translation": "Or"
-  },
-  "%bx": {
-    "original": "Geen filters",
-    "translation": "No filters"
-  },
   "%by": {
     "original": "Met actieve proefperiode",
     "translation": "With active trial period"
@@ -25387,17 +25687,9 @@
     "original": "huidige inschrijving",
     "translation": "current registration"
   },
-  "%c1": {
-    "original": "Filter op leden die een actieve inschrijving heeft die aan deze voorwaarden voldoet.",
-    "translation": "Filter on members who have an active registration that meets these conditions."
-  },
   "%c2": {
     "original": "historische functie",
     "translation": "historical role"
-  },
-  "%c3": {
-    "original": "Filter op leden die een functie hadden die aan deze voorwaarden voldoet.",
-    "translation": "Filter on members who had a role that meets these conditions."
   },
   "%c4": {
     "original": "Bedrag in verwerking",
@@ -26803,22 +27095,6 @@
     "original": "Deze vragenlijst is leeg en zal nog niet getoond worden.",
     "translation": "This form is empty and will not yet be shown."
   },
-  "%iK": {
-    "original": "Slim in- en uitschakelen",
-    "translation": "Smart switching on and off"
-  },
-  "%iL": {
-    "original": "Je kan kiezen wanneer deze stap overgeslagen kan worden.",
-    "translation": "You can choose when this step can be skipped."
-  },
-  "%iM": {
-    "original": "Je kan kiezen wanneer deze vragen van toepassing zijn, en of deze stap overgeslagen kan worden.",
-    "translation": "You can choose when these questions apply, and whether this step can be skipped."
-  },
-  "%iN": {
-    "original": "Je kan kiezen wanneer deze vragen van toepassing zijn.",
-    "translation": "You can choose when these questions apply."
-  },
   "%iO": {
     "original": "Schakel je dit uit, dan staat deze vragenlijst standaard uit maar kan deze op lagere niveau's worden ingeschakeld. Zo behoud je maximale flexibiliteit.",
     "translation": "If you disable this, this form is off by default but can be enabled at lower levels. This way you maintain maximum flexibility."
@@ -27126,10 +27402,6 @@
   "%jc": {
     "original": "Selecteer",
     "translation": "Select"
-  },
-  "%je": {
-    "original": "'Pas kolommen op het scherm'",
-    "translation": "'Adjust columns on screen'"
   },
   "%jf": {
     "original": "Ophalen...",
@@ -30754,10 +31026,6 @@
   "%ye": {
     "original": "Activiteiten werden nog niet correct geconfigureerd. Vraag een hoofdbeheerder om dit in orde te brengen.",
     "translation": "Activities have not yet been configured correctly. Ask a head administrator to sort this out."
-  },
-  "%yf": {
-    "original": "Filter niet opslaan?",
-    "translation": "Don't save filter?"
   },
   "%yh": {
     "original": "Wachtlijst van",
