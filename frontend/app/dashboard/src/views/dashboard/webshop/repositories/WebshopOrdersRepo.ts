@@ -507,7 +507,8 @@ export class WebshopOrdersRepo {
     ): Promise<number> {
         try {
             if (!options.openTransaction) {
-                await this.store.acceptRecoveredPayments();
+                await this.store.acceptRecoveredPayments(options.signal);
+                options.signal?.throwIfAborted();
             }
             return await this.store.streamRaw<T>(options);
         } catch (e) {
@@ -530,8 +531,8 @@ export class WebshopOrdersRepo {
     /**
      * Get a single order from the offline database.
      */
-    async get(id: string): Promise<PrivateOrder | undefined> {
-        return this.store.get(id);
+    async get(id: string, signal?: AbortSignal): Promise<PrivateOrder | undefined> {
+        return this.store.get(id, signal);
     }
 
     async paymentSnapshot(orders: PrivateOrder[], paymentIds: string[]) {
@@ -646,12 +647,12 @@ export class WebshopOrdersRepo {
     }
 
     /** Call before opening a shared transaction that includes tickets and orders. */
-    async acceptRecoveredPayments() {
-        await this.store.acceptRecoveredPayments();
+    async acceptRecoveredPayments(signal?: AbortSignal) {
+        await this.store.acceptRecoveredPayments(signal);
     }
 
-    async acceptRecoveredPayment(id: string) {
-        return await this.store.acceptRecoveredPayment(id);
+    async acceptRecoveredPayment(id: string, signal?: AbortSignal) {
+        return await this.store.acceptRecoveredPayment(id, signal);
     }
 
     // The row and count requests of one page can both encounter the same failed payment.
@@ -1444,9 +1445,12 @@ export class OrdersStore {
         await this.putAll([PrivateOrder.create({ id, status: OrderStatus.Deleted })]);
     }
 
-    async get(id: string): Promise<PrivateOrder | undefined> {
-        await this.acceptRecoveredPayment(id);
-        await this.assertPaymentCurrent(id);
+    async get(id: string, signal?: AbortSignal): Promise<PrivateOrder | undefined> {
+        signal?.throwIfAborted();
+        await this.acceptRecoveredPayment(id, signal);
+        signal?.throwIfAborted();
+        await this.assertPaymentCurrent(id, undefined, undefined, signal);
+        signal?.throwIfAborted();
         return (await this.readOrder(id))?.order;
     }
 

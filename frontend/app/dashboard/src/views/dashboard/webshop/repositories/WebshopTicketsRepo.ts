@@ -181,7 +181,10 @@ export class WebshopTicketsRepo {
      */
     async getForOrder(orderId: string, withPatches = true, openTransaction?: IDBTransaction) {
         const signal = this.getSyncSignal?.();
-        const tickets = await this.store.getForOrder(orderId, openTransaction);
+        // A confirmation stores the new scan and removes its patch atomically.
+        // Both reads need the same snapshot, including outside an order stream.
+        const transaction = openTransaction ?? (withPatches ? await this.ticketReadTransaction() : undefined);
+        const tickets = await this.store.getForOrder(orderId, transaction);
         if (!openTransaction) {
             signal?.throwIfAborted();
         }
@@ -190,8 +193,13 @@ export class WebshopTicketsRepo {
             return tickets.filter(t => !t.deletedAt);
         }
 
-        const patchedTickets = await this.withPendingPatches(tickets, openTransaction);
+        const patchedTickets = await this.withPendingPatches(tickets, transaction);
         return patchedTickets.filter(t => !t.deletedAt);
+    }
+
+    private async ticketReadTransaction() {
+        const db = await this.database.get();
+        return db.transaction([WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');
     }
 
     /** Keep deletions in the result so listeners can remove those tickets from loaded orders. */
@@ -235,13 +243,14 @@ export class WebshopTicketsRepo {
      */
     async get(secret: string, withPatches = true): Promise<TicketPrivate | undefined> {
         const signal = this.getSyncSignal?.();
-        const ticket = await this.store.get(secret);
+        const transaction = withPatches ? await this.ticketReadTransaction() : undefined;
+        const ticket = await this.store.get(secret, transaction);
         signal?.throwIfAborted();
         if (!withPatches || !ticket) {
             return ticket;
         }
 
-        const patch = await this.patchesStore.get(secret);
+        const patch = await this.patchesStore.get(secret, transaction);
 
         if (!patch) {
             return ticket;
@@ -386,8 +395,8 @@ export class WebshopTicketsStore {
         return tickets;
     }
 
-    async get(secret: string): Promise<TicketPrivate | undefined> {
-        const rawItem = await this.database.getItemFromStore({ storeName: WebshopTicketsStore.storeName, id: secret });
+    async get(secret: string, openTransaction?: IDBTransaction): Promise<TicketPrivate | undefined> {
+        const rawItem = await this.database.getItemFromStore({ storeName: WebshopTicketsStore.storeName, id: secret, openTransaction });
         if (rawItem) {
             return (TicketPrivate as Decoder<TicketPrivate>).decode(new ObjectData(rawItem, { version: Version }));
         }

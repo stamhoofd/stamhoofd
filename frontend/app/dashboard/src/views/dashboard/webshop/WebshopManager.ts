@@ -332,7 +332,7 @@ export class WebshopManager {
         let lastRefresh: string | undefined;
         const page = { ...options };
         options.signal?.throwIfAborted();
-        await this.orders.acceptRecoveredPayments();
+        await this.orders.acceptRecoveredPayments(options.signal);
         while (true) {
             options.signal?.throwIfAborted();
             try {
@@ -350,7 +350,8 @@ export class WebshopManager {
                 lastRefresh = error.orderId;
                 options.signal?.throwIfAborted();
                 // A different tab can finish recovery after this stream started.
-                const recovered = !error.invalidation && await this.orders.acceptRecoveredPayment(error.orderId);
+                const recovered = !error.invalidation && await this.orders.acceptRecoveredPayment(error.orderId, options.signal);
+                options.signal?.throwIfAborted();
                 const fresh = recovered || await this.orders.recoverPayment(error.orderId, error.invalidation, options.signal).catch((e) => {
                     options.signal?.throwIfAborted();
                     void reportException({ error: e, boundary: 'browser.dashboard.webshop_orders_repo', logger });

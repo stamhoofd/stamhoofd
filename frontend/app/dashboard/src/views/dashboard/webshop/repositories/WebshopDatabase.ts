@@ -1,4 +1,3 @@
-import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PrivatePayment } from '@stamhoofd/structures';
@@ -114,18 +113,20 @@ export class WebshopDatabase {
                     return;
                 }
                 resolved = true;
-                console.error(event);
-
-                // Try to delete this database if something goes wrong
-                this.delete().catch(reportCaughtException('browser.dashboard.webshop_database'));
-
+                // A failed open does not imply corruption. Unsent scans may still be recoverable.
+                event.preventDefault();
                 reject(new SimpleError({
                     code: 'not_supported',
-                    message: $t('%PU'),
+                    message: 'Failed to open the webshop database',
+                    human: $t('%PU'),
                 }));
             };
 
             DBOpenRequest.onupgradeneeded = (event: IDBVersionChangeEvent) => {
+                if (resolved) {
+                    DBOpenRequest.transaction?.abort();
+                    return;
+                }
                 const database: IDBDatabase = DBOpenRequest.result;
 
                 console.info('Database upgrade', event.oldVersion, event.newVersion);
@@ -141,7 +142,8 @@ export class WebshopDatabase {
                     // Abort
                     reject(new SimpleError({
                         code: 'not_supported',
-                        message: $t('%PV'),
+                        message: 'Opening the webshop database timed out',
+                        human: $t('%PV'),
                     }));
                 }
             }, 2000);

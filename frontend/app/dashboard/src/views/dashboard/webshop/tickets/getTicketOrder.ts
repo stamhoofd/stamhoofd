@@ -7,7 +7,8 @@ type FetchOrderIfOnline = (fetch: () => Promise<PrivateOrder | undefined>) => Pr
 export async function getTicketOrder(orders: WebshopManager['orders'], id: string, fetchIfOnline: FetchOrderIfOnline, signal?: AbortSignal) {
     let stale: StalePaymentError | undefined;
     try {
-        const order = await orders.get(id);
+        const order = await orders.get(id, signal);
+        signal?.throwIfAborted();
         if (order) {
             return order;
         }

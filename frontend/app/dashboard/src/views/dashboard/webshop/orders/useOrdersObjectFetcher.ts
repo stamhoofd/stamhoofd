@@ -205,6 +205,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         ticketRefresh?: { table: TableObjectFetcher<ObjectType>; signal: AbortSignal };
     } | undefined;
     let receivedUpdates = false;
+    let receivedOrders = false;
     let hasLoadedRows = false;
     const objectFetcher = {
         isOffline: false,
@@ -282,6 +283,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         },
         onOrdersChanged(table: TableObjectFetcher<ObjectType>, updated: PrivateOrder[] = []) {
             receivedUpdates = true;
+            receivedOrders = true;
             // Search and filter changes reload the rows but reuse the previous total.
             // Only a full reload will pick up all changes from this sync.
             if (this.isWaitingForInternet && !table.objects.length && table.totalCount === null && table.totalFilteredCount === null) {
@@ -388,6 +390,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 return false;
             }
             receivedUpdates = false;
+            receivedOrders = false;
             // Orders are committed per page, but 'fetched' is only sent after the final page.
             const lifetime = manager.syncSignal;
             const ordersBeforeSync = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
@@ -409,9 +412,19 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             try {
                 await manager.syncAll();
                 lifetime.throwIfAborted();
+                const reconnected = this.isOffline;
                 this.isOffline = false;
                 this.lastInternetLoad = Date.now();
                 throttle = true;
+                if (reconnected && background && !receivedOrders && !destroyed) {
+                    // Another tab can commit orders during a successful sync without sending
+                    // this table a fetched event. The cached search still has the old total.
+                    const current = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
+                    lifetime.throwIfAborted();
+                    if (current !== ordersBeforeSync && !receivedOrders && !destroyed) {
+                        await manager.orders.eventBus.sendEvent('invalidated', []);
+                    }
+                }
                 return false;
             } catch (e) {
                 lifetime.throwIfAborted();
