@@ -217,15 +217,13 @@ export class WebshopOrdersRepo {
 
     private async verifyOrders(verify: Map<string, string | null>, verified: Map<string, PrivateOrder>) {
         const failures: unknown[] = [];
-        for (const [id, marker] of verify) {
+        // Bound the size of the GET query, including when a whole PATCH transaction rolled back.
+        const batchSize = 25;
+        const ids = [...verify.keys()];
+        for (let offset = 0; offset < ids.length; offset += batchSize) {
             try {
-                const fresh = await this.fetchAndStoreOrder(id, marker, true);
-                if (!fresh) {
-                    throw new StalePaymentError();
-                }
-                verified.set(id, fresh);
+                await this.verifyBatch(new Set(ids.slice(offset, offset + batchSize)), verify, verified);
             } catch (error) {
-                // Each conflict needs its own successful refresh or invalidation before we stop.
                 failures.push(error);
             }
         }
@@ -233,6 +231,51 @@ export class WebshopOrdersRepo {
             // Neither the sync nor the order PATCH will publish its batch after an error.
             await this.eventBus.sendEvent('invalidated', []);
             throw failures[0];
+        }
+    }
+
+    private async verifyBatch(pending: Set<string>, markers: ReadonlyMap<string, string | null>, verified: Map<string, PrivateOrder>) {
+        // Only retry the rows that changed during verification.
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const ids = [...pending];
+            const snapshot = await this.store.paymentSnapshot(ids.length === 1 ? { singleOrderId: ids[0] } : { orderIds: pending });
+            // A newer failure must not be acknowledged by this request.
+            snapshot.invalidations.clear();
+            for (const id of ids) {
+                const marker = markers.get(id);
+                if (marker) {
+                    snapshot.invalidations.set(id, marker);
+                }
+            }
+            snapshot.verify = new Map();
+            try {
+                const orders = ids.length === 1 ? [await this.apiClient.getById(ids[0])] : await this.apiClient.getByIds(ids);
+                const returned = new Set(orders.map(order => order?.id));
+                if (orders.length !== ids.length || !ids.every(id => returned.has(id))) {
+                    throw new StalePaymentError();
+                }
+                const fresh = orders.filter((order): order is PrivateOrder => !!order);
+                await this.store.putAll(fresh, { snapshot });
+                for (const order of fresh) {
+                    if (!snapshot.verify.has(order.id)) {
+                        verified.set(order.id, order);
+                        pending.delete(order.id);
+                    }
+                }
+                if (!pending.size) {
+                    return;
+                }
+                if (attempt === 1) {
+                    throw new StalePaymentError();
+                }
+            } catch (error) {
+                for (const id of pending) {
+                    if (!this.store.needsPaymentRefresh(id) && !await this.store.paymentInvalidation(id)) {
+                        await this.store.invalidatePayments([id], { baseRevision: snapshot.revision, payments: new Map() });
+                    }
+                }
+                throw error;
+            }
         }
     }
 
@@ -255,41 +298,27 @@ export class WebshopOrdersRepo {
         return order;
     }
 
-    private async fetchAndStoreOrder(id: string, invalidation?: string | null, verifying = false) {
+    private async fetchAndStoreOrder(id: string, invalidation?: string | null) {
         if (invalidation === undefined) {
             invalidation = await this.store.paymentInvalidation(id);
         }
 
-        // A verification GET can itself overlap a write. Allow one further verification.
-        const maxVerifications = 2;
-        for (let attempt = verifying ? 1 : 0; attempt <= maxVerifications; attempt++) {
-            const snapshot = await this.store.paymentSnapshot({ singleOrderId: id });
-            if (invalidation) {
-                snapshot.invalidations.set(id, invalidation);
-            }
-            snapshot.verify = new Map();
-            try {
-                const order = await this.apiClient.getById(id);
-                if (!order) {
-                    if (attempt === 0) {
-                        return undefined;
-                    }
-                    throw new StalePaymentError();
-                }
-                await this.store.putAll([order], { snapshot });
-                if (!snapshot.verify.has(id)) {
-                    return order;
-                }
-                if (attempt === maxVerifications) {
-                    throw new StalePaymentError();
-                }
-            } catch (error) {
-                if (attempt > 0 && !this.store.needsPaymentRefresh(id) && !await this.store.paymentInvalidation(id)) {
-                    await this.store.invalidatePayments([id], { baseRevision: snapshot.revision, payments: new Map() });
-                }
-                throw error;
-            }
+        const snapshot = await this.store.paymentSnapshot({ singleOrderId: id });
+        if (invalidation) {
+            snapshot.invalidations.set(id, invalidation);
         }
+        snapshot.verify = new Map();
+        const order = await this.apiClient.getById(id);
+        if (!order) {
+            return undefined;
+        }
+        await this.store.putAll([order], { snapshot });
+        if (!snapshot.verify.has(id)) {
+            return order;
+        }
+        const verified = new Map<string, PrivateOrder>();
+        await this.verifyBatch(new Set([id]), snapshot.verify, verified);
+        return verified.get(id);
     }
 
     /**
@@ -567,12 +596,19 @@ export class WebshopOrdersRepo {
 
     async refreshBeforeFiltering(selection: StamhoofdFilter | null, signal?: AbortSignal) {
         signal?.throwIfAborted();
-        const marked = this.store.paymentMarkerIds();
-        if (marked?.size === 0) {
+        const ids = await this.store.paymentMarkerIds();
+        if (!ids.size) {
             return;
         }
-        const selected = selection ? (await this.getCandidateIds(selection)).ids : null;
-        const ids = marked && selected ? new Set([...marked].filter(id => selected.has(id))) : marked ?? selected;
+        // A newly created order can have a marker before it has an IndexedDB record.
+        if (selection) {
+            const matches = compileToInMemoryFilter(selection, orderIndexesInMemoryFilterCompilers);
+            for (const id of ids) {
+                if (!matches({ id })) {
+                    ids.delete(id);
+                }
+            }
+        }
         await this.refreshInvalidatedCandidates(ids, signal);
     }
 
@@ -580,7 +616,7 @@ export class WebshopOrdersRepo {
         signal?.throwIfAborted();
         await this.store.acceptRecoveredPayments();
         signal?.throwIfAborted();
-        const candidates = ids ?? await this.store.getIndexedOrderIds();
+        const candidates = ids ?? await this.store.paymentMarkerIds();
         for (const id of candidates) {
             signal?.throwIfAborted();
             const marker = await this.store.paymentInvalidation(id);
@@ -1200,13 +1236,16 @@ export class OrdersStore {
     }
 
     /** Native storage without key enumeration falls back to checking the selected order IDs. */
-    paymentMarkerIds() {
+    async paymentMarkerIds() {
         const prefix = this.paymentInvalidationKey('');
         const keys = Storage.keyValue.keysWithPrefix?.(prefix);
-        if (!keys) {
-            return null;
-        }
         const ids = new Set(this.database.unsavedPayments.keys());
+        if (!keys) {
+            for (const id of await this.getIndexedOrderIds()) {
+                ids.add(id);
+            }
+            return ids;
+        }
         for (const key of keys) {
             if (!key.endsWith(':recovered')) {
                 ids.add(key.slice(prefix.length));
@@ -2037,20 +2076,24 @@ class WebshopOrdersApiClient {
     }
 
     async getById(id: string): Promise<PrivateOrder | undefined> {
+        return (await this.getByIds([id]))[0];
+    }
+
+    async getByIds(ids: string[]): Promise<PrivateOrder[]> {
         const response = await this.context.authenticatedServer.request({
             method: 'GET',
             path: '/webshop/orders',
             decoder: new PaginatedResponseDecoder(new ArrayDecoder(PrivateOrder as Decoder<PrivateOrder>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
             query: new LimitedFilteredRequest({
-                filter: { webshopId: this.webshopId, id },
-                limit: 1,
+                filter: { webshopId: this.webshopId, id: ids.length === 1 ? ids[0] : { $in: ids } },
+                limit: ids.length,
             }),
             shouldRetry: false,
             timeout: SINGLE_FETCH_TIMEOUT_MS,
             owner: this,
         });
 
-        return response.data.results[0];
+        return response.data.results;
     }
 
     async putPatches(patches: PatchableArrayAutoEncoder<PrivateOrder>) {

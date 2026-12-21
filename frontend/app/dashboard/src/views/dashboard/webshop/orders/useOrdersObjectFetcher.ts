@@ -79,7 +79,7 @@ function getSortIndexKey(order: PrivateOrderWithTickets, sortItem: SortItem & { 
 
 export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Partial<ObjectFetcher<ObjectType>>, featureEnabled = useFeatureFlag()): ObjectFetcher<ObjectType> & { reset: () => void; isWaitingForInternet: boolean } {
     // A verified change can bring an order into a status filter. Only the ID selection is stable.
-    async function refreshBeforeFiltering(indexFilter: StamhoofdFilter, signal?: AbortSignal) {
+    async function refreshBeforeFiltering(indexFilter: StamhoofdFilter | null, signal?: AbortSignal) {
         const selection = mergeFilters(getFilterConjuncts(indexFilter).filter((part) => {
             const keys = getIndexKeysOfFilter(part);
             return keys?.size === 1 && keys.has('id');
@@ -221,7 +221,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             const checkTickets = !options?.bulk && (grouped || versionedColumns) && filterNeedsTickets(filter);
             const ticketVersion = checkTickets ? await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken) : undefined;
             let bulk = resume?.bulk;
-            if (indexFilter && listEnabled && !bulk) {
+            if (listEnabled && !bulk && (indexFilter || (grouped && options?.bulk))) {
                 await refreshBeforeFiltering(indexFilter, options?.signal);
             }
             if (grouped && options?.bulk) {
@@ -241,8 +241,6 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                             signal: options.signal,
                         });
                         ids = matches;
-                    } else if (!indexFilter) {
-                        await manager.orders.refreshInvalidatedCandidates(null, options.signal);
                     }
                     const page = await manager.orders.sortGroupedIds(ids, grouped, null);
                     bulk = { ids: page.ids, idOffset: 0 };

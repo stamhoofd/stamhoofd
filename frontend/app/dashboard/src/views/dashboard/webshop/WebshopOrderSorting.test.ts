@@ -975,7 +975,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it('checks both conflicting orders even when the first verification GET fails', async () => {
+    it('keeps both conflicting orders blocked when their verification request fails', async () => {
         const { manager, displayed, store } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const other = displayed.clone();
@@ -995,15 +995,14 @@ describe('Local webshop order sorting', () => {
             await second.orders.fetchAllUpdated();
             await onResultsReceived(unpaid);
         });
-        const verify = vi.spyOn(manager.orders.apiClient, 'getById')
-            .mockRejectedValueOnce(new Error('Verification failed'))
-            .mockImplementation(async id => unpaid.find(order => order.id === id)!.clone());
+        const verify = vi.spyOn(manager.orders.apiClient, 'getByIds').mockRejectedValueOnce(new Error('Verification failed'));
         try {
             await expect(manager.orders.fetchAllUpdated()).rejects.toThrow('Verification failed');
-            const failed = verify.mock.calls[0][0];
-            await expect(store.get(failed)).rejects.toMatchObject({ code: 'loading_failed' });
-            expect((await store.get(failed === displayed.id ? other.id : displayed.id))!.openBalance).toBe(100);
-            expect(verify).toHaveBeenCalledTimes(2);
+            expect(verify).toHaveBeenCalledOnce();
+            expect(verify.mock.calls[0][0].slice().sort()).toEqual([displayed.id, other.id]);
+            for (const order of unpaid) {
+                await expect(store.get(order.id)).rejects.toMatchObject({ code: 'loading_failed' });
+            }
             expect(manager.orders.apiClient.state.syncCursor).toBeNull();
         } finally {
             second.database.close();
@@ -1899,12 +1898,15 @@ describe('Local webshop order sorting', () => {
         onTestFinished(() => write.mockRestore());
     }
 
-    it('avoids creating an order twice when storage and verification fail after a successful creation', async () => {
-        const { manager, displayed } = await usePaymentSelection(true);
+    it.each(['all', 'selected', 'excluded', 'extra filter'])('avoids creating an order twice when storage and verification fail after a successful creation and exports it before sync (%s)', async (mode) => {
+        const { manager, displayed, selection, fetcher } = await usePaymentSelection(true);
         const draft = displayed.clone();
         draft.id = crypto.randomUUID();
         const key = manager.database.databaseName + ':payment-refresh:' + draft.id;
-        onTestFinished(() => Storage.keyValue.removeItem(key));
+        onTestFinished(async () => {
+            await Storage.keyValue.removeItem(key);
+            await Storage.keyValue.removeItem(key + ':recovered');
+        });
         const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
         patches.addPut(draft);
         const created = draft.clone();
@@ -1922,6 +1924,79 @@ describe('Local webshop order sorting', () => {
         expect(submit).toHaveBeenCalledOnce();
         expect(read).toHaveBeenCalledExactlyOnceWith(draft.id);
         expect(invalidated).toHaveBeenCalledOnce();
+        read.mockClear().mockResolvedValueOnce(created.clone());
+        let filter: StamhoofdFilter = null;
+        if (mode === 'selected') {
+            filter = { id: { $in: [created.id] } };
+        } else if (mode === 'excluded') {
+            filter = { $not: { id: { $in: [created.id] } } };
+        } else if (mode === 'extra filter') {
+            filter = { amountToPay: { $gt: 0 } };
+        }
+        const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
+        const exported = await action.fetchAll(new LimitedFilteredRequest({ sort: selection(true).filter.sort, limit: 1, filter }), fetcher);
+        expect(exported.map(item => item.id)).toEqual(mode === 'excluded' ? [displayed.id] : mode === 'selected' ? [created.id] : [displayed.id, created.id]);
+        expect(read).toHaveBeenCalledTimes(mode === 'excluded' ? 0 : 1);
+    });
+
+    it.each(['complete', 'incomplete', 'offline'])('verifies an aborted order batch with a bounded number of requests (%s)', async (response) => {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const orders = Array.from({ length: 100 }, (_, i) => PrivateOrder.create({
+            id: crypto.randomUUID(), webshopId: preview.id, number: i + 1, status: OrderStatus.Prepared,
+        }));
+        const missing = new Set<string>();
+        const request = vi.fn(async ({ query }: { query: LimitedFilteredRequest }) => {
+            const filter = query.filter as { id: string | { $in: string[] } };
+            const ids = typeof filter.id === 'string' ? [filter.id] : filter.id.$in;
+            const results = orders.filter(order => ids.includes(order.id)).reverse();
+            if (response !== 'complete' && !missing.size) {
+                for (const id of ids) {
+                    missing.add(id);
+                }
+                if (response === 'offline') {
+                    throw new Error('Verification failed');
+                }
+                results.pop();
+            }
+            return { data: { results, next: null } };
+        });
+        const manager = new WebshopManager({ authenticatedServer: { request } } as unknown as SessionContext, preview);
+        onTestFinished(async () => {
+            await manager.database.delete();
+            for (const id of missing) {
+                await Storage.keyValue.removeItem(manager.database.databaseName + ':payment-refresh:' + id);
+            }
+        });
+        vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+        vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+            abortNextOrderWrite();
+            return orders.map(order => order.clone());
+        });
+        const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+        for (const order of orders) {
+            patches.addPatch(PrivateOrder.patch({ id: order.id, status: order.status }));
+        }
+        const result = manager.orders.putPatches(patches);
+        if (response !== 'complete') {
+            if (response === 'offline') {
+                await expect(result).rejects.toThrow('Verification failed');
+            } else {
+                await expect(result).rejects.toMatchObject({ code: 'loading_failed' });
+            }
+            expect(missing.size).toBeLessThan(orders.length);
+        } else {
+            expect((await result).map(order => order.id)).toEqual(orders.map(order => order.id));
+        }
+        expect(request.mock.calls.length).toBeLessThanOrEqual(4);
+        expect(request.mock.calls.length).toBeGreaterThan(0);
+        const store = new OrdersStore({ database: manager.database });
+        for (const order of orders) {
+            if (missing.has(order.id)) {
+                expect(await store.paymentInvalidation(order.id)).toBeTruthy();
+            } else {
+                expect((await store.get(order.id))?.status).toBe(OrderStatus.Prepared);
+            }
+        }
     });
 
     it.each(['invalidate a', 'invalidate b', 'update b', 'aborted transaction', 'delete b'])('checks the order PATCH batch after a concurrent change during verification of a (%s)', async (change) => {
@@ -1957,9 +2032,6 @@ describe('Local webshop order sorting', () => {
         const key = `${manager.database.databaseName}:payment-refresh:${id}`;
         const marker = crypto.randomUUID();
         const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
-            if (aborted) {
-                return paid.clone();
-            }
             if (change === 'delete b') {
                 await new OrdersStore({ database: second.database }).delete(other.id);
             } else if (change === 'update b') {
@@ -1969,9 +2041,7 @@ describe('Local webshop order sorting', () => {
             }
             return paid.clone();
         });
-        if (aborted) {
-            verify.mockResolvedValueOnce(other.clone());
-        }
+        const batch = vi.spyOn(manager.orders.apiClient, 'getByIds').mockResolvedValueOnce([other.clone(), paid.clone()]);
         const deleted = vi.fn();
         manager.orders.eventBus.addListener(deleted, 'deleted', deleted);
         const invalidated = vi.fn();
@@ -2001,7 +2071,8 @@ describe('Local webshop order sorting', () => {
                 expect(await store.paymentInvalidation(id)).toBe(marker);
             }
             expect(invalidated).toHaveBeenCalledTimes(change.startsWith('invalidate') ? 1 : 0);
-            expect(verify.mock.calls.map(([id]) => id)).toEqual(aborted ? [displayed.id, other.id] : [displayed.id]);
+            expect(verify.mock.calls.map(([id]) => id)).toEqual(aborted ? [] : [displayed.id]);
+            expect(batch.mock.calls).toEqual(aborted ? [[[displayed.id, other.id]]] : []);
         } finally {
             manager.orders.eventBus.removeListener(deleted);
             manager.orders.eventBus.removeListener(invalidated);
@@ -2497,7 +2568,7 @@ describe('Local webshop order sorting', () => {
             });
             expect(pages).toEqual(filtered || deleted ? [['a', 'c', 'e']] : [['a', 'b', 'c', 'd'], ['e']]);
             expect(items.map(order => order.openBalance)).toEqual(filtered || deleted ? [100, 100, 100] : [100, 0, 100, 0, 100]);
-            expect(refresh.mock.calls.map(([id]) => id)).toEqual(marked);
+            expect(refresh.mock.calls.map(([id]) => id).sort()).toEqual(marked);
         } finally {
             second.database.close();
             for (const id of marked) {
