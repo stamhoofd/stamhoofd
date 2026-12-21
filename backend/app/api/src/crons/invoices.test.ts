@@ -20,7 +20,6 @@ import {
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { DateTime } from 'luxon';
-import { ORPHANED_FEE_DELAY_DAYS } from '../services/ApplicationFeeService.js';
 import { InvoiceService } from '../services/InvoiceService.js';
 import { createInvoicesFor, MONTHLY_INVOICE_DAY } from './invoices.js';
 
@@ -136,11 +135,11 @@ describe('Cron.invoices', () => {
         expect(await invoiceIdOf(refund)).not.toBeNull();
     });
 
-    test('the monthly invoice day comes after the last fee payments of the previous month', () => {
-        // Fees without a payer are billed this many days late, see MONTHLY_INVOICE_DAY
-        expect(MONTHLY_INVOICE_DAY).toBeGreaterThanOrEqual(ORPHANED_FEE_DELAY_DAYS + 3);
-        // Every month has this day
-        expect(MONTHLY_INVOICE_DAY).toBeLessThanOrEqual(28);
+    test('the monthly invoice day is after the fee payments of the previous month and before the VAT deadline', () => {
+        // The last fee payments of the previous month are created on the 2nd
+        expect(MONTHLY_INVOICE_DAY).toBeGreaterThanOrEqual(3);
+        // Invoices are due by the 15th of the next month
+        expect(MONTHLY_INVOICE_DAY).toBeLessThanOrEqual(15);
     });
 
     test('a refund below five euro waits for the monthly invoice', async () => {
@@ -214,14 +213,14 @@ describe('Cron.invoices', () => {
             ...context,
             balanceItem: await createBalanceItem(context.organization, 20_0000),
             price: 20_0000,
-            paidAt: brussels(12, 5).toJSDate(),
+            paidAt: brussels(12, 2).toJSDate(),
             method: PaymentMethod.AccountDeductions,
         });
         const bancontact = await createPayment({
             ...context,
             balanceItem: await createBalanceItem(context.organization, 10_0000),
             price: 10_0000,
-            paidAt: brussels(12, 5).toJSDate(),
+            paidAt: brussels(12, 2).toJSDate(),
         });
 
         await createInvoicesFor(context.organization, { now: beforeMonthlyInvoiceDay });

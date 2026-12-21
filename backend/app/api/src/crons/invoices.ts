@@ -76,17 +76,16 @@ const MAX_PAYMENTS_PER_PAYER = 5_000;
 const DAILY_INVOICE_MINIMUM = 5_0000;
 
 /**
- * From this day on, all payments of the previous month are invoiced.
+ * From this day on, all payments of the previous month are invoiced. Belgian VAT rules require
+ * the invoice by the 15th of the next month.
  *
  * The AccountDeductions payments of the application fees of a UTC day are created by the daily
- * stripe-invoices cron. Fees the nightly settlement sync missed are stored up to 14 days later
- * (SYNC_WINDOW_DAYS in settlement-sync), and fees without a payer are billed after
- * ORPHANED_FEE_DELAY_DAYS (14). Add one day because a UTC day ends an hour or two after the Brussels
- * day, and one day for the daily throttle of stripe-invoices: the last payments of the previous
- * month are created on the 16th. Invoicing from the 17th on keeps it to one invoice per month, as
- * long as stripe-invoices does not fail on those days.
+ * stripe-invoices cron, after the nightly settlement sync stored the fees. Because a UTC day ends
+ * after the Brussels day, the last payments of the previous month are created on the 2nd. The extra
+ * days leave room for a failed sync or a deploy. Fees stored later than that (after several failed
+ * syncs, or fees without a payer that wait ORPHANED_FEE_DELAY_DAYS) get a separate invoice.
  */
-export const MONTHLY_INVOICE_DAY = 17;
+export const MONTHLY_INVOICE_DAY = 5;
 
 /**
  * An invoice of at most this amount (a few cents of application fees) waits until its oldest
