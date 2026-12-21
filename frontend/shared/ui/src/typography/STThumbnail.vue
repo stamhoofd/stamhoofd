@@ -376,8 +376,14 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         border-radius: 40px;
     }
 
-    // In a stack, a square that partly covers the square before it gets a ring in the background color
+    // In a stack, a fallback icon stands apart, and a square (image or initials) partly covers the square before it,
+    // with a ring in the background color
+    &[data-stacked] + &[data-stacked] {
+        margin-left: 2px;
+    }
+
     &[data-stacked]:not([data-kind='icon']) + &[data-stacked]:not([data-kind='icon']) {
+        margin-left: -1px;
         box-shadow: 0 0 0 1.5px $color-background;
     }
 }
