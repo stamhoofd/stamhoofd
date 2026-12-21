@@ -6,6 +6,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CliContext } from '../context/create-context.js';
+import { createS3Client } from '../config/s3-client.js';
 import { localPrimaryBucket } from '../config/shared-service-config.js';
 import {
     bucketCorsConfiguration,
@@ -36,6 +37,12 @@ function context(partial: Partial<CliContext> = {}): CliContext {
     };
 }
 
+function notFoundError(): Error {
+    const error = new Error('not found') as Error & { $metadata: { httpStatusCode: number } };
+    error.$metadata = { httpStatusCode: 404 };
+    return error;
+}
+
 describe('setupDevelopmentS3Buckets', () => {
     beforeEach(() => {
         send.mockReset();
@@ -43,11 +50,7 @@ describe('setupDevelopmentS3Buckets', () => {
     });
 
     it('creates the bucket from the development config when it is missing', async () => {
-        const notFound = new Error('not found') as Error & {
-            $metadata: { httpStatusCode: number };
-        };
-        notFound.$metadata = { httpStatusCode: 404 };
-        send.mockRejectedValueOnce(notFound).mockResolvedValue({});
+        send.mockRejectedValueOnce(notFoundError()).mockResolvedValue({});
 
         await setupDevelopmentS3Buckets(context());
 
@@ -57,6 +60,41 @@ describe('setupDevelopmentS3Buckets', () => {
         expect(send.mock.calls[1][0].input.Bucket).toBe(localPrimaryBucket);
         expect(send.mock.calls[2][0]).toBeInstanceOf(PutBucketPolicyCommand);
         expect(send.mock.calls[2][0].input.Bucket).toBe(localPrimaryBucket);
+    });
+
+    it('creates the bucket without a location constraint, which RustFS refuses', async () => {
+        const actual =
+            await vi.importActual<typeof import('../config/s3-client.js')>(
+                '../config/s3-client.js',
+            );
+        const requests = new Map<string, { body?: unknown }>();
+
+        // Use the real client up to the point where it would send the request, so the serialized body is checked
+        vi.mocked(createS3Client).mockImplementationOnce((config) => {
+            const client = actual.createS3Client(config);
+            client.middlewareStack.add(
+                (_next, middlewareContext) => async (args) => {
+                    requests.set(
+                        middlewareContext.commandName!,
+                        args.request as { body?: unknown },
+                    );
+                    if (middlewareContext.commandName === 'HeadBucketCommand') {
+                        throw notFoundError();
+                    }
+                    return {
+                        response: { statusCode: 200, headers: {} },
+                        output: { $metadata: {} },
+                    } as never;
+                },
+                { step: 'finalizeRequest', priority: 'low' },
+            );
+            return client;
+        });
+
+        await setupDevelopmentS3Buckets(context());
+
+        expect(requests.has('CreateBucketCommand')).toBe(true);
+        expect(requests.get('CreateBucketCommand')?.body).toBeUndefined();
     });
 
     it('uses the isolated instance bucket from the development config', async () => {
