@@ -494,7 +494,7 @@ test('checks newly loaded column rows once delayed exclusions confirm the remain
     fetch.mockImplementation(async (request) => {
         const results = matches(request.filter, request.search);
         const first = request.pageFilter ? results.findIndex(row => row.id === (request.pageFilter as { id: string }).id) + 1 : 0;
-        const end = first + Math.min(request.limit, 50);
+        const end = first + request.limit;
         const next = end < results.length ? new LimitedFilteredRequest({ ...request, pageFilter: { id: results[end - 1].id } }) : undefined;
         return { results: results.slice(first, end), next };
     });
