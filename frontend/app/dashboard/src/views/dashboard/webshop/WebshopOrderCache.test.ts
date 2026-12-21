@@ -1,12 +1,13 @@
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { Organization, Platform, PrivateOrder, PrivateWebshop, WebshopPreview } from '@stamhoofd/structures';
+import { Organization, Platform, PrivateOrder, PrivateWebshop, TicketPrivate, WebshopPreview } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import EditWebshopLinkView from './edit/EditWebshopLinkView.vue';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
+import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { WebshopManager } from './WebshopManager';
 
 async function setupOrders() {
@@ -32,6 +33,21 @@ test('loads both seating orders and only refreshes the marked payment', async ()
     const loaded = await manager.getAllOrdersWithPatchedTickets();
     expect(loaded.map(row => row.id).sort()).toEqual(['a', 'b']);
     expect(refresh).toHaveBeenCalledExactlyOnceWith('a');
+});
+
+test('keeps an unaffected reservation and its scan when another payment cannot be refreshed', async () => {
+    const { manager } = await setupOrders();
+    const ticket = TicketPrivate.create({ orderId: 'b', secret: 'ticket-b', index: 1, total: 1, scannedAt: new Date() });
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Offline'));
+    vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementation(async ({ onResultsReceived }) => {
+        await onResultsReceived([]);
+    });
+    const loaded = await manager.getAllOrdersWithPatchedTickets();
+    await manager.orders.fetchAllUpdated();
+    expect(loaded.map(row => row.id)).toEqual(['b']);
+    expect(loaded[0].tickets[0]?.scannedAt).toEqual(ticket.scannedAt);
+    await expect(manager.orders.get('a')).rejects.toMatchObject({ code: 'loading_failed' });
 });
 
 test('warns when changing an existing webshop link despite a payment marker on the first order', async () => {

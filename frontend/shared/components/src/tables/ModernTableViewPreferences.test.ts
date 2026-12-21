@@ -455,6 +455,65 @@ test.each([
     await expectDetailNavigation(present, expected);
 });
 
+test('checks newly loaded column rows once delayed exclusions confirm the remaining selection', async () => {
+    await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
+    const items = Array.from({ length: 239 }, (_, i) => ({ id: String(i), name: i === 0 || i >= 120 ? 'Kamp' : 'Weekend' }));
+    const handler = vi.fn();
+    const action = new InMemoryTableAction<Item>({ name: 'Wijzigen', needsSelection: true, handler });
+    const { tableObjectFetcher: table, present, fetch } = await useTable(true, { enabled: true, items, actions: [action] });
+    table.objectFetcher.preserveExplicitSelection = 'local';
+    const rows = page.getByTestId('table-row');
+    const viewport = document.querySelector<HTMLElement>('[data-testid=table] main')!;
+    viewport.style.height = '500px';
+    const more = page.getByTestId('more-button');
+    await more.click();
+    const all = present.mock.calls.at(-1)![0].components[0].properties;
+    await all.actions.find((item: TableAction<Item>) => item.name === $t('%eH')).handle(all.selection);
+    const cell = (id: string) => rows.getByText(id, { exact: true });
+    const checked = (id: string) => cell(id).element().closest('.table-row')!.querySelector('input')!.checked;
+    await expect.poll(() => checked('1')).toBe(true);
+    cell('1').element().dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    viewport.scrollTop = viewport.scrollHeight * 165 / items.length;
+    await expect.element(cell('169')).toBeVisible();
+    cell('169').element().dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    viewport.scrollTop = 0;
+
+    const matches = (filter: StamhoofdFilter | null, search: string | null) => items.filter(compileToInMemoryFilter(filter, privateOrderWithTicketsFilterCompilers))
+        .filter(row => !search || row.name.includes(search));
+    let release!: () => void;
+    const delayed = new Promise<void>(resolve => release = resolve);
+    const checking = vi.fn();
+    table.objectFetcher.fetchCount = async (request) => {
+        if (request.filter && '$not' in request.filter) {
+            checking();
+            await delayed;
+        }
+        return matches(request.filter, request.search).length;
+    };
+    fetch.mockImplementation(async (request) => {
+        const results = matches(request.filter, request.search);
+        const first = request.pageFilter ? results.findIndex(row => row.id === (request.pageFilter as { id: string }).id) + 1 : 0;
+        const end = first + Math.min(request.limit, 50);
+        const next = end < results.length ? new LimitedFilteredRequest({ ...request, pageFilter: { id: results[end - 1].id } }) : undefined;
+        return { results: results.slice(first, end), next };
+    });
+    await page.getByRole('searchbox').fill('Kamp');
+    await expect.poll(() => table.totalFilteredCount).toBe(120);
+    await expect.element(cell('0')).toBeVisible();
+    expect(table.objects.length).toBeLessThan(120);
+    cell('0').element().dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    await expect.poll(() => checking.mock.calls.length).toBe(1);
+    viewport.scrollTop = viewport.scrollHeight;
+    await expect.element(cell('238')).toBeVisible();
+    expect(checked('238')).toBe(false);
+    release();
+    await expect.poll(() => checked('238')).toBe(true);
+    await more.click();
+    const menu = present.mock.calls.at(-1)![0].components[0].properties;
+    await menu.actions.find((item: TableAction<Item>) => item.name === action.name).handle(menu.selection);
+    expect(handler.mock.calls[0][0]).toEqual(items.slice(170));
+});
+
 test('applies the menu action only to 120 search matches of 500 explicit column selections without grouping', async () => {
     await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
     const items = Array.from({ length: 501 }, (_, i) => ({ id: String(i), name: i >= 300 && i < 420 ? 'Kamp' : 'Weekend' }));
