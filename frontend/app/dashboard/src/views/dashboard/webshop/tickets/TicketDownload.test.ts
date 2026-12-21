@@ -1,3 +1,4 @@
+import type { RequestBag } from '@stamhoofd/common-networking';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -6,6 +7,7 @@ import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, C
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, KeepAlive } from 'vue';
+import { pause } from '../webshopOrderTestHelpers';
 import { WebshopManager } from '../WebshopManager';
 import OrderView from '../orders/OrderView.vue';
 import WebshopSeatingView from '../orders/WebshopSeatingView.vue';
@@ -257,4 +259,43 @@ test.each([false, true])('the seating plan highlights a newly downloaded scan wi
     await expect.poll(highlighted).toBe('');
     await manager.tickets.eventBus.sendEvent('fetched', [ticket]);
     expect(highlighted()).toBe('');
+});
+
+test('closing the seating plan cancels its pending webshop GET before saving', async () => {
+    const { manager, context, global, toasts } = setup();
+    vi.mocked(manager.loadWebshopIfNeeded).mockRestore();
+    vi.spyOn(manager, 'getAllOrdersWithPatchedTickets').mockResolvedValue([]);
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    const pending = pause();
+    const cancel = vi.fn();
+    const request = vi.fn(async ({ bag }: { bag?: RequestBag }) => {
+        if (bag) {
+            vi.spyOn(bag, 'cancel').mockImplementation(cancel);
+        }
+        await pending.pending;
+        return { data: manager.webshop!.clone() };
+    });
+    vi.spyOn(context, 'authenticatedServer', 'get').mockReturnValue({ request } as unknown as SessionContext['authenticatedServer']);
+    const load = vi.spyOn(manager, 'loadWebshop');
+    const save = vi.spyOn(manager, 'saveToDatabase');
+    const open = vi.spyOn(window.indexedDB, 'open');
+    const log = vi.spyOn(console, 'error');
+    onTestFinished(async () => {
+        pending.resume();
+        open.mockRestore();
+        log.mockRestore();
+        await manager.database.delete();
+    });
+    render(WebshopSeatingView, { props: { webshopManager: manager }, global });
+    await expect.poll(() => request.mock.calls.length).toBe(1);
+    manager.closeDatabase();
+    pending.resume();
+    await load.mock.results[0].value.catch(() => {});
+    expect.soft(cancel).toHaveBeenCalledOnce();
+    expect.soft(save).not.toHaveBeenCalled();
+    expect.soft(open).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+    expect(toasts).toHaveLength(0);
 });

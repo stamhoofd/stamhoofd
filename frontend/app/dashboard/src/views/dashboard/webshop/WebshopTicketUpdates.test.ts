@@ -515,15 +515,17 @@ it.each([false, true])('keeps the pending scan in a visible column after a late 
     expect(table.objects[0].ticketScanStatus).toBe('all');
 });
 
-it('retries an offline scan when the order list reconnects', async () => {
+it.each([false, true])('retries an offline scan on the next successful sync (only PATCH failed: %s)', async (patchOnly) => {
     const { manager, ticket, request, table, sync, scan } = await useTicketOrders();
     const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
-    sync.mockRejectedValueOnce(offline);
+    if (!patchOnly) {
+        sync.mockRejectedValueOnce(offline);
+    }
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
     await expect.poll(() => table.objects.length).toBe(2);
-    expect(table.objectFetcher.isOffline).toBe(true);
+    expect(table.objectFetcher.isOffline).toBe(!patchOnly);
     await scan(ticket, 'patched');
     const confirmed = (await manager.tickets.get(ticket.secret))!;
     vi.mocked(manager.tickets.trySavePatches).mockRestore();
@@ -531,11 +533,51 @@ it('retries an offline scan when the order list reconnects', async () => {
     await manager.tickets.trySavePatches();
     const pending = new WebshopTicketPatchesStore({ database: manager.database });
     expect(await pending.getAll()).toHaveLength(1);
+    table.objectFetcher.prepareOnlineRetry!();
     table.setSearchQuery('Anne');
     table.delayFetchUntil = null;
     await table.fetchIfNeeded();
+    await expect.poll(() => sync.mock.calls.length).toBe(2);
     await expect.poll(() => table.objectFetcher.isOffline).toBe(false);
     await expect.poll(() => pending.getAll()).toHaveLength(0);
     expect(request.mock.calls.map(([options]) => options.method)).toEqual(['PATCH', 'PATCH']);
     expect((await manager.tickets.get(ticket.secret, false))?.scannedAt).toEqual(confirmed.scannedAt);
+});
+
+it('serializes a delayed scan and a correction from another tab on the server', async () => {
+    const { manager, ticket, request, scan } = await useTicketOrders();
+    const second = new WebshopManager({ authenticatedServer: { request } } as unknown as SessionContext, manager.preview);
+    const pending = new WebshopTicketPatchesStore({ database: second.database });
+    const first = pause();
+    const applied: boolean[] = [];
+    request.mockImplementation(async ({ body }) => {
+        if (body[0].scannedAt) {
+            await first.pending;
+        }
+        const updated = ticket.patch(body[0]);
+        applied.push(!!updated.scannedAt);
+        updated.updatedAt = new Date(ticket.updatedAt.getTime() + applied.length * 1000);
+        return { data: [updated] };
+    });
+    await scan(ticket, 'patched');
+    vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    const sending = manager.tickets.trySavePatches();
+    let correcting: Promise<void> | undefined;
+    try {
+        await expect.poll(() => request.mock.calls.length).toBe(1);
+        await pending.putAll([TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: null })]);
+        correcting = second.tickets.trySavePatches();
+        // Wait until the second tab either reaches the server or waits for the first tab.
+        await expect.poll(async () => applied.length > 0 || (await navigator.locks.query()).pending?.some(lock => lock.name?.includes(manager.preview.id))).toBe(true);
+        expect.soft(applied).toEqual([]);
+        first.resume();
+        await Promise.all([sending, correcting]);
+        expect(applied).toEqual([true, false]);
+        expect(await pending.getAll()).toEqual([]);
+        expect((await second.tickets.get(ticket.secret))?.scannedAt).toBeNull();
+    } finally {
+        first.resume();
+        await Promise.allSettled([sending, correcting]);
+        second.closeDatabase();
+    }
 });
