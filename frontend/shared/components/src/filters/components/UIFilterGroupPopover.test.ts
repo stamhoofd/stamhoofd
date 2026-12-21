@@ -8,6 +8,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { reactive } from 'vue';
+import { closeAddFilterSheet } from '../../../tests/helpers/openFilterSheet';
 import TestAppWithModalStackComponent from '../../../tests/helpers/TestAppWithModalStackComponent.vue';
 import STErrorsDefault from '../../errors/STErrorsDefault.vue';
 import STNavigationBar from '../../navigation/STNavigationBar.vue';
@@ -123,6 +124,12 @@ describe('UIFilterGroupPopover', () => {
             ['Leeftijdsgroep', 'is', 'Givers'],
         ]);
         expect(table.build()).toEqual({ registrations: { $elemMatch: givers2025 } });
+
+        // Escape goes back to the filters and closes them, and + Filter gets the focus again
+        await userEvent.keyboard('{Escape}');
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(() => document.querySelectorAll('.positionable-sheet').length).toBe(0);
+        await expect.element(page.getByRole('button', { name: 'Filter', exact: true })).toHaveFocus();
     });
 
     test('adds a condition to a group with “of” as one more “of” condition', async () => {
@@ -227,14 +234,14 @@ describe('UIFilterGroupPopover', () => {
 
             await page.getByRole('button', { name: 'Filter', exact: true }).click();
             await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
-            // The subgroup slides to its own conditions, where + Filter adds each one and back comes back
+            // The subgroup slides to its own conditions, where + Filter opens the filters on top of it to add each one
             const subgroup = page.getByRole('group', { name: 'Filtergroep' });
             await expect.element(subgroup, { timeout: 5000 }).toBeVisible();
 
             await subgroup.getByRole('button', { name: 'Filter', exact: true }).click();
-            await page.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Leeftijdsgroep' }).click();
+            await page.getByRole('listbox', { name: 'Filter', exact: true }).last().getByRole('option', { name: 'Leeftijdsgroep' }).click();
             await page.getByRole('option', { name: 'Welpen' }).click();
-            await page.getByRole('button', { name: 'Terug' }).click();
+            await closeAddFilterSheet();
             // The new subgroup gets its pill with its first condition
             await expect.poll(conditionTexts).toEqual([
                 ['Leeftijdsgroep', 'is', 'Givers'],
@@ -244,9 +251,8 @@ describe('UIFilterGroupPopover', () => {
             ]);
 
             await subgroup.getByRole('button', { name: 'Filter', exact: true }).click();
-            await page.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Werkjaar' }).click();
+            await page.getByRole('listbox', { name: 'Filter', exact: true }).last().getByRole('option', { name: 'Werkjaar' }).click();
             await page.getByRole('option', { name: '2025-2026' }).click();
-            await page.getByRole('button', { name: 'Terug' }).click();
 
             await expect.poll(conditionTexts).toEqual([
                 ['Leeftijdsgroep', 'is', 'Givers'],

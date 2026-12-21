@@ -6,7 +6,7 @@ import { File, FilterWrapperMarker, Group, GroupSettings, Image, isEqualFilter, 
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { reactive } from 'vue';
-import { openFilterSheet } from '../../tests/helpers/openFilterSheet';
+import { closeAddFilterSheet, openFilterSheet } from '../../tests/helpers/openFilterSheet';
 import type { ObjectFetcher } from '../tables/classes/ObjectFetcher';
 import { ColorHelper } from '../ColorHelper';
 import { getGroupInitials } from '../thumbnails/thumbnailInitials';
@@ -63,6 +63,9 @@ function readFilter(filter: StamhoofdFilter | null) {
 async function open(filter: GroupUIFilter) {
     await openFilterSheet(filter);
 }
+
+/** The filters that + Filter of a filter group opens in a second sheet on top of the group. */
+const addFilterList = () => page.getByRole('listbox', { name: 'Filter', exact: true }).last();
 
 function sections() {
     return [...document.querySelectorAll('.st-menu-section')].map(section => ({
@@ -313,15 +316,15 @@ describe('UIFilterSheetRootView', () => {
         await expect.element(group.getByRole('button', { name: 'Filter', exact: true })).toHaveFocus();
         await userEvent.keyboard('{Enter}');
 
-        // The filters of the group start with a subgroup
-        const filters = page.getByRole('listbox', { name: 'Filtergroep' });
+        // The filters of the group open on top of it, and start with a subgroup
+        const filters = addFilterList();
         await expect.element(filters, { timeout: 5000 }).toBeVisible();
         expect(sections()[0]).toEqual({ title: undefined, items: ['Filtergroep (en/of)'] });
         await filters.getByRole('option', { name: 'Leeftijdsgroep' }).click();
         await page.getByRole('option', { name: 'Givers' }).click();
-        await page.getByRole('button', { name: 'Terug' }).click();
+        await closeAddFilterSheet();
 
-        // Back comes back to the group, which is in the table with its first condition
+        // The group is in the table with its first condition
         await expect.element(group.getByTestId('condition-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Givers/);
         await expect.poll(() => filter.build()).toEqual({ $and: [{ name: { $contains: 'Peeters' } }, { groupId: { $in: ['givers'] } }] });
         // The en/of choice shows from the second condition
@@ -369,7 +372,7 @@ describe('UIFilterSheetRootView', () => {
 
         await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
         const group = page.getByRole('group', { name: 'Filtergroep' });
-        const filters = page.getByRole('listbox', { name: 'Filtergroep' });
+        const filters = addFilterList();
         for (const value of ['16', '17']) {
             await group.getByRole('button', { name: 'Filter', exact: true }).click();
             await filters.getByRole('option', { name: 'Leeftijd', exact: true }).click();
@@ -394,26 +397,31 @@ describe('UIFilterSheetRootView', () => {
         });
     });
 
-    test('a choice in a new filter group applies on every tick, and Escape or back keeps it and comes back to the group', async () => {
+    test('a choice in a new filter group applies on every tick, shows in the group right away, and Escape or back keeps it', async () => {
         const filter = readFilter(null);
         await open(filter);
 
         await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
         const group = page.getByRole('group', { name: 'Filtergroep' });
-        const filters = page.getByRole('listbox', { name: 'Filtergroep' });
+        const filters = addFilterList();
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
         await filters.getByRole('option', { name: 'Leeftijdsgroep' }).click();
         await page.getByRole('option', { name: 'Givers' }).click();
         await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['givers'] } });
         expect(page.getByRole('button', { name: 'Toepassen' }).query()).toBeNull();
+        // The group below the filters shows it right away
+        await expect.element(group.getByTestId('condition-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Givers/);
 
-        await userEvent.keyboard('{Escape}');
+        // Escape goes back to the filters, and the next one closes them
+        await closeAddFilterSheet();
         await expect.element(group.getByTestId('condition-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Givers/);
 
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
         await filters.getByRole('option', { name: 'Leeftijdsgroep' }).click();
         await page.getByRole('option', { name: 'Welpen' }).click();
-        await page.getByRole('button', { name: 'Terug' }).click();
+        // The back arrow of the value list, not the one of the group below it
+        await page.getByRole('button', { name: 'Terug' }).last().click();
+        await expect.element(filters.getByRole('option', { name: 'Leeftijdsgroep' })).toBeVisible();
 
         await expect.element(group.getByTestId('condition-pill').nth(1)).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
         await expect.poll(() => filter.build()).toEqual({ $or: [{ groupId: { $in: ['givers'] } }, { groupId: { $in: ['welpen'] } }] });
@@ -425,27 +433,27 @@ describe('UIFilterSheetRootView', () => {
 
         await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
         const group = page.getByRole('group', { name: 'Filtergroep' });
-        const filters = page.getByRole('listbox', { name: 'Filtergroep' });
+        const filters = addFilterList();
         for (const value of ['Givers', 'Welpen']) {
             await group.getByRole('button', { name: 'Filter', exact: true }).click();
             await filters.getByRole('option', { name: 'Leeftijdsgroep' }).click();
             await expect.element(page.getByRole('option', { name: 'Givers' })).toHaveAttribute('aria-checked', 'false');
             await page.getByRole('option', { name: value }).click();
-            await page.getByRole('button', { name: 'Terug' }).click();
+            await closeAddFilterSheet();
         }
 
         await expect.element(group.getByTestId('condition-pill').nth(1)).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
         await expect.poll(() => filter.build()).toEqual({ $or: [{ groupId: { $in: ['givers'] } }, { groupId: { $in: ['welpen'] } }] });
     });
 
-    test('adds a question of a questionnaire to a filter group with “of” as one more condition, and comes back to the group', async () => {
+    test('adds a question of a questionnaire to a filter group with “of” as one more condition', async () => {
         const questionnaire = new GroupUIFilterBuilder({ name: 'Vragenlijst', icon: 'list', builders: [allergies] });
         const filter = reactive<object>(new GroupUIFilterBuilder({ icon: 'category', builders: [ageGroups, age, questionnaire] }).create()) as GroupUIFilter;
         await open(filter);
 
         await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
         const group = page.getByRole('group', { name: 'Filtergroep' });
-        const filters = page.getByRole('listbox', { name: 'Filtergroep' });
+        const filters = addFilterList();
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
         await filters.getByRole('option', { name: 'Leeftijd', exact: true }).click();
         await page.getByRole('textbox', { name: 'Leeftijd' }).fill('16');
@@ -453,7 +461,7 @@ describe('UIFilterSheetRootView', () => {
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
         await filters.getByRole('option', { name: 'Leeftijdsgroep' }).click();
         await page.getByRole('option', { name: 'Givers' }).click();
-        await page.getByRole('button', { name: 'Terug' }).click();
+        await closeAddFilterSheet();
         await expect.element(group.getByTestId('condition-pill').nth(1)).toBeVisible();
 
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
@@ -475,7 +483,7 @@ describe('UIFilterSheetRootView', () => {
         await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
         const group = page.getByRole('group', { name: 'Filtergroep' });
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
-        await page.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Leeftijd', exact: true }).click();
+        await addFilterList().getByRole('option', { name: 'Leeftijd', exact: true }).click();
         await page.getByRole('textbox', { name: 'Leeftijd' }).fill('16');
         await userEvent.keyboard('{Enter}');
         await expect.poll(() => filter.build()).toEqual({ age: { $eq: 16 } });

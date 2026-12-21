@@ -1,5 +1,5 @@
 <template>
-    <STConditionList v-model:mode="mode" variant="popover" @add="add">
+    <STConditionList v-model:mode="mode" variant="popover" @add="(event: MouseEvent) => presentAddFilter(group, event)">
         <UIFilterPill
             v-for="child of group.filters"
             :key="child.id"
@@ -13,19 +13,16 @@
 </template>
 
 <script setup lang="ts">
-import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { ConditionMode } from '@stamhoofd/ui/inputs/ConditionList.ts';
 import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import STConditionList from '@stamhoofd/ui/inputs/STConditionList.vue';
 import { computed, onBeforeUnmount, reactive } from 'vue';
-import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import type { GroupUIFilter } from '../GroupUIFilter';
 import { GroupUIFilterMode } from '../GroupUIFilter';
 import { removeEmptyFiltersInGroup, removeFilterFromGroup } from '../GroupUIFilterEditing';
 import { getUIFilterPill } from '../UIFilterPillData';
 import UIFilterPill from './UIFilterPill.vue';
-import { filterSheetWidth, useEditFilterInGroup } from './useEditFilterInGroup';
+import { useEditFilterInGroup } from './useEditFilterInGroup';
 
 /**
  * The conditions of a relation or filter group as pills below each other, with one en/of for the whole group.
@@ -50,18 +47,7 @@ const mode = computed<ConditionMode>({
     },
 });
 
-const { presentPositionableSheet } = usePositionableSheet();
-const { editFilterInGroup, openSegment } = useEditFilterInGroup();
-
-async function add(event: MouseEvent) {
-    await presentPositionableSheet(event, {
-        components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('../UIFilterSheetRootView.vue'), { filter: group, nested: true }),
-            }),
-        ],
-    }, { width: filterSheetWidth });
-}
+const { editFilterInGroup, openSegment, presentAddFilter } = useEditFilterInGroup();
 
 onBeforeUnmount(() => {
     removeEmptyFiltersInGroup(group);

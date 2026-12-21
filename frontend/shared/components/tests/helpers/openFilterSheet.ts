@@ -2,7 +2,7 @@ import { ComponentWithProperties, NavigationController } from '@stamhoofd/browse
 import STBottomSheet from '@stamhoofd/ui/overlays/STBottomSheet.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { expect } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h } from 'vue';
 import STErrorsDefault from '../../src/errors/STErrorsDefault.vue';
@@ -20,8 +20,11 @@ export async function openFilterSheet(filter: GroupUIFilter) {
     await expect.element(page.getByRole('combobox', { name: 'Filter op…' })).toBeInTheDocument();
 }
 
-/** Opens `root` in a sheet as wide as the compact filter sheet, below a button at the left or right edge of the window. */
-export async function openInFilterSheet(root: ComponentWithProperties, buttonPosition: 'left' | 'right' = 'left') {
+/**
+ * Opens `root` in a sheet as wide as the compact filter sheet, below a button at the left or right edge of the window.
+ * `animations` keeps the transitions of the navigation, see renderInModalStack.
+ */
+export async function openInFilterSheet(root: ComponentWithProperties, buttonPosition: 'left' | 'right' = 'left', options: { animations?: boolean } = {}) {
     const Opener = defineComponent({
         setup() {
             const { presentPositionableSheet } = usePositionableSheet();
@@ -33,7 +36,7 @@ export async function openInFilterSheet(root: ComponentWithProperties, buttonPos
         },
     });
 
-    await renderInModalStack(new ComponentWithProperties(Opener));
+    await renderInModalStack(new ComponentWithProperties(Opener), options);
     await page.getByRole('button', { name: 'Open' }).click();
 }
 
@@ -59,4 +62,14 @@ export async function renderInModalStack(root: ComponentWithProperties, options:
             provide: options.phone ? { navigation_bottomSheetSurface: STBottomSheet } : {},
         },
     });
+}
+
+/**
+ * Closes the filters that + Filter of a relation or filter group opens on top of it, after choosing a value of a choice
+ * filter: that applies right away and keeps the filters open. Escape goes back to the list and then closes it.
+ */
+export async function closeAddFilterSheet() {
+    await userEvent.keyboard('{Escape}');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => document.querySelectorAll('.positionable-sheet').length).toBe(1);
 }

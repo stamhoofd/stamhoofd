@@ -399,32 +399,45 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         const group = sheet.getByRole('group', { name: 'Filtergroep' });
         const conditions = group.getByTestId('condition-pill');
         const add = group.getByRole('button', { name: 'Filter', exact: true });
-        const filters = sheet.getByRole('listbox', { name: 'Filtergroep' });
+        // + Filter opens the filters in a second sheet on top of the group
+        const filters = sheet.nth(1);
         await expect(conditions).toHaveCount(0);
         await expect(add).toBeFocused();
 
-        // + Filter slides to the filters, and Toepassen comes back to the group
+        // Toepassen closes the filters, the group below shows the new condition and + Filter has the focus again
         await page.keyboard.press('Enter');
+        await expect(sheet).toHaveCount(2);
+        await expect(group).toBeVisible();
         await filters.getByRole('option', { name: 'Gemeente', exact: true }).click();
-        await sheet.getByTestId('menu-field').fill('Antwerpen');
-        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        await filters.getByTestId('menu-field').fill('Antwerpen');
+        await filters.getByRole('button', { name: 'Toepassen' }).click();
+        await expect(sheet).toHaveCount(1);
         await expect(conditions).toHaveText([/Gemeente\s*bevat\s*Antwerpen/]);
         await expect(group.getByRole('combobox')).toHaveCount(0);
+        await expect(add).toBeFocused();
         await expect(count).toHaveText('1 van 4');
 
         // The en/of choice shows from the second condition
         await add.click();
         await filters.getByRole('option', { name: 'Straatnaam', exact: true }).click();
-        await sheet.getByTestId('menu-field').fill('Dorpstraat');
-        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        await filters.getByTestId('menu-field').fill('Dorpstraat');
+        await filters.getByRole('button', { name: 'Toepassen' }).click();
         await expect(conditions).toHaveText([/Gemeente\s*bevat\s*Antwerpen/, /Straatnaam\s*bevat\s*Dorpstraat/]);
         await expect(group.getByRole('combobox', { name: 'Combineer de voorwaarden met' })).toHaveValue('or');
         await expect(count).toHaveText('2 van 4');
 
+        // Escape closes the filters first, and keeps the group open
+        await add.click();
+        await expect(filters.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(1);
+        await expect(add).toBeFocused();
+
         await add.click();
         await filters.getByRole('option', { name: 'Leeftijd', exact: true }).click();
-        await sheet.getByRole('textbox', { name: 'Leeftijd' }).fill('7');
-        await sheet.getByRole('textbox', { name: 'Leeftijd' }).press('Enter');
+        await filters.getByRole('textbox', { name: 'Leeftijd' }).fill('7');
+        await filters.getByRole('textbox', { name: 'Leeftijd' }).press('Enter');
+        await expect(sheet).toHaveCount(1);
         await expect(conditions).toHaveText([/Gemeente\s*bevat\s*Antwerpen/, /Straatnaam\s*bevat\s*Dorpstraat/, /Leeftijd\s*≥\s*7/]);
         await expect(count).toHaveText('3 van 4');
         await expect(rows.filter({ hasText: 'Jan Janssens' })).toHaveCount(0);
@@ -459,22 +472,34 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await sheet.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
         const group = sheet.getByRole('group', { name: 'Filtergroep' });
         const conditions = group.getByTestId('condition-pill');
-        const filters = sheet.getByRole('listbox', { name: 'Filtergroep' });
+        // + Filter opens the filters in a second sheet on top of the group
+        const filters = sheet.nth(1);
+        const add = group.getByRole('button', { name: 'Filter', exact: true });
 
-        await group.getByRole('button', { name: 'Filter', exact: true }).click();
+        // The group below shows the choice right away. Escape goes back to the filters, the next one closes them.
+        await add.click();
         await filters.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
-        await sheet.getByRole('option', { name: /Kapoenen/ }).click();
+        await filters.getByRole('option', { name: /Kapoenen/ }).click();
         await expect(count).toHaveText('2 van 4');
-        await expect(sheet.getByRole('button', { name: 'Toepassen' })).toHaveCount(0);
+        await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
+        await expect(filters.getByRole('button', { name: 'Toepassen' })).toHaveCount(0);
         await page.keyboard.press('Escape');
+        await expect(filters.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(1);
+        await expect(add).toBeFocused();
         await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
 
-        await group.getByRole('button', { name: 'Filter', exact: true }).click();
+        // Back goes to the filters and keeps the choice
+        await add.click();
         await filters.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
-        await sheet.getByRole('option', { name: /Welpen/ }).click();
+        await filters.getByRole('option', { name: /Welpen/ }).click();
         await expect(count).toHaveText('3 van 4');
-        await sheet.getByRole('button', { name: 'Terug' }).click();
+        await filters.getByRole('button', { name: 'Terug' }).click();
+        await expect(filters.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
         await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/, /Leeftijdsgroep\s*is\s*Welpen/]);
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(1);
 
         await page.keyboard.press('Escape');
         await expect(sheet.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
@@ -501,9 +526,11 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
         await sheet.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
         await sheet.getByRole('group', { name: 'Filtergroep' }).getByRole('button', { name: 'Filter', exact: true }).click();
-        await sheet.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Gemeente', exact: true }).click();
-        await sheet.getByTestId('menu-field').fill('Antwerpen');
-        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        // + Filter opens the filters on top of the group
+        await sheet.nth(1).getByRole('option', { name: 'Gemeente', exact: true }).click();
+        await sheet.nth(1).getByTestId('menu-field').fill('Antwerpen');
+        await sheet.nth(1).getByRole('button', { name: 'Toepassen' }).click();
+        await expect(sheet).toHaveCount(1);
         await expect(sheet.getByTestId('condition-pill')).toHaveText([/Gemeente\s*bevat\s*Antwerpen/]);
         await closeSheets(page);
         await expect(pills).toHaveText([/^of\s*Gemeente bevat Antwerpen$/]);
@@ -512,19 +539,23 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         // Its popover adds a subgroup with “en”, which slides to its own conditions in the filter sheet
         await pills.first().getByRole('button', { name: 'Gemeente bevat Antwerpen' }).click();
         await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
-        const filterSheet = sheet.last();
+        const filterSheet = sheet.nth(1);
         await filterSheet.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
         const subgroup = filterSheet.getByRole('group', { name: 'Filtergroep' });
+        // + Filter of the subgroup opens a third sheet with the filters, on top of the subgroup
+        const filters = sheet.nth(2);
         await subgroup.getByRole('button', { name: 'Filter', exact: true }).click();
-        await filterSheet.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Straatnaam', exact: true }).click();
-        await filterSheet.getByTestId('menu-field').fill('Kerkstraat');
-        await filterSheet.getByRole('button', { name: 'Toepassen' }).click();
+        await filters.getByRole('option', { name: 'Straatnaam', exact: true }).click();
+        await filters.getByTestId('menu-field').fill('Kerkstraat');
+        await filters.getByRole('button', { name: 'Toepassen' }).click();
+        await expect(sheet).toHaveCount(2);
         await expect(count).toHaveText('3 van 4');
 
         await subgroup.getByRole('button', { name: 'Filter', exact: true }).click();
-        await filterSheet.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Leeftijd', exact: true }).click();
-        await filterSheet.getByRole('textbox', { name: 'Leeftijd' }).fill('7');
-        await filterSheet.getByRole('textbox', { name: 'Leeftijd' }).press('Enter');
+        await filters.getByRole('option', { name: 'Leeftijd', exact: true }).click();
+        await filters.getByRole('textbox', { name: 'Leeftijd' }).fill('7');
+        await filters.getByRole('textbox', { name: 'Leeftijd' }).press('Enter');
+        await expect(sheet).toHaveCount(2);
         await expect(subgroup.getByTestId('condition-pill')).toHaveText([/Straatnaam\s*bevat\s*Kerkstraat/, /Leeftijd\s*≥\s*7/]);
         await expect(subgroup.getByRole('combobox', { name: 'Combineer de voorwaarden met' })).toHaveValue('and');
         await expect(count).toHaveText('2 van 4');

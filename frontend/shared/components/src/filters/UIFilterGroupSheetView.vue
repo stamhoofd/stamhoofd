@@ -18,12 +18,12 @@
 
 <script lang="ts" setup>
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import { useNavigationController, useShow } from '@stamhoofd/browser-navigation';
+import { useNavigationController, usePopup, useShow } from '@stamhoofd/browser-navigation';
 import type { ConditionMode } from '@stamhoofd/ui/inputs/ConditionList.ts';
 import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import STConditionList from '@stamhoofd/ui/inputs/STConditionList.vue';
 import STMenu from '@stamhoofd/ui/overlays/STMenu.vue';
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, unref, useTemplateRef, watch } from 'vue';
 import UIFilterPill from './components/UIFilterPill.vue';
 import { useEditFilterInGroup } from './components/useEditFilterInGroup';
 import type { GroupUIFilter } from './GroupUIFilter';
@@ -34,8 +34,9 @@ import { getUIFilterPill } from './UIFilterPillData';
 
 /**
  * A new filter group (en/of) in the compact filter sheet: its conditions as pills, the en/of choice from the second
- * condition, and + Filter, which slides to the filters and comes back here once a filter is added. Every change saves
- * the group, and a group without conditions is not saved.
+ * condition, and + Filter. + Filter opens the filters in a second sheet on top of the group, like in the popover of a
+ * group pill. In the bottom sheet of a phone, it slides to the filters and comes back here once a filter is added.
+ * Every change saves the group, and a group without conditions is not saved.
  */
 const props = defineProps<{
     /** The new filter group. */
@@ -48,7 +49,8 @@ const title = $t('Filtergroep');
 const conditions = useTemplateRef('conditions');
 
 const group = reactive<object>(props.filter) as GroupUIFilter;
-const { editFilterInGroup, openSegment } = useEditFilterInGroup();
+const { editFilterInGroup, openSegment, presentAddFilter } = useEditFilterInGroup();
+const popup = usePopup();
 
 const mode = computed<ConditionMode>({
     get: () => group.mode === GroupUIFilterMode.Or ? 'or' : 'and',
@@ -77,7 +79,12 @@ function remove(filter: UIFilter) {
     focusAdd();
 }
 
-async function add() {
+async function add(event: MouseEvent) {
+    // In a positionable sheet, not in the bottom sheet of a phone
+    if (unref(popup)) {
+        await presentAddFilter(group, event);
+        return;
+    }
     const depth = navigationController.value.components.length;
     const backToGroup = async () => {
         const navigation = navigationController.value;

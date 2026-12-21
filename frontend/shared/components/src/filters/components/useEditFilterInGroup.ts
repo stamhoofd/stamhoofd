@@ -1,7 +1,8 @@
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
-import { shallowRef, toRaw } from 'vue';
+import type { VNode } from 'vue';
+import { nextTick, shallowRef, toRaw } from 'vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { GroupUIFilter } from '../GroupUIFilter';
 import { createFilterEditHandlers, removeFilterIfEmpty } from '../GroupUIFilterEditing';
@@ -26,7 +27,8 @@ type OpenPill = { filter: UIFilter; segment: FilterPillSegment };
  *
  * `openSegment` returns the part of a pill whose popover is open, for the `open` prop of the pill.
  * `presentGroupPopover` and `presentModeSheet` open the popover and the en/of choice of a filter group directly,
- * such as for the filter group pill of a table with “of”.
+ * such as for the filter group pill of a table with “of”. `presentAddFilter` opens the filters below + Filter of a
+ * relation or filter group.
  */
 export function useEditFilterInGroup() {
     const { presentPositionableSheet } = usePositionableSheet();
@@ -77,6 +79,30 @@ export function useEditFilterInGroup() {
         }), filterSheetWidth);
     }
 
+    /**
+     * The compact filter sheet below + Filter of a relation or filter group, on top of its conditions. A chosen filter is
+     * one more condition of `group`. Toepassen closes the sheet, and a choice filter applies every tick right away and
+     * stays open until Escape. Once the sheet is gone, the focus goes back to + Filter.
+     */
+    async function presentAddFilter(group: GroupUIFilter, event: MouseEvent) {
+        const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+        const sheet = new ComponentWithProperties(NavigationController, {
+            root: AsyncComponent(() => import('../UIFilterSheetRootView.vue'), { filter: group, nested: true }),
+        });
+        sheet.properties.onVnodeUnmounted = (vnode: VNode) => {
+            // The sheet stays in the page while it animates out, and its menu can still move the focus inside it on the next tick
+            const closing = vnode.el instanceof Element ? (vnode.el.closest('.positionable-sheet') ?? vnode.el) : null;
+            nextTick(() => {
+                // Unless a click outside the sheet closed it and moved the focus elsewhere
+                const focused = document.activeElement;
+                if (button?.isConnected && (!focused || focused === document.body || closing?.contains(focused))) {
+                    button.focus({ preventScroll: true });
+                }
+            }).catch(console.error);
+        };
+        await presentPositionableSheet(event, { components: [sheet] }, { width: filterSheetWidth });
+    }
+
     async function editFilterInGroup(group: GroupUIFilter, filter: UIFilter, segment: FilterPillSegment, event: MouseEvent) {
         // A filter that no builder can read can only be removed
         if (filter instanceof UnknownUIFilter) {
@@ -110,5 +136,5 @@ export function useEditFilterInGroup() {
         await presentForPill(filter, segment, event, new ComponentWithProperties(NavigationController, { root }), filterSheetWidth);
     }
 
-    return { editFilterInGroup, openSegment, presentForPill, presentGroupPopover, presentModeSheet };
+    return { editFilterInGroup, openSegment, presentAddFilter, presentForPill, presentGroupPopover, presentModeSheet };
 }
