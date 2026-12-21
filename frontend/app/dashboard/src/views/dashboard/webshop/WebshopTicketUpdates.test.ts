@@ -500,3 +500,17 @@ it.each(['scanner', 'detail'])('reads a scan consistently across a concurrent co
     await write;
     expect(read?.scannedAt).toEqual(confirmed.scannedAt);
 });
+
+it.each([false, true])('keeps the pending scan in a visible column after a late download (list enabled: %s)', async (enabled) => {
+    const { manager, table, ticket, scan } = await useTicketOrders(enabled);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.length).toBe(2);
+    await scan(ticket, 'patched');
+    const scannedAt = table.objects[0].ticketScannedAt;
+    expect(scannedAt).toBeTruthy();
+    await manager.tickets.eventBus.sendEvent('fetched', [ticket]);
+    expect(table.objects[0].ticketScannedAt).toEqual(scannedAt);
+    expect(table.objects[0].ticketScanStatus).toBe('all');
+});

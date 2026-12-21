@@ -16,7 +16,7 @@ import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, get
 import type { UnsavedPaymentUpdate, WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress } from './syncProgress';
-import { countSyncItems, getNewItemsFilter, SharedSync, SINGLE_FETCH_TIMEOUT_MS, withSyncRequest } from './syncProgress';
+import { countSyncItems, getNewItemsFilter, isSyncCancelled, SharedSync, SINGLE_FETCH_TIMEOUT_MS, withSyncRequest } from './syncProgress';
 import { SyncState } from './SyncState';
 import { v4 as uuidv4 } from 'uuid';
 import type { WebshopTicketsRepo } from './WebshopTicketsRepo';
@@ -384,11 +384,12 @@ export class WebshopOrdersRepo {
      * Patch all orders on the server and store the patched orders in the offline database.
      */
     async putPatches(patches: PatchableArrayAutoEncoder<PrivateOrder>, onRefreshFailure?: (confirmed: readonly PrivateOrder[]) => void) {
+        const signal = this.getSyncSignal();
         const orderIds = new Set(patches.getPatches().map(patch => patch.id));
         const payments = await this.store.paymentSnapshot({ orderIds });
         const patched = await this.apiClient.putPatches(patches);
         try {
-            return await this.storePatchedOrders(patched, payments);
+            return await this.storePatchedOrders(patched, payments, signal);
         } catch (error) {
             if (onRefreshFailure) {
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
@@ -410,7 +411,7 @@ export class WebshopOrdersRepo {
         }
     }
 
-    private async storePatchedOrders(patched: PrivateOrder[], payments: PaymentSnapshot) {
+    private async storePatchedOrders(patched: PrivateOrder[], payments: PaymentSnapshot, signal: AbortSignal) {
         const verify = new Map<string, string | null>();
         try {
             await this.store.putAll(patched, { snapshot: { ...payments, verify } });
@@ -424,11 +425,13 @@ export class WebshopOrdersRepo {
             }
         }
 
-        // Patching orders can result in changed tickets. We'll need to pull those in.
-        try {
-            this.tickets.fetchAllUpdated().catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
-        } catch (e) {
-            console.error(e);
+        // The PATCH may finish after the webshop closes. Only the original session needs the tickets.
+        if (!signal.aborted) {
+            this.tickets.fetchAllUpdated({ signal }).catch((error: unknown) => {
+                if (!isSyncCancelled(signal, error)) {
+                    reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
+                }
+            });
         }
 
         const accepted = verify.size ? new Map(patched.map(order => [order.id, order])) : undefined;

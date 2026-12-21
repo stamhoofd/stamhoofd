@@ -207,7 +207,10 @@ it('shows cached rows while clearing an empty offline search with the list flag 
     }
 });
 
-it.each([false, true])('refreshes column totals when another tab adds an order during reconnect (list enabled: %s)', async (enabled) => {
+it.each([
+    { enabled: false, before: false }, { enabled: true, before: false },
+    { enabled: false, before: true }, { enabled: true, before: true },
+])('refreshes column totals when another tab adds an order (list enabled: $enabled, before search: $before)', async ({ enabled, before }) => {
     const { table, manager, order, sync } = await useTicketOrders(enabled);
     sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
@@ -218,9 +221,13 @@ it.each([false, true])('refreshes column totals when another tab adds an order d
 
     // A write from another tab changes the database without a local fetched event.
     const store = new OrdersStore({ database: manager.database });
-    sync.mockImplementationOnce(async () => {
+    if (before) {
         await store.putAll([order(3)]);
-    });
+    } else {
+        sync.mockImplementationOnce(async () => {
+            await store.putAll([order(3)]);
+        });
+    }
     table.setSearchQuery('Anne');
     table.delayFetchUntil = null;
     await table.fetchIfNeeded();
@@ -1066,10 +1073,12 @@ it('reads cached rows after switching to columns during an offline search with t
     const { innerWidth, innerHeight } = window;
     await page.viewport(1100, 800);
     onTestFinished(() => page.viewport(innerWidth, innerHeight));
-    const { table, sync, viewport, fetcher } = await useRenderedOrders();
+    const { table, sync, viewport, fetcher, orders, third } = await useRenderedOrders();
     vi.mocked(useTableViewPreferences).mock.results.at(-1)!.value.setMode('columns');
     await expect.poll(() => viewport.querySelector('[data-testid=table-list]')).toBeNull();
     await expect.poll(() => table.objects.length).toBe(2);
+    await expect.poll(() => table.totalCount).toBe(2);
+    await orders.putAll([third]);
     const pending = pause();
     sync.mockClear().mockImplementation(() => pending.pending);
     try {
@@ -1078,7 +1087,8 @@ it('reads cached rows after switching to columns during an offline search with t
         table.delayFetchUntil = null;
         const read = table.fetchIfNeeded();
         await expect.poll(() => sync.mock.calls.length).toBeGreaterThan(0);
-        await expect.poll(() => table.objects.length).toBe(2);
+        await expect.poll(() => table.objects.length).toBe(3);
+        await expect.poll(() => table.totalCount).toBe(3);
         await read;
     } finally {
         pending.resume();

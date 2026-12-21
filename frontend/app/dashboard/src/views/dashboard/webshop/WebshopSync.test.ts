@@ -1,8 +1,9 @@
+import { PatchableArray, type PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import type { RequestBag } from '@stamhoofd/common-networking';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { LimitedFilteredRequest, OrderStatus } from '@stamhoofd/structures';
+import { LimitedFilteredRequest, OrderStatus, PrivateOrder } from '@stamhoofd/structures';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { WebshopManager } from './WebshopManager';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
@@ -578,4 +579,26 @@ it.each(['failed open', 'cancelled upgrade'])('preserves an offline scan after a
     } finally {
         current.close();
     }
+});
+
+it('skips the ticket refresh after closing during a confirmed order write', async () => {
+    const { manager, order } = await useTicketOrders();
+    const confirmed = order(1, OrderStatus.Prepared);
+    const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+    patches.addPatch(PrivateOrder.patch({ id: confirmed.id, status: confirmed.status }));
+    vi.spyOn(manager.orders.apiClient, 'putPatches').mockResolvedValueOnce([confirmed]);
+    const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const put = OrdersStore.prototype.putAll;
+    const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockImplementationOnce(async function (this: OrdersStore, ...args) {
+        await put.apply(this, args);
+        manager.closeDatabase();
+    });
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => {
+        write.mockRestore();
+        open.mockRestore();
+    });
+    await expect(manager.orders.putPatches(patches)).resolves.toMatchObject([{ id: confirmed.id, status: confirmed.status }]);
+    expect(download).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
 });

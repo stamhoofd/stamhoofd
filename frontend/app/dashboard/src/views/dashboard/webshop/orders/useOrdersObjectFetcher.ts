@@ -232,10 +232,11 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 return;
             }
 
-            let changes = tickets;
-            if (listEnabled) {
-                const loaded = new Set(table.objects.map(order => order.id));
-                changes = await manager.tickets.withPendingPatches(tickets.filter(ticket => loaded.has(ticket.orderId)));
+            const loaded = new Set(table.objects.map(order => order.id));
+            const signal = manager.syncSignal;
+            const changes = await manager.tickets.withPendingPatches(tickets.filter(ticket => loaded.has(ticket.orderId)));
+            if (signal.aborted || destroyed) {
+                return;
             }
             // Overlapping pages can contain separate instances of the same order.
             const ticketsByOrder = new Map<string, TicketPrivate[]>();

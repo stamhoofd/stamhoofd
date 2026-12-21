@@ -213,8 +213,9 @@ export class TableObjectFetcher<O extends { id: string }> {
         if (total || filteredCount) {
             this.isFirstPageCurrent = undefined;
         }
-        // Releasing the grouped page version also releases the total it validated.
-        if (total || (this.groupedIds && filteredCount)) {
+        // A grouped page loses its version on reset. An offline search can also
+        // outlive the cached total when another tab has updated the local store.
+        if (total || (filteredCount && (this.groupedIds || this.objectFetcher.isOffline))) {
             this.totalCount = null;
         }
         if (filteredCount) {
