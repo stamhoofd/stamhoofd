@@ -1,8 +1,8 @@
 <template>
     <div class="st-menu" :data-width="width" @keydown="onKeydown" @pointerdown.capture="onPointerdown">
         <header v-if="title" class="header" :data-plain="!showBack && !icon ? '' : undefined" :data-back="showBack ? '' : undefined">
-            <!-- A touch area from the top left corner of the header, that never reaches above it, where a bottom sheet has its handle. The arrow is centered in the 40 px header (39 px above its border): 20 px and 9.5 px below its top, or 24 px and 7.5 px below its top on touch screens. -->
-            <STButton v-if="showBack" variant="icon" icon="arrow-back" :size="coarsePointer ? 'medium' : 'small'" :label="backLabel" :touch-area="{ top: coarsePointer ? 7 : 9, left: 10 }" @click="pop()" />
+            <!-- A touch area from the left edge of the header, that never reaches above its top, where a bottom sheet has its handle. The arrow is centered above the border of the header: 20 px and 9.5 px below the top of the 40 px header, or 24 px and 11.5 px below the top of the 48 px header on touch screens. -->
+            <STButton v-if="showBack" variant="icon" icon="arrow-back" :size="coarsePointer ? 'medium' : 'small'" :label="backLabel" :touch-area="{ top: coarsePointer ? 11 : 9, left: 10 }" @click="pop()" />
             <span v-else-if="icon" class="header-icon">
                 <STIcon :name="icon" size="small" />
             </span>
@@ -596,9 +596,12 @@ function onKeydown(event: KeyboardEvent) {
             padding-left: 15px;
         }
 
-        // On touch screens, the touch area of the back arrow reaches into the start of the title. The title stays
-        // above the Android hit animation of the arrow, and lets taps through to the arrow.
+        // On touch screens, the header is higher for the larger title. The touch area of the back arrow reaches into
+        // the start of the title. The title stays above the Android hit animation of the arrow, and lets taps through
+        // to the arrow.
         @media (pointer: coarse) {
+            height: 48px;
+
             &[data-back] > .title {
                 position: relative;
                 pointer-events: none;
@@ -624,8 +627,9 @@ function onKeydown(event: KeyboardEvent) {
             text-overflow: ellipsis;
             white-space: nowrap;
 
+            // Closer to the titles of the views on a phone (26 or 28 px)
             @media (pointer: coarse) {
-                font-size: 17px;
+                font-size: 20px;
                 line-height: 24px;
             }
         }
