@@ -102,11 +102,14 @@
             <p v-else-if="totalFilteredCount === 0 && totalItemsCount === 0" class="info-box">
                 <slot name="empty" />
             </p>
+            <p v-else-if="totalFilteredCount === 0 && activeFilterCount === 0" class="info-box">
+                {{ $t('%gF') }}
+            </p>
             <p v-else-if="totalFilteredCount === 0" class="info-box with-button">
-                {{ $t('%ZbR') }}
+                {{ activeFilterCount === 1 ? $t('Geen resultaten met deze filter') : $t('Geen resultaten met deze filters') }}
 
-                <button class="button text" type="button" @click="resetFilter">
-                    {{ $t('%x') }}
+                <button class="button text" type="button" @click="clearFilters">
+                    {{ activeFilterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
                 </button>
             </p>
         </main>
@@ -512,8 +515,16 @@ const totalFilteredCount = computed(() => {
 });
 const totalItemsCount = computed(() => props.tableObjectFetcher.totalCount);
 
-function resetFilter() {
-    searchQuery.value = '';
+/** The number of filters the user chose, as in the pills: a search is not a filter. */
+const activeFilterCount = computed(() => {
+    const filter = selectedUIFilter.value;
+    if (!filter || isEmptyFilter(filter.build())) {
+        return 0;
+    }
+    return filter instanceof GroupUIFilter ? filter.filters.length : 1;
+});
+
+function clearFilters() {
     selectedUIFilter.value = null;
 }
 

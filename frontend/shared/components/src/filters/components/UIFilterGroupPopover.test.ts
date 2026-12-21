@@ -64,6 +64,24 @@ async function renderInApp(relation: GroupUIFilter, closeHandler = () => {}) {
 }
 
 describe('UIFilterGroupPopover', () => {
+    test('shows how the conditions combine once a filter group has none left, but not in a relation', async () => {
+        const hint = () => page.getByText('Voeg voorwaarden toe die je met en/of combineert');
+        const group = reactive<object>(root.andOrGroupBuilder.create()) as GroupUIFilter;
+        group.filters = [ageGroups.fromFilter({ groupId: { $in: ['givers'] } })!];
+        const screen = await renderInApp(group);
+        expect(hint().query()).toBeNull();
+
+        await page.getByTestId('condition-pill').getByRole('button', { name: 'Leeftijdsgroep verwijderen' }).click();
+        await expect.element(hint()).toBeVisible();
+        await screen.unmount();
+
+        const { relation } = readTable({ registrations: { $elemMatch: { periodId: { $in: ['2025-2026'] } } } });
+        await renderInApp(relation);
+        await page.getByTestId('condition-pill').getByRole('button', { name: 'Werkjaar verwijderen' }).click();
+        await expect.poll(() => document.querySelectorAll('[data-testid="condition-pill"]').length).toBe(0);
+        expect(hint().query()).toBeNull();
+    });
+
     test('shows the conditions below each other, with one en/of for the whole group', async () => {
         const { table, relation } = readTable({ $and: [{ groupId: { $in: ['kapoenen'] } }, { registrations: { $elemMatch: givers2025 } }] });
         await renderInApp(relation);
@@ -104,15 +122,14 @@ describe('UIFilterGroupPopover', () => {
         expect(closeHandler).toHaveBeenCalledOnce();
     });
 
-    test('adds a condition with + Filter from the filters of the relation, with the filter group first', async () => {
+    test('adds a condition with + Filter from the filters of the relation, with the filter group last', async () => {
         const { table, relation } = readTable({ registrations: { $elemMatch: { periodId: { $in: ['2025-2026'] } } } });
         await renderInApp(relation);
 
         await page.getByRole('button', { name: 'Filter', exact: true }).click();
         await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 5000 }).toBeVisible();
         expect([...document.querySelectorAll('.st-menu-section')].map(section => [...section.querySelectorAll('.st-menu-item .label')].map(label => label.textContent!.trim()))).toEqual([
-            ['Filtergroep (en/of)'],
-            ['Werkjaar', 'Leeftijdsgroep'],
+            ['Werkjaar', 'Leeftijdsgroep', 'Filtergroep (en/of)'],
         ]);
 
         await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
@@ -213,9 +230,10 @@ describe('UIFilterGroupPopover', () => {
             await page.getByTestId('condition-pill').nth(2).getByRole('button', { name: 'Werkjaar verwijderen' }).click();
             await userEvent.keyboard('{Escape}');
 
+            // With one condition, the subgroup pill shows no en/of
             await expect.poll(conditionTexts).toEqual([
                 ['Leeftijdsgroep', 'is', 'Givers'],
-                ['en', 'Leeftijdsgroep is Givers'],
+                ['Leeftijdsgroep is Givers'],
             ]);
             expect(group.filters[1]).toBeInstanceOf(GroupUIFilter);
             expect(table.build()).toEqual({
@@ -246,7 +264,7 @@ describe('UIFilterGroupPopover', () => {
             await expect.poll(conditionTexts).toEqual([
                 ['Leeftijdsgroep', 'is', 'Givers'],
                 ['Werkjaar', 'is', '2024-2025'],
-                ['en', 'Leeftijdsgroep is Welpen'],
+                ['Leeftijdsgroep is Welpen'],
                 ['Leeftijdsgroep', 'is', 'Welpen'],
             ]);
 

@@ -58,8 +58,12 @@ function onKeydown(event: KeyboardEvent) {
     }
 }
 
-// Also when the view shows again after going back in a navigation controller
+// Also when the view shows again after going back in a navigation controller. Not on a touch screen: there the
+// keyboard would open right away and cover the list.
 function focusOnShow() {
+    if (matchMedia('(pointer: coarse)').matches) {
+        return;
+    }
     input.value?.focus({ preventScroll: true });
 }
 let unregister: (() => void) | null = null;

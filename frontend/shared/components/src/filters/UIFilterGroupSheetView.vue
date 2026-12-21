@@ -1,7 +1,7 @@
 <template>
     <STMenu :title="title" width="wide">
         <template #list-prefix>
-            <STConditionList ref="conditions" v-model:mode="mode" :label="title" @add="add">
+            <STConditionList ref="conditions" v-model:mode="mode" :label="title" :empty-hint="$t('Voeg voorwaarden toe die je met en/of combineert')" @add="add">
                 <UIFilterPill
                     v-for="child of group.filters"
                     :key="child.id"

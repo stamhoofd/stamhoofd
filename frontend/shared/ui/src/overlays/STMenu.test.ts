@@ -85,6 +85,19 @@ test('keeps the focus in the search field and selects the first item', async () 
     expect(input.getAttribute('aria-controls')).toBe(screen.container.querySelector('[role=listbox]')!.id);
 });
 
+test('does not focus the search field on a touch screen, so the keyboard does not cover the list', async () => {
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        expect(matchMedia('(pointer: coarse)').matches).toBe(true);
+        const { screen, focused } = await renderSearchMenu();
+
+        expect(focused).not.toBe(screen.container.querySelector('input'));
+        expect(selectedLabel(screen.container)).toBe('Kapoenen');
+    } finally {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
+});
+
 test('moves the selection with the arrow keys and stops at the ends', async () => {
     const { screen } = await renderSearchMenu();
 

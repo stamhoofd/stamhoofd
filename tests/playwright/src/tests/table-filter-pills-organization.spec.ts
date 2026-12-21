@@ -335,12 +335,12 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Jins/]);
         await expect(count).toHaveText('2 van 4');
 
-        // Advanced → a relation slides to its own filters, with the filter group first
+        // Advanced → a relation slides to its own filters, with the filter group last
         await page.getByRole('button', { name: 'Filter toevoegen' }).click();
         await sheet.getByRole('option', { name: 'Historische inschrijving' }).click();
         await expect(sheet.getByRole('heading', { name: 'Historische inschrijving' })).toBeVisible();
-        await expect(sheet.getByRole('option').first()).toHaveText('Filtergroep (en/of)');
-        await sheet.getByRole('option', { name: 'Werkjaar' }).click();
+        await expect(sheet.getByRole('option').last()).toHaveText('Filtergroep (en/of)');
+        await sheet.getByRole('option', { name: 'Werkjaar', exact: true }).click();
         await sheet.getByRole('option', { name: /2022 - 2023/ }).click();
 
         // The relation gets its pill with the first condition
@@ -533,7 +533,8 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(sheet).toHaveCount(1);
         await expect(sheet.getByTestId('condition-pill')).toHaveText([/Gemeente\s*bevat\s*Antwerpen/]);
         await closeSheets(page);
-        await expect(pills).toHaveText([/^of\s*Gemeente bevat Antwerpen$/]);
+        // One condition shows no en/of
+        await expect(pills).toHaveText([/^Gemeente bevat Antwerpen$/]);
         await expect(count).toHaveText('1 van 4');
 
         // Its popover adds a subgroup with “en”, which slides to its own conditions in the filter sheet

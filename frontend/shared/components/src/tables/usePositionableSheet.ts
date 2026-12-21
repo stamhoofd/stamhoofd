@@ -55,7 +55,8 @@ function calculateModalPosition(event: MouseEvent, options?: PositionableSheetOp
         : '--sheet-position-left: ' + left.toFixed(1) + 'px';
 
     let top = bounds.top + bounds.height + padding;
-    let bottom = 0;
+    // A long sheet stops this far from the bottom of the window, and its list scrolls
+    let bottom = padding;
     let vh: string | undefined;
 
     if (options?.position === 'absolute') {
@@ -82,12 +83,13 @@ function calculateModalPosition(event: MouseEvent, options?: PositionableSheetOp
         suffix = `; --vh: ${vh};`;
     }
 
-    const remainingHeight = clientHeight - top;
-    const remainingHeightTop = clientHeight - (clientHeight - bounds.top + padding);
+    // The room for the sheet, with the margin to the edge of the window
+    const remainingHeight = clientHeight - top - padding;
+    const remainingHeightTop = bounds.top - padding * 2;
     const minimumHeight = options?.minimumHeight ?? Math.min(300, 0.25 * clientHeight);
     if ((remainingHeight < minimumHeight && remainingHeightTop > remainingHeight) || (yPlacement === 'top' && !(remainingHeightTop < minimumHeight && remainingHeight > remainingHeightTop))) {
         // Switch up
-        top = 0;
+        top = padding;
         bottom = clientHeight - bounds.top + padding;
         yPlacement = 'top';
     }

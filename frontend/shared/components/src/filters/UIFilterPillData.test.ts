@@ -92,6 +92,20 @@ describe('getUIFilterPill', () => {
         expect(getUIFilterPill(subgroup)).toMatchObject({ operator: undefined, name: 'Niet', connector: 'en' });
     });
 
+    test('shows no en/of in a filter group with one condition, and nothing to switch', () => {
+        const condition = multipleChoice(MultipleChoiceUIFilterMode.Or, 1);
+        const group = new GroupUIFilterBuilder({ builders: [condition.builder] }).create();
+        group.mode = GroupUIFilterMode.Or;
+        group.filters = [condition];
+
+        expect(getUIFilterPill(group)).toMatchObject({
+            operator: undefined,
+            name: undefined,
+            conditions: [{ name: 'Stappen', operator: 'is', value: 'Aanmelden' }],
+            interactive: ['name', 'value'],
+        });
+    });
+
     test('shows the values of a relation filter with their images and icons', () => {
         const builder = { name: 'Leeftijdsgroep', icon: 'group' } as RelationFilterBuilder<string>;
         const filter = new RelationUIFilter<string>({

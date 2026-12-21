@@ -5,8 +5,11 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { File, FilterWrapperMarker, Group, GroupSettings, Image, isEqualFilter, LimitedFilteredRequest, TranslatedString } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
-import { reactive } from 'vue';
-import { closeAddFilterSheet, openFilterSheet } from '../../tests/helpers/openFilterSheet';
+import { defineComponent, h, reactive } from 'vue';
+import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
+import { closeAddFilterSheet, openFilterSheet, openInFilterSheet, renderInModalStack } from '../../tests/helpers/openFilterSheet';
+import { usePositionableSheet } from '../tables/usePositionableSheet';
+import UIFilterSheetRootView from './UIFilterSheetRootView.vue';
 import type { ObjectFetcher } from '../tables/classes/ObjectFetcher';
 import { ColorHelper } from '../ColorHelper';
 import { getGroupInitials } from '../thumbnails/thumbnailInitials';
@@ -75,13 +78,13 @@ function sections() {
 }
 
 describe('UIFilterSheetRootView', () => {
-    test('lists the groups of the builder in order, with the filter group at the start of the advanced filters', async () => {
+    test('lists the groups of the builder in order, with the filter group at the end of the advanced filters', async () => {
         await open(readFilter(null));
 
         expect(sections()).toEqual([
             { title: undefined, items: ['Leeftijdsgroep', 'Leeftijd'] },
             { title: 'Contactgegevens', items: ['Naam', 'E-mailadres'] },
-            { title: 'Geavanceerd', items: ['Filtergroep (en/of)', 'Huidige inschrijving'] },
+            { title: 'Geavanceerd', items: ['Huidige inschrijving', 'Filtergroep (en/of)'] },
             { title: 'Vragenlijsten', items: ['Allergieën'] },
         ]);
         expect(document.querySelector('.st-menu-item .item-icon .st-icon.group')).not.toBeNull();
@@ -279,8 +282,7 @@ describe('UIFilterSheetRootView', () => {
         await page.getByRole('option', { name: 'Huidige inschrijving' }).click();
         await expect.element(page.getByRole('heading', { name: 'Huidige inschrijving' }), { timeout: 5000 }).toBeVisible();
         expect(sections()).toEqual([
-            { title: undefined, items: ['Filtergroep (en/of)'] },
-            { title: undefined, items: ['Standaard leeftijdsgroep'] },
+            { title: undefined, items: ['Standaard leeftijdsgroep', 'Filtergroep (en/of)'] },
         ]);
         expect(page.getByRole('button', { name: 'Toepassen' }).query()).toBeNull();
 
@@ -320,14 +322,16 @@ describe('UIFilterSheetRootView', () => {
         await expect.element(group, { timeout: 5000 }).toBeVisible();
         await expect.element(page.getByRole('heading', { name: 'Filtergroep' })).toBeVisible();
         expect(group.getByTestId('condition-pill').elements()).toHaveLength(0);
+        const hint = group.getByText('Voeg voorwaarden toe die je met en/of combineert');
+        await expect.element(hint).toBeVisible();
         // The add button has the focus, so Enter adds the first filter
         await expect.element(group.getByRole('button', { name: 'Filter', exact: true })).toHaveFocus();
         await userEvent.keyboard('{Enter}');
 
-        // The filters of the group open on top of it, and start with a subgroup
+        // The filters of the group open on top of it, with a subgroup as the last of the advanced filters
         const filters = addFilterList();
         await expect.element(filters, { timeout: 5000 }).toBeVisible();
-        expect(sections()[0]).toEqual({ title: undefined, items: ['Filtergroep (en/of)'] });
+        expect(sections().find(section => section.title === 'Geavanceerd')?.items.at(-1)).toBe('Filtergroep (en/of)');
         await filters.getByRole('option', { name: 'Leeftijdsgroep' }).click();
         await page.getByRole('option', { name: 'Givers' }).click();
         await closeAddFilterSheet();
@@ -337,6 +341,7 @@ describe('UIFilterSheetRootView', () => {
         await expect.poll(() => filter.build()).toEqual({ $and: [{ name: { $contains: 'Peeters' } }, { groupId: { $in: ['givers'] } }] });
         // The en/of choice shows from the second condition
         expect(group.getByRole('combobox').elements()).toHaveLength(0);
+        expect(hint.query()).toBeNull();
 
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
         await filters.getByRole('option', { name: 'Leeftijd', exact: true }).click();
@@ -580,7 +585,7 @@ describe('UIFilterSheetRootView', () => {
         await expect.poll(() => filter.build()).toEqual({ groupId: { $in: ['welpen'] } });
     });
 
-    test('scrolls a long list inside the sheet', async () => {
+    test('scrolls a long list inside the sheet, which keeps a margin to the bottom of the window', async () => {
         const many = new GroupUIFilterBuilder({
             icon: 'category',
             builders: Array.from({ length: 40 }, (_, index) => new StringFilterBuilder({ key: `field${index}`, name: `Veld ${index}`, icon: 'text-style' })),
@@ -589,8 +594,52 @@ describe('UIFilterSheetRootView', () => {
 
         const body = document.querySelector('.st-menu .body') as HTMLElement;
         await expect.poll(() => body.scrollHeight > body.clientHeight).toBe(true);
-        // At most the border of the sheet below the screen
-        expect(document.querySelector('.st-menu')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight + 1);
+        // The same 15 px as between the button and the sheet
+        const sheet = document.querySelector('.positionable-sheet > div:first-child')!.getBoundingClientRect();
+        expect(window.innerHeight - sheet.bottom).toBeCloseTo(15, 0);
+    });
+
+    test('above a button at the bottom of the window, keeps a margin to the top of the window', async () => {
+        const many = new GroupUIFilterBuilder({
+            icon: 'category',
+            builders: Array.from({ length: 40 }, (_, index) => new StringFilterBuilder({ key: `field${index}`, name: `Veld ${index}`, icon: 'text-style' })),
+        });
+        const filter = reactive<object>(many.create()) as GroupUIFilter;
+        const Opener = defineComponent({
+            setup() {
+                const { presentPositionableSheet } = usePositionableSheet();
+                const openSheet = (event: MouseEvent) => presentPositionableSheet(event, {
+                    // eslint-disable-next-line stamhoofd/async-component-with-properties
+                    components: [new ComponentWithProperties(NavigationController, { root: new ComponentWithProperties(UIFilterSheetRootView, { filter }) })],
+                }, { width: 270 });
+                return () => h('button', { type: 'button', style: { position: 'fixed', bottom: '10px', left: '10px' }, onClick: openSheet }, 'Open');
+            },
+        });
+        await renderInModalStack(new ComponentWithProperties(Opener));
+        await page.getByRole('button', { name: 'Open' }).click();
+
+        const body = () => document.querySelector<HTMLElement>('.st-menu .body');
+        await expect.poll(() => !!body() && body()!.scrollHeight > body()!.clientHeight).toBe(true);
+        const sheet = document.querySelector('.positionable-sheet > div:first-child')!.getBoundingClientRect();
+        expect(sheet.top).toBeCloseTo(15, 0);
+    });
+
+    test('lists the filter group (en/of) in a relation without a title, also when its last group of filters has one', async () => {
+        const titled = new GroupUIFilterBuilder({
+            name: 'inschrijving',
+            icon: 'links',
+            builderGroups: [{ builders: [age] }, { title: 'Contactgegevens', builders: [email] }],
+            wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
+        });
+        // eslint-disable-next-line stamhoofd/async-component-with-properties
+        await openInFilterSheet(new ComponentWithProperties(UIFilterSheetRootView, { filter: titled.create(), nested: true, title: 'Inschrijving' }));
+        await expect.element(page.getByRole('option', { name: 'Filtergroep (en/of)' })).toBeVisible();
+
+        expect(sections()).toEqual([
+            { title: undefined, items: ['Leeftijd'] },
+            { title: 'Contactgegevens', items: ['E-mailadres'] },
+            { title: undefined, items: ['Filtergroep (en/of)'] },
+        ]);
     });
 
     test('insets and rounds the highlighted row like a context menu', async () => {

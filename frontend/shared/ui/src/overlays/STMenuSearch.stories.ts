@@ -14,7 +14,7 @@ const meta = {
         layout: 'fullscreen',
         docs: {
             description: {
-                component: 'Het zoekveld bovenaan een [STMenu](/docs/overlays-stmenu--docs), in `#prefix`: zonder rand, met een lijn eronder. Het krijgt de focus wanneer de view verschijnt en houdt die terwijl de pijltjes de selectie in de lijst verplaatsen. Na een nieuwe zoekopdracht is het eerste resultaat geselecteerd.',
+                component: 'Het zoekveld bovenaan een [STMenu](/docs/overlays-stmenu--docs), in `#prefix`: zonder rand, met een lijn eronder. Het krijgt de focus wanneer de view verschijnt, behalve op een touchscreen (daar zou het toetsenbord de lijst bedekken), en houdt die terwijl de pijltjes de selectie in de lijst verplaatsen. Na een nieuwe zoekopdracht is het eerste resultaat geselecteerd.',
             },
         },
     },

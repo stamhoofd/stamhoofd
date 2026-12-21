@@ -20,7 +20,8 @@
             </div>
             <span v-else-if="row.connector === 'word'" class="connector">{{ modeWord }}</span>
 
-            <component :is="row.condition" v-if="row.condition" />
+            <STSecondaryText v-if="row.hint" :label="row.hint" />
+            <component :is="row.condition" v-else-if="row.condition" />
             <STButton v-else ref="add" variant="outline" :size="controlSize" icon="plus" @click="emit('add', $event)">
                 {{ addLabel ?? defaultAddLabel }}
             </STButton>
@@ -34,6 +35,7 @@ import { useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
 import type { VNode } from 'vue';
 import { Comment, computed, Fragment, provide, Text, useTemplateRef } from 'vue';
 import STButton from '../actions/STButton.vue';
+import STSecondaryText from '../typography/STSecondaryText.vue';
 import type { ConditionMode } from './ConditionList.ts';
 import STDropdown from './STDropdown.vue';
 import type { FilterPillLayout } from './FilterPill.ts';
@@ -51,10 +53,13 @@ const props = withDefaults(defineProps<{
     addLabel?: string;
     /** Accessible name of the list, such as the title of the view around it. Defaults to “Voorwaarden van de filter”. */
     label?: string;
+    /** Shown before the add button while the list has no conditions, such as how its conditions will combine. */
+    emptyHint?: string;
 }>(), {
     variant: 'popover',
     addLabel: undefined,
     label: undefined,
+    emptyHint: undefined,
 });
 
 /** Whether all conditions have to match (“en”) or one of them (“of”). The list variant does not show it: only use that variant with “en”. */
@@ -118,8 +123,9 @@ function flatten(nodes: VNode[]): VNode[] {
 
 type Row = {
     key: PropertyKey;
-    /** Undefined for the row with the add button. */
+    /** Undefined for the row with the add button and for the hint. */
     condition?: VNode;
+    hint?: string;
     connector: 'select' | 'word' | null;
 };
 
@@ -132,6 +138,10 @@ function rows(): Row[] {
         condition,
         connector: props.variant === 'list' || index === 0 ? null : (index === 1 ? 'select' : 'word'),
     }));
+
+    if (!conditions.length && props.emptyHint) {
+        rows.push({ key: Symbol.for('hint'), hint: props.emptyHint, connector: null });
+    }
 
     // The popover repeats the word before the add button once the conditions show it
     rows.push({ key: Symbol.for('add'), connector: props.variant === 'popover' && conditions.length > 1 ? 'word' : null });

@@ -15,6 +15,7 @@ import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
+import { getUIFilterPill } from './UIFilterPillData';
 import UIFilterListSheetView from './UIFilterListSheetView.vue';
 
 const ageGroups = new MultipleChoiceFilterBuilder({
@@ -140,7 +141,9 @@ describe('UIFilterListSheetView', () => {
         const filter = reactive<object>((auditRoot as GroupUIFilterBuilder).create()) as GroupUIFilter;
         filter.filters.push(orGroup);
         await open(filter);
-        await expect.element(pills().nth(0)).toHaveTextContent(/^of/);
+        // One condition shows no en/of: the pill starts with the name of the condition
+        const startsWithCondition = new RegExp('^\\s*' + getUIFilterPill(usersFilter).name!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+        await expect.element(pills().nth(0)).toHaveTextContent(startsWithCondition);
 
         await openFilterList();
         await page.getByRole('option', { name: 'Leden', exact: true }).click();
@@ -149,7 +152,7 @@ describe('UIFilterListSheetView', () => {
 
         await expect.element(filtersList()).toBeVisible();
         await expect.poll(() => pills().elements().length).toBe(2);
-        await expect.element(pills().nth(0)).toHaveTextContent(/^of/);
+        await expect.element(pills().nth(0)).toHaveTextContent(startsWithCondition);
         expect(filter.mode).toBe(GroupUIFilterMode.And);
         expect(toRaw(filter.filters[0])).toBe(orGroup);
         expect(orGroup.filters).toHaveLength(1);

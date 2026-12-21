@@ -21,6 +21,7 @@ const meta = {
                     '',
                     '- De eerste voorwaarde heeft geen verbindingswoord. Voor de tweede staat de keuzelijst **en/of** (`v-model:mode`, `and` of `or`) die voor de hele groep geldt; de volgende herhalen enkel het woord. Wie en en of wil mengen, maakt een subgroep: een filtergroep-pill.',
                     '- De knop achteraan geeft `add`: open het filtervenster onder `event.currentTarget`. De tekst is standaard “Filter”; zet `add-label` op “Voorwaarde” bij vragenlijsten.',
+                    '- `empty-hint` staat boven de knop zolang er geen voorwaarden zijn, zoals bij een nieuwe filtergroep.',
                     '- De lijst kiest de maat en breedte van haar pills, tenzij een pill zelf `size` of `width` krijgt. Geef met `label` een toegankelijke naam, zoals de titel van de view.',
                     '',
                     'Varianten:',
@@ -72,7 +73,7 @@ const none: Pill[] = [];
 // Stands in for the popover that presents the list in the app
 const popoverFrame = { width: 'fit-content', maxWidth: '560px', border: '1px solid rgba(0, 0, 0, 0.1)', borderRadius: '12px' };
 
-function listStory(pills: Pill[], options: { variant: 'popover' | 'embedded' | 'list'; addLabel?: string; mode?: ConditionMode }) {
+function listStory(pills: Pill[], options: { variant: 'popover' | 'embedded' | 'list'; addLabel?: string; mode?: ConditionMode; emptyHint?: string }) {
     return () => ({
         components: { STConditionList, STFilterPill, STThumbnail, STThumbnailStack },
         setup: () => {
@@ -92,7 +93,7 @@ function listStory(pills: Pill[], options: { variant: 'popover' | 'embedded' | '
         },
         template: `
             <div :style="options.variant === 'popover' ? popoverFrame : undefined">
-                <STConditionList v-model:mode="mode" :variant="options.variant" :add-label="options.addLabel" @add="added++">
+                <STConditionList v-model:mode="mode" :variant="options.variant" :add-label="options.addLabel" :empty-hint="options.emptyHint" @add="added++">
                     <STFilterPill
                         v-for="pill in list"
                         :key="pill.id"
@@ -141,6 +142,11 @@ export const PopoverLong: Story = {
 export const PopoverEmpty: Story = {
     name: 'Popover · no conditions',
     render: listStory(none, { variant: 'popover' }),
+};
+
+export const PopoverEmptyWithHint: Story = {
+    name: 'Popover · no conditions, with a hint',
+    render: listStory(none, { variant: 'popover', emptyHint: 'Voeg voorwaarden toe die je met en/of combineert' }),
 };
 
 export const PopoverPhone: Story = {

@@ -65,6 +65,19 @@ test('shows no word with a single condition', () => {
     expect(connectors(container)).toEqual([null, null]);
 });
 
+test('shows the empty hint above the add button only while there are no conditions', async () => {
+    const empty = renderList({ variant: 'popover', emptyHint: 'Voeg voorwaarden toe die je met en/of combineert' }, 0);
+    const hint = empty.container.querySelector<HTMLElement>('.st-secondary-text')!;
+    const add = empty.container.querySelector<HTMLElement>('.st-button')!;
+
+    expect(hint.textContent!.trim()).toBe('Voeg voorwaarden toe die je met en/of combineert');
+    expect(hint.getBoundingClientRect().bottom).toBeLessThanOrEqual(add.getBoundingClientRect().top);
+    await empty.unmount();
+
+    const { container } = renderList({ variant: 'popover', emptyHint: 'Voeg voorwaarden toe die je met en/of combineert' }, 1);
+    expect(container.querySelector('.st-secondary-text')).toBeNull();
+});
+
 test('emits add with the clicked button and uses the given label', () => {
     const targets: (EventTarget | null)[] = [];
     const onAdd = vi.fn((event: MouseEvent) => targets.push(event.currentTarget));
