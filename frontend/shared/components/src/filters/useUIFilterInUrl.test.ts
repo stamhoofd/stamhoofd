@@ -27,7 +27,6 @@ describe('useUIFilterInUrl', () => {
     let viewUrl: ReactiveUrl | null;
     let unmounts: (() => Promise<void>)[];
     const toastError = vi.spyOn(Toast, 'error');
-    const toastInfo = vi.spyOn(Toast, 'info');
     const originalShared = UrlHelper.shared;
 
     beforeEach(() => {
@@ -36,7 +35,7 @@ describe('useUIFilterInUrl', () => {
         unmounts = [];
         viewUrl = new ReactiveUrl({ url: 'leden/alle' });
         toastError.mockClear();
-        toastInfo.mockClear();
+        sessionStorage.clear();
     });
 
     afterEach(async () => {
@@ -268,29 +267,121 @@ describe('useUIFilterInUrl', () => {
         expect(writtenUrls[2]).toBe(writtenUrls[0]);
     });
 
-    test('says once that a filter that is too long for a URL is gone after a reload', async () => {
+    const shortFilter: StamhoofdFilter = { city: { $contains: 'é'.repeat(300) } };
+    // Each é is 6 characters in the URL (%C3%A9), so this one is over maximumFilterUrlLength
+    const longFilter: StamhoofdFilter = { city: { $contains: 'é'.repeat(400) } };
+    const storageKey = 'filter:/leden/alle';
+
+    test('keeps a filter that is too long for a URL in sessionStorage until it is short again', async () => {
         openPage('/leden/alle');
         const selected = setup();
 
-        selected.value = root.fromFilter({ city: { $contains: 'é'.repeat(300) } });
+        selected.value = root.fromFilter(longFilter);
         await nextTick();
-        expect(toastInfo).not.toHaveBeenCalled();
+        expect(writtenUrls).toEqual([]);
+        expect(sessionStorage.getItem(storageKey)).toBe(encodeFilterForUrl(longFilter));
 
-        selected.value = root.fromFilter({ city: { $contains: 'é'.repeat(400) } });
+        selected.value = root.fromFilter(shortFilter);
         await nextTick();
-        expect(toastInfo).toHaveBeenCalledTimes(1);
-        expect(toastInfo).toHaveBeenCalledWith('Deze filter is te lang voor de link en verdwijnt als je de pagina herlaadt');
+        expect(sessionStorage.getItem(storageKey)).toBeNull();
+        expect(writtenUrls).toHaveLength(1);
+        expect(writtenUrls[0]).toMatch(/^\/leden\/alle\?filter=/);
 
-        // Still too long: no second message
-        selected.value = root.fromFilter({ city: { $contains: 'é'.repeat(500) } });
+        selected.value = root.fromFilter(longFilter);
         await nextTick();
-        expect(toastInfo).toHaveBeenCalledTimes(1);
+        expect(sessionStorage.getItem(storageKey)).toBe(encodeFilterForUrl(longFilter));
 
-        // Short again, then too long again: a new message
-        selected.value = root.fromFilter({ city: { $contains: 'é'.repeat(300) } });
+        selected.value = null;
         await nextTick();
-        selected.value = root.fromFilter({ city: { $contains: 'é'.repeat(400) } });
+        expect(sessionStorage.getItem(storageKey)).toBeNull();
+        expect(writtenUrls.at(-1)).toBe('/leden/alle');
+        expect(toastError).not.toHaveBeenCalled();
+    });
+
+    test('restores a filter that is too long for a URL from sessionStorage after a reload', async () => {
+        openPage('/leden/alle');
+        const selected = setup();
+        selected.value = root.fromFilter(longFilter);
         await nextTick();
-        expect(toastInfo).toHaveBeenCalledTimes(2);
+
+        // A reload does not close the view: it starts a new page with a new view
+        openPage('/leden/alle');
+        viewUrl = new ReactiveUrl({ url: 'leden/alle' });
+        const reloaded = setup();
+        expect(reloaded.value!.build()).toEqual(longFilter);
+        expect(sessionStorage.getItem(storageKey)).toBe(encodeFilterForUrl(longFilter));
+        expect(writtenUrls).toEqual([]);
+    });
+
+    test('a filter in the URL wins over the one in sessionStorage', () => {
+        sessionStorage.setItem(storageKey, encodeFilterForUrl(longFilter));
+        openPage('/leden/alle', { city: { $contains: 'Gent' } });
+        const selected = setup();
+        expect(selected.value!.build()).toEqual({ city: { $contains: 'Gent' } });
+        expect(sessionStorage.getItem(storageKey)).toBeNull();
+    });
+
+    test('only the view of the page reads the filter in sessionStorage', () => {
+        sessionStorage.setItem(storageKey, encodeFilterForUrl(longFilter));
+        openPage('/leden/alle/123');
+        expect(setup().value).toBeNull();
+        // Like the filter in the URL: the view that is not the page starts without it
+        expect(sessionStorage.getItem(storageKey)).toBeNull();
+    });
+
+    test('reads the filter in sessionStorage only once, and a later view with the same URL leaves it alone', async () => {
+        sessionStorage.setItem(storageKey, encodeFilterForUrl(longFilter));
+        openPage('/leden/alle');
+        const first = setup();
+        expect(first.value!.build()).toEqual(longFilter);
+
+        viewUrl = new ReactiveUrl({ url: 'leden/alle' });
+        const second = setup();
+        expect(second.value).toBeNull();
+        expect(sessionStorage.getItem(storageKey)).toBe(encodeFilterForUrl(longFilter));
+
+        // The newer view writes a long filter, then the older view closes: the newer filter stays
+        second.value = root.fromFilter({ city: { $contains: 'ë'.repeat(400) } });
+        await nextTick();
+        await unmounts.shift()!();
+        expect(sessionStorage.getItem(storageKey)).toBe(encodeFilterForUrl({ city: { $contains: 'ë'.repeat(400) } }));
+    });
+
+    test('keeps using a filter that is too long for a URL when sessionStorage fails', async () => {
+        const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new Error('QuotaExceededError');
+        });
+        try {
+            openPage('/leden/alle');
+            const selected = setup();
+            selected.value = root.fromFilter(longFilter);
+            await nextTick();
+            expect(selected.value!.build()).toEqual(longFilter);
+            expect(writtenUrls).toEqual([]);
+            expect(sessionStorage.getItem(storageKey)).toBeNull();
+        } finally {
+            setItem.mockRestore();
+        }
+    });
+
+    test('removes the filter from sessionStorage when the view closes', async () => {
+        openPage('/leden/alle');
+        const selected = setup();
+        selected.value = root.fromFilter(longFilter);
+        await nextTick();
+        expect(sessionStorage.getItem(storageKey)).not.toBeNull();
+
+        await unmounts.pop()!();
+        expect(sessionStorage.getItem(storageKey)).toBeNull();
+    });
+
+    test('ignores a broken filter in sessionStorage without a message', () => {
+        sessionStorage.setItem(storageKey, '(city:($contains:Gent)');
+        openPage('/leden/alle');
+        const initial = root.fromFilter({ age: { $gte: 12 } });
+        const selected = setup(initial);
+        expect(selected.value!.build()).toEqual(initial!.build());
+        expect(toastError).not.toHaveBeenCalled();
+        expect(sessionStorage.getItem(storageKey)).toBeNull();
     });
 });

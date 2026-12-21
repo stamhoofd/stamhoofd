@@ -142,6 +142,35 @@ test.describe('The filters of a table are kept in the URL @filter-url', () => {
         await expect(page.getByTestId('filter-pill')).toHaveCount(0);
     });
 
+    test('keeps a filter that is too long for the URL after a reload', async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        const seeded = await seed();
+        await signIn(page, seeded);
+        await openAllMembers(page, seeded.organization);
+        await expect(page.locator('.title-suffix')).toHaveText('4');
+        const url = page.url();
+
+        const longText = 'Gent'.repeat(600);
+        await addTextFilter(page, page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }), 'Gemeente', longText);
+        const pill = page.getByTestId('filter-pill');
+        await expect(pill).toHaveCount(1);
+        await expect(pill).toContainText('GentGent');
+        expect(page.url()).toBe(url);
+
+        await page.reload();
+        await expect(pill).toHaveCount(1);
+        await expect(pill).toContainText('GentGent');
+        expect(page.url()).toBe(url);
+
+        // The empty table also has a "Filter wissen" button
+        await page.getByRole('button', { name: 'Wissen', exact: true }).click();
+        await expect(pill).toHaveCount(0);
+        await page.reload();
+        await expect(page.locator('.title-suffix')).toHaveText('4');
+        await expect(pill).toHaveCount(0);
+    });
+
     test('ignores a broken filter in the link with a message', async ({ page }) => {
         test.setTimeout(90_000);
         await page.setViewportSize({ width: 1280, height: 900 });

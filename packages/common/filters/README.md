@@ -8,7 +8,7 @@ Import by subpath, e.g. `@stamhoofd/common-filters/StamhoofdFilter`.
 
 ## Filters in a URL
 
-`StamhoofdFilterUrl` writes a filter as text for a URL and reads it back (`encodeFilterForUrl`, `decodeFilterFromUrl`). Tables and other views with a filter button keep their filter in the `filter` query parameter with `useUIFilterInUrl` (`@stamhoofd/components`), so a reload or a shared link shows the same filter. A filter that takes more than 2000 characters in the URL stays out of it (`maximumFilterUrlLength`), because servers and CDNs can refuse very long URLs; the view keeps using it.
+`StamhoofdFilterUrl` writes a filter as text for a URL and reads it back (`encodeFilterForUrl`, `decodeFilterFromUrl`). Tables and other views with a filter button keep their filter in the `filter` query parameter with `useUIFilterInUrl` (`@stamhoofd/components`), so a reload or a shared link shows the same filter. A filter that takes more than 2000 characters in the URL stays out of it (`maximumFilterUrlLength`), because servers and CDNs can refuse very long URLs. The view keeps that filter in the sessionStorage of the tab instead, so a reload still shows it, until the filter is short enough again, is cleared or the view closes. A filter in the URL wins over the one in sessionStorage.
 
 ```text
 { "$and": [{ "city": { "$contains": "Gent" } }, { "age": { "$gte": 18 } }] }
