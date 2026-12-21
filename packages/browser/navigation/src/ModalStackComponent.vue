@@ -62,6 +62,7 @@ function returnToHistoryIndex() {
 }
 
 const hasBottomSheet = computed(() => stackComponent.value?.children.some((child: ComponentWithProperties) => child.component === BottomSheet) ?? false);
+const activeModal = computed(() => stackComponent.value?.getFocusedComponent(false));
 const navigationFocused = computed(() => parentIsFocused.value && !stackComponent.value?.getFocusedComponent());
 
 const customProvide = computed(() => {
@@ -157,6 +158,7 @@ defineExpose({
     present: shallowRef(present),
     stackComponent: stackComponent,
     hasBottomSheet,
+    activeModal,
     replace,
 });
 

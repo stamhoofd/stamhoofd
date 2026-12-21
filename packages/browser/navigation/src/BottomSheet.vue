@@ -5,7 +5,7 @@
         class="bottom-sheet"
         :label="label"
         :viewport="viewport"
-        :inert="closing || !isFocused"
+        :inert="closing || (modalStack?.activeModal != null && modalStack.activeModal !== component)"
         @close="onBackdropClose"
         @touchstart.passive="onTouchStart"
         @touchmove="onTouchMove"
@@ -35,6 +35,7 @@ import { navigationSizeAnimatorKey, type NavigationSizeAnimator } from './Naviga
 import type { PopOptions } from './PopOptions';
 import { useFocused, usePop } from './utils/navigationHooks';
 import { reportNavigationException } from './utils/reportNavigationException.js';
+import { useModalStackComponent } from './utils/useModalStackComponent.js';
 
 const props = defineProps<{
     /** The presented view, wrapped in a NavigationController so it animates height changes. */
@@ -51,6 +52,7 @@ if (!surface) {
 
 const sheet = useTemplateRef<BottomSheetSurfaceInstance>('sheet');
 const component = useCurrentComponent();
+const modalStack = useModalStackComponent();
 const pop = usePop();
 const isFocused = useFocused();
 const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
