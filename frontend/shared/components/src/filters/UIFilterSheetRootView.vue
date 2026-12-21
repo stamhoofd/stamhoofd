@@ -49,7 +49,7 @@ const props = withDefaults(defineProps<{
     /** For a new relation that is not in the table yet: called with `filter` after every change to its filters. */
     saveHandler?: ((filter: UIFilter) => void) | null;
     /**
-     * A list of filters without a relation, such as the questions of a questionnaire, to show instead of the filters of
+     * A list of filters without a relation, such as the name filters of a member, to show instead of the filters of
      * `filter`. A chosen filter is still added to `filter`.
      */
     list?: GroupUIFilterBuilder | null;
@@ -110,7 +110,7 @@ const andOrGroupKey = 'and-or-group';
 const advancedTitle = $t('%HQ');
 
 /**
- * A group of filters without a relation, such as a questionnaire: it slides to its filters instead of adding a filter group.
+ * A group of filters without a relation, such as Naam: it slides to its filters instead of adding a filter group.
  */
 function isFilterList(filterBuilder: UIFilterBuilder): filterBuilder is GroupUIFilterBuilder {
     return filterBuilder instanceof GroupUIFilterBuilder && !filterBuilder.isRelation;

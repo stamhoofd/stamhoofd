@@ -710,7 +710,12 @@ describe('searching the member filters in the compact filter sheet', () => {
 
 describe('questionnaires in the member filters', () => {
     const allergies = RecordSettings.create({ name: TranslatedString.create('Allergieën'), type: RecordType.Checkbox });
-    const medical = RecordCategory.create({ name: TranslatedString.create('Medische fiche'), records: [allergies] });
+    const doctor = RecordSettings.create({ name: TranslatedString.create('Naam'), type: RecordType.Text });
+    const medical = RecordCategory.create({
+        name: TranslatedString.create('Medische fiche'),
+        records: [allergies],
+        childCategories: [RecordCategory.create({ name: TranslatedString.create('Huisarts'), records: [doctor] })],
+    });
     const photos = RecordSettings.create({ name: TranslatedString.create('Foto’s'), type: RecordType.Checkbox });
     const privacy = RecordCategory.create({ name: TranslatedString.create('Privacy'), records: [photos] });
 
@@ -739,7 +744,7 @@ describe('questionnaires in the member filters', () => {
         const advanced = groups.findIndex(group => group.title === $t('%HQ'));
 
         expect(groups.slice(advanced + 1).map(group => ({ title: group.title, names: group.builders.map(b => b.name) }))).toEqual([
-            { title: 'Medische fiche', names: ['Medische fiche → Allergieën'] },
+            { title: 'Medische fiche', names: ['Medische fiche → Allergieën', 'Medische fiche → Huisarts → Naam'] },
             { title: 'Privacy', names: ['Privacy → Foto’s'] },
         ]);
         expect(groups.flatMap(group => group.builders).map(b => b.name)).not.toContain($t('%8i'));
@@ -755,12 +760,12 @@ describe('questionnaires in the member filters', () => {
         expect(read.build()).toEqual(filter);
     });
 
-    test('the first list of filters shows each questionnaire with its questions below its title', async () => {
+    test('the first list of filters shows each questionnaire with its questions below its title, those of a subcategory after the name of the subcategory', async () => {
         const { root } = setup();
         await openFilterSheet(reactive<object>(root.create()) as GroupUIFilter);
 
         expect(sections().slice(-2)).toEqual([
-            { title: 'Medische fiche', items: [['Allergieën', null]] },
+            { title: 'Medische fiche', items: [['Allergieën', null], ['Huisarts → Naam', null]] },
             { title: 'Privacy', items: [['Foto’s', null]] },
         ]);
     });
