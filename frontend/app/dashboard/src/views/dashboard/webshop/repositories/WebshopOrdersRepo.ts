@@ -8,7 +8,7 @@ import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts'
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import type { CountFilteredRequest, InMemoryFilterRunner, SortItem, SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, privateOrderWithTicketsFilterCompilers, PrivatePayment, SortItemDirection, Version } from '@stamhoofd/structures';
+import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, PrivateOrderWithTickets, privateOrderWithTicketsFilterCompilers, PrivatePayment, SortItemDirection, Version } from '@stamhoofd/structures';
 import { toRaw } from 'vue';
 import { IndexBoxDecoder } from '../IndexBox';
 import type { OrderIndexKey, OrderIndexLookup, OrderSortItem } from '../ordersIndexedDBSorters';
@@ -868,6 +868,35 @@ export class WebshopOrdersRepo {
 
     async getSortedGroup(filter: StamhoofdFilter) {
         return this.store.getSortedGroup(filter);
+    }
+
+    /** Evaluate ticket predicates without loading the orders, including orders without tickets. */
+    async getTicketMatches(indexFilter: StamhoofdFilter | null, ticketFilter: StamhoofdFilter, signal: AbortSignal) {
+        signal.throwIfAborted();
+        const lifetime = this.getSyncSignal();
+        lifetime.throwIfAborted();
+        const ids = indexFilter
+            ? (await this.getCandidateIds(indexFilter, { signal, count: true, allowGroupFilters: true })).ids
+            : await this.store.getIndexedOrderIds(signal);
+        signal.throwIfAborted();
+        lifetime.throwIfAborted();
+        const rows: Pick<PrivateOrderWithTickets, 'id' | 'tickets'>[] = Array.from(ids, id => ({ id, tickets: [] }));
+        const matches = new Set<string>();
+        if (!rows.length) {
+            return matches;
+        }
+        await this.tickets.refreshOrders(rows, await this.database.get(), signal);
+        signal.throwIfAborted();
+        lifetime.throwIfAborted();
+        const test = compileOrderFilter(ticketFilter);
+        const order = PrivateOrderWithTickets.create({});
+        for (const row of rows) {
+            order.tickets = row.tickets;
+            if (test(order)) {
+                matches.add(row.id);
+            }
+        }
+        return matches;
     }
 
     async getCandidateIds(indexFilter: StamhoofdFilter, options?: CandidateOptions) {

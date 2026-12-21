@@ -207,8 +207,8 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
     }
 
     private requiresCurrentSelection(selection: TableActionSelection<T>) {
-        const localExclusions = selection.fetcher.preserveExplicitSelection === 'local' && selection.markedRows.size > 0;
-        return selection.markedRowsAreSelected === false && (localExclusions || this.destructive || !this.allowAutoSelectAll);
+        const local = selection.fetcher.preserveExplicitSelection === 'local';
+        return selection.markedRowsAreSelected === false && (local || this.destructive || !this.allowAutoSelectAll);
     }
 
     private getRefreshSort(selection: TableActionSelection<T>) {
@@ -330,7 +330,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 if (selection.isPageCurrent && !await selection.isPageCurrent()) {
                     membershipChanged = true;
                     refreshed = false;
-                    // Exclusions and destructive actions must stay tied to the selection at menu opening.
+                    // Explicit local select-all stays tied to the menu snapshot even without exclusions.
                     if (requiresCurrentSelection) {
                         selection.onStaleSelection?.();
                         return { items: [], wereItemsFetched: true };

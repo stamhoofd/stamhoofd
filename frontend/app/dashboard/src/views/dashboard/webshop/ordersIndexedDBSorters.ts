@@ -10,6 +10,7 @@ import { OrderStatus, type PrivateOrder } from '@stamhoofd/structures/webshops/O
 import { baseInMemoryFilterCompilers, createInMemoryFilterCompiler } from '@stamhoofd/structures/filters/InMemoryFilter.js';
 import type { IndexedDbIndexValue } from './IndexBox';
 import { IndexBox } from './IndexBox';
+import { filterOnlyUsesTickets } from './orderTicketFilters';
 
 export enum OrderIndexedDBIndex {
     Number = 'number',
@@ -235,11 +236,12 @@ export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupF
  * @param alwaysMatching parts that every stored order matches, which can be left out of both
  * @returns indexFilter: an $and of those parts, which every order that matches the filter also matches
  * @returns coversFilter: true if the indexFilter matches exactly the same orders as the filter
+ * @returns ticketFilter: when present, only these ticket predicates remain after applying the indexFilter
  */
-export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching: StamhoofdFilter | null, allowGroupFilters = false): { indexFilter: StamhoofdFilter | null; coversFilter: boolean } {
+export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching: StamhoofdFilter | null, allowGroupFilters = false): { indexFilter: StamhoofdFilter | null; coversFilter: boolean; ticketFilter?: StamhoofdFilter } {
     const ignored = new Set(getFilterConjuncts(alwaysMatching).map(c => JSON.stringify(c)));
     const indexConjuncts: StamhoofdFilter[] = [];
-    let coversFilter = true;
+    const remaining: StamhoofdFilter[] = [];
 
     for (const conjunct of getFilterConjuncts(filter)) {
         if (ignored.has(JSON.stringify(conjunct))) {
@@ -248,14 +250,16 @@ export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching:
         if (getIndexKeysOfFilter(conjunct, allowGroupFilters)) {
             indexConjuncts.push(conjunct);
         } else {
-            coversFilter = false;
+            remaining.push(conjunct);
         }
     }
 
-    return {
-        indexFilter: indexConjuncts.length === 0 ? null : (indexConjuncts.length === 1 ? indexConjuncts[0] : { $and: indexConjuncts }),
-        coversFilter,
-    };
+    const indexFilter = indexConjuncts.length === 0 ? null : (indexConjuncts.length === 1 ? indexConjuncts[0] : { $and: indexConjuncts });
+    // A mixed $or or $not may also depend on order fields outside the indexes.
+    if (allowGroupFilters && remaining.length && remaining.every(filterOnlyUsesTickets)) {
+        return { indexFilter, coversFilter: false, ticketFilter: { $and: remaining } };
+    }
+    return { indexFilter, coversFilter: remaining.length === 0 };
 }
 
 export type OrderIndexLookup = { index: OrderIndexedDBIndex; key: number | string };

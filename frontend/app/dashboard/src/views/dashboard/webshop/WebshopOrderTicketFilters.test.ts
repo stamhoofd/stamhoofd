@@ -622,7 +622,55 @@ it.each(['before', 'during', 'unchanged', 'order in columns', 'order in collapse
     await expect.poll(() => table.totalFilteredCount).toBe(1);
 });
 
-it.each([false, true])('keeps the selected sheets and protects the next status action when a variant leaves the ticket filter (exclude: %s)', async (exclude) => {
+it.each([false, true])('verifies explicit select-all before opening a ticket export (swap: %s)', async (swap) => {
+    const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
+    const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
+    await orders.putAll([order(3)]);
+    await new WebshopTicketsStore({ database: manager.database }).putAll([replacement]);
+    table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    selection.isAllSelected.value = true;
+    const menu = (await selection.buildMenuSelection())!;
+    menu.selection.isRowCollapsed = row => row.status === OrderStatus.Created;
+    expect(menu.selection.markedRows.size).toBe(0);
+    expect(menu.selection.markedRowsAreSelected).toBe(false);
+    if (swap) {
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        onTestFinished(() => second.closeDatabase());
+        vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+        await second.tickets.putPatches([
+            TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }),
+            TicketPrivate.patch({ id: replacement.id, secret: replacement.secret, scannedAt: null }),
+        ]);
+    }
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
+    });
+    const exported = vi.spyOn(builder, 'exportToExcel').mockResolvedValue();
+    const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    await builder.getActions().find(action => action.icon === 'download')!.handle(menu.selection);
+    expect(exported.mock.calls.map(([items]) => items.map(item => item.id))).toEqual(swap ? [] : [['1', '2']]);
+    const next = (await selection.buildMenuSelection())!;
+    await builder.getStatusActions()[0].handle(next.selection);
+    expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual(swap ? [] : [['1', '2']]);
+    if (swap) {
+        expect(next.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+    }
+});
+
+it.each([
+    { source: 'external', exclude: false, swap: true },
+    { source: 'external', exclude: true, swap: true },
+    { source: 'patch', exclude: false, swap: true },
+    { source: 'download', exclude: false, swap: true },
+    { source: 'patch', exclude: false, swap: false },
+    { source: 'download', exclude: false, swap: false },
+])('keeps the selected sheets and protects the next status action when a variant leaves the ticket filter ($source, exclude: $exclude, swap: $swap)', async ({ source, exclude, swap }) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
     const variant = order(1);
@@ -671,13 +719,23 @@ it.each([false, true])('keeps the selected sheets and protects the next status a
     if (!exclude) {
         workbook.sheets.find(sheet => sheet.id === 'products')!.columns.find(column => column.id === 'product')!.enabled = true;
     }
-    const second = new WebshopManager({} as SessionContext, manager.preview);
-    onTestFinished(() => second.closeDatabase());
-    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
-    await second.tickets.putPatches([
-        TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }),
-        TicketPrivate.patch({ id: replacement.id, secret: replacement.secret, scannedAt: null }),
-    ]);
+    const changes = [ticket.clone()];
+    changes[0].scannedAt = new Date();
+    if (swap) {
+        changes.push(replacement.clone());
+        changes[1].scannedAt = null;
+    }
+    if (source === 'download') {
+        await new WebshopTicketsStore({ database: manager.database }).putAll(changes);
+        await manager.tickets.eventBus.sendEvent('fetched', changes);
+    } else {
+        const writer = source === 'patch' ? manager : new WebshopManager({} as SessionContext, manager.preview);
+        if (writer !== manager) {
+            onTestFinished(() => writer.closeDatabase());
+            vi.spyOn(writer.tickets, 'trySavePatches').mockResolvedValue();
+        }
+        await writer.tickets.putPatches(changes.map(item => TicketPrivate.patch({ id: item.id, secret: item.secret, scannedAt: item.scannedAt })));
+    }
     await dialog.properties.localExporter(workbook.getFilter());
     expect(close).toHaveBeenCalledOnce();
     const values = rows.mock.calls.map(([, cells]) => cells[0].value);
@@ -686,10 +744,15 @@ it.each([false, true])('keeps the selected sheets and protects the next status a
         expect(values).toContain('Water');
         expect(values).not.toContain('Menu');
     }
-    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    await expect.poll(() => table.totalFilteredCount).toBe(swap ? 3 : 2);
+    await expect.poll(() => table.fetchingData).toBe(false);
     const next = (await selection.buildMenuSelection())!;
     const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
     await builder.getStatusActions()[0].handle(next.selection);
+    if (!swap) {
+        expect(markAs.mock.calls.map(([items]) => items.map(item => item.id).sort())).toEqual([['2', '4']]);
+        return;
+    }
     expect(markAs).not.toHaveBeenCalled();
     expect(next.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
 });

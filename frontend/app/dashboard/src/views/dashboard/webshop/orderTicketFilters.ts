@@ -7,6 +7,19 @@ import { privateOrderFilterCompilers, privateOrderWithTicketsFilterCompilers } f
  */
 const ticketFilterKeys = [...privateOrderWithTicketsFilterCompilers.keys()].filter(key => !privateOrderFilterCompilers.has(key));
 
+/** Whether the predicate can be evaluated on tickets alone, without decoding an order. */
+export function filterOnlyUsesTickets(filter: StamhoofdFilter | null): boolean {
+    if (Array.isArray(filter)) {
+        return filter.length > 0 && filter.every(filterOnlyUsesTickets);
+    }
+    if (filter === null || typeof filter !== 'object') {
+        return false;
+    }
+    const entries = Object.entries(filter);
+    return entries.length > 0 && entries.every(([key, value]) => ticketFilterKeys.includes(key)
+        || (['$and', '$or', '$not'].includes(key) && filterOnlyUsesTickets(value as StamhoofdFilter)));
+}
+
 /**
  * Whether the filter reads one of those keys, at any depth: also inside $and, $or, $not and arrays.
  *

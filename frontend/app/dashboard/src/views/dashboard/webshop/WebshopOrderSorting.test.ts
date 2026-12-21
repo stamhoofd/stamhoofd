@@ -38,6 +38,15 @@ describe('Local webshop order sorting', () => {
         expect(splitIndexFilter(excluded, null)).toEqual({ indexFilter: excluded, coversFilter: true });
     });
 
+    it('only counts a nested filter from tickets when every alternative is ticket-based', () => {
+        const scanned = { ticketScanStatus: { $in: ['all'] } };
+        const hasTickets = { ticketCount: { $gt: 0 } };
+        const tickets = { $or: [scanned, { $not: hasTickets }] };
+        expect(splitIndexFilter(tickets, null, true).ticketFilter).toEqual({ $and: [tickets] });
+        expect(splitIndexFilter(tickets, null).ticketFilter).toBeUndefined();
+        expect(splitIndexFilter({ $or: [scanned, excluded] }, null, true).ticketFilter).toBeUndefined();
+    });
+
     it.each(['checkoutMethod', 'timeSlotTime'])('keeps other %s filters on decoded orders', (key) => {
         const group = { [key]: { $eq: null } };
         const fallback = { indexFilter: null, coversFilter: false };

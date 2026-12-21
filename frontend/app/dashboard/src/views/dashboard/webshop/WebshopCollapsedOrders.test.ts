@@ -461,6 +461,57 @@ it('keeps a phone lookup local to its matches when collapsing mid-page excludes 
     }
 });
 
+it('recounts partial scans in a collapsed group after undoing a scan', async () => {
+    const { table, manager, store, order, decodedIds } = useCollapsedOrdersTest();
+    await store.putAll([order(1, OrderStatus.Created), order(2, OrderStatus.Created), order(3, OrderStatus.Prepared)]);
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    const scanned = TicketPrivate.create({ orderId: '1', secret: '1a', index: 1, total: 2, scannedAt: new Date() });
+    await tickets.putAll([
+        scanned,
+        TicketPrivate.create({ orderId: '1', secret: '1b', index: 2, total: 2 }),
+        TicketPrivate.create({ orderId: '2', secret: '2a', index: 1, total: 2, scannedAt: new Date() }),
+        TicketPrivate.create({ orderId: '2', secret: '2b', index: 2, total: 2 }),
+    ]);
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    table.baseFilter = { id: { $in: ['1', '3'] }, ticketScanStatus: { $in: ['partial'] }, ticketScannedAt: { $neq: null } };
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    const ids: string[] = [];
+    expect(await table.fetchGroupCount(created, new AbortController().signal, id => ids.push(id))).toBe(1);
+    expect(ids).toEqual(['1']);
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: scanned.id, secret: scanned.secret, scannedAt: null }));
+    table.reset();
+    await expect.poll(() => table.totalFilteredCount).toBe(0);
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(0);
+    expect(decodedIds()).not.toContain('1');
+    expect(decodedIds()).not.toContain('2');
+});
+
+it.each([false, true])('counts unscanned tickets without decoding 10,000 collapsed orders (ticket count: %s)', { timeout: 60_000 }, async (byCount) => {
+    const { table, store, manager, order, decodedIds } = useCollapsedOrdersTest();
+    const hidden = Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created));
+    await store.putAll([...hidden, order(10_001, OrderStatus.Prepared)]);
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    const scanned = TicketPrivate.create({ orderId: '1', secret: '1', index: 1, total: 1, scannedAt: new Date() });
+    const pending = TicketPrivate.create({ orderId: '2', secret: '2', index: 1, total: 1 });
+    await tickets.putAll([scanned, pending]);
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: pending.id, secret: pending.secret, scannedAt: new Date() }));
+    table.baseFilter = byCount ? { ticketCount: { $gt: 0 } } : { ticketScanStatus: { $in: ['none'] } };
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    const reads = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+    onTestFinished(() => reads.mockRestore());
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount, { timeout: 30_000 }).toBe(byCount ? 2 : 9_999);
+    expect(table.objects.map(item => item.id)).toEqual(byCount ? [] : ['10001']);
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(byCount ? 2 : 9_998);
+    expect(decodedIds().filter(id => id !== '10001').length).toBe(0);
+    expect(reads.mock.contexts.filter(store => (store as IDBObjectStore).name === WebshopTicketsStore.storeName)).toHaveLength(1);
+});
+
 it('skips 10,000 collapsed orders while retaining totals and selecting hidden orders', { timeout: 30_000 }, async () => {
     const { table, store, order, decodedIds } = useCollapsedOrdersTest();
     const hidden = Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created));
@@ -989,6 +1040,30 @@ it('allows an empty offline page when the only search match is collapsed', async
     expect(table.objects).toEqual([]);
     expect(table.retryTimer).toBeNull();
     expect(decodedIds()).toEqual([]);
+});
+
+it.each([true, false])('checks hidden ticket matches offline without decoding orders (match: %s)', { timeout: 60_000 }, async (match) => {
+    const { store, order, manager, table, sync, decodedIds } = useCollapsedOrdersTest();
+    await store.putAll(Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created)));
+    if (match) {
+        await new WebshopTicketsStore({ database: manager.database }).putAll([
+            TicketPrivate.create({ orderId: '9999', secret: 'last', index: 1, total: 1, scannedAt: new Date() }),
+        ]);
+    }
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.baseFilter = { ticketScanStatus: { $in: ['all'] } };
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    if (match) {
+        await table.fetchIfNeeded();
+        await expect.poll(() => table.totalFilteredCount).toBe(1);
+        expect(table.retryTimer).toBeNull();
+    } else {
+        await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+        expect(table.retryTimer).not.toBeNull();
+    }
+    expect(table.objects).toEqual([]);
+    expect(decodedIds().length).toBe(0);
 });
 
 it('allows an empty first offline page when all cached orders are explicitly collapsed', async () => {

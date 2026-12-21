@@ -263,9 +263,9 @@ export class WebshopTicketsRepo {
     }
 
     /** Refresh a selection from one snapshot, including pending scans in other tabs. */
-    async refreshOrders(orders: PrivateOrderWithTickets[], db: IDBDatabase, signal: AbortSignal) {
+    async refreshOrders(orders: Pick<PrivateOrderWithTickets, 'id' | 'tickets'>[], db: IDBDatabase, signal: AbortSignal) {
         signal.throwIfAborted();
-        // Reserve full-store reads for large exports covering at least half the webshop.
+        // Reserve full-store reads for selections covering at least half the webshop.
         if (orders.length <= 100 || orders.length * 2 < await this.database.countStore(OrdersStore.storeName)) {
             const updated = await this.getForOrders(orders.map(order => order.id), signal, db);
             signal.throwIfAborted();

@@ -126,7 +126,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         const count = await this.objectFetcher.fetchCount(new CountFilteredRequest({
             filter: mergeFilters([this.filter, groupFilter]),
             search: this.searchQuery,
-        }), { signal, allowCachedRead: this.objectFetcher.isOffline && !!this.searchQuery, onMatch, versionSignal: this.loadSignal });
+        }), { signal, allowCachedRead: this.objectFetcher.isOffline && !!this.searchQuery, onMatch, versionSignal: this.loadSignal, uncollapsedQuery: this.uncollapsedQuery });
         // A toggle at row zero replaces the page but keeps this generation's headings.
         let validate = this.isFirstPageCurrent;
         while (recovery === 'refresh' && validate && !signal.aborted && generation === this.groupCountGeneration) {
@@ -171,6 +171,10 @@ export class TableObjectFetcher<O extends { id: string }> {
             this.recoveringHeading = undefined;
         }
         return current;
+    }
+
+    private get uncollapsedQuery() {
+        return this.collapsed ? new CountFilteredRequest({ filter: this.filter, search: this.searchQuery }) : undefined;
     }
 
     private get rowFilter() {
@@ -564,7 +568,7 @@ export class TableObjectFetcher<O extends { id: string }> {
             }
         };
         const fetchCount = async (request: CountFilteredRequest) => {
-            const count = await this.objectFetcher.fetchCount(request, { signal, allowCachedRead });
+            const count = await this.objectFetcher.fetchCount(request, { signal, allowCachedRead, uncollapsedQuery: this.uncollapsedQuery });
             // The first page may already be visible when a slower count reads a newer snapshot.
             if (!signal.aborted && this.isFirstPageCurrent && !await this.validateRetainedPage(this.isFirstPageCurrent, signal)) {
                 recoverCount();
@@ -699,7 +703,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                     signal,
                     isFirstPageCurrent: this.isFirstPageCurrent,
                     allowCachedRead,
-                    uncollapsedQuery: collapsed ? new CountFilteredRequest({ filter: this.filter, search: this.searchQuery }) : undefined,
+                    uncollapsedQuery: this.uncollapsedQuery,
                 });
                 // A swap before the cursor can leave both the count and the next page unchanged.
                 // All pages must still match the version from the first candidate lookup.

@@ -96,7 +96,9 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         const { tickets, syncSignal } = webshopManager;
         const db = await webshopManager.database.get();
         let changedOrders = tickets.captureLocalVersion(db);
-        let external = await tickets.getChangeToken(false);
+        // A local undo can add a match outside the original set, even if none of its tickets changed.
+        const checkMembership = matches !== null && selection.markedRowsAreSelected === false;
+        let version = await tickets.getChangeToken(checkMembership);
         const result = await super.getSelection(selection, options);
         // Detail views may hold tickets from before the action captured its change token.
         if (!result.wereItemsFetched && result.items.length) {
@@ -107,9 +109,9 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
             // Another tab can scan while the column dialog is open. Only local writes identify affected orders.
             for (let attempt = 0; attempt <= 2; attempt++) {
                 syncSignal.throwIfAborted();
-                const current = await tickets.getChangeToken(false);
+                const current = await tickets.getChangeToken(checkMembership);
                 syncSignal.throwIfAborted();
-                const changed = current === external ? changedOrders(orders) : orders;
+                const changed = current === version ? changedOrders(orders) : orders;
                 if (!changed.length) {
                     // The dialog can retry an export with the original selection.
                     return matches ? orders.filter(matches) : orders;
@@ -118,8 +120,8 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                     break;
                 }
                 const next = tickets.captureLocalVersion(db);
-                if (matches && current !== external) {
-                    if (selection.markedRowsAreSelected === false && selection.onStaleSelection) {
+                if (matches && current !== version) {
+                    if (checkMembership && selection.onStaleSelection) {
                         // Removing scanned orders is safe. A later action must not inherit new matches.
                         const original = new Set(orders.map(order => order.id));
                         let retained = 0;
@@ -140,7 +142,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                 }
                 await tickets.refreshOrders(changed, db, syncSignal);
                 changedOrders = next;
-                external = current;
+                version = current;
             }
             throw ticketSelectionChanged();
         };

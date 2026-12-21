@@ -52,6 +52,8 @@ export interface ObjectFetcher<O> {
         allowCachedRead?: boolean;
         /** Share the table's snapshot while keeping cancellation local to this count. */
         versionSignal?: AbortSignal;
+        /** The common query for total, visible and heading counts when groups are collapsed. */
+        uncollapsedQuery?: CountFilteredRequest;
         onMatch?: (id: string) => void;
     }): Promise<number>;
 
