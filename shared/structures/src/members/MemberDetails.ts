@@ -459,7 +459,8 @@ export class MemberDetails extends AutoEncoder {
         }
 
         if (this.trackingYear && this.birthDay) {
-            if (this.trackingYear === this.birthDay.getFullYear()) {
+            // The year in Brussels, also on a server that runs in UTC
+            if (this.trackingYear === Formatter.luxon(this.birthDay).year) {
                 // tracking year is not needed
                 this.trackingYear = null;
             }

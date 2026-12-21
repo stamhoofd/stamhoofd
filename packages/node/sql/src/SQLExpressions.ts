@@ -284,6 +284,26 @@ export class SQLYear implements SQLExpression {
 }
 
 /**
+ * NULLIF(expression, value): null when the expression equals the value.
+ */
+export class SQLNullIf implements SQLExpression {
+    constructor(
+        readonly expression: SQLExpression,
+        readonly value: SQLExpression,
+    ) {}
+
+    getSQL(options?: SQLExpressionOptions): SQLQuery {
+        return joinSQLQuery([
+            'NULLIF(',
+            this.expression.getSQL(options),
+            ', ',
+            this.value.getSQL(options),
+            ')',
+        ]);
+    }
+}
+
+/**
  * DATE_ADD(date, INTERVAL years YEAR), cast to a DATETIME so it can be compared with datetime columns.
  */
 export class SQLDateAddYears implements SQLExpression {

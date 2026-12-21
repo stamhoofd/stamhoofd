@@ -1116,3 +1116,48 @@ describe('getMatchingError', () => {
         expect(details.getMatchingError(createGroup())).toBeNull();
     });
 });
+
+describe('cleanData', () => {
+    function inTimezone(timezone: string, run: () => void) {
+        const original = process.env.TZ;
+        process.env.TZ = timezone;
+        try {
+            run();
+        } finally {
+            if (original === undefined) {
+                delete process.env.TZ;
+            } else {
+                process.env.TZ = original;
+            }
+        }
+    }
+
+    test('keeps a volgjaar that differs from the birth year in Brussels, also on a server in UTC', () => {
+        inTimezone('UTC', () => {
+            // Midnight of 1 January 2016 in Brussels is still 2015 in UTC
+            const details = MemberDetails.create({
+                firstName: 'Jan',
+                birthDay: new Date('2015-12-31T23:00:00.000Z'),
+                trackingYear: 2015,
+            });
+            details.cleanData();
+
+            expect(details.trackingYear).toBe(2015);
+            expect(details.trackedBirthYear).toBe(2015);
+        });
+    });
+
+    test('removes a volgjaar that equals the birth year in Brussels', () => {
+        inTimezone('UTC', () => {
+            const details = MemberDetails.create({
+                firstName: 'Jan',
+                birthDay: new Date('2015-12-31T23:00:00.000Z'),
+                trackingYear: 2016,
+            });
+            details.cleanData();
+
+            expect(details.trackingYear).toBe(null);
+            expect(details.trackedBirthYear).toBe(2016);
+        });
+    });
+});

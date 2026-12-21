@@ -2192,6 +2192,7 @@ describe('Endpoint.GetMembersEndpoint', () => {
                 firstDayOf2016,
                 withoutBirthDay,
                 trackedIn2014,
+                group,
             };
         }
 
@@ -2263,15 +2264,43 @@ describe('Endpoint.GetMembersEndpoint', () => {
         });
 
         test('The birth year filter uses the volgjaar when it is set', async () => {
-            const { organization, token, trackedIn2014 } = await setup();
+            const { organization, token, trackedIn2014, group } = await setup();
+
+            const trackedWithoutBirthDay = await new MemberFactory({}).create();
+            trackedWithoutBirthDay.details.birthDay = null;
+            trackedWithoutBirthDay.details.trackingYear = 2014;
+            await trackedWithoutBirthDay.save();
+            await new RegistrationFactory({ member: trackedWithoutBirthDay, group }).create();
 
             expect(
                 await fetchMembers(organization, token, { birthYear: 2014 }),
-            ).toIncludeSameMembers([expect.objectContaining({ id: trackedIn2014.id })]);
+            ).toIncludeSameMembers([
+                expect.objectContaining({ id: trackedIn2014.id }),
+                expect.objectContaining({ id: trackedWithoutBirthDay.id }),
+            ]);
 
             expect(await fetchMembers(organization, token, { birthYear: 2015 })).not.toContainEqual(
                 expect.objectContaining({ id: trackedIn2014.id }),
             );
+        });
+
+        test('A volgjaar of 0 counts as not set, like in the in-memory filters', async () => {
+            const { organization, token, firstDayOf2015, lastDayOf2015, group } = await setup();
+
+            const trackedInYear0 = await new MemberFactory({
+                birthDay: { year: 2015, month: 6, day: 15 },
+            }).create();
+            trackedInYear0.details.trackingYear = 0;
+            await trackedInYear0.save();
+            await new RegistrationFactory({ member: trackedInYear0, group }).create();
+
+            expect(
+                await fetchMembers(organization, token, { birthYear: 2015 }),
+            ).toIncludeSameMembers([
+                expect.objectContaining({ id: firstDayOf2015.id }),
+                expect.objectContaining({ id: lastDayOf2015.id }),
+                expect.objectContaining({ id: trackedInYear0.id }),
+            ]);
         });
 
         test('Members can be filtered on their birth date', async () => {
