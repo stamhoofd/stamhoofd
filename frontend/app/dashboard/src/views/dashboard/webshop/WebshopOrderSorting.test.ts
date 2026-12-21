@@ -1858,8 +1858,37 @@ describe('Local webshop order sorting', () => {
         expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
     });
 
-    it.each(['invalidate a', 'invalidate b', 'update b'])('checks the order PATCH batch after a concurrent change during verification of a (%s)', async (change) => {
+    it('waits for payment verification when downloading the next page fails', async () => {
+        const { manager, displayed } = await usePaymentSelection(true);
+        await Storage.keyValue.setItem(manager.database.databaseName + ':payment-refresh:' + displayed.id, crypto.randomUUID());
+        let release!: () => void;
+        const pending = new Promise<void>(resolve => release = resolve);
+        onTestFinished(() => release());
+        let started!: () => void;
+        const verifying = new Promise<void>(resolve => started = resolve);
+        vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            started();
+            await pending;
+            throw new Error('Verification unavailable');
+        });
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived([displayed.clone()]);
+            await verifying;
+            throw new Error('Second page unavailable');
+        });
+        const invalidated = vi.fn();
+        manager.orders.eventBus.addListener(invalidated, 'invalidated', invalidated);
+        onTestFinished(() => manager.orders.eventBus.removeListener(invalidated));
+        const sync = manager.orders.fetchAllUpdated();
+        await verifying;
+        release();
+        await expect(sync).rejects.toThrow('Verification unavailable');
+        expect(invalidated).toHaveBeenCalledOnce();
+    });
+
+    it.each(['invalidate a', 'invalidate b', 'update b', 'aborted transaction'])('checks the order PATCH batch after a concurrent change during verification of a (%s)', async (change) => {
         const { manager, displayed, store } = await usePaymentSelection(true);
+        const aborted = change === 'aborted transaction';
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const other = displayed.clone();
         other.id = 'b';
@@ -1881,12 +1910,27 @@ describe('Local webshop order sorting', () => {
         vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
         vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
             await second.orders.fetchById(displayed.id);
+            if (aborted) {
+                const put = IDBObjectStore.prototype.put;
+                const write = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+                    const request = put.call(this, value, key);
+                    if (this.name === OrdersStore.storeName) {
+                        this.transaction.abort();
+                        write.mockRestore();
+                    }
+                    return request;
+                });
+                onTestFinished(() => write.mockRestore());
+            }
             return [displayed.clone(), other.clone()];
         });
         const id = change === 'invalidate a' ? displayed.id : other.id;
         const key = `${manager.database.databaseName}:payment-refresh:${id}`;
         const marker = crypto.randomUUID();
         const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            if (aborted) {
+                return paid.clone();
+            }
             if (change === 'update b') {
                 await second.orders.fetchById(other.id);
             } else {
@@ -1894,29 +1938,32 @@ describe('Local webshop order sorting', () => {
             }
             return paid.clone();
         });
+        if (aborted) {
+            verify.mockResolvedValueOnce(other.clone());
+        }
         const invalidated = vi.fn();
         manager.orders.eventBus.addListener(invalidated, 'invalidated', invalidated);
         const fetched = vi.fn();
         manager.orders.eventBus.addListener(fetched, 'fetched', fetched);
         try {
             const result = manager.orders.putPatches(patches);
-            if (change === 'update b') {
+            if (change === 'update b' || aborted) {
                 const orders = await result;
                 expect(fetched).toHaveBeenCalledOnce();
                 for (const batch of [orders, fetched.mock.calls[0][0] as PrivateOrder[]]) {
                     expect.soft(batch.map(order => [order.id, order.status, order.openBalance])).toEqual([
                         ['a', OrderStatus.Prepared, 0],
-                        ['b', OrderStatus.Completed, 0],
+                        ['b', aborted ? OrderStatus.Prepared : OrderStatus.Completed, aborted ? 100 : 0],
                     ]);
                 }
-                expect((await store.get(other.id))!.status).toBe(OrderStatus.Completed);
+                expect((await store.get(other.id))!.status).toBe(aborted ? OrderStatus.Prepared : OrderStatus.Completed);
             } else {
                 await expect(result).rejects.toMatchObject({ code: 'loading_failed', orderId: id });
                 expect(fetched).not.toHaveBeenCalled();
                 expect(await store.paymentInvalidation(id)).toBe(marker);
             }
-            expect(invalidated).toHaveBeenCalledTimes(change === 'update b' ? 0 : 1);
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(invalidated).toHaveBeenCalledTimes(change === 'update b' || aborted ? 0 : 1);
+            expect(verify.mock.calls.map(([id]) => id)).toEqual(aborted ? [displayed.id, other.id] : [displayed.id]);
         } finally {
             manager.orders.eventBus.removeListener(invalidated);
             manager.orders.eventBus.removeListener(fetched);

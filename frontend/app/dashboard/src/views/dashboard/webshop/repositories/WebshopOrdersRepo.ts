@@ -144,12 +144,18 @@ export class WebshopOrdersRepo {
                     lastPageDate = pageDate;
                     await this.apiClient.state.setCursor(lastPageDate, { isComplete: false });
                 });
+                // Observe a rejection even while the next page is in flight. Awaiting stored still propagates it.
+                void stored.catch(() => undefined);
             }
         };
 
-        await this.apiClient.getAllUpdated({ isFetchAll, onResultsReceived, onProgress });
+        try {
+            await this.apiClient.getAllUpdated({ isFetchAll, onResultsReceived, onProgress });
+        } finally {
+            // Even if downloading the next page fails, readers need the last committed page and its change token.
+            await stored;
+        }
 
-        await stored;
         if (lastPageDate) {
             await this.apiClient.state.setCursor(lastPageDate, { isComplete: true });
             await this.store.refreshSyncEvents(accepted, payments);
@@ -302,8 +308,11 @@ export class WebshopOrdersRepo {
         try {
             await this.store.putAll(patched, { snapshot: { ...payments, verify } });
         } catch (e) {
-            console.error(e);
-            // No db support or other error. Should ignore
+            reportCaughtException('browser.dashboard.webshop_orders_repo')(e);
+            // An aborted transaction rolls back every order, including those without a payment conflict.
+            for (const order of patched) {
+                verify.set(order.id, payments.invalidations.get(order.id) ?? null);
+            }
         }
 
         // Patching orders can result in changed tickets. We'll need to pull those in.

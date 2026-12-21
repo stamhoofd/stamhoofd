@@ -98,6 +98,7 @@ import type { DurationLike } from 'luxon';
 import type { Ref } from 'vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
+import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
 
 const props = defineProps<{ webshopManager: WebshopManager }>();
 
@@ -451,16 +452,16 @@ async function reload() {
 
         // Show one sync warning only if the offline cache can still be read in full.
         let syncError: unknown;
-        const onSyncError = (error: unknown, hasCompletedSync: boolean) => {
-            // A stream cannot detect orders or tickets missing from an interrupted initial download.
-            if (!hasCompletedSync || Request.isAbortError(error)) {
+        const { orders, tickets, settings } = props.webshopManager;
+        const onSyncError = async (error: unknown, key: WebshopSettingsKeys.OrdersSyncCompleted | WebshopSettingsKeys.TicketsSyncCompleted) => {
+            // Another tab can finish or clear the cache without updating this manager's sync state.
+            if (Request.isAbortError(error) || !await settings.get<boolean>(key)) {
                 throw error;
             }
             reportBrowserException('browser.dashboard.webshop_statistics_view', error);
             syncError ??= error;
         };
-        const { orders, tickets } = props.webshopManager;
-        await orders.fetchAllUpdated().catch(error => onSyncError(error, orders.hasCompletedSync));
+        await orders.fetchAllUpdated().catch(error => onSyncError(error, WebshopSettingsKeys.OrdersSyncCompleted));
         if (!syncError) {
             // An empty incremental sync can leave a payment that another tab recovered in the local queue.
             await props.webshopManager.orders.refreshInvalidatedCandidates(null);
@@ -509,7 +510,7 @@ async function reload() {
             // Store the updated tickets locally first: the graphs read the local database only, so
             // streaming network results here (which are not stored) makes both totals diverge.
 
-            await tickets.fetchAllUpdated().catch(error => onSyncError(error, tickets.hasCompletedSync));
+            await tickets.fetchAllUpdated().catch(error => onSyncError(error, WebshopSettingsKeys.TicketsSyncCompleted));
 
             await props.webshopManager.tickets.streamAll((ticket: TicketPrivate) => {
                 if (!orderIds.has(ticket.orderId)) {

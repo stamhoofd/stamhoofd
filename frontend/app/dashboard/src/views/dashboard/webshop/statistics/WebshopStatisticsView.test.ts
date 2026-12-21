@@ -8,6 +8,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { WebshopManager } from '../WebshopManager';
 import { OrdersStore, StalePaymentError } from '../repositories/WebshopOrdersRepo';
+import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
 import WebshopStatisticsView from './WebshopStatisticsView.vue';
 
 test('recovers the remaining payment before publishing statistics after an empty sync', async () => {
@@ -42,7 +43,7 @@ test('recovers the remaining payment before publishing statistics after an empty
     expect(manager.database.unsavedPayments.has('b')).toBe(false);
 });
 
-test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing order', 'incomplete tickets'])('only publishes complete offline statistics (%s)', async (scenario) => {
+test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing order', 'incomplete tickets', 'completed in another tab', 'tickets completed in another tab', 'tickets cleared in another tab'])('only publishes complete offline statistics (%s)', async (scenario) => {
     const context = new SessionContext(null, Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
@@ -60,13 +61,35 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
         id, number: i + 1, webshopId: preview.id, data: OrderData.create({ administrationFee: (i + 1) * 1_0000 }),
     }));
     const missing = scenario === 'missing order';
+    const completedElsewhere = scenario === 'completed in another tab';
+    const ticketsCompletedElsewhere = scenario === 'tickets completed in another tab';
+    const ticketsCleared = scenario === 'tickets cleared in another tab';
     if (missing) {
         await Storage.keyValue.setItem(manager.database.databaseName + ':payment-refresh:b', crypto.randomUUID());
+    } else if (completedElsewhere || ticketsCompletedElsewhere || ticketsCleared) {
+        const second = new WebshopManager(context, preview);
+        try {
+            await manager.orders.apiClient.state.load();
+            await new OrdersStore({ database: second.database }).putAll(orders);
+            await second.orders.apiClient.state.setCompleted();
+            await second.settings.set(WebshopSettingsKeys.TicketsSyncCompleted, !ticketsCleared);
+            if (!completedElsewhere) {
+                await manager.orders.apiClient.state.setCompleted();
+            }
+            expect(manager.orders.hasCompletedSync).toBe(!completedElsewhere);
+            if (ticketsCleared) {
+                vi.spyOn(manager.tickets, 'hasCompletedSync', 'get').mockReturnValue(true);
+            }
+        } finally {
+            second.database.close();
+        }
     } else {
         await store.putAll(orders);
         await manager.orders.apiClient.state.setCompleted();
+        const synced = scenario !== 'incomplete tickets';
+        await manager.settings.set(WebshopSettingsKeys.TicketsSyncCompleted, synced);
+        vi.spyOn(manager.tickets, 'hasCompletedSync', 'get').mockReturnValue(synced);
     }
-    vi.spyOn(manager.tickets, 'hasCompletedSync', 'get').mockReturnValue(scenario !== 'incomplete tickets');
     if (scenario === 'stale order') {
         await store.invalidatePayments(['b'], { baseRevision: 0, payments: new Map() });
     }
@@ -110,7 +133,7 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
     if (scenario === 'stale order') {
         await expect(stream.mock.results[0].value).rejects.toMatchObject({ orderId: 'b', delivered: 1 });
     }
-    const complete = scenario === 'complete cache';
+    const complete = scenario === 'complete cache' || completedElsewhere || ticketsCompletedElsewhere;
     const error = scenario === 'stale order' ? new StalePaymentError('b') : scenario === 'failed ticket stream' ? ticketError : offline;
     await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(error).message);
     await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent(complete ? '2' : '-');
