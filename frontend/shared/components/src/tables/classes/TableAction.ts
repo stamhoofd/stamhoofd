@@ -20,7 +20,7 @@ export interface TableActionSelection<T extends ObjectWithId> {
     cachedAllValues?: T[];
     explicitGroupSelection?: boolean;
     getLoadedRows?: () => T[];
-    allRowsLoaded?: boolean;
+    getFilteredCount?: () => number | null;
     invalidateQuery?: (membershipChanged: boolean) => void;
 
     // Manually selected rows that are already in memory
@@ -250,7 +250,14 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             };
             try {
                 const fetched = await this.fetchAll(selection.filter, selection.fetcher, { ...options, onResultsReceived });
-                membershipChanged = pending.size > 0 || (!!selection.allRowsLoaded && fetched.some(item => !live.has(item.id)));
+                membershipChanged = pending.size > 0;
+                const total = selection.getFilteredCount?.();
+                if (selection.markedRowsAreSelected === null || (!selection.markedRowsAreSelected && !selection.markedRows.size)) {
+                    // A new group can precede every loaded row even when none of those rows changed.
+                    membershipChanged ||= (total ?? fetched.length) !== fetched.length || loaded.some((row, i) => row.id !== fetched[i]?.id);
+                } else if (total === loaded.length) {
+                    membershipChanged ||= fetched.some(item => !live.has(item.id));
+                }
                 for (const row of selection.getLoadedRows?.() ?? []) {
                     live.set(row.id, row);
                 }

@@ -366,6 +366,32 @@ test('starts a new Shift range after reversing groups and keeps the selected IDs
     await expect.poll(selected).toEqual(['C', 'B', 'A']);
 });
 
+test('refreshes the first page when a full export discovers an earlier group', async () => {
+    vi.stubGlobal('PromiseComponent', PromiseView);
+    const items = Array.from({ length: 121 }, (_, i) => ({ id: String(i), status: 'Prepared' }));
+    const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, routed: true, items });
+    table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
+    let stored = items;
+    table.objectFetcher.fetchCount = async () => stored.length;
+    const firstPage = { results: items.slice(0, 100), next: new LimitedFilteredRequest({ limit: 100 }) };
+    fetch.mockResolvedValueOnce(firstPage);
+    fetch.mockImplementation(async () => ({ results: stored }));
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    await expect.element(page.getByRole('heading', { name: 'Group Prepared' })).toBeVisible();
+    expect(table.objects).toHaveLength(100);
+    expect(table.totalFilteredCount).toBe(121);
+    stored = [{ id: 'early', status: 'Created' }, ...items];
+    document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!.click();
+    const { selection } = present.mock.calls.at(-1)![0].components[0].properties;
+    present.mockClear();
+    const handler = vi.fn();
+    await new InMemoryTableAction<Item>({ handler }).handle(selection);
+    expect(handler).toHaveBeenCalledExactlyOnceWith(stored, true);
+    await expect.element(page.getByRole('heading', { name: 'Group Created' })).toBeVisible();
+    await expect.poll(() => table.totalFilteredCount).toBe(122);
+    await expectDetailNavigation(present, stored);
+});
+
 test.each(['group', 'row', 'unchanged', 'added'])('keeps grouped headings and navigation in sync after export (%s sort key)', async (change) => {
     vi.stubGlobal('PromiseComponent', PromiseView);
     const items = ['A', 'B', 'C', 'D'].map(id => ({ id, name: id, status: id === 'D' ? 'Completed' : 'New' }));
