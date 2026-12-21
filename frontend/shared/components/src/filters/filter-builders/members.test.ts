@@ -924,8 +924,9 @@ describe('questionnaires in the member filters', () => {
         const groups = root.creatableBuilderGroups;
 
         expect(groups.at(-1)?.title).toBe($t('%HQ'));
-        expect(groups.slice(-3, -1).map(group => ({ title: group.title, names: group.builders.map(b => b.name) }))).toEqual([
-            { title: 'Medische fiche', names: ['Medische fiche → Allergieën', 'Medische fiche → Huisarts → Naam'] },
+        expect(groups.slice(-4, -1).map(group => ({ title: group.title, names: group.builders.map(b => b.name) }))).toEqual([
+            { title: 'Medische fiche', names: ['Medische fiche → Allergieën'] },
+            { title: 'Medische fiche → Huisarts', names: ['Medische fiche → Huisarts → Naam'] },
             { title: 'Privacy', names: ['Privacy → Foto’s'] },
         ]);
         expect(groups.flatMap(group => group.builders).map(b => b.name)).not.toContain($t('%8i'));
@@ -941,12 +942,13 @@ describe('questionnaires in the member filters', () => {
         expect(read.build()).toEqual(filter);
     });
 
-    test('the first list of filters shows each questionnaire with its questions below its title, those of a subcategory after the name of the subcategory', async () => {
+    test('the first list of filters shows each questionnaire with its questions below its title, and a subcategory as a title of its own', async () => {
         const { root } = setup();
         await openFilterSheet(reactive<object>(root.create()) as GroupUIFilter);
 
-        expect(sections().slice(-3, -1)).toEqual([
-            { title: 'Medische fiche', items: [['Allergieën', null], ['Huisarts → Naam', null]] },
+        expect(sections().slice(-4, -1)).toEqual([
+            { title: 'Medische fiche', items: [['Allergieën', null]] },
+            { title: 'Medische fiche → Huisarts', items: [['Naam', null]] },
             { title: 'Privacy', items: [['Foto’s', null]] },
         ]);
     });
@@ -973,7 +975,7 @@ describe('questionnaires in the member filters', () => {
         }
 
         // Geavanceerd only has filters that can't be created here, so the sheet adds its own Geavanceerd at the end
-        expect(root.builderGroups.slice(-3).map(group => group.title)).toEqual(['Medische fiche', 'Privacy', $t('%HQ')]);
+        expect(root.builderGroups.slice(-4).map(group => group.title)).toEqual(['Medische fiche', 'Medische fiche → Huisarts', 'Privacy', $t('%HQ')]);
     });
 
     test('“allerg” finds Allergieën in the first list of filters, with its questionnaire below it', async () => {
@@ -983,6 +985,84 @@ describe('questionnaires in the member filters', () => {
         await page.getByRole('combobox', { name: 'Filter op…' }).fill('allerg');
 
         expect(sections()[0]).toEqual({ title: undefined, items: [['Allergieën', 'Medische fiche']] });
+    });
+});
+
+describe('a large questionnaire in the member filters', () => {
+    const questions = ['Allergieën', 'Medicatie', 'Dieet', 'Tetanus', 'Zwemmen'].map(name => RecordSettings.create({ name: TranslatedString.create(name), type: RecordType.Checkbox }));
+    const [allergies] = questions;
+    const doctor = RecordSettings.create({ name: TranslatedString.create('Naam'), type: RecordType.Text });
+    // Six questions, the one of the subcategory included
+    const medical = RecordCategory.create({
+        name: TranslatedString.create('Medische fiche'),
+        records: questions,
+        childCategories: [RecordCategory.create({ name: TranslatedString.create('Huisarts'), records: [doctor] })],
+    });
+    const photos = RecordSettings.create({ name: TranslatedString.create('Foto’s'), type: RecordType.Checkbox });
+    const privacy = RecordCategory.create({ name: TranslatedString.create('Privacy'), records: [photos] });
+
+    async function open() {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const platform = createPlatform();
+        platform.config.recordsConfiguration.recordCategories = [medical];
+        const organization = Organization.create({ name: 'Scouts Gent' });
+        organization.meta.recordsConfiguration.recordCategories = [privacy];
+        const { root } = getFilterBuilders({ platform, organization, app: 'dashboard' });
+        const filter = reactive<object>(root.create()) as GroupUIFilter;
+        await openFilterSheet(filter);
+        return filter;
+    }
+
+    function sections() {
+        return [...document.querySelectorAll('.st-menu-section')].map(section => ({
+            title: section.querySelector('.title')?.textContent.trim(),
+            items: [...section.querySelectorAll('.st-menu-item')].map(item => [
+                item.querySelector('.label')!.textContent.trim(),
+                item.querySelector('.description')?.textContent.trim() ?? null,
+            ]),
+        }));
+    }
+
+    test('is one filter named after it in the first list, above the advanced filters', async () => {
+        await open();
+
+        expect(sections().slice(-3).map(section => ({ title: section.title, items: section.items.map(([label]) => label) }))).toEqual([
+            { title: $t('%8i'), items: ['Medische fiche'] },
+            { title: 'Privacy', items: ['Foto’s'] },
+            expect.objectContaining({ title: $t('%HQ') }),
+        ]);
+    });
+
+    test('slides to its questions, with its subcategory as a title', async () => {
+        await open();
+
+        await page.getByRole('option', { name: 'Medische fiche' }).click();
+        await expect.element(page.getByRole('heading', { name: 'Medische fiche' }), { timeout: 5000 }).toBeVisible();
+
+        expect(sections()).toEqual([
+            { title: undefined, items: questions.map(q => [q.name.toString(), null]) },
+            { title: 'Huisarts', items: [['Naam', null]] },
+        ]);
+    });
+
+    test('“allerg” finds Allergieën in the first list of filters, below the name of its questionnaire, and adds it', async () => {
+        const filter = await open();
+
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('allerg');
+        expect(sections()).toEqual([{ title: 'Medische fiche', items: [['Allergieën', null]] }]);
+
+        await page.getByRole('option', { name: 'Allergieën' }).click();
+        await page.getByRole('option', { name: 'Selecteer ' + $t('%BM'), exact: true }).click();
+
+        await expect.poll(() => filter.build()).toEqual({ details: { recordAnswers: { [allergies.id]: { selected: { $in: [true] } } } } });
+    });
+
+    test('“huisarts” finds the questions of the subcategory, with the subcategory below them', async () => {
+        await open();
+
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('huisarts');
+
+        expect(sections()).toEqual([{ title: 'Medische fiche', items: [['Naam', 'Huisarts']] }]);
     });
 });
 

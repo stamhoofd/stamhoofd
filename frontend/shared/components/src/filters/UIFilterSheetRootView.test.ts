@@ -22,6 +22,7 @@ import type { RelationFetcherSubFilterOption } from './RelationFetcher';
 import { RelationFetcher, RelationFetcherSubFilter } from './RelationFetcher';
 import { RelationFilterBuilder } from './RelationUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
+import type { UIFilterBuilder } from './UIFilter';
 
 const ageGroups = new MultipleChoiceFilterBuilder({
     name: 'Leeftijdsgroep',
@@ -297,6 +298,37 @@ describe('UIFilterSheetRootView', () => {
             ],
         });
         expect(filter.filters).toHaveLength(2);
+    });
+
+    test('finds the filters of a list inside a relation, such as a large questionnaire of the member, also by the name of the list, and adds them wrapped in that relation', async () => {
+        const diet: UIFilterBuilder = new StringFilterBuilder({ key: 'diet', name: 'Medische fiche → Dieet', icon: 'text-style' });
+        diet.namePrefix = 'Medische fiche';
+        const member = new GroupUIFilterBuilder({
+            name: 'Lid',
+            icon: 'links',
+            builders: [name, new GroupUIFilterBuilder({ name: 'Medische fiche', icon: 'file', builders: [diet] })],
+            wrapper: { member: { $elemMatch: FilterWrapperMarker } },
+        });
+        const filter = reactive<object>(new GroupUIFilterBuilder({ icon: 'category', builders: [age, member] }).create()) as GroupUIFilter;
+        await open(filter);
+
+        const results = () => [...document.querySelectorAll('.st-menu-section')].map(section => ({
+            title: section.querySelector('.title')?.textContent?.trim(),
+            items: [...section.querySelectorAll('.st-menu-item')].map(item => [item.querySelector('.label')!.textContent.trim(), item.querySelector('.description')?.textContent.trim()]),
+        }));
+
+        await userEvent.keyboard('dieet');
+        expect(results()).toEqual([{ title: 'Lid', items: [['Dieet', 'Medische fiche']] }]);
+
+        // The name of the list finds its filters, not the list: that would add them without the relation
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('medische');
+        expect(results()).toEqual([{ title: 'Lid', items: [['Dieet', 'Medische fiche']] }]);
+
+        await page.getByRole('option', { name: 'Dieet' }).click();
+        await page.getByTestId('menu-field').fill('vegan');
+        await page.getByRole('button', { name: 'Toepassen' }).click();
+
+        await expect.poll(() => filter.build()).toEqual({ member: { $elemMatch: { diet: { $contains: 'vegan' } } } });
     });
 
     test('edits the filter of the table instead of adding a second one', async () => {

@@ -9,7 +9,7 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
 import { Organization, OrganizationFactory, UserFactory, Webshop } from '@stamhoofd/models';
-import { Permissions, RecordType, STPackageBundle, Token as TokenStruct, Version } from '@stamhoofd/structures';
+import { Permissions, RecordCategory, RecordSettings, RecordType, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
@@ -41,7 +41,7 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
     });
 
-    async function openWebshopSettings(page: Page) {
+    async function openWebshopSettings(page: Page, { recordCategories = [] }: { recordCategories?: RecordCategory[] } = {}) {
         const created = await new OrganizationFactory({
             name: `RecordCategoryShop${WorkerData.id}-${Date.now()}`,
             packages: [STPackageBundle.Webshops],
@@ -54,6 +54,10 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
             name: `Steps ${WorkerData.id}`,
             productCount: 1,
         });
+        if (recordCategories.length > 0) {
+            webshop.meta.recordCategories = recordCategories;
+            await webshop.save();
+        }
 
         const admin = await new UserFactory({
             email: `admin-${WorkerData.id}-${Date.now()}@test.be`,
@@ -185,5 +189,54 @@ test.describe('Webshop checkout steps @webshop-record-categories', () => {
         const [allergies, which] = step.records;
         expect(which.name.toString()).toBe('Welke allergieën?');
         expect(which.filter?.enabledWhen).toEqual({ recordAnswers: { [allergies.id]: { selected: { $in: [true] } } } });
+    });
+
+    test('A questionnaire with more than five questions is one condition that slides to its questions', async ({ page }) => {
+        const checkboxes = ['Allergieën', 'Medicatie', 'Dieet', 'Tetanus', 'Zwemmen', 'Fietsen'].map(name => RecordSettings.create({ name: TranslatedString.create(name), type: RecordType.Checkbox }));
+        const which = RecordSettings.create({ name: TranslatedString.create('Welke allergieën?'), type: RecordType.Text });
+        const webshop = await openWebshopSettings(page, {
+            recordCategories: [RecordCategory.create({ name: TranslatedString.create('Medische fiche'), records: [...checkboxes, which] })],
+        });
+
+        await topView(page).getByText('Medische fiche', { exact: true }).click();
+        await topView(page).getByText('Welke allergieën?', { exact: true }).click();
+        await expect(topView(page).getByRole('heading', { name: 'Vraag bewerken', level: 1 }).first()).toBeVisible();
+        await topView(page).getByRole('checkbox', { name: /^Enkel voor sommige bestellingen/ }).check();
+        await topView(page).getByRole('button', { name: 'Voorwaarde' }).click();
+
+        // The questionnaire is one filter in the first list, and its questions are listed after choosing it
+        await expect(page.getByRole('option', { name: 'Allergieën', exact: true })).toHaveCount(0);
+        await page.getByRole('option', { name: 'Medische fiche' }).click();
+        await expect(page.getByRole('heading', { name: 'Medische fiche', level: 2 })).toBeVisible();
+        await page.getByRole('option', { name: 'Allergieën', exact: true }).click();
+        await page.getByRole('option', { name: 'Selecteer Aangevinkt', exact: true }).click();
+        await page.locator('.positionable-sheet').last().click({ position: { x: 5, y: 5 } });
+        await expect(page.locator('.positionable-sheet')).toHaveCount(0);
+
+        const pill = topView(page).getByTestId('condition-pill');
+        await expect(pill).toHaveCount(1);
+        await expect(pill).toContainText('Medische fiche ›');
+        await expect(pill).toContainText('Allergieën');
+
+        // The search of the first list still finds a question inside the questionnaire
+        await topView(page).getByRole('button', { name: 'Voorwaarde' }).click();
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('fiets');
+        await page.getByRole('option', { name: 'Fietsen', exact: true }).click();
+        await page.getByRole('option', { name: 'Selecteer Aangevinkt', exact: true }).click();
+        await page.locator('.positionable-sheet').last().click({ position: { x: 5, y: 5 } });
+        await expect(topView(page).getByTestId('condition-pill')).toHaveCount(2);
+
+        await topView(page).getByTestId('save-button').click();
+        await expect(topView(page).getByRole('heading', { name: 'Vraag bewerken', level: 1 })).toHaveCount(0);
+        await topView(page).getByTestId('save-button').click();
+        await expect(topView(page).getByText('Medische fiche', { exact: true })).toBeVisible();
+        await topView(page).getByTestId('save-button').click();
+
+        await expect.poll(async () => (await Webshop.getByID(webshop.id))!.meta.recordCategories[0].records.find(r => r.id === which.id)?.filter?.enabledWhen).toEqual({
+            $and: [
+                { recordAnswers: { [checkboxes[0].id]: { selected: { $in: [true] } } } },
+                { recordAnswers: { [checkboxes[5].id]: { selected: { $in: [true] } } } },
+            ],
+        });
     });
 });
