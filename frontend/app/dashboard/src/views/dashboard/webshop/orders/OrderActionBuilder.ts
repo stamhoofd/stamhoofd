@@ -26,7 +26,7 @@ import { compileOrderFilter, StalePaymentError } from '../repositories/WebshopOr
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 import { useOrderPopupAccess } from './useOrderAccess';
 
-type RefreshTickets = (orders: PrivateOrderWithTickets[]) => Promise<PrivateOrderWithTickets[]>;
+type RefreshTickets = () => Promise<PrivateOrderWithTickets[]>;
 // Keep each export dialog tied to its own selection, even when two exports overlap.
 const ticketRefreshers = new WeakMap<PrivateOrderWithTickets[], RefreshTickets>();
 
@@ -98,7 +98,11 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         let changedOrders = tickets.captureLocalVersion(db);
         // A local undo can add a match outside the original set, even if none of its tickets changed.
         const checkMembership = matches !== null && selection.markedRowsAreSelected === false;
-        let version = await tickets.getChangeToken(checkMembership);
+        const readVersion = () => Promise.all([
+            tickets.getChangeToken(checkMembership),
+            this.allowAutoSelectAll ? webshopManager.orders.getChangeToken() : undefined,
+        ]);
+        let [version, orderVersion] = await readVersion();
         const result = await super.getSelection(selection, options);
         if (checkMembership && result.items.length) {
             selection.rememberSelection?.(result.items.map(order => order.id));
@@ -108,13 +112,16 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
             syncSignal.throwIfAborted();
             await tickets.refreshOrders(result.items, db, syncSignal);
         }
-        const refresh: RefreshTickets = async (orders) => {
+        // The live table array can outlast the dialog and retain every later scan through the refresher.
+        let orders = result.items === selection.cachedAllValues ? result.items.slice() : result.items;
+        const refresh: RefreshTickets = async () => {
             // Another tab can scan while the column dialog is open. Only local writes identify affected orders.
             for (let attempt = 0; attempt <= 2; attempt++) {
                 syncSignal.throwIfAborted();
-                const current = await tickets.getChangeToken(checkMembership);
+                const [current, currentOrders] = await readVersion();
                 syncSignal.throwIfAborted();
-                const changed = current === version ? changedOrders(orders) : orders;
+                const reload = currentOrders !== orderVersion;
+                const changed = reload || current !== version ? orders : changedOrders(orders);
                 if (!changed.length) {
                     // The dialog can retry an export with the original selection.
                     return matches ? orders.filter(matches) : orders;
@@ -123,7 +130,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                     break;
                 }
                 const next = tickets.captureLocalVersion(db);
-                if (matches && current !== version) {
+                if (reload || (matches && current !== version)) {
                     if (checkMembership && selection.onStaleSelection) {
                         // Removing scanned orders is safe. A later action must not inherit new matches.
                         const original = new Set(orders.map(order => order.id));
@@ -145,14 +152,30 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                     }
                     selection.invalidateQuery?.(true);
                 }
-                await tickets.refreshOrders(changed, db, syncSignal);
+                if (reload) {
+                    // A replacement ticket can refer to a new cart item. Keep the original IDs and order.
+                    const refreshed: PrivateOrderWithTickets[] = [];
+                    await webshopManager.streamOrdersWithPatchedTickets({
+                        ids: orders.map(order => order.id),
+                        signal: syncSignal,
+                        withTickets: false,
+                        callback: order => refreshed.push(order),
+                    });
+                    if (refreshed.length !== orders.length || refreshed.some(order => order.status === OrderStatus.Deleted)) {
+                        throw ticketSelectionChanged();
+                    }
+                    await tickets.refreshOrders(refreshed, db, syncSignal);
+                    orders = refreshed;
+                } else {
+                    await tickets.refreshOrders(changed, db, syncSignal);
+                }
                 changedOrders = next;
                 version = current;
+                orderVersion = currentOrders;
             }
             throw ticketSelectionChanged();
         };
-        // The live table array can outlast the dialog and retain every later scan through the refresher.
-        result.items = await refresh(result.items === selection.cachedAllValues ? result.items.slice() : result.items);
+        result.items = await refresh();
         ticketRefreshers.set(result.items, refresh);
         return result;
     }
@@ -555,7 +578,7 @@ export class OrderActionBuilder {
             ? selected.filter(order => order.status !== OrderStatus.Canceled)
             : selected;
         const currentOrders = async () => {
-            const current = workbookOrders(refresh ? await refresh(orders) : orders);
+            const current = workbookOrders(refresh ? await refresh() : orders);
             if (orders.length && !current.length) {
                 throw ticketSelectionChanged();
             }

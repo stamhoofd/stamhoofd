@@ -12,7 +12,7 @@ import type { SelectableWorkbook } from '@stamhoofd/frontend-excel-export/Select
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { Address, CartItem, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, SortItemDirection, TicketPrivate, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, CartItem, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, ProductType, SortItemDirection, TicketPrivate, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
 import { MailchimpSettings } from '@stamhoofd/structures/mailchimp/MailchimpSettings.js';
 import type { MockInstance } from 'vitest';
 import { expect, it, onTestFinished, vi } from 'vitest';
@@ -797,6 +797,108 @@ it.each([
     }
     expect(markAs).not.toHaveBeenCalled();
     expect(next.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+});
+
+it('exports the current product and price when another tab replaces a hidden ticket item', async () => {
+    const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
+    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
+    function ticketOrder(name: string, unitPrice: number) {
+        const item = order(1);
+        const product = Product.create({ name, type: ProductType.Ticket });
+        item.data.cart.items = [CartItem.create({ product, productPrice: product.prices[0], unitPrice })];
+        return item;
+    }
+    const original = ticketOrder('Matinee', 100_000);
+    await orders.putAll([original]);
+    ticket.itemId = original.data.cart.items[0].id;
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    table.setFilter({ status: { $eq: OrderStatus.Created } });
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    await expect.poll(() => table.visibleCount).toBe(0);
+    await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
+    selection.isAllSelected.value = true;
+    const selected = (await selection.buildMenuSelection())!.selection;
+    selected.isRowCollapsed = row => row.status === OrderStatus.Created;
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
+    const present = vi.fn();
+    const context = { organization: Organization.create({}) } as SessionContext;
+    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
+    const rows = vi.spyOn(SheetJsWriterAdapter.prototype, 'addRow');
+    const close = vi.spyOn(SheetJsWriterAdapter.prototype, 'close').mockResolvedValue();
+    onTestFinished(() => {
+        rows.mockRestore();
+        close.mockRestore();
+    });
+    await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
+    const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
+    const dialog: ComponentWithProperties = await root.properties.promise();
+    const workbook: SelectableWorkbook = dialog.properties.workbook;
+    workbook.disableAll();
+    for (const column of workbook.sheets.find(sheet => sheet.id === 'tickets')!.columns) {
+        column.enabled = column.id === 'product' || column.id === 'price';
+    }
+    const second = new WebshopManager({} as SessionContext, manager.preview);
+    onTestFinished(() => second.closeDatabase());
+    const replacement = ticketOrder('Avond', 250_000);
+    await new OrdersStore({ database: second.database }).putAll([replacement]);
+    const removed = ticket.clone();
+    removed.deletedAt = new Date();
+    await new WebshopTicketsStore({ database: second.database }).putAll([
+        removed,
+        TicketPrivate.create({ orderId: '1', itemId: replacement.data.cart.items[0].id, secret: 'new-ticket', index: 1, total: 1 }),
+    ]);
+    await dialog.properties.localExporter(workbook.getFilter());
+    expect(close).toHaveBeenCalledOnce();
+    expect(rows.mock.calls.slice(2).map(([, cells]) => cells.map(cell => cell.value))).toEqual([['Avond', 25]]);
+});
+
+it.each([false, true])('verifies a single hidden selection after opening its details and syncing orders (swap: %s)', async (swap) => {
+    const { manager, table, orders, order, grouping, selection, receiveOrders } = await useTicketTable(true, OrderStatus.Prepared);
+    await orders.putAll([order(3, OrderStatus.Prepared)]);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '3']);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    selection.isAllSelected.value = true;
+    for (const [index, item] of table.objects.entries()) {
+        const excluded = new VisibleRow<PrivateOrderWithTickets>();
+        excluded.currentIndex = index;
+        excluded.value = item;
+        selection.toggleRow(excluded, false);
+    }
+    const opened = (await selection.buildMenuSelection())!;
+    expect([...opened.singleSelection!.markedRows.keys()]).toEqual(['1']);
+    const original = table.firstPageVersionCheck;
+    await receiveOrders(swap ? [order(1, OrderStatus.Deleted), order(4)] : [order(1)]);
+    await expect.poll(() => table.firstPageVersionCheck).not.toBe(original);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    const next = (await selection.buildMenuSelection())!;
+    if (swap) {
+        expect(next.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+        return;
+    }
+    expect([...next.singleSelection!.markedRows.keys()]).toEqual(['1']);
+    const included = new VisibleRow<PrivateOrderWithTickets>();
+    included.currentIndex = 0;
+    included.value = table.objects[0];
+    const pending = selection.buildMenuSelection();
+    selection.toggleRow(included, true);
+    expect(await pending).toBeUndefined();
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
+    });
+    const exported = vi.spyOn(builder, 'exportToExcel').mockResolvedValue();
+    const menu = (await selection.buildMenuSelection())!;
+    await builder.getActions().find(action => action.icon === 'download')!.handle(menu.selection);
+    expect(exported.mock.calls.map(([items]) => items.map(item => item.id).sort())).toEqual([['1', '2']]);
 });
 
 it('omits canceled tickets from Excel without excluding them from the next status action', async () => {

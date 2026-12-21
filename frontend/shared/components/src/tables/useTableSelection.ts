@@ -860,11 +860,18 @@ export function useTableSelection<Value extends TableListable>(
                     return buildMenuSelection(includeSingle);
                 }
             };
+            const singleMenu = (row: Value) => {
+                // Opening the detail can synchronise the same order and replace the page.
+                if (table.objectFetcher.preserveExplicitSelection === 'local') {
+                    selection.rememberSelection?.([row.id]);
+                }
+                return { selection, singleSelection: includeSingle ? buildSelectionObject([row], true) : undefined };
+            };
             if (cached) {
                 if (!await checkOriginal() || signal.aborted) {
                     return recoveryMenu();
                 }
-                return { selection, singleSelection: includeSingle ? buildSelectionObject([cached], true) : undefined };
+                return singleMenu(cached);
             }
             const page = await fetchRemainingRows(selection.filter, { signal, bulk: !failedCount }).catch(async (error) => {
                 // An empty offline lookup can fail before the stale page is detected.
@@ -891,8 +898,8 @@ export function useTableSelection<Value extends TableListable>(
             if (signal.aborted) {
                 return;
             }
-            if (includeSingle && !next && results.length === 1) {
-                return { selection, singleSelection: buildSelectionObject(results, true) };
+            if (!next && results.length === 1) {
+                return singleMenu(results[0]);
             }
             if (!next && !results.length) {
                 return { selection: buildSelectionObject([], true) };
