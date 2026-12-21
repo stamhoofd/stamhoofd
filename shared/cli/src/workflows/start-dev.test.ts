@@ -498,8 +498,18 @@ describe('commandsForTarget', () => {
         ]);
     });
 
-    it('starts docs alongside the full stack for the all target', () => {
+    it('starts the full stack without docs for the all target by default', () => {
         const commands = commandsForTarget(context.rootDir, DevTarget.All, ports);
+
+        expect(commands).toHaveLength(1);
+        expect(commands[0]).toContain(
+            "packages/node/dev-tools/dist/concurrently.js' api,renderer,stats,dashboard,webshop",
+        );
+        expect(commands.some((command) => command.includes('nuxt dev'))).toBe(false);
+    });
+
+    it('starts docs alongside the full stack for the all target when asked', () => {
+        const commands = commandsForTarget(context.rootDir, DevTarget.All, ports, { docs: true });
 
         expect(commands).toHaveLength(2);
         expect(commands[0]).toContain(
@@ -540,8 +550,15 @@ describe('concurrentlyTargets', () => {
         ).toBe(false);
     });
 
-    it('starts docs immediately in all while gating the app processes on the shared build', () => {
+    it('leaves docs out of all by default', () => {
         const targets = concurrentlyTargets(context.rootDir, DevTarget.All, ports);
+
+        expect(targets).toHaveLength(2);
+        expect(targets.some((target) => target.includes('nuxt dev'))).toBe(false);
+    });
+
+    it('starts docs immediately in all while gating the app processes on the shared build', () => {
+        const targets = concurrentlyTargets(context.rootDir, DevTarget.All, ports, { docs: true });
         const docsTarget = targets.find((target) => target.includes('run prepare:observability'));
         const appTarget = targets.find((target) =>
             target.includes("concurrently.js' api,renderer,stats,dashboard,webshop"),
@@ -565,9 +582,9 @@ describe('concurrentlyTargets', () => {
     });
 
     it('replays all shared build logs only when verbose output is requested', () => {
-        const watcher = concurrentlyTargets(context.rootDir, DevTarget.All, ports, true).find(
-            (target) => target.includes('nodemon'),
-        );
+        const watcher = concurrentlyTargets(context.rootDir, DevTarget.All, ports, {
+            verbose: true,
+        }).find((target) => target.includes('nodemon'));
         expect(watcher).toContain(" --verbose'");
     });
 });

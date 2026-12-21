@@ -124,6 +124,21 @@ it('reports unexpected process failure after cleanup', async () => {
     expect(CaddyService.reload).not.toHaveBeenCalled();
 });
 
+it.each([
+    [false, 'shared,apps', 2],
+    [true, 'shared,apps,docs', 3],
+] as const)(
+    'labels every process of the all target when docs is %s',
+    async (docs, names, processes) => {
+        await runDev(context, DevTarget.All, { services: false, stripe: false, docs });
+        const args = vi.mocked(execResult).mock.calls[0]?.[1] ?? [];
+        const concurrently = args.indexOf('/repo/packages/node/dev-tools/dist/concurrently.js');
+        expect(args[concurrently + 1]).toBe(names);
+        expect(args.slice(concurrently + 2)).toHaveLength(processes);
+        expect(args.some((arg) => arg.includes('nuxt dev'))).toBe(docs);
+    },
+);
+
 it('attributes process logs without swallowing their contents', async () => {
     vi.mocked(execResult).mockImplementationOnce(async (_command, args, options) => {
         expect(args).toEqual(
@@ -277,7 +292,14 @@ it('lists only selected apps in the requested order, retaining links for short l
         renderer: 'renderer.test',
     };
     const ports = { webApp: 8080, api: 9091, docs: 3100, webshop: 8082, renderer: 9093 };
-    const all = devApps(DevTarget.All, domains as never, ports as never);
+    expect(devApps(DevTarget.All, domains as never, ports as never).map((app) => app.id)).toEqual([
+        'dashboard',
+        'api',
+        'webshop',
+        'renderer',
+        'stats',
+    ]);
+    const all = devApps(DevTarget.All, domains as never, ports as never, { docs: true });
     expect(all.map((app) => app.label)).toEqual([
         'dashboard',
         'api',
