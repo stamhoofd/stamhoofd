@@ -26,6 +26,7 @@
         "@stamhoofd/scss": "workspace:*",
         "@stamhoofd/sgv-frontend": "workspace:*",
         "@stamhoofd/structures": "workspace:*",
+        "@stamhoofd/ui": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
         "vue": "3.5.47"
     },

@@ -1899,6 +1899,9 @@ importers:
       '@stamhoofd/structures':
         specifier: workspace:*
         version: link:../../../shared/structures
+      '@stamhoofd/ui':
+        specifier: workspace:*
+        version: link:../../shared/ui
       '@stamhoofd/utility':
         specifier: workspace:*
         version: link:../../../shared/utility

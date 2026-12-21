@@ -7,20 +7,12 @@
 
             <SegmentedControl v-if="tabs.length > 1" v-model="selectedTab" :items="tabs.map(t => t.id)" :labels="tabs.map(t => t.label)" />
 
-            <div v-if="selectedTab === Tab.Activities" class="input-with-buttons">
-                <div>
-                    <form class="input-icon-container icon search small gray" @submit.prevent="blurFocus">
-                        <input v-model="searchQuery" class="input" name="search" type="search" inputmode="search" enterkeyhint="search" autocorrect="off" autocomplete="off" :spellcheck="false" autocapitalize="off" :placeholder="$t(`%KC`)">
-                    </form>
-                </div>
-                <div>
-                    <button type="button" class="button text" @click="editFilter">
-                        <span class="icon filter" />
-                        <span class="hide-small">{{ $t('%2J') }}</span>
-                        <span v-if="!isEmptyFilter(fetcher.baseFilter)" class="icon dot primary" />
-                    </button>
-                </div>
-            </div>
+            <template v-if="selectedTab === Tab.Activities">
+                <STSearchBar v-model="searchQuery">
+                    <STFilterButton :active="filterButtonActive" @click="editFilter" />
+                </STSearchBar>
+                <ListFilterPills :filter="pillsFilter" @add="editFilter" />
+            </template>
 
             <template v-if="selectedTab === Tab.Groups">
                 <p>
@@ -84,13 +76,17 @@
                 <STList>
                     <EventRow v-for="event of fetcher.objects" :key="event.id" :event="event" @click="selectGroup(event.group!)" />
                 </STList>
-                <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" />
+                <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
             </template>
         </main>
     </div>
 </template>
 
 <script lang="ts" setup>
+import ListFilterPills from '#filters/components/ListFilterPills.vue';
+import { useListFilter } from '#filters/components/useListFilter.ts';
+import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
+import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
 import { reportCaughtException } from '#errors/reportCaughtException';
 import EventRow from '#events/components/EventRow.vue';
 import type { UIFilter } from '#filters/UIFilter.ts';
@@ -111,12 +107,11 @@ import { useEventUIFilterBuilders } from '#filters/filterBuilders.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
-import { useFilterListSheet } from '#filters/components/useFilterListSheet.ts';
 import { useNavigationActions } from '#types/NavigationActions.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { Event, Group, StamhoofdFilter } from '@stamhoofd/structures';
-import { isEmptyFilter, SortItemDirection } from '@stamhoofd/structures';
+import { SortItemDirection } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
 import { computed, onMounted, ref, watchEffect } from 'vue';
 type ObjectType = Event;
@@ -137,7 +132,7 @@ const organization = useOrganization();
 const platform = usePlatform();
 const filterBuilders = useEventUIFilterBuilders({ platform: platform.value, organizations: organization.value ? [organization.value] : [], app: useAppContext() });
 const selectedUIFilter = ref(null) as Ref<null | UIFilter>;
-const { presentFilterList } = useFilterListSheet();
+const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 const objectFetcher = useEventsObjectFetcher({
     get requiredFilter() {
         return getRequiredFilter();
@@ -206,10 +201,6 @@ async function load() {
     loadingGroups.value = false;
 }
 
-function blurFocus() {
-    (document.activeElement as HTMLElement)?.blur();
-}
-
 function getRequiredFilter(): StamhoofdFilter | null {
     const org = organization.value;
 
@@ -232,16 +223,6 @@ function getRequiredFilter(): StamhoofdFilter | null {
     }
 
     return filters;
-}
-
-async function editFilter(event: MouseEvent) {
-    if (!filterBuilders.value) {
-        return;
-    }
-    if (!selectedUIFilter.value) {
-        selectedUIFilter.value = filterBuilders.value[0].create();
-    }
-    await presentFilterList(event, selectedUIFilter.value);
 }
 
 </script>
