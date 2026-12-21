@@ -804,14 +804,15 @@ function createActivitiesFetcher(requestedFilters: StamhoofdFilter[] = [], reque
     };
 }
 
-function createActivityBuilder({ name = 'Activiteit', subFilter, withDescription, requestedFilters, requestedSearches }: { name?: string; subFilter?: RelationFetcherSubFilter; withDescription?: boolean; requestedFilters?: StamhoofdFilter[]; requestedSearches?: (string | null)[] } = {}) {
+function createActivityBuilder({ name = 'Activiteit', subFilter, withDescription, withPeriod, requestedFilters, requestedSearches }: { name?: string; subFilter?: RelationFetcherSubFilter; withDescription?: boolean; withPeriod?: boolean; requestedFilters?: StamhoofdFilter[]; requestedSearches?: (string | null)[] } = {}) {
     return new RelationFilterBuilder<string>({
         key: 'activityId',
         name,
         icon: 'event',
         relationFetcher: new RelationFetcher<Activity, string>({
             fetcher: createActivitiesFetcher(requestedFilters, requestedSearches),
-            getName: activity => activity.name,
+            getName: withPeriod ? activity => `${activity.name} (2025-2026)` : activity => activity.name,
+            getListName: withPeriod ? activity => activity.name : undefined,
             getValue: activity => activity.id,
             getCount: activity => activity.count,
             getDescription: withDescription ? activity => `Beschrijving ${activity.name}` : undefined,
@@ -947,6 +948,26 @@ describe('UIFilterSheetRootView with a relation filter', () => {
         // The period only narrows the list: a ticked value is the filter
         await page.getByRole('option', { name: 'Kamp' }).click();
         await expect.poll(() => filter.build()).toEqual({ activityId: { $: '$rel', name: 'Kamp', value: 'kamp' } });
+    });
+
+    test('leaves out of the values what the chosen option of the sub filter already says, but keeps it in the filter', async () => {
+        const filter = reactive<object>(new GroupUIFilterBuilder({ builders: [createActivityBuilder({ subFilter: createPeriods(), withPeriod: true })] }).create()) as GroupUIFilter;
+        await open(filter);
+        await page.getByRole('option', { name: 'Activiteit', exact: true }).click();
+
+        await expect.poll(() => optionLabels().map(([label]) => label), { timeout: 5000 }).toContain('Kamp (2025-2026)');
+        await page.getByRole('option', { name: 'Geen filter' }).click();
+        await page.getByRole('option', { name: '2025-2026' }).click();
+        await expect.poll(() => optionLabels().map(([label]) => label)).toContain('Kamp');
+
+        // While searching, the chosen period is hidden, so the values show it again
+        await page.getByRole('combobox').fill('Kam');
+        await expect.poll(() => optionLabels().map(([label]) => label)).toContain('Kamp (2025-2026)');
+        await page.getByRole('combobox').fill('');
+        await expect.poll(() => optionLabels().map(([label]) => label)).toContain('Kamp');
+
+        await page.getByRole('option', { name: 'Kamp' }).click();
+        await expect.poll(() => filter.build()).toEqual({ activityId: { $: '$rel', name: 'Kamp (2025-2026)', value: 'kamp' } });
     });
 
     test('shows the values without a sub filter when its options fail to load', async () => {

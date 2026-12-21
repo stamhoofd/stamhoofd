@@ -10,9 +10,9 @@
         </STMenuSection>
         <STMenuSection>
             <STMenuItem
-                v-for="option of options"
+                v-for="{ option, label } of options"
                 :key="String(option.value)"
-                :label="option.name"
+                :label="label"
                 :description="option.description"
                 :highlight="query"
                 check="checkbox"
@@ -147,9 +147,13 @@ const options = computed(() => {
     });
     // The server searches the loaded options, the pinned ones are searched here
     const search = query.value.trim().toLocaleLowerCase();
+    // The loaded values belong to the chosen option of the sub filter, so they can leave out what it already says. Not
+    // while searching, when that option is hidden. A pinned value can be from another option, such as another period,
+    // and keeps its full name.
+    const narrowed = !!subFilterOption.value?.filter && !search;
     return [
-        ...pinnedOptions.filter(option => option.name.toLocaleLowerCase().includes(search)),
-        ...regularOptions,
+        ...pinnedOptions.filter(option => option.name.toLocaleLowerCase().includes(search)).map(option => ({ option, label: option.name })),
+        ...regularOptions.map(option => ({ option, label: narrowed ? (option.listName ?? option.name) : option.name })),
     ];
 });
 
