@@ -113,14 +113,15 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(sheet).toHaveCount(0);
         await expect(dot).toHaveCount(0);
 
-        // A choice filter only changes the table with Toepassen, which shows the active filters with the new pill
+        // A tick changes the table right away, without Toepassen. Back shows the active filters with the new pill.
         const pills = sheet.getByTestId('filter-pill');
         await filterButton.click();
         await sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
         await sheet.getByRole('option', { name: /Kapoenen/ }).click();
         await expect(sheet.getByRole('option', { name: /Kapoenen/ })).toHaveAttribute('aria-checked', 'true');
-        await expect(count).toHaveText('4');
-        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        await expect(count).toHaveText('2 van 4');
+        await expect(sheet.getByRole('button', { name: 'Toepassen' })).toHaveCount(0);
+        await sheet.getByRole('button', { name: 'Terug' }).click();
 
         await expect(activeFilters).toBeVisible();
         await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
@@ -146,8 +147,26 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(pills.nth(0).getByRole('button', { name: 'Leeftijdsgroep', exact: true })).toHaveCount(0);
         await pills.nth(0).getByRole('button', { name: 'Kapoenen', exact: true }).click();
         await sheet.getByRole('option', { name: /Welpen/ }).click();
-        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        await expect(count).toHaveText('2 van 4');
+        await sheet.getByRole('button', { name: 'Terug' }).click();
         await expect(pills.nth(0)).toHaveText(/Leeftijdsgroep\s*is\s*Kapoenen, Welpen/);
+
+        // Ticking in a pill and tapping next to the sheet keeps the tick
+        await pills.nth(0).getByRole('button', { name: 'Kapoenen, Welpen', exact: true }).click();
+        await sheet.getByRole('option', { name: /Kapoenen/ }).click();
+        await expect(count).toHaveText('1 van 4');
+        await page.getByTestId('bottom-sheet-backdrop').click({ position: { x: 20, y: 20 } });
+        await expect(sheet).toHaveCount(0);
+        await filterButton.click();
+        await expect(pills.nth(0)).toHaveText(/Leeftijdsgroep\s*is\s*Welpen/);
+        await expect(count).toHaveText('1 van 4');
+        await sheet.getByRole('button', { name: 'Leeftijdsgroep verwijderen' }).click();
+        await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
+        await sheet.getByRole('option', { name: /Kapoenen/ }).click();
+        await sheet.getByRole('option', { name: /Welpen/ }).click();
+        await sheet.getByRole('button', { name: 'Terug' }).click();
+        await expect(pills).toHaveText([/Straatnaam\s*bevat\s*Kerkstraat/, /Leeftijdsgroep\s*is\s*Kapoenen, Welpen/]);
         await expect(count).toHaveText('2 van 4');
 
         await sheet.getByRole('button', { name: 'Straatnaam verwijderen' }).click();
@@ -170,7 +189,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(sheet.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
     });
 
-    test('builds a filter group (en/of) in the bottom sheet: Toepassen of a condition comes back to the group, Toepassen of the group to the filters', async ({ page }) => {
+    test('builds a filter group (en/of) in the bottom sheet: back from a condition comes back to the group, back from the group to the filters', async ({ page }) => {
         test.setTimeout(90_000);
         await openAllMembers(page, await seed());
 
@@ -188,13 +207,18 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         const conditions = group.getByTestId('condition-pill');
         await expect(conditions).toHaveCount(0);
         const toepassen = sheet.getByRole('button', { name: 'Toepassen' });
+        const back = sheet.getByRole('button', { name: 'Terug' });
 
+        // A tick is in the table right away, and back comes back to the group
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
         await sheet.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
         await sheet.getByRole('option', { name: /Welpen/ }).click();
-        await toepassen.click();
+        await expect(count).toHaveText('1 van 4');
+        await expect(toepassen).toHaveCount(0);
+        await back.click();
         await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Welpen/]);
 
+        // A text filter keeps Toepassen
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
         await sheet.getByRole('listbox', { name: 'Filtergroep' }).getByRole('option', { name: 'Straatnaam', exact: true }).click();
         await sheet.getByTestId('menu-field').fill('Dorpstraat');
@@ -202,9 +226,9 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Welpen/, /Straatnaam\s*bevat\s*Dorpstraat/]);
         await expect(group.getByRole('combobox', { name: 'Combineer de voorwaarden met' })).toHaveValue('or');
 
-        // The editor it came from is gone once the sheet stops sliding
-        await expect(toepassen).toHaveCount(1);
-        await toepassen.click();
+        // The group itself has no Toepassen: back shows the active filters
+        await expect(toepassen).toHaveCount(0);
+        await back.click();
         await expect(sheet.getByRole('group', { name: 'Filters' })).toBeVisible();
         await expect(sheet.getByTestId('filter-pill')).toHaveText([/Leeftijdsgroep is Welpen of Straatnaam bevat Dorpstraat/]);
         await expect(count).toHaveText('2 van 4');

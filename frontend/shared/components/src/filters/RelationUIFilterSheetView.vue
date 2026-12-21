@@ -1,5 +1,5 @@
 <template>
-    <STMenu :title="title" :loading="loading" :submit-label="appliedHandler ? $t('%bt') : undefined" @submit="apply" @reach-end="reachEnd">
+    <STMenu :title="title" :loading="loading" @reach-end="reachEnd">
         <template v-if="searchEnabled || errorBox" #prefix>
             <STMenuSearch v-if="searchEnabled" v-model="query" />
             <STErrorsDefault v-if="errorBox" :error-box="errorBox" />
@@ -40,29 +40,26 @@ import STMenuSearch from '@stamhoofd/ui/overlays/STMenuSearch.vue';
 import STMenuSection from '@stamhoofd/ui/overlays/STMenuSection.vue';
 import { mergeFilters } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, nextTick, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import FilterOptionIcon from './components/FilterOptionIcon.vue';
 import type { RelationUIFilter } from './RelationUIFilter';
 import type { RelationFetcherSubFilterOption, RelationFilterOption } from './RelationFilterTypes';
 import { getRelationFilterDisplayOptions } from './relationFilterOptions';
-import type { UIFilter, UIFilterSheetHandlers } from './UIFilter';
+import type { UIFilter } from './UIFilter';
 
 const props = withDefaults(defineProps<{
     filter: RelationUIFilter<T>;
-    /** Called after every change, so the table and its pill update while ticking values. With an appliedHandler, only on Toepassen. */
+    /** Called after every change, so the table and its pill update while ticking values. */
     saveHandler: (filter: UIFilter) => void;
-    appliedHandler?: UIFilterSheetHandlers['appliedHandler'];
     searchEnabled?: boolean;
 }>(), {
-    appliedHandler: null,
     searchEnabled: true,
 });
 
-// A new filter is not reactive yet: it only becomes part of the table at the first change.
-// With Toepassen the view edits a copy, so going back without Toepassen changes nothing.
-const filter = reactive<object>(props.appliedHandler ? props.filter.clone() : props.filter) as RelationUIFilter<T>;
+// A new filter is not reactive yet: it only becomes part of the table at the first change
+const filter = reactive<object>(props.filter) as RelationUIFilter<T>;
 const title = Formatter.capitalizeFirstLetter(filter.builder.name);
 const relationFetcher = props.filter.relationFetcher;
 
@@ -167,21 +164,6 @@ function toggle(option: RelationFilterOption<T>) {
     } else {
         filter.values.splice(index, 1);
     }
-    saveLive();
-}
-
-function saveLive() {
-    if (!props.appliedHandler) {
-        props.saveHandler(filter);
-    }
-}
-
-async function apply() {
-    if (!props.appliedHandler) {
-        return;
-    }
     props.saveHandler(filter);
-    await nextTick();
-    await props.appliedHandler();
 }
 </script>

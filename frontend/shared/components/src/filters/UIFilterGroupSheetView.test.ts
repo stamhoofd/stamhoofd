@@ -19,7 +19,7 @@ async function openGroup(count: number, buttonPosition: 'left' | 'right' = 'left
     const filter = reactive<object>(builder.fromFilter({ $or: Array.from({ length: count }, (_, index) => ({ city: { $contains: `Antwerpen ${index}` } })) })!) as GroupUIFilter;
     // A test renders the view right away, without loading it asynchronously
     // eslint-disable-next-line stamhoofd/async-component-with-properties
-    await openInFilterSheet(new ComponentWithProperties(UIFilterGroupSheetView, { filter, saveHandler: () => {}, appliedHandler: async () => {} }), buttonPosition);
+    await openInFilterSheet(new ComponentWithProperties(UIFilterGroupSheetView, { filter, saveHandler: () => {} }), buttonPosition);
     await expect.element(page.getByRole('group', { name: 'Filtergroep' })).toBeVisible();
     const menu = document.querySelector('.st-menu') as HTMLElement;
     return { filter, menu, body: menu.querySelector('.body') as HTMLElement };
@@ -32,14 +32,13 @@ function isInView(element: Element) {
     return rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
 }
 
-test('is as wide as the list of active filters, and scrolls a long group while the header and Toepassen stay in view', async () => {
+test('is as wide as the list of active filters, and scrolls a long group while the header stays in view', async () => {
     const { menu, body } = await openGroup(25);
     await expect.poll(() => menu.getBoundingClientRect().width).toBe(400);
 
     expect(body.contains(document.querySelector('.st-condition-list'))).toBe(true);
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
     await expect.element(page.getByRole('heading', { name: 'Filtergroep' })).toBeInViewport();
-    await expect.element(page.getByRole('button', { name: 'Toepassen' })).toBeInViewport();
 });
 
 test('grows to the left below a button at the right edge of the window', async () => {

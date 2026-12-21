@@ -38,7 +38,7 @@ import UIFilterPill from './components/UIFilterPill.vue';
 import { useEditFilterInGroup } from './components/useEditFilterInGroup';
 import { useRootFilterPills } from './components/useRootFilterPills';
 import { GroupUIFilter } from './GroupUIFilter';
-import { removeFilterFromGroup, replaceFilterInGroup } from './GroupUIFilterEditing';
+import { createFilterEditHandlers } from './GroupUIFilterEditing';
 import type { UIFilter, UIFilterSheetHandlers } from './UIFilter';
 import { getUIFilterPill } from './UIFilterPillData';
 import { UnknownUIFilter } from './UnknownUIFilter';
@@ -46,7 +46,7 @@ import { UnknownUIFilter } from './UnknownUIFilter';
 /**
  * The active filters of a list without filter pills, such as a table on a phone (in a bottom sheet) or a list with
  * only a filter button (see useFilterListSheet). A pill opens the editor of its filter, + Filter the list of filters.
- * Both come back here after Toepassen.
+ * Both come back here once a filter is added or changed.
  */
 const props = defineProps<{
     /** The root filter of a list. Its filters are combined with “and” and each get a pill. */
@@ -92,10 +92,9 @@ async function edit(filter: UIFilter, segment: FilterPillSegment, event: MouseEv
         await editFilterInGroup(props.filter, filter, segment, event);
         return;
     }
-    // Other filters open their editor in the sheet, and come back here after Toepassen
+    // Other filters open their editor in the sheet. A choice filter saves every tick, the others come back here after Toepassen.
     const handlers: UIFilterSheetHandlers = {
-        saveHandler: (edited: UIFilter) => replaceFilterInGroup(props.filter, filter, edited),
-        deleteHandler: () => removeFilterFromGroup(props.filter, filter),
+        ...createFilterEditHandlers(props.filter, filter),
         appliedHandler: backToFilters,
     };
     const editor = filter.getSheetComponent(handlers);

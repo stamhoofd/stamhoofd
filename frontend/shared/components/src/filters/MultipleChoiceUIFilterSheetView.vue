@@ -1,5 +1,5 @@
 <template>
-    <STMenu :title="title" :submit-label="appliedHandler ? $t('%bt') : undefined" @submit="apply">
+    <STMenu :title="title">
         <template #prefix>
             <STMenuSearch v-model="query" />
         </template>
@@ -31,22 +31,20 @@ import STMenu from '@stamhoofd/ui/overlays/STMenu.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import STMenuSearch from '@stamhoofd/ui/overlays/STMenuSearch.vue';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, nextTick, reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import FilterOptionIcon from './components/FilterOptionIcon.vue';
 import type { MultipleChoiceUIFilter } from './MultipleChoiceUIFilter';
 import type { MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilterTypes';
-import type { UIFilter, UIFilterSheetHandlers } from './UIFilter';
+import type { UIFilter } from './UIFilter';
 
 const props = defineProps<{
     filter: MultipleChoiceUIFilter;
-    /** Called after every change, so the table and its pill update while ticking values. With an appliedHandler, only on Toepassen. */
+    /** Called after every change, so the table and its pill update while ticking values. */
     saveHandler: (filter: UIFilter) => void;
-    appliedHandler?: UIFilterSheetHandlers['appliedHandler'];
 }>();
 
-// A new filter is not reactive yet: it only becomes part of the table at the first change.
-// With Toepassen the view edits a copy, so going back without Toepassen changes nothing.
-const filter = reactive<object>(props.appliedHandler ? props.filter.clone() : props.filter) as MultipleChoiceUIFilter;
+// A new filter is not reactive yet: it only becomes part of the table at the first change
+const filter = reactive<object>(props.filter) as MultipleChoiceUIFilter;
 const title = Formatter.capitalizeFirstLetter(filter.builder.name);
 
 const query = ref('');
@@ -70,26 +68,11 @@ function toggle(option: MultipleChoiceUIFilterOption) {
     } else {
         filter.selectedOptions.splice(index, 1);
     }
-    saveLive();
+    props.saveHandler(filter);
 }
 
 function toggleAll() {
     filter.selectedOptions = allSelected.value ? [] : [...options.value];
-    saveLive();
-}
-
-function saveLive() {
-    if (!props.appliedHandler) {
-        props.saveHandler(filter);
-    }
-}
-
-async function apply() {
-    if (!props.appliedHandler) {
-        return;
-    }
     props.saveHandler(filter);
-    await nextTick();
-    await props.appliedHandler();
 }
 </script>

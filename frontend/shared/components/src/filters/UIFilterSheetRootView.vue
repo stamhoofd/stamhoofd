@@ -21,7 +21,8 @@
 
 <script lang="ts" setup>
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import { useShow } from '@stamhoofd/browser-navigation';
+import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { useNavigationController, useShow } from '@stamhoofd/browser-navigation';
 import STMenu from '@stamhoofd/ui/overlays/STMenu.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import STMenuSearch from '@stamhoofd/ui/overlays/STMenuSearch.vue';
@@ -52,7 +53,10 @@ const props = withDefaults(defineProps<{
     list?: GroupUIFilterBuilder | null;
     /** A chosen filter follows the en/of of `filter`, also “of”, for a list of conditions that shows its en/of choice. */
     followMode?: boolean;
-    /** Passed to the editor of the chosen filter, see UIFilterSheetHandlers. */
+    /**
+     * Passed to the editor of the chosen filter, see UIFilterSheetHandlers. Also called instead of going back to this
+     * list from an editor that changed the filter, such as a choice filter that saves every tick.
+     */
     appliedHandler?: UIFilterSheetHandlers['appliedHandler'];
 }>(), {
     title: undefined,
@@ -80,6 +84,7 @@ type FilterSheetSection = {
 };
 
 const show = useShow();
+const navigationController = useNavigationController();
 const query = ref('');
 
 // In the root of a list, a new filter is added with “en”, also next to a filter group with “of”
@@ -244,6 +249,28 @@ async function choose(item: FilterSheetItem) {
     if (!sheet) {
         return;
     }
+    provideBackFromEditor(sheet);
     await show({ components: [sheet] });
+}
+
+/**
+ * Back, Escape and Backspace in an editor that changed the filter call appliedHandler, so they go where Toepassen
+ * goes in one step instead of back to this list. The views that the editor opens itself still go back to the editor.
+ */
+function provideBackFromEditor(editor: ComponentWithProperties) {
+    const appliedHandler = props.appliedHandler;
+    if (!appliedHandler) {
+        return;
+    }
+    const navigation = navigationController.value;
+    const depth = navigation.components.length;
+    const before = JSON.stringify(props.filter.build());
+    editor.provide.reactive_navigation_pop = async (options?: Parameters<typeof navigation.pop>[0]) => {
+        if (navigation.components.length === depth + 1 && JSON.stringify(props.filter.build()) !== before) {
+            await appliedHandler();
+            return;
+        }
+        await navigation.pop(options);
+    };
 }
 </script>

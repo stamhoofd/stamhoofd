@@ -437,6 +437,53 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(page.getByTestId('filter-pill')).toHaveText([/Gemeente bevat Antwerpen of Straatnaam bevat Dorpstraat of Leeftijd ≥ 7/]);
     });
 
+    test('a choice inside a filter group applies on every tick, and Escape or back keeps it', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        const seeded = await seed();
+        const [janPeeters, pietPeeters, anPeeters] = seeded.members;
+        for (const [name, members] of Object.entries({ Kapoenen: [janPeeters, pietPeeters], Welpen: [anPeeters] })) {
+            const group = await new GroupFactory({ organization: seeded.organization, name: new TranslatedString(name) }).create();
+            for (const member of members) {
+                await new RegistrationFactory({ member, group }).create();
+            }
+            await GroupService.refreshOccupancy(group);
+            await group.save();
+        }
+        await openAllMembers(page, seeded);
+
+        const count = page.locator('.title-suffix');
+        await expect(count).toHaveText('4');
+        const sheet = page.locator('.positionable-sheet');
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        await sheet.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
+        const group = sheet.getByRole('group', { name: 'Filtergroep' });
+        const conditions = group.getByTestId('condition-pill');
+        const filters = sheet.getByRole('listbox', { name: 'Filtergroep' });
+
+        await group.getByRole('button', { name: 'Filter', exact: true }).click();
+        await filters.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
+        await sheet.getByRole('option', { name: /Kapoenen/ }).click();
+        await expect(count).toHaveText('2 van 4');
+        await expect(sheet.getByRole('button', { name: 'Toepassen' })).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
+
+        await group.getByRole('button', { name: 'Filter', exact: true }).click();
+        await filters.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
+        await sheet.getByRole('option', { name: /Welpen/ }).click();
+        await expect(count).toHaveText('3 van 4');
+        await sheet.getByRole('button', { name: 'Terug' }).click();
+        await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/, /Leeftijdsgroep\s*is\s*Welpen/]);
+
+        await page.keyboard.press('Escape');
+        await expect(sheet.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await expect(page.getByTestId('filter-pill')).toHaveText([/Leeftijdsgroep is Kapoenen of Leeftijdsgroep is Welpen/]);
+        await expect(count).toHaveText('3 van 4');
+    });
+
     test('builds a filter group with a subgroup: Gemeente is Antwerpen of (Straatnaam is Kerkstraat en Leeftijd ≥ 7), and switches it between en and of', async ({ page }) => {
         test.setTimeout(120_000);
         await page.setViewportSize({ width: 1280, height: 900 });
