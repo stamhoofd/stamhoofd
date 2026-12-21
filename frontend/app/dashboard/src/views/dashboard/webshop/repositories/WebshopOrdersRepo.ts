@@ -164,6 +164,7 @@ export class WebshopOrdersRepo {
         const deletedOrders: PrivateOrder[] = [];
         const fetchedOrders: PrivateOrder[] = [];
 
+        const pendingTokens = this.store.pendingPaymentTokens();
         for (const order of accepted.values()) {
             if (order.status === OrderStatus.Deleted) {
                 deletedOrders.push(order);
@@ -172,7 +173,7 @@ export class WebshopOrdersRepo {
 
             // A failed payment write invalidates an earlier page without advancing
             // the database revision. Leave that order out until it is refreshed.
-            if (await this.store.paymentInvalidation(order.id) || this.store.needsPaymentRefresh(order.id)) {
+            if (await this.store.paymentInvalidation(order.id, pendingTokens) || this.store.needsPaymentRefresh(order.id)) {
                 continue;
             }
             fetchedOrders.push(order);
@@ -191,11 +192,12 @@ export class WebshopOrdersRepo {
 
     private async storeSyncPage(orders: PrivateOrder[], snapshot: PaymentSnapshot, accepted: Map<string, PrivateOrder>) {
         const verify = new Map<string, string | null>();
+        const pendingTokens = this.store.pendingPaymentTokens();
         for (const { id } of orders) {
             // After a reload the marker survives without the in-memory payment. This page
             // may predate the failure, so only a new request can clear that marker.
             if (!snapshot.invalidations.has(id) && !this.store.needsPaymentRefresh(id)) {
-                const marker = await this.store.paymentInvalidation(id);
+                const marker = await this.store.paymentInvalidation(id, pendingTokens);
                 if (marker) {
                     verify.set(id, marker);
                 }
@@ -366,8 +368,9 @@ export class WebshopOrdersRepo {
             reportCaughtException('browser.dashboard.webshop_orders_repo')(e);
             // An older recovery must not acknowledge this failed PATCH, even for an already marked order.
             await this.store.invalidatePayments(patched.map(order => order.id), { baseRevision: payments.revision, payments: new Map() });
+            const pendingTokens = this.store.pendingPaymentTokens();
             for (const order of patched) {
-                verify.set(order.id, await this.store.paymentInvalidation(order.id));
+                verify.set(order.id, await this.store.paymentInvalidation(order.id, pendingTokens));
             }
         }
 
@@ -395,7 +398,8 @@ export class WebshopOrdersRepo {
                 });
             }
             // A verification GET can overlap a failed payment write for any order in the batch.
-            await Promise.all(patched.map(order => this.store.assertPaymentCurrent(order.id)));
+            const pendingTokens = this.store.pendingPaymentTokens();
+            await Promise.all(patched.map(order => this.store.assertPaymentCurrent(order.id, pendingTokens)));
         } catch (error) {
             // The PATCH was committed, but its results are no longer safe to publish.
             await this.eventBus.sendEvent('invalidated', []);
@@ -497,12 +501,13 @@ export class WebshopOrdersRepo {
             return;
         }
         const recovered = await this.recoverPayments(markers);
+        const pendingTokens = this.store.pendingPaymentTokens();
         for (const order of orders) {
             if (!markers.has(order.id)) {
                 continue;
             }
             const fresh = recovered.get(order.id);
-            if (!fresh || fresh.status === OrderStatus.Deleted || this.store.needsPaymentRefresh(order.id) || await this.store.paymentInvalidation(order.id)) {
+            if (!fresh || fresh.status === OrderStatus.Deleted || this.store.needsPaymentRefresh(order.id) || await this.store.paymentInvalidation(order.id, pendingTokens)) {
                 throw new StalePaymentError();
             }
             order.balanceItems = fresh.balanceItems;
@@ -512,9 +517,10 @@ export class WebshopOrdersRepo {
     /** Reconcile the PATCH response and return the order IDs whose payments could not be verified. */
     async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
         const { changed, conflicts, accepted } = await this.store.updatePayments(ids, payments, snapshot);
+        const pendingTokens = this.store.pendingPaymentTokens();
         // A failed reversal in another tab leaves a shared marker but no local payment revision.
         for (const id of ids) {
-            if (!this.store.needsPaymentRefresh(id) && await this.store.paymentInvalidation(id)) {
+            if (!this.store.needsPaymentRefresh(id) && await this.store.paymentInvalidation(id, pendingTokens)) {
                 conflicts.add(id);
             }
         }
@@ -530,20 +536,21 @@ export class WebshopOrdersRepo {
         const unresolved = new Set<string>();
         const markers = new Map<string, string | null>();
         for (const id of conflicts) {
-            markers.set(id, await this.store.paymentInvalidation(id));
+            markers.set(id, await this.store.paymentInvalidation(id, pendingTokens));
             accepted.delete(id);
         }
         await this.verifyBatches(markers, accepted).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
 
         // Another tab can reverse an earlier payment while we verify an unrelated conflict.
         await this.store.refreshSyncEvents(accepted, snapshot);
+        const remainingTokens = this.store.pendingPaymentTokens();
         const patched = new Set(payments.keys());
         payments.clear();
         const fetched: PrivateOrder[] = [];
         const deleted: PrivateOrder[] = [];
         for (const id of ids) {
             const order = accepted.get(id);
-            if (!order || this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id)) {
+            if (!order || this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id, remainingTokens)) {
                 unresolved.add(id);
                 continue;
             }
@@ -627,9 +634,10 @@ export class WebshopOrdersRepo {
         signal?.throwIfAborted();
         const candidates = ids ?? await this.store.paymentMarkerIds();
         const markers = new Map<string, string | null>();
+        const pendingTokens = this.store.pendingPaymentTokens();
         for (const id of candidates) {
             signal?.throwIfAborted();
-            const marker = await this.store.paymentInvalidation(id);
+            const marker = await this.store.paymentInvalidation(id, pendingTokens);
             if (marker || this.store.needsPaymentRefresh(id)) {
                 markers.set(id, marker);
             }
@@ -688,9 +696,10 @@ export class WebshopOrdersRepo {
         await this.store.refreshSyncEvents(accepted, snapshot);
         const fetched: PrivateOrder[] = [];
         const deleted: PrivateOrder[] = [];
+        const pendingTokens = this.store.pendingPaymentTokens();
         for (const id of markers.keys()) {
             const order = accepted.get(id);
-            if (!order || this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id)) {
+            if (!order || this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id, pendingTokens)) {
                 accepted.delete(id);
             } else if (order.status === OrderStatus.Deleted) {
                 deleted.push(order);
@@ -709,8 +718,9 @@ export class WebshopOrdersRepo {
 
     /** Streaming cannot encounter a new order whose initial write failed. */
     async hasUnresolvedPayments() {
+        const pendingTokens = this.store.pendingPaymentTokens();
         for (const id of await this.store.paymentMarkerIds()) {
-            if (this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id)) {
+            if (this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id, pendingTokens)) {
                 return true;
             }
         }
@@ -1198,8 +1208,8 @@ export class OrdersStore {
         return (await this.readOrder(id))?.order;
     }
 
-    async assertPaymentCurrent(id: string) {
-        const marker = await this.paymentInvalidation(id);
+    async assertPaymentCurrent(id: string, pending?: Map<string, string[]>) {
+        const marker = await this.paymentInvalidation(id, pending);
         if (marker || this.needsPaymentRefresh(id)) {
             throw new StalePaymentError(id, marker ?? undefined);
         }
@@ -1277,8 +1287,9 @@ export class OrdersStore {
         // Verification already captured the markers before taking this snapshot.
         if (!beforePatch && !verificationIds) {
             // Other tabs share the marker, but not the in-memory map of failed payment writes.
+            const pendingTokens = this.pendingPaymentTokens();
             for (const id of orderIds ?? unsaved.keys()) {
-                const marker = await this.paymentInvalidation(id);
+                const marker = await this.paymentInvalidation(id, pendingTokens);
                 if (marker) {
                     invalidations.set(id, marker);
                 }
@@ -1348,25 +1359,42 @@ export class OrdersStore {
         return ids;
     }
 
-    async paymentInvalidation(id: string) {
+    /** Browsers without Web Locks use one key per failed write. Index those keys once per read. */
+    pendingPaymentTokens() {
+        const pending = new Map<string, string[]>();
+        if (navigator.locks || !Storage.keyValue.keysWithPrefix) {
+            return pending;
+        }
         try {
-            return await this.readPaymentMarker(this.paymentInvalidationKey(id));
+            for (const key of Storage.keyValue.keysWithPrefix(this.paymentInvalidationKey(''))) {
+                const [orderKey, token] = key.split(':pending:');
+                if (!token || key.endsWith(':recovered')) {
+                    continue;
+                }
+                const tokens = pending.get(orderKey) ?? [];
+                tokens.push(token);
+                pending.set(orderKey, tokens);
+            }
+        } catch {
+            // Access to localStorage may be denied.
+        }
+        return pending;
+    }
+
+    async paymentInvalidation(id: string, pending = this.pendingPaymentTokens()) {
+        try {
+            const key = this.paymentInvalidationKey(id);
+            return await this.readPaymentMarker(key, pending.get(key));
         } catch {
             // The caller also checks unsavedPayments for failures in this tab.
             return null;
         }
     }
 
-    private async readPaymentMarker(key: string) {
+    private async readPaymentMarker(key: string, tokens?: string[]) {
         let marker = await Storage.keyValue.getItem(key);
-        if (!navigator.locks) {
-            // Without Web Locks each writer owns a separate key. The sorted set identifies this read.
-            const prefix = key + ':pending:';
-            const keys = Storage.keyValue.keysWithPrefix?.(prefix);
-            if (keys?.length) {
-                const tokens = keys.map(name => name.slice(prefix.length)).sort();
-                marker = marker ? [marker, ...tokens].join(',') : tokens.join(',');
-            }
+        if (tokens?.length) {
+            marker = marker ? [marker, ...tokens.sort()].join(',') : tokens.sort().join(',');
         }
         if (marker && OrdersStore.recoveredPayments.get(key) === marker) {
             return null;
@@ -1387,15 +1415,28 @@ export class OrdersStore {
     private async clearPaymentInvalidation(id: string, invalidation: string) {
         const key = this.paymentInvalidationKey(id);
         try {
+            if (!navigator.locks && Storage.keyValue.keysWithPrefix) {
+                // A writer may publish after a different tab has already confirmed its own token.
+                const legacy: string[] = [];
+                for (const token of invalidation.split(',')) {
+                    if (token.startsWith('write-')) {
+                        const pending = key + ':pending:' + token;
+                        await Storage.keyValue.setItem(pending + ':recovered', token);
+                        await Storage.keyValue.removeItem(pending);
+                    } else {
+                        legacy.push(token);
+                    }
+                }
+                if (!legacy.length) {
+                    return;
+                }
+                invalidation = legacy.join(',');
+            }
             await this.updatePaymentMarker(key, async () => {
                 if (await this.readPaymentMarker(key) === invalidation) {
                     await Storage.keyValue.setItem(key + ':recovered', invalidation);
                     if (navigator.locks && await Storage.keyValue.getItem(key) === invalidation) {
                         await Storage.keyValue.removeItem(key);
-                    } else if (!navigator.locks && Storage.keyValue.keysWithPrefix) {
-                        for (const token of invalidation.split(',')) {
-                            await Storage.keyValue.removeItem(key + ':pending:' + token);
-                        }
                     }
                 }
             });
@@ -1433,7 +1474,9 @@ export class OrdersStore {
         }
         let recovered: string | null;
         try {
-            recovered = await Storage.keyValue.getItem(this.paymentInvalidationKey(id) + ':recovered');
+            const key = this.paymentInvalidationKey(id);
+            const suffix = pending.token.startsWith('write-') ? ':pending:' + pending.token : '';
+            recovered = await Storage.keyValue.getItem(key + suffix + ':recovered');
         } catch {
             return false;
         }
@@ -1452,16 +1495,17 @@ export class OrdersStore {
             this.database.setUnsavedPayments(id, pending);
             try {
                 const key = this.paymentInvalidationKey(id);
+                if (!navigator.locks && Storage.keyValue.keysWithPrefix) {
+                    const token = 'write-' + localToken;
+                    await Storage.keyValue.setItem(key + ':pending:' + token, token);
+                    pending.token = token;
+                    return;
+                }
                 await this.updatePaymentMarker(key, async () => {
                     const previous = await this.readPaymentMarker(key);
                     const round = this.recoveryRound(previous) || this.recoveryRound(await Storage.keyValue.getItem(key + ':recovered')) + 1;
-                    // Concurrent failures share a round but still need their own acknowledgement.
                     const token = round + ':' + localToken;
-                    if (!navigator.locks && Storage.keyValue.keysWithPrefix) {
-                        await Storage.keyValue.setItem(key + ':pending:' + token, token);
-                    } else {
-                        await Storage.keyValue.setItem(key, previous ? previous + ',' + token : token);
-                    }
+                    await Storage.keyValue.setItem(key, previous ? previous + ',' + token : token);
                     pending.token = token;
                 });
             } catch (error) {
@@ -1488,8 +1532,9 @@ export class OrdersStore {
                     conflicts.add(id);
                 }
                 // A failed write in another tab can leave a marker without an IndexedDB revision.
+                const pendingTokens = this.pendingPaymentTokens();
                 for (const id of ids) {
-                    if (await this.paymentInvalidation(id)) {
+                    if (this.needsPaymentRefresh(id) || await this.paymentInvalidation(id, pendingTokens)) {
                         conflicts.add(id);
                     }
                 }
@@ -1874,12 +1919,13 @@ export class OrdersStore {
                 return false;
             };
 
+            const pendingTokens = this.pendingPaymentTokens();
             const handleValue = (value: unknown, next: () => void) => {
                 if (!isStoredOrder(value)) {
                     reject(new Error('Invalid stored order'));
                     return;
                 }
-                this.assertPaymentCurrent(value.value.id).then(() => transform(value)).then(async (decodedResult) => {
+                this.assertPaymentCurrent(value.value.id, pendingTokens).then(() => transform(value)).then(async (decodedResult) => {
                     lastId = value.value.id;
                     if (compiledFilter && !compiledFilter(decodedResult)) {
                         totalIterationCount += 1;
@@ -2028,10 +2074,11 @@ export class OrdersStore {
 
             request.onsuccess = () => resolve(request.result);
         });
+        const pendingTokens = this.pendingPaymentTokens();
         const current: StoredOrder[] = [];
         for (const order of orders) {
             try {
-                await this.assertPaymentCurrent(order.value.id);
+                await this.assertPaymentCurrent(order.value.id, pendingTokens);
                 current.push(order);
             } catch (error) {
                 if (!stalePayments || !(error instanceof StalePaymentError)) {

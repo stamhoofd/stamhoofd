@@ -2311,7 +2311,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it('keeps an unrelated pending payment when only the second payment can be saved', async () => {
+    it.each([false, true])('keeps an unrelated pending payment after another PATCH (second write fails: %s)', async (bothFail) => {
         const { manager, displayed, store, payment } = await usePaymentSelection(true);
         const other = PrivatePayment.create({ ...payment, id: 'other' });
         displayed.data.administrationFee = 200;
@@ -2321,6 +2321,8 @@ describe('Local webshop order sorting', () => {
         const ids = [displayed.id];
         const first = await manager.orders.paymentSnapshot([displayed], [payment.id]);
         const second = await manager.orders.paymentSnapshot([displayed], [other.id]);
+        const sync = await store.paymentSnapshot();
+        const stale = displayed.clone();
         const denied = vi.spyOn(Storage.keyValue, 'setItem').mockRejectedValue(new DOMException('Denied', 'SecurityError'));
         const write = vi.spyOn(store, 'putAll').mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
         try {
@@ -2328,9 +2330,18 @@ describe('Local webshop order sorting', () => {
             await store.updatePayments(ids, new Map([[paid.id, paid]]), first);
             expect(store.needsPaymentRefresh(displayed.id)).toBe(true);
             other.status = PaymentStatus.Succeeded;
+            if (bothFail) {
+                write.mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+            }
             const { changed, conflicts } = await store.updatePayments(ids, new Map([[other.id, other]]), second);
-            expect(changed).toHaveLength(1);
-            expect(changed[0].payments.find(item => item.id === other.id)?.status).toBe(PaymentStatus.Succeeded);
+            if (bothFail) {
+                expect(changed).toHaveLength(0);
+                await store.putAll([stale], { snapshot: sync });
+                await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+            } else {
+                expect(changed).toHaveLength(1);
+                expect(changed[0].payments.find(item => item.id === other.id)?.status).toBe(PaymentStatus.Succeeded);
+            }
             expect(conflicts.has(displayed.id)).toBe(true);
             await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
             const fresh = displayed.clone();
@@ -2355,7 +2366,7 @@ describe('Local webshop order sorting', () => {
         expect(await store.paymentMarkerIds()).toEqual(new Set());
     });
 
-    it.each(['scan', 'seating', 'list', 'export', 'two recoveries', 'concurrent payment failures', 'concurrent payment failures without locks'])('accepts the recovered payment offline after another tab verified it (%s)', async (view) => {
+    it.each(['scan', 'seating', 'list', 'export', 'two recoveries', 'concurrent payment failures', 'concurrent payment failures without locks', 'concurrent delayed publication without locks'])('accepts the recovered payment offline after another tab verified it (%s)', async (view) => {
         const { manager, displayed, store, fetcher } = await usePaymentSelection(true);
         const update = { baseRevision: 0, payments: new Map() };
         const concurrent = view.startsWith('concurrent');
@@ -2380,19 +2391,35 @@ describe('Local webshop order sorting', () => {
                     pending.delete(id);
                 }
             });
+            const read = vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValue(displayed.clone());
+            const delayed = view.includes('delayed');
             if (concurrent) {
                 const other = new OrdersStore({ database: second.database });
-                await Promise.all([
-                    store.invalidatePayments([displayed.id], update),
-                    other.invalidatePayments([displayed.id], update),
-                ]);
-                expect(other.needsPaymentRefresh(displayed.id)).toBe(true);
+                if (delayed) {
+                    await store.invalidatePayments([displayed.id], update);
+                    const set = Storage.keyValue.setItem.bind(Storage.keyValue);
+                    const write = vi.spyOn(Storage.keyValue, 'setItem').mockImplementationOnce(async (key, value) => {
+                        await second.orders.fetchById(displayed.id);
+                        await set(key, value);
+                    });
+                    try {
+                        await other.invalidatePayments([displayed.id], update);
+                    } finally {
+                        write.mockRestore();
+                    }
+                } else {
+                    await Promise.all([
+                        store.invalidatePayments([displayed.id], update),
+                        other.invalidatePayments([displayed.id], update),
+                    ]);
+                    expect(other.needsPaymentRefresh(displayed.id)).toBe(true);
+                }
+                expect(await other.paymentInvalidation(displayed.id)).toBeTruthy();
             }
-            vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
             await second.orders.fetchById(displayed.id);
             if (concurrent) {
                 expect((await second.orders.get(displayed.id))?.id).toBe(displayed.id);
-                expect(second.orders.apiClient.getById).toHaveBeenCalledOnce();
+                expect(read).toHaveBeenCalledTimes(delayed ? 2 : 1);
             }
             if (view === 'two recoveries') {
                 const latest = displayed.clone();
@@ -2902,8 +2929,14 @@ describe('Local webshop order sorting', () => {
         expect(published.mock.calls[0][0]).toHaveLength(ids.length);
     });
 
-    it.each(['filtered export', 'list and count', 'before payment'])('reads recovery markers linearly in the same tab (%s)', async (mode) => {
+    it.each(['filtered export', 'list and count', 'before payment', 'export without locks'])('reads recovery markers linearly in the same tab (%s)', async (mode) => {
         const { manager, store, displayed, selection, fetcher } = await usePaymentSelection(true);
+        if (mode === 'export without locks') {
+            vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: undefined } }));
+            onTestFinished(() => {
+                vi.unstubAllGlobals();
+            });
+        }
         const orders = Array.from({ length: 24 }, (_, i) => {
             const order = displayed.clone();
             order.id = 'pending-' + i;
@@ -2919,8 +2952,13 @@ describe('Local webshop order sorting', () => {
                 const key = manager.database.databaseName + ':payment-refresh:' + id;
                 await Storage.keyValue.removeItem(key);
                 await Storage.keyValue.removeItem(key + ':recovered');
+                for (const token of Storage.keyValue.keysWithPrefix?.(key + ':pending:') ?? []) {
+                    await Storage.keyValue.removeItem(token);
+                }
             }
         });
+        const scans = vi.spyOn(Storage.keyValue, 'keysWithPrefix');
+        onTestFinished(() => scans.mockRestore());
         const reads = vi.spyOn(Storage.keyValue, 'getItem');
         onTestFinished(() => reads.mockRestore());
         const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async id => orders.find(order => order.id === id)!.clone());
@@ -2958,6 +2996,9 @@ describe('Local webshop order sorting', () => {
         expect(published.mock.calls[0][0]).toHaveLength(ids.length);
         const acknowledgements = reads.mock.calls.filter(([key]) => key.endsWith(':recovered'));
         expect(acknowledgements.length).toBeLessThanOrEqual(8 * ids.length);
+        if (mode === 'export without locks') {
+            expect(scans.mock.calls.length).toBeLessThan(12);
+        }
     });
 
     it.each([
