@@ -3,7 +3,16 @@ import { ObjectData } from '@stamhoofd/common-encoding';
 import { DefaultAgeGroup } from './DefaultAgeGroup.js';
 import { File } from './files/File.js';
 import { Image } from './files/Image.js';
-import { ReleasedVersion, Version } from './Version.js';
+import { Version } from './Version.js';
+
+// Read from the field itself: the release rewrites `...NextVersion` into a fixed version and bumps ReleasedVersion
+function getVersionBeforeSquarePhoto() {
+    const field = DefaultAgeGroup.fields.find((f) => f.property === 'squarePhoto');
+    if (!field) {
+        throw new Error('DefaultAgeGroup has no squarePhoto field');
+    }
+    return field.version - 1;
+}
 
 function createSquarePhoto() {
     return Image.create({
@@ -36,12 +45,12 @@ describe('DefaultAgeGroup squarePhoto', () => {
             squarePhoto: createSquarePhoto(),
         });
 
-        const encoded = JSON.parse(JSON.stringify(group.encode({ version: ReleasedVersion })));
+        const oldVersion = getVersionBeforeSquarePhoto();
+
+        const encoded = JSON.parse(JSON.stringify(group.encode({ version: oldVersion })));
         expect(encoded).not.toHaveProperty('squarePhoto');
 
-        const decoded = new ObjectData(encoded, { version: ReleasedVersion }).decode(
-            DefaultAgeGroup,
-        );
+        const decoded = new ObjectData(encoded, { version: oldVersion }).decode(DefaultAgeGroup);
         expect(decoded.names).toEqual(['Kapoenen']);
         expect(decoded.squarePhoto).toBeNull();
     });
