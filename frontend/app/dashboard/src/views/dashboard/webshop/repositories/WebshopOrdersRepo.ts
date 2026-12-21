@@ -249,7 +249,7 @@ export class WebshopOrdersRepo {
         // A verification GET can itself overlap a write. Allow one further verification.
         const maxVerifications = 2;
         for (let attempt = verifying ? 1 : 0; attempt <= maxVerifications; attempt++) {
-            const snapshot = await this.store.paymentSnapshot(undefined, id);
+            const snapshot = await this.store.paymentSnapshot({ singleOrderId: id });
             if (invalidation) {
                 snapshot.invalidations.set(id, invalidation);
             }
@@ -293,7 +293,8 @@ export class WebshopOrdersRepo {
      * Patch all orders on the server and store the patched orders in the offline database.
      */
     async putPatches(patches: PatchableArrayAutoEncoder<PrivateOrder>) {
-        const payments = await this.store.paymentSnapshot();
+        const orderIds = new Set(patches.getPatches().map(patch => patch.id));
+        const payments = await this.store.paymentSnapshot({ orderIds });
         let patched = await this.apiClient.putPatches(patches);
         const verify = new Map<string, string | null>();
         try {
@@ -402,7 +403,7 @@ export class WebshopOrdersRepo {
                 byOrder.set(order.id, ids);
             }
         }
-        return this.store.paymentSnapshot(byOrder);
+        return this.store.paymentSnapshot({ beforePatch: byOrder });
     }
 
     async refreshUnsavedPayments(orders: PrivateOrder[]) {
@@ -1036,12 +1037,18 @@ export class OrdersStore {
     }
 
     /** Payment timestamps only distinguish seconds. Take the revision before any request that can return payments. */
-    async paymentSnapshot(beforePatch?: Map<string, string[]>, singleOrderId?: string): Promise<PaymentSnapshot> {
-        const unsaved = singleOrderId === undefined ? new Map(this.database.unsavedPayments) : this.pendingPayments([singleOrderId]);
+    async paymentSnapshot({ beforePatch, singleOrderId, orderIds }: {
+        beforePatch?: Map<string, string[]>;
+        singleOrderId?: string;
+        orderIds?: Set<string>;
+    } = {}): Promise<PaymentSnapshot> {
+        const targets = singleOrderId === undefined ? orderIds : [singleOrderId];
+        const unsaved = targets ? this.pendingPayments(targets) : new Map(this.database.unsavedPayments);
         const invalidations = new Map<string, string>();
         // An individual GET already captured its own marker before taking this snapshot.
         if (!beforePatch && singleOrderId === undefined) {
-            for (const id of unsaved.keys()) {
+            // Other tabs share the marker, but not the in-memory map of failed payment writes.
+            for (const id of orderIds ?? unsaved.keys()) {
                 const marker = await this.paymentInvalidation(id);
                 if (marker) {
                     invalidations.set(id, marker);

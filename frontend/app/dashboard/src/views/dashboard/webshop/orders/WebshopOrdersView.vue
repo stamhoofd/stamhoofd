@@ -568,7 +568,7 @@ function openOrder(order: PrivateOrder) {
             openTicketHandler: createTicketPresenter(props.webshopManager),
             getNext: (order: PrivateOrder) => {
                 const currentIndex = getCurrentIndex(order);
-                return tableObjectFetcher.objects[currentIndex + 1];
+                return currentIndex < 0 ? undefined : tableObjectFetcher.objects[currentIndex + 1];
             },
             getPrevious: (order: PrivateOrder) => {
                 const currentIndex = getCurrentIndex(order);

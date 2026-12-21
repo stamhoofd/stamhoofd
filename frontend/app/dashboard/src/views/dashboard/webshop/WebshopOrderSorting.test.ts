@@ -22,7 +22,7 @@ import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBS
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
-import { OrdersStore } from './repositories/WebshopOrdersRepo';
+import { OrdersStore, StalePaymentError } from './repositories/WebshopOrdersRepo';
 
 const { ASC, DESC } = SortItemDirection;
 
@@ -2134,7 +2134,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each(['payment', 'trash', 'download'])('refreshes a stale payment in another tab after both writes fail (%s)', async (action) => {
+    it.each(['payment', 'trash', 'download', 'order patch', 'order patch with newer marker'])('refreshes a stale payment in another tab after both writes fail (%s)', async (action) => {
         const { manager, store, displayed, payment, request, paid, selection, platform } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         // Another tab shares IndexedDB and browser storage, but not the first tab's JS memory.
@@ -2156,6 +2156,33 @@ describe('Local webshop order sorting', () => {
 
             const marker = await Storage.keyValue.getItem(key);
             expect(marker).toMatch(/^[a-f0-9-]{36}$/i);
+            if (action.startsWith('order patch')) {
+                const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+                patches.addPatch(PrivateOrder.patch({ id: displayed.id, status: OrderStatus.Prepared }));
+                const updated = displayed.clone();
+                updated.status = OrderStatus.Prepared;
+                const newer = action === 'order patch with newer marker' ? crypto.randomUUID() : null;
+                vi.spyOn(second.tickets, 'fetchAllUpdated').mockResolvedValue();
+                vi.spyOn(second.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+                    if (newer) {
+                        await Storage.keyValue.setItem(key, newer);
+                    }
+                    return [updated];
+                });
+                const fetched = vi.fn();
+                second.orders.eventBus.addListener({}, 'fetched', fetched);
+                const result = second.orders.putPatches(patches);
+                if (newer) {
+                    await expect(result).rejects.toBeInstanceOf(StalePaymentError);
+                    expect(fetched).not.toHaveBeenCalled();
+                } else {
+                    expect(await result).toEqual([updated]);
+                    expect(fetched).toHaveBeenCalledOnce();
+                    expect(await new OrdersStore({ database: second.database }).get(displayed.id)).toMatchObject({ status: OrderStatus.Prepared, openBalance: 0 });
+                }
+                expect(await store.paymentInvalidation(displayed.id)).toBe(newer);
+                return;
+            }
             const refresh = vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(undefined).mockResolvedValueOnce(displayed.clone());
             if (action !== 'payment') {
                 const remove = vi.spyOn(reversal.builder, 'deleteOrders').mockResolvedValue();

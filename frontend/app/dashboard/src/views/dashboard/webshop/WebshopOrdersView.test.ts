@@ -1,7 +1,9 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
+import type { TableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { Address, PaymentMethod, Platform, PrivateOrder, SortItemDirection, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, PaymentMethod, Platform, PrivateOrder, type PrivateOrderWithTickets, SortItemDirection, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -12,6 +14,7 @@ import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 
 vi.mock('./orders/useOrdersObjectFetcher', { spy: true });
+vi.mock('@stamhoofd/components/containers/AsyncComponent', { spy: true });
 
 test('updates grouping for distinct time ranges, checkout types and payment methods as the webshop changes', async () => {
     const platform = Platform.create({});
@@ -105,4 +108,69 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
         await expect.element(grouping).toHaveValue('');
         expect(options()).not.toContain(field);
     }
+});
+
+test('does not navigate to the first row when opening an unloaded selection from the menu after reversing the sort', async () => {
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('table-list-view');
+    const context = new SessionContext(null, platform);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    const preview = WebshopPreview.create({});
+    const manager = new WebshopManager(context, reactive(preview) as WebshopPreview);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    await page.viewport(1100, 800);
+    const orders = Array.from({ length: 120 }, (_, i) => PrivateOrder.create({ id: String(i), number: i + 1, webshopId: preview.id }));
+    await new OrdersStore({ database: manager.database }).putAll(orders);
+    const props = { webshopManager: manager };
+    const present = vi.fn().mockResolvedValue(undefined);
+    render(WebshopOrdersView, {
+        props,
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                navigation_currentComponent: new ComponentWithProperties(WebshopOrdersView, props),
+                reactive_navigation_present: present,
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+    const first = () => document.querySelector<HTMLElement>('[data-testid=table-row]');
+    await expect.poll(() => first()?.textContent ?? '').toContain('#120');
+    first()!.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    await page.getByRole('button', { name: 'Weergave' }).click();
+    const direction = page.getByRole('combobox', { name: 'Volgorde rijen' });
+    // Keep the last page pending while opening the selection, even if the table prefetches it.
+    const fetcher: ReturnType<typeof useOrdersObjectFetcher> = vi.mocked(useOrdersObjectFetcher).mock.results.at(-1)!.value;
+    const fetch = fetcher.fetch.bind(fetcher);
+    const nextPage = new Promise<void>((resolve) => {
+        onTestFinished(() => resolve());
+    });
+    vi.spyOn(fetcher, 'fetch').mockImplementation(async (request, options) => {
+        if (request.pageFilter && request.sort[0]?.order === SortItemDirection.ASC) {
+            await nextPage;
+            return { results: [] };
+        }
+        return fetch(request, options);
+    });
+    await direction.selectOptions('ASC');
+    await userEvent.keyboard('{Escape}');
+    await expect.poll(() => first()?.textContent ?? '').toMatch(/#1\b/);
+    await page.getByTestId('more-button').click();
+    const { actions, selection, singleSelection } = present.mock.calls.at(-1)![0].components[0].properties;
+    const open = actions.find((action: TableAction<PrivateOrderWithTickets>) => action.icon === 'eye');
+    await open.handle(singleSelection ?? selection);
+    const detail = vi.mocked(AsyncComponent).mock.calls.at(-1)![1] as {
+        initialOrder: PrivateOrder;
+        getNext: (order: PrivateOrder) => PrivateOrder | undefined;
+        getPrevious: (order: PrivateOrder) => PrivateOrder | undefined;
+    };
+    expect(detail.initialOrder.number).toBe(120);
+    expect(detail.getPrevious(detail.initialOrder)).toBeUndefined();
+    expect(detail.getNext(detail.initialOrder)).toBeUndefined();
 });
