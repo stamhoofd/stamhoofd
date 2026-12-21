@@ -80,6 +80,7 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import STToolbar from '@stamhoofd/components/navigation/STToolbar.vue';
+import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage';
 import Spinner from '@stamhoofd/components/Spinner.vue';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import type { Product, ProductDateRange } from '@stamhoofd/structures';
@@ -88,7 +89,7 @@ import { Formatter } from '@stamhoofd/utility';
 
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import type { Ref } from 'vue';
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
 import { isSyncCancelled } from '../repositories/syncProgress';
 import TicketSyncProgressRing from './TicketSyncProgressRing.vue';
@@ -106,6 +107,11 @@ const noDatabaseSupport = ref(false);
 const loadErrorBox = ref<ErrorBox | null>(null);
 let didReadDisabledProducts = false;
 const { isCatchingUp, progressPercentage } = useTicketSync(() => props.webshopManager);
+
+let active = true;
+onBeforeUnmount(() => {
+    active = false;
+});
 
 function handleSyncError(signal: AbortSignal, error: unknown) {
     if (!isSyncCancelled(signal, error)) {
@@ -148,6 +154,23 @@ function created() {
         if (isSupported) {
             // Start downloading before the scanner opens, so tickets are available sooner
             await manager.syncAll({ verifyOrderAccess: true });
+            await manager.tickets.recoverLegacyScans(signal, async (count) => {
+                if (!active) {
+                    return false;
+                }
+                const confirmed = await CenteredMessage.confirm({
+                    title: $t('Oude ticketwijzigingen herstellen?'),
+                    description: $t('Op dit toestel staan nog {count} niet-verstuurde ticketwijzigingen uit een oudere versie. Als je ze nu verstuurt met je huidige account, kunnen ze recentere scans of correcties overschrijven.', { count }),
+                    requireCheckbox: $t('Ik heb deze wijzigingen zelf gemaakt en wil ze versturen.'),
+                    confirmText: $t('Herstellen en versturen'),
+                    cancelText: $t('Later'),
+                });
+                if (!confirmed || !active) {
+                    return false;
+                }
+                await manager.assertCachedOrderAccess(signal);
+                return active;
+            });
         }
     }).catch(error => handleSyncError(signal, error));
 }

@@ -1,5 +1,5 @@
 <template>
-    <div class="st-view order-view" data-testid="order-view">
+    <div v-if="canShowOrder" class="st-view order-view" data-testid="order-view">
         <STNavigationBar :title="$t(`%x3`) + order.number">
             <template #right>
                 <button v-if="hasPrevious || hasNext" v-tooltip="$t('%VO')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
@@ -326,13 +326,14 @@
             <PriceBreakdownBox :price-breakdown="order.data.priceBreakown" />
         </main>
     </div>
+    <STNavigationBar v-else />
 </template>
 
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
-import { isSyncCancelled } from '../repositories/syncProgress';
+import { isSyncAccessDenied, isSyncCancelled } from '../repositories/syncProgress';
 import { usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import EmailAddress from '@stamhoofd/components/email/EmailAddress.vue';
@@ -386,7 +387,7 @@ const { hasNext, hasPrevious, goBack, goForward } = useBackForward('initialOrder
 const webshop = computed(() => props.webshopManager.webshop);
 const auth = useAuth();
 
-props.webshopManager.loadWebshopIfNeeded().catch(reportCaughtException('browser.dashboard.order_view'));
+const canShowOrder = ref(false);
 
 const isMissingPayments = computed(() => order.value.payments.reduce((a, b) => a + b.price, 0) !== order.value.totalToPay);
 const didChangePrice = computed(() => order.value.balanceItems.flatMap(b => b.payments).length > 1 || isMissingPayments.value);
@@ -594,14 +595,10 @@ function created() {
     props.webshopManager.tickets.patchesEventBus.addListener(owner, 'patched', tickets => onNewTicketPatches(tickets));
     props.webshopManager.orders.eventBus.addListener(owner, 'deleted', orders => onOrdersDeleted(orders));
 
-    if (hasTickets.value) {
-        recheckTickets();
-    }
-
     // Listen for patches in payments (a new refund is not in order.payments yet, but its
     // reversingPaymentId references the payment of the order that is being refunded)
     GlobalEventBus.addListener(owner, 'paymentPatch', async (payment) => {
-        if (payment && payment.id && order.value.payments.find(p => p.id === payment.id as string || p.id === payment.reversingPaymentId as string)) {
+        if (canShowOrder.value && payment && payment.id && order.value.payments.find(p => p.id === payment.id as string || p.id === payment.reversingPaymentId as string)) {
             const signal = props.webshopManager.syncSignal;
             try {
                 await downloadNewOrders();
@@ -619,6 +616,7 @@ function created() {
 }
 
 onBeforeUnmount(() => {
+    canShowOrder.value = false;
     props.webshopManager.tickets.eventBus.removeListener(owner);
     props.webshopManager.tickets.patchesEventBus.removeListener(owner);
     props.webshopManager.orders.eventBus.removeListener(owner);
@@ -626,43 +624,95 @@ onBeforeUnmount(() => {
 
 created();
 
-function recheckTickets() {
-    if (hasTickets.value) {
-        const signal = props.webshopManager.syncSignal;
-        loadingTickets.value = true;
-        props.webshopManager.tickets.getForOrder(order.value.id, true).then((tickets) => {
-            order.value.tickets = tickets;
-            loadingTickets.value = false;
-        }).catch((e) => {
-            loadingTickets.value = false;
-            if (!isSyncCancelled(signal, e)) {
-                reportBrowserException('browser.dashboard.order_view', e);
-                console.error(e);
-            }
-        }).finally(() => {
-            if (!signal.aborted) {
-                downloadNewTickets();
-            }
-        });
-    }
+function hideOrder(error: unknown) {
+    canShowOrder.value = false;
+    Toast.fromError(error).show();
 }
+
+// Navigation can reuse the detail with a different order. Do not expose the new
+// row or publish the previous row's late tickets before rechecking access.
+watch(order, async (current, _, onCleanup) => {
+    const manager = props.webshopManager;
+    const signal = manager.syncSignal;
+    let active = true;
+    onCleanup(() => {
+        active = false;
+    });
+    canShowOrder.value = false;
+    try {
+        await manager.assertCachedOrderAccess(signal);
+        if (!active) {
+            return;
+        }
+        manager.loadWebshopIfNeeded().catch(reportCaughtException('browser.dashboard.order_view'));
+        canShowOrder.value = true;
+        if (!hasTickets.value) {
+            return;
+        }
+        loadingTickets.value = true;
+        const loaded = await manager.tickets.getForOrder(current.id, true);
+        if (!active) {
+            return;
+        }
+        await manager.assertCachedOrderAccess(signal);
+        if (active && canShowOrder.value) {
+            current.tickets = loaded;
+        }
+    } catch (error) {
+        if (!active || isSyncCancelled(signal, error)) {
+            return;
+        }
+        if (!canShowOrder.value || isSyncAccessDenied(error)) {
+            hideOrder(error);
+            return;
+        }
+        reportBrowserException('browser.dashboard.order_view', error);
+    } finally {
+        if (active) {
+            loadingTickets.value = false;
+        }
+    }
+    if (active && canShowOrder.value && !signal.aborted) {
+        downloadNewTickets();
+    }
+}, { immediate: true });
 
 function getName(paymentMethod: PaymentMethod): string {
     return Formatter.capitalizeFirstLetter(PaymentMethodHelper.getName(paymentMethod, order.value.data.paymentContext));
 }
 
-async function onNewTickets(tickets: TicketPrivate[]) {
+async function updateVisibleTickets(update: () => void) {
+    const current = order.value;
     const signal = props.webshopManager.syncSignal;
-    const relevant = tickets.filter(ticket => ticket.orderId === order.value.id);
-    const updated = await props.webshopManager.tickets.withPendingPatches(relevant);
-    if (!signal.aborted) {
-        order.value.addTickets(updated);
+    try {
+        await props.webshopManager.assertCachedOrderAccess(signal);
+        if (canShowOrder.value && current === order.value) {
+            update();
+        }
+    } catch (error) {
+        if (!isSyncCancelled(signal, error) && current === order.value && canShowOrder.value) {
+            hideOrder(error);
+        }
     }
 }
 
-function onNewTicketPatches(patches: AutoEncoderPatchType<TicketPrivate>[]) {
-    order.value.addTicketPatches(patches);
-    return Promise.resolve();
+async function onNewTickets(tickets: TicketPrivate[]) {
+    const current = order.value;
+    const relevant = tickets.filter(ticket => ticket.orderId === current.id);
+    if (!canShowOrder.value || !relevant.length) {
+        return;
+    }
+    const signal = props.webshopManager.syncSignal;
+    const updated = await props.webshopManager.tickets.withPendingPatches(relevant);
+    if (!signal.aborted && canShowOrder.value && current === order.value) {
+        await updateVisibleTickets(() => current.addTickets(updated));
+    }
+}
+
+async function onNewTicketPatches(patches: AutoEncoderPatchType<TicketPrivate>[]) {
+    if (canShowOrder.value) {
+        await updateVisibleTickets(() => order.value.addTicketPatches(patches));
+    }
 }
 
 async function downloadNewOrders() {
@@ -670,12 +720,19 @@ async function downloadNewOrders() {
 }
 
 function downloadNewTickets() {
-    if (!hasTickets.value) {
+    if (!canShowOrder.value || !hasTickets.value) {
         return;
     }
     const signal = props.webshopManager.syncSignal;
     props.webshopManager.tickets.fetchAllUpdated().catch((e: Error) => {
-        if (!isSyncCancelled(signal, e) && tickets.value.length === 0) {
+        if (isSyncCancelled(signal, e)) {
+            return;
+        }
+        if (isSyncAccessDenied(e)) {
+            hideOrder(e);
+            return props.webshopManager.rememberOrderDenial(signal);
+        }
+        if (tickets.value.length === 0) {
             if (Request.isNetworkError(e)) {
                 new Toast($t('%Zos'), 'error red').show();
             } else {

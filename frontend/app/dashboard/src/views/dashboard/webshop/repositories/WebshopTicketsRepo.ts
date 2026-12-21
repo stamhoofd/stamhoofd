@@ -321,6 +321,26 @@ export class WebshopTicketsRepo {
         await this.store.streamAll(callback, signal);
     }
 
+    async recoverLegacyScans(signal: AbortSignal, confirm: (count: number) => Promise<boolean>) {
+        signal.throwIfAborted();
+        if (!this.apiClient.canScan(this.database.userId)) {
+            return;
+        }
+        const patches = await this.patchesStore.legacyScans(signal);
+        signal.throwIfAborted();
+        if (!patches.length || !await confirm(patches.length) || !this.apiClient.canScan(this.database.userId)) {
+            return;
+        }
+        signal.throwIfAborted();
+        const claimed = await this.patchesStore.claimLegacyScans(patches, signal);
+        signal.throwIfAborted();
+        if (claimed.length) {
+            await this.patchesEventBus.sendEvent('patched', claimed);
+            signal.throwIfAborted();
+            await this.trySavePatches();
+        }
+    }
+
     async streamAllPatches(callback: (ticket: AutoEncoderPatchType<TicketPrivate>) => void): Promise<void> {
         await this.patchesStore.streamAll(callback);
     }
@@ -341,24 +361,13 @@ export class WebshopTicketsRepo {
         try {
             patched = await this.apiClient.patchAll(patches);
         } catch (e) {
-            if (isSimpleErrors(e)) {
-                for (const error of e.errors) {
-                    signal?.throwIfAborted();
-                    if (error.hasCode('ticket_not_found')) {
-                        const id = error.field;
-
-                        // remove patch for this ticket
-                        const patch = patches.find(i => i.id === id);
-                        if (patch && patch.secret) {
-                            console.info('Deleted invalid patch for deleted ticket ' + patch.secret);
-                            try {
-                                // todo
-                                await this.patchesStore.delete(patch.secret);
-                            } catch (q) {
-                                console.error(q);
-                            }
-                        }
-                    }
+            // The endpoint reports missing IDs only after saving every valid ticket.
+            // Never replay those successful scans on the next connection.
+            if (isSimpleErrors(e) && e.errors.every(error => error.hasCode('ticket_not_found') && error.field)) {
+                const missing = new Set(e.errors.map(error => error.field));
+                const accepted = await this.store.confirmPartialBatch(confirmation, revision, missing);
+                if (!signal?.aborted && accepted.length) {
+                    await this.eventBus.sendEvent('fetched', accepted);
                 }
             }
             throw e;
@@ -467,6 +476,46 @@ export class WebshopTicketsStore {
                 } else {
                     // no more results
                     resolve();
+                }
+            };
+        });
+    }
+
+    /** Mixed responses contain no ticket bodies. Apply the accepted changes only to
+     * tickets that have not been updated by another download since the PATCH began. */
+    async confirmPartialBatch({ db, patches }: ScanConfirmation, revision: number, missing: ReadonlySet<string | null | undefined>) {
+        return new Promise<TicketPrivate[]>((resolve, reject) => {
+            const transaction = ticketWriteTransaction(db, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName);
+            WebshopTicketPatchesStore.deleteIfUnchanged(transaction, patches, this.database.userId);
+            const tickets = transaction.objectStore(WebshopTicketsStore.storeName);
+            const settings = transaction.objectStore(WebshopSettingsStore.storeName);
+            const accepted: TicketPrivate[] = [];
+            transaction.oncomplete = () => resolve(accepted);
+            transaction.onabort = () => reject(transaction.error);
+            const key = WebshopSettingsKeys.TicketPatchRevision;
+            const latest = settings.get(key);
+            latest.onsuccess = () => {
+                const next = (latest.result ?? 0) + 1;
+                settings.put(next, key);
+                for (const patch of patches) {
+                    if (missing.has(patch.id)) {
+                        continue;
+                    }
+                    const written = settings.get([key, patch.id]);
+                    const read = tickets.get(patch.secret!);
+                    read.onsuccess = () => {
+                        if (!read.result || (written.result ?? 0) > revision) {
+                            return;
+                        }
+                        const ticket = TicketPrivate.decode(new ObjectData(read.result, { version: Version }));
+                        if (ticket.id !== patch.id) {
+                            return;
+                        }
+                        const updated = ticket.patch(patch);
+                        tickets.put(updated.encode({ version: Version }));
+                        settings.put(next, [key, updated.id]);
+                        accepted.push(updated);
+                    };
                 }
             };
         });
@@ -608,24 +657,56 @@ export class WebshopTicketPatchesStore {
         }
     }
 
-    async delete(secret: string) {
+    async legacyScans(signal: AbortSignal) {
         const db = await this.database.get();
+        signal.throwIfAborted();
+        const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
+        const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
+        // Array keys sort after all string keys in IndexedDB.
+        const read = store.getAll(IDBKeyRange.bound('', [], false, true));
+        return new Promise<AutoEncoderPatchType<TicketPrivate>[]>((resolve, reject) => {
+            transaction.onabort = () => reject(transaction.error);
+            read.onsuccess = () => {
+                try {
+                    const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
+                    resolve(new ArrayDecoder(decoder).decode(new ObjectData(read.result, { version: Version })));
+                } catch (error) {
+                    reject(error);
+                }
+            };
+        });
+    }
 
-        return new Promise<void>((resolve, reject) => {
+    async claimLegacyScans(patches: AutoEncoderPatchType<TicketPrivate>[], signal: AbortSignal) {
+        const db = await this.database.get();
+        signal.throwIfAborted();
+        const userId = this.database.userId;
+        if (!userId) {
+            return [];
+        }
+        return new Promise<AutoEncoderPatchType<TicketPrivate>[]>((resolve, reject) => {
             const transaction = ticketWriteTransaction(db, WebshopTicketPatchesStore.storeName);
-
-            transaction.oncomplete = () => {
-                resolve();
-            };
-
-            transaction.onerror = (event) => {
-                // Don't forget to handle errors!
-                reject(event);
-            };
-
-            // Do the actual saving
-            const ticketPatches = transaction.objectStore(WebshopTicketPatchesStore.storeName);
-            ticketPatches.delete([this.database.userId ?? '', secret]);
+            const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
+            const claimed: AutoEncoderPatchType<TicketPrivate>[] = [];
+            transaction.oncomplete = () => resolve(claimed);
+            transaction.onabort = () => reject(transaction.error);
+            for (const patch of patches) {
+                const secret = patch.secret!;
+                const key = [userId, secret];
+                const current = store.get(key);
+                const legacy = store.get(secret);
+                legacy.onsuccess = () => {
+                    // Another tab may have claimed or changed the record during confirmation.
+                    if (!legacy.result || JSON.stringify(legacy.result) !== JSON.stringify(patch.encode({ version: Version }))) {
+                        return;
+                    }
+                    if (!current.result) {
+                        store.add({ secret: key, patch: legacy.result });
+                        claimed.push(patch);
+                    }
+                    store.delete(secret);
+                };
+            }
         });
     }
 
