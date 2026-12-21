@@ -166,9 +166,37 @@ describe('filter builders of tables', () => {
         expect(builders.length).toBeGreaterThan(100);
         expect(builders.filter(b => !b.icon || !iconNames.has(b.icon)).map(b => `${b.name}: ${b.icon}`)).toEqual([]);
 
+        // A layer is only half of an icon that is drawn as two stacked layers
+        expect(builders.filter(b => b.icon && /-layer-\d+$/.test(b.icon)).map(b => `${b.name}: ${b.icon}`)).toEqual([]);
+
         // Groups that can't be created only read saved filters
         const groupBuilders = builders.filter((b): b is GroupUIFilterBuilder => b instanceof GroupUIFilterBuilder && b.allowCreation !== false);
         expect(groupBuilders.filter(b => b.creatableBuilderGroups.length === 0).map(b => b.name)).toEqual([]);
+    });
+});
+
+describe('user account filters', () => {
+    test('use the star icon for responsibilities and the privacy icon for permissions', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const platform = createPlatform();
+        let builders: UIFilterBuilder[] = [];
+        render(defineComponent({
+            setup() {
+                builders = useGetUserAccountUIFilterBuilders().getUserAccountUIFilterBuilders();
+                return () => null;
+            },
+        }), {
+            global: {
+                provide: {
+                    $context: createContext(platform, null),
+                },
+            },
+        });
+
+        const iconOf = (name: string) => builders.find(b => b.name === name)?.icon;
+        expect(iconOf($t('%aAB'))).toBe('star');
+        expect(iconOf($t('%a9n'))).toBe('privacy');
+        expect(iconOf($t('%a9l'))).toBe('privacy');
     });
 });
 
