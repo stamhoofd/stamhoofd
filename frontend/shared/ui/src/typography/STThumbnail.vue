@@ -19,7 +19,8 @@
                 <STCountBadge :count="count" size="small" />
             </span>
             <span v-else-if="badge" class="badge" :data-variant="badgeVariant === 'gray' ? 'gray' : undefined">
-                <STIcon :name="badge" :variant="badgeVariant === 'gray' ? undefined : badgeVariant" size="small" />
+                <!-- The icon font styles of tiny (the bold glyph, where there is one) and stroke (an outline in the background color), like the legacy avatars -->
+                <STIcon class="tiny stroke" :name="badge" :variant="badgeVariant === 'gray' ? undefined : badgeVariant" size="small" />
             </span>
         </template>
     </span>
@@ -48,7 +49,7 @@ const props = defineProps<{
     variant?: IconVariant | 'gray' | 'white';
     /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. */
     fit?: 'cover' | 'contain';
-    /** Icon in the bottom right corner, such as a status or a waiting list. Only shown at large size. */
+    /** Icon in the bottom right corner, such as a status or a waiting list, with an outline in the background color and the bold variant of the icon where there is one. Only shown at large size. */
     badge?: string;
     /** Color of the badge icon. Defaults to the color of the initials or icon. Gray is the light gray of a pending status. */
     badgeVariant?: IconVariant | 'gray';
@@ -212,6 +213,11 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
             0px 10px 20px 5px rgba(0, 0, 0, 0.03);
     }
 
+    // An image that fills the square has no color of its own: its badge is dark gray, like the legacy avatars with a photo
+    &[data-kind='image']:not([data-fit='contain']) {
+        --st-thumbnail-foreground: #{$color-dark};
+    }
+
     > .image {
         display: block;
         width: 100%;
@@ -289,7 +295,6 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         right: 0;
         bottom: 0;
         display: flex;
-        background: $color-background;
         transform-origin: bottom right;
         transform: scale(var(--st-thumbnail-badge-scale, 1)) translate(50%, 50%);
 
@@ -300,7 +305,6 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     }
 
     > .badge {
-        border-radius: 50%;
         color: var(--st-thumbnail-foreground);
 
         // Same as the legacy gray icon class
@@ -312,6 +316,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     // A ring in the background color around the count, like the aside of the legacy avatars
     > .count {
         padding: 2px;
+        background: $color-background;
         border-radius: 40px;
     }
 

@@ -210,6 +210,9 @@ test('shows a count in the bottom right corner instead of the badge icon, only a
     expect(large.container.querySelector('.badge')).toBeNull();
     // A ring of 2 px in the background color around the 16 px badge, like the aside of the legacy avatars
     expect(cornerRect.height).toBe(20);
+    const background = 'rgb(254, 253, 252)';
+    large.container.style.setProperty('--color-background', background);
+    expect(getComputedStyle(corner).backgroundColor).toBe(background);
     expect(cornerRect.left + cornerRect.width / 2).toBeCloseTo(thumbnail.right, 0);
     expect(cornerRect.top + cornerRect.height / 2).toBeCloseTo(thumbnail.bottom, 0);
 
@@ -291,4 +294,47 @@ test('a contained image is never larger than a small large square', () => {
     container.style.setProperty('--block-width', '20px');
 
     expect(container.querySelector('img')!.getBoundingClientRect().width).toBe(20);
+});
+
+/** The content of ::before of a legacy icon with these classes, as the icon font styles set it. */
+function legacyGlyph(classes: string) {
+    const legacy = document.createElement('span');
+    legacy.className = 'icon ' + classes;
+    document.body.append(legacy);
+    const content = getComputedStyle(legacy, '::before').content;
+    legacy.remove();
+    return content;
+}
+
+test('a badge has the stroke of the legacy avatars instead of a circle', () => {
+    const { container } = render(STThumbnail, { props: { initials: 'JG', badge: 'dot', badgeVariant: 'success', size: 'large' } });
+    const background = 'rgb(254, 253, 252)';
+    container.style.setProperty('--color-background', background);
+    const badge = container.querySelector('.badge')!;
+    const icon = badge.querySelector('.icon')!;
+    const stroke = getComputedStyle(icon, '::after');
+
+    expect(getComputedStyle(badge).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(badge).borderRadius).toBe('0px');
+    expect(stroke.content).toBe(legacyGlyph('dot'));
+    expect(stroke.getPropertyValue('-webkit-text-stroke-width')).toBe('5px');
+    expect(stroke.getPropertyValue('-webkit-text-stroke-color')).toBe(background);
+});
+
+test('a badge uses the bold glyph of an icon, like a legacy tiny icon', () => {
+    const { container } = render(STThumbnail, { props: { initials: 'JG', badge: 'clock', size: 'large' } });
+    const icon = container.querySelector('.badge .icon')!;
+
+    expect(legacyGlyph('tiny clock')).not.toBe(legacyGlyph('clock'));
+    expect(getComputedStyle(icon, '::before').content).toBe(legacyGlyph('tiny clock'));
+    expect(getComputedStyle(icon, '::after').content).toBe(legacyGlyph('tiny clock'));
+    expect(icon.getBoundingClientRect().width).toBe(16);
+});
+
+test('the badge of an image that fills the square is dark gray, like the legacy avatars with a photo', () => {
+    const { container } = render(STThumbnail, { props: { src: welpen, badge: 'clock', size: 'large' } });
+    const dark = 'rgb(1, 2, 3)';
+    container.style.setProperty('--color-dark', dark);
+
+    expect(getComputedStyle(container.querySelector('.badge .icon')!).color).toBe(dark);
 });
