@@ -113,6 +113,21 @@ function created() {
     const ordersEventBus = props.webshopManager.orders.eventBus;
     ordersEventBus.addListener(requestOwner, 'fetched', onNewOrders);
     ordersEventBus.addListener(requestOwner, 'deleted', onDeleteOrders);
+    const tickets = props.webshopManager.tickets;
+    tickets.eventBus.addListener(requestOwner, 'fetched', async (downloaded) => {
+        const signal = props.webshopManager.syncSignal;
+        const byOrder = new Map(orders.value.map(order => [order.id, order]));
+        const current = await tickets.withPendingPatches(downloaded.filter(ticket => byOrder.has(ticket.orderId)));
+        if (signal.aborted) {
+            return;
+        }
+        for (const ticket of current) {
+            byOrder.get(ticket.orderId)?.addTickets([ticket]);
+        }
+    });
+    tickets.patchesEventBus.addListener(requestOwner, 'patched', (patches) => {
+        PrivateOrderWithTickets.addTicketPatches(orders.value, patches);
+    });
 
     reload();
     loadOrders().catch(reportCaughtException('browser.dashboard.webshop_seating_view'));

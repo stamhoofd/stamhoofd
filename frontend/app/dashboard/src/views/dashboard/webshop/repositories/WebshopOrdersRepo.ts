@@ -470,6 +470,7 @@ export class WebshopOrdersRepo {
     }
 
     async stream(options: {
+        signal?: AbortSignal;
         callback: (data: PrivateOrder) => void;
         filter?: StamhoofdFilter;
         limit?: number;
@@ -796,10 +797,11 @@ export class WebshopOrdersRepo {
     }
 
     /** Streaming cannot encounter a new order whose initial write failed. */
-    async hasUnresolvedPayments() {
+    async hasUnresolvedPayments(signal?: AbortSignal) {
         const pendingTokens = this.store.pendingPaymentTokens();
-        for (const id of await this.store.paymentMarkerIds()) {
-            if (this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id, pendingTokens)) {
+        for (const id of await this.store.paymentMarkerIds(signal)) {
+            signal?.throwIfAborted();
+            if (this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id, pendingTokens, undefined, signal)) {
                 return true;
             }
         }

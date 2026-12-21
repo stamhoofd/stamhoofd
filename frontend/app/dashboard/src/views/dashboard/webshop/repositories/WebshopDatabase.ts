@@ -381,13 +381,11 @@ function initWebshopTicketsStore({ oldVersion, database, transaction }: { oldVer
     }
 }
 
-function initWebshopTicketPatchesStore({ oldVersion, database, transaction }: { oldVersion: number; database: IDBDatabase; transaction: IDBTransaction | null }) {
+function initWebshopTicketPatchesStore({ oldVersion, database }: { oldVersion: number; database: IDBDatabase; transaction: IDBTransaction | null }) {
     const storeName: WebshopStoreName = 'ticketPatches';
 
+    // Unlike downloaded tickets, these local scans cannot be restored from the server.
     if (oldVersion < 1) {
         database.createObjectStore(storeName, { keyPath: 'secret' });
-    } else if (transaction) {
-        const storeToClear = transaction.objectStore(storeName);
-        storeToClear.clear();
     }
 }

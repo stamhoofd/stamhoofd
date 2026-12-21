@@ -239,6 +239,7 @@ async function loadOrderGraph(range: DateOption, type: 'revenue' | 'count'): Pro
 
     return await createGroupedChart(range, async (callback) => {
         await props.webshopManager.orders.stream({
+            signal,
             callback: (order: Order) => {
                 if (order.status !== OrderStatus.Canceled && order.status !== OrderStatus.Deleted && !orderIds.has(order.id)) {
                 // Check in range
@@ -269,6 +270,7 @@ async function loadScanGraph(range: DateOption, filterVouchers: boolean): Promis
         const voucherItemMap = new Set<string>();
 
         await props.webshopManager.orders.stream({
+            signal,
             callback: (order: Order) => {
                 if (order.status !== OrderStatus.Canceled && order.status !== OrderStatus.Deleted && !orderIds.has(order.id)) {
                     orderIds.add(order.id);
@@ -463,6 +465,7 @@ async function reload() {
             if (isSyncCancelled(signal, error) || !await settings.get<boolean>(key)) {
                 throw error;
             }
+            signal.throwIfAborted();
             reportBrowserException('browser.dashboard.webshop_statistics_view', error);
             syncError ??= error;
         };
@@ -475,6 +478,7 @@ async function reload() {
 
         signal.throwIfAborted();
         await props.webshopManager.orders.stream({
+            signal,
             callback: (order: Order) => {
                 if (order.status !== OrderStatus.Canceled && order.status !== OrderStatus.Deleted && !orderIds.has(order.id)) {
                     orderIds.add(order.id);
@@ -514,7 +518,9 @@ async function reload() {
             } });
 
         signal.throwIfAborted();
-        if (syncError && await orders.hasUnresolvedPayments()) {
+        const unresolved = syncError && await orders.hasUnresolvedPayments(signal);
+        signal.throwIfAborted();
+        if (syncError && unresolved) {
             Toast.fromError(formDisplayError(syncError)).show();
             return;
         }
@@ -561,7 +567,7 @@ async function reload() {
                     totalScannedTickets += (ticket.scannedAt ? 1 : 0);
                     totalTickets += 1;
                 }
-            });
+            }, signal);
         }
 
         signal.throwIfAborted();

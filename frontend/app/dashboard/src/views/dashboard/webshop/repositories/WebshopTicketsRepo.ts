@@ -291,8 +291,8 @@ export class WebshopTicketsRepo {
         }
     }
 
-    async streamAll(callback: (ticket: TicketPrivate) => void): Promise<void> {
-        await this.store.streamAll(callback);
+    async streamAll(callback: (ticket: TicketPrivate) => void, signal?: AbortSignal): Promise<void> {
+        await this.store.streamAll(callback, signal);
     }
 
     async streamAllPatches(callback: (ticket: AutoEncoderPatchType<TicketPrivate>) => void): Promise<void> {
@@ -404,8 +404,10 @@ export class WebshopTicketsStore {
         return undefined;
     }
 
-    async streamAll(callback: (ticket: TicketPrivate) => void): Promise<void> {
+    async streamAll(callback: (ticket: TicketPrivate) => void, signal?: AbortSignal): Promise<void> {
+        signal?.throwIfAborted();
         const db = await this.database.get();
+        signal?.throwIfAborted();
 
         await new Promise<void>((resolve, reject) => {
             const transaction = db.transaction([WebshopTicketsStore.storeName], 'readonly');
@@ -420,6 +422,10 @@ export class WebshopTicketsStore {
 
             const request = objectStore.openCursor();
             request.onsuccess = (event: any) => {
+                if (signal?.aborted) {
+                    reject(signal.reason);
+                    return;
+                }
                 const cursor = event.target.result;
                 if (cursor) {
                     const rawOrder = cursor.value;
