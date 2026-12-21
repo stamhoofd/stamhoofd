@@ -48,9 +48,36 @@ test('keeps the drag ghost under the dragged item when an ancestor is the contai
         return element!;
     });
 
+    // The row stays as an empty space where it will drop, and the ghost that follows the pointer is faded
+    expect(getComputedStyle(item.querySelector('.middle')!).visibility).toBe('hidden');
+    expect(getComputedStyle(ghost).opacity).toBe('0.8');
+
     // The ghost follows the pointer through its transform; only its starting position matters here
     ghost.style.transform = 'none';
     const ghostRect = ghost.getBoundingClientRect();
     expect(ghostRect.left).toBeCloseTo(itemRect.left, 0);
     expect(ghostRect.top).toBeCloseTo(itemRect.top, 0);
+});
+
+test('fades and slides rows in and out with animation, also disabled and full-border rows', () => {
+    const { container } = render(() => h(STList, { withAnimation: true }, () => [
+        h(STListItem, { key: 'a', disabled: true }, () => 'Kapoenen'),
+        h(STListItem, { key: 'b', class: 'full-border' }, () => 'Welpen'),
+        h(STListItem, { key: 'c', class: 'full-border' }, () => 'Jonggivers'),
+    ]));
+    const [entering, startsLeaving, leaving] = container.querySelectorAll<HTMLElement>('.st-list-item');
+
+    entering.classList.add('list-enter-active', 'list-enter-from');
+    entering.getAnimations().forEach(transition => transition.finish());
+    expect([getComputedStyle(entering).opacity, getComputedStyle(entering).transform]).toEqual(['0', 'matrix(1, 0, 0, 1, 30, 0)']);
+
+    // A row whose enter was cancelled keeps list-enter-from without list-enter-active, and stays hidden while it leaves
+    startsLeaving.classList.add('list-enter-from', 'list-leave-active', 'list-leave-from');
+    startsLeaving.getAnimations().forEach(transition => transition.finish());
+    expect(getComputedStyle(startsLeaving).opacity).toBe('0');
+    expect(getComputedStyle(startsLeaving).position).toBe('absolute');
+
+    leaving.classList.add('list-leave-active', 'list-leave-to');
+    leaving.getAnimations().forEach(transition => transition.finish());
+    expect([getComputedStyle(leaving).position, getComputedStyle(leaving).opacity]).toEqual(['absolute', '0']);
 });
