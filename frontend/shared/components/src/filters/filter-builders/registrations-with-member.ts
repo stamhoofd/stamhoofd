@@ -42,7 +42,7 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
     const auth = useAuth();
     const app = useAppContext();
 
-    const { loading, getRegistrationFilters } = useAdvancedRegistrationsUIFilterBuilders();
+    const { loading, getRegistrationFilters, choosableOptionCheck } = useAdvancedRegistrationsUIFilterBuilders();
     const { loading: loadingMembershipFilters, builderGroups: membershipFilters } = useAdvancedPlatformMembershipUIFilterBuilders();
     const { getOrganizationUIFilterBuilderGroups } = useGetOrganizationUIFilterBuilders({ onlyBaseFilters: true });
     const financialSupportSettings = useFinancialSupportSettings();
@@ -117,6 +117,7 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
             membershipFilters,
             groupsRelationFetcher,
             eventGroupsRelationFetcher,
+            choosableOptionCheck,
             // The table returns registrations, so a number of members per group is never the number of rows
             scope: { type: 'limited', periodId },
         });

@@ -63,6 +63,13 @@ class HistoryManagerStatic {
 
     pageLoadedAt = Date.now();
 
+    /**
+     * The URL that replaced a URL of a state, such as when a view writes its filter in its URL. A view presented without
+     * a URL of its own, such as a sheet, inherited the URL of the view below it and sets it on its own state: it gets
+     * the newest URL instead.
+     */
+    private replacedUrls = new WeakMap<ReactiveUrl, ReactiveUrl>();
+
     listeners: Map<unknown, () => void> = new Map();
 
     addListener(owner: unknown, handler: () => void) {
@@ -195,40 +202,15 @@ class HistoryManagerStatic {
             console.log('Set url: ' + url?.url + ', for index ' + index + ' with current counter: ' + this.counter, title);
         }
 
+        url = this.getNewestUrl(url);
+
         if (index === undefined || index === this.counter) {
             const state = this.states[this.states.length - 1];
-            const count = state.index;
-
-            // We throttle to prevent changing the url so many times
-            if (this.changeUrlTimeout) {
-                clearTimeout(this.changeUrlTimeout);
-            }
-
-            const didJustLoadPage = Date.now() - this.pageLoadedAt < 2_000;
-            this.changeUrlTimeout = setTimeout(() => {
-                this.changeUrlTimeout = null;
-                if (this.counter !== count || (state.url !== url)) {
-                    return;
-                }
-                this.addToQueue(() => {
-                    if (this.counter !== count || (state.url !== url)) {
-                        return;
-                    }
-                    if (this.debug) {
-                        console.log('history.replaceState', count, url);
-                    }
-                    const formattedUrl = this.resolveUrl(count);
-                    history.replaceState({ counter: count }, '', formattedUrl);
-                    if (state.title) {
-                        window.document.title = this.formatTitle(state.title); // use state title here, because could have changed already
-                    }
-                });
-            }, didJustLoadPage ? 200 : 20);
-
-            state.url = url;
+            this.replaceStateUrl(state, url);
             if (title) {
                 state.title = title;
             }
+            this.replaceCurrentUrl();
         } else {
             const state = this.states[index];
             if (!state) {
@@ -246,11 +228,77 @@ class HistoryManagerStatic {
                     console.info('Changed url for old state: ' + state.index + ' to ' + url);
                 }
             }
-            state.url = url;
+            const currentUrl = this.getStateUrl(this.counter);
+            this.replaceStateUrl(state, url);
             if (title) {
                 state.title = title;
             }
+
+            // The current state can have the URL of this state, such as for a sheet on top of it
+            if (this.getStateUrl(this.counter) !== currentUrl) {
+                this.replaceCurrentUrl();
+            }
         }
+    }
+
+    private getNewestUrl(url: HistoryUrl): HistoryUrl {
+        let newest = url;
+        while (newest && this.replacedUrls.has(newest)) {
+            newest = this.replacedUrls.get(newest)!;
+        }
+        return newest;
+    }
+
+    /**
+     * Sets the URL of a state, and of the later states that inherited its previous URL. A state that inherited its
+     * previous URL from an earlier state, such as a popup, only changes its own URL.
+     */
+    private replaceStateUrl(state: HistoryState, url: HistoryUrl) {
+        const previous = state.url;
+        const isInherited = this.states.some(earlier => earlier.index < state.index && earlier.url === previous);
+        if (previous && url && previous !== url && !isInherited) {
+            this.replacedUrls.set(previous, url);
+            for (const later of this.states) {
+                if (later.index > state.index && later.url === previous) {
+                    later.url = url;
+                }
+            }
+        }
+        state.url = url;
+    }
+
+    /**
+     * Writes the URL of the current state in the address bar. Throttled to prevent changing the URL many times.
+     */
+    private replaceCurrentUrl() {
+        const state = this.states[this.states.length - 1];
+        const count = state.index;
+        const url = this.getStateUrl(count);
+
+        if (this.changeUrlTimeout) {
+            clearTimeout(this.changeUrlTimeout);
+        }
+
+        const didJustLoadPage = Date.now() - this.pageLoadedAt < 2_000;
+        this.changeUrlTimeout = setTimeout(() => {
+            this.changeUrlTimeout = null;
+            if (this.counter !== count || this.getStateUrl(count) !== url) {
+                return;
+            }
+            this.addToQueue(() => {
+                if (this.counter !== count || this.getStateUrl(count) !== url) {
+                    return;
+                }
+                if (this.debug) {
+                    console.log('history.replaceState', count, url);
+                }
+                const formattedUrl = this.resolveUrl(count);
+                history.replaceState({ counter: count }, '', formattedUrl);
+                if (state.title) {
+                    window.document.title = this.formatTitle(state.title); // use state title here, because could have changed already
+                }
+            });
+        }, didJustLoadPage ? 200 : 20);
     }
 
     // Call this when url formatting or prefix has changed

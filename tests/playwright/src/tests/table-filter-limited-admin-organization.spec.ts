@@ -93,6 +93,10 @@ test.describe('The filters of an admin with limited rights @filter-limited-admin
     async function filterOnGivers(page: Page) {
         await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
         const sheet = page.locator('.positionable-sheet');
+        // There are no activities or waiting lists the admin can read, so those filters would open to an empty list
+        await expect(sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true })).toBeVisible();
+        await expect(sheet.getByRole('option', { name: 'Activiteit', exact: true })).toHaveCount(0);
+        await expect(sheet.getByRole('option', { name: 'Wachtlijst', exact: true })).toHaveCount(0);
         await sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
         await expect(sheet.getByRole('option', { name: /Givers/ })).toBeVisible();
         await expect(sheet.getByRole('option', { name: /Welpen/ })).toBeVisible();
@@ -116,7 +120,7 @@ test.describe('The filters of an admin with limited rights @filter-limited-admin
 
         // The same filter on a group the admin cannot read, such as in a link from an admin with more rights
         await filterOnGivers(page);
-        // Escape goes back one view at a time; the URL gets the filter once the sheet is closed
+        // Escape goes back one view at a time
         await expect(async () => {
             await page.keyboard.press('Escape');
             await expect(page.locator('.positionable-sheet')).toHaveCount(0, { timeout: 500 });

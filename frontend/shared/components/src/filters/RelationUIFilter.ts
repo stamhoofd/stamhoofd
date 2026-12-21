@@ -130,7 +130,7 @@ export class RelationFilterBuilder<T extends string | number | Date | null | boo
     readonly wrapFilter?: UIFilterWrapper | null;
     readonly unwrapFilter?: UIFilterUnwrapper | null;
     readonly wrapper?: WrapperFilter;
-    readonly allowCreation?: boolean;
+    private readonly allowCreationOption?: boolean | (() => boolean);
     readonly icon?: string;
     readonly keywords?: string[];
     readonly relationFetcher: RelationFetcher<any, T>;
@@ -143,19 +143,26 @@ export class RelationFilterBuilder<T extends string | number | Date | null | boo
      */
     private readonly defaultOptions: RelationFilterOption<T>[];
 
-    constructor(data: { key: string; name: string; icon?: string; keywords?: string[]; type?: string; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean; relationFetcher: RelationFetcher<any, T>; defaultOptions?: RelationFilterOption<T>[]; viewProperties?: RelationUIFilterViewOptions<T> }) {
+    constructor(data: { key: string; name: string; icon?: string; keywords?: string[]; type?: string; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean | (() => boolean); relationFetcher: RelationFetcher<any, T>; defaultOptions?: RelationFilterOption<T>[]; viewProperties?: RelationUIFilterViewOptions<T> }) {
         this.key = data.key;
         this.type = data.type;
         this.wrapFilter = data.wrapFilter;
         this.unwrapFilter = data.unwrapFilter;
         this.wrapper = data.wrapper;
         this.name = data.name;
-        this.allowCreation = data.allowCreation;
+        this.allowCreationOption = data.allowCreation;
         this.icon = data.icon;
         this.keywords = data.keywords;
         this.relationFetcher = data.relationFetcher;
         this.defaultOptions = data.defaultOptions || [];
         this.viewProperties = data.viewProperties ?? {};
+    }
+
+    /**
+     * A function is read every time, so the filter can show up or go away later, such as after `useChoosableOptionCheck`.
+     */
+    get allowCreation(): boolean | undefined {
+        return typeof this.allowCreationOption === 'function' ? this.allowCreationOption() : this.allowCreationOption;
     }
 
     create(options?: { isInverted?: boolean }): RelationUIFilter<T> {

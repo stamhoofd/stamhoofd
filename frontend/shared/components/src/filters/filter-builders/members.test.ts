@@ -1,11 +1,11 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import type { StamhoofdFilter } from '@stamhoofd/structures';
+import type { LimitedFilteredRequest, StamhoofdFilter } from '@stamhoofd/structures';
 import { DefaultAgeGroup, Event, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, MemberResponsibility, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Formatter } from '@stamhoofd/utility';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, reactive } from 'vue';
@@ -40,8 +40,11 @@ function createPlatform() {
  * Creates filter builders in the context of an admin.
  * @param permissions The permissions of the admin in the organization. Full access to everything without them.
  */
-function createBuilders({ platform, organization, app, organizationAdminOnly = false, permissions, useBuilders }: { platform: Platform; organization: Organization | null; app: 'dashboard' | 'admin'; organizationAdminOnly?: boolean; permissions?: Permissions; useBuilders: () => UIFilterBuilder[] }) {
+function createBuilders({ platform, organization, app, organizationAdminOnly = false, permissions, request, useBuilders }: { platform: Platform; organization: Organization | null; app: 'dashboard' | 'admin'; organizationAdminOnly?: boolean; permissions?: Permissions; request?: (data: { path: string; query: LimitedFilteredRequest }) => Promise<unknown>; useBuilders: () => UIFilterBuilder[] }) {
     const context = new SessionContext(organization, platform);
+    if (request) {
+        vi.spyOn(context, 'authenticatedServer', 'get').mockReturnValue({ request } as unknown as SessionContext['authenticatedServer']);
+    }
     const fullAccess = Permissions.create({ level: PermissionLevel.Full });
     context.user = UserWithMembers.create({
         email: 'admin@example.com',
@@ -828,6 +831,56 @@ describe('group filters of an admin with limited rights', () => {
         expect(names(findBuilder(registration.builders, $t('%14Z'), RelationFilterBuilder), ageGroups)).toEqual(['Welpen', 'Givers']);
         expect(names(findBuilder(registration.builders, $t('%1IQ'), RelationFilterBuilder), [kapoenen.waitingList!])).toEqual([]);
         expect(names(findBuilder(registration.builders, $t('%1IR'), RelationFilterBuilder), [kamp])).toEqual([]);
+    });
+
+    test('hides the group filters that have no group the admin can read', async () => {
+        // The groups and activities that the server returns: none of them readable, except Welpen when `withWelpen`
+        const request = (withWelpen: boolean) => vi.fn(({ path, query }: { path: string; query: LimitedFilteredRequest }) => {
+            const filter = JSON.stringify(query.filter);
+            const results = path === '/events'
+                ? [kamp]
+                : (filter.includes(JSON.stringify(GroupType.WaitingList)) ? [kapoenen.waitingList!] : (withWelpen ? [kapoenen, welpen] : [kapoenen]));
+            return Promise.resolve({ data: { results } });
+        });
+        const quickFilterNames = (builders: UIFilterBuilder[]) => (builders[0] as GroupUIFilterBuilder).creatableBuilderGroups[0].builders.map(builder => builder.name);
+        const registrationFilterNames = (builders: UIFilterBuilder[]) => findBuilder(builders, $t('%c0'), GroupUIFilterBuilder).creatableBuilderGroups.flatMap(group => group.builders).map(builder => builder.name);
+        const createMemberBuilders = (mock: ReturnType<typeof request>) => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            return createBuilders({ platform, organization, app: 'dashboard', permissions, request: mock, useBuilders: () => useAdvancedMemberWithRegistrationsBlobUIFilterBuilders({ scope: { type: 'all' } }).filterBuilders.value });
+        };
+
+        // The same builders change: a filter that the table already created keeps the builders it was created with
+        const withoutWelpen = request(false);
+        const builders = createMemberBuilders(withoutWelpen);
+        // Shown until the check finished
+        expect(quickFilterNames(builders)).toEqual(expect.arrayContaining([$t('%wH'), $t('%1IQ'), $t('%1IR')]));
+
+        await expect.poll(() => quickFilterNames(builders)).not.toContain($t('%1IR'));
+        expect(quickFilterNames(builders)).not.toContain($t('%wH'));
+        expect(quickFilterNames(builders)).not.toContain($t('%1IQ'));
+        expect(registrationFilterNames(builders)).not.toContain($t('%14Z'));
+        expect(registrationFilterNames(builders)).not.toContain($t('%1IQ'));
+        expect(registrationFilterNames(builders)).not.toContain($t('%1IR'));
+        // A filter that is already in the table can still be read
+        expect(findBuilder(builders, $t('%1IR'), RelationFilterBuilder)).toBeDefined();
+        // One request per list (age groups, waiting lists and activities), shared with the Huidige inschrijving filters
+        expect(withoutWelpen).toHaveBeenCalledTimes(3);
+
+        const withWelpen = createMemberBuilders(request(true));
+        await expect.poll(() => quickFilterNames(withWelpen)).not.toContain($t('%1IR'));
+        expect(quickFilterNames(withWelpen)).toContain($t('%wH'));
+        expect(registrationFilterNames(withWelpen)).toContain($t('%14Z'));
+    });
+
+    test('keeps the group filters when the check fails', async () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const request = vi.fn(() => Promise.reject(new Error('Network error')));
+        const builders = createBuilders({ platform, organization, app: 'dashboard', permissions, request, useBuilders: () => useAdvancedMemberWithRegistrationsBlobUIFilterBuilders({ scope: { type: 'all' } }).filterBuilders.value });
+
+        await expect.poll(() => request.mock.calls.length).toBe(3);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const names = (builders[0] as GroupUIFilterBuilder).creatableBuilderGroups[0].builders.map(builder => builder.name);
+        expect(names).toEqual(expect.arrayContaining([$t('%wH'), $t('%1IQ'), $t('%1IR')]));
     });
 
     test('filters that the server does not check for access keep every group', () => {

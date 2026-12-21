@@ -1,5 +1,5 @@
 import type { LimitedFilteredRequest } from '@stamhoofd/structures';
-import { File, Image } from '@stamhoofd/structures';
+import { File, Image, SortItemDirection } from '@stamhoofd/structures';
 import { describe, expect, test, vi } from 'vitest';
 import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import { RelationFetcher } from './RelationFetcher';
@@ -51,6 +51,61 @@ describe('RelationFetcher', () => {
         });
 
         expect(relationFetcher.resultsToOptions(items).map(option => option.value)).toEqual(['welpen']);
+    });
+
+    describe('hasChoosableOption', () => {
+        function createFetcher(results: Item[], next = false) {
+            const requests: LimitedFilteredRequest[] = [];
+            const fetcher: ObjectFetcher<Item> = {
+                requiredFilter: { deletedAt: null },
+                extendSort: list => [...list, { key: 'id', order: SortItemDirection.ASC }],
+                fetch: (request) => {
+                    requests.push(request);
+                    return Promise.resolve({ results, next: next ? request : undefined });
+                },
+                fetchCount: () => Promise.resolve(results.length),
+            };
+            return { fetcher, requests };
+        }
+
+        test('is false when the user can choose none of the objects', async () => {
+            const { fetcher, requests } = createFetcher(items);
+            const relationFetcher = new RelationFetcher<Item, string>({
+                fetcher,
+                getName: item => item.name,
+                getValue: item => item.id,
+                canChoose: () => false,
+                filter: { type: 'membership' },
+                sort: [{ key: 'name', order: SortItemDirection.ASC }],
+            });
+
+            expect(await relationFetcher.hasChoosableOption()).toBe(false);
+            expect(requests).toHaveLength(1);
+            expect(requests[0].filter).toEqual({ $and: [{ type: 'membership' }, { deletedAt: null }] });
+            expect(requests[0].sort).toEqual([{ key: 'name', order: SortItemDirection.ASC }, { key: 'id', order: SortItemDirection.ASC }]);
+        });
+
+        test('is true when the user can choose one of the objects', async () => {
+            const { fetcher } = createFetcher(items);
+            const relationFetcher = new RelationFetcher<Item, string>({ fetcher, getName: item => item.name, getValue: item => item.id, canChoose: item => item.id === 'welpen' });
+
+            expect(await relationFetcher.hasChoosableOption()).toBe(true);
+        });
+
+        test('is true when more pages follow, which can have a choosable object', async () => {
+            const { fetcher } = createFetcher(items, true);
+            const relationFetcher = new RelationFetcher<Item, string>({ fetcher, getName: item => item.name, getValue: item => item.id, canChoose: () => false });
+
+            expect(await relationFetcher.hasChoosableOption()).toBe(true);
+        });
+
+        test('is true without a request when the user can choose every object', async () => {
+            const { fetcher, requests } = createFetcher([]);
+            const relationFetcher = new RelationFetcher<Item, string>({ fetcher, getName: item => item.name, getValue: item => item.id });
+
+            expect(await relationFetcher.hasChoosableOption()).toBe(true);
+            expect(requests).toHaveLength(0);
+        });
     });
 
     test('adds the image of an object to its option, and no image when the object has none', () => {

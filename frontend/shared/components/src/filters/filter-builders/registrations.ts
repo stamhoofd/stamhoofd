@@ -13,6 +13,7 @@ import type { UIFilterBuilder } from '../UIFilter';
 import type { UIFilterBuilderGroup } from '../UIFilterBuilderGroup';
 import { useEventGroupsRelationFetcher } from '../relation-fetchers/event-groups';
 import { useGroupsRelationFetcher } from '../relation-fetchers/groups';
+import { useChoosableOptionCheck } from '../relation-fetchers/useChoosableOptionCheck';
 import { useOrganizationsRelationFetcher } from '../relation-fetchers/organizations';
 
 /**
@@ -32,6 +33,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
 
     const groupsRelationFetcher = useGroupsRelationFetcher();
     const eventGroupsRelationFetcher = useEventGroupsRelationFetcher();
+    const choosableOptionCheck = useChoosableOptionCheck();
     const registrationPeriodsRelationFetcher = useRegistrationPeriodsRelationFetcher();
     const organization = useOrganization();
 
@@ -141,36 +143,39 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
                 }),
             );
         } else {
+            const ageGroups = groupsRelationFetcher({ periodId, type: GroupType.Membership, showCount, onlyReadable: true });
             groupFilters.push(new RelationFilterBuilder({
                 name: $t('%14Z'),
                 icon: 'group',
                 keywords: [$t('tak')],
                 type: GroupType.Membership,
                 key: 'groupId',
-                allowCreation: true,
+                allowCreation: choosableOptionCheck(ageGroups),
                 wrapper: FilterWrapperMarker,
-                relationFetcher: groupsRelationFetcher({ periodId, type: GroupType.Membership, showCount, onlyReadable: true }),
+                relationFetcher: ageGroups,
             }));
 
+            const waitingLists = groupsRelationFetcher({ periodId, type: GroupType.WaitingList, showCount, onlyReadable: true });
             groupFilters.push(new RelationFilterBuilder({
                 name: $t('%1IQ'),
                 icon: 'hourglass',
                 type: GroupType.WaitingList,
                 key: 'groupId',
-                allowCreation: true,
+                allowCreation: choosableOptionCheck(waitingLists),
                 wrapper: FilterWrapperMarker,
-                relationFetcher: groupsRelationFetcher({ periodId, type: GroupType.WaitingList, showCount, onlyReadable: true }),
+                relationFetcher: waitingLists,
             }));
         }
 
+        const events = eventGroupsRelationFetcher({ periodId, showCount, onlyReadable: true });
         groupFilters.push(new RelationFilterBuilder({
             name: $t('%1IR'),
             icon: 'event',
             type: GroupType.EventRegistration,
             key: 'groupId',
-            allowCreation: true,
+            allowCreation: choosableOptionCheck(events),
             wrapper: FilterWrapperMarker,
-            relationFetcher: eventGroupsRelationFetcher({ periodId, showCount, onlyReadable: true }),
+            relationFetcher: events,
         }));
 
         const builderGroups: UIFilterBuilderGroup[] = [
@@ -183,5 +188,6 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
     return {
         loading,
         getRegistrationFilters,
+        choosableOptionCheck,
     };
 }
