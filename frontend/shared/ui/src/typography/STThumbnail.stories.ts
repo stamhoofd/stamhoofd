@@ -205,7 +205,7 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny dot green stroke" /></aside>
                 </figure>
                 <STThumbnail initials="JG" :color="groupColor" badge="dot" badge-variant="success" size="large" />
-                <span class="note">Badge zonder stroke-effect, met een cirkel in de achtergrondkleur</span>
+                <span class="note">-</span>
 
                 <span>GroupAvatar (foto)</span>
                 <figure class="style-image-with-icon white transparent">
@@ -213,7 +213,7 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny clock stroke" /></aside>
                 </figure>
                 <STThumbnail :src="welpen" badge="clock" size="large" />
-                <span class="note">-</span>
+                <span class="note">Geen schaduw rond de foto</span>
 
                 <span>GroupIconWithWaitingList</span>
                 <figure class="style-image-with-icon">
@@ -221,7 +221,7 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny clock" /></aside>
                 </figure>
                 <STThumbnail initials="JG" badge="clock" size="large" />
-                <span class="note">GroupIcon gebruikt de primaire kleur, niet de kleur van de groep</span>
+                <span class="note">GroupIcon gebruikt de primaire kleur, niet de kleur van de groep. Badge met stroke-effect in plaats van een cirkel</span>
 
                 <span>OrganizationAvatar (initialen)</span>
                 <figure class="organization-avatar"><div class="letter-logo st-color-directive" data-length="3" :style="organizationHue">SSJ</div></figure>
@@ -253,7 +253,7 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny add" /></aside>
                 </figure>
                 <STThumbnail icon="key" badge="add" size="large" />
-                <span class="note">-</span>
+                <span class="note">Badge met stroke-effect in plaats van een cirkel</span>
 
                 <span>CompanyIcon</span>
                 <figure class="style-image-with-icon gray">
@@ -261,7 +261,7 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny success green" /></aside>
                 </figure>
                 <STThumbnail icon="company" variant="gray" badge="success" badge-variant="success" size="large" />
-                <span class="note">-</span>
+                <span class="note">Badge met stroke-effect in plaats van een cirkel</span>
 
                 <span>PaymentMethodIcon (logo)</span>
                 <figure class="style-image-with-icon gray">
