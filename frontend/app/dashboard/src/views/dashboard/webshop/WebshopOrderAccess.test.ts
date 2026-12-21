@@ -3,7 +3,7 @@ import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableOb
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { CountFilteredRequest, LimitedFilteredRequest, Organization, Platform, PrivateOrder, PrivateWebshop, SortItemDirection, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
+import { CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, Platform, PrivateOrder, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -13,6 +13,7 @@ import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
 import WebshopSeatingView from './orders/WebshopSeatingView.vue';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
+import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import WebshopStatisticsView from './statistics/WebshopStatisticsView.vue';
 import { pause } from './webshopOrderTestHelpers';
 
@@ -140,14 +141,116 @@ test.each(['offline', 'denied'])('clears the current table immediately after ano
     expect(table.objects).toEqual([]);
 });
 
+test('keeps a failed denial write in memory until the same user regains access', async () => {
+    const { manager, second, request } = await openShop();
+    vi.spyOn(manager.settings, 'set').mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'));
+    request.mockResolvedValueOnce({ data: { results: [], next: null } });
+    await expect(manager.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+    request.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    await expect(second.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+    await second.checkOrderAccess();
+    await manager.assertCachedOrderAccess(manager.syncSignal);
+});
+
+test.each(['total', 'group'])('discards a late %s count when another tab lost access', async (mode) => {
+    const { manager, filter, revokeInAnotherTab } = await openShop();
+    const fetcher = useOrdersObjectFetcher(manager, { requiredFilter: filter }, () => true);
+    if (mode === 'total') {
+        vi.spyOn(manager.orders, 'countAll').mockImplementationOnce(async () => {
+            await revokeInAnotherTab();
+            return 1;
+        });
+    } else {
+        vi.spyOn(manager.orders, 'getSortedGroup').mockImplementationOnce(async () => {
+            await revokeInAnotherTab();
+            return { count: 1, ids: () => ['a'] };
+        });
+    }
+    const query = mode === 'total' ? filter : { $and: [filter, { status: { $in: [OrderStatus.Created] } }] };
+    await expect(fetcher.fetchCount(new CountFilteredRequest({ filter: query }))).rejects.toMatchObject({ code: 'permission_denied' });
+});
+
+function otherScanner(context: SessionContext, preview: WebshopPreview) {
+    const next = new SessionContext(context.organization, context.platform);
+    next.user = UserWithMembers.create({ email: 'next@example.com' });
+    vi.spyOn(next.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    vi.spyOn(next, 'authenticatedServer', 'get').mockReturnValue(context.authenticatedServer);
+    const other = new WebshopManager(next, preview);
+    onTestFinished(() => other.closeDatabase());
+    return other;
+}
+
+test('a scan receipt only clears the submitting account’s patch for the same ticket', async () => {
+    const { manager, context, request } = await openShop();
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    const other = otherScanner(context, manager.preview);
+    const ticket = TicketPrivate.create({ secret: 'shared', orderId: 'a', index: 1, total: 1 });
+    const patch = TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() });
+    await manager.tickets.putPatch(patch);
+    vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    const save = vi.spyOn(other.tickets, 'trySavePatches').mockResolvedValue();
+    request.mockImplementationOnce(async () => {
+        await other.tickets.putPatch(patch);
+        return { data: [ticket.patch(patch)] };
+    });
+    await manager.tickets.trySavePatches();
+    expect(request).toHaveBeenCalledOnce();
+    save.mockRestore();
+    request.mockResolvedValueOnce({ data: [ticket.patch(patch)] });
+    await other.tickets.trySavePatches();
+    expect(request).toHaveBeenCalledTimes(2);
+});
+
+test('isolates pending scans across accounts on the same device and checks scan permission before retrying', async () => {
+    const { manager, context, request } = await openShop();
+    const scanner = vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    const ticket = TicketPrivate.create({ secret: 'offline', orderId: 'a', index: 1, total: 1 });
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    const patch = TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() });
+    await manager.tickets.putPatch(patch);
+    vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    request.mockResolvedValue({ data: [ticket.patch(patch)] });
+
+    const other = otherScanner(context, manager.preview);
+    expect.soft((await other.tickets.get(ticket.secret))?.scannedAt).toBeNull();
+    await other.tickets.trySavePatches();
+    expect.soft(request).not.toHaveBeenCalled();
+
+    scanner.mockReturnValue(false);
+    await manager.tickets.trySavePatches();
+    expect.soft(request).not.toHaveBeenCalled();
+    await expect(manager.tickets.putPatch(patch)).rejects.toMatchObject({ code: 'permission_denied' });
+    scanner.mockReturnValue(true);
+    await manager.tickets.trySavePatches();
+    await manager.tickets.trySavePatches();
+    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: 'PATCH', body: [patch] }));
+});
+
 test.each([
     { view: 'seating', stored: false },
     { view: 'seating', stored: true },
     { view: 'statistics', stored: false },
     { view: 'statistics', stored: true },
+    { view: 'seating', stored: 'during read' },
+    { view: 'statistics', stored: 'during read' },
 ])('blocks cached orders in $view after webshop access is revoked (stored: $stored)', async ({ view, stored }) => {
     const { manager, context, toasts, request, revokeInAnotherTab } = await openShop();
-    if (stored) {
+    if (stored === 'during read') {
+        if (view === 'seating') {
+            const read = manager.getAllOrdersWithPatchedTickets.bind(manager);
+            vi.spyOn(manager, 'getAllOrdersWithPatchedTickets').mockImplementationOnce(async (...args) => {
+                const result = await read(...args);
+                await revokeInAnotherTab();
+                return result;
+            });
+        } else {
+            const stream = manager.orders.stream.bind(manager.orders);
+            vi.spyOn(manager.orders, 'stream').mockImplementationOnce(async options => {
+                await stream(options);
+                await revokeInAnotherTab();
+            });
+        }
+    } else if (stored) {
         await revokeInAnotherTab();
         request.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
     } else {
@@ -169,8 +272,10 @@ test.each([
         render(WebshopSeatingView, options);
     }
     await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(manager.orderAccessError()).message);
-    expect(seating).not.toHaveBeenCalled();
-    expect(stream).not.toHaveBeenCalled();
+    if (stored !== 'during read') {
+        expect(seating).not.toHaveBeenCalled();
+        expect(stream).not.toHaveBeenCalled();
+    }
     if (view === 'statistics') {
         await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('-');
     }
