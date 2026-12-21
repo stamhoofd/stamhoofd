@@ -85,8 +85,6 @@ const judicialRecordStatusWarning = computed(() => {
             return $t('%aB2');
         case JudicialRecordStatus.TemporarilyRejected:
             return $t('%aDM');
-        case JudicialRecordStatus.PermanentlyRejected:
-            return $t('%aEf');
         default:
             return null;
     }

@@ -211,12 +211,6 @@ export function judicialRecordStatusExpression(
             reviewDecisionIs(JudicialRecordReviewDecision.TemporarilyRejected),
         ).and(required),
 
-        [JudicialRecordStatus.PermanentlyRejected]: currentRecordMatches(
-            reviewDecisionIs(JudicialRecordReviewDecision.PermanentlyRejected).and(
-                decisionStillStands(now),
-            ),
-        ).and(required),
-
         [JudicialRecordStatus.Ok]: currentRecordMatches(
             reviewDecisionIs(JudicialRecordReviewDecision.Ok).and(decisionStillStands(now)),
         ).and(required),

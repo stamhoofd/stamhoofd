@@ -15,8 +15,8 @@ import {
 /**
  * The outcome a reviewer recorded for a delivered extract.
  *
- * `UnderReview` is refused by the endpoint rather than left out of the decoder: the four outcomes are one enum
- * on the wire, and a second one holding three of them would have to be kept in step with it forever.
+ * `UnderReview` is refused by the endpoint rather than left out of the decoder: the three outcomes are one enum
+ * on the wire, and a second one holding two of them would have to be kept in step with it forever.
  */
 export class JudicialRecordReviewRequest extends AutoEncoder {
     @field({ decoder: new EnumDecoder(JudicialRecordReviewDecision) })

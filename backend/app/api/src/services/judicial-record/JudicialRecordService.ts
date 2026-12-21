@@ -152,7 +152,7 @@ export class JudicialRecordService {
             });
         }
 
-        // An approval or a rejection for good says all it has to say; a comment on one would be a note about the
+        // An approval says all it has to say; a comment on one would be a note about the
         // member that nobody asked for and that the member then reads about themselves.
         const keepsComment =
             comment.length > 0 &&

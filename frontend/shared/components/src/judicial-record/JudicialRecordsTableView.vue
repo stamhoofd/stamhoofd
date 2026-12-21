@@ -77,8 +77,6 @@ function getDecisionStyle(decision: JudicialRecordReviewDecision | null): string
             return 'success';
         case JudicialRecordReviewDecision.TemporarilyRejected:
             return 'secundary';
-        case JudicialRecordReviewDecision.PermanentlyRejected:
-            return 'error';
         case null:
             return 'gray';
     }

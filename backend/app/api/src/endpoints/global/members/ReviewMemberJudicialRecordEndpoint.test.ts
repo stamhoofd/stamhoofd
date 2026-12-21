@@ -185,7 +185,7 @@ describe('Endpoint.ReviewMemberJudicialRecord', () => {
         },
     );
 
-    test.each([JudicialRecordReviewDecision.Ok, JudicialRecordReviewDecision.PermanentlyRejected])(
+    test.each([JudicialRecordReviewDecision.Ok])(
         'keeps no comment on %s',
         async (reviewDecision) => {
             const { organization, member } = await setup();

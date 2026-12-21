@@ -212,11 +212,11 @@ test('judges the age of the document on the day it was delivered, and on today a
     expect(check.mock.calls[0][0].review).toEqual({ deliveredAt: DELIVERED_AT, maxAgeInDays: 90 });
 });
 
-test('offers the three outcomes a reviewer can give, and nothing else', async () => {
+test('offers the outcomes a reviewer can give, and nothing else', async () => {
     renderView();
     await waitForDecision();
 
-    for (const outcome of [JudicialRecordReviewDecision.Ok, JudicialRecordReviewDecision.TemporarilyRejected, JudicialRecordReviewDecision.PermanentlyRejected]) {
+    for (const outcome of [JudicialRecordReviewDecision.Ok, JudicialRecordReviewDecision.TemporarilyRejected]) {
         expect(outcomeButton(outcome), outcome).not.toBeNull();
     }
 
@@ -232,7 +232,7 @@ test.each([
     pick(outcome);
 
     const sheet = await openedSheet(present);
-    // Rejecting takes the approval away from a member, so its button warns like the other rejection does
+    // Rejecting takes the approval away from a member, so its button warns
     expect(sheet.saveButtonClass).toBe('destructive');
     await sheet.saveHandler('  Onleesbaar.  ');
 
@@ -256,7 +256,6 @@ test.each([
 
 test.each([
     JudicialRecordReviewDecision.Ok,
-    JudicialRecordReviewDecision.PermanentlyRejected,
 ])('confirms %s and records it without a comment', async (outcome) => {
     const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
 
@@ -268,7 +267,7 @@ test.each([
 
         await expect.poll(() => postedBody(request)).toEqual({ reviewDecision: outcome, comment: null });
 
-        // No sheet: these two carry nothing for the member to read
+        // No sheet: an approval carries nothing for the member to read
         expect(present).not.toHaveBeenCalled();
         expect(confirm).toHaveBeenCalled();
         await expect.poll(() => dismiss).toHaveBeenCalled();

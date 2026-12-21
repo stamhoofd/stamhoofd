@@ -444,11 +444,6 @@ describe('JudicialRecordService.deliver', () => {
         test.each([
             [JudicialRecordStatus.UnderReview, JudicialRecordReviewDecision.UnderReview, null],
             [JudicialRecordStatus.Ok, JudicialRecordReviewDecision.Ok, new Date()],
-            [
-                JudicialRecordStatus.PermanentlyRejected,
-                JudicialRecordReviewDecision.PermanentlyRejected,
-                new Date(),
-            ],
         ])(
             'refuses a delivery while the status is %s, and keeps the record',
             async (_status, reviewDecision, reviewedAt) => {
