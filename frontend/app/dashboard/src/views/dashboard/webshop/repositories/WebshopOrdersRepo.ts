@@ -164,7 +164,7 @@ export class WebshopOrdersRepo {
         const deletedOrders: PrivateOrder[] = [];
         const fetchedOrders: PrivateOrder[] = [];
 
-        const pendingTokens = this.store.pendingPaymentTokens();
+        const { pendingTokens, markerIds } = this.store.paymentMarkerIndex();
         for (const order of accepted.values()) {
             if (order.status === OrderStatus.Deleted) {
                 deletedOrders.push(order);
@@ -173,7 +173,8 @@ export class WebshopOrdersRepo {
 
             // A failed payment write invalidates an earlier page without advancing
             // the database revision. Leave that order out until it is refreshed.
-            if (await this.store.paymentInvalidation(order.id, pendingTokens) || this.store.needsPaymentRefresh(order.id)) {
+            const marker = markerIds?.has(order.id) !== false && await this.store.paymentInvalidation(order.id, pendingTokens);
+            if (marker || this.store.needsPaymentRefresh(order.id)) {
                 continue;
             }
             fetchedOrders.push(order);
@@ -192,11 +193,11 @@ export class WebshopOrdersRepo {
 
     private async storeSyncPage(orders: PrivateOrder[], snapshot: PaymentSnapshot, accepted: Map<string, PrivateOrder>) {
         const verify = new Map<string, string | null>();
-        const pendingTokens = this.store.pendingPaymentTokens();
+        const { pendingTokens, markerIds } = this.store.paymentMarkerIndex();
         for (const { id } of orders) {
             // After a reload the marker survives without the in-memory payment. This page
             // may predate the failure, so only a new request can clear that marker.
-            if (!snapshot.invalidations.has(id) && !this.store.needsPaymentRefresh(id)) {
+            if (markerIds?.has(id) !== false && !snapshot.invalidations.has(id) && !this.store.needsPaymentRefresh(id)) {
                 const marker = await this.store.paymentInvalidation(id, pendingTokens);
                 if (marker) {
                     verify.set(id, marker);
@@ -1417,24 +1418,36 @@ export class OrdersStore {
 
     /** Browsers without Web Locks use one key per failed write. Index those keys once per read. */
     pendingPaymentTokens() {
-        const pending = new Map<string, string[]>();
-        if (!Storage.keyValue.keysWithPrefix) {
-            return pending;
-        }
+        return this.paymentMarkerIndex().pendingTokens;
+    }
+
+    /** A missing key list requires direct reads. An empty list means no order needs a read. */
+    paymentMarkerIndex() {
+        const pendingTokens = new Map<string, string[]>();
+        const prefix = this.paymentInvalidationKey('');
+        let keys: string[] | undefined;
         try {
-            for (const key of Storage.keyValue.keysWithPrefix(this.paymentInvalidationKey(''))) {
-                const [orderKey, token] = key.split(':pending:');
-                if (!token || key.endsWith(':recovered') || OrdersStore.recoveredPayments.get(key) === token) {
-                    continue;
-                }
-                const tokens = pending.get(orderKey) ?? [];
-                tokens.push(token);
-                pending.set(orderKey, tokens);
-            }
+            keys = Storage.keyValue.keysWithPrefix?.(prefix);
         } catch {
             // Access to localStorage may be denied.
         }
-        return pending;
+        if (!keys) {
+            return { pendingTokens, markerIds: undefined };
+        }
+        const markerIds = new Set<string>();
+        for (const key of keys) {
+            if (key.endsWith(':recovered')) {
+                continue;
+            }
+            const [orderKey, token] = key.split(':pending:');
+            markerIds.add(orderKey.slice(prefix.length));
+            if (token && OrdersStore.recoveredPayments.get(key) !== token) {
+                const tokens = pendingTokens.get(orderKey) ?? [];
+                tokens.push(token);
+                pendingTokens.set(orderKey, tokens);
+            }
+        }
+        return { pendingTokens, markerIds };
     }
 
     private async recoveredMarker(id: string, transaction?: IDBTransaction) {

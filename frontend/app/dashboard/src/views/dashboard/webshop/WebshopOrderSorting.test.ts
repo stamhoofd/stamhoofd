@@ -1218,6 +1218,46 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each(['browser', 'no enumeration', 'denied enumeration'])('avoids reading absent payment markers during sync when keys are available (%s)', async (mode) => {
+        const { manager, displayed } = await usePaymentSelection(false);
+        const orders = Array.from({ length: 100 }, (_, i) => PrivateOrder.create({
+            id: 'clean-' + i, number: i + 2, webshopId: displayed.webshopId,
+        }));
+        const prefix = manager.database.databaseName + ':payment-refresh:';
+        await Storage.keyValue.setItem(prefix + displayed.id, crypto.randomUUID());
+        const storage = Storage.keyValue;
+        if (mode === 'no enumeration') {
+            Storage.keyValue = {
+                getItem: key => storage.getItem(key),
+                setItem: (key, value) => storage.setItem(key, value),
+                removeItem: key => storage.removeItem(key),
+            };
+        } else if (mode === 'denied enumeration') {
+            const keys = vi.spyOn(storage, 'keysWithPrefix').mockImplementation(() => {
+                throw new DOMException('Denied', 'SecurityError');
+            });
+            onTestFinished(() => keys.mockRestore());
+        }
+        const reads = vi.spyOn(Storage.keyValue, 'getItem');
+        onTestFinished(() => {
+            reads.mockRestore();
+            Storage.keyValue = storage;
+        });
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived([displayed.clone(), ...orders.slice(0, 50)]);
+            await onResultsReceived(orders.slice(50));
+        });
+        await manager.orders.fetchAllUpdated();
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        const absent = reads.mock.calls.filter(([key]) => key.startsWith(prefix + 'clean-'));
+        if (mode === 'browser') {
+            expect(absent).toHaveLength(0);
+        } else {
+            expect(absent.length).toBeGreaterThanOrEqual(orders.length);
+        }
+    });
+
     it('checks a changed time slot when two tabs sync the same second', async () => {
         const { manager, store, displayed } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
