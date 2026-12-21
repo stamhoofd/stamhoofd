@@ -480,6 +480,26 @@ it.each([
     expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([expected]);
 });
 
+it('keeps classic Shift range adjustment when the list flag is disabled', async () => {
+    const { table, orders, order, selection } = await useTicketTable(false);
+    await orders.putAll([order(3), order(4)]);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2', '3', '4']);
+    const rows = table.objects.map((item, index) => {
+        const row = new VisibleRow<PrivateOrderWithTickets>();
+        row.currentIndex = index;
+        row.value = item;
+        return row;
+    });
+    selection.toggleRow(rows[3], true);
+    selection.toggleRow(rows[0], true);
+    await selection.onClickRow(rows[3], new MouseEvent('click', { shiftKey: true }));
+    await selection.onClickRow(rows[1], new MouseEvent('click', { shiftKey: true }));
+    expect([...selection.buildSelectionObject().markedRows.keys()]).toEqual(['1', '2']);
+});
+
 it('blocks retrying a stale selection after a bulk action moves a row into a collapsed group', async () => {
     const { manager, table, grouping, selection, orders, order } = await useTicketTable(true, OrderStatus.Prepared);
     await orders.putAll([order(3, OrderStatus.Prepared), order(4, OrderStatus.Completed)]);
@@ -748,6 +768,7 @@ it.each([
     onTestFinished(() => reads.mockRestore());
     const page = await fetcher.fetch(new LimitedFilteredRequest({ filter, search: '3', sort, limit: 3 }));
     expect(page.results).toEqual([]);
+    expect(await fetcher.fetchCount(new CountFilteredRequest({ filter: empty.$not, search: '3' }))).toBe(0);
     expect(reads.mock.contexts.filter(store => (store as IDBObjectStore).name === OrdersStore.storeName)).toHaveLength(0);
 });
 

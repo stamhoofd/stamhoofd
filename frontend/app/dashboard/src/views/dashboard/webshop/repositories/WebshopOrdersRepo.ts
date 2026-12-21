@@ -1216,8 +1216,7 @@ export class OrdersStore {
             // of a small lookup would otherwise load hidden orders in full.
             const remaining: StamhoofdFilter[] = [];
             const statusCached = this.indexValuesToken === token && this.indexValues.has(OrderIndexedDBIndex.Status);
-            // Missing keys on older orders require a record read. Eliminate candidates
-            // using the other index keys first, regardless of collapse order.
+            // Resolve specific groups before checking older indexes for missing keys.
             const filters = conjuncts.filter(other => other !== conjunct).map(other => ({ other, group: getGroupIndexLookup(other) }));
             filters.sort((a, b) => Number(a.group?.key === '') - Number(b.group?.key === ''));
             for (const { other, group } of filters) {
@@ -1229,15 +1228,7 @@ export class OrdersStore {
                 }
                 const members = intersection ? await this.lookupGroupMembers(intersection, lookupIds, signals) : await this.lookupStatuses(statuses!, lookupIds, signals);
                 if (group?.key === '' && nullableGroupIndexes.has(group.index) && members.size < lookupIds.size) {
-                    // Older records can omit the key entirely. Only inspect the unresolved
-                    // candidates, never the rest of the index or a known empty-group row.
-                    const unresolved = new Set([...lookupIds].filter(id => !members.has(id)));
-                    const [values] = await this.getIndexValuesForIds([group.index], unresolved, token, signals);
-                    for (const id of unresolved) {
-                        if (!values.has(id)) {
-                            members.add(id);
-                        }
-                    }
+                    await this.includeMissingGroupKeys(group.index, lookupIds, members, token, signals);
                 }
                 for (const id of lookupIds) {
                     if (members.has(id) === (group?.exclude ?? false)) {
@@ -1286,6 +1277,25 @@ export class OrdersStore {
             }
         }
         return { ids: candidates, exact: true };
+    }
+
+    private async includeMissingGroupKeys(index: OrderIndexedDBIndex, candidates: Set<string>, members: Set<string>, token: string, signals: IndexReader) {
+        let values = this.indexValuesToken === token ? this.indexValues.get(index) : undefined;
+        if (!values) {
+            // Each order has at most one key. Only older stores can omit a key instead of storing ''.
+            const db = await this.database.get();
+            const store = db.transaction(OrdersStore.storeName, 'readonly').objectStore(OrdersStore.storeName);
+            const [total, indexed] = await Promise.all([requestResult(store.count()), requestResult(store.index(index).count())]);
+            if (total === indexed) {
+                return;
+            }
+            values = await this.getIndexValues(index, token, signals);
+        }
+        for (const id of candidates) {
+            if (!values.has(id)) {
+                members.add(id);
+            }
+        }
     }
 
     private async lookupIds(lookup: OrderIndexLookup): Promise<Set<string>> {

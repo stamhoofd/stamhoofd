@@ -463,7 +463,9 @@ export function useTableSelection<Value extends TableListable>(
 
     let pendingMenu: AbortController | undefined;
     function setAllSelected(selected: boolean) {
-        resetRange();
+        if (supportsGrouping?.value || grouped.value) {
+            resetRange();
+        }
         exclusionPage = undefined;
         selectionRevision++;
         staleExclusions.value = false;
@@ -715,18 +717,19 @@ export function useTableSelection<Value extends TableListable>(
             }
 
             shiftStack = [];
+            const preserveChoices = supportsGrouping?.value || grouped.value;
             for (let i = startIndex; i <= endIndex; i++) {
                 const r = visibleRows.value.find(r => r.currentIndex === i);
-                if (r && getSelectionValue(r) !== shiftMode) {
-                    setSelectionValue(r, shiftMode, true);
-                    shiftStack.push(i);
-                } else if (!r) {
-                    const v = values.value[i] ?? null;
-                    if (v && isValueSelected(v) !== shiftMode) {
-                        setInvisibleSelectionValue(v, shiftMode, true);
-                        shiftStack.push(i);
-                    }
+                const value = r ? r.value : values.value[i];
+                if (!value || (preserveChoices && isValueSelected(value) === shiftMode)) {
+                    continue;
                 }
+                if (r) {
+                    setSelectionValue(r, shiftMode, true);
+                } else {
+                    setInvisibleSelectionValue(value, shiftMode, true);
+                }
+                shiftStack.push(i);
             }
             if (!shiftMode && !markedRowsAreSelected.value && shiftStack.length) {
                 checkDeselection();
