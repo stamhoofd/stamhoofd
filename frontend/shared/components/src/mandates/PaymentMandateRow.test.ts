@@ -44,6 +44,8 @@ test('shows the logo of the card brand at 24 px in a gray square, with the defau
     expect(logo.getBoundingClientRect().width).toBe(24);
     expect(thumbnail.dataset.variant).toBe('gray');
     expect(thumbnail.querySelector('.badge .icon.success')!.getAttribute('data-variant')).toBe('success');
+    // 20 px, like the legacy mandate status icons
+    expect(thumbnail.querySelector('.badge .icon.success')!.getBoundingClientRect().width).toBe(20);
     expect(thumbnail.dataset.tooltip).toBe($t('%1QF'));
 });
 
@@ -61,7 +63,7 @@ test('shows a pending direct debit mandate with a bank icon and a clock', () => 
     const thumbnail = renderMandate({ type: PaymentMandateType.DirectDebit, status: PaymentMandateStatus.Pending });
 
     expect(thumbnail.dataset.variant).toBe('gray');
-    expect(thumbnail.querySelector('.fallback-icon.bank')).not.toBeNull();
+    expect(thumbnail.querySelector('.fallback-icon.bank')!.getBoundingClientRect().width).toBe(24);
     // Light gray, like the legacy gray icon class
     const gray = 'rgb(1, 2, 3)';
     thumbnail.style.setProperty('--color-gray-4', gray);

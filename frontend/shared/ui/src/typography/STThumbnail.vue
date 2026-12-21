@@ -6,6 +6,7 @@
         :data-kind="kind"
         :data-variant="variant"
         :data-fit="fit"
+        :data-icon-size="iconSize"
         :data-colored="hueAndSaturation ? '' : undefined"
         :data-stacked="stack ? '' : undefined"
         :style="colorStyle"
@@ -18,9 +19,17 @@
             <span v-if="count !== undefined && count !== null" class="count">
                 <STCountBadge :count="count" size="small" />
             </span>
-            <span v-else-if="badge" class="badge" :data-variant="badgeVariant === 'gray' ? 'gray' : undefined">
-                <!-- The icon font styles of tiny (the bold glyph, where there is one) and stroke (an outline in the background color), like the legacy avatars -->
-                <STIcon class="tiny stroke" :name="badge" :variant="badgeVariant === 'gray' ? undefined : badgeVariant" size="small" />
+            <span v-else-if="badgeIcons.length" class="badge" :data-size="badgeSize ?? 'small'">
+                <!-- Small: the icon font styles of tiny (the bold glyph, where there is one) and stroke (an outline in the background color), like the legacy avatars -->
+                <STIcon
+                    v-for="(badgeIcon, index) of badgeIcons"
+                    :key="index"
+                    :class="badgeSize === 'medium' ? undefined : 'tiny stroke'"
+                    :data-badge-color="badgeIcon.variant === 'gray' ? 'gray' : undefined"
+                    :name="badgeIcon.icon"
+                    :variant="badgeIcon.variant === 'gray' ? undefined : badgeIcon.variant"
+                    :size="badgeSize === 'medium' ? 'medium' : 'small'"
+                />
             </span>
         </template>
     </span>
@@ -31,6 +40,7 @@ import { computed, ref, watch } from 'vue';
 import type { IconVariant } from './IconVariant.ts';
 import STCountBadge from './STCountBadge.vue';
 import STIcon from './STIcon.vue';
+import type { ThumbnailBadge } from './ThumbnailBadge.ts';
 import type { ThumbnailSize } from './useThumbnailStack.ts';
 import { useThumbnailStack } from './useThumbnailStack.ts';
 
@@ -45,7 +55,9 @@ const props = defineProps<{
     color?: string | null;
     /** Icon from the Stamhoofd icon set, shown when there is no image and no initials. Gray without background at small and medium; on a colored square at large. */
     icon?: string;
-    /** Color of the square behind the initials, a large icon or a contained image. Defaults to primary (or the hue of color). White adds a light shadow, like the legacy white avatars. */
+    /** Size of the icon at large size: medium (20 px, the default, like IconContainer) or large (24 px, like the legacy payment method icons). Both are smaller on narrow screens, like the legacy avatars. */
+    iconSize?: 'medium' | 'large';
+    /** Color of the square behind the initials, a large icon or a contained image. Defaults to primary (or the hue of color). White adds a light shadow, also around a photo, like the legacy white avatars. */
     variant?: IconVariant | 'gray' | 'white';
     /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. */
     fit?: 'cover' | 'contain';
@@ -53,6 +65,10 @@ const props = defineProps<{
     badge?: string;
     /** Color of the badge icon. Defaults to the color of the initials or icon. Gray is the light gray of a pending status. */
     badgeVariant?: IconVariant | 'gray';
+    /** Several badge icons, stacked from top to bottom in the corner, such as the type and the status of a payment. Replaces badge and badgeVariant. */
+    badges?: ThumbnailBadge[];
+    /** Small (16 px, the default, with an outline and the bold variant of the icon) or medium (20 px on a circle in the background color, like the legacy status icons of a payment mandate). */
+    badgeSize?: 'small' | 'medium';
     /** Number in the bottom right corner, such as the quantity of an item. Replaces the badge icon. Only shown at large size. */
     count?: number | null;
     /** Small (14 px, in filter pills), medium (16 px, in lists of values, the default) or large (36 px, before the title of a list row like the legacy avatars). Inside an STThumbnailStack with a size, the size of the stack applies. */
@@ -66,6 +82,8 @@ const failed = ref(false);
 watch([() => props.src, () => props.srcset], () => {
     failed.value = false;
 });
+
+const badgeIcons = computed(() => props.badges ?? (props.badge ? [{ icon: props.badge, variant: props.badgeVariant }] : []));
 
 /** Fallback order: image, then initials, then icon. Without any of them, nothing renders. */
 const kind = computed(() => {
@@ -234,6 +252,11 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         box-shadow: var(--st-thumbnail-shadow, none);
     }
 
+    // The shadow of the white variant also goes around a photo, like GroupAvatar with a photo
+    &[data-kind='image'] {
+        box-shadow: var(--st-thumbnail-shadow, none);
+    }
+
     &[data-fit='contain'] > .image {
         width: calc(var(--st-thumbnail-size) * 2 / 3);
         height: calc(var(--st-thumbnail-size) * 2 / 3);
@@ -264,6 +287,8 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     // Same font sizes as GroupAvatar (one or two letters) and OrganizationAvatar (three letters)
     &[data-size='large'] > .initials {
         font-size: min(calc(var(--st-thumbnail-size) * 0.4), 14px);
+        // Centered in a line of the full height, like the legacy avatars, so the letters land on the same pixels at an odd size
+        line-height: var(--st-thumbnail-size);
 
         &[data-length='1'] {
             font-size: min(calc(var(--st-thumbnail-size) * 0.5), 14px);
@@ -284,9 +309,27 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         --st-icon-size: 14px;
     }
 
+    // The sizes and the visual correction (1.5 px to the right) of the icons in the legacy avatars
     &[data-size='large'] > .fallback-icon {
         --st-icon-size: 20px;
+        margin-right: -3px;
         color: inherit;
+
+        @media (max-width: 350px) {
+            --st-icon-size: 14px;
+        }
+    }
+
+    &[data-size='large'][data-icon-size='large'] > .fallback-icon {
+        --st-icon-size: 24px;
+
+        @media (max-width: 400px) {
+            --st-icon-size: 20px;
+        }
+
+        @media (max-width: 350px) {
+            --st-icon-size: 14px;
+        }
     }
 
     > .badge,
@@ -294,7 +337,6 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         position: absolute;
         right: 0;
         bottom: 0;
-        display: flex;
         transform-origin: bottom right;
         transform: scale(var(--st-thumbnail-badge-scale, 1)) translate(50%, 50%);
 
@@ -304,17 +346,31 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         }
     }
 
+    // Block layout like the aside of the legacy avatars: several icons stack from top to bottom, and each glyph sits on
+    // the same baseline as in legacy, which can differ by a pixel from a centered flex layout
     > .badge {
+        display: block;
+        line-height: 1;
         color: var(--st-thumbnail-foreground);
 
+        > .icon {
+            display: block;
+        }
+
+        &[data-size='medium'] {
+            border-radius: 40px;
+            background: $color-background;
+        }
+
         // Same as the legacy gray icon class
-        &[data-variant='gray'] {
+        > [data-badge-color='gray'] {
             color: $color-gray-4;
         }
     }
 
     // A ring in the background color around the count, like the aside of the legacy avatars
     > .count {
+        display: flex;
         padding: 2px;
         background: $color-background;
         border-radius: 40px;

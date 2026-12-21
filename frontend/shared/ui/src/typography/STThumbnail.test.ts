@@ -1,6 +1,7 @@
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { paymentLogo, welpen } from '../../tests/sampleImages.ts';
 import STThumbnail from './STThumbnail.vue';
@@ -271,7 +272,7 @@ test('the white variant has a white square with a light shadow, like the legacy 
 });
 
 test('an image without fit fills the square without a background', () => {
-    const { container } = render(STThumbnail, { props: { src: paymentLogo, variant: 'white', size: 'large' } });
+    const { container } = render(STThumbnail, { props: { src: paymentLogo, size: 'large' } });
     const thumbnail = container.querySelector('.st-thumbnail')!;
 
     expect(container.querySelector('img')!.getBoundingClientRect().width).toBe(36);
@@ -337,4 +338,74 @@ test('the badge of an image that fills the square is dark gray, like the legacy 
     container.style.setProperty('--color-dark', dark);
 
     expect(getComputedStyle(container.querySelector('.badge .icon')!).color).toBe(dark);
+});
+
+test.each([
+    [undefined, 20],
+    ['large', 24],
+] as const)('a large icon with icon size %s is %i px, 1.5 px right of the center like the legacy avatars', (iconSize, pixels) => {
+    const { container } = render(STThumbnail, { props: { icon: 'bank', iconSize, size: 'large' } });
+    const square = container.querySelector('.st-thumbnail')!.getBoundingClientRect();
+    const icon = container.querySelector('.fallback-icon')!.getBoundingClientRect();
+
+    expect(icon.width).toBe(pixels);
+    expect(icon.left - square.left).toBe((36 - pixels) / 2 + 1.5);
+});
+
+test('stacks several badges from top to bottom in the corner, like the legacy payment rows', () => {
+    const { container } = render(STThumbnail, { props: { icon: 'bank', badges: [{ icon: 'undo', variant: 'primary' }, { icon: 'disabled', variant: 'error' }], size: 'large' } });
+    const square = container.querySelector('.st-thumbnail')!.getBoundingClientRect();
+    const [top, bottom] = [...container.querySelectorAll('.badge .icon')];
+
+    expect(top.classList.contains('undo')).toBe(true);
+    expect(top.getAttribute('data-variant')).toBe('primary');
+    expect(bottom.classList.contains('disabled')).toBe(true);
+    expect(bottom.getAttribute('data-variant')).toBe('error');
+    expect(top.getBoundingClientRect().bottom).toBeCloseTo(square.bottom, 0);
+    expect(bottom.getBoundingClientRect().top).toBeCloseTo(square.bottom, 0);
+    expect(bottom.getBoundingClientRect().left + 8).toBeCloseTo(square.right, 0);
+    expect([top, bottom].every(icon => icon.classList.contains('tiny') && icon.classList.contains('stroke'))).toBe(true);
+});
+
+test('a medium badge is a 20 px regular glyph on a circle, like the legacy mandate icons', () => {
+    const { container } = render(STThumbnail, { props: { icon: 'bank', badge: 'clock', badgeSize: 'medium', size: 'large' } });
+    const background = 'rgb(254, 253, 252)';
+    container.style.setProperty('--color-background', background);
+    const badge = container.querySelector('.badge')!;
+    const icon = badge.querySelector('.icon')!;
+
+    expect(icon.getBoundingClientRect().width).toBe(20);
+    expect(icon.classList.contains('stroke')).toBe(false);
+    expect(getComputedStyle(icon, '::before').content).toBe(legacyGlyph('clock'));
+    expect(getComputedStyle(badge).backgroundColor).toBe(background);
+    expect(getComputedStyle(badge).borderRadius).toBe('40px');
+});
+
+test('the white variant puts the legacy shadow around a photo', () => {
+    const { container } = render(STThumbnail, { props: { src: welpen, variant: 'white', size: 'large' } });
+
+    expect(getComputedStyle(container.querySelector('.st-thumbnail')!).boxShadow).toContain('rgba(0, 0, 0, 0.03) 0px 10px 20px 5px');
+});
+
+test('large initials are centered in a line of the full height, like the legacy avatars', () => {
+    const { container } = render(STThumbnail, { props: { initials: 'JG', size: 'large' } });
+    container.style.setProperty('--block-width', '35px');
+
+    expect(getComputedStyle(container.querySelector('.initials')!).lineHeight).toBe('35px');
+});
+
+test.each([
+    [390, undefined, 20],
+    [390, 'large', 20],
+    [340, undefined, 14],
+    [340, 'large', 14],
+] as const)('on a %i px wide screen, a large icon with icon size %s is %i px, like the legacy avatars', async (width, iconSize, pixels) => {
+    await page.viewport(width, 800);
+    try {
+        const { container } = render(STThumbnail, { props: { icon: 'bank', iconSize, size: 'large' } });
+
+        expect(container.querySelector('.fallback-icon')!.getBoundingClientRect().width).toBe(pixels);
+    } finally {
+        await page.viewport(414, 896);
+    }
 });
