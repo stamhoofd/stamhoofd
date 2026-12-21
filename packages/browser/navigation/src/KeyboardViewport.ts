@@ -1,18 +1,32 @@
 /**
- * The screen a bottom sheet lies on, in pixels: the height of the layout viewport (the area `position: fixed` uses), and
- * how much of it at the top and the bottom is not visible. The bottom is mostly the virtual keyboard.
+ * The screen, in pixels: the height of the layout viewport (the area `position: fixed` uses), and how much of it at the
+ * top and the bottom is not visible. The bottom is mostly the virtual keyboard. Bottom sheets and the app-wide
+ * `--keyboard-height` (ViewportHelper in @stamhoofd/components) both use it.
  */
-export type BottomSheetViewport = {
+export type KeyboardViewport = {
     height: number;
     top: number;
     bottom: number;
 };
 
-/** The part of `window.visualViewport` the sheet follows. */
-export type BottomSheetVisualViewport = {
+/** The part of `window.visualViewport` that tells what is visible. */
+export type KeyboardVisualViewport = {
     offsetTop: number;
     height: number;
 };
+
+export type VirtualKeyboard = EventTarget & { boundingRect: DOMRectReadOnly; overlaysContent: boolean };
+
+/** `navigator.virtualKeyboard` (Chromium), or null. */
+export function getVirtualKeyboard(): VirtualKeyboard | null {
+    return (navigator as Navigator & { virtualKeyboard?: VirtualKeyboard }).virtualKeyboard ?? null;
+}
+
+/** The height of the keyboard while it lies over the page, otherwise 0: then it shrinks the visual viewport instead. */
+export function getOverlaidKeyboardHeight(): number {
+    const keyboard = getVirtualKeyboard();
+    return keyboard?.overlaysContent ? keyboard.boundingRect.height : 0;
+}
 
 /**
  * The visible part of the screen:
@@ -22,9 +36,9 @@ export type BottomSheetVisualViewport = {
  *   page without resizing anything: only `keyboardHeight` tells how high it is. Chrome still shrinks the visual
  *   viewport by its autofill bar (passwords, cards, addresses), which lies above the keyboard, so both add up.
  *
- * Only pass `keyboardHeight` while the keyboard overlays the page.
+ * Only pass `keyboardHeight` while the keyboard overlays the page: `getOverlaidKeyboardHeight()`.
  */
-export function getBottomSheetViewport(layoutHeight: number, visual: BottomSheetVisualViewport | null, keyboardHeight = 0): BottomSheetViewport {
+export function getKeyboardViewport(layoutHeight: number, visual: KeyboardVisualViewport | null, keyboardHeight = 0): KeyboardViewport {
     if (!(layoutHeight > 0) || !Number.isFinite(layoutHeight)) {
         return { height: 0, top: 0, bottom: 0 };
     }
