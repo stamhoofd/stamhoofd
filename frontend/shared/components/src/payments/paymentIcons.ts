@@ -37,16 +37,21 @@ export type PaymentThumbnail = {
     src?: string;
     fit?: 'contain';
     icon: string;
+    iconSize?: 'large';
     variant?: 'gray' | 'white' | 'error';
     badge?: string;
     badgeVariant?: IconVariant | 'gray';
+    badges?: { icon: string; variant?: IconVariant | 'gray' }[];
+    badgeSize?: 'medium';
 };
 
-/** The logo of the payment method with a margin, or an icon, and the status or type of the payment as badge. */
+/** The logo of the payment method with a margin, or a 24 px icon, with the type and status of the payment as badges. */
 export function getPaymentThumbnail(payment: { method: PaymentMethod; type: PaymentType; status: PaymentStatus }): PaymentThumbnail {
+    const badges = getPaymentBadges(payment);
     return {
         ...getPaymentMethodThumbnail(payment.method, payment.type),
-        ...getPaymentBadge(payment),
+        iconSize: 'large',
+        ...(badges.length ? { badges } : {}),
     };
 }
 
@@ -65,16 +70,17 @@ function getPaymentMethodThumbnail(method: PaymentMethod, type: PaymentType): Pa
     }
 }
 
-/** A failed or pending status goes before the type, because the type is also in the text of the row. */
-function getPaymentBadge(payment: { method: PaymentMethod; type: PaymentType; status: PaymentStatus }): Pick<PaymentThumbnail, 'badge' | 'badgeVariant'> {
+/** The type and the status, stacked in this order, like the legacy PaymentRow. */
+function getPaymentBadges(payment: { method: PaymentMethod; type: PaymentType; status: PaymentStatus }): NonNullable<PaymentThumbnail['badges']> {
+    const badges: NonNullable<PaymentThumbnail['badges']> = [];
+    if (payment.type !== PaymentType.Payment && payment.method !== PaymentMethod.Unknown) {
+        badges.push({ icon: PaymentTypeHelper.getIcon(payment.type), variant: 'primary' });
+    }
     if (payment.status === PaymentStatus.Failed) {
-        return { badge: 'disabled', badgeVariant: 'error' };
+        badges.push({ icon: 'disabled', variant: 'error' });
     }
     if (payment.status === PaymentStatus.Pending || payment.status === PaymentStatus.Created) {
-        return { badge: 'hourglass', badgeVariant: 'primary' };
+        badges.push({ icon: 'hourglass', variant: 'primary' });
     }
-    if (payment.type !== PaymentType.Payment && payment.method !== PaymentMethod.Unknown) {
-        return { badge: PaymentTypeHelper.getIcon(payment.type), badgeVariant: 'primary' };
-    }
-    return {};
+    return badges;
 }

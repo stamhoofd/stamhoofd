@@ -19,21 +19,22 @@ describe('getPaymentThumbnail', () => {
         [PaymentMethod.AccountDeductions, { icon: 'bank', variant: 'gray' }],
         [PaymentMethod.Unknown, { icon: 'bank' }],
     ])('shows the logo or icon of %s', (method, expected) => {
-        expect(getPaymentThumbnail({ method, type: PaymentType.Payment, status: PaymentStatus.Succeeded })).toEqual(expected);
+        expect(getPaymentThumbnail({ method, type: PaymentType.Payment, status: PaymentStatus.Succeeded })).toEqual({ ...expected, iconSize: 'large' });
     });
 
     test('shows a wand for a reallocation without a payment method, without a badge for its type', () => {
-        expect(getPaymentThumbnail({ method: PaymentMethod.Unknown, type: PaymentType.Reallocation, status: PaymentStatus.Succeeded })).toEqual({ icon: 'wand' });
+        expect(getPaymentThumbnail({ method: PaymentMethod.Unknown, type: PaymentType.Reallocation, status: PaymentStatus.Succeeded })).toEqual({ icon: 'wand', iconSize: 'large' });
     });
 
     test('shows the type of a refund or chargeback as badge', () => {
-        expect(getPaymentThumbnail({ method: PaymentMethod.Bancontact, type: PaymentType.Refund, status: PaymentStatus.Succeeded })).toMatchObject({ badge: 'undo', badgeVariant: 'primary' });
-        expect(getPaymentThumbnail({ method: PaymentMethod.CreditCard, type: PaymentType.Chargeback, status: PaymentStatus.Succeeded })).toMatchObject({ badge: 'declined', badgeVariant: 'primary' });
+        expect(getPaymentThumbnail({ method: PaymentMethod.Bancontact, type: PaymentType.Refund, status: PaymentStatus.Succeeded }).badges).toEqual([{ icon: 'undo', variant: 'primary' }]);
+        expect(getPaymentThumbnail({ method: PaymentMethod.CreditCard, type: PaymentType.Chargeback, status: PaymentStatus.Succeeded }).badges).toEqual([{ icon: 'declined', variant: 'primary' }]);
     });
 
-    test('shows a failed or pending status as badge, also before the type', () => {
-        expect(getPaymentThumbnail({ method: PaymentMethod.Bancontact, type: PaymentType.Refund, status: PaymentStatus.Failed })).toMatchObject({ badge: 'disabled', badgeVariant: 'error' });
-        expect(getPaymentThumbnail({ method: PaymentMethod.Transfer, type: PaymentType.Payment, status: PaymentStatus.Created })).toMatchObject({ badge: 'hourglass', badgeVariant: 'primary' });
-        expect(getPaymentThumbnail({ method: PaymentMethod.Payconiq, type: PaymentType.Payment, status: PaymentStatus.Pending })).toMatchObject({ badge: 'hourglass', badgeVariant: 'primary' });
+    test('stacks the type above a failed or pending status, like the legacy PaymentRow', () => {
+        expect(getPaymentThumbnail({ method: PaymentMethod.Bancontact, type: PaymentType.Refund, status: PaymentStatus.Failed }).badges).toEqual([{ icon: 'undo', variant: 'primary' }, { icon: 'disabled', variant: 'error' }]);
+        expect(getPaymentThumbnail({ method: PaymentMethod.CreditCard, type: PaymentType.Chargeback, status: PaymentStatus.Pending }).badges).toEqual([{ icon: 'declined', variant: 'primary' }, { icon: 'hourglass', variant: 'primary' }]);
+        expect(getPaymentThumbnail({ method: PaymentMethod.Transfer, type: PaymentType.Payment, status: PaymentStatus.Created }).badges).toEqual([{ icon: 'hourglass', variant: 'primary' }]);
+        expect(getPaymentThumbnail({ method: PaymentMethod.Payconiq, type: PaymentType.Payment, status: PaymentStatus.Pending }).badges).toEqual([{ icon: 'hourglass', variant: 'primary' }]);
     });
 });

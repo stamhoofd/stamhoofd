@@ -27,6 +27,8 @@ const meta = {
                     '- `small` (14 px) in een filterpill en `medium` (16 px, standaard) in een lijst met waarden. Initialen tonen enkel de eerste letter; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven.',
                     '- `large` (36 px) voor de titel van een rij, zoals de bestaande avatars (`GroupAvatar`, `OrganizationAvatar`, `MemberIcon`, `IconContainer`). Initialen tonen tot drie letters, een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
                     '',
+                    'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel.',
+                    '',
                     '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `variant="white"` geeft een wit vierkant met een lichte schaduw.',
                     '',
                     '`color` geeft het vierkant de tint van een resource (een hexkleur). De kleur afleiden uit een groep, vereniging of lid gebeurt in `@stamhoofd/components`. `variant` kiest een vaste kleur, zoals `gray` of `error` voor een icoon. Initialen en de badge zijn decoratief: de naam en de status staan in de tekst ernaast.',
@@ -205,15 +207,15 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny dot green stroke" /></aside>
                 </figure>
                 <STThumbnail initials="JG" :color="groupColor" badge="dot" badge-variant="success" size="large" />
-                <span class="note">-</span>
+                <span class="note">Enkel anti-aliasing in de hoeken</span>
 
                 <span>GroupAvatar (foto)</span>
                 <figure class="style-image-with-icon white transparent">
                     <figure class="group-avatar"><div class="logo"><img :src="welpen"></div></figure>
                     <aside><span class="icon tiny clock stroke" /></aside>
                 </figure>
-                <STThumbnail :src="welpen" badge="clock" size="large" />
-                <span class="note">Geen schaduw rond de foto</span>
+                <STThumbnail :src="welpen" variant="white" badge="clock" size="large" />
+                <span class="note">Enkel anti-aliasing in de hoeken</span>
 
                 <span>GroupIconWithWaitingList</span>
                 <figure class="style-image-with-icon">
@@ -221,24 +223,24 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny clock" /></aside>
                 </figure>
                 <STThumbnail initials="JG" badge="clock" size="large" />
-                <span class="note">GroupIcon gebruikt de primaire kleur, niet de kleur van de groep. Badge met stroke-effect in plaats van een cirkel</span>
+                <span class="note">Legacy zet de letters 1,5 px rechts van het midden (de visuele correctie voor iconen raakt ook de letters van GroupIcon); STThumbnail centreert ze, zoals GroupAvatar. Badge met stroke-effect in plaats van een cirkel (STA-1895). Beide in de primaire kleur, zoals legacy</span>
 
                 <span>OrganizationAvatar (initialen)</span>
                 <figure class="organization-avatar"><div class="letter-logo st-color-directive" data-length="3" :style="organizationHue">SSJ</div></figure>
                 <STThumbnail initials="SSJ" :color="organizationColor" size="large" />
-                <span class="note">Twee letters: 14 px in plaats van 11,5 px</span>
+                <span class="note">Twee letters: 14 px in plaats van 11,5 px, en onder 400 px breed een hoekstraal van een kwart van de breedte in plaats van 9 px: zoals GroupAvatar, legacy verschilt daarin per component</span>
 
                 <span>OrganizationAvatar, PlatformAvatar (logo)</span>
                 <figure class="organization-avatar"><div class="logo"><img :src="leiding"></div></figure>
                 <STThumbnail :src="leiding" size="large" />
-                <span class="note">Liggende logo's: cover in plaats van contain; donker logo kiest de wrapper</span>
+                <span class="note">Liggende logo's: cover in plaats van contain; donker logo kiest de wrapper. Onder 400 px breed een hoekstraal zoals GroupAvatar</span>
 
                 <span>MemberIcon</span>
                 <figure class="style-image-with-icon st-color-directive" :style="memberHue">
                     <figure><span>E</span></figure>
                 </figure>
                 <STThumbnail initials="E" :color="memberColor" size="large" />
-                <span class="note">-</span>
+                <span class="note">Legacy zet de letter 1,5 px rechts van het midden (de visuele correctie voor iconen); STThumbnail centreert ze, zoals GroupAvatar</span>
 
                 <span>IconContainer</span>
                 <figure class="style-image-with-icon error">
@@ -253,7 +255,7 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny add" /></aside>
                 </figure>
                 <STThumbnail icon="key" badge="add" size="large" />
-                <span class="note">Badge met stroke-effect in plaats van een cirkel</span>
+                <span class="note">Badge met stroke-effect in plaats van een cirkel (STA-1895)</span>
 
                 <span>CompanyIcon</span>
                 <figure class="style-image-with-icon gray">
@@ -261,7 +263,7 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny success green" /></aside>
                 </figure>
                 <STThumbnail icon="company" variant="gray" badge="success" badge-variant="success" size="large" />
-                <span class="note">Badge met stroke-effect in plaats van een cirkel</span>
+                <span class="note">Badge met stroke-effect in plaats van een cirkel (STA-1895)</span>
 
                 <span>PaymentMethodIcon (logo)</span>
                 <figure class="style-image-with-icon gray">
@@ -275,6 +277,29 @@ export const LegacyComparison: Story = {
                     <figure><img :src="paymentLogo"></figure>
                 </figure>
                 <STThumbnail :src="paymentLogo" fit="contain" variant="white" size="large" />
+                <span class="note">-</span>
+
+                <span>PaymentMethodIcon (icoon)</span>
+                <figure class="style-image-with-icon">
+                    <figure><span class="icon bank" /></figure>
+                </figure>
+                <STThumbnail icon="bank" icon-size="large" size="large" />
+                <span class="note">-</span>
+
+                <span>PaymentRow (type en status)</span>
+                <figure class="style-image-with-icon gray">
+                    <figure><img :src="paymentLogo"></figure>
+                    <aside><span class="icon tiny stroke primary undo" /><span class="icon disabled tiny red stroke" /></aside>
+                </figure>
+                <STThumbnail :src="paymentLogo" fit="contain" variant="gray" :badges="[{ icon: 'undo', variant: 'primary' }, { icon: 'disabled', variant: 'error' }]" size="large" />
+                <span class="note">-</span>
+
+                <span>PaymentMandateIcon</span>
+                <figure class="style-image-with-icon gray">
+                    <figure><img :src="paymentLogo"></figure>
+                    <aside><span class="icon small success green" /></aside>
+                </figure>
+                <STThumbnail :src="paymentLogo" fit="contain" variant="gray" badge="success" badge-variant="success" badge-size="medium" size="large" />
                 <span class="note">-</span>
 
                 <span>BalanceItemIcon</span>

@@ -9,6 +9,8 @@ export function getPaymentMandateThumbnail(mandate: PaymentMandate): { thumbnail
     const thumbnail: PaymentThumbnail = {
         ...getPaymentMandateLogo(mandate),
         variant: mandate.status === PaymentMandateStatus.Invalid ? 'error' : 'gray',
+        iconSize: 'large',
+        badgeSize: 'medium',
     };
 
     if (mandate.status === PaymentMandateStatus.Invalid) {
