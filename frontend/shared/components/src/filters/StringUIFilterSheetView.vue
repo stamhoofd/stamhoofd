@@ -3,7 +3,10 @@
         <template v-if="!ignoresValue" #prefix>
             <STMenuField v-model="value" :label="title" :placeholder="$t('%bl')" :invalid="invalid" />
         </template>
-        <STMenuItem v-for="option of modes" :key="option.mode" :label="option.label" check="checkmark" :checked="mode === option.mode" @click="mode = option.mode" />
+        <!-- One operator is no choice, so the view only shows the field -->
+        <template v-if="modes.length > 1">
+            <STMenuItem v-for="option of modes" :key="option.mode" :label="option.label" check="checkmark" :checked="mode === option.mode" @click="mode = option.mode" />
+        </template>
     </STMenu>
 </template>
 

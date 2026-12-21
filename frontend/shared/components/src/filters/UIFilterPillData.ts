@@ -9,6 +9,7 @@ import { RelationUIFilter } from './RelationUIFilter';
 import type { UIFilter, UIFilterBuilder } from './UIFilter';
 import { filterNamePrefixSeparator, hasOperatorChoice } from './UIFilter';
 import { UnknownUIFilter } from './UnknownUIFilter';
+import { withoutFilterName } from './withoutFilterName';
 
 /**
  * What an STFilterPill shows for one filter: its texts, the images, initials or icons of the selected values, and the parts with their own action.
@@ -127,15 +128,6 @@ function getVisuals(filter: UIFilter): FilterOptionVisual[] {
             .filter(hasVisual);
     }
     return getSelectedOptions(filter)?.slice(0, maxVisibleValues).filter(hasVisual) ?? [];
-}
-
-/**
- * A related object whose name starts with the name of its filter, such as the period “Werkjaar 2024 - 2025” in the
- * filter “Werkjaar”, shows without it: “Werkjaar is 2024 - 2025”.
- */
-function withoutFilterName(value: string, filterName: string) {
-    const prefix = filterName + ' ';
-    return value.length > prefix.length && value.slice(0, prefix.length).toLocaleLowerCase() === prefix.toLocaleLowerCase() ? value.slice(prefix.length) : value;
 }
 
 /**

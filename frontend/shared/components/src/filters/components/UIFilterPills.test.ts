@@ -56,7 +56,7 @@ const createdAt = new DateFilterBuilder({ key: 'createdAt', name: 'Aangemaakt op
 
 const invoicedAt = new DateFilterBuilder({ key: 'invoicedAt', name: 'Factuurdatum', icon: 'calendar', nullable: true });
 
-const groupAge = new SimpleNumberFilterBuilder({ name: 'Leeftijd van de groep', operator: 'past bij', icon: 'history', wrapper: { minAge: { $lte: FilterWrapperMarker } } });
+const groupAge = new SimpleNumberFilterBuilder({ name: 'Leeftijd van de groep', icon: 'history', wrapper: { minAge: { $lte: FilterWrapperMarker } } });
 
 const registration = new GroupUIFilterBuilder({
     name: 'huidige inschrijving',

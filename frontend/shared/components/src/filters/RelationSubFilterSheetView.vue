@@ -1,11 +1,11 @@
 <template>
     <STMenu :title="title" @submit="pop({ force: true })">
         <STMenuItem
-            v-for="option of options"
-            :key="option.name"
+            v-for="(option, index) of options"
+            :key="index"
             :label="option.name"
             check="checkmark"
-            :checked="option.name === selected?.name"
+            :checked="isSelected(option)"
             @click="choose(option)"
         />
     </STMenu>
@@ -29,6 +29,12 @@ const props = defineProps<{
 }>();
 
 const pop = usePop();
+
+// By filter, not by name: two periods can have the same name, such as a custom name and the shortened default name
+const selectedFilter = JSON.stringify(props.selected?.filter ?? null);
+function isSelected(option: RelationFetcherSubFilterOption) {
+    return props.selected !== null && JSON.stringify(option.filter ?? null) === selectedFilter;
+}
 
 async function choose(option: RelationFetcherSubFilterOption) {
     props.chooseHandler(option);

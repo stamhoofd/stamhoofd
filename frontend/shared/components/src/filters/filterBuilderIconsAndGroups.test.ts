@@ -23,6 +23,7 @@ import { getAuditLogUIFilterBuilders, getCachedOutstandingBalanceUIFilterBuilder
 import { GroupUIFilter, GroupUIFilterBuilder } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder } from './MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
+import { RelationFilterBuilder } from './RelationUIFilter';
 import { SimpleNumberFilterBuilder } from './SimpleNumberUIFilter';
 import { StringUIFilter } from './StringUIFilter';
 import { UINumberFilterMode } from './UINumberFilterMode';
@@ -327,12 +328,22 @@ describe('event filters', () => {
 
         const filter = ageBuilder.create();
         filter.value = 12;
-        expect(filter.styledDescription.map(part => part.text.trim())).toEqual(['Leeftijd', 'past bij', '12']);
+        expect(filter.styledDescription.map(part => part.text.trim())).toEqual(['Leeftijd', 'is', '12']);
         expect(filter.build()).toEqual({
             $and: [
                 { $or: [{ minAge: { $lte: 12 } }] },
                 { $or: [{ maxAge: null }, { maxAge: { $gte: 12 } }] },
             ],
         });
+    });
+
+    test('the Geen choice of the registration group filter says in short that no registration in a group is needed', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        // Only the registration group filter of the events table has a Geen choice
+        const geen = flatten(getAllTableBuilders(null))
+            .filter((b): b is RelationFilterBuilder<string | null> => b instanceof RelationFilterBuilder && b.name === 'inschrijvingsgroep')
+            .flatMap(b => b.create().defaultOptions);
+
+        expect(geen).toEqual([{ name: 'Geen', value: null, description: 'Geen inschrijving in groep vereist' }]);
     });
 });

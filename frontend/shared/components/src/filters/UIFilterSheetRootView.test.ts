@@ -992,7 +992,8 @@ const relationRoot = new GroupUIFilterBuilder({
 });
 
 function createPeriods({ loaded, ...options }: { isRequired?: boolean; findDefaultOption?: (option: RelationFetcherSubFilterOption) => boolean; loaded?: () => Promise<void> } = {}) {
-    const periods: RelationFetcherSubFilterOption[] = [{ name: '2025-2026', filter: { periodId: '2025' } }, { name: '2024-2025', filter: { periodId: '2024' } }];
+    // Named like real periods: the options show without the name of the sub filter
+    const periods: RelationFetcherSubFilterOption[] = [{ name: 'Werkjaar 2025-2026', filter: { periodId: '2025' } }, { name: 'Werkjaar 2024-2025', filter: { periodId: '2024' } }];
     return new RelationFetcherSubFilter({
         name: 'Werkjaar',
         getOptions: loaded ? () => loaded().then(() => periods) : () => periods,
@@ -1108,6 +1109,27 @@ describe('UIFilterSheetRootView with a relation filter', () => {
         // The period only narrows the list: a ticked value is the filter
         await page.getByRole('option', { name: 'Kamp' }).click();
         await expect.poll(() => filter.build()).toEqual({ activityId: { $: '$rel', name: 'Kamp', value: 'kamp' } });
+    });
+
+    test('checks only the chosen period when another period has the same name without Werkjaar', async () => {
+        const subFilter = new RelationFetcherSubFilter({
+            name: 'Werkjaar',
+            getOptions: () => [{ name: 'Werkjaar 2025-2026', filter: { periodId: '2025' } }, { name: '2025-2026', filter: { periodId: 'custom' } }],
+        });
+        const filter = reactive<object>(new GroupUIFilterBuilder({ builders: [createActivityBuilder({ subFilter })] }).create()) as GroupUIFilter;
+        await open(filter);
+        await page.getByRole('option', { name: 'Activiteit', exact: true }).click();
+
+        await expect.poll(() => sections()[0], { timeout: 5000 }).toEqual({ title: 'Werkjaar', items: ['Geen filter'] });
+        await page.getByRole('option', { name: 'Geen filter' }).click();
+        await page.getByRole('option', { name: '2025-2026' }).last().click();
+
+        await page.getByRole('option', { name: '2025-2026' }).first().click();
+        await expect.poll(() => checkmarkItems()).toEqual([
+            { label: 'Geen filter', checked: false },
+            { label: '2025-2026', checked: false },
+            { label: '2025-2026', checked: true },
+        ]);
     });
 
     test('leaves out of the values what the chosen option of the sub filter already says, but keeps it in the filter', async () => {

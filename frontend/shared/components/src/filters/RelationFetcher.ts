@@ -8,6 +8,7 @@ import { markRaw, shallowReactive } from 'vue';
 import type { ThumbnailInitials } from '../thumbnails/thumbnailInitials';
 import type { FilterOptionVisual } from './FilterOptionVisual';
 import type { RelationFilterOption, RelationFetcherSubFilterOption, RelationFetcherContract, RelationFetcherSubFilterContract } from './RelationFilterTypes';
+import { withoutFilterName } from './withoutFilterName';
 
 export type { RelationFetcherSubFilterOption } from './RelationFilterTypes';
 
@@ -23,6 +24,7 @@ export class RelationFetcherSubFilter implements RelationFetcherSubFilterContrac
         name: string;
         getOptions: () => Promise<RelationFetcherSubFilterOption[]> | RelationFetcherSubFilterOption[];
         isRequired?: boolean;
+        /** Gets the options with their shown name, without the name of the sub filter, so match on `filter`. */
         findDefaultOption?: (option: RelationFetcherSubFilterOption) => boolean; }) {
         this.name = name;
         this.getOptions = getOptions;
@@ -38,7 +40,8 @@ export class RelationFetcherSubFilter implements RelationFetcherSubFilterContrac
         if (this.options !== null) {
             return this.options;
         }
-        this.options = await this.getOptions();
+        // The options are listed below the name of the sub filter, so “Werkjaar 2026” shows as “2026”
+        this.options = (await this.getOptions()).map(option => ({ ...option, name: withoutFilterName(option.name, this.name) }));
         return this.options;
     }
 

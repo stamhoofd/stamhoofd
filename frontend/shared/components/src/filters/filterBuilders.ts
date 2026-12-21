@@ -668,7 +668,7 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
         defaultOptions: [{
             name: $t('%1FW'),
             value: null,
-            description: $t('%1VF'),
+            description: $t('Geen inschrijving in groep vereist'),
         }],
     });
 
@@ -698,7 +698,6 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
     // Activities that are open for members of this age: no minimum age or at most this age, and no maximum age or at least this age
     const ageFilter = new SimpleNumberFilterBuilder({
         name: $t('%9S'),
-        operator: $t('%aFE'),
         description: $t('%aGT'),
         icon: 'history',
         wrapper: {
