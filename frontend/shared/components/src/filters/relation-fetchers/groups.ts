@@ -46,7 +46,7 @@ export function getMenuOrder(organization: Organization | null, periodId: string
  */
 export function withoutWaitingListPrefix(name: string) {
     for (const prefix of [$t('%yh') + ' ', $t('%1IQ') + ' ']) {
-        if (name.toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase())) {
+        if (name.slice(0, prefix.length).toLocaleLowerCase() === prefix.toLocaleLowerCase()) {
             return name.length > prefix.length ? name.slice(prefix.length) : name;
         }
     }

@@ -66,7 +66,7 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
     const options = getSelectedOptions(filter);
     // A filter that needs all of its values ("zijn A en B") says so; otherwise a comma reads as "of"
     const needsAll = filter instanceof MultipleChoiceUIFilter && filter.configuration.mode === MultipleChoiceUIFilterMode.And;
-    const value = options ? summarizeValues(options.map(option => withoutFilterName(option.name, name.name)), needsAll ? ` ${$t('%M1')} ` : ', ') : valueParts.map(part => part.text).join('');
+    const value = options ? summarizeValues(options.map(option => filter instanceof RelationUIFilter ? withoutFilterName(option.name, name.name) : option.name), needsAll ? ` ${$t('%M1')} ` : ', ') : valueParts.map(part => part.text).join('');
 
     return {
         icon: filter.builder.icon,
@@ -106,12 +106,12 @@ function getSelectedOptions(filter: UIFilter): ({ name: string } & FilterOptionV
 }
 
 /**
- * A value that starts with the name of its filter, such as the period “Werkjaar 2024 - 2025” in the filter “Werkjaar”,
- * shows without it: “Werkjaar is 2024 - 2025”.
+ * A related object whose name starts with the name of its filter, such as the period “Werkjaar 2024 - 2025” in the
+ * filter “Werkjaar”, shows without it: “Werkjaar is 2024 - 2025”.
  */
 function withoutFilterName(value: string, filterName: string) {
-    const prefix = filterName.toLocaleLowerCase() + ' ';
-    return value.length > prefix.length && value.toLocaleLowerCase().startsWith(prefix) ? value.slice(prefix.length) : value;
+    const prefix = filterName + ' ';
+    return value.length > prefix.length && value.slice(0, prefix.length).toLocaleLowerCase() === prefix.toLocaleLowerCase() ? value.slice(prefix.length) : value;
 }
 
 /**

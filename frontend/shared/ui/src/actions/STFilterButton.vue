@@ -34,7 +34,8 @@ const description = computed(() => props.active ? props.activeDescription ?? $t(
 </script>
 
 <style lang="scss" scoped>
-// Without the text (on a phone) the dot sits on the top right corner of the icon, instead of next to it
+// Without the text (the breakpoint of .hide-small) the dot sits on the top right corner of the icon, instead of next to it.
+// It moves back by its own width (20 px, 16 px in a small button), so it overlaps the 7 px margin and the right of the icon.
 @media (max-width: 600px) {
     .st-filter-button > .dot {
         align-self: flex-start;

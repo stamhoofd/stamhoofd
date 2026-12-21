@@ -299,6 +299,18 @@ test('hides the images of the values, then the icon of the filter, then shortens
     }
 });
 
+test('measures a full-width pill without the transforms around it, such as a popup that scales', () => {
+    const { container } = render(() => h('div', { style: 'width: 480px; transform: scale(0.9)' }, [
+        h(STFilterPill, { ...ageGroup, size: 'large', width: 'full' }, {
+            'value-prefix': () => h(STThumbnail, { initials: 'K', size: 'small' }),
+        }),
+    ]));
+    const pill = container.querySelector<HTMLElement>('.st-filter-pill')!;
+
+    expect(pill.dataset.compact).toBeUndefined();
+    expect(container.querySelector<HTMLElement>('.name-segment > .text')!.style.maxWidth).toBe('');
+});
+
 test('keeps the images of the values and the icon of a pill that is as wide as its content', () => {
     const { container } = render(() => h('div', { style: 'width: 340px' }, [
         h(STFilterPill, { ...ageGroup, size: 'large' }, {

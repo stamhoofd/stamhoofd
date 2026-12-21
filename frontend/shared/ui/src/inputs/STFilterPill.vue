@@ -66,6 +66,7 @@
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
 import { computed, inject, onBeforeUnmount, onMounted, useId, useTemplateRef, watch } from 'vue';
+import { useResizeObserver } from '../hooks/useResizeObserver.ts';
 import STIcon from '../typography/STIcon.vue';
 import type { FilterPillCondition, FilterPillSegment } from './FilterPill.ts';
 import { filterPillLayoutKey } from './FilterPill.ts';
@@ -230,11 +231,8 @@ const fullValue = computed(() => props.conditions ? conditionTokens.value.map(to
 const compactSteps = ['value-prefix', 'icons'] as const;
 const pillElement = useTemplateRef<HTMLElement>('pill');
 
-// How many pixels of the text are cut off. scrollWidth is rounded, so a text with a fractional width is no wider than its box.
-function cutOffWidth(text: HTMLElement) {
-    return text.scrollWidth - Math.ceil(text.getBoundingClientRect().width);
-}
-
+// The widths without transforms, such as a popup that scales while another one opens on top of it: scrollWidth ignores them.
+// The texts are found by class: a ref inside the v-for of the segments would be a list.
 function fitValue() {
     const pill = pillElement.value;
     if (!pill) {
@@ -244,35 +242,38 @@ function fitValue() {
     const value = pill.querySelector<HTMLElement>('.value-segment > .text');
     delete pill.dataset.compact;
     name?.style.removeProperty('max-width');
-    if (pillWidth.value !== 'full' || !value) {
+    if (pillWidth.value !== 'full' || !value || !pill.offsetWidth) {
         return;
     }
+    const scale = pill.getBoundingClientRect().width / pill.offsetWidth;
+    const width = (element: HTMLElement) => element.getBoundingClientRect().width / scale;
+    // How many pixels of the value are cut off. scrollWidth is rounded, so a text with a fractional width is no wider than its box.
+    const cutOffWidth = () => value.scrollWidth - Math.ceil(width(value));
+
     for (const step of compactSteps) {
-        if (cutOffWidth(value) <= 0) {
+        if (cutOffWidth() <= 0) {
             return;
         }
         pill.dataset.compact = step;
     }
-    const missing = cutOffWidth(value);
+    const missing = cutOffWidth();
     if (missing > 0 && name) {
         const minWidth = 4 * parseFloat(getComputedStyle(pill).fontSize);
-        const width = name.getBoundingClientRect().width;
-        if (width > minWidth) {
+        const nameWidth = width(name);
+        if (nameWidth > minWidth) {
             // 1 px extra for the rounding of the widths
-            name.style.maxWidth = `${Math.max(minWidth, width - missing - 1)}px`;
+            name.style.maxWidth = `${Math.max(minWidth, nameWidth - missing - 1)}px`;
         }
     }
 }
 
-let resizeObserver: ResizeObserver | null = null;
+useResizeObserver(pillElement, () => fitValue());
 onMounted(() => {
     fitValue();
-    resizeObserver = new ResizeObserver(() => fitValue());
-    if (pillElement.value) {
-        resizeObserver.observe(pillElement.value);
-    }
+    // A web font that loads later changes the width of the texts, but not the size of the pill
+    document.fonts.addEventListener('loadingdone', fitValue);
 });
-onBeforeUnmount(() => resizeObserver?.disconnect());
+onBeforeUnmount(() => document.fonts.removeEventListener('loadingdone', fitValue));
 watch(() => [props.icon, props.name, props.namePrefix, props.operator, props.value, conditionTokens.value, pillSize.value, pillWidth.value], fitValue, { flush: 'post' });
 </script>
 

@@ -54,11 +54,11 @@ test('translates the active description unless the caller supplies one', async (
     }
 });
 
-test('puts the dot on the icon when the text is hidden on a phone', async () => {
+test.each(['medium', 'small'] as const)('puts the dot on the %s icon when the text is hidden on a phone', async (size) => {
     const { innerWidth, innerHeight } = window;
     try {
         await page.viewport(390, 844);
-        const screen = render(STFilterButton, { props: { active: true } });
+        const screen = render(STFilterButton, { props: { active: true, size } });
         const button = screen.getByRole('button', { name: 'Filter' }).element();
         const icon = button.querySelector('.icon.filter')!.getBoundingClientRect();
         const dot = button.querySelector('.dot')!.getBoundingClientRect();
