@@ -19,6 +19,7 @@ import {
     OrganizationFactory,
     UserSession,
     WebauthnChallenge,
+    WebauthnChallengePurpose,
     WebauthnCredential,
 } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -1342,7 +1343,65 @@ describe('MFA', () => {
             );
             const options = (response.body as { options: { challenge?: string } }).options;
             expect(options.challenge).toBeTruthy();
-            expect(await WebauthnChallenge.consumeForUser(user.id)).toBeTruthy();
+
+            const stored = await WebauthnChallenge.select().where('userId', user.id).fetch();
+            expect(stored).toHaveLength(1);
+            expect(stored[0].purpose).toBe(WebauthnChallengePurpose.PasskeyRegistration);
+            expect(stored[0].challenge).toBe(options.challenge);
+        });
+
+        test('a passkey is registered against the challenge of the registration options', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await platformUser();
+
+            const response = await testServer.test(
+                new RegisterPasskeyOptionsEndpoint(),
+                bearer(
+                    Request.buildJson('POST', '/mfa/passkeys/options', organization.getApiHost()),
+                    await freshToken(user),
+                ),
+            );
+            const options = (response.body as { options: { challenge: string } }).options;
+
+            // The browser part of the registration can't be simulated, so only the
+            // verification of the response is replaced.
+            const credentialId = 'cred-' + crypto.randomBytes(16).toString('base64url');
+            const verify = vi.spyOn(WebauthnHelper, 'verifyRegistration').mockResolvedValue({
+                rpId: 'stamhoofd.dev',
+                providerId: null,
+                providerName: null,
+                credentialId,
+                publicKey: crypto.randomBytes(32).toString('base64url'),
+                counter: 0,
+                transports: null,
+                backedUp: false,
+                backupEligible: false,
+            });
+
+            await testServer.test(
+                new RegisterPasskeyEndpoint(),
+                bearer(
+                    Request.buildJson('POST', '/mfa/passkeys', organization.getApiHost(), {
+                        name: 'Laptop',
+                        response: {
+                            id: 'x',
+                            rawId: 'x',
+                            type: 'public-key',
+                            response: { clientDataJSON: 'x', attestationObject: 'x' },
+                        },
+                    }),
+                    await freshToken(user),
+                ),
+            );
+
+            expect(verify).toHaveBeenCalledWith(expect.anything(), options.challenge);
+            verify.mockRestore();
+            expect(await WebauthnCredential.getByCredentialId(credentialId)).toBeDefined();
+
+            // Single use
+            expect(await WebauthnChallenge.select().where('userId', user.id).fetch()).toHaveLength(
+                0,
+            );
         });
 
         test('an invalid passkey registration response is rejected', async () => {
@@ -2246,7 +2305,11 @@ describe('MFA', () => {
             token.expiresAt = new Date(Date.now() - 1000);
             await token.save();
 
-            const challenge = await WebauthnChallenge.createFor(user.id, 'abandoned-challenge');
+            const challenge = await WebauthnChallenge.createFor(
+                user.id,
+                'abandoned-challenge',
+                WebauthnChallengePurpose.PasskeyRegistration,
+            );
             challenge.expiresAt = new Date(Date.now() - 1000);
             await challenge.save();
 

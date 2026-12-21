@@ -12,6 +12,8 @@ import {
     Token,
     User,
     UserFactory,
+    WebauthnChallenge,
+    WebauthnChallengePurpose,
     WebauthnCredential,
 } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -25,6 +27,7 @@ import { MFATestHelper } from '../../../tests/helpers/MFATestHelper.js';
 import { testServer } from '../../../tests/helpers/TestServer.js';
 import { RecoveryCodeHelper } from '../../helpers/RecoveryCodeHelper.js';
 import { TOTPHelper } from '../../helpers/TOTPHelper.js';
+import { WebauthnHelper } from '../../helpers/WebauthnHelper.js';
 import { ConfirmTOTPEndpoint } from './ConfirmTOTPEndpoint.js';
 import {
     CreateTokenEndpoint,
@@ -36,6 +39,7 @@ import { DeleteTOTPEndpoint } from './DeleteTOTPEndpoint.js';
 import { GetMFAChallengeEndpoint } from './GetMFAChallengeEndpoint.js';
 import { GetMFAStatusEndpoint } from './GetMFAStatusEndpoint.js';
 import { PatchUserEndpoint } from './PatchUserEndpoint.js';
+import { RegisterPasskeyEndpoint } from './RegisterPasskeyEndpoint.js';
 import { RegisterPasskeyOptionsEndpoint } from './RegisterPasskeyOptionsEndpoint.js';
 import { SetupTOTPEndpoint } from './SetupTOTPEndpoint.js';
 import { VerifyEmailEndpoint } from './VerifyEmailEndpoint.js';
@@ -300,6 +304,56 @@ describe('MFA security', () => {
     // Using one kind of token where another is expected
     // -----------------------------------------------------------------------
     describe('token confusion', () => {
+        test('a challenge for a security key cannot be used to register a passkey', async () => {
+            // A security key only protects encrypted data: its challenge must never turn
+            // into a login method.
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                password,
+                globalPermissions: Permissions.create({ level: PermissionLevel.None }),
+            }).create();
+            expect(user.canUsePasskeys()).toBe(true);
+
+            await WebauthnChallenge.createFor(
+                user.id,
+                'security-key-challenge',
+                WebauthnChallengePurpose.EncryptionKey,
+            );
+
+            const verify = vi.spyOn(WebauthnHelper, 'verifyRegistration');
+
+            const err = await captureError(
+                testServer.test(
+                    new RegisterPasskeyEndpoint(),
+                    bearer(
+                        Request.buildJson('POST', '/mfa/passkeys', organization.getApiHost(), {
+                            name: 'Laptop',
+                            response: {
+                                id: 'x',
+                                rawId: 'x',
+                                type: 'public-key',
+                                response: { clientDataJSON: 'x', attestationObject: 'x' },
+                            },
+                        }),
+                        await freshToken(user),
+                    ),
+                ),
+            );
+            expect(err.code).toBe('invalid_challenge');
+            expect(verify).not.toHaveBeenCalled();
+            verify.mockRestore();
+
+            expect(await WebauthnCredential.getForUser(user.id)).toHaveLength(0);
+
+            // The challenge of the other purpose is left alone
+            expect(
+                await WebauthnChallenge.consumeForUser(
+                    user.id,
+                    WebauthnChallengePurpose.EncryptionKey,
+                ),
+            ).toBe('security-key-challenge');
+        });
+
         test('a login MFA token cannot be used as a setup token to enrol a new factor', async () => {
             // The nastiest variant: the attacker knows the password, gets a `require_mfa`
             // challenge, and tries to enrol a factor of their own with that same token.

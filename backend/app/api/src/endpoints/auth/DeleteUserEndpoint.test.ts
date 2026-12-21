@@ -12,6 +12,7 @@ import {
     UserFactory,
     UserSession,
     WebauthnChallenge,
+    WebauthnChallengePurpose,
     WebauthnCredential,
 } from '@stamhoofd/models';
 import { EmailTemplateType, LoginProviderType, UserMeta } from '@stamhoofd/structures';
@@ -119,7 +120,11 @@ describe('Endpoint.DeleteUser', () => {
         passkey.credentialId = 'cred-' + user.id;
         passkey.publicKey = 'public-key';
         await passkey.save();
-        const challenge = await WebauthnChallenge.createFor(user.id, 'pending-challenge');
+        const challenge = await WebauthnChallenge.createFor(
+            user.id,
+            'pending-challenge',
+            WebauthnChallengePurpose.PasskeyRegistration,
+        );
 
         const session = await freshSession(user);
         await deleteAccount(organization.getApiHost(), session.accessToken);
