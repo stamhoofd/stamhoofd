@@ -4,6 +4,7 @@
         :data-size="pillSize"
         :data-width="pillWidth"
         :data-readonly="readonly ? '' : undefined"
+        :data-relation="isRelation ? '' : undefined"
         :style="{ gridTemplateColumns: columns }"
     >
         <template v-for="segment of segments" :key="segment">
@@ -203,6 +204,9 @@ const columns = computed(() => {
     return columns.join(' ');
 });
 
+// “Heeft” · historische inschrijving · conditions. A filter group “Niet” has a name and conditions, but no operator.
+const isRelation = computed(() => !!props.conditions && !!props.operator && !!props.name);
+
 const fullName = computed(() => props.namePrefix ? `${props.namePrefix} › ${props.name}` : props.name);
 
 // The name of a single condition shortens first, so its value stays readable (“Inschrijvingsgroep is Juniors” becomes
@@ -395,5 +399,29 @@ button.segment {
 
 .st-filter-pill[data-width='full'] .segment > .text {
     max-width: none;
+}
+
+// The conditions are what matters in a relation pill, so at full width its name gives up width first: four times as fast,
+// down to 3em of text. A grid cannot shrink its columns at different rates, so this pill is a flex row.
+.st-filter-pill[data-width='full'][data-relation] {
+    display: flex;
+
+    > .segment {
+        flex: none;
+    }
+
+    > .name-segment {
+        flex: 0 4 auto;
+        // The padding, the icon, the gap after it and 3em of text
+        min-width: calc(2 * var(--pill-padding) + var(--pill-icon-size) + 6px + 3em);
+    }
+
+    > .value-segment {
+        flex: 1 1 auto;
+    }
+
+    > .remove-segment {
+        width: var(--pill-height);
+    }
 }
 </style>
