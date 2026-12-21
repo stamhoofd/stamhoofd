@@ -386,6 +386,100 @@ it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].ma
     }
 });
 
+it.each([false, true])('checks hidden exclusions after a ticket sync while collapsing offline (swap: %s)', async (swap) => {
+    const { manager, table, orders, order, grouping, selection, ticket, sync, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
+    const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    await orders.putAll([order(3)]);
+    await tickets.putAll([replacement]);
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    const hidden = { $not: { status: { $eq: OrderStatus.Created } } };
+    table.setCollapsedFilter(hidden);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(fetcher.isOffline).toBe(true);
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PrivateOrderWithTickets>();
+    excluded.currentIndex = 0;
+    excluded.value = table.objects[0];
+    selection.toggleRow(excluded, false);
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+    const original = table.firstPageVersionCheck;
+    sync.mockImplementationOnce(async () => {
+        const changes = [ticket.clone(), replacement.clone()];
+        if (swap) {
+            changes[0].scannedAt = new Date();
+            changes[1].scannedAt = null;
+            await tickets.putAll(changes);
+        }
+        await manager.tickets.eventBus.sendEvent('fetched', changes);
+    });
+    table.setCollapsedFilter({ $and: [hidden, { $not: { status: { $eq: OrderStatus.Prepared } } }] }, { key: OrderStatus.Prepared, start: 0 });
+    await expect.poll(() => sync.mock.calls.length).toBe(2);
+    await expect.poll(() => table.firstPageVersionCheck).not.toBe(original);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    expect(table.objects).toEqual([]);
+    const menu = (await selection.buildMenuSelection())!;
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
+    });
+    const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    await builder.getStatusActions()[0].handle(menu.selection);
+    expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual(swap ? [] : [['1']]);
+    if (swap) {
+        expect(menu.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+        await menu.actions![0].handle(menu.selection);
+        expect(selection.hasSelection.value).toBe(false);
+    }
+});
+
+it.each([
+    { exclude: true, reset: false, expected: ['1'] },
+    { exclude: true, reset: true, expected: ['1', '2', '4'] },
+    { exclude: false, reset: false, expected: ['2', '3', '4'] },
+    { exclude: false, reset: true, expected: ['3'] },
+])('preserves earlier choices while shrinking a Shift range with a collapsed order (exclude: $exclude, reset: $reset)', async ({ exclude, reset, expected }) => {
+    const { manager, table, orders, order, grouping, selection } = await useTicketTable(true, OrderStatus.Prepared);
+    await orders.putAll([order(3, OrderStatus.Prepared), order(4, OrderStatus.Prepared)]);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '3', '4']);
+    await expect.poll(() => table.totalFilteredCount).toBe(4);
+    const row = (index: number) => {
+        const visible = new VisibleRow<PrivateOrderWithTickets>();
+        visible.currentIndex = index;
+        visible.value = table.objects[index];
+        return visible;
+    };
+    selection.isAllSelected.value = exclude;
+    selection.toggleRow(row(2), !exclude);
+    selection.toggleRow(row(0), !exclude);
+    await selection.onClickRow(row(2), new MouseEvent('click', { shiftKey: true }));
+    expect(selection.getExpectedSelectionLength()).toBe(exclude ? 1 : 3);
+    if (reset) {
+        selection.isAllSelected.value = false;
+        if (exclude) {
+            selection.isAllSelected.value = true;
+        }
+    }
+    await selection.onClickRow(row(1), new MouseEvent('click', { shiftKey: true }));
+    const menu = (await selection.buildMenuSelection())!;
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
+    });
+    const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    await builder.getStatusActions()[0].handle(menu.selection);
+    expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([expected]);
+});
+
 it('blocks retrying a stale selection after a bulk action moves a row into a collapsed group', async () => {
     const { manager, table, grouping, selection, orders, order } = await useTicketTable(true, OrderStatus.Prepared);
     await orders.putAll([order(3, OrderStatus.Prepared), order(4, OrderStatus.Completed)]);
