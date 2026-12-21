@@ -774,7 +774,7 @@ test('ticks the selected value with a space after a search query, unless a value
     expect(clicks).toEqual(['Kapoenen', 'Kapoenen']);
 });
 
-describe('a space typed while the server searches, before a value is selected', () => {
+describe('a space or Enter typed while the server searches, before a value is selected', () => {
     const values = ['Kapoenen', 'Welpen', 'Jong Givers'];
 
     /** Like a relation filter: a new query empties the list until the results of the server are there. */
@@ -793,8 +793,8 @@ describe('a space typed while the server searches, before a value is selected', 
                 default: () => results.value.map(name => h(STMenuItem, { key: name, label: name, check: 'checkbox', onClick: () => clicks.push(name) })),
             }),
         }));
-        const respond = async () => {
-            results.value = values.filter(name => name.toLowerCase().includes(query.value.trim().toLowerCase()));
+        const respond = async (names = values.filter(name => name.toLowerCase().includes(query.value.trim().toLowerCase()))) => {
+            results.value = names;
             loading.value = false;
             await settle();
         };
@@ -851,6 +851,50 @@ describe('a space typed while the server searches, before a value is selected', 
 
         await respond();
         expect(query.value).toBe('');
+        expect(clicks).toEqual([]);
+    });
+
+    test('chooses the first result with an Enter typed before it is there', async () => {
+        const { clicks, query, respond } = await renderServerSearch();
+
+        await type('kap');
+        expect(await press('Enter')).toBe(true);
+        expect(clicks).toEqual([]);
+
+        await respond();
+        expect(clicks).toEqual(['Kapoenen']);
+        expect(query.value).toBe('kap');
+    });
+
+    test('forgets an Enter when typing goes on before the results are there', async () => {
+        const { clicks, respond } = await renderServerSearch();
+
+        await type('kap');
+        await press('Enter');
+        // A key that does not change the query yet, such as the start of a longer search
+        await press('x');
+        await respond();
+        expect(clicks).toEqual([]);
+    });
+
+    test('forgets an Enter when Escape clears the query before the results are there', async () => {
+        const { clicks, query, respond } = await renderServerSearch();
+
+        await type('kap');
+        await press('Enter');
+        await press('Escape');
+        expect(query.value).toBe('');
+        await respond();
+        expect(clicks).toEqual([]);
+    });
+
+    test('forgets an Enter when nothing matches, also when results show later', async () => {
+        const { clicks, respond } = await renderServerSearch();
+
+        await type('xyz');
+        await press('Enter');
+        await respond();
+        await respond(['Kapoenen']);
         expect(clicks).toEqual([]);
     });
 });

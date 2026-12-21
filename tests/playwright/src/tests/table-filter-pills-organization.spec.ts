@@ -347,6 +347,14 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         const relation = pills.nth(1);
         await expect(relation).toHaveText(/Heeft\s*historische inschrijving\s*Werkjaar is 2022 - 2023/);
         await expect(count).toHaveText('2 van 4');
+
+        // Escape shows the conditions of the new relation, the next one the filters of the table
+        await page.keyboard.press('Escape');
+        const newRelation = sheet.getByRole('group', { name: 'Historische inschrijving' });
+        await expect(newRelation.getByTestId('condition-pill')).toHaveText([/Werkjaar\s*is\s*2022 - 2023/]);
+        await expect(newRelation.getByRole('button', { name: 'Filter', exact: true })).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(sheet.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
         await closeSheets(page);
 
         // A click on the conditions opens them in a popover, where + Filter adds the next one

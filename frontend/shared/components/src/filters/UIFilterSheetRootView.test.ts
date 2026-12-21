@@ -330,6 +330,26 @@ describe('UIFilterSheetRootView', () => {
         await expect.poll(() => filter.build()).toEqual({ age: { $gte: 7 } });
     });
 
+    test('after a tick in a new relation, Escape shows the conditions of the relation with the new one, and the next Escape goes back to the filters', async () => {
+        const filter = readFilter(null);
+        await open(filter);
+
+        await page.getByRole('option', { name: 'Huidige inschrijving' }).click();
+        await page.getByRole('option', { name: 'Standaard leeftijdsgroep' }).click();
+        await page.getByRole('option', { name: 'Kapoenen' }).click();
+        await expect.poll(() => filter.build()).toEqual({ registrations: { $elemMatch: { defaultAgeGroupId: { $in: ['kapoenen'] } } } });
+
+        await userEvent.keyboard('{Escape}');
+        const conditions = page.getByRole('group', { name: 'Huidige inschrijving' });
+        await expect.element(conditions, { timeout: 5000 }).toBeVisible();
+        await expect.element(conditions.getByTestId('condition-pill')).toHaveTextContent(/Standaard leeftijdsgroep\s*is\s*Kapoenen/);
+        await expect.element(conditions.getByRole('button', { name: 'Filter', exact: true })).toHaveFocus();
+
+        await userEvent.keyboard('{Escape}');
+        await expect.element(page.getByRole('option', { name: 'Leeftijd', exact: true })).toBeVisible();
+        expect(filter.build()).toEqual({ registrations: { $elemMatch: { defaultAgeGroupId: { $in: ['kapoenen'] } } } });
+    });
+
     test('does not add a relation that gets no conditions', async () => {
         const filter = readFilter(null);
         await open(filter);
@@ -865,6 +885,20 @@ describe('UIFilterSheetRootView with the keyboard', () => {
             await expect.element(page.getByRole('heading', { name: 'Leeftijdsgroep' }), { timeout: 5000 }).toBeVisible();
             await expect.poll(() => options(), { timeout: 5000 }).toEqual(groupNames);
             await userEvent.keyboard('kap ');
+            expect(options()).toEqual([]);
+
+            await expect.poll(() => filter.build(), { timeout: 5000 }).toEqual({ groupId: { $: '$rel', name: 'Kapoenen', value: 'kapoenen' } });
+            expect(search()!.value).toBe('kap');
+        });
+
+        test('ticks Kapoenen when “kap” and Enter are typed before the server found it', async () => {
+            const filter = reactive<object>(groupRoot.create()) as GroupUIFilter;
+            await open(filter);
+
+            await userEvent.keyboard('leef{Enter}');
+            await expect.element(page.getByRole('heading', { name: 'Leeftijdsgroep' }), { timeout: 5000 }).toBeVisible();
+            await expect.poll(() => options(), { timeout: 5000 }).toEqual(groupNames);
+            await userEvent.keyboard('kap{Enter}');
             expect(options()).toEqual([]);
 
             await expect.poll(() => filter.build(), { timeout: 5000 }).toEqual({ groupId: { $: '$rel', name: 'Kapoenen', value: 'kapoenen' } });

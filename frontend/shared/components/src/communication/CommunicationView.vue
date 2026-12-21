@@ -14,7 +14,7 @@
             </p>
 
             <STSearchBar v-model="searchQuery">
-                <STFilterButton :active="filterButtonActive" @click="editFilter" />
+                <STFilterButton ref="filterButton" :active="filterButtonActive" @click="editFilter" />
             </STSearchBar>
             <ListFilterPills :filter="pillsFilter" @add="editFilter" />
             <hr>

@@ -47,6 +47,7 @@
                     <template v-if="canFilter || displayPreferences" #default>
                         <STFilterButton
                             v-if="canFilter"
+                            ref="filterButton"
                             :active="filterButtonActive"
                             @click="editFilter"
                         />
@@ -87,7 +88,7 @@
             <p v-if="errorMessage" class="error-box with-button">
                 {{ errorMessage }}
 
-                <button v-if="hasUnknownFilter" class="button text" type="button" @click="clearFilters">
+                <button v-if="hasUnknownFilter" class="button text" type="button" @click="clearFilter">
                     {{ activeFilterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
                 </button>
                 <button v-else class="button text" type="button" @click="refresh">
@@ -111,7 +112,7 @@
             <p v-else-if="totalFilteredCount === 0" class="info-box with-button">
                 {{ activeFilterCount === 1 ? $t('Geen resultaten met deze filter') : $t('Geen resultaten met deze filters') }}
 
-                <button class="button text" type="button" @click="clearFilters">
+                <button class="button text" type="button" @click="clearFilter">
                     {{ activeFilterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
                 </button>
             </p>
@@ -530,10 +531,6 @@ const activeFilterCount = computed(() => {
     return filter instanceof GroupUIFilter ? filter.filters.length : 1;
 });
 
-function clearFilters() {
-    selectedUIFilter.value = null;
-}
-
 const columnState = { reactiveColumns, columns, showPrefix, wrapColumns, sortBy, sortDirection, lastFilteredCount, totalFilteredCount };
 
 watchEffect(() => {
@@ -583,7 +580,7 @@ function doRefresh() {
     }
 }
 
-const { canFilter, pillsFilter, hasUnknownFilter, filterButtonActive, editFilter } = useListFilter({ filterBuilders: () => props.filterBuilders, selectedUIFilter });
+const { canFilter, pillsFilter, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders: () => props.filterBuilders, selectedUIFilter });
 
 async function handleAction(action: TableAction<Value>, event: MouseEvent) {
     if (action.needsSelection && !action.allowAutoSelectAll && getExpectedSelectionLength() === 0) {
