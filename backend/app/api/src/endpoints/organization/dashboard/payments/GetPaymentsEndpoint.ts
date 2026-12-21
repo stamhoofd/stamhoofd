@@ -139,12 +139,16 @@ export class GetPaymentsEndpoint extends Endpoint<Params, Query, Body, ResponseB
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        return GetPaymentsEndpoint.respond(request.query);
+    }
+
+    static async respond(queryData: Query) {
         await Context.setOrganizationScope();
         await Context.authenticate();
 
         const maxLimit = Context.auth.hasSomePlatformAccess() ? 1000 : 100;
 
-        if (request.query.limit > maxLimit) {
+        if (queryData.limit > maxLimit) {
             throw new SimpleError({
                 code: 'invalid_field',
                 field: 'limit',
@@ -152,7 +156,7 @@ export class GetPaymentsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             });
         }
 
-        if (request.query.limit < 1) {
+        if (queryData.limit < 1) {
             throw new SimpleError({
                 code: 'invalid_field',
                 field: 'limit',
@@ -160,6 +164,6 @@ export class GetPaymentsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             });
         }
 
-        return new Response(await GetPaymentsEndpoint.buildData(request.query));
+        return new Response(await GetPaymentsEndpoint.buildData(queryData));
     }
 }

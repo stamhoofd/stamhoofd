@@ -1,6 +1,7 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import type { RecipientChooseOneOption, RecipientMultipleChoiceOption } from '@stamhoofd/components/email/EmailView.vue';
@@ -11,12 +12,14 @@ import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts'
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import type { FetchAllOptions } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { AsyncTableAction, InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { Organization, Platform } from '@stamhoofd/structures';
-import { EmailRecipientSubfilter, ExcelExportType, mergeFilters, Payment, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentStatus } from '@stamhoofd/structures';
+import { EmailRecipientSubfilter, ExcelExportType, LimitedFilteredRequest, mergeFilters, Payment, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentStatus } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
+import { Formatter } from '@stamhoofd/utility';
 import type { ComputedRef, Ref } from 'vue';
 import { useBreakdown } from '../breakdown/openBreakdown';
 import { useSelectableWorkbook } from './getSelectableWorkbook';
@@ -47,6 +50,52 @@ export function usePaymentActions({ configurationId, methods, reload }: { config
         context,
         reload: reload ?? null,
     });
+}
+
+class PaymentSelectionAction extends InMemoryTableAction<PaymentGeneral> {
+    override async getSelection(selection: TableActionSelection<PaymentGeneral>, options: FetchAllOptions<PaymentGeneral>) {
+        const items: PaymentGeneral[] = [];
+        if (selection.markedRowsAreSelected === false) {
+            const matches = await this.fetchAll(selection.filter, selection.fetcher, options);
+            const seen = new Set<string>();
+            for (const match of matches) {
+                if (!selection.markedRows.has(match.id) && !seen.has(match.id)) {
+                    seen.add(match.id);
+                    items.push(match);
+                }
+            }
+        }
+
+        // Explicit marks survive searches. Only the server knows which marks still match a partial page.
+        const batchSize = 50;
+        const ids = selection.markedRowsAreSelected ? [...selection.markedRows.keys()] : [];
+        for (let start = 0; start < ids.length; start += batchSize) {
+            const batch = ids.slice(start, start + batchSize);
+            const filter = mergeFilters([{ id: { $in: batch } }, selection.filterWithoutSelection === undefined ? selection.filter.filter : selection.filterWithoutSelection]);
+            const query = new LimitedFilteredRequest({ ...selection.filter, filter });
+            const matches = await this.fetchAll(query, selection.fetcher);
+            const pending = new Set(batch);
+            for (const match of matches) {
+                const payment = selection.markedRows.get(match.id);
+                if (payment && pending.delete(match.id)) {
+                    if (payment !== match) {
+                        payment.deepSet(match);
+                    }
+                    items.push(payment);
+                }
+            }
+            await options.onProgress?.(start + batch.length, ids.length);
+        }
+
+        if (!items.length) {
+            throw new SimpleError({
+                code: 'empty_selection',
+                message: 'No selected payments match the current filters',
+                human: $t('Geen van de geselecteerde betalingen voldoet nog aan de filters.'),
+            });
+        }
+        return { items, wereItemsFetched: true };
+    }
 }
 
 export class PaymentActionBuilder {
@@ -91,7 +140,7 @@ export class PaymentActionBuilder {
 
     getActions(): TableAction<ObjectType>[] {
         const actions: (TableAction<ObjectType> | null)[] = [
-            new InMemoryTableAction({
+            new PaymentSelectionAction({
                 name: $t('%1JQ'),
                 icon: 'success',
                 priority: 3,
@@ -99,11 +148,12 @@ export class PaymentActionBuilder {
                 needsSelection: true,
                 allowAutoSelectAll: false,
                 handler: async (payments: PaymentGeneral[]) => {
-                    // Mark paid
-                    await this.markPaid(payments, true);
+                    if (await this.markPaid(payments, true)) {
+                        await this.reload?.();
+                    }
                 },
             }),
-            new InMemoryTableAction({
+            new PaymentSelectionAction({
                 name: $t('%MZ'),
                 icon: 'canceled',
                 priority: 2,
@@ -111,8 +161,9 @@ export class PaymentActionBuilder {
                 needsSelection: true,
                 allowAutoSelectAll: false,
                 handler: async (payments: PaymentGeneral[]) => {
-                    // Mark paid
-                    await this.markPaid(payments, false);
+                    if (await this.markPaid(payments, false)) {
+                        await this.reload?.();
+                    }
                 },
             }),
             this.getCancelPaymentsAction(),
@@ -199,7 +250,7 @@ export class PaymentActionBuilder {
     private getCancelPaymentsAction(): TableAction<ObjectType> | null {
         // only for methods transfer and point of sale, not if any other method
         if (this.methods && this.methods.every(method => method === PaymentMethod.Transfer || method === PaymentMethod.PointOfSale)) {
-            return new InMemoryTableAction({
+            return new PaymentSelectionAction({
                 name: $t('%1Lh'),
                 icon: 'canceled',
                 priority: 1,
@@ -209,17 +260,17 @@ export class PaymentActionBuilder {
                 allowAutoSelectAll: false,
                 destructive: true,
                 handler: async (payments: PaymentGeneral[]) => {
-                    const filteredPayments = payments.filter(payment => (payment.status === PaymentStatus.Pending || payment.status === PaymentStatus.Created) && (payment.method === PaymentMethod.Transfer || payment.method === PaymentMethod.PointOfSale));
+                    const filteredPayments = payments.filter(payment => payment.canChangeStatus && !payment.invoiceId && (payment.status === PaymentStatus.Pending || payment.status === PaymentStatus.Created) && (payment.method === PaymentMethod.Transfer || payment.method === PaymentMethod.PointOfSale));
                     if (filteredPayments.length === 0) {
                         Toast.error($t('%1NW')).show();
                         return;
                     }
 
-                    const text = filteredPayments.length === 1 ? $t('%1KD') : $t('%1NX', { count: payments.length });
+                    const text = filteredPayments.length === 1 ? $t('%1KD') : $t('%1NX', { count: filteredPayments.length });
                     if (!await CenteredMessage.confirm({
                         title: text,
                         confirmText: $t('%1Jy'),
-                        description: $t('%1KE'),
+                        description: [$t('Totaalbedrag: {amount}', { amount: Formatter.price(filteredPayments.reduce((total, payment) => total + payment.price, 0)) }), $t('%1KE')].join('\n\n'),
                     })) {
                         return;
                     }
@@ -252,7 +303,7 @@ export class PaymentActionBuilder {
             return null;
         }
 
-        return new InMemoryTableAction({
+        return new PaymentSelectionAction({
             name: $t('%ZlG'),
             icon: 'undo',
             priority: 0,
@@ -314,6 +365,7 @@ export class PaymentActionBuilder {
 
             const message = payments.length === 1 ? $t('%Mb') : $t('%1NY', { count: payments.length });
             Toast.success(message).setHide(1000).show();
+            await this.reload?.();
         } catch (e) {
             Toast.fromError(e).show();
         }

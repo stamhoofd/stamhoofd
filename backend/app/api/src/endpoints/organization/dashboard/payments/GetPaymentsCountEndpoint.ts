@@ -28,9 +28,13 @@ export class GetPaymentsCountEndpoint extends Endpoint<Params, Query, Body, Resp
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        return GetPaymentsCountEndpoint.respond(request.query);
+    }
+
+    static async respond(queryData: Query) {
         await Context.setOrganizationScope();
         await Context.authenticate();
-        const query = await GetPaymentsEndpoint.buildQuery(request.query);
+        const query = await GetPaymentsEndpoint.buildQuery(queryData);
 
         const count = await query.count();
 
