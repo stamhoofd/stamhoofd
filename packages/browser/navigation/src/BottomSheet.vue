@@ -68,7 +68,7 @@ let viewportFrameRequest: number | null = null;
 const keyboardSpring = new KeyboardFollowSpring();
 let keyboardAnimation: Animation | null = null;
 
-const gesture = new BottomSheetGesture();
+const gesture = new BottomSheetGesture({ reducedMotion });
 let frameRequest: number | null = null;
 let openRequest: number | null = null;
 let closeAnimationDone: (() => void) | null = null;

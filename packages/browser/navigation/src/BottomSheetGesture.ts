@@ -22,6 +22,8 @@ export type BottomSheetGestureOptions = {
      * the content up again and again stays scrolling.
      */
     scrollLock: number;
+    /** Follow the drag but skip the spring when the finger lifts. */
+    reducedMotion?: boolean;
     /** Curve of the animation after release. */
     spring: BottomSheetSpring;
 };
@@ -459,7 +461,8 @@ export class BottomSheetGesture {
     private release(time: number, close: boolean, velocity: number) {
         const target = close ? this.sheetHeight : 0;
         this.samples = [];
-        if (this.position === target) {
+        if (this.options.reducedMotion || this.position === target) {
+            this.position = target;
             this.phase = 'idle';
             this.animation = null;
             return;
