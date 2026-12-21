@@ -117,7 +117,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
                     name: $t('%wI'),
                     icon: 'group',
                     options: platform.config.defaultAgeGroups.map((group) => {
-                        return new MultipleChoiceUIFilterOption(group.name, group.id, { image: group.logo });
+                        return new MultipleChoiceUIFilterOption(group.name, group.id, { image: group.squarePhoto });
                     }),
                     wrapper: {
                         group: {

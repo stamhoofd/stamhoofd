@@ -46,18 +46,18 @@ const recordCategories = [
     }),
 ];
 
-const defaultAgeGroupLogo = Image.create({
-    source: new File({ id: 'logo', server: 'https://files.example.com', path: 'kapoenen.png', size: 1000 }),
+const defaultAgeGroupSquarePhoto = Image.create({
+    source: new File({ id: 'kapoenen-photo', server: 'https://files.example.com', path: 'kapoenen.png', size: 1000 }),
 });
-const defaultAgeGroupWithLogo = DefaultAgeGroup.create({ names: ['Kapoenen'], logo: defaultAgeGroupLogo });
-const defaultAgeGroupWithoutLogo = DefaultAgeGroup.create({ names: ['Welpen'] });
+const defaultAgeGroupWithPhoto = DefaultAgeGroup.create({ names: ['Kapoenen'], squarePhoto: defaultAgeGroupSquarePhoto });
+const defaultAgeGroupWithoutPhoto = DefaultAgeGroup.create({ names: ['Welpen'] });
 
 function createPlatform() {
     return Platform.create({
         config: PlatformConfig.create({
-            defaultAgeGroups: [defaultAgeGroupWithLogo, defaultAgeGroupWithoutLogo],
+            defaultAgeGroups: [defaultAgeGroupWithPhoto, defaultAgeGroupWithoutPhoto],
             responsibilities: [
-                MemberResponsibility.create({ name: 'Groepsleiding', organizationBased: true, defaultAgeGroupIds: [defaultAgeGroupWithLogo.id, defaultAgeGroupWithoutLogo.id] }),
+                MemberResponsibility.create({ name: 'Groepsleiding', organizationBased: true, defaultAgeGroupIds: [defaultAgeGroupWithPhoto.id, defaultAgeGroupWithoutPhoto.id] }),
             ],
             membershipTypes: [PlatformMembershipType.create({ name: 'Lidmaatschap' })],
             tags: [OrganizationTag.create({ name: 'Regio Gent' })],
@@ -207,19 +207,19 @@ describe('user account filters', () => {
 });
 
 describe('default age group choices', () => {
-    test('show the logo of a default age group, and nothing without a logo', () => {
+    test('show the square photo of a default age group, and nothing without one', () => {
         TestUtils.setEnvironment('userMode', 'platform');
         const builders = flatten(getAllTableBuilders(null)).filter((b): b is MultipleChoiceFilterBuilder => b instanceof MultipleChoiceFilterBuilder);
 
-        const isDefaultAgeGroup = (value: unknown) => value === defaultAgeGroupWithLogo.id || value === defaultAgeGroupWithoutLogo.id;
+        const isDefaultAgeGroup = (value: unknown) => value === defaultAgeGroupWithPhoto.id || value === defaultAgeGroupWithoutPhoto.id;
         // Members (age group and responsibility quick filters, responsibilities), registrations, registrations with member and events
         expect(builders.filter(b => b.multipleChoiceOptions.some(o => isDefaultAgeGroup(o.value))).length).toBeGreaterThanOrEqual(6);
 
         const choices = builders.flatMap(b => b.multipleChoiceOptions.filter(o => isDefaultAgeGroup(o.value)));
 
         for (const choice of choices) {
-            if (choice.value === defaultAgeGroupWithLogo.id) {
-                expect(choice.image?.id).toBe(defaultAgeGroupLogo.id);
+            if (choice.value === defaultAgeGroupWithPhoto.id) {
+                expect(choice.image?.id).toBe(defaultAgeGroupSquarePhoto.id);
             } else {
                 expect(choice.image ?? null).toBeNull();
             }

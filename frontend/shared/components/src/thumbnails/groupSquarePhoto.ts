@@ -1,7 +1,7 @@
 import type { Group, Image, Platform } from '@stamhoofd/structures';
 
 /**
- * The square image of a group in avatars and thumbnails: its own square photo, else the logo of its default age group.
+ * The square image of a group in avatars and thumbnails: its own square photo, else the square photo of its default age group.
  */
 export function getGroupSquarePhoto(group: Group, platform: Platform): Image | null {
     if (group.settings.squarePhoto) {
@@ -10,7 +10,7 @@ export function getGroupSquarePhoto(group: Group, platform: Platform): Image | n
     if (!group.defaultAgeGroupId) {
         return null;
     }
-    return platform.config.defaultAgeGroups.find(defaultAgeGroup => defaultAgeGroup.id === group.defaultAgeGroupId)?.logo ?? null;
+    return platform.config.defaultAgeGroups.find(defaultAgeGroup => defaultAgeGroup.id === group.defaultAgeGroupId)?.squarePhoto ?? null;
 }
 
 /**

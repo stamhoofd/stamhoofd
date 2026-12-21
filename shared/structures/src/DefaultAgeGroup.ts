@@ -42,10 +42,11 @@ export class DefaultAgeGroup extends AutoEncoder {
     organizationTagIds: string[] | null = null;
 
     /**
-     * Shown next to the name, such as in filters. Without a logo, no thumbnail is shown at all.
+     * Shown next to the name, such as in filters, and by groups of this default age group without a square photo of
+     * their own. Without one, no thumbnail is shown at all.
      */
     @field({ decoder: Image, nullable: true, ...NextVersion })
-    logo: Image | null = null;
+    squarePhoto: Image | null = null;
 
     get name() {
         return Formatter.joinLast(this.names, ', ', ' ' + $t('%GT') + ' ');

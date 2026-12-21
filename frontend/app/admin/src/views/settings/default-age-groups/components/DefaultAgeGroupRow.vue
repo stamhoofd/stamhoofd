@@ -1,7 +1,7 @@
 <template>
     <STListItem v-long-press="() => showContextMenu()" :selectable="true" class="right-stack" @contextmenu.prevent="showContextMenu">
-        <template v-if="group.logo" #left>
-            <STThumbnail size="large" :src="group.logo.getPathForSize(36, 36)" />
+        <template v-if="group.squarePhoto" #left>
+            <STThumbnail size="large" :src="group.squarePhoto.getPathForSize(36, 36)" />
         </template>
 
         <h2 class="style-title-list">

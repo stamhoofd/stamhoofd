@@ -213,7 +213,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 name: $t('%wI'),
                 icon: 'group',
                 options: platform.config.defaultAgeGroups.map((group) => {
-                    return new MultipleChoiceUIFilterOption(group.name, group.id, { image: group.logo });
+                    return new MultipleChoiceUIFilterOption(group.name, group.id, { image: group.squarePhoto });
                 }),
                 wrapper: currentRegistrationWrapper(platform.period.id, {
                     group: {
@@ -307,7 +307,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                     name: responsibility.name,
                     icon: 'star',
                     options: platform.config.defaultAgeGroups.filter(group => responsibility.defaultAgeGroupIds?.includes(group.id)).map((group) => {
-                        return new MultipleChoiceUIFilterOption(group.name, group.id, { image: group.logo });
+                        return new MultipleChoiceUIFilterOption(group.name, group.id, { image: group.squarePhoto });
                     }),
                     wrapper: {
                         responsibilities: {
@@ -851,7 +851,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                     name: responsibility.name,
                     icon: 'star',
                     options: platform.config.defaultAgeGroups.filter(group => responsibility.defaultAgeGroupIds?.includes(group.id)).map((group) => {
-                        return new MultipleChoiceUIFilterOption(group.name, group.id, { image: group.logo });
+                        return new MultipleChoiceUIFilterOption(group.name, group.id, { image: group.squarePhoto });
                     }),
                     wrapper: {
                         responsibilityId: responsibility.id,

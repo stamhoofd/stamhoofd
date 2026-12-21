@@ -17,28 +17,28 @@ function createImage(path: string) {
 }
 
 const logoPath = logoUrl.replace(/^\//, '');
-const logo = createImage(logoPath);
-const withLogo = DefaultAgeGroup.create({ names: ['Kapoenen'], logo });
-const withoutLogo = DefaultAgeGroup.create({ names: ['Welpen'] });
-const platform = Platform.create({ config: PlatformConfig.create({ defaultAgeGroups: [withLogo, withoutLogo] }) });
+const defaultAgeGroupPhoto = createImage(logoPath);
+const withPhoto = DefaultAgeGroup.create({ names: ['Kapoenen'], squarePhoto: defaultAgeGroupPhoto });
+const withoutPhoto = DefaultAgeGroup.create({ names: ['Welpen'] });
+const platform = Platform.create({ config: PlatformConfig.create({ defaultAgeGroups: [withPhoto, withoutPhoto] }) });
 
 function createGroup({ defaultAgeGroupId = null, squarePhoto = null }: { defaultAgeGroupId?: string | null; squarePhoto?: Image | null }) {
     return Group.create({ defaultAgeGroupId, settings: GroupSettings.create({ name: TranslatedString.create('Kapoenen'), squarePhoto }) });
 }
 
 describe('getGroupSquarePhoto', () => {
-    test('uses the logo of the default age group of a group without a square photo', () => {
-        expect(getGroupSquarePhoto(createGroup({ defaultAgeGroupId: withLogo.id }), platform)).toBe(logo);
+    test('uses the square photo of the default age group of a group without one', () => {
+        expect(getGroupSquarePhoto(createGroup({ defaultAgeGroupId: withPhoto.id }), platform)).toBe(defaultAgeGroupPhoto);
     });
 
     test('keeps the square photo of the group itself', () => {
         const photo = createImage('eigen-foto.png');
-        expect(getGroupSquarePhoto(createGroup({ defaultAgeGroupId: withLogo.id, squarePhoto: photo }), platform)).toBe(photo);
+        expect(getGroupSquarePhoto(createGroup({ defaultAgeGroupId: withPhoto.id, squarePhoto: photo }), platform)).toBe(photo);
     });
 
-    test('is null without a default age group, or when the default age group has no logo', () => {
+    test('is null without a default age group, or when the default age group has none', () => {
         expect(getGroupSquarePhoto(createGroup({}), platform)).toBeNull();
-        expect(getGroupSquarePhoto(createGroup({ defaultAgeGroupId: withoutLogo.id }), platform)).toBeNull();
+        expect(getGroupSquarePhoto(createGroup({ defaultAgeGroupId: withoutPhoto.id }), platform)).toBeNull();
         expect(getGroupSquarePhoto(createGroup({ defaultAgeGroupId: 'deleted' }), platform)).toBeNull();
     });
 });
@@ -56,23 +56,23 @@ describe('avatars of a group without a square photo', () => {
     test.each([
         ['GroupAvatar', GroupAvatar],
         ['GroupIcon', GroupIcon],
-    ])('%s shows the logo of the default age group', async (_, component) => {
-        const container = renderAvatar(component, createGroup({ defaultAgeGroupId: withLogo.id }));
+    ])('%s shows the square photo of the default age group', async (_, component) => {
+        const container = renderAvatar(component, createGroup({ defaultAgeGroupId: withPhoto.id }));
         await expect.poll(() => container.querySelector('img')?.getAttribute('src')).toBe(location.origin + '/' + logoPath);
     });
 
     test.each([
         ['GroupAvatar', GroupAvatar],
         ['GroupIcon', GroupIcon],
-    ])('%s shows the letters of a group whose default age group has no logo', (_, component) => {
-        const container = renderAvatar(component, createGroup({ defaultAgeGroupId: withoutLogo.id }));
+    ])('%s shows the letters of a group whose default age group has no square photo', (_, component) => {
+        const container = renderAvatar(component, createGroup({ defaultAgeGroupId: withoutPhoto.id }));
         expect(container.querySelector('img')).toBeNull();
         expect(container.textContent?.trim()).toMatch(/^K/i);
     });
 
-    test('MemberIcon shows the logo of the default age group of the only group of a member', async () => {
+    test('MemberIcon shows the square photo of the default age group of the only group of a member', async () => {
         const organization = Organization.create({});
-        const group = createGroup({ defaultAgeGroupId: withLogo.id });
+        const group = createGroup({ defaultAgeGroupId: withPhoto.id });
         group.organizationId = organization.id;
         group.periodId = organization.period.period.id;
         const family = new PlatformFamily({ platform, contextOrganization: organization });

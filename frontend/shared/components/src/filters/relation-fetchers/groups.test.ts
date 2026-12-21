@@ -94,9 +94,9 @@ describe('groups relation fetcher', () => {
         expect(request).toHaveBeenCalledTimes(2);
     });
 
-    test('shows the logo of the default age group of a group without a square photo', () => {
-        const logo = Image.create({ source: new File({ id: 'logo', server: 'https://files.example.com', path: 'kapoenen-logo.png', size: 1000 }) });
-        const defaultAgeGroup = DefaultAgeGroup.create({ names: ['Kapoenen'], logo });
+    test('shows the square photo of the default age group of a group without one', () => {
+        const squarePhoto = Image.create({ source: new File({ id: 'kapoenen-photo', server: 'https://files.example.com', path: 'kapoenen.png', size: 1000 }) });
+        const defaultAgeGroup = DefaultAgeGroup.create({ names: ['Kapoenen'], squarePhoto });
         const platform = Platform.create({ config: PlatformConfig.create({ defaultAgeGroups: [defaultAgeGroup] }) });
         const kapoenen = group('Kapoenen');
         kapoenen.defaultAgeGroupId = defaultAgeGroup.id;
@@ -110,7 +110,7 @@ describe('groups relation fetcher', () => {
             },
         }), { global: { provide: { $context: new SessionContext(null, platform) } } });
 
-        expect(fetcher.resultsToOptions([kapoenen, welpen]).map(option => option.image?.id ?? null)).toEqual([logo.id, null]);
+        expect(fetcher.resultsToOptions([kapoenen, welpen]).map(option => option.image?.id ?? null)).toEqual([squarePhoto.id, null]);
     });
 
     test('names a waiting list after its group, without “Wachtlijst van” or “Wachtlijst”', () => {

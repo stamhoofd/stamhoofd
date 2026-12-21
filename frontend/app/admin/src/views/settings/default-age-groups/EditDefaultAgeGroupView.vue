@@ -25,9 +25,9 @@
             {{ $t('%9O') }}
         </p>
 
-        <ImageInput v-model="logo" :title="$t('%2D')" :resolutions="logoResolutions" :required="false" />
+        <ImageInput v-model="squarePhoto" :title="$t('%Ls')" :resolutions="squarePhotoResolutions" :required="false" />
         <p class="style-description-small">
-            {{ $t('Wordt getoond naast de naam van deze standaard leeftijdsgroep, bijvoorbeeld in filters. Upload bij voorkeur een vierkante afbeelding groter dan 200 x 200 pixels.') }}
+            {{ $t('Wordt getoond naast de naam van deze standaard leeftijdsgroep, bijvoorbeeld in filters, en bij groepen van deze standaard leeftijdsgroep zonder eigen foto. Upload bij voorkeur een foto groter dan 200 x 200 pixels.') }}
         </p>
 
         <hr>
@@ -218,13 +218,13 @@ const description = computed({
     set: description => addPatch({ description }),
 });
 
-const logo = computed({
-    get: () => patched.value.logo,
-    set: (logo: Image | null) => addPatch({ logo }),
+const squarePhoto = computed({
+    get: () => patched.value.squarePhoto,
+    set: (squarePhoto: Image | null) => addPatch({ squarePhoto }),
 });
 
 // Same resolution as the square photo of a group
-const logoResolutions = [
+const squarePhotoResolutions = [
     ResolutionRequest.create({ width: 250, height: 250, fit: ResolutionFit.Inside }),
 ];
 

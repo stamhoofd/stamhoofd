@@ -637,10 +637,10 @@ describe('quick filters for members on the platform', () => {
 });
 
 describe('default age group choices on the platform', () => {
-    const logo = Image.create({
-        source: new File({ id: 'logo', server: 'https://files.example.com', path: 'welpen.png', size: 1000 }),
+    const squarePhoto = Image.create({
+        source: new File({ id: 'welpen-photo', server: 'https://files.example.com', path: 'welpen.png', size: 1000 }),
     });
-    const welpen = DefaultAgeGroup.create({ names: ['Welpen'], logo });
+    const welpen = DefaultAgeGroup.create({ names: ['Welpen'], squarePhoto });
     const jojos = DefaultAgeGroup.create({ names: ['Jojo\'s'] });
     const responsibility = MemberResponsibility.create({ name: 'Takleiding', organizationBased: true, defaultAgeGroupIds: [welpen.id, jojos.id] });
     const platform = Platform.create({
@@ -657,7 +657,7 @@ describe('default age group choices on the platform', () => {
     test.each([
         ['Standaard leeftijdsgroep', () => $t('%wI')],
         ['Takleiding', () => responsibility.name],
-    ])('%s shows the logo of a default age group, and no thumbnail without one', (_, getName) => {
+    ])('%s shows the square photo of a default age group, and no thumbnail without one', (_, getName) => {
         TestUtils.setEnvironment('userMode', 'platform');
         const { builders } = getFilterBuilders({ platform, organization: null, app: 'admin' });
         const builder = findBuilder(builders, getName(), MultipleChoiceFilterBuilder);

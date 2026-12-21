@@ -289,14 +289,14 @@ describe('Endpoint.PatchPlatform', () => {
         }
     });
 
-    test('Should save and remove the logo of a default age group', async () => {
+    test('Should save and remove the square photo of a default age group', async () => {
         const organization = await new OrganizationFactory({}).create();
         const admin = await new UserFactory({
             globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
         }).create();
         const token = await SessionService.createSession(admin);
 
-        const logo = Image.create({
+        const squarePhoto = Image.create({
             source: new File({
                 id: uuidv4(),
                 server: 'https://files.example.com',
@@ -304,7 +304,7 @@ describe('Endpoint.PatchPlatform', () => {
                 size: 1000,
             }),
         });
-        const defaultAgeGroup = DefaultAgeGroup.create({ names: ['Welpen'], logo });
+        const defaultAgeGroup = DefaultAgeGroup.create({ names: ['Welpen'], squarePhoto });
 
         try {
             const defaultAgeGroups =
@@ -317,20 +317,23 @@ describe('Endpoint.PatchPlatform', () => {
             });
 
             expect(
-                response.body.config.defaultAgeGroups.find((g) => g.id === defaultAgeGroup.id)?.logo
-                    ?.id,
-            ).toBe(logo.id);
+                response.body.config.defaultAgeGroups.find((g) => g.id === defaultAgeGroup.id)
+                    ?.squarePhoto?.id,
+            ).toBe(squarePhoto.id);
             const saved = (await Platform.getForEditing()).config.defaultAgeGroups.find(
                 (g) => g.id === defaultAgeGroup.id,
             );
-            expect(saved?.logo?.id).toBe(logo.id);
-            expect(saved?.logo?.source.path).toBe('welpen.png');
+            expect(saved?.squarePhoto?.id).toBe(squarePhoto.id);
+            expect(saved?.squarePhoto?.source.path).toBe('welpen.png');
 
-            const removeLogo = new PatchableArray() as PatchableArrayAutoEncoder<DefaultAgeGroup>;
-            removeLogo.addPatch(DefaultAgeGroup.patch({ id: defaultAgeGroup.id, logo: null }));
+            const removeSquarePhoto =
+                new PatchableArray() as PatchableArrayAutoEncoder<DefaultAgeGroup>;
+            removeSquarePhoto.addPatch(
+                DefaultAgeGroup.patch({ id: defaultAgeGroup.id, squarePhoto: null }),
+            );
             await patchPlatform({
                 patch: PlatformStruct.patch({
-                    config: PlatformConfig.patch({ defaultAgeGroups: removeLogo }),
+                    config: PlatformConfig.patch({ defaultAgeGroups: removeSquarePhoto }),
                 }),
                 organization,
                 token,
@@ -340,7 +343,7 @@ describe('Endpoint.PatchPlatform', () => {
                 (g) => g.id === defaultAgeGroup.id,
             );
             expect(removed).toBeDefined();
-            expect(removed?.logo).toBeNull();
+            expect(removed?.squarePhoto).toBeNull();
         } finally {
             // The platform row is shared by every test file
             const platform = await Platform.getForEditing();
