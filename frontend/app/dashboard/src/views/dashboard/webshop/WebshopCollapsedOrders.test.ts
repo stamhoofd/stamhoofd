@@ -881,7 +881,7 @@ it.each([true, false])('handles a delayed ticket update in order details after a
 });
 
 it('applies ticket updates in place without reloading a filtered table when the list flag is off', async () => {
-    const { table, objectFetcher, store, manager, order } = useCollapsedOrdersTest(false);
+    const { table, objectFetcher, store, order } = useCollapsedOrdersTest(false);
     await store.putAll([order(1, OrderStatus.Created)]);
     table.baseFilter = { ticketScanStatus: { $in: ['none'] } };
     table.reset();
@@ -889,12 +889,14 @@ it('applies ticket updates in place without reloading a filtered table when the 
     await table.fetchIfNeeded();
     await expect.poll(() => table.totalFilteredCount).toBe(1);
     const generation = table.groupCountGeneration;
-    const patches = vi.spyOn(manager.tickets, 'withPendingPatches');
+    const original = table.objects[0];
+    const fetch = vi.spyOn(objectFetcher, 'fetch');
     const ticket = TicketPrivate.create({ orderId: '1', secret: 'ticket', index: 1, total: 1, scannedAt: new Date() });
     await objectFetcher.onNewTickets(table, [ticket]);
     expect(table.groupCountGeneration).toBe(generation);
-    expect(table.objects[0].ticketScanStatus).toBe('all');
-    expect(patches).not.toHaveBeenCalled();
+    expect(table.objects[0]).toBe(original);
+    expect(original.ticketScanStatus).toBe('all');
+    expect(fetch).not.toHaveBeenCalled();
 });
 
 it('refreshes rows and totals when a group heading alone reconnects and receives new orders', async () => {

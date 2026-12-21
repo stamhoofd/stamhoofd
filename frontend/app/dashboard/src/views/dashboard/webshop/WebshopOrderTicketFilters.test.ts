@@ -276,6 +276,31 @@ it('allows a status change after another tab scanned an excluded order without a
     expect(markAs.mock.calls.map(([orders]) => orders.map(order => order.id))).toEqual([['1']]);
 });
 
+it.each([
+    { key: 'checkoutMethod', emptyFirst: true },
+    { key: 'checkoutMethod', emptyFirst: false },
+    { key: 'timeSlotTime', emptyFirst: true },
+    { key: 'timeSlotTime', emptyFirst: false },
+])('skips hidden records in a cold exact search by $key (empty first: $emptyFirst)', async ({ key, emptyFirst }) => {
+    const { fetcher, orders, order } = await useTicketOrders();
+    const hidden = order(3);
+    const slot = WebshopTimeSlot.create({ date: new Date(), startTime: 480 });
+    const method = WebshopTakeoutMethod.create({ address: Address.create({}) });
+    hidden.data.timeSlot = slot;
+    hidden.data.checkoutMethod = method;
+    await orders.putAll([hidden]);
+
+    const empty = { $not: { [key]: { $eq: null } } };
+    const specific = { $not: { [key]: { $eq: key === 'timeSlotTime' ? slot.timeIndex : method.type } } };
+    const filter = { $and: emptyFirst ? [empty, specific] : [specific, empty] };
+    const sort = fetcher.extendSort!([{ key, order: SortItemDirection.ASC }, { key: 'number', order: SortItemDirection.ASC }]);
+    const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+    onTestFinished(() => reads.mockRestore());
+    const page = await fetcher.fetch(new LimitedFilteredRequest({ filter, search: '3', sort, limit: 3 }));
+    expect(page.results).toEqual([]);
+    expect(reads.mock.contexts.filter(store => (store as IDBObjectStore).name === OrdersStore.storeName)).toHaveLength(0);
+});
+
 it('bounds exact empty group searches across 10,000 orders', { timeout: 30_000 }, async () => {
     const { fetcher, orders, order } = await useTicketOrders();
     const extra = Array.from({ length: 9_998 }, (_, i) => order(i + 3));
@@ -429,7 +454,8 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
         await dialog.properties.localExporter(workbook.getFilter());
         expect(rows.mock.calls).toHaveLength(10_002);
         expect(rows.mock.calls.slice(2).filter(([, values]) => values[0].value).map(([, values]) => values[1].value).sort()).toEqual(['Scanner 1', 'Scanner 2']);
-        expect(reads.reduce((sum, read) => sum + read.mock.calls.length, 0)).toBeLessThanOrEqual(10);
+        const stores = reads.flatMap(read => read.mock.contexts.map(context => (context as IDBIndex | IDBObjectStore).name));
+        expect(stores.length, stores.slice(0, 20).join(', ')).toBeLessThanOrEqual(10);
         return;
     }
     await dialog.properties.localExporter(workbook.getFilter());

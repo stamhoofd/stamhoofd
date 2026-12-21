@@ -1216,11 +1216,11 @@ export class OrdersStore {
             // of a small lookup would otherwise load hidden orders in full.
             const remaining: StamhoofdFilter[] = [];
             const statusCached = this.indexValuesToken === token && this.indexValues.has(OrderIndexedDBIndex.Status);
-            for (const other of conjuncts) {
-                if (other === conjunct) {
-                    continue;
-                }
-                const group = getGroupIndexLookup(other);
+            // Missing keys on older orders require a record read. Eliminate candidates
+            // using the other index keys first, regardless of collapse order.
+            const filters = conjuncts.filter(other => other !== conjunct).map(other => ({ other, group: getGroupIndexLookup(other) }));
+            filters.sort((a, b) => Number(a.group?.key === '') - Number(b.group?.key === ''));
+            for (const { other, group } of filters) {
                 const statuses = !statusCached && lookupIds.size <= maxIdsToSortWithoutIndexValues ? getStatusList(other) : null;
                 if (!group && !statuses) {
                     remaining.push(other);
