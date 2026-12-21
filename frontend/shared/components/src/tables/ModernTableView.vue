@@ -88,7 +88,7 @@
             <p v-if="errorMessage" class="error-box with-button">
                 {{ errorMessage }}
 
-                <button v-if="hasUnknownFilter" class="button text" type="button" @click="clearFilter">
+                <button v-if="offerClearFilters" class="button text" type="button" @click="clearFilter">
                     {{ activeFilterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
                 </button>
                 <button v-else class="button text" type="button" @click="refresh">
@@ -134,6 +134,7 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
 import ListFilterPills from '#filters/components/ListFilterPills.vue';
 import { useListFilter } from '#filters/components/useListFilter.ts';
+import { isRefusedFilterError } from '#filters/isRefusedFilterError.ts';
 import { GroupUIFilter, GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useUIFilterInUrl } from '#filters/useUIFilterInUrl.ts';
@@ -301,7 +302,8 @@ const wrapColumns = isMobile;
 
 const isIOS = useIsIOS();
 const titleSuffix = computed(() => {
-    if (props.tableObjectFetcher.totalCount === null) {
+    // After an error before the number of results was known, the total alone would read as the result
+    if (props.tableObjectFetcher.totalCount === null || (props.tableObjectFetcher.errorState && props.tableObjectFetcher.totalFilteredCount === null)) {
         return '';
     }
 
@@ -530,6 +532,9 @@ const activeFilterCount = computed(() => {
     }
     return filter instanceof GroupUIFilter ? filter.filters.length : 1;
 });
+
+/** An unknown filter, or a filter the server refused (such as a group the admin cannot read): trying again won't help. */
+const offerClearFilters = computed(() => hasUnknownFilter.value || (activeFilterCount.value > 0 && isRefusedFilterError(props.tableObjectFetcher.errorState)));
 
 const columnState = { reactiveColumns, columns, showPrefix, wrapColumns, sortBy, sortDirection, lastFilteredCount, totalFilteredCount };
 

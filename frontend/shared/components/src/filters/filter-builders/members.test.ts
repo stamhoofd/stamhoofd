@@ -1,9 +1,10 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { DefaultAgeGroup, Event, Group, GroupCategoryTree, GroupSettings, GroupType, MemberResponsibility, Organization, Permissions, Platform, PlatformConfig, PlatformMembershipType, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { DefaultAgeGroup, Event, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, MemberResponsibility, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Formatter } from '@stamhoofd/utility';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -17,8 +18,9 @@ import type { RelationUIFilter } from '../RelationUIFilter';
 import { NumberUIFilter } from '../NumberUIFilter';
 import { RelationFilterBuilder } from '../RelationUIFilter';
 import type { UIFilter, UIFilterBuilder } from '../UIFilter';
+import { useBalanceItemRelationFilterBuilders } from '../filterBuilders';
 import type { MemberTableScope } from './members';
-import { getMemberFilterBuildersForInheritedRecords, getMemberTableScope, useAdvancedMemberWithRegistrationsBlobUIFilterBuilders } from './members';
+import { getMemberFilterBuildersForInheritedRecords, getMemberTableScope, useAdvancedMemberWithRegistrationsBlobUIFilterBuilders, useMemberWithRegistrationsBlobFilterBuilders } from './members';
 
 const kapoenen = DefaultAgeGroup.create({ names: ['Kapoenen'] });
 const groepsleiding = MemberResponsibility.create({ name: 'Groepsleiding' });
@@ -34,20 +36,24 @@ function createPlatform() {
     });
 }
 
-function getFilterBuilders({ platform, organization, app, organizationAdminOnly = false, scope }: { platform: Platform; organization: Organization | null; app: 'dashboard' | 'admin'; organizationAdminOnly?: boolean; scope?: MemberTableScope }) {
+/**
+ * Creates filter builders in the context of an admin.
+ * @param permissions The permissions of the admin in the organization. Full access to everything without them.
+ */
+function createBuilders({ platform, organization, app, organizationAdminOnly = false, permissions, useBuilders }: { platform: Platform; organization: Organization | null; app: 'dashboard' | 'admin'; organizationAdminOnly?: boolean; permissions?: Permissions; useBuilders: () => UIFilterBuilder[] }) {
     const context = new SessionContext(organization, platform);
     const fullAccess = Permissions.create({ level: PermissionLevel.Full });
     context.user = UserWithMembers.create({
         email: 'admin@example.com',
-        permissions: organizationAdminOnly && organization
-            ? UserPermissions.create({ organizationPermissions: new Map([[organization.id, fullAccess]]) })
+        permissions: (organizationAdminOnly || permissions) && organization
+            ? UserPermissions.create({ organizationPermissions: new Map([[organization.id, permissions ?? fullAccess]]) })
             : UserPermissions.create({ globalPermissions: fullAccess }),
     });
 
     let builders: UIFilterBuilder[] = [];
     render(defineComponent({
         setup() {
-            builders = useAdvancedMemberWithRegistrationsBlobUIFilterBuilders({ scope }).filterBuilders.value;
+            builders = useBuilders();
             return () => null;
         },
     }), {
@@ -58,7 +64,12 @@ function getFilterBuilders({ platform, organization, app, organizationAdminOnly 
             },
         },
     });
+    return builders;
+}
 
+/** The filter builders of a members table. */
+function getFilterBuilders({ scope, ...options }: { platform: Platform; organization: Organization | null; app: 'dashboard' | 'admin'; organizationAdminOnly?: boolean; scope?: MemberTableScope; permissions?: Permissions }) {
+    const builders = createBuilders({ ...options, useBuilders: () => useAdvancedMemberWithRegistrationsBlobUIFilterBuilders({ scope }).filterBuilders.value });
     const root = builders[0];
     if (!(root instanceof GroupUIFilterBuilder) || root.wrapper) {
         throw new Error('The first builder should be the filter group');
@@ -621,5 +632,66 @@ describe('searching the member filters in the compact filter sheet', () => {
 
     test('“tak” finds the age groups', async () => {
         expect(await search('tak')).toEqual([$t('%wH')]);
+    });
+});
+
+describe('group filters of an admin with limited rights', () => {
+    const platform = createPlatform();
+    const organization = Organization.create({ name: 'Scouts Gent' });
+    const periodId = organization.period.period.id;
+
+    function createGroup(name: string, type = GroupType.Membership) {
+        return Group.create({ type, organizationId: organization.id, periodId, settings: GroupSettings.create({ name: new TranslatedString(name), registeredMembers: 5 }) });
+    }
+
+    // Welpen (full) and Givers (read) only, as in the QA round of the filters
+    const kapoenen = createGroup('Kapoenen');
+    const welpen = createGroup('Welpen');
+    const givers = createGroup('Givers');
+    kapoenen.waitingList = createGroup('Wachtlijst Kapoenen', GroupType.WaitingList);
+    organization.period.groups = [kapoenen, welpen, givers];
+    const ageGroups = [kapoenen, welpen, givers];
+    const kamp = Event.create({ name: 'Kamp', organizationId: organization.id, group: createGroup('Kamp', GroupType.EventRegistration) });
+    // Loaded without its activity: only the server knows if the activity gives access to it
+    const eventWaitingList = createGroup('Wachtlijst Kamp', GroupType.WaitingList);
+
+    const permissions = Permissions.create({
+        level: PermissionLevel.None,
+        resources: new Map([[PermissionsResourceType.Groups, new Map([
+            [welpen.id, ResourcePermissions.create({ level: PermissionLevel.Full })],
+            [givers.id, ResourcePermissions.create({ level: PermissionLevel.Read })],
+        ])]]),
+    });
+
+    const names = (builder: RelationFilterBuilder<string | number | boolean | Date | null>, objects: (Group | Event)[]) => builder.relationFetcher.resultsToOptions(objects).map(option => option.name);
+
+    function setup(useBuilders?: () => UIFilterBuilder[]) {
+        TestUtils.setEnvironment('userMode', 'organization');
+        if (useBuilders) {
+            return createBuilders({ platform, organization, app: 'dashboard', permissions, useBuilders });
+        }
+        return getFilterBuilders({ platform, organization, app: 'dashboard', scope: { type: 'all' }, permissions }).builders;
+    }
+
+    test('the quick filters and the registration filters only offer the groups the admin can read', () => {
+        const builders = setup();
+        expect(names(findBuilder(builders, $t('%wH'), RelationFilterBuilder), ageGroups)).toEqual(['Welpen', 'Givers']);
+        expect(names(findBuilder(builders, $t('%1IQ'), RelationFilterBuilder), [kapoenen.waitingList!, eventWaitingList])).toEqual(['Kamp']);
+        expect(names(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), [kamp])).toEqual([]);
+
+        const registration = findBuilder(builders, $t('%c0'), GroupUIFilterBuilder);
+        expect(names(findBuilder(registration.builders, $t('%14Z'), RelationFilterBuilder), ageGroups)).toEqual(['Welpen', 'Givers']);
+        expect(names(findBuilder(registration.builders, $t('%1IQ'), RelationFilterBuilder), [kapoenen.waitingList!])).toEqual([]);
+        expect(names(findBuilder(registration.builders, $t('%1IR'), RelationFilterBuilder), [kamp])).toEqual([]);
+    });
+
+    test('filters that the server does not check for access keep every group', () => {
+        const questionnaire = setup(() => useMemberWithRegistrationsBlobFilterBuilders()(OrganizationRecordsConfiguration.create({})));
+        const registrations = findBuilder(questionnaire, $t('%1EI'), GroupUIFilterBuilder);
+        expect(names(findBuilder(registrations.builders, $t('%14Z'), RelationFilterBuilder), ageGroups)).toHaveLength(3);
+
+        const balanceItems = setup(() => useBalanceItemRelationFilterBuilders()({ registrationWrapper: { registration: FilterWrapperMarker }, orderWrapper: { order: FilterWrapperMarker } }));
+        expect(names(findBuilder(balanceItems, $t('%14Z'), RelationFilterBuilder), ageGroups)).toHaveLength(3);
+        expect(names(findBuilder(balanceItems, $t('%1IR'), RelationFilterBuilder), [kamp])).toEqual(['Kamp']);
     });
 });

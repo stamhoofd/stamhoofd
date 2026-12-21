@@ -1,5 +1,6 @@
 import LongPressDirective from '#directives/LongPress.ts';
 import PromiseView from '#containers/PromiseView.vue';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { type CountFilteredRequest, isEmptyFilter, isEqualFilter, SortItemDirection, type StamhoofdFilter } from '@stamhoofd/structures';
 import { AsyncTableAction, type TableAction, type TableActionSelection } from './classes/TableAction';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
@@ -295,6 +296,25 @@ test('an error with a filter it does not know offers to clear the filters instea
     await expect.poll(() => table.textContent).toContain('Item A');
     expect(isEmptyFilter(tableObjectFetcher.baseFilter)).toBe(true);
     expect(errorButton()).toBeNull();
+});
+
+test('an error that refuses a known filter offers to clear the filters, and shows no count as if it were the result', async () => {
+    const { table, tableObjectFetcher } = await useTestTable(1200, [{ id: 'A' }], {
+        matchesFilter: () => {
+            throw new SimpleError({ code: 'permission_denied', message: 'You do not have access to this group', human: 'Je hebt geen toegang tot leden uit Kapoenen' });
+        },
+        first: null,
+    });
+    const errorBox = () => document.querySelector<HTMLElement>('main > .error-box');
+    await expect.poll(() => errorBox()?.textContent).toContain('Je hebt geen toegang tot leden uit Kapoenen');
+    expect(errorBox()!.querySelector('button')!.textContent!.trim()).toBe('Filter wissen');
+    expect(tableObjectFetcher.totalCount).toBe(1);
+    expect(document.querySelector('.title-suffix')).toBeNull();
+
+    errorBox()!.querySelector('button')!.click();
+    await expect.poll(() => table.textContent).toContain('Item A');
+    expect(isEmptyFilter(tableObjectFetcher.baseFilter)).toBe(true);
+    expect(document.querySelector('.title-suffix')?.textContent?.trim()).toBe('1');
 });
 
 test('an error with known filters offers to try again', async () => {

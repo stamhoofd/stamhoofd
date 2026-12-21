@@ -1,9 +1,12 @@
+import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { Group, GroupCategory, GroupSettings, GroupType, Organization, OrganizationRegistrationPeriod, OrganizationRegistrationPeriodSettings, Platform, RegistrationPeriod, TranslatedString } from '@stamhoofd/structures';
+import { Group, GroupCategory, GroupSettings, GroupType, Organization, OrganizationRegistrationPeriod, OrganizationRegistrationPeriodSettings, Permissions, Platform, RegistrationPeriod, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { computed, defineComponent } from 'vue';
-import { compareInMenuOrder, getMenuOrder, useGroupsRelationFetcher, withoutWaitingListPrefix } from './groups';
+import { canFilterOnGroup, compareInMenuOrder, getMenuOrder, useGroupsRelationFetcher, withoutWaitingListPrefix } from './groups';
 
 function group(name: string, waitingList: Group | null = null) {
     return Group.create({ type: GroupType.Membership, settings: GroupSettings.create({ name: TranslatedString.create(name) }), waitingList });
@@ -98,5 +101,75 @@ describe('groups relation fetcher', () => {
         expect(withoutWaitingListPrefix('Reservelijst Givers')).toBe('Reservelijst Givers');
         expect(withoutWaitingListPrefix('Wachtlijst van ')).toBe('Wachtlijst van ');
         expect(withoutWaitingListPrefix('Wachtlijst')).toBe('Wachtlijst');
+    });
+});
+
+describe('canFilterOnGroup', () => {
+    /** An admin with Welpen (full) and Givers (read) only, as in the QA round of the filters. */
+    function setup() {
+        const period = RegistrationPeriod.create({});
+        const organization = Organization.create({});
+        const create = (name: string, type = GroupType.Membership) => Group.create({ organizationId: organization.id, periodId: period.id, type, settings: GroupSettings.create({ name: TranslatedString.create(name) }) });
+        const [kapoenen, welpen, givers, jins] = [create('Kapoenen'), create('Welpen'), create('Givers'), create('Jins')];
+        const waitingList = create('Wachtlijst Kapoenen', GroupType.WaitingList);
+        kapoenen.waitingList = waitingList;
+        const root = GroupCategory.create({ groupIds: [kapoenen.id, welpen.id, givers.id, jins.id] });
+        organization.period = OrganizationRegistrationPeriod.create({
+            period,
+            groups: [kapoenen, welpen, givers, jins, waitingList],
+            settings: OrganizationRegistrationPeriodSettings.create({ categories: [root], rootCategoryId: root.id }),
+        });
+
+        const user = UserWithMembers.create({
+            email: 'leiding@example.com',
+            permissions: UserPermissions.create({
+                organizationPermissions: new Map([[organization.id, Permissions.create({
+                    level: PermissionLevel.None,
+                    resources: new Map([[PermissionsResourceType.Groups, new Map([
+                        [welpen.id, ResourcePermissions.create({ level: PermissionLevel.Full })],
+                        [givers.id, ResourcePermissions.create({ level: PermissionLevel.Read })],
+                    ])]]),
+                })]]),
+            }),
+        });
+        const auth = new ContextPermissions(user, organization, Platform.create({}));
+        const getPeriod = (periodId: string) => organization.period.period.id === periodId ? organization.period : null;
+        const canFilter = (group: Group) => canFilterOnGroup({ group, organization, auth, getPeriod });
+        return { organization, auth, getPeriod, period, kapoenen, welpen, givers, jins, waitingList, canFilter };
+    }
+
+    test('only offers the groups the admin can read', () => {
+        const { kapoenen, welpen, givers, jins, waitingList, canFilter } = setup();
+        expect([kapoenen, welpen, givers, jins, waitingList].filter(canFilter)).toEqual([welpen, givers]);
+    });
+
+    test('leaves a waiting list of an activity to the server: it is loaded without the activity that can give access to it', () => {
+        const { canFilter, organization } = setup();
+        const eventWaitingList = Group.create({ organizationId: organization.id, periodId: organization.period.period.id, type: GroupType.WaitingList });
+        expect(canFilter(eventWaitingList)).toBe(true);
+    });
+
+    test('offers a group that lets every admin see its registrations, as the server accepts that filter', () => {
+        const { jins, canFilter } = setup();
+        jins.settings.allowViewRegistrations = true;
+        expect(canFilter(jins)).toBe(true);
+    });
+
+    test('offers every group to an admin with full access', () => {
+        const { organization, getPeriod, kapoenen, waitingList } = setup();
+        const user = UserWithMembers.create({
+            email: 'admin@example.com',
+            permissions: UserPermissions.create({ organizationPermissions: new Map([[organization.id, Permissions.create({ level: PermissionLevel.Full })]]) }),
+        });
+        const auth = new ContextPermissions(user, organization, Platform.create({}));
+        expect(canFilterOnGroup({ group: kapoenen, organization, auth, getPeriod })).toBe(true);
+        expect(canFilterOnGroup({ group: waitingList, organization, auth, getPeriod })).toBe(true);
+    });
+
+    test('leaves it to the server for a group of another organization or of a period whose categories are not loaded', () => {
+        const { organization, auth, getPeriod, kapoenen, canFilter } = setup();
+        expect(canFilterOnGroup({ group: kapoenen, organization: null, auth, getPeriod })).toBe(true);
+        expect(canFilter(Group.create({ organizationId: 'other', periodId: organization.period.period.id, type: GroupType.Membership }))).toBe(true);
+        expect(canFilter(Group.create({ organizationId: organization.id, periodId: 'previous', type: GroupType.Membership }))).toBe(true);
     });
 });
