@@ -14,6 +14,8 @@ export type SaveViewProps = {
     saveButtonClass?: string | null;
     /** Temporarily disables the save button for this many ms (e.g. to slow down a destructive action) */
     availabilityDelay?: number;
+    /** Shared timestamp in milliseconds. Takes precedence over availabilityDelay. */
+    availableAt?: number;
     saveIconRight?: string | null;
     saveIconMobile?: string | null;
     saveBadge?: string | number | null;

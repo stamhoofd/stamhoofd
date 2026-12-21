@@ -21,7 +21,9 @@ test('a link button only works after accepting the checkbox', async () => {
     const link = result.getByTestId('centered-message-button');
 
     await expect.element(link).toHaveClass('disabled');
-    await userEvent.click(link);
+    await expect.element(link).toHaveAttribute('aria-disabled', 'true');
+    await expect.element(link).not.toHaveAttribute('href');
+    (link.element() as HTMLAnchorElement).click();
     expect(action).not.toHaveBeenCalled();
     expect(window.location.hash).not.toBe('#centered-message-link');
 
