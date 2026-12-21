@@ -28,6 +28,19 @@ test('marks a query with regular expression characters literally', () => {
     expect([...screen.container.querySelectorAll('mark')].map(mark => mark.textContent)).toEqual(['(en']);
 });
 
+test('marks only the highlight range when it has one', () => {
+    const screen = render(STMenuItem, { props: { label: 'E-mailadres en e-mail', highlight: 'mail', highlightRange: { start: 0, end: 6 } } });
+
+    expect([...screen.container.querySelectorAll('mark')].map(mark => mark.textContent)).toEqual(['E-mail']);
+    expect(screen.container.querySelector('.label')?.textContent).toBe('E-mailadres en e-mail');
+});
+
+test('marks nothing for an empty highlight range', () => {
+    const screen = render(STMenuItem, { props: { label: 'Huidige inschrijving', highlight: 'ge', highlightRange: null } });
+
+    expect(screen.container.querySelectorAll('mark')).toHaveLength(0);
+});
+
 test('keeps the checkbox out of the tab order and the accessibility tree', () => {
     const screen = render(STMenuItem, { props: { label: 'Kapoenen', check: 'checkbox', checked: true } });
 

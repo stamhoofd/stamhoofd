@@ -35,7 +35,7 @@ describe('StringUIFilterSheetView', () => {
         await chooseName();
 
         expect([...document.querySelectorAll('.st-menu-item .label')].map(label => label.textContent!.trim())).toEqual([
-            'Bevat', 'Bevat niet', 'Is gelijk aan', 'Is niet gelijk aan', 'Is leeg', 'Is niet leeg',
+            'Bevat', 'Bevat niet', 'Gelijk aan', 'Niet gelijk aan', 'Is leeg', 'Is niet leeg',
         ]);
         expect(checkedOperator()).toBe('Bevat');
 
@@ -72,7 +72,7 @@ describe('StringUIFilterSheetView', () => {
         await chooseName();
 
         await expect.element(field()).toHaveValue('Peeters');
-        expect(checkedOperator()).toBe('Is gelijk aan');
+        expect(checkedOperator()).toBe('Gelijk aan');
         await page.getByRole('option', { name: 'Bevat', exact: true }).click();
         await field().fill('Pee');
         await userEvent.keyboard('{Enter}');

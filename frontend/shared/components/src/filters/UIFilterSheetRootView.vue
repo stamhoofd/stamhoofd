@@ -11,7 +11,7 @@
                 :label="item.label"
                 :description="item.description"
                 :icon="item.icon"
-                :highlight="search ? query : undefined"
+                :highlight-range="item.match"
                 arrow
                 @click="choose(item)"
             />
@@ -22,7 +22,7 @@
 <script lang="ts" setup>
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
-import { useNavigationController, useShow } from '@stamhoofd/browser-navigation';
+import { useDismiss, useNavigationController, useShow } from '@stamhoofd/browser-navigation';
 import STMenu from '@stamhoofd/ui/overlays/STMenu.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import STMenuSearch from '@stamhoofd/ui/overlays/STMenuSearch.vue';
@@ -33,7 +33,8 @@ import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from './GroupU
 import { combinesWithOr, createFilterEditHandlers, oppositeMode, wrapFilterInRelation } from './GroupUIFilterEditing';
 import type { UIFilter, UIFilterBuilder, UIFilterSheetHandlers } from './UIFilter';
 import { filterNamePrefixSeparator } from './UIFilter';
-import { matchesFilterSearch, matchesFilterSearchAtWordStart, normalizeFilterSearch } from './UIFilterSearch';
+import type { FilterSearchMatch } from './UIFilterSearch';
+import { findFilterSearchMatch, matchesFilterSearch, matchesFilterSearchAtWordStart, minimumFilterSearchLengthInsideWord, normalizeFilterSearch } from './UIFilterSearch';
 
 const props = withDefaults(defineProps<{
     /** The root filter of a table, or a relation or filter group. A chosen filter is added to it, or edited when it already has one. */
@@ -59,6 +60,11 @@ const props = withDefaults(defineProps<{
      * list from an editor that changed the filter, such as a choice filter that saves every tick.
      */
     appliedHandler?: UIFilterSheetHandlers['appliedHandler'];
+    /**
+     * For the filters below + Filter of a relation or filter group, on top of its conditions: Toepassen, and Back or
+     * Escape in an editor that changed the filter, close the sheet, so the new condition shows in the list below it.
+     */
+    closeWhenApplied?: boolean;
 }>(), {
     title: undefined,
     nested: false,
@@ -66,6 +72,7 @@ const props = withDefaults(defineProps<{
     list: null,
     followMode: false,
     appliedHandler: null,
+    closeWhenApplied: false,
 });
 
 type FilterSheetItem = {
@@ -76,6 +83,8 @@ type FilterSheetItem = {
     label: string;
     description?: string;
     icon: string;
+    /** While searching: where the search matched the label, or null when it matched a keyword or the title of its group. */
+    match?: FilterSearchMatch | null;
 };
 
 type FilterSheetSection = {
@@ -85,7 +94,9 @@ type FilterSheetSection = {
 };
 
 const show = useShow();
+const dismiss = useDismiss();
 const navigationController = useNavigationController();
+const appliedHandler = props.appliedHandler ?? (props.closeWhenApplied ? () => dismiss({ force: true }) : null);
 const query = ref('');
 
 // In the root of a list, a new filter is added with “en”, also next to a filter group with “of”
@@ -176,16 +187,18 @@ const sections = computed<FilterSheetSection[]>(() => {
     }
     // The title of a group finds all its filters, such as the address filters for “adres”. Only from the start of a
     // word and from three characters, so a short search like “ge” does not show whole groups.
-    const matchesGroupTitle = (groupTitle: string | undefined) => search.value.length >= 3 && groupTitle !== undefined && matchesFilterSearchAtWordStart(search.value, groupTitle);
-    const matches = (item: FilterSheetItem, groupTitle: string | undefined) => matchesGroupTitle(groupTitle) || matchesFilterSearch(search.value, [item.label, ...(item.builder.keywords ?? [])]);
+    const matchesGroupTitle = (groupTitle: string | undefined) => search.value.length >= minimumFilterSearchLengthInsideWord && groupTitle !== undefined && matchesFilterSearchAtWordStart(search.value, groupTitle);
+    // The label only marks what matched in it, not a keyword or the title of its group
+    const withMatch = (item: FilterSheetItem): FilterSheetItem => ({ ...item, match: findFilterSearchMatch(search.value, item.label) });
+    const matches = (item: FilterSheetItem, groupTitle: string | undefined) => !!item.match || matchesGroupTitle(groupTitle) || matchesFilterSearch(search.value, item.builder.keywords ?? []);
     const results: FilterSheetSection[] = [
-        { key: 'results', items: allSections.value.flatMap(section => section.items.filter(item => matches(item, section.title))) },
+        { key: 'results', items: allSections.value.flatMap(section => section.items.map(withMatch).filter(item => matches(item, section.title))) },
         ...relations.value.map(relation => ({
             key: 'relation-' + keyOf(relation),
             title: Formatter.capitalizeFirstLetter(relation.name),
             items: relation.creatableBuilderGroups.flatMap(group => group.builders
                 // A filter of a list is added as it is, a filter of a relation inside that relation
-                .map(b => toItem(b, isFilterList(relation) ? undefined : relation))
+                .map(b => withMatch(toItem(b, isFilterList(relation) ? undefined : relation)))
                 .filter(item => matches(item, group.title)),
             ),
         })),
@@ -223,7 +236,7 @@ function createHandlers(item: FilterSheetItem, existing: UIFilter | undefined): 
             props.saveHandler?.(props.filter);
         },
     });
-    return { ...handlers, appliedHandler: props.appliedHandler };
+    return { ...handlers, appliedHandler };
 }
 
 function create(item: FilterSheetItem): UIFilter {
@@ -244,7 +257,7 @@ async function choose(item: FilterSheetItem) {
                     list: item.builder,
                     followMode: followsMode,
                     saveHandler: props.saveHandler,
-                    appliedHandler: props.appliedHandler,
+                    appliedHandler,
                 }),
             ],
         });
@@ -266,7 +279,6 @@ async function choose(item: FilterSheetItem) {
  * goes in one step instead of back to this list. The views that the editor opens itself still go back to the editor.
  */
 function provideBackFromEditor(editor: ComponentWithProperties) {
-    const appliedHandler = props.appliedHandler;
     if (!appliedHandler) {
         return;
     }

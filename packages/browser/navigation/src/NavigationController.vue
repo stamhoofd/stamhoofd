@@ -384,29 +384,17 @@ const NavigationController = defineComponent({
          * empty placeholder. Once the content arrives, the controller animates to the real height.
          */
         setContentState(component: ComponentWithProperties, hasContent: boolean) {
+            // Only the main component decides whether this controller has content. Other components can also reach
+            // it: a view that was pushed away before it loaded, a loading view inside a view, or a navigation
+            // controller in a sheet that a modal stack inside our main component presented. Freezing for them would
+            // keep the size frozen, because hasContent() only looks at the main component.
+            if (this.mainComponent && this.mainComponent.key !== component.key) {
+                return;
+            }
+
             const hadContent = this.hasContent();
 
-            let isMain = true;
-
-            // If mainComponent is not set = called before navigationController is fully created, so we can assume we received it from the future main component
-            // if (this.mainComponent && this.mainComponent.key !== component.key) {
-            //    // Child if child
-            //    if (component.vnode?.el && this.$el && (this.$el as HTMLElement).contains(component.vnode.el as HTMLElement)) {
-            //        // Child: okay
-            //    }
-            //    else {
-            //        isMain = false;
-            //    }
-            // }
-
-            if (!isMain) {
-                console.info('Component is not main where we received it from lol');
-
-                // A component that is no longer the main one finally got content: just forget it.
-                if (hasContent && this.contentlessMainKey === component.key) {
-                    this.contentlessMainKey = null;
-                }
-            } else if (!hasContent) {
+            if (!hasContent) {
                 if (!hadContent && this.isSizeFrozen()) {
                     // Already handled
                 } else {

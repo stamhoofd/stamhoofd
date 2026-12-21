@@ -2,10 +2,10 @@ import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, ModalStackComponent, NavigationController } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
-import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import type { Locator } from 'vitest/browser';
 import { page } from 'vitest/browser';
@@ -251,7 +251,11 @@ const ConditionList = defineComponent({
     setup: () => () => h(UIFilterConditionList, { 'builder': root, 'modelValue': null, 'onUpdate:modelValue': () => {} }),
 });
 
-async function renderApp(opener: Component, filter: GroupUIFilter, props: Record<string, unknown> = {}, options: { phone?: boolean } = {}) {
+/**
+ * `insideApp` renders the opener in a modal stack inside the navigation controller of the app, like the web app, instead
+ * of in the modal stack of the app itself.
+ */
+async function renderApp(opener: Component, filter: GroupUIFilter, props: Record<string, unknown> = {}, options: { phone?: boolean; insideApp?: boolean } = {}) {
     // Like chunks the browser already loaded: the views still load asynchronously, but without waiting for the network
     await Promise.all([
         import('./UIFilterSheetRootView.vue'),
@@ -261,7 +265,8 @@ async function renderApp(opener: Component, filter: GroupUIFilter, props: Record
         import('./RelationOperatorSheetView.vue'),
         import('./UIFilterListSheetView.vue'),
     ]);
-    await renderInModalStack(new ComponentWithProperties(opener, { filter, ...props }), { animations: true, ...options });
+    const root = new ComponentWithProperties(opener, { filter, ...props });
+    await renderInModalStack(options.insideApp ? new ComponentWithProperties(ModalStackComponent, { root }) : root, { animations: true, phone: options.phone });
 }
 
 describe('Animations of the compact filter sheet', () => {
@@ -295,6 +300,25 @@ describe('Animations of the compact filter sheet', () => {
         frames = stop();
         expectSlide(frames, 'Status', '', 1);
         expectSizeWithoutJump(frames);
+    });
+
+    test('leaves the size of the navigation controller of the app alone while a view of the sheet loads', { timeout: 60_000 }, async () => {
+        const errors = vi.spyOn(console, 'error');
+        onTestFinished(() => errors.mockRestore());
+        await renderApp(OpenFilterSheet, reactive<object>(root.create()) as GroupUIFilter, {}, { insideApp: true });
+
+        await page.getByRole('button', { name: 'Open' }).click();
+        await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeInTheDocument();
+        await page.getByRole('option', { name: 'Filtergroep (en/of)' }).click();
+        await expect.element(page.getByRole('group', { name: 'Filtergroep' }), { timeout: 10_000 }).toBeVisible();
+        await waitUntilSettled();
+        // Past the timer that unfreezes a size that stayed frozen, which logs an error
+        await new Promise(resolve => setTimeout(resolve, 1_200));
+
+        expect(errors.mock.calls.filter(([message]) => String(message).includes('still frozen'))).toEqual([]);
+        // The first navigation controller of the page is the one of the app
+        const appController = document.querySelector<HTMLElement>('.modal-stack-component > .navigation-controller');
+        expect(appController?.style.height).toBe('');
     });
 
     test('opens the popover of a filter group at the size of its conditions', { timeout: 60_000 }, async () => {

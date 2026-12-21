@@ -2,6 +2,7 @@ import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { DefaultAgeGroup, Event, Group, GroupCategoryTree, GroupSettings, GroupType, MemberResponsibility, Organization, Permissions, Platform, PlatformConfig, PlatformMembershipType, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { Formatter } from '@stamhoofd/utility';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
@@ -593,12 +594,13 @@ describe('searching the member filters in the compact filter sheet', () => {
         expect(await search('adres')).toEqual([$t('%wT'), $t('%7b'), $t('%7p'), $t('%7q'), $t('%1PP'), $t('%c')]);
     });
 
-    test('“ge” only finds filters with “ge” in their name, not all filters of the groups that start with “ge”', async () => {
+    test('“ge” only finds filters with a word in their name that starts with “ge”, not all filters of the groups that start with “ge”', async () => {
         const results = await search('ge');
 
         expect(results).toContain($t('%1PP'));
         expect(results).not.toContain($t('%7o'));
-        expect(results.filter(label => !label.toLocaleLowerCase().includes('ge'))).toEqual([]);
+        expect(results).not.toContain(Formatter.capitalizeFirstLetter($t('%c0')));
+        expect(results.filter(label => !/(?:^|[\s-])ge/iu.test(label))).toEqual([]);
     });
 
     test('“gsm” finds the phone numbers', async () => {

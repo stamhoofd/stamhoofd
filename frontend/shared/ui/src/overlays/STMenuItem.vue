@@ -49,6 +49,11 @@ const props = defineProps<{
     description?: string;
     /** Marks every occurrence of this text in the label, e.g. the search query. */
     highlight?: string;
+    /**
+     * Marks this part of the label instead of `highlight`, from `start` up to `end`, e.g. where a search with its own
+     * rules matched it. Null marks nothing, e.g. for an item that the search found by something else than its label.
+     */
+    highlightRange?: { start: number; end: number } | null;
     /** Icon on the left, e.g. the icon of a filter. Same color as the icons in a context menu. */
     icon?: string;
     /** checkbox: a checkbox on the left, to choose several items. checkmark: a checkmark on the right when checked, to choose one item. */
@@ -78,7 +83,18 @@ const element = useTemplateRef('element');
 const menu = useMenu();
 const active = computed(() => menu?.activeId.value === id);
 
-const labelParts = computed(() => splitHighlight(props.label, props.highlight));
+const labelParts = computed(() => props.highlightRange !== undefined ? splitRange(props.label, props.highlightRange) : splitHighlight(props.label, props.highlight));
+
+function splitRange(label: string, range: { start: number; end: number } | null) {
+    if (!range || range.end <= range.start) {
+        return [{ text: label, match: false }];
+    }
+    return [
+        { text: label.slice(0, range.start), match: false },
+        { text: label.slice(range.start, range.end), match: true },
+        { text: label.slice(range.end), match: false },
+    ].filter(part => part.text);
+}
 
 function splitHighlight(label: string, query: string | undefined) {
     const search = query?.trim();

@@ -3,6 +3,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker, unwrapFilter, unwrapFilterByPath } from '@stamhoofd/structures';
 
+import { getSharedOperatorLabels } from './FilterOperatorLabels';
 import { StringFilterMode, stringFilterModeIgnoresValue } from './StringFilterMode';
 import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper, UIFilterSheetHandlers } from './UIFilter';
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
@@ -15,11 +16,12 @@ export type StringFilterOperator = { mode: StringFilterMode; label: string; shor
  * The operators of a text filter, in the order of its view and of the operator menu of its pill.
  */
 export function getStringFilterOperators(): StringFilterOperator[] {
+    const shared = getSharedOperatorLabels();
     return [
         { mode: StringFilterMode.Contains, label: $t('Bevat'), short: $t('%bb') },
         { mode: StringFilterMode.NotContains, label: $t('Bevat niet'), short: $t('%bc') },
-        { mode: StringFilterMode.Equals, label: $t('Is gelijk aan'), short: $t('%1G1') },
-        { mode: StringFilterMode.NotEquals, label: $t('Is niet gelijk aan'), short: $t('%bT') },
+        { mode: StringFilterMode.Equals, label: shared.equals, short: $t('%1G1') },
+        { mode: StringFilterMode.NotEquals, label: shared.notEquals, short: $t('%bT') },
         { mode: StringFilterMode.Empty, label: $t('%bj'), short: $t('%bd') },
         { mode: StringFilterMode.NotEmpty, label: $t('%bk'), short: $t('%be') },
     ];

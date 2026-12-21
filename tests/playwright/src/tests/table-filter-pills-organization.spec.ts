@@ -450,7 +450,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(page.getByTestId('filter-pill')).toHaveText([/Gemeente bevat Antwerpen of Straatnaam bevat Dorpstraat of Leeftijd ≥ 7/]);
     });
 
-    test('a choice inside a filter group applies on every tick, and Escape or back keeps it', async ({ page }) => {
+    test('a choice inside a filter group applies on every tick, and Escape or back closes the filters with it', async ({ page }) => {
         test.setTimeout(90_000);
         await page.setViewportSize({ width: 1280, height: 900 });
         const seeded = await seed();
@@ -476,7 +476,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         const filters = sheet.nth(1);
         const add = group.getByRole('button', { name: 'Filter', exact: true });
 
-        // The group below shows the choice right away. Escape goes back to the filters, the next one closes them.
+        // The group below shows the choice right away. Escape closes the filters at once.
         await add.click();
         await filters.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
         await filters.getByRole('option', { name: /Kapoenen/ }).click();
@@ -484,22 +484,18 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
         await expect(filters.getByRole('button', { name: 'Toepassen' })).toHaveCount(0);
         await page.keyboard.press('Escape');
-        await expect(filters.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
-        await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(1);
         await expect(add).toBeFocused();
         await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
 
-        // Back goes to the filters and keeps the choice
+        // Back also closes the filters and keeps the choice
         await add.click();
         await filters.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).click();
         await filters.getByRole('option', { name: /Welpen/ }).click();
         await expect(count).toHaveText('3 van 4');
         await filters.getByRole('button', { name: 'Terug' }).click();
-        await expect(filters.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
-        await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/, /Leeftijdsgroep\s*is\s*Welpen/]);
-        await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(1);
+        await expect(conditions).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/, /Leeftijdsgroep\s*is\s*Welpen/]);
 
         await page.keyboard.press('Escape');
         await expect(sheet.getByRole('combobox', { name: 'Filter op…' })).toBeFocused();
@@ -563,8 +559,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(rows).toHaveCount(2);
         await expect(rows.filter({ hasText: 'Jan Peeters' })).toHaveCount(1);
 
-        // Escape goes back to the filters and closes the filter sheet, the popover of the group shows the subgroup
-        await page.keyboard.press('Escape');
+        // Escape in the changed subgroup closes the filter sheet, the popover of the group shows the subgroup
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(1);
         await expect(conditions).toHaveText([/Gemeente\s*bevat\s*Antwerpen/, /^en\s*Straatnaam bevat Kerkstraat en Leeftijd ≥ 7$/]);

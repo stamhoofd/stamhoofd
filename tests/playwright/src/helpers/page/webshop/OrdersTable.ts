@@ -4,7 +4,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { TableHelper, waitForAnimationEnd } from '../TableHelper.js';
 
 // The labels of getStringFilterOperators, getNumberFilterOperators and getDateFilterOperators in frontend/shared/components/src/filters
-export type StringFilterMode = 'Bevat' | 'Bevat niet' | 'Is gelijk aan' | 'Is niet gelijk aan' | 'Is leeg' | 'Is niet leeg';
+export type StringFilterMode = 'Bevat' | 'Bevat niet' | 'Gelijk aan' | 'Niet gelijk aan' | 'Is leeg' | 'Is niet leeg';
 export type NumberFilterMode = 'Gelijk aan (=)' | 'Niet gelijk aan (≠)' | 'Groter dan (>)' | 'Groter dan of gelijk aan (≥)' | 'Kleiner dan (<)' | 'Kleiner dan of gelijk aan (≤)';
 export type DateFilterMode = 'Op' | 'Niet op' | 'Na' | 'Voor';
 
