@@ -453,6 +453,9 @@ export function useTableSelection<Value extends TableListable>(
 
     const isAllSelected = computed({
         get: () => {
+            if (staleExclusions.value) {
+                return false;
+            }
             if (matchingSelection.value) {
                 return matchingSelection.value.all;
             }

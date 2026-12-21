@@ -283,7 +283,8 @@ export class WebshopTicketsRepo {
         const pending = new Map(patches.result.map(patch => [patch.secret, patch]));
         const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
         for (const raw of tickets.result) {
-            const list = byOrder.get(raw.orderId);
+            const orderId: unknown = raw.orderId;
+            const list = typeof orderId === 'string' ? byOrder.get(orderId) : undefined;
             if (!list) {
                 continue;
             }

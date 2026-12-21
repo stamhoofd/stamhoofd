@@ -194,6 +194,7 @@ it.each([
     const menu = (await selection.buildMenuSelection())!;
     expect(menu.selection.markedRowsAreSelected).toBe(false);
     expect([...menu.selection.markedRows.keys()]).toEqual(exclude ? ['3'] : []);
+    expect(selection.isAllSelected.value).toBe(!exclude);
     expect([...menu.singleSelection!.markedRows.keys()]).toEqual(['1']);
     const builder = new OrderActionBuilder({
         webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
@@ -215,12 +216,14 @@ it.each([
         return;
     }
     expect(markAs).not.toHaveBeenCalled();
+    expect(selection.isAllSelected.value).toBe(false);
     const recovery = (await selection.buildMenuSelection())!;
     expect(recovery.actions?.map(action => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
     await recovery.actions![0].handle(recovery.selection);
     await expect.poll(() => table.objects.map(item => item.id)).toEqual(exclude ? ['2', '3'] : ['2']);
     expect(selection.hasSelection.value).toBe(false);
     selection.isAllSelected.value = true;
+    expect(selection.isAllSelected.value).toBe(true);
     expect(selection.getExpectedSelectionLength()).toBe(matches.length);
 });
 

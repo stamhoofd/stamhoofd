@@ -49,7 +49,12 @@ function useCollapsedOrdersTest(listEnabled = true) {
     return { table, objectFetcher, store, manager, sync, order, decodedIds };
 }
 
-it.each(['+32470123456', '1'])('never reads hidden order records for a cold exact search for %s', async (search) => {
+it.each([
+    { search: '+32470123456', price: false },
+    { search: '1', price: false },
+    { search: '1', price: true },
+    { search: '+32470123456', price: true },
+])('never reads hidden order records for a cold exact search for $search (price: $price)', async ({ search, price }) => {
     const { table, store, order, decodedIds } = useCollapsedOrdersTest();
     const orders = [order(1, OrderStatus.Created), order(2, OrderStatus.Prepared)];
     for (const match of orders) {
@@ -59,10 +64,14 @@ it.each(['+32470123456', '1'])('never reads hidden order records for a cold exac
     const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
     try {
         table.searchQuery = search;
+        if (price) {
+            table.baseFilter = { totalPrice: { $eq: orders[0].data.totalPrice } };
+        }
         table.setCollapsedFilter({ $not: created });
         table.currentEndIndex = 2;
         await table.fetchIfNeeded();
         const visible = search === '1' ? [] : ['2'];
+        await expect.poll(() => table.totalFilteredCount).toBe(visible.length + 1);
         expect(table.objects.map(item => item.id)).toEqual(visible);
         expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(1);
         expect(decodedIds()).toEqual(visible);

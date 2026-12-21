@@ -285,18 +285,21 @@ export function getGroupIndexLookup(filter: StamhoofdFilter) {
  * An e-mail address is left out: equality ignores accents, a lookup of the index key does not.
  */
 const exactLookupIndexes: OrderIndexedDBIndex[] = [OrderIndexedDBIndex.Number, OrderIndexedDBIndex.Phone];
+// These values can match many orders. Seek only within an existing set of candidate IDs.
+const intersectionIndexes = [...exactLookupIndexes, OrderIndexedDBIndex.TotalPrice, OrderIndexedDBIndex.Amount, OrderIndexedDBIndex.CreatedAt];
 
 /**
  * Returns the index key to look up if the filter only matches orders with one exact value for an index,
  * e.g. { number: { $eq: 12 } }, so the index can return just those orders.
  */
-export function getExactIndexLookup(filter: StamhoofdFilter | null): OrderIndexLookup | null {
+export function getExactIndexLookup(filter: StamhoofdFilter | null, intersect = false): OrderIndexLookup | null {
     if (filter === null || typeof filter !== 'object' || Array.isArray(filter)) {
         return null;
     }
 
     const entries = Object.entries(filter);
-    if (entries.length !== 1 || !(exactLookupIndexes as string[]).includes(entries[0][0])) {
+    const indexes = intersect ? intersectionIndexes : exactLookupIndexes;
+    if (entries.length !== 1 || !(indexes as string[]).includes(entries[0][0])) {
         return null;
     }
     const [index, condition] = entries[0] as [OrderIndexedDBIndex, unknown];

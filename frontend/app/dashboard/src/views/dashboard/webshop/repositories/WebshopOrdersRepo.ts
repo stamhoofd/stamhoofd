@@ -1221,12 +1221,13 @@ export class OrdersStore {
             const filters = conjuncts.filter(other => other !== conjunct).map(other => ({ other, group: getGroupIndexLookup(other) }));
             filters.sort((a, b) => Number(a.group?.key === '') - Number(b.group?.key === ''));
             for (const { other, group } of filters) {
+                const intersection = group ?? getExactIndexLookup(other, true);
                 const statuses = !statusCached && lookupIds.size <= maxIdsToSortWithoutIndexValues ? getStatusList(other) : null;
-                if (!group && !statuses) {
+                if (!intersection && !statuses) {
                     remaining.push(other);
                     continue;
                 }
-                const members = group ? await this.lookupGroupMembers(group, lookupIds, signals) : await this.lookupStatuses(statuses!, lookupIds, signals);
+                const members = intersection ? await this.lookupGroupMembers(intersection, lookupIds, signals) : await this.lookupStatuses(statuses!, lookupIds, signals);
                 if (group?.key === '' && nullableGroupIndexes.has(group.index) && members.size < lookupIds.size) {
                     // Older records can omit the key entirely. Only inspect the unresolved
                     // candidates, never the rest of the index or a known empty-group row.
@@ -1261,11 +1262,11 @@ export class OrdersStore {
         const compiledIndexFilter = compileToInMemoryFilter(indexFilter, orderIndexesInMemoryFilterCompilers);
         // The candidate IDs already provide the primary key, including for a mid-page exclusion.
         const indexKeys = [...keys].filter(key => key !== 'id');
-        // A missing nullable key belongs to the empty group. Read only index keys even for small lookups.
-        const keysOnly = indexKeys.some(key => nullableGroupIndexes.has(key));
+        // Counts include collapsed orders. Evaluate remaining predicates on index keys
+        // without reading those order records, even for small candidate sets.
         const [ids, keyValues] = await Promise.all([
             lookupIds ?? this.getIndexValues('id', token, signals),
-            this.getIndexValuesForIds(indexKeys, keysOnly ? null : lookupIds, token, signals),
+            this.getIndexValuesForIds(indexKeys, allowGroupFilters ? null : lookupIds, token, signals),
         ]);
 
         if (!isActiveReader(signals)) {
