@@ -1,3 +1,4 @@
+import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { Request, RequestBag } from '@stamhoofd/common-networking';
 import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectFetcher';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
@@ -13,6 +14,27 @@ export const SINGLE_FETCH_TIMEOUT_MS = 5_000;
 
 export function isSyncCancelled(signal: AbortSignal, error: unknown) {
     return signal.aborted || Request.isAbortError(error) || (error instanceof DOMException && error.name === 'AbortError');
+}
+
+// A mixed response must never hide a permission error behind a temporary failure.
+export function syncFailureKind(error: unknown) {
+    if (error instanceof SimpleErrors) {
+        if (error.errors.length && error.errors.every(item => Request.isNetworkError(item))) {
+            return 'network';
+        }
+        // JSON errors omit the HTTP status. Only accept the server's transient codes.
+        if (error.errors.length && error.errors.every(item => item.code === 'internal_error' || item.code === 'SHUTDOWN')) {
+            return 'temporary';
+        }
+    } else if (Request.isNetworkError(error)) {
+        return 'network';
+    } else if (error instanceof SimpleError && (
+        error.code === 'loading_failed'
+        || (error.code === 'http_status_error' && error.statusCode !== undefined && error.statusCode >= 500 && error.statusCode < 600)
+    )) {
+        return 'temporary';
+    }
+    return 'permanent';
 }
 
 // Progress counts can outlive the last page, so keep the abort listener until each request settles.

@@ -15,6 +15,7 @@ function renderSetupView(loadWebshopIfNeeded: (manager: { webshop: PrivateWebsho
         webshop,
         preview: WebshopPreview.create({ meta }),
         syncState: null,
+        syncSignal: new AbortController().signal,
         loadWebshopIfNeeded: vi.fn(() => loadWebshopIfNeeded(manager)),
         syncAll: vi.fn().mockResolvedValue(undefined),
         settings: { get: vi.fn().mockResolvedValue(['stored-product-id']), set: vi.fn().mockResolvedValue(undefined) },

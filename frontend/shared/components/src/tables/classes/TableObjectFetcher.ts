@@ -209,14 +209,13 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     private resetCounts(total: boolean, filteredCount: boolean) {
-        // A sort change keeps the counts. Validate their old snapshot against the replacement page.
+        // A search drops the first page's version. Revalidate its total against
+        // changes from other tabs before displaying the new filtered count.
+        if (total || (filteredCount && (this.isFirstPageCurrent || this.groupedIds || this.objectFetcher.isOffline))) {
+            this.totalCount = null;
+        }
         if (total || filteredCount) {
             this.isFirstPageCurrent = undefined;
-        }
-        // A grouped page loses its version on reset. An offline search can also
-        // outlive the cached total when another tab has updated the local store.
-        if (total || (filteredCount && (this.groupedIds || this.objectFetcher.isOffline))) {
-            this.totalCount = null;
         }
         if (filteredCount) {
             this.totalFilteredCount = null;
@@ -273,7 +272,8 @@ export class TableObjectFetcher<O extends { id: string }> {
 
         // A retained zero skips the first page. Unversioned pages cannot validate a retained count.
         const grouped = sort !== rowSort;
-        const recount = (this.totalFilteredCount === 0 || !this.isFirstPageCurrent) && (grouped || this.groupedIds !== null);
+        const recount = (this.totalFilteredCount === 0 && this.objectFetcher.isOffline)
+            || ((this.totalFilteredCount === 0 || !this.isFirstPageCurrent) && (grouped || this.groupedIds !== null));
         this.groupedIds = grouped ? new Set() : null;
         this.sort = sort;
         this.reset(recount, recount);
@@ -509,6 +509,12 @@ export class TableObjectFetcher<O extends { id: string }> {
                 pagePending = false;
                 if (!stillCurrent || countFailed) {
                     this.recoverGroupedPages();
+                    return;
+                }
+                if (data.isPageCurrent && !data.isPageCurrent()) {
+                    // The cursor still points at this page. Keep the previously published rows.
+                    this.fetchingData = false;
+                    this.fetchIfNeeded().catch(reportPageFetchFailure);
                     return;
                 }
                 if (!this.objects.length) {

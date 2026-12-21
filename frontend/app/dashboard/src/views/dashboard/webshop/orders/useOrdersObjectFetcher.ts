@@ -1,7 +1,6 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
-import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
-import { Request } from '@stamhoofd/common-networking';
+import { SimpleError } from '@stamhoofd/common-errors';
 import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import type { CountFilteredRequest, PrivateOrder, PrivateOrderWithTickets, SortItem, SortList, StamhoofdFilter, TicketPrivate } from '@stamhoofd/structures';
@@ -13,7 +12,7 @@ import { filterNeedsTickets } from '../orderTicketFilters';
 import type { OrderSortItem } from '../ordersIndexedDBSorters';
 import { getFilterConjuncts, getIndexKeysOfFilter, getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
-import { isSyncCancelled } from '../repositories/syncProgress';
+import { isSyncCancelled, syncFailureKind } from '../repositories/syncProgress';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 
@@ -204,6 +203,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         localPage?: { table: TableObjectFetcher<ObjectType>; signal: AbortSignal; empty: boolean };
         ticketRefresh?: { table: TableObjectFetcher<ObjectType>; signal: AbortSignal };
     } | undefined;
+    let ticketRevision = 0;
     let receivedUpdates = false;
     let receivedOrders = false;
     let hasLoadedRows = false;
@@ -219,6 +219,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             return externalRefresh === loadSignal || pendingSync?.ticketRefresh?.signal === loadSignal;
         },
         async onNewTickets(table: TableObjectFetcher<ObjectType>, tickets: TicketPrivate[]) {
+            ticketRevision++;
             receivedUpdates = true;
             const listEnabled = featureEnabled('table-list-view');
             // Sorting reloads the rows but can reuse a filtered count from before the scan.
@@ -256,6 +257,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             }
         },
         onNewTicketPatches(table: TableObjectFetcher<ObjectType>, patches: AutoEncoderPatchType<TicketPrivate>[]) {
+            ticketRevision++;
             if (resetForTicketFilter(table)) {
                 return;
             }
@@ -443,7 +445,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 return false;
             } catch (e) {
                 lifetime.throwIfAborted();
-                const networkError = Request.isNetworkError(e);
+                const failure = syncFailureKind(e);
+                const networkError = failure === 'network';
                 if (networkError) {
                     console.warn('Failed to fetch new orders from the network', e);
                     this.isOffline = true;
@@ -461,13 +464,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     await manager.orders.eventBus.sendEvent('invalidated', []);
                 }
                 // A failed reconnect is shared by the ticket refresh and any waiting next page.
-                // JSON errors omit the HTTP status. Only accept the server's transient codes.
-                const transient = e instanceof SimpleErrors
-                    ? e.errors.length > 0 && e.errors.every(error => error.code === 'internal_error' || error.code === 'SHUTDOWN')
-                    : e instanceof SimpleError && (
-                        e.code === 'loading_failed'
-                        || (e.code === 'http_status_error' && e.statusCode !== undefined && e.statusCode >= 500 && e.statusCode < 600)
-                    );
+                const transient = failure === 'temporary';
                 // An empty filtered page can still have a non-empty local order cache.
                 let hasCachedOrders = hasLoadedRows || (total?.count ?? 0) > 0;
                 if (this.isOffline && transient && !hasCachedOrders) {
@@ -570,6 +567,12 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     && !destroyed
                     && (!needsTickets || version.tickets === await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken));
             }
+            // Ticket events only update published rows. A scan during the page read
+            // also matters when tickets do not determine the filter or the cursor.
+            const revision = ticketRevision;
+            const isPageCurrent = options?.bulk || (listEnabled && filterNeedsTickets(filter))
+                ? undefined
+                : () => revision === ticketRevision;
             let bulk = resume?.bulk;
             if (listEnabled && !bulk && (indexFilter || !data.pageFilter)) {
                 await refreshBeforeFiltering(indexFilter, options?.signal);
@@ -680,7 +683,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     this.nextInternetAttempt = Date.now() + syncDelay;
                 }
             }
-            return { results, next, isCurrent };
+            return { results, next, isCurrent, isPageCurrent };
         },
         async fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal; allowCachedRead?: boolean }): Promise<number> {
             data = toRaw(data);

@@ -35,6 +35,8 @@ export interface ObjectFetcher<O> {
         next?: LimitedFilteredRequest;
         /** Check whether the data source still matches this page before reusing its rows. */
         isCurrent?: () => Promise<boolean>;
+        /** Check for row updates during this page read, without invalidating preceding pages. */
+        isPageCurrent?: () => boolean;
     }>;
 
     fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal; allowCachedRead?: boolean }): Promise<number>;
