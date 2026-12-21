@@ -58,7 +58,17 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
     if (filter instanceof GroupUIFilter) {
         return getGroupPill(filter);
     }
+    return {
+        ...getPillTexts(filter),
+        visuals: getVisuals(filter),
+        interactive: getInteractiveSegments(filter),
+    };
+}
 
+/**
+ * The texts of the pill of a filter that is not a group, also used for a condition of a relation or group pill, which shows no images.
+ */
+function getPillTexts(filter: UIFilter): Pick<UIFilterPillData, 'icon' | 'name' | 'namePrefix' | 'operator' | 'value'> {
     const [namePart, operatorPart, ...valueParts] = filter.styledDescription;
     const selectedOperator = operatorPart?.choices?.find(choice => choice.isSelected());
     const operator = selectedOperator ? (selectedOperator.short ?? selectedOperator.text) : operatorPart?.text;
@@ -73,8 +83,6 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
         ...name,
         operator: operator?.trim() || undefined,
         value: value.trim() || undefined,
-        visuals: getVisuals(filter),
-        interactive: getInteractiveSegments(filter),
     };
 }
 
@@ -172,11 +180,12 @@ function getRelationOperator(filter: GroupUIFilter) {
 }
 
 function getCondition(filter: UIFilter): FilterPillCondition {
-    const pill = getUIFilterPill(filter);
-    if (pill.conditions) {
+    if (filter instanceof GroupUIFilter) {
         // A nested group or relation is too long to show inside the text of a pill
+        const pill = getGroupPill(filter);
         return { name: pill.name ? [pill.operator, pill.name].filter(Boolean).join(' ') : '(…)' };
     }
+    const pill = getPillTexts(filter);
     return { name: pill.name ?? '', operator: pill.operator, value: pill.value };
 }
 

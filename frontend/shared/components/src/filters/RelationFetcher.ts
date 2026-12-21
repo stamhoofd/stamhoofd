@@ -1,4 +1,5 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
+import { Request } from '@stamhoofd/common-networking';
 import type { InfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import type { Image, SortList, StamhoofdFilter } from '@stamhoofd/structures';
@@ -198,18 +199,30 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private async loadVisuals() {
         const values = this.pendingValues;
         this.pendingValues = markRaw([]);
-        if (!this.valueFilterKey) {
+        const key = this.valueFilterKey;
+        if (!key) {
             return;
         }
-        try {
-            const filter = { [this.valueFilterKey]: { $in: values } };
-            const { results } = await this.fetcher.fetch(new LimitedFilteredRequest({ filter, limit: values.length }), { shouldRetry: false });
-            for (const object of results) {
-                this.visuals.set(this.getValue(object), this.getVisualOfObject(object));
-            }
-        } catch (error) {
-            // The pill shows the value without its image
-            reportBrowserException('browser.components.relation_fetcher_visuals', error);
+        // The endpoints return at most 100 objects at once
+        const chunks: T[][] = [];
+        for (let i = 0; i < values.length; i += 100) {
+            chunks.push(values.slice(i, i + 100));
         }
+        await Promise.all(chunks.map(async (chunk) => {
+            try {
+                const { results } = await this.fetcher.fetch(new LimitedFilteredRequest({ filter: { [key]: { $in: chunk } }, limit: chunk.length }), { shouldRetry: false });
+                for (const object of results) {
+                    this.visuals.set(this.getValue(object), this.getVisualOfObject(object));
+                }
+            } catch (error) {
+                // The pill shows the values without their images, until it asks for them again
+                for (const value of chunk) {
+                    this.requestedValues.delete(value);
+                }
+                if (!Request.isAbortError(error) && !Request.isNetworkError(error)) {
+                    reportBrowserException('browser.components.relation_fetcher_visuals', error);
+                }
+            }
+        }));
     }
 }

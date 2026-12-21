@@ -191,6 +191,25 @@ describe('getUIFilterPill', () => {
         expect(fetch.mock.calls[0][0].filter).toEqual({ id: { $in: ['kapoenen', 'welpen'] } });
     });
 
+    test('loads no images for the conditions of a relation, which only shows their text', async () => {
+        const fetch = vi.fn(() => Promise.resolve({ results: [] }));
+        const groups = new RelationUIFilter<string>({
+            builder: { name: 'Inschrijvingsgroep', icon: 'group' } as RelationFilterBuilder<string>,
+            relationFetcher: groupsRelationFetcher(fetch),
+            values: [{ name: 'Juniors', value: 'juniors' }],
+        });
+        const relation = new GroupUIFilterBuilder({
+            name: 'huidige inschrijving',
+            builders: [],
+            wrapper: { registrations: { $elemMatch: FilterWrapperMarker } },
+        }).create();
+        relation.filters = [groups];
+
+        expect(getUIFilterPill(relation).conditions).toEqual([{ name: 'Inschrijvingsgroep', operator: 'is', value: 'Juniors' }]);
+        await new Promise(resolve => setTimeout(resolve));
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
     test('leaves out the name of the filter at the start of a related object', () => {
         const period = new RelationUIFilter<string>({
             builder: { name: 'Werkjaar', icon: 'calendar' } as RelationFilterBuilder<string>,

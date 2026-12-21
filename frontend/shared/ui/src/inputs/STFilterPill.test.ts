@@ -368,6 +368,30 @@ test('keeps the icon and the name of a relation at full width on a phone, and dr
     expect(getComputedStyle(value).textOverflow).toBe('ellipsis');
 });
 
+test('cuts off several conditions at the end as one text, so no condition disappears completely', () => {
+    const { container } = render(() => h('div', { style: 'width: 358px' }, [
+        h(STFilterPill, {
+            ...relation,
+            name: 'huidige inschrijving',
+            conditions: [{ name: 'Inschrijvingsgroep', operator: 'is', value: 'Juniors, Vlinders' }, { name: 'Werkjaar', operator: 'is', value: '2025-2026' }],
+            size: 'large',
+            width: 'full',
+        }),
+    ]));
+    const conditions = container.querySelector<HTMLElement>('.value-segment > .text')!;
+
+    expect(getComputedStyle(conditions).display).not.toBe('flex');
+    expect(isTruncated(conditions)).toBe(true);
+    expect(getComputedStyle(conditions).textOverflow).toBe('ellipsis');
+    expect(conditions.querySelector<HTMLElement>('.token')!.getBoundingClientRect().width).toBeGreaterThan(0);
+});
+
+test('shows the whitespace in a condition as single spaces', () => {
+    const { container } = render(STFilterPill, { props: { ...relation, conditions: [{ name: 'Opmerking', operator: 'is', value: 'Twee\nlijnen' }] } });
+
+    expect(container.querySelector('.value-segment > .text')!.textContent).toBe('Opmerking is Twee lijnen');
+});
+
 test('shortens the name of a condition and keeps its value complete when the value fits', () => {
     const { conditionName, value } = renderRelation(440);
 
