@@ -1275,4 +1275,16 @@ describe('UIFilterSheetRootView with the options of a choice filter in search re
         await expect.poll(() => filter.build()).toEqual({ type: { $in: ['MemberDeleted', 'MemberAdded'] } });
         expect(filter.filters).toHaveLength(1);
     });
+
+    test('adds a found option next to a filter with “is not” on the same values, instead of leaving it out', async () => {
+        const filter = reactive<object>(typesRoot.fromFilter({ $not: { type: { $in: ['MemberDeleted'] } } })!) as GroupUIFilter;
+        expect(filter.filters[0].isInverted).toBe(true);
+        await open(filter);
+
+        await userEvent.keyboard('nieuwe leden');
+        await page.getByRole('option', { name: 'Nieuwe leden' }).click();
+
+        await expect.poll(() => filter.filters).toHaveLength(2);
+        expect(filter.build()).toEqual({ $and: [{ $not: { type: { $in: ['MemberDeleted'] } } }, { type: { $in: ['MemberAdded'] } }] });
+    });
 });

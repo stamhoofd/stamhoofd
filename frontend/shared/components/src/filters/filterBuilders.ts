@@ -20,7 +20,7 @@ import { useGroupsRelationFetcher } from './relation-fetchers/groups';
 import { useOrganizationsRelationFetcher } from './relation-fetchers/organizations';
 import { useRegistrationPeriodsRelationFetcher } from './relation-fetchers/useRegistrationPeriodsRelationFetcher';
 import { useWebshopsRelationFetcher } from './relation-fetchers/webshops';
-import type { RelationFetcher } from './RelationUIFilter';
+import type { RelationFetcher } from './RelationFetcher';
 import { RelationFilterBuilder } from './RelationUIFilter';
 import { SimpleNumberFilterBuilder } from './SimpleNumberUIFilter';
 import { UINumberFilterMode } from './UINumberFilterMode';
@@ -727,13 +727,16 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
 }
 
 // Events
-export function useAuditLogUIFilterBuilders() {
+/**
+ * withOrganizationFilter: for the log of all organizations in the admin panel, not for the history of one object.
+ */
+export function useAuditLogUIFilterBuilders({ withOrganizationFilter }: { withOrganizationFilter: boolean }) {
     const organization = useOrganization();
     const platform = usePlatform();
     const packages = organization.value?.meta.packages;
     const organizationsRelationFetcher = useOrganizationsRelationFetcher();
     return getAuditLogUIFilterBuilders({
-        organizationsRelationFetcher: organization.value ? undefined : organizationsRelationFetcher,
+        organizationsRelationFetcher: withOrganizationFilter ? organizationsRelationFetcher : undefined,
         isPlatform: STAMHOOFD.userMode === 'platform',
         isOrganizationLog: !!organization.value,
         platform: platform.value,
@@ -763,12 +766,8 @@ export type AuditLogFilterContext = AuditLogTypeContext & {
  */
 export function getPlatformAuditLogDefaultFilter(): StamhoofdFilter {
     return {
-        organizationId: getPlatformAuditLogOption(),
+        organizationId: { $: '$rel', name: $t('%Zk7'), value: null },
     };
-}
-
-function getPlatformAuditLogOption() {
-    return { $: '$rel' as const, name: $t('%Zk7'), value: null };
 }
 
 const membersPackageCategories = new Set([
@@ -875,7 +874,7 @@ export function getAuditLogUIFilterBuilders(context: AuditLogFilterContext) {
             wrapper: FilterWrapperMarker,
             relationFetcher: context.organizationsRelationFetcher,
             defaultOptions: [{
-                name: getPlatformAuditLogOption().name,
+                name: $t('%Zk7'),
                 value: null,
                 description: $t('Wijzigingen die niet bij één vereniging horen'),
             }],

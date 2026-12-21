@@ -85,9 +85,9 @@ const props = withDefaults(
     });
 
 const organization = useOrganization();
-const filterBuilders = useAuditLogUIFilterBuilders();
 // The audit log of the admin panel starts with the logs of the platform itself, in a filter that can be removed
 const isPlatformLog = !props.objectIds && !organization.value;
+const filterBuilders = useAuditLogUIFilterBuilders({ withOrganizationFilter: isPlatformLog });
 const selectedUIFilter = ref(isPlatformLog ? filterBuilders[0].fromFilter(getPlatformAuditLogDefaultFilter()) : null) as Ref<null | UIFilter>;
 // Before useUIFilterInUrl: a filter from the URL is not the default filter of the list
 const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
