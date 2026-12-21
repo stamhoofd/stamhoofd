@@ -105,7 +105,7 @@ describe('useFilterListSheet', () => {
         expect(builtFilter.value).toEqual({ groupId: { $in: ['kapoenen'] } });
     });
 
-    test('starts the active filters right below the handle on a phone, with Wissen next to the title and the full value in the pill', async () => {
+    test('starts the active filters right below the handle on a phone, with Wissen next to the title and the name and value within the pill', async () => {
         await renderList(390);
         await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeVisible();
         await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
@@ -127,9 +127,11 @@ describe('useFilterListSheet', () => {
         expect(Math.abs((clear.top + clear.bottom) / 2 - (title.top + title.bottom) / 2)).toBeLessThan(1);
         // The empty navigation bar above the title does not catch the taps on Wissen
         expect(document.elementFromPoint((clear.left + clear.right) / 2, (clear.top + clear.bottom) / 2)?.closest('button')).toBe(page.getByRole('button', { name: 'Wissen' }).element());
-        // The value stays readable: the name of the filter gives way first, down to 4em
-        expect(valueText.scrollWidth).toBeLessThanOrEqual(Math.ceil(valueText.getBoundingClientRect().width));
-        expect(name.getBoundingClientRect().width).toBeGreaterThanOrEqual(4 * 15);
+        // The name and the value share the width of the pill and are cut off with “…” when they do not fit
+        expect(name.getBoundingClientRect().width).toBeGreaterThan(4 * 15);
+        expect(valueText.getBoundingClientRect().width).toBeGreaterThan(4 * 15);
+        expect(valueText.getBoundingClientRect().right).toBeLessThanOrEqual(remove.left);
+        expect(getComputedStyle(valueText).textOverflow).toBe('ellipsis');
         expect(value.right).toBe(remove.left);
     });
 });

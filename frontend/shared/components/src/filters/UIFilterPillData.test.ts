@@ -123,6 +123,19 @@ describe('getUIFilterPill', () => {
         expect(pill.visuals.map(visual => visual.icon)).toEqual(['group']);
     });
 
+    test('shows the images of the values named in the text only, not of the values counted in +N', () => {
+        const builder = { name: 'Leeftijdsgroep', icon: 'group' } as RelationFilterBuilder<string>;
+        const filter = new RelationUIFilter<string>({
+            builder,
+            values: ['Kapoenen', 'Welpen', 'Jonggivers', 'Givers', 'Jins'].map(name => ({ name, value: name, initials: { letters: name[0], color: '#006622' } })),
+        });
+
+        const pill = getUIFilterPill(filter);
+
+        expect(pill.value).toBe('Kapoenen, Welpen +3');
+        expect(pill.visuals.map(visual => visual.initials?.letters)).toEqual(['K', 'W']);
+    });
+
     test('shows the initials of a value without an image', () => {
         const builder = { name: 'Leeftijdsgroep', icon: 'group' } as RelationFilterBuilder<string>;
         const initials = { letters: 'JG', color: '#006622' };
