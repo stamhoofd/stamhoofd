@@ -516,6 +516,37 @@ it.each([false, true])('waits for a partial download only when the offline cache
     expect(table.errorState).toBeNull();
 });
 
+function requestWithJsonError(statusCode: number, body: string) {
+    return new Server('https://example.test').request({
+        method: 'GET',
+        path: '/tickets',
+        shouldRetry: false,
+        overrideXMLHttpRequest: class {
+            readyState = 4;
+            status = statusCode;
+            statusText = 'Request failed';
+            response = body;
+            onreadystatechange!: () => void;
+            open() {}
+            setRequestHeader() {}
+            getResponseHeader(name: string) {
+                return name === 'Content-Type' ? 'application/json' : null;
+            }
+
+            send() {
+                this.onreadystatechange();
+            }
+        },
+    });
+}
+
+it.each([
+    { status: 401, body: '' }, { status: 401, body: '{' },
+    { status: 403, body: '' }, { status: 403, body: '{' },
+])('retains a denied HTTP status with invalid JSON ($status, $body)', async ({ status, body }) => {
+    await expect(requestWithJsonError(status, body)).rejects.toMatchObject({ code: 'http_status_error', statusCode: status });
+});
+
 it.each([
     { code: 'internal_error', grouped: true }, { code: 'SHUTDOWN', grouped: true },
     { code: 'internal_error', grouped: false }, { code: 'SHUTDOWN', grouped: false },
@@ -541,27 +572,7 @@ it.each([
         }
         sync.mockClear().mockImplementation(async () => {
             if (code === 'empty_json') {
-                await new Server('https://example.test').request({
-                    method: 'GET',
-                    path: '/tickets',
-                    shouldRetry: false,
-                    overrideXMLHttpRequest: class {
-                        readyState = 4;
-                        status = 503;
-                        statusText = 'Service unavailable';
-                        response = '';
-                        onreadystatechange!: () => void;
-                        open() {}
-                        setRequestHeader() {}
-                        getResponseHeader(name: string) {
-                            return name === 'Content-Type' ? 'application/json' : null;
-                        }
-
-                        send() {
-                            this.onreadystatechange();
-                        }
-                    },
-                });
+                await requestWithJsonError(503, '');
                 return;
             }
             if (empty) {
@@ -970,11 +981,13 @@ it('reuses the order count when only the tickets changed', async () => {
 });
 
 it.each([
+    { change: 'deletes an order', first: 'page', columns: true },
+    { change: 'scans a ticket', first: 'page', columns: true },
     { change: 'deletes an order', first: 'count' },
     { change: 'deletes an order', first: 'page' },
     { change: 'scans a ticket', first: 'count' },
     { change: 'scans a ticket', first: 'page' },
-])('rechecks a partial page when another tab $change after the $first finishes first', async ({ change, first }) => {
+])('rechecks a partial page when another tab $change after the $first finishes first (columns: $columns)', async ({ change, first, columns }) => {
     const { table, orders, order, counts, setTicketFilter, fetcher, ticket, manager } = await useTicketTable();
     await orders.putAll(Array.from({ length: 18 }, (_, i) => order(i + 3)));
     const delayed = pause();
@@ -992,6 +1005,10 @@ it.each([
         });
     }
     setTicketFilter('none');
+    if (columns) {
+        table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+        table.delayFetchUntil = null;
+    }
     table.setVisible(0, 9);
     if (first === 'count') {
         await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([20, 20]);
@@ -1009,8 +1026,10 @@ it.each([
     delayed.resume();
 
     await expect.poll(() => table.objects.map(item => item.number)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-    await counts.requestGroupCount(OrderStatus.Created);
-    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(19);
+    if (!columns) {
+        await counts.requestGroupCount(OrderStatus.Created);
+        expect(counts.groupCounts.get(OrderStatus.Created)).toBe(19);
+    }
     await expect.poll(() => table.totalFilteredCount).toBe(19);
     await expect.poll(() => table.totalCount).toBe(change === 'deletes an order' ? 19 : 20);
     expect(table.nextRequest).not.toBeNull();

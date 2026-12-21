@@ -544,7 +544,23 @@ it.each([false, true])('retries an offline scan on the next successful sync (onl
     expect((await manager.tickets.get(ticket.secret, false))?.scannedAt).toEqual(confirmed.scannedAt);
 });
 
-it('serializes a delayed scan and a correction from another tab on the server', async () => {
+it.each([true, false])('serializes a delayed scan and a correction from another tab on the server (Web Locks: %s)', async (webLocks) => {
+    let blocked = false;
+    if (!webLocks) {
+        vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: undefined } }));
+        const open = indexedDB.open.bind(indexedDB);
+        const requests = vi.spyOn(indexedDB, 'open').mockImplementation((name, version) => {
+            const request = open(name, version);
+            request.addEventListener('blocked', () => {
+                blocked = true;
+            });
+            return request;
+        });
+        onTestFinished(() => {
+            requests.mockRestore();
+            vi.unstubAllGlobals();
+        });
+    }
     const { manager, ticket, request, scan } = await useTicketOrders();
     const second = new WebshopManager({ authenticatedServer: { request } } as unknown as SessionContext, manager.preview);
     const pending = new WebshopTicketPatchesStore({ database: second.database });
@@ -568,7 +584,7 @@ it('serializes a delayed scan and a correction from another tab on the server', 
         await pending.putAll([TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: null })]);
         correcting = second.tickets.trySavePatches();
         // Wait until the second tab either reaches the server or waits for the first tab.
-        await expect.poll(async () => applied.length > 0 || (await navigator.locks.query()).pending?.some(lock => lock.name?.includes(manager.preview.id))).toBe(true);
+        await expect.poll(async () => applied.length > 0 || (webLocks ? (await navigator.locks.query()).pending?.some(lock => lock.name?.includes(manager.preview.id)) : blocked)).toBe(true);
         expect.soft(applied).toEqual([]);
         first.resume();
         await Promise.all([sending, correcting]);

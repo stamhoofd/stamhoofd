@@ -680,3 +680,34 @@ it.each(['orders', 'tickets'])('prioritizes denied access to %s over the other d
     expect(table.objects).toEqual([]);
     expect(table.objectFetcher.isOffline).toBe(false);
 });
+
+it.each(['orders', 'tickets'] as const)('preserves a denied second page when storing the first %s page fails', async (part) => {
+    const { manager, order, ticket, request } = await useTicketOrders();
+    const denied = new SimpleError({ code: 'permission_denied', statusCode: 403, message: 'Access denied' });
+    const writing = pause();
+    const release = pause();
+    const write = async () => {
+        writing.resume();
+        await release.pending;
+        throw new SimpleError({ code: 'loading_failed', message: 'Storage failed' });
+    };
+    const storage = part === 'tickets'
+        ? vi.spyOn(WebshopTicketsStore.prototype, 'putAll').mockImplementationOnce(write)
+        : vi.spyOn(OrdersStore.prototype, 'putAll').mockImplementationOnce(write);
+    onTestFinished(() => storage.mockRestore());
+    let first = true;
+    request.mockImplementation(async ({ path }: { path: string }) => {
+        if (path.endsWith('/count')) {
+            return { data: { count: 2 } };
+        }
+        if (first) {
+            first = false;
+            return { data: { results: [part === 'tickets' ? ticket : order(3)], next: new LimitedFilteredRequest({ limit: 1 }) } };
+        }
+        await writing.pending;
+        release.resume();
+        throw denied;
+    });
+    await expect(manager[part].fetchAllUpdated()).rejects.toBe(denied);
+    expect(storage).toHaveBeenCalledOnce();
+});
