@@ -227,6 +227,59 @@ it.each([
     expect(selection.getExpectedSelectionLength()).toBe(matches.length);
 });
 
+it.each(['swap', 'unchanged', 'unfiltered'])('checks the original hidden selection after collapsing the excluded group (%s)', async (mode) => {
+    const { manager, table, orders, order, grouping, selection, ticket, other } = await useTicketTable(true, OrderStatus.Prepared);
+    const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
+    if (mode !== 'unfiltered') {
+        await orders.putAll([order(3)]);
+        await new WebshopTicketsStore({ database: manager.database }).putAll([replacement]);
+        table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    }
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    const hidden = { $not: { status: { $eq: OrderStatus.Created } } };
+    table.setCollapsedFilter(hidden);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(table.selectionVersionCheck).toBeDefined();
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PrivateOrderWithTickets>();
+    excluded.currentIndex = 0;
+    excluded.value = table.objects[0];
+    selection.toggleRow(excluded, false);
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+
+    if (mode !== 'unchanged') {
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        onTestFinished(() => second.closeDatabase());
+        vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+        await second.tickets.putPatches(mode === 'swap' ? [
+            TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }),
+            TicketPrivate.patch({ id: replacement.id, secret: replacement.secret, scannedAt: null }),
+        ] : [TicketPrivate.patch({ id: other.id, secret: other.secret, scannedAt: new Date() })]);
+    }
+    table.setCollapsedFilter({ $and: [hidden, { $not: { status: { $eq: OrderStatus.Prepared } } }] }, { key: OrderStatus.Prepared, start: 0 });
+    await expect.poll(() => table.visibleCount).toBe(0);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
+    });
+    const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    const menu = (await selection.buildMenuSelection())!;
+    await builder.getStatusActions()[0].handle(menu.selection);
+    if (mode === 'swap') {
+        expect(markAs).not.toHaveBeenCalled();
+        expect(menu.actions?.map(action => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+        await menu.actions![0].handle(menu.selection);
+        expect(selection.hasSelection.value).toBe(false);
+    } else {
+        expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([['1']]);
+    }
+});
+
 it('keeps the column page when retained exclusions are fetched in a different order', async () => {
     const { table, orders, order, grouping, selection } = await useTicketTable();
     await orders.putAll([order(3)]);
@@ -521,6 +574,27 @@ it('refreshes an offline hidden menu after another tab removes its only match', 
     await expect.poll(() => table.totalFilteredCount).toBe(0);
     expect(await selection.buildMenuSelection()).toBeDefined();
     expect(reset).toHaveBeenCalledOnce();
+});
+
+it('refreshes a sparse selection of 101 orders without reading the whole ticket store', async () => {
+    const { manager, ticket, orders, order } = await useTicketOrders();
+    const extra = Array.from({ length: 998 }, (_, i) => order(i + 3));
+    await orders.putAll(extra);
+    await new WebshopTicketsStore({ database: manager.database }).putAll(extra.map(item => TicketPrivate.create({
+        orderId: item.id, secret: 'ticket-' + item.id, index: 1, total: 1,
+    })));
+    const selected = (await manager.getAllOrdersWithPatchedTickets()).filter(item => item.number! <= 101);
+    expect(selected).toHaveLength(101);
+    const second = new WebshopManager({} as SessionContext, manager.preview);
+    onTestFinished(() => second.closeDatabase());
+    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+    const scannedAt = new Date();
+    await second.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt, scannedBy: 'Anne' }));
+    const reads = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+    onTestFinished(() => reads.mockRestore());
+    await manager.tickets.refreshOrders(selected, await manager.database.get(), manager.syncSignal);
+    expect(selected.find(item => item.id === ticket.orderId)?.tickets[0]).toMatchObject({ scannedAt, scannedBy: 'Anne' });
+    expect(reads).not.toHaveBeenCalled();
 });
 
 it('reads local scans together when refreshing a grouped export', async () => {

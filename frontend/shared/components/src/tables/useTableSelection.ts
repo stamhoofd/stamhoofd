@@ -91,6 +91,11 @@ export function useTableSelection<Value extends TableListable>(
     } | null>(null);
     // A page reload must not approve a replacement order in an inverse selection.
     const staleExclusions = ref(false);
+    watch(() => props.tableObjectFetcher.staleSelectionGeneration, () => {
+        if (!markedRowsAreSelected.value && (grouped.value || selectedInGroup.value)) {
+            staleExclusions.value = true;
+        }
+    }, { flush: 'sync' });
     const verifiedRemaining = shallowRef<{ count: number; single?: Value } | null>(null);
     onScopeDispose(() => countController.value?.abort());
 

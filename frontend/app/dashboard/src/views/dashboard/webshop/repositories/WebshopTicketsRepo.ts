@@ -12,6 +12,7 @@ import { CountResponse, LimitedFilteredRequest, PaginatedResponseDecoder, SortIt
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { v4 as uuidv4 } from 'uuid';
 import type { WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
+import { OrdersStore } from './WebshopOrdersRepo';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress, withSyncRequest } from './syncProgress';
 import { countSyncItems, finishPageDownload, getNewItemsFilter, SharedSync, SINGLE_FETCH_TIMEOUT_MS } from './syncProgress';
@@ -249,9 +250,9 @@ export class WebshopTicketsRepo {
         return patchedTickets.filter(t => !t.deletedAt);
     }
 
-    async getForOrders(ids: string[], signal: AbortSignal) {
+    async getForOrders(ids: string[], signal: AbortSignal, connection?: IDBDatabase) {
         signal.throwIfAborted();
-        const transaction = await this.ticketReadTransaction();
+        const transaction = await this.ticketReadTransaction(connection);
         signal.throwIfAborted();
         return Promise.all(ids.map(id => this.getForOrder(id, true, transaction)));
     }
@@ -262,23 +263,27 @@ export class WebshopTicketsRepo {
     }
 
     /** Refresh a selection from one snapshot, including pending scans in other tabs. */
-    async refreshOrders(orders: PrivateOrderWithTickets[], db: IDBDatabase) {
-        const transaction = await this.ticketReadTransaction(db);
-        // A handful of local scans should not read tickets for the entire webshop.
-        if (orders.length <= 100) {
-            const updated = await Promise.all(orders.map(order => this.getForOrder(order.id, true, transaction)));
+    async refreshOrders(orders: PrivateOrderWithTickets[], db: IDBDatabase, signal: AbortSignal) {
+        signal.throwIfAborted();
+        // Reserve full-store reads for large exports covering at least half the webshop.
+        if (orders.length <= 100 || orders.length * 2 < await this.database.countStore(OrdersStore.storeName)) {
+            const updated = await this.getForOrders(orders.map(order => order.id), signal, db);
+            signal.throwIfAborted();
             for (const [index, order] of orders.entries()) {
                 order.tickets = updated[index];
             }
             return;
         }
 
+        signal.throwIfAborted();
+        const transaction = await this.ticketReadTransaction(db);
         const tickets = transaction.objectStore(WebshopTicketsStore.storeName).getAll();
         const patches = transaction.objectStore(WebshopTicketPatchesStore.storeName).getAll();
         await new Promise<void>((resolve, reject) => {
             transaction.oncomplete = () => resolve();
             transaction.onabort = () => reject(transaction.error ?? new Error('Ticket refresh aborted'));
         });
+        signal.throwIfAborted();
         const byOrder = new Map(orders.map(order => [order.id, [] as TicketPrivate[]]));
         const pending = new Map(patches.result.map(patch => [patch.secret, patch]));
         const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;

@@ -80,6 +80,8 @@ export class TableObjectFetcher<O extends { id: string }> {
     _clearIndex = 0;
     // Collapsing a group cancels row requests but leaves every group's membership unchanged.
     groupCountGeneration = 0;
+    // A replacement page cannot confirm an inverse selection from a stale snapshot.
+    staleSelectionGeneration = 0;
 
     /**
      * Aborted on every reset, so fetches whose results would be discarded stop early.
@@ -100,6 +102,8 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     private isFirstSelectionCurrent?: () => Promise<boolean>;
+    private pageBeforeCollapse?: () => Promise<boolean>;
+
     nextRequest: LimitedFilteredRequest | null = null;
     // IndexedDB associates its cursor with the exact next request it returned.
     private readonly pageCursors = new Map<number, LimitedFilteredRequest>();
@@ -135,9 +139,23 @@ export class TableObjectFetcher<O extends { id: string }> {
         return count;
     }
 
+    private async validateRetainedPage(validate: () => Promise<boolean>, signal: AbortSignal) {
+        const membership = this.selectionVersionCheck;
+        const current = await validate();
+        if (current || signal.aborted || validate !== this.pageBeforeCollapse || !membership) {
+            return current;
+        }
+        // A ticket scan can invalidate displayed rows without changing the selection.
+        const stale = membership === validate || !await membership();
+        if (stale && !signal.aborted && validate === this.pageBeforeCollapse) {
+            this.staleSelectionGeneration++;
+        }
+        return false;
+    }
+
     /** Only the original query may schedule recovery for a stale heading or selection. */
     async checkPageVersion(validate: () => Promise<boolean>, signal: AbortSignal, heading?: StamhoofdFilter) {
-        const current = await validate();
+        const current = await this.validateRetainedPage(validate, signal);
         if (signal.aborted || (this.firstPageVersionCheck !== validate && this.selectionVersionCheck !== validate)) {
             return false;
         }
@@ -222,6 +240,7 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     // With hidden rows a short page cannot correct a stale total after a refresh.
     reset(total = this.collapsed !== null, filteredCount = this.collapsed !== null, error: Error | null = null) {
+        this.pageBeforeCollapse = undefined;
         this.recoveringHeading = undefined;
         this.groupCountGeneration++;
         this.restart(total, filteredCount, null, error);
@@ -356,6 +375,7 @@ export class TableObjectFetcher<O extends { id: string }> {
             this.reset(true, true);
             return;
         }
+        this.pageBeforeCollapse = this.firstPageVersionCheck;
         this.restart(false, false, group);
     }
 
@@ -562,7 +582,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         try {
             const isCurrent = this.isFirstPageCurrent;
             if (isCurrent && (this.pendingGroup || !this.objects.length)) {
-                const current = await isCurrent();
+                const current = await this.validateRetainedPage(isCurrent, signal);
                 if (signal.aborted) {
                     return;
                 }
@@ -674,7 +694,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                 // A swap before the cursor can leave both the count and the next page unchanged.
                 // All pages must still match the version from the first candidate lookup.
                 const validate = isCurrent ?? data.isCurrent;
-                const stillCurrent = !validate || (!signal.aborted && await validate());
+                const stillCurrent = !validate || (!signal.aborted && await this.validateRetainedPage(validate, signal));
                 if (currentClearIndex !== this._clearIndex) {
                     // Discard old requests
                     console.warn('Discarded fetch result');
@@ -728,6 +748,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                 });
                 this.nextRequest = verifyEnd ? null : data.next ?? null;
                 this.skipPrefix = null;
+                this.pageBeforeCollapse = undefined;
                 this.pendingGroup = null;
                 if (this.nextRequest && objects.length > 0 && this.sort.length > 1) {
                     this.pageCursors.set(this.objects.length + objects.length, this.nextRequest);

@@ -61,7 +61,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         // Detail views may hold tickets from before the action captured its change token.
         if (!result.wereItemsFetched && result.items.length) {
             syncSignal.throwIfAborted();
-            await tickets.refreshOrders(result.items, db);
+            await tickets.refreshOrders(result.items, db, syncSignal);
         }
         const refresh: RefreshTickets = async (orders) => {
             // Another tab can scan while the column dialog is open. Only local writes identify affected orders.
@@ -81,7 +81,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                 if (matches && current !== external) {
                     selection.invalidateQuery?.(true);
                 }
-                await tickets.refreshOrders(changed, db);
+                await tickets.refreshOrders(changed, db, syncSignal);
                 changedOrders = next;
                 external = current;
             }
