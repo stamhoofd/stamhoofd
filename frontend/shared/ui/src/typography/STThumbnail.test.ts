@@ -1,6 +1,7 @@
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { paymentLogo, welpen } from '../../tests/sampleImages.ts';
 import STThumbnail from './STThumbnail.vue';
@@ -363,6 +364,7 @@ test('stacks several badges from top to bottom in the corner, like the legacy pa
     expect(top.getBoundingClientRect().bottom).toBeCloseTo(square.bottom, 0);
     expect(bottom.getBoundingClientRect().top).toBeCloseTo(square.bottom, 0);
     expect(bottom.getBoundingClientRect().left + 8).toBeCloseTo(square.right, 0);
+    expect([top, bottom].every(icon => icon.classList.contains('tiny') && icon.classList.contains('stroke'))).toBe(true);
 });
 
 test('a medium badge is a 20 px regular glyph on a circle, like the legacy mandate icons', () => {
@@ -383,4 +385,27 @@ test('the white variant puts the legacy shadow around a photo', () => {
     const { container } = render(STThumbnail, { props: { src: welpen, variant: 'white', size: 'large' } });
 
     expect(getComputedStyle(container.querySelector('.st-thumbnail')!).boxShadow).toContain('rgba(0, 0, 0, 0.03) 0px 10px 20px 5px');
+});
+
+test('large initials are centered in a line of the full height, like the legacy avatars', () => {
+    const { container } = render(STThumbnail, { props: { initials: 'JG', size: 'large' } });
+    container.style.setProperty('--block-width', '35px');
+
+    expect(getComputedStyle(container.querySelector('.initials')!).lineHeight).toBe('35px');
+});
+
+test.each([
+    [390, undefined, 20],
+    [390, 'large', 20],
+    [340, undefined, 14],
+    [340, 'large', 14],
+] as const)('on a %i px wide screen, a large icon with icon size %s is %i px, like the legacy avatars', async (width, iconSize, pixels) => {
+    await page.viewport(width, 800);
+    try {
+        const { container } = render(STThumbnail, { props: { icon: 'bank', iconSize, size: 'large' } });
+
+        expect(container.querySelector('.fallback-icon')!.getBoundingClientRect().width).toBe(pixels);
+    } finally {
+        await page.viewport(414, 896);
+    }
 });

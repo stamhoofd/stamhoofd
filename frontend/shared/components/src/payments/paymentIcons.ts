@@ -4,6 +4,7 @@ import ideal from '@stamhoofd/assets/images/partners/icons/ideal.svg';
 import mastercard from '@stamhoofd/assets/images/partners/icons/mastercard.svg';
 import { PaymentMethod, PaymentStatus, PaymentType, PaymentTypeHelper } from '@stamhoofd/structures';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
+import type { ThumbnailBadge } from '@stamhoofd/ui/typography/ThumbnailBadge';
 
 export function getPaymentStatusStyle(status: PaymentStatus): { icon: string; color: IconVariant } {
     switch (status) {
@@ -41,7 +42,7 @@ export type PaymentThumbnail = {
     variant?: 'gray' | 'white' | 'error';
     badge?: string;
     badgeVariant?: IconVariant | 'gray';
-    badges?: { icon: string; variant?: IconVariant | 'gray' }[];
+    badges?: ThumbnailBadge[];
     badgeSize?: 'medium';
 };
 
@@ -71,8 +72,8 @@ function getPaymentMethodThumbnail(method: PaymentMethod, type: PaymentType): Pa
 }
 
 /** The type and the status, stacked in this order, like the legacy PaymentRow. */
-function getPaymentBadges(payment: { method: PaymentMethod; type: PaymentType; status: PaymentStatus }): NonNullable<PaymentThumbnail['badges']> {
-    const badges: NonNullable<PaymentThumbnail['badges']> = [];
+function getPaymentBadges(payment: { method: PaymentMethod; type: PaymentType; status: PaymentStatus }): ThumbnailBadge[] {
+    const badges: ThumbnailBadge[] = [];
     if (payment.type !== PaymentType.Payment && payment.method !== PaymentMethod.Unknown) {
         badges.push({ icon: PaymentTypeHelper.getIcon(payment.type), variant: 'primary' });
     }

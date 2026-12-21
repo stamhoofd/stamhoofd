@@ -40,6 +40,8 @@ const meta = {
                     '<STThumbnail icon="email" variant="error" badge="add" size="large" />',
                     '<STThumbnail icon="basket" variant="gray" :count="3" size="large" />',
                     '<STThumbnail :src="logo" fit="contain" variant="gray" icon="card" size="large" />',
+                    '<STThumbnail icon="bank" icon-size="large" :badges="[{ icon: \'undo\', variant: \'primary\' }, { icon: \'hourglass\', variant: \'primary\' }]" size="large" />',
+                    '<STThumbnail icon="bank" icon-size="large" variant="gray" badge="success" badge-variant="success" badge-size="medium" size="large" />',
                     '```',
                 ].join('\n'),
             },

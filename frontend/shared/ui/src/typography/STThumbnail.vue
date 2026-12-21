@@ -40,6 +40,7 @@ import { computed, ref, watch } from 'vue';
 import type { IconVariant } from './IconVariant.ts';
 import STCountBadge from './STCountBadge.vue';
 import STIcon from './STIcon.vue';
+import type { ThumbnailBadge } from './ThumbnailBadge.ts';
 import type { ThumbnailSize } from './useThumbnailStack.ts';
 import { useThumbnailStack } from './useThumbnailStack.ts';
 
@@ -56,7 +57,7 @@ const props = defineProps<{
     icon?: string;
     /** Size of the icon at large size: medium (20 px, the default, like IconContainer) or large (24 px, like the legacy payment method icons). Both are smaller on narrow screens, like the legacy avatars. */
     iconSize?: 'medium' | 'large';
-    /** Color of the square behind the initials, a large icon or a contained image. Defaults to primary (or the hue of color). White adds a light shadow, like the legacy white avatars. */
+    /** Color of the square behind the initials, a large icon or a contained image. Defaults to primary (or the hue of color). White adds a light shadow, also around a photo, like the legacy white avatars. */
     variant?: IconVariant | 'gray' | 'white';
     /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. */
     fit?: 'cover' | 'contain';
@@ -65,7 +66,7 @@ const props = defineProps<{
     /** Color of the badge icon. Defaults to the color of the initials or icon. Gray is the light gray of a pending status. */
     badgeVariant?: IconVariant | 'gray';
     /** Several badge icons, stacked from top to bottom in the corner, such as the type and the status of a payment. Replaces badge and badgeVariant. */
-    badges?: { icon: string; variant?: IconVariant | 'gray' }[];
+    badges?: ThumbnailBadge[];
     /** Small (16 px, the default, with an outline and the bold variant of the icon) or medium (20 px on a circle in the background color, like the legacy status icons of a payment mandate). */
     badgeSize?: 'small' | 'medium';
     /** Number in the bottom right corner, such as the quantity of an item. Replaces the badge icon. Only shown at large size. */
@@ -336,7 +337,6 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         position: absolute;
         right: 0;
         bottom: 0;
-        display: flex;
         transform-origin: bottom right;
         transform: scale(var(--st-thumbnail-badge-scale, 1)) translate(50%, 50%);
 
@@ -370,6 +370,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
 
     // A ring in the background color around the count, like the aside of the legacy avatars
     > .count {
+        display: flex;
         padding: 2px;
         background: $color-background;
         border-radius: 40px;
