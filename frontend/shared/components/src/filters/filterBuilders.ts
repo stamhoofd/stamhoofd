@@ -107,7 +107,9 @@ export function useBalanceItemRelationFilterBuilders() {
                 type: GroupType.EventRegistration,
                 key: 'groupId',
                 wrapper: registrationWrapper,
-                relationFetcher: eventGroupsRelationFetcher(),
+                relationFetcher: eventGroupsRelationFetcher({
+                    defaultPeriodId: organization.value?.period.period.id ?? platform.value.period.id,
+                }),
             }),
             new RelationFilterBuilder({
                 name: $t('%1AV'),

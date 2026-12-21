@@ -1084,3 +1084,84 @@ describe('group filters of an admin with limited rights', () => {
         expect(names(findBuilder(balanceItems, $t('%1IR'), RelationFilterBuilder), [kamp])).toEqual(['Kamp']);
     });
 });
+
+describe('activity filters of members', () => {
+    const platform = createPlatform();
+    const organization = Organization.create({ name: 'Scouts Gent' });
+    const periodId = organization.period.period.id;
+
+    /** An activity of the organization, or a national activity whose group belongs to another organization. */
+    function createActivity(name: string, { national = false, allowRegistrationsByOrganization = false } = {}) {
+        const group = Group.create({
+            type: GroupType.EventRegistration,
+            organizationId: national ? 'other-organization' : organization.id,
+            periodId,
+            settings: GroupSettings.create({ name: new TranslatedString(name), allowRegistrationsByOrganization }),
+        });
+        return Event.create({
+            name,
+            organizationId: national ? null : organization.id,
+            // In Brussels: Wednesday 11 November 19:00 until Tuesday 17 November 12:00
+            startDate: new Date('2026-11-11T18:00:00Z'),
+            endDate: new Date('2026-11-17T11:00:00Z'),
+            group,
+        });
+    }
+
+    const kamp = createActivity('Kamp');
+    const jamboree = createActivity('Jamboree', { national: true });
+    const dagVanDeJeugd = createActivity('Dag van de jeugd', { national: true, allowRegistrationsByOrganization: true });
+
+    /** The Activiteit filters: the quick filter, and those in Huidige inschrijving and Historische inschrijving. */
+    function getActivityBuilders(builders: UIFilterBuilder[]) {
+        const current = findBuilder(builders, $t('%c0'), GroupUIFilterBuilder);
+        const history = findBuilder(builders, $t('%BU'), GroupUIFilterBuilder);
+        return {
+            quick: findBuilder(builders, $t('%1IR'), RelationFilterBuilder),
+            current: findBuilder(current.builders, $t('%1IR'), RelationFilterBuilder),
+            history: findBuilder(history.builders, $t('%1IR'), RelationFilterBuilder),
+        };
+    }
+
+    const names = (builder: RelationFilterBuilder<string | number | boolean | Date | null>, events: Event[]) => builder.relationFetcher.resultsToOptions(events).map(option => option.name);
+
+    test('do not offer a national activity of another organization to an admin of the organization, as the server refuses it', () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const { builders } = getFilterBuilders({ platform, organization, app: 'dashboard', organizationAdminOnly: true, scope: { type: 'all' } });
+
+        for (const builder of Object.values(getActivityBuilders(builders))) {
+            expect(names(builder, [kamp, jamboree, dagVanDeJeugd])).toEqual(['Kamp', 'Dag van de jeugd']);
+        }
+    });
+
+    test('offer a national activity to a platform admin', () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const { builders } = getFilterBuilders({ platform, organization, app: 'dashboard', scope: { type: 'all' } });
+
+        expect(names(getActivityBuilders(builders).quick, [kamp, jamboree])).toEqual(['Kamp', 'Jamboree']);
+    });
+
+    test('Historische inschrijving lists the activities with a Werkjaar choice that starts with the period of the table', () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const previousPeriodId = 'previous-period';
+        const { builders } = getFilterBuilders({ platform, organization, app: 'dashboard', scope: { type: 'registered', periodId: previousPeriodId } });
+        const { quick, current, history } = getActivityBuilders(builders);
+
+        // The quick filter and Huidige inschrijving only list the activities of the period of the table
+        expect(quick.relationFetcher.subFilter).toBeUndefined();
+        expect(current.relationFetcher.subFilter).toBeUndefined();
+
+        const subFilter = history.relationFetcher.subFilter;
+        expect(subFilter?.name).toBe($t('%7Z'));
+        expect(history.relationFetcher.filter).toBeUndefined();
+        const periodOption = (id: string) => ({ name: id, filter: { group: { $elemMatch: { periodId: id } } } });
+        expect(subFilter?.getDefaultOption([periodOption(periodId), periodOption(previousPeriodId)]).name).toBe(previousPeriodId);
+    });
+
+    test('describe an activity with a short date range, without a time', () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const { builders } = getFilterBuilders({ platform, organization, app: 'dashboard', scope: { type: 'all' } });
+
+        expect(getActivityBuilders(builders).quick.relationFetcher.resultsToOptions([kamp])[0].description).toBe('11 - 17 nov 2026');
+    });
+});
