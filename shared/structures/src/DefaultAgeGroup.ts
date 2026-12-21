@@ -45,7 +45,7 @@ export class DefaultAgeGroup extends AutoEncoder {
      * Shown next to the name, such as in filters, and by groups of this default age group without a square photo of
      * their own. Without one, no thumbnail is shown at all.
      */
-    @field({ decoder: Image, nullable: true, ...NextVersion })
+    @field({ decoder: Image, nullable: true, version: 430 })
     squarePhoto: Image | null = null;
 
     get name() {
