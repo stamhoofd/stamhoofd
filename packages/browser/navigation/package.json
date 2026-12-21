@@ -22,6 +22,10 @@
             "types": "./dist-types/index.d.ts",
             "default": "./dist/index.js"
         },
+        "./KeyboardViewport.js": {
+            "types": "./dist-types/src/KeyboardViewport.d.ts",
+            "default": "./dist/KeyboardViewport.js"
+        },
         "./dist/main.css": "./dist/main.css"
     },
     "scripts": {

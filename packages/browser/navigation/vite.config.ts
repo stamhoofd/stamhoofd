@@ -27,6 +27,7 @@ export default defineConfig({
         lib: { // tell the build process to treat this project as library
             entry: {
                 index: path.resolve(__dirname, './index.ts'),
+                KeyboardViewport: path.resolve(__dirname, './src/KeyboardViewport.ts'),
             },
             name: 'vue-app-navigation',
             fileName: (_, entryName) => `${entryName}.js`,

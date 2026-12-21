@@ -1,3 +1,4 @@
+import { getKeyboardViewport, getOverlaidKeyboardHeight, getVirtualKeyboard } from '@stamhoofd/browser-navigation/KeyboardViewport.js';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 
 export class ViewportHelper {
@@ -72,6 +73,7 @@ export class ViewportHelper {
             };
             // w.visualViewport.addEventListener('scroll', viewportHandler);
             w.visualViewport.addEventListener('resize', viewportHandler);
+            getVirtualKeyboard()?.addEventListener('geometrychange', viewportHandler);
 
             // on iPad resize is not called so we cannot reliably calculate the keyboard height
             // const resizeObserver = new ResizeObserver(viewportHandler);
@@ -201,9 +203,8 @@ export class ViewportHelper {
             }
         }
 
-        if ('virtualKeyboard' in navigator) {
-            // The VirtualKeyboard API is supported!
-            // AWESOME!!!
+        if (getVirtualKeyboard()) {
+            this.setOverlaidKeyboardHeight();
             return;
         }
 
@@ -231,6 +232,24 @@ export class ViewportHelper {
                 }
             }
         }
+    }
+
+    /**
+     * The keyboard lies over the page (Chrome on Android). env(keyboard-inset-height) in body.scss is only the keyboard,
+     * but Chrome also shrinks the visual viewport by its autofill bar above the keyboard. While the keyboard is open,
+     * views pad both, with the same rule as bottom sheets.
+     */
+    static setOverlaidKeyboardHeight() {
+        const keyboardHeight = getOverlaidKeyboardHeight();
+        if (keyboardHeight <= 0) {
+            // No keyboard: a scrollbar or pinch zoom (desktop) also makes the visual viewport smaller
+            document.documentElement.style.removeProperty('--keyboard-height');
+            return;
+        }
+        // Without dvh, --vh already follows the visual viewport, so views end above the autofill bar
+        const visual = this.supportsDvh ? (window.visualViewport ?? null) : null;
+        const { bottom } = getKeyboardViewport(window.innerHeight, visual, keyboardHeight);
+        document.documentElement.style.setProperty('--keyboard-height', `${bottom}px`);
     }
 
     static getBottomPadding() {

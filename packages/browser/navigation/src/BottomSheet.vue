@@ -26,7 +26,7 @@ import { inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounte
 
 import { BottomSheetGesture } from './BottomSheetGesture.js';
 import { bottomSheetSurfaceKey, type BottomSheetSurface, type BottomSheetSurfaceInstance } from './BottomSheetSurface.js';
-import { getBottomSheetViewport, type BottomSheetViewport } from './BottomSheetViewport.js';
+import { getKeyboardViewport, getOverlaidKeyboardHeight, getVirtualKeyboard, type KeyboardViewport } from './KeyboardViewport.js';
 import { type ComponentWithProperties, useCurrentComponent } from './ComponentWithProperties';
 import ComponentWithPropertiesInstance from './ComponentWithPropertiesInstance.js';
 import type { PopOptions } from './PopOptions';
@@ -54,7 +54,7 @@ const closing = ref(false);
 /** The view is asked whether it may close, e.g. with a dialog about unsaved changes. */
 let asking = false;
 /** Where the virtual keyboard is. The surface pads its content for it. */
-const viewport = ref<BottomSheetViewport>(readViewport());
+const viewport = ref<KeyboardViewport>(readViewport());
 let viewportFrameRequest: number | null = null;
 
 const gesture = new BottomSheetGesture();
@@ -203,16 +203,8 @@ function renderFrame() {
     }
 }
 
-type VirtualKeyboard = EventTarget & { boundingRect: DOMRectReadOnly; overlaysContent: boolean };
-
-function getVirtualKeyboard() {
-    return (navigator as Navigator & { virtualKeyboard?: VirtualKeyboard }).virtualKeyboard ?? null;
-}
-
 function readViewport() {
-    const keyboard = getVirtualKeyboard();
-    const keyboardHeight = keyboard?.overlaysContent ? keyboard.boundingRect.height : 0;
-    return getBottomSheetViewport(window.innerHeight, window.visualViewport ?? null, keyboardHeight);
+    return getKeyboardViewport(window.innerHeight, window.visualViewport ?? null, getOverlaidKeyboardHeight());
 }
 
 /** The keyboard opened, closed or iOS moved the visible part of the page. Handled once per animation frame. */

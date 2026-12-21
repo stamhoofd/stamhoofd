@@ -1,6 +1,6 @@
 import type { Component } from 'vue';
 
-import type { BottomSheetViewport } from './BottomSheetViewport.js';
+import type { KeyboardViewport } from './KeyboardViewport.js';
 
 /**
  * Key under which an app provides the component that draws a bottom sheet:
@@ -27,7 +27,7 @@ export const bottomSheetSurfaceKey = 'navigation_bottomSheetSurface';
  * and `opacity` on `backdrop` once per frame while a finger drags, and animates both with the Web Animations API, so
  * the animations run off the main thread. The surface must not bind these two properties itself.
  */
-export type BottomSheetSurface = Component<{ viewport: BottomSheetViewport; label?: string }>;
+export type BottomSheetSurface = Component<{ viewport: KeyboardViewport; label?: string }>;
 
 export type BottomSheetSurfaceInstance = {
     surface: HTMLElement | null;
