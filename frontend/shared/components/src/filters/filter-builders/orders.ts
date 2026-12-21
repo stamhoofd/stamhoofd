@@ -55,6 +55,7 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
         customerData.push(new StringFilterBuilder({
             name: $t('%wD'),
             icon: 'smartphone',
+            keywords: [$t('gsm')],
             key: 'phone',
         }));
     }

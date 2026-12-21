@@ -208,13 +208,14 @@ export class DateFilterBuilder implements UIFilterBuilder<DateUIFilter> {
     wrapper?: WrapperFilter;
     allowCreation?: boolean;
     icon?: string;
+    keywords?: string[];
 
     /**
      * Operator of a new filter.
      */
     defaultMode: UIDateFilterMode;
 
-    constructor(data: { key: string; name: string; icon?: string; nullable?: boolean; defaultMode?: UIDateFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean }) {
+    constructor(data: { key: string; name: string; icon?: string; keywords?: string[]; nullable?: boolean; defaultMode?: UIDateFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; allowCreation?: boolean }) {
         this.key = data.key;
         this.defaultMode = data.defaultMode ?? UIDateFilterMode.GreaterThan;
         this.nullable = data.nullable ?? false;
@@ -222,6 +223,7 @@ export class DateFilterBuilder implements UIFilterBuilder<DateUIFilter> {
         this.unwrapFilter = data.unwrapFilter;
         this.name = data.name;
         this.icon = data.icon;
+        this.keywords = data.keywords;
         this.wrapper = data.wrapper;
         this.allowCreation = data.allowCreation;
     }

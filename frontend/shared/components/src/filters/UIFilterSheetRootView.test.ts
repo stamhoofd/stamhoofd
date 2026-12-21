@@ -21,6 +21,7 @@ import { StringFilterBuilder } from './StringUIFilter';
 const ageGroups = new MultipleChoiceFilterBuilder({
     name: 'Leeftijdsgroep',
     icon: 'group',
+    keywords: ['tak'],
     options: ['Kapoenen', 'Welpen', 'Givers'].map(name => new MultipleChoiceUIFilterOption(name, name.toLowerCase())),
     wrapper: { groupId: { $in: FilterWrapperMarker } },
 });
@@ -31,6 +32,7 @@ const email = new StringFilterBuilder({ key: 'email', name: 'E-mailadres', icon:
 const defaultAgeGroup = new MultipleChoiceFilterBuilder({
     name: 'Standaard leeftijdsgroep',
     icon: 'group',
+    keywords: ['tak'],
     options: ['Kapoenen', 'Welpen'].map(name => new MultipleChoiceUIFilterOption(name, name.toLowerCase())),
     wrapper: { defaultAgeGroupId: { $in: FilterWrapperMarker } },
 });
@@ -99,6 +101,44 @@ describe('UIFilterSheetRootView', () => {
             { title: 'Huidige inschrijving', items: ['Standaard leeftijdsgroep'] },
         ]);
         expect([...document.querySelectorAll('.st-menu-item mark')].map(mark => mark.textContent)).toEqual(['Leef', 'Leef', 'leef']);
+    });
+
+    test('searches without hyphens, spaces and accents', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('e mail');
+        expect(sections()).toEqual([{ title: undefined, items: ['E-mailadres'] }]);
+
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('allergieen');
+        expect(sections()).toEqual([{ title: undefined, items: ['Allergieën'] }]);
+    });
+
+    test('finds all filters of a group by its title', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('contactgeg');
+
+        expect(sections()).toEqual([{ title: undefined, items: ['Naam', 'E-mailadres'] }]);
+    });
+
+    test('finds a filter by its keywords, also inside a relation', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('tak');
+
+        expect(sections()).toEqual([
+            { title: undefined, items: ['Leeftijdsgroep'] },
+            { title: 'Huidige inschrijving', items: ['Standaard leeftijdsgroep'] },
+        ]);
+    });
+
+    test('shows all filters without highlighting for a search of only a hyphen', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('-');
+
+        expect(sections().flatMap(section => section.items)).toHaveLength(7);
+        expect(document.querySelectorAll('.st-menu-item mark')).toHaveLength(0);
     });
 
     test('shows that nothing matches the search', async () => {

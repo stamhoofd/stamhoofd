@@ -105,6 +105,7 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
     unwrapFilter?: UIFilterUnwrapper | null | undefined;
     allowCreation?: boolean | undefined;
     icon?: string;
+    keywords?: string[];
 
     multipleChoiceOptions: MultipleChoiceUIFilterOption[] = [];
 
@@ -118,6 +119,7 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
         name: string;
         description?: string;
         icon?: string;
+        keywords?: string[];
         options: MultipleChoiceUIFilterOption[];
         wrapper?: WrapperFilter;
         additionalUnwrappers?: WrapperFilter[];
@@ -135,6 +137,7 @@ export class MultipleChoiceFilterBuilder implements UIFilterBuilder<MultipleChoi
         this.additionalUnwrappers = data.additionalUnwrappers;
         this.allowCreation = data.allowCreation;
         this.icon = data.icon;
+        this.keywords = data.keywords;
 
         const multipleChoiceConfiguration = data.multipleChoiceConfiguration;
         if (multipleChoiceConfiguration) {

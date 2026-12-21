@@ -298,6 +298,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                     new StringFilterBuilder({
                         name: $t('%1PP'),
                         icon: 'location',
+                        keywords: [$t('woonplaats'), $t('stad')],
                         key: 'city',
                     }),
 

@@ -36,6 +36,12 @@ export interface BaseUIFilterBuilder {
     description?: string;
 
     /**
+     * Other words people search for this filter with, such as “gsm” for a phone number. Already translated. The search of
+     * the compact filter sheet finds the filter with them, but they are not shown.
+     */
+    keywords?: string[];
+
+    /**
      * Context shown gray before the name in a filter pill, such as the questionnaire of a question ("Medische fiche").
      * `name` starts with this prefix and `filterNamePrefixSeparator`, so lists and descriptions keep the full name.
      */

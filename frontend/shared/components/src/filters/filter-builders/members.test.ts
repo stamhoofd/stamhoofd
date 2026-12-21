@@ -4,8 +4,10 @@ import { DefaultAgeGroup, Event, Group, GroupCategoryTree, GroupSettings, GroupT
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { describe, expect, test } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { defineComponent } from 'vue';
+import { defineComponent, reactive } from 'vue';
+import { openFilterSheet } from '../../../tests/helpers/openFilterSheet';
 import { DateFilterBuilder, DateUIFilter } from '../DateUIFilter';
 import { GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
 import type { MultipleChoiceUIFilter } from '../MultipleChoiceUIFilter';
@@ -566,5 +568,36 @@ describe('conditions of member data', () => {
 
         expect(creatableNames(conditions)).toEqual(creatableNames(table));
         expect(creatableNames(table)).toEqual([$t('%1MS'), $t('%1MT'), $t('%1MU')]);
+    });
+});
+
+describe('searching the member filters in the compact filter sheet', () => {
+    const platform = createPlatform();
+    const organization = Organization.create({ name: 'Scouts Gent' });
+
+    /** The names of the filters found outside a relation. */
+    async function search(query: string) {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const { root } = getFilterBuilders({ platform, organization, app: 'dashboard' });
+        await openFilterSheet(reactive<object>(root.create()) as GroupUIFilter);
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill(query);
+        const results = [...document.querySelectorAll('.st-menu-section')].find(section => !section.querySelector('.title'));
+        return [...results?.querySelectorAll('.st-menu-item .label') ?? []].map(label => label.textContent.trim());
+    }
+
+    test('“email” finds the email addresses', async () => {
+        expect(await search('email')).toEqual([$t('%wT'), $t('%7b')]);
+    });
+
+    test('“adres” finds the email addresses and all filters of the address group', async () => {
+        expect(await search('adres')).toEqual([$t('%wT'), $t('%7b'), $t('%7p'), $t('%7q'), $t('%1PP'), $t('%c')]);
+    });
+
+    test('“gsm” finds the phone numbers', async () => {
+        expect(await search('gsm')).toEqual([$t('%7c'), $t('%7d')]);
+    });
+
+    test('“tak” finds the age groups', async () => {
+        expect(await search('tak')).toEqual([$t('%wH')]);
     });
 });
