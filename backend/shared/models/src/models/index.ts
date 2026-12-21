@@ -14,6 +14,9 @@ export * from './MFATOTP.js';
 export * from './MFARecoveryCode.js';
 export * from './WebauthnCredential.js';
 export * from './WebauthnChallenge.js';
+export * from './EncryptionKey.js';
+export * from './EncryptedData.js';
+export * from './EncryptedDataKey.js';
 
 export { BalanceItem } from './BalanceItem.js';
 export { BalanceItemPayment } from './BalanceItemPayment.js';
