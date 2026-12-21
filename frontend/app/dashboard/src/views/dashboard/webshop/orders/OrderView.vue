@@ -652,8 +652,12 @@ function getName(paymentMethod: PaymentMethod): string {
 }
 
 async function onNewTickets(tickets: TicketPrivate[]) {
-    order.value.addTickets(tickets);
-    return Promise.resolve();
+    const signal = props.webshopManager.syncSignal;
+    const relevant = tickets.filter(ticket => ticket.orderId === order.value.id);
+    const updated = await props.webshopManager.tickets.withPendingPatches(relevant);
+    if (!signal.aborted) {
+        order.value.addTickets(updated);
+    }
 }
 
 function onNewTicketPatches(patches: AutoEncoderPatchType<TicketPrivate>[]) {

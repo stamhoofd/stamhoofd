@@ -124,7 +124,7 @@ export class WebshopOrdersRepo {
 
     private async fetchAllUpdatedNow({ isFetchAll, onProgress, signal }: { isFetchAll?: boolean; onProgress: (progress: SyncProgress) => void; signal?: AbortSignal }): Promise<void> {
         signal?.throwIfAborted();
-        const payments = await this.store.paymentSnapshot();
+        const payments = await this.store.paymentSnapshot({ signal });
         let hadSuccessfulFetch = false;
 
         const accepted = new Map<string, PrivateOrder>();
@@ -185,17 +185,19 @@ export class WebshopOrdersRepo {
             // A failed payment write invalidates an earlier page without advancing
             // the database revision. Leave that order out until it is refreshed.
             signal?.throwIfAborted();
-            const marker = markerIds?.has(order.id) !== false && await this.store.paymentInvalidation(order.id, pendingTokens);
+            const marker = markerIds?.has(order.id) !== false && await this.store.paymentInvalidation(order.id, pendingTokens, undefined, signal);
             if (marker || this.store.needsPaymentRefresh(order.id)) {
                 continue;
             }
             fetchedOrders.push(order);
         }
 
+        signal?.throwIfAborted();
         if (fetchedOrders.length > 0) {
             await this.eventBus.sendEvent('fetched', fetchedOrders);
         }
 
+        signal?.throwIfAborted();
         if (deletedOrders.length > 0) {
             await this.eventBus.sendEvent('deleted', deletedOrders);
         }
@@ -208,10 +210,11 @@ export class WebshopOrdersRepo {
         const verify = new Map<string, string | null>();
         const { pendingTokens, markerIds } = this.store.paymentMarkerIndex();
         for (const { id } of orders) {
+            signal?.throwIfAborted();
             // After a reload the marker survives without the in-memory payment. This page
             // may predate the failure, so only a new request can clear that marker.
             if (markerIds?.has(id) !== false && !snapshot.invalidations.has(id) && !this.store.needsPaymentRefresh(id)) {
-                const marker = await this.store.paymentInvalidation(id, pendingTokens);
+                const marker = await this.store.paymentInvalidation(id, pendingTokens, undefined, signal);
                 if (marker) {
                     verify.set(id, marker);
                 }
@@ -270,7 +273,7 @@ export class WebshopOrdersRepo {
         for (let attempt = 0; attempt < 2; attempt++) {
             const ids = [...pending];
             signal?.throwIfAborted();
-            const snapshot = await this.store.paymentSnapshot({ verificationIds: ids });
+            const snapshot = await this.store.paymentSnapshot({ verificationIds: ids, signal });
             // A newer failure must not be acknowledged by this request.
             for (const id of ids) {
                 const marker = markers.get(id);
@@ -310,7 +313,7 @@ export class WebshopOrdersRepo {
                 }
                 const pendingTokens = this.store.pendingPaymentTokens();
                 for (const id of pending) {
-                    if (!this.store.needsPaymentRefresh(id) && !await this.store.paymentInvalidation(id, pendingTokens)) {
+                    if (!this.store.needsPaymentRefresh(id) && !await this.store.paymentInvalidation(id, pendingTokens, undefined, signal)) {
                         await this.store.invalidatePayments([id], { baseRevision: snapshot.revision, payments: new Map() });
                     }
                 }
@@ -333,7 +336,8 @@ export class WebshopOrdersRepo {
         const order = await this.fetchAndStoreOrder(id, invalidation, signal);
         signal?.throwIfAborted();
         if (order) {
-            await this.store.assertPaymentCurrent(id);
+            await this.store.assertPaymentCurrent(id, undefined, undefined, signal);
+            signal?.throwIfAborted();
             await this.eventBus.sendEvent(order.status === OrderStatus.Deleted ? 'deleted' : 'fetched', [order]);
         }
         return order;
@@ -341,11 +345,11 @@ export class WebshopOrdersRepo {
 
     private async fetchAndStoreOrder(id: string, invalidation?: string | null, signal?: AbortSignal) {
         if (invalidation === undefined) {
-            invalidation = await this.store.paymentInvalidation(id);
+            invalidation = await this.store.paymentInvalidation(id, undefined, undefined, signal);
         }
 
         signal?.throwIfAborted();
-        const snapshot = await this.store.paymentSnapshot({ verificationIds: [id] });
+        const snapshot = await this.store.paymentSnapshot({ verificationIds: [id], signal });
         if (invalidation) {
             snapshot.invalidations.set(id, invalidation);
         }
@@ -755,7 +759,7 @@ export class WebshopOrdersRepo {
 
     private async recoverBatch(markers: Map<string, string | null>, signal?: AbortSignal) {
         const accepted = new Map<string, PrivateOrder>();
-        const snapshot = await this.store.paymentSnapshot({ orderIds: new Set() });
+        const snapshot = await this.store.paymentSnapshot({ orderIds: new Set(), signal });
         // Existing markers may have been cleared by another tab. A failed read must not recreate them.
         await this.verifyBatches(markers, accepted, undefined, signal).catch((error) => {
             signal?.throwIfAborted();
@@ -769,7 +773,7 @@ export class WebshopOrdersRepo {
         for (const id of markers.keys()) {
             signal?.throwIfAborted();
             const order = accepted.get(id);
-            if (!order || this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id, pendingTokens)) {
+            if (!order || this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id, pendingTokens, undefined, signal)) {
                 accepted.delete(id);
             } else if (order.status === OrderStatus.Deleted) {
                 deleted.push(order);
@@ -1514,7 +1518,8 @@ export class OrdersStore {
     }
 
     /** Payment timestamps only distinguish seconds. Take the revision before any request that can return payments. */
-    async paymentSnapshot({ beforePatch, verificationIds, orderIds }: {
+    async paymentSnapshot({ beforePatch, verificationIds, orderIds, signal }: {
+        signal?: AbortSignal;
         beforePatch?: Map<string, string[]>;
         verificationIds?: string[];
         orderIds?: Set<string>;
@@ -1527,14 +1532,17 @@ export class OrdersStore {
             // Other tabs share the marker, but not the in-memory map of failed payment writes.
             const pendingTokens = this.pendingPaymentTokens();
             for (const id of orderIds ?? unsaved.keys()) {
-                const marker = await this.paymentInvalidation(id, pendingTokens);
+                signal?.throwIfAborted();
+                const marker = await this.paymentInvalidation(id, pendingTokens, undefined, signal);
                 if (marker) {
                     invalidations.set(id, marker);
                 }
             }
         }
+        signal?.throwIfAborted();
         try {
             const db = await this.database.get();
+            signal?.throwIfAborted();
             const settings = db.transaction(WebshopSettingsStore.storeName, beforePatch ? 'readwrite' : 'readonly').objectStore(WebshopSettingsStore.storeName);
             const key = WebshopSettingsKeys.OrdersPaymentRevision;
             const revision = await requestResult<number | undefined>(settings.get(key));
@@ -1559,6 +1567,7 @@ export class OrdersStore {
             }
             return { revision: revision ?? 0, unsaved, invalidations };
         } catch {
+            signal?.throwIfAborted();
             // A failed local read should not prevent a network request. Keep stored payments on ties.
             return { revision: 0, unsaved, invalidations };
         }

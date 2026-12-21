@@ -16,6 +16,8 @@ import type { ProgressListener, SyncProgress } from './syncProgress';
 import { countSyncItems, getNewItemsFilter, SharedSync, SINGLE_FETCH_TIMEOUT_MS, withSyncRequest } from './syncProgress';
 import { SyncState } from './SyncState';
 
+type ScanConfirmation = { db: IDBDatabase; patches: AutoEncoderPatchType<TicketPrivate>[] };
+
 /**
  * Responsible for webshop ticket operations (including patches).
  */
@@ -23,6 +25,7 @@ export class WebshopTicketsRepo {
     readonly eventBus = new EventBus<string, TicketPrivate[]>();
     readonly patchesEventBus = new EventBus<string, AutoEncoderPatchType<TicketPrivate>[]>();
 
+    private readonly database: WebshopDatabase;
     private readonly store: WebshopTicketsStore;
     private readonly sync = new SharedSync();
     private readonly patchesStore: WebshopTicketPatchesStore;
@@ -52,6 +55,7 @@ export class WebshopTicketsRepo {
     private readonly getSyncSignal?: () => AbortSignal;
 
     constructor({ database, context, settingsStore, webshopId, getSyncSignal }: { database: WebshopDatabase; context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string; getSyncSignal?: () => AbortSignal }) {
+        this.database = database;
         this.getSyncSignal = getSyncSignal;
         this.settingsStore = settingsStore;
         this.apiClient = new WebshopTicketsApiClient({ context, settingsStore, webshopId });
@@ -76,15 +80,10 @@ export class WebshopTicketsRepo {
         return this.sync.isRunning ? this.sync.waitUntilIdle() : undefined;
     }
 
-    private async storeDownloaded(tickets: TicketPrivate[], revision: number, { signal, patches }: { signal?: AbortSignal; patches?: AutoEncoderPatchType<TicketPrivate>[] }) {
+    private async storeDownloaded(tickets: TicketPrivate[], revision: number, { signal, confirmation }: { signal?: AbortSignal; confirmation?: ScanConfirmation }) {
         const conflicts = new Map<string, string | undefined>();
-        const accepted = await this.store.putAll(tickets, { source: revision, conflicts, confirmingPatch: !!patches });
+        const accepted = await this.store.putAll(tickets, { source: revision, conflicts, confirmation });
         signal?.throwIfAborted();
-        if (patches) {
-            // An undo made while saving still needs to be sent. Publish only after removing confirmed patches.
-            await this.patchesStore.deleteIfUnchanged(patches);
-            signal?.throwIfAborted();
-        }
         // Publish each commit immediately. An unrelated scan may supersede it during verification.
         if (accepted.length) {
             await this.eventBus.sendEvent('fetched', accepted);
@@ -271,7 +270,7 @@ export class WebshopTicketsRepo {
                 if (!patches.length || signal?.aborted) {
                     return;
                 }
-                await this.patchAllTickets(patches, signal);
+                await this.database.withWriteConnection(db => this.patchAllTickets({ db, patches }, signal));
             }
         } catch (error) {
             // Keep unsent scans for the next sync when offline or closing the webshop.
@@ -294,7 +293,9 @@ export class WebshopTicketsRepo {
     /**
      * Patch all tickets in the backend and store them in the database.
      */
-    private async patchAllTickets(patches: AutoEncoderPatchType<TicketPrivate>[], signal?: AbortSignal) {
+    private async patchAllTickets(confirmation: ScanConfirmation, signal?: AbortSignal) {
+        signal?.throwIfAborted();
+        const { patches } = confirmation;
         const revision = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision) ?? 0;
         signal?.throwIfAborted();
         let patched: TicketPrivate[];
@@ -324,14 +325,14 @@ export class WebshopTicketsRepo {
             throw e;
         }
 
-        signal?.throwIfAborted();
-        await this.storeDownloaded(patched, revision, { patches, signal });
+        // The server accepted the scans. Commit the receipt before honouring cancellation.
+        await this.storeDownloaded(patched, revision, { confirmation, signal });
     }
 }
 
 // Other tabs must see a new version in the same transaction as the scan or undo.
-function ticketWriteTransaction(db: IDBDatabase, store: WebshopStoreName) {
-    const transaction = db.transaction([store, WebshopSettingsStore.storeName], 'readwrite');
+function ticketWriteTransaction(db: IDBDatabase, ...stores: WebshopStoreName[]) {
+    const transaction = db.transaction([...stores, WebshopSettingsStore.storeName], 'readwrite');
     transaction.objectStore(WebshopSettingsStore.storeName).put(uuidv4(), WebshopSettingsKeys.TicketsChangeToken);
     return transaction;
 }
@@ -426,16 +427,21 @@ export class WebshopTicketsStore {
         });
     }
 
-    async putAll(tickets: TicketPrivate[], { source, conflicts, verifying, confirmingPatch }: {
+    async putAll(tickets: TicketPrivate[], { source, conflicts, verifying, confirmation }: {
         source?: number;
         conflicts?: Map<string, string | undefined>;
         verifying?: ReadonlyMap<string, string | undefined>;
-        confirmingPatch?: boolean;
+        confirmation?: ScanConfirmation;
     } = {}) {
-        const db = await this.database.get();
+        const db = confirmation?.db ?? await this.database.get();
 
         return new Promise<TicketPrivate[]>((resolve, reject) => {
-            const transaction = ticketWriteTransaction(db, WebshopTicketsStore.storeName);
+            const transaction = confirmation
+                ? ticketWriteTransaction(db, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName)
+                : ticketWriteTransaction(db, WebshopTicketsStore.storeName);
+            if (confirmation) {
+                WebshopTicketPatchesStore.deleteIfUnchanged(transaction, confirmation.patches);
+            }
             const store = transaction.objectStore(WebshopTicketsStore.storeName);
             const settings = transaction.objectStore(WebshopSettingsStore.storeName);
             const accepted: TicketPrivate[] = [];
@@ -488,7 +494,7 @@ export class WebshopTicketsStore {
                                 && JSON.stringify(ticket.encode({ version: Version })) !== encoded) {
                                 // A confirmed scan must remain usable offline if verification fails.
                                 // Never clear a stored scan on a tied undo without verifying first.
-                                if (confirmingPatch && ticket.scannedAt && !stored.scannedAt) {
+                                if (confirmation && ticket.scannedAt && !stored.scannedAt) {
                                     save(ticket);
                                     conflicts?.set(ticket.secret, JSON.stringify(ticket.encode({ version: Version })));
                                 } else {
@@ -531,38 +537,22 @@ export class WebshopTicketPatchesStore {
     /**
      * Delete the patches, except the ones that were replaced in the meantime.
      */
-    async deleteIfUnchanged(patches: AutoEncoderPatchType<TicketPrivate>[]) {
-        const db = await this.database.get();
+    static deleteIfUnchanged(transaction: IDBTransaction, patches: AutoEncoderPatchType<TicketPrivate>[]) {
         const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
         const encode = (patch: AutoEncoderPatchType<TicketPrivate>) => JSON.stringify(patch.encode({ version: Version }));
-
-        return new Promise<void>((resolve, reject) => {
-            const transaction = ticketWriteTransaction(db, WebshopTicketPatchesStore.storeName);
-
-            transaction.oncomplete = () => {
-                resolve();
+        const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
+        for (const patch of patches) {
+            const request = store.get(patch.secret!);
+            request.onsuccess = () => {
+                if (request.result === undefined) {
+                    return;
+                }
+                const current = decoder.decode(new ObjectData(request.result, { version: Version }));
+                if (encode(current) === encode(patch)) {
+                    store.delete(patch.secret!);
+                }
             };
-
-            transaction.onerror = (event) => {
-                // Don't forget to handle errors!
-                reject(event);
-            };
-
-            const objectStore = transaction.objectStore(WebshopTicketPatchesStore.storeName);
-
-            for (const patch of patches) {
-                const request = objectStore.get(patch.secret!);
-                request.onsuccess = () => {
-                    if (request.result === undefined) {
-                        return;
-                    }
-                    const current = decoder.decode(new ObjectData(request.result, { version: Version }));
-                    if (encode(current) === encode(patch)) {
-                        objectStore.delete(patch.secret!);
-                    }
-                };
-            }
-        });
+        }
     }
 
     async delete(secret: string) {

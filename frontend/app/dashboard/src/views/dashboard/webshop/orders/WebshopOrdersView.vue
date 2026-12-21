@@ -50,6 +50,7 @@ import { useOrganizationManager } from '@stamhoofd/frontend-application/Organiza
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed, onBeforeUnmount, shallowReactive, watch } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
+import { isSyncCancelled } from '../repositories/syncProgress';
 import { createTicketPresenter } from '../tickets/createTicketPresenter';
 import { OrderActionBuilder } from './OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
@@ -598,7 +599,14 @@ function created() {
     // Listen for patches in payments
     GlobalEventBus.addListener(requestOwner, 'paymentPatch', async (payment: PaymentGeneral) => {
         if (payment && payment.id && payment.webshopIds.find(webshopId => webshopId === props.webshopManager.preview.id)) {
-            await props.webshopManager.tickets.fetchAllUpdated();
+            const signal = props.webshopManager.syncSignal;
+            try {
+                await props.webshopManager.tickets.fetchAllUpdated({ signal });
+            } catch (error) {
+                if (!isSyncCancelled(signal, error)) {
+                    throw error;
+                }
+            }
         }
         return Promise.resolve();
     });

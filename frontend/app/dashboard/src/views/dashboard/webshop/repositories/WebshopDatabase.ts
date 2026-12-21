@@ -28,6 +28,8 @@ export class WebshopDatabase {
     private static readonly failedWrites = new Map<string, UnsavedPayments>();
 
     private getPromise: Promise<IDBDatabase> | null = null;
+    private cancelOpen?: () => void;
+    private readonly writes = new Map<IDBDatabase, number>();
     private _database: IDBDatabase | null = null;
     private isDeleting = false;
 
@@ -75,38 +77,48 @@ export class WebshopDatabase {
         }
 
         // Open a connection with our database
-        this.getPromise = new Promise<IDBDatabase>((resolve, reject) => {
+        const opening = new Promise<IDBDatabase>((resolve, reject) => {
             const version = Version;
             let resolved = false;
 
             const DBOpenRequest = window.indexedDB.open(this.databaseName, version);
 
-            DBOpenRequest.onsuccess = () => {
-                this._database = DBOpenRequest.result;
+            this.cancelOpen = () => {
+                if (!resolved) {
+                    resolved = true;
+                    reject(new DOMException('Webshop closed', 'AbortError'));
+                }
+            };
 
+            DBOpenRequest.onsuccess = () => {
+                // An open request cannot be cancelled. A late connection must not replace a new one.
                 if (resolved) {
+                    DBOpenRequest.result.close();
                     return;
                 }
                 resolved = true;
+                this._database = DBOpenRequest.result;
                 resolve(DBOpenRequest.result);
             };
 
             DBOpenRequest.onblocked = function (e) {
+                if (resolved) {
+                    return;
+                }
                 console.log('DB open blocked', e);
                 new Toast($t('%PW'), 'error red').setHide(15 * 1000).show();
             };
 
             DBOpenRequest.onerror = (event) => {
-                console.error(event);
-
                 if (resolved) {
                     return;
                 }
+                resolved = true;
+                console.error(event);
 
                 // Try to delete this database if something goes wrong
                 this.delete().catch(reportCaughtException('browser.dashboard.webshop_database'));
 
-                resolved = true;
                 reject(new SimpleError({
                     code: 'not_supported',
                     message: $t('%PU'),
@@ -135,10 +147,15 @@ export class WebshopDatabase {
             }, 2000);
         });
 
-        return this.getPromise.then((database) => {
-            this.getPromise = null;
-            return database;
-        });
+        this.getPromise = opening;
+        try {
+            return await opening;
+        } finally {
+            if (this.getPromise === opening) {
+                this.getPromise = null;
+                this.cancelOpen = undefined;
+            }
+        }
     }
 
     async getItemFromStore({ storeName, id, openTransaction }: { storeName: string; id: string; openTransaction?: IDBTransaction }) {
@@ -169,11 +186,37 @@ export class WebshopDatabase {
         });
     }
 
-    close() {
-        if (this._database) {
-            this._database.close();
-            this._database = null;
+    /** A submitted write must be acknowledged on the same connection even if the view closes. */
+    async withWriteConnection(write: (db: IDBDatabase) => Promise<void>) {
+        const db = await this.get();
+        if (db !== this._database) {
+            throw new DOMException('Webshop closed', 'AbortError');
         }
+        const writes = this.writes;
+        writes.set(db, (writes.get(db) ?? 0) + 1);
+        try {
+            await write(db);
+        } finally {
+            const remaining = writes.get(db)! - 1;
+            if (remaining) {
+                writes.set(db, remaining);
+            } else {
+                writes.delete(db);
+                if (this._database !== db) {
+                    db.close();
+                }
+            }
+        }
+    }
+
+    close() {
+        this.cancelOpen?.();
+        this.cancelOpen = undefined;
+        this.getPromise = null;
+        if (this._database && !this.writes.has(this._database)) {
+            this._database.close();
+        }
+        this._database = null;
     }
 
     /**
