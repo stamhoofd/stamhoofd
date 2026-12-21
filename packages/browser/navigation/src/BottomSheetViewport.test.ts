@@ -24,6 +24,12 @@ describe('getBottomSheetViewport', () => {
         expect(getBottomSheetViewport(layoutHeight, { offsetTop: 0, height: 796 }, 300)).toEqual({ height: 844, top: 0, bottom: 348 });
     });
 
+    test('does not count the keyboard twice when the visual viewport also leaves it out', () => {
+        expect(getBottomSheetViewport(layoutHeight, { offsetTop: 0, height: 544 }, 300)).toEqual({ height: 844, top: 0, bottom: 300 });
+        expect(getBottomSheetViewport(layoutHeight, { offsetTop: 0, height: 548 }, 300)).toEqual({ height: 844, top: 0, bottom: 300 });
+        expect(getBottomSheetViewport(layoutHeight, { offsetTop: 0, height: 496 }, 300)).toEqual({ height: 844, top: 0, bottom: 348 });
+    });
+
     test('uses the whole screen without visualViewport', () => {
         expect(getBottomSheetViewport(layoutHeight, null)).toEqual({ height: 844, top: 0, bottom: 0 });
     });
