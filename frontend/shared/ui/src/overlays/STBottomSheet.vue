@@ -12,14 +12,13 @@
             <div class="content">
                 <slot />
             </div>
-            <div ref="handle" class="handle-band" aria-hidden="true">
-                <div class="handle" />
-            </div>
+            <STSheetHandle ref="handle" />
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
+import STSheetHandle from './STSheetHandle.vue';
 import { useElementSize } from '#hooks/useElementSize.ts';
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import type { Ref } from 'vue';
@@ -100,7 +99,7 @@ defineExpose({
     /** The element that moves with `offset`. Drag logic measures its height when a touch starts. */
     surface,
     /** The drag handle. A mouse or pen drags the sheet by it. */
-    handle,
+    handle: computed(() => handle.value?.element ?? null),
 });
 </script>
 
@@ -186,24 +185,6 @@ defineExpose({
             left: 0;
             right: 0;
             z-index: 1;
-            height: var(--st-bottom-sheet-handle-band);
-            box-sizing: border-box;
-            padding-top: 7px;
-            touch-action: none;
-            user-select: none;
-            cursor: grab;
-
-            &:active {
-                cursor: grabbing;
-            }
-
-            > .handle {
-                width: 36px;
-                height: 5px;
-                margin: 0 auto;
-                border-radius: 3px;
-                background: $color-gray-3;
-            }
         }
 
         > .content {

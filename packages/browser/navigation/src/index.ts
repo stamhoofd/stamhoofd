@@ -1,3 +1,4 @@
+export { BottomSheetGesture } from './BottomSheetGesture.js';
 export * from './ComponentWithProperties.js';
 export { default as ComponentWithPropertiesInstance } from './ComponentWithPropertiesInstance.js';
 export { default as FramedComponent } from './FramedComponent.vue';

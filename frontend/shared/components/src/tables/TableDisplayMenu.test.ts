@@ -101,7 +101,13 @@ test('returns focus after opening without focusing the display button', async ()
 
 test('keeps list fields independent of column visibility when switching and reopening', async () => {
     const { trigger, onSort, name, number } = await showMenu();
-    expect(page.getByRole('radiogroup').element().getBoundingClientRect().height).toBe(28);
+    const sheet = page.getByRole('dialog').element().getBoundingClientRect();
+    const control = page.getByRole('radiogroup').element().getBoundingClientRect();
+    const label = page.getByText('Sorteren op', { exact: true }).element().getBoundingClientRect();
+    expect(control.height).toBe(28);
+    expect.soft(control.top - sheet.top).toBeCloseTo(control.left - sheet.left);
+    expect.soft(label.top - control.bottom).toBeGreaterThanOrEqual(12);
+    expect(page.getByTestId('sheet-handle').query()).toBeNull();
     expect(field('Naam').query()).toBeNull();
     expect(dropdown('Groeperen op').query()).toBeNull();
     await field('Status').click();
@@ -124,6 +130,25 @@ test('does not expose navigation back from the display menu', async () => {
     const { pop } = await showMenu();
     expect(page.getByRole('button', { name: 'Terug' }).query()).toBeNull();
     await userEvent.keyboard('{Escape}');
+    expect(pop).not.toHaveBeenCalled();
+});
+
+test('drags the phone menu down by its handle and restores focus without navigating', async () => {
+    const { trigger, pop } = await showMenu(true);
+    const dialog = page.getByRole('dialog', { name: 'Weergave' });
+    const handle = dialog.getByTestId('sheet-handle');
+    await expect.element(handle).toBeVisible();
+    const sheet = dialog.element().getBoundingClientRect();
+    const bar = handle.element().getBoundingClientRect();
+    expect(bar.width).toBe(36);
+    expect(bar.height).toBe(5);
+    expect(bar.left + bar.width / 2).toBeCloseTo(sheet.left + sheet.width / 2);
+    const band = handle.element().parentElement!.getBoundingClientRect();
+    const label = page.getByText('Sorteren op', { exact: true }).element().getBoundingClientRect();
+    expect(label.top - band.bottom).toBeCloseTo(8);
+    await userEvent.dragAndDrop(handle, dialog, { targetPosition: { x: 180, y: 380 } });
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
     expect(pop).not.toHaveBeenCalled();
 });
 

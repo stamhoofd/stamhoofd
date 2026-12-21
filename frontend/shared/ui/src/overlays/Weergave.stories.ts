@@ -146,8 +146,8 @@ const meta = {
             <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
                 <template #title><STTitle>Bestellingen<template #suffix>{{ count }}</template></STTitle></template>
                 <STSearchBar v-model="search" placeholder="Zoeken">
-                    <STFilterButton size="small" disabled />
-                    <STFilterButton size="small" label="Weergave" icon="sliders" :active="grouped" active-description="Groepering actief" aria-haspopup="dialog"
+                    <STFilterButton disabled />
+                    <STFilterButton label="Weergave" icon="sliders" :active="grouped" active-description="Groepering actief" aria-haspopup="dialog"
                         :aria-expanded="open" @click="anchor = $event.currentTarget; open = true" />
                 </STSearchBar>
                 <template v-for="section in groups" :key="section.name">

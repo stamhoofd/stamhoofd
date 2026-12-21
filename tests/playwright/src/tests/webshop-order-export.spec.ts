@@ -23,7 +23,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { readFile } from 'node:fs/promises';
 import XLSX from 'xlsx';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
-import { DashboardPage, DashboardTab, TableHelper, WorkerData } from '../helpers/index.js';
+import { DashboardPage, DashboardTab, TableHelper, waitForAnimationEnd, WorkerData } from '../helpers/index.js';
 import { WebshopOrdersView } from '../helpers/page/webshop/WebshopOrdersView.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
@@ -449,6 +449,7 @@ test.describe('Webshop order list @table-list-view', () => {
         const search = list.page().getByTestId('table').filter({ has: list }).getByTestId('search-input');
         const first = list.getByTestId('table-row').first();
         await expect(first.getByRole('checkbox')).toBeVisible();
+        await waitForAnimationEnd(first);
         const input = (await search.boundingBox())!;
         expect((await first.getByRole('checkbox').boundingBox())!.x).toBeCloseTo(input.x);
         const indicator = first.getByTestId('checkbox').locator('input + div > div:first-child');

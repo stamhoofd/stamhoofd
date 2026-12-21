@@ -47,7 +47,6 @@
                     <template v-if="canFilter || displayPreferences" #default>
                         <STFilterButton
                             v-if="canFilter"
-                            :size="displayPreferences ? 'small' : 'medium'"
                             :active="!(showFilterPills && selectedGroupUIFilter) && !isEmptyFilter(tableObjectFetcher.baseFilter)"
                             @click="editFilter"
                         />

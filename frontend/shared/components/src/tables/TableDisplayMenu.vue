@@ -1,7 +1,6 @@
 <template>
     <STFilterButton
         v-if="preferences.mode.value"
-        size="small"
         :label="$t('Weergave')"
         icon="sliders"
         aria-haspopup="dialog"
@@ -216,9 +215,13 @@ function directions(column: Field) {
 
 .display-settings {
     display: grid;
-    gap: 8px;
+    gap: 12px;
     padding: 8px 14px;
     border-bottom: $border-width-thin solid $color-border-lighter;
+
+    &:has(> [role='radiogroup']) {
+        padding-top: 14px;
+    }
 
     .display-fields {
         display: grid;
