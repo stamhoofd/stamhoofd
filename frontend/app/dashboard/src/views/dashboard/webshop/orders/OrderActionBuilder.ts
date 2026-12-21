@@ -130,6 +130,8 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                         let retained = 0;
                         const count = await selection.fetcher.fetchCount(selection.filter, {
                             signal: syncSignal,
+                            versionSignal: new AbortController().signal,
+                            uncollapsedQuery: selection.filter,
                             onMatch: (id) => {
                                 if (original.has(id)) {
                                     retained++;
@@ -534,15 +536,6 @@ export class OrderActionBuilder {
 
         const refresh = ticketRefreshers.get(orders);
         let excludeCanceled = false;
-        const currentOrders = async () => {
-            const refreshed = refresh ? await refresh(orders) : orders;
-            const current = excludeCanceled ? refreshed.filter(o => o.status !== OrderStatus.Canceled) : refreshed;
-            if (orders.length && !current.length) {
-                throw ticketSelectionChanged();
-            }
-            return current;
-        };
-
         const hasCanceledOrders = !!orders.find(o => o.status === OrderStatus.Canceled);
         const hasNotCanceled = !!orders.find(o => o.status !== OrderStatus.Canceled);
         if (hasCanceledOrders && hasNotCanceled) {
@@ -555,16 +548,25 @@ export class OrderActionBuilder {
                 destructive: true,
                 availabilityDelay: confirmText !== $t('%4X') ? 1_000 : undefined,
             });
-            if (excludeCanceled) {
-                orders = orders.filter(o => o.status !== OrderStatus.Canceled);
-            }
         }
+
+        // Refresh the complete selection even when the workbook omits canceled orders.
+        const workbookOrders = (selected: PrivateOrderWithTickets[]) => excludeCanceled
+            ? selected.filter(order => order.status !== OrderStatus.Canceled)
+            : selected;
+        const currentOrders = async () => {
+            const current = workbookOrders(refresh ? await refresh(orders) : orders);
+            if (orders.length && !current.length) {
+                throw ticketSelectionChanged();
+            }
+            return current;
+        };
 
         const { getSelectableWorkbook } = await import('./excel/getSelectableWorkbook');
         await assertAccess();
 
         const chooseColumns = manualFeatureFlag('webshop-orders-excel-export-ui', this.organizationManager.$context, this.platform);
-        const { workbook, sheets } = getSelectableWorkbook(webshop, orders, organization, { includeTickets: chooseColumns });
+        const { workbook, sheets } = getSelectableWorkbook(webshop, workbookOrders(orders), organization, { includeTickets: chooseColumns });
         if (!chooseColumns) {
             // Export immediately with all columns and sheets, without the settings UI
             // (same behaviour as before the settings UI existed, so without the tickets sheet)

@@ -2,6 +2,7 @@ import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { getWebshopOrderUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/orders';
+import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Column } from '@stamhoofd/components/tables/classes/Column';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import { useTableViewPreferences } from '@stamhoofd/components/tables/hooks/useTableViewPreferences';
@@ -19,6 +20,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, reactive } from 'vue';
 import { SheetJsWriterAdapter } from '../../../classes/SheetJsWriterAdapter';
+import { IndexBoxDecoder } from './IndexBox';
 import { WebshopManager } from './WebshopManager';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
@@ -797,6 +799,58 @@ it.each([
     expect(next.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
 });
 
+it('omits canceled tickets from Excel without excluding them from the next status action', async () => {
+    const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
+    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
+    await orders.putAll([order(3, OrderStatus.Canceled)]);
+    await new WebshopTicketsStore({ database: manager.database }).putAll([
+        TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1 }),
+    ]);
+    table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Canceled } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id).sort()).toEqual(['1', '2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    selection.isAllSelected.value = true;
+    const selected = (await selection.buildMenuSelection())!.selection;
+    selected.isRowCollapsed = row => row.status === OrderStatus.Canceled;
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
+    const present = vi.fn();
+    const context = { organization: Organization.create({}) } as SessionContext;
+    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const rows = vi.spyOn(SheetJsWriterAdapter.prototype, 'addRow');
+    const close = vi.spyOn(SheetJsWriterAdapter.prototype, 'close').mockResolvedValue();
+    onTestFinished(() => {
+        confirm.mockRestore();
+        rows.mockRestore();
+        close.mockRestore();
+    });
+    await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
+    expect(confirm).toHaveBeenCalledOnce();
+    const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
+    const dialog: ComponentWithProperties = await root.properties.promise();
+    const workbook: SelectableWorkbook = dialog.properties.workbook;
+    workbook.disableAll();
+    workbook.sheets.find(sheet => sheet.id === 'tickets')!.columns.find(column => column.id === 'secret')!.enabled = true;
+    const second = new WebshopManager({} as SessionContext, manager.preview);
+    onTestFinished(() => second.closeDatabase());
+    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+    await second.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }));
+    await dialog.properties.localExporter(workbook.getFilter());
+    expect(close).toHaveBeenCalledOnce();
+    expect(rows.mock.calls.slice(2).map(([, cells]) => cells[0].value)).toEqual(['ticket-2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    const next = (await selection.buildMenuSelection())!;
+    const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    await builder.getStatusActions()[0].handle(next.selection);
+    expect(markAs.mock.calls.map(([items]) => items.map(item => item.id).sort())).toEqual([['2', '3']]);
+});
+
 it('keeps the column page when retained exclusions are fetched in a different order', async () => {
     const { table, orders, order, grouping, selection } = await useTicketTable();
     await orders.putAll([order(3)]);
@@ -915,9 +969,10 @@ it('bounds exact empty group searches across 10,000 orders', { timeout: 30_000 }
     expect(visited + fetched + first.mock.calls.length).toBeLessThanOrEqual(20);
 });
 
-it.each(['external columns', 'external detail', 'external detail before', 'external 10,000', 'local', 'external', 'retry', 'external retry', 'external visible', 'local then external', 'external then local', 'external then local filtered'])('updates the ticket sheet after scanning visible and hidden orders during column selection (%s)', { timeout: 60_000 }, async (mode) => {
-    const { manager, table, grouping, selection, ticket, other, orders, order } = await useTicketTable(true, OrderStatus.Prepared);
-    const large = mode === 'external 10,000';
+it.each(['external columns', 'external detail', 'external detail before', 'external 10,000', 'external 10,000 unscanned', 'local', 'external', 'retry', 'external retry', 'external visible', 'local then external', 'external then local', 'external then local filtered'])('updates the ticket sheet after scanning visible and hidden orders during column selection (%s)', { timeout: 60_000 }, async (mode) => {
+    const filteredLarge = mode === 'external 10,000 unscanned';
+    const { manager, table, grouping, selection, ticket, other, orders, order } = await useTicketTable(true, filteredLarge ? OrderStatus.Created : OrderStatus.Prepared);
+    const large = filteredLarge || mode === 'external 10,000';
     if (large) {
         table.maxLimit = 500;
         const extra = Array.from({ length: 9_998 }, (_, i) => order(i + 3));
@@ -939,15 +994,21 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
     if (separate) {
         table.setFilter({ ticketScanStatus: { $in: ['none', 'all'] } });
     }
-    if (retry || visibleOnly) {
+    if (retry || visibleOnly || filteredLarge) {
         table.setFilter({ ticketScanStatus: { $in: ['none'] } });
     }
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
-    await expect.poll(() => table.totalFilteredCount).toBe(large ? 10_000 : 2);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(filteredLarge ? [] : ['2']);
+    if (filteredLarge) {
+        await expect.poll(() => table.totalFilteredCount, { timeout: 15_000 }).toBe(10_000);
+        await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
+        await expect.poll(() => table.visibleCount).toBe(0);
+    } else {
+        await expect.poll(() => table.totalFilteredCount).toBe(large ? 10_000 : 2);
+    }
     selection.isAllSelected.value = true;
     const columns = mode === 'external columns';
     const detail = mode.startsWith('external detail');
@@ -991,7 +1052,7 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
         vi.spyOn(owner.tickets, 'trySavePatches').mockResolvedValue();
         onTestFinished(() => owner.closeDatabase());
     }
-    const patches = (visibleOnly ? [other] : [ticket, other]).map(item => TicketPrivate.patch({
+    const patches = (visibleOnly || filteredLarge ? [other] : [ticket, other]).map(item => TicketPrivate.patch({
         id: item.id, secret: item.secret, scannedAt, scannedBy: 'Scanner ' + item.orderId,
     }));
     if (before) {
@@ -1004,7 +1065,9 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
     workbook.disableAll();
     const sheet = workbook.sheets.find(sheet => sheet.id === 'tickets')!;
     for (const column of sheet.columns) {
-        column.enabled = column.id === 'scannedAt' || column.id === 'scannedBy';
+        column.enabled = filteredLarge
+            ? column.id === 'secret'
+            : column.id === 'scannedAt' || column.id === 'scannedBy';
     }
     if (separate) {
         const writers = mode === 'local then external' ? [manager, owner] : [owner, manager];
@@ -1028,7 +1091,20 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
             vi.spyOn(IDBObjectStore.prototype, 'openCursor'),
         ];
         onTestFinished(() => reads.forEach(read => read.mockRestore()));
+        const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
+        onTestFinished(() => decode.mockRestore());
         await dialog.properties.localExporter(workbook.getFilter());
+        if (filteredLarge) {
+            const secrets = rows.mock.calls.slice(2).map(([, values]) => values[0].value);
+            expect(secrets).toHaveLength(9_999);
+            expect(secrets).not.toContain(other.secret);
+            await expect.poll(() => table.totalFilteredCount, { timeout: 15_000 }).toBe(9_999);
+            expect(decode.mock.calls.length).toBe(0);
+            const ticketReads = reads.flatMap(read => read.mock.contexts.map(context => (context as IDBIndex | IDBObjectStore).name))
+                .filter(name => name === 'orderId' || name === WebshopTicketsStore.storeName || name === WebshopTicketPatchesStore.storeName);
+            expect(ticketReads.length).toBeLessThanOrEqual(6);
+            return;
+        }
         expect(rows.mock.calls).toHaveLength(10_002);
         expect(rows.mock.calls.slice(2).filter(([, values]) => values[0].value).map(([, values]) => values[1].value).sort()).toEqual(['Scanner 1', 'Scanner 2']);
         const stores = reads.flatMap(read => read.mock.contexts.map(context => (context as IDBIndex | IDBObjectStore).name));
