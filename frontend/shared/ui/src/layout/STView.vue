@@ -1,5 +1,5 @@
 <template>
-    <div class="st-view" :class="{ 'full-width': width === 'full' }" :data-size-to-content="bottomSheet?.sizeView ? '' : undefined">
+    <div class="st-view" :class="{ 'full-width': width === 'full' }" :style="bottomSheetStyle">
         <STNavigationBar :title="title" :disable-pop="disablePop" :disable-dismiss="disableDismiss">
             <template v-if="$slots['navigation-left']" #left>
                 <slot name="navigation-left" />
@@ -31,7 +31,7 @@
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import STToolbar from '../navigation/STToolbar.vue';
 import STTitle from '../typography/STTitle.vue';
-import { provideBottomSheet, useBottomSheet } from '../overlays/useBottomSheet.ts';
+import { provideBottomSheet, useBottomSheet, useBottomSheetViewStyle } from '../overlays/useBottomSheet.ts';
 
 withDefaults(defineProps<{
     /** Shown in the navigation bar (and the browser tab) and as the h1 of the view. */
@@ -50,8 +50,8 @@ withDefaults(defineProps<{
     disableDismiss: false,
 });
 
-const bottomSheet = useBottomSheet();
-if (bottomSheet) {
+const bottomSheetStyle = useBottomSheetViewStyle();
+if (useBottomSheet()) {
     // Views inside this view keep their own size
     provideBottomSheet({ sizeView: false });
 }
@@ -69,14 +69,3 @@ defineSlots<{
     'toolbar-right'?(): any;
 }>();
 </script>
-
-<style lang="scss" scoped>
-// The outermost view in an STBottomSheet is as high as its content, up to the room the sheet has, like in a sheet on
-// desktop (.modal-dynamic-size in @stamhoofd/scss). Its main element scrolls.
-.st-view[data-size-to-content] {
-    height: auto;
-    min-height: 0;
-    max-height: calc(var(--vh) * 100);
-    contain: content;
-}
-</style>

@@ -217,7 +217,6 @@ defineExpose({
             --bottom-padding: 0px;
             // Views size themselves with --vh: they get the height the sheet has room for
             --vh: calc(var(--st-bottom-sheet-content-max-height) / 100);
-
         }
     }
 }

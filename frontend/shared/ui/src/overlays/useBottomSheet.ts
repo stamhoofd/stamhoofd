@@ -20,3 +20,22 @@ export function provideBottomSheet(context: BottomSheetContext) {
 export function useBottomSheet(): BottomSheetContext | null {
     return inject(key, null);
 }
+
+/**
+ * The style for the root element of a view: STView, or legacy markup with the st-view class (a loading or error view).
+ * The outermost view in a bottom sheet is as high as its content, up to the room the sheet has, like in a sheet on desktop
+ * (.modal-dynamic-size in @stamhoofd/scss). Its main element scrolls. A view that can hold other views also calls
+ * `provideBottomSheet({ sizeView: false })`, as STView does.
+ */
+export function useBottomSheetViewStyle() {
+    const sheet = useBottomSheet();
+    if (!sheet?.sizeView) {
+        return undefined;
+    }
+    return {
+        height: 'auto',
+        minHeight: '0',
+        maxHeight: 'calc(var(--vh) * 100)',
+        contain: 'content',
+    };
+}

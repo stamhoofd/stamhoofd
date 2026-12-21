@@ -1,6 +1,6 @@
 <template>
     <ComponentWithPropertiesInstance v-if="loadedComponent" :key="loadedComponent.key" :component="loadedComponent" v-bind="$attrs" />
-    <div v-else class="st-view import-error-view">
+    <div v-else class="st-view import-error-view" :style="bottomSheetStyle">
         <STNavigationBar :title="$t(`%gT`)" />
         <main>
             <h1>{{ $t('%gT') }}</h1>
@@ -27,6 +27,7 @@ import { ref, shallowRef } from 'vue';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { useBottomSheetViewStyle } from '@stamhoofd/ui/overlays/useBottomSheet.ts';
 
 const props = defineProps<{
     /**
@@ -36,6 +37,7 @@ const props = defineProps<{
     load: () => Promise<ComponentWithProperties>;
 }>();
 
+const bottomSheetStyle = useBottomSheetViewStyle();
 const loadedComponent = shallowRef<ComponentWithProperties | null>(null);
 const loading = ref(false);
 

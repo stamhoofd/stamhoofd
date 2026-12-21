@@ -1,5 +1,5 @@
 <template>
-    <div v-if="view" class="st-view loading-view-container">
+    <div v-if="view" class="st-view loading-view-container" :style="bottomSheetStyle">
         <STNavigationBar v-if="errorBox" />
         <main v-if="errorBox">
             <h1>{{ $t('%1Ad') }}</h1>
@@ -18,6 +18,7 @@
 </template>
 
 <script lang="ts" setup>
+import { useBottomSheetViewStyle } from '@stamhoofd/ui/overlays/useBottomSheet.ts';
 import { onMounted, ref } from 'vue';
 import type { ErrorBox } from '../errors/ErrorBox';
 import Spinner from '../Spinner.vue';
@@ -37,6 +38,7 @@ withDefaults(
     },
 );
 
+const bottomSheetStyle = useBottomSheetViewStyle();
 const mounted = ref(false);
 
 onMounted(() => {

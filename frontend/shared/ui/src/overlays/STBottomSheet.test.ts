@@ -11,8 +11,8 @@ const viewport = { width: 390, height: 844 };
 const handleBand = 20;
 const spaceTop = 40;
 const original = { width: window.innerWidth, height: window.innerHeight };
-// The parts of .st-view in @stamhoofd/scss that matter here (STView gets them from there): a full height without the sheet, main scrolls and pads the
-// bottom safe area or the keyboard at its end
+// The parts of .st-view in @stamhoofd/scss that matter here, which STView gets from there: a full height without the
+// sheet, main scrolls and pads the bottom safe area or the keyboard at its end
 const viewStyle = '.st-view { display: flex; flex-direction: column; contain: strict; height: calc(var(--vh, 1vh) * 100); } .st-view > main { min-height: 0; overflow-y: auto; padding-bottom: max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px)); }';
 
 function addViewStyle() {
@@ -215,6 +215,11 @@ test('sizes a view inside it to its content, up to the room the sheet has', asyn
     const surface = getParts(long.container).surface.getBoundingClientRect();
     expect(surface.top).toBe(spaceTop);
     expect(long.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(viewport.height - spaceTop);
+    await long.unmount();
+
+    // Outside a sheet, a view keeps the full height
+    const alone = render(view(150));
+    expect(alone.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(viewport.height);
 });
 
 test('stays in place when the virtual keyboard opens: a view inside it pads the keyboard like a safe area', async () => {
