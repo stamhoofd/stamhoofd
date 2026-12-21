@@ -185,7 +185,8 @@ test('keeps duplicate numbers in view even for truncated questions on a phone', 
 
 test('preserves literal placeholders in duplicate questions across layouts', async () => {
     const name = 'Kleur {index}';
-    await showMenu(false, [question(name, true), question(name, false)]);
+    const questions = ['first', 'second'].map(id => new Column<string, string>({ id, name, allowSorting: false, getValue: row => row }));
+    await showMenu(false, questions);
     for (const layout of ['Kolommen', 'Lijst']) {
         await page.getByRole('radio', { name: layout }).click();
         expect.soft(field('Kleur {index} (1)').elements()).toHaveLength(1);
