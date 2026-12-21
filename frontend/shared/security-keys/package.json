@@ -1,0 +1,36 @@
+{
+    "name": "@stamhoofd/frontend-security-keys",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        "./tests/*.ts": "./tests/*.ts",
+        "./*.ts": "./src/*.ts",
+        "./*": "./src/*.ts"
+    },
+    "scripts": {
+        "lint": "eslint --quiet",
+        "lint:types": "oxlint . --quiet --type-aware --threads 2 --config ../../oxlint.config.mts",
+        "test": "vitest run",
+        "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
+    },
+    "dependencies": {
+        "@simplewebauthn/browser": "13.3.0",
+        "@stamhoofd/common-encoding": "workspace:*",
+        "@stamhoofd/common-errors": "workspace:*",
+        "@stamhoofd/encryption": "workspace:*",
+        "@stamhoofd/frontend-application": "workspace:*",
+        "@stamhoofd/frontend-session": "workspace:*",
+        "@stamhoofd/structures": "workspace:*",
+        "vue": "3.5.48"
+    },
+    "devDependencies": {
+        "@stamhoofd/types": "workspace:*",
+        "@stamhoofd/vite-config": "workspace:*",
+        "@vue/test-utils": "2.6.0",
+        "eslint-plugin-stamhoofd": "workspace:*",
+        "vite": "8.4.5",
+        "vitest": "4.1.12"
+    }
+}
