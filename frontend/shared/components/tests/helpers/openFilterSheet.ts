@@ -66,10 +66,9 @@ export async function renderInModalStack(root: ComponentWithProperties, options:
 
 /**
  * Closes the filters that + Filter of a relation or filter group opens on top of it, after choosing a value of a choice
- * filter: that applies right away and keeps the filters open. Escape goes back to the list and then closes it.
+ * filter: that applies right away and keeps the filters open until Escape.
  */
 export async function closeAddFilterSheet() {
-    await userEvent.keyboard('{Escape}');
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => document.querySelectorAll('.positionable-sheet').length).toBe(1);
 }

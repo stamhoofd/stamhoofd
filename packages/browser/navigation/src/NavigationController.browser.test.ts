@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, onMounted, onUnmounted, ref, type App } from 'vue';
 
 import { ComponentWithProperties } from './ComponentWithProperties.js';
+import ComponentWithPropertiesInstance from './ComponentWithPropertiesInstance.js';
 import NavigationController from './NavigationController.vue';
 import { useAnimateHeightChange, useContentState } from './utils/navigationHooks.js';
 
@@ -21,6 +22,7 @@ let app: App<Element> | null = null;
 let host: HTMLElement | null = null;
 
 afterEach(() => {
+    vi.restoreAllMocks();
     app?.unmount();
     host?.remove();
     app = null;
@@ -268,6 +270,35 @@ describe('NavigationController size animations', () => {
         expectNoJumps(frames, 0.5);
         expectEndsAtUnfrozenSize(frames);
         expect(element.getBoundingClientRect().height).toBeCloseTo(INITIAL_HEIGHT, 0);
+    });
+
+    test('keeps its size for a view that loads in a navigation controller inside its main view', async () => {
+        // Like the filter sheet of a table, in a modal stack inside the navigation controller of the app
+        const errors = vi.spyOn(console, 'error');
+        let setHasContent!: (value: boolean) => void;
+        const SheetView = defineComponent({
+            setup() {
+                setHasContent = useContentState();
+                return () => h('div', { style: viewStyle(INITIAL_HEIGHT) });
+            },
+        });
+        const sheet = new ComponentWithProperties(NavigationController, { root: new ComponentWithProperties(SheetView) });
+        const AppView = defineComponent({
+            setup() {
+                return () => h('div', { style: viewStyle(INITIAL_HEIGHT) }, [h(ComponentWithPropertiesInstance, { component: sheet })]);
+            },
+        });
+        await mountController(new ComponentWithProperties(AppView));
+        const element = getControllerElement();
+
+        setHasContent(false);
+        await sleep(100);
+        setHasContent(true);
+        // Past the timer that unfreezes a size that stayed frozen, which logs an error
+        await sleep(NAVIGATION_ANIMATION_DURATION * 2 + 200);
+
+        expect(errors.mock.calls.filter(([message]) => String(message).includes('still frozen'))).toEqual([]);
+        expect(element.style.height).toBe('');
     });
 });
 

@@ -113,8 +113,8 @@ export const dateOperators: ExampleOperator[] = [
 export const textOperators: ExampleOperator[] = [
     { id: 'contains', label: 'Bevat' },
     { id: 'not-contains', label: 'Bevat niet' },
-    { id: 'eq', label: 'Is gelijk aan' },
-    { id: 'neq', label: 'Is niet gelijk aan' },
+    { id: 'eq', label: 'Gelijk aan' },
+    { id: 'neq', label: 'Niet gelijk aan' },
     { id: 'empty', label: 'Is leeg', withoutValue: true },
     { id: 'not-empty', label: 'Is niet leeg', withoutValue: true },
 ];

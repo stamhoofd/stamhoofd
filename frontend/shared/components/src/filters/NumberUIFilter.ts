@@ -3,6 +3,7 @@ import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import type { StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { unwrapFilterByPath } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+import { getSharedOperatorLabels } from './FilterOperatorLabels.ts';
 import { NumberFilterFormat } from './NumberFilterFormat.ts';
 
 import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFilterWrapper, UIFilterSheetHandlers } from './UIFilter';
@@ -16,9 +17,10 @@ export type NumberFilterOperator = { mode: UINumberFilterMode; label: string; sh
  * the symbol the pill shows.
  */
 export function getNumberFilterOperators(): NumberFilterOperator[] {
+    const shared = getSharedOperatorLabels();
     return [
-        { mode: UINumberFilterMode.Equals, label: $t('Gelijk aan'), short: '=' },
-        { mode: UINumberFilterMode.NotEquals, label: $t('Niet gelijk aan'), short: '≠' },
+        { mode: UINumberFilterMode.Equals, label: shared.equals, short: '=' },
+        { mode: UINumberFilterMode.NotEquals, label: shared.notEquals, short: '≠' },
         { mode: UINumberFilterMode.GreaterThan, label: $t('Groter dan'), short: '>' },
         { mode: UINumberFilterMode.GreaterThanOrEqual, label: $t('Groter dan of gelijk aan'), short: '≥' },
         { mode: UINumberFilterMode.LessThan, label: $t('Kleiner dan'), short: '<' },

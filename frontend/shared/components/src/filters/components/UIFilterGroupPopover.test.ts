@@ -142,10 +142,13 @@ describe('UIFilterGroupPopover', () => {
         ]);
         expect(table.build()).toEqual({ registrations: { $elemMatch: givers2025 } });
 
-        // Escape goes back to the filters and closes them, and + Filter gets the focus again
-        await userEvent.keyboard('{Escape}');
+        // Escape closes the filters at once, back to the conditions of the relation with the new one, and + Filter gets the focus again
         await userEvent.keyboard('{Escape}');
         await expect.poll(() => document.querySelectorAll('.positionable-sheet').length).toBe(0);
+        await expect.poll(conditionTexts).toEqual([
+            ['Werkjaar', 'is', '2025-2026'],
+            ['Leeftijdsgroep', 'is', 'Givers'],
+        ]);
         await expect.element(page.getByRole('button', { name: 'Filter', exact: true })).toHaveFocus();
     });
 

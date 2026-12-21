@@ -23,7 +23,7 @@ const meta = {
                     '- `icon`: het grijze icoon van bv. een filter. Een waarde met een eigen icoon of afbeelding gaat in `#left` (een [STThumbnail](/docs/typography-stthumbnail--docs) of een gekleurde [STIcon](/docs/typography-sticon--docs)).',
                     '- `check="checkbox"`: meerdere keuzes. `check="checkmark"`: één keuze, met een vinkje rechts.',
                     '- `description`: een kleinere grijze regel onder de tekst, bv. de datum van een activiteit. Te lange tekst wordt afgekapt.',
-                    '- `highlight` markeert de zoekopdracht in de tekst.',
+                    '- `highlight` markeert de zoekopdracht in de tekst. `highlightRange` markeert precies één deel, bv. waar een zoekopdracht met eigen regels de tekst vond.',
                     '- De grijze selectie volgt de muis en het toetsenbord; STMenu beheert ze.',
                 ].join('\n'),
             },
@@ -59,6 +59,10 @@ export const Checkmark: Story = {
 
 export const Highlight: Story = {
     args: { label: 'Standaard leeftijdsgroep', icon: 'group', highlight: 'leef', arrow: true },
+};
+
+export const HighlightRange: Story = {
+    args: { label: 'E-mailadres lid', icon: 'email', highlightRange: { start: 0, end: 6 }, arrow: true },
 };
 
 export const Disabled: Story = {

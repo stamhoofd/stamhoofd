@@ -347,6 +347,8 @@ describe('UIFilterPills', () => {
             await userEvent.keyboard('{Escape}');
             await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
             await expect.element(segment(1, 'Welpen, Kapoenen')).toHaveAttribute('aria-expanded', 'false');
+            // The focus goes back to the part of the pill that opened it
+            await expect.element(segment(1, 'Welpen, Kapoenen')).toHaveFocus();
         });
 
         test('opens nothing with the name of a choice filter, and removes the filter when its last value is unticked', async () => {
@@ -395,7 +397,7 @@ describe('UIFilterPills', () => {
             ['number', { age: { $gte: 7 } }, ['Gelijk aan (=)', 'Niet gelijk aan (≠)', 'Groter dan (>)', 'Groter dan of gelijk aan (≥)', 'Kleiner dan (<)', 'Kleiner dan of gelijk aan (≤)']],
             ['date', { createdAt: { $gt: new Date('2026-03-01T22:59:59.999Z') } }, ['Op', 'Niet op', 'Na', 'Voor']],
             ['nullable date', { invoicedAt: { $gt: new Date('2026-03-01T22:59:59.999Z') } }, ['Op', 'Niet op', 'Na', 'Voor', 'Is leeg', 'Is niet leeg']],
-            ['text', { email: { $contains: 'gent' } }, ['Bevat', 'Bevat niet', 'Is gelijk aan', 'Is niet gelijk aan', 'Is leeg', 'Is niet leeg']],
+            ['text', { email: { $contains: 'gent' } }, ['Bevat', 'Bevat niet', 'Gelijk aan', 'Niet gelijk aan', 'Is leeg', 'Is niet leeg']],
         ])('shows the same operators in the same order in the operator menu of the pill and the view of a %s filter', async (_type, stored, expected) => {
             await page.viewport(1000, 800);
             renderInApp(readFilter(stored));

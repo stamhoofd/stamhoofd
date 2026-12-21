@@ -97,6 +97,15 @@ describe('UIFilterSheetRootView', () => {
         await expect.poll(() => document.activeElement).toBe(document.querySelector('[data-testid="menu-search"] input, input[data-testid="menu-search"]'));
     });
 
+    test('Escape closes the sheet and gives the focus back to the button that opened it', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('{Escape}');
+
+        await expect.poll(() => document.querySelector('.positionable-sheet')).toBeNull();
+        await expect.element(page.getByRole('button', { name: 'Open' })).toHaveFocus();
+    });
+
     test('searches the filters and the filters inside a relation', async () => {
         await open(readFilter(null));
 
@@ -107,6 +116,26 @@ describe('UIFilterSheetRootView', () => {
             { title: 'Huidige inschrijving', items: ['Standaard leeftijdsgroep'] },
         ]);
         expect([...document.querySelectorAll('.st-menu-item mark')].map(mark => mark.textContent)).toEqual(['Leef', 'Leef', 'leef']);
+    });
+
+    test('a short search only finds and marks names from the start of a word, a longer one also inside a word', async () => {
+        await open(readFilter(null));
+        const marks = () => [...document.querySelectorAll('.st-menu-item mark')].map(mark => mark.textContent);
+
+        // “ge” is inside “Huidige inschrijving” and “Allergieën”, and no name has a word that starts with it
+        await userEvent.keyboard('ge');
+        expect(sections()).toEqual([]);
+
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('in');
+        expect(sections()).toEqual([{ title: undefined, items: ['Huidige inschrijving'] }]);
+        expect(marks()).toEqual(['in']);
+
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('email');
+        expect(marks()).toEqual(['E-mail']);
+
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('dige');
+        expect(sections()).toEqual([{ title: undefined, items: ['Huidige inschrijving'] }]);
+        expect(marks()).toEqual(['dige']);
     });
 
     test('searches without hyphens, spaces and accents', async () => {
@@ -410,7 +439,7 @@ describe('UIFilterSheetRootView', () => {
         });
     });
 
-    test('a choice in a new filter group applies on every tick, shows in the group right away, and Escape or back keeps it', async () => {
+    test('a choice in a new filter group applies on every tick, shows in the group right away, and Escape or back closes the filters with it', async () => {
         const filter = readFilter(null);
         await open(filter);
 
@@ -425,16 +454,18 @@ describe('UIFilterSheetRootView', () => {
         // The group below the filters shows it right away
         await expect.element(group.getByTestId('condition-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Givers/);
 
-        // Escape goes back to the filters, and the next one closes them
-        await closeAddFilterSheet();
+        // After a tick, Escape closes the filters at once, back to the group with its new condition and + Filter
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(() => document.querySelectorAll('.positionable-sheet').length).toBe(1);
         await expect.element(group.getByTestId('condition-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Givers/);
+        await expect.element(group.getByRole('button', { name: 'Filter', exact: true })).toHaveFocus();
 
         await group.getByRole('button', { name: 'Filter', exact: true }).click();
         await filters.getByRole('option', { name: 'Leeftijdsgroep' }).click();
         await page.getByRole('option', { name: 'Welpen' }).click();
-        // The back arrow of the value list, not the one of the group below it
+        // The back arrow of the value list, not the one of the group below it, also closes the filters
         await page.getByRole('button', { name: 'Terug' }).last().click();
-        await expect.element(filters.getByRole('option', { name: 'Leeftijdsgroep' })).toBeVisible();
+        await expect.poll(() => document.querySelectorAll('.positionable-sheet').length).toBe(1);
 
         await expect.element(group.getByTestId('condition-pill').nth(1)).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
         await expect.poll(() => filter.build()).toEqual({ $or: [{ groupId: { $in: ['givers'] } }, { groupId: { $in: ['welpen'] } }] });

@@ -99,7 +99,7 @@ test.describe('Orders list filters @webshop-orders-list @extra', () => {
             // Casing and accents
             { filter: 'Naam', key: 'name', mode: 'Bevat', value: 'MÜLLER', expected: [1, 2] },
             { filter: 'Naam', key: 'name', mode: 'Bevat', value: 'muller', expected: [1, 2] },
-            { filter: 'Naam', key: 'name', mode: 'Is gelijk aan', value: 'jose muller', expected: [1, 2] },
+            { filter: 'Naam', key: 'name', mode: 'Gelijk aan', value: 'jose muller', expected: [1, 2] },
             { filter: 'Naam', key: 'name', mode: 'Bevat', value: 'orsted', expected: [9] },
             // Characters with a meaning in SQL LIKE
             { filter: 'Naam', key: 'name', mode: 'Bevat', value: '%', expected: [7] },
@@ -107,20 +107,20 @@ test.describe('Orders list filters @webshop-orders-list @extra', () => {
             { filter: 'Naam', key: 'name', mode: 'Bevat', value: 'o\'brien', expected: [8] },
             // Negations
             { filter: 'Naam', key: 'name', mode: 'Bevat niet', value: 'klant', expected: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
-            { filter: 'Naam', key: 'name', mode: 'Is niet gelijk aan', value: 'josé müller', expected: [3, 4, 5, 6, 7, 8, 9, 10, 11, 20, 100, 1000] },
+            { filter: 'Naam', key: 'name', mode: 'Niet gelijk aan', value: 'josé müller', expected: [3, 4, 5, 6, 7, 8, 9, 10, 11, 20, 100, 1000] },
             // E-mail addresses are stored with any casing
-            { filter: 'E-mailadres', key: 'email', mode: 'Is gelijk aan', value: 'jose.muller@example.com', expected: [1, 2] },
+            { filter: 'E-mailadres', key: 'email', mode: 'Gelijk aan', value: 'jose.muller@example.com', expected: [1, 2] },
             { filter: 'E-mailadres', key: 'email', mode: 'Bevat', value: 'PEETERS@EXAMPLE', expected: [10] },
         ];
 
         for (const c of cases) {
             test(`${c.filter} ${c.mode} '${c.value}'`, async ({ browser }) => {
-                const operator = { 'Bevat': '$contains', 'Is gelijk aan': '$eq', 'Bevat niet': '$contains', 'Is niet gelijk aan': '$eq', 'Is leeg': '$eq', 'Is niet leeg': '$eq' }[c.mode];
+                const operator = { 'Bevat': '$contains', 'Gelijk aan': '$eq', 'Bevat niet': '$contains', 'Niet gelijk aan': '$eq', 'Is leeg': '$eq', 'Is niet leeg': '$eq' }[c.mode];
                 const filter = { [c.key]: { [operator]: c.value } };
                 await check(browser, {
                     apply: table => table.addStringFilter(c.filter, c.mode, c.value),
                     expected: () => withNumbers(...c.expected),
-                    backendFilter: c.mode.includes('niet') ? { $not: filter } : filter,
+                    backendFilter: c.mode.toLowerCase().includes('niet') ? { $not: filter } : filter,
                 });
             });
         }

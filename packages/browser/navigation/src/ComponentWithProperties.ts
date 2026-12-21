@@ -3,6 +3,9 @@ import { type ComponentInternalInstance, type ComponentPublicInstance, inject, m
 import { HistoryManager, type HistoryUrl } from './HistoryManager.js';
 import type { Route } from './utils/navigationHooks.js';
 
+/** Provides that a component does not inherit from the component that displayed it, see inheritFromDisplayer. */
+const displayerNavigationActions = ['reactive_navigation_pop', 'reactive_navigation_dismiss', 'reactive_navigation_show', 'reactive_navigation_can_pop', 'reactive_navigation_can_dismiss'];
+
 export type ModalDisplayStyle = 'cover' | 'popup' | 'overlay' | 'sheet' | 'side-view' | 'bottom-sheet';
 
 /** Setup-only access to this view's navigation wrapper; null when it was not rendered through the navigation framework. */
@@ -168,12 +171,17 @@ export class ComponentWithProperties {
         };
     }
 
+    /**
+     * A shown or presented component inherits the provides of the component that displayed it, such as its url. Not
+     * its navigation actions: those belong to the navigation of the displayer, so an override of pop for that view
+     * would otherwise also close a sheet it presented.
+     */
     inheritFromDisplayer(component: ComponentWithProperties) {
-        // console.log('Inheriting properties from displayer', this.component.name,' from ', component.component.name, component.combinedProvide)
-
-        this.inheritedDisplayerProvide = {
-            ...component.combinedProvide,
-        };
+        const inherited = { ...component.combinedProvide };
+        for (const key of displayerNavigationActions) {
+            delete inherited[key];
+        }
+        this.inheritedDisplayerProvide = inherited;
     }
 
     inheritFromParent(component: ComponentWithProperties) {

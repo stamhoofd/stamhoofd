@@ -1,8 +1,7 @@
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
-import type { VNode } from 'vue';
-import { nextTick, shallowRef, toRaw } from 'vue';
+import { shallowRef, toRaw } from 'vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { GroupUIFilter } from '../GroupUIFilter';
 import { createFilterEditHandlers, removeFilterIfEmpty } from '../GroupUIFilterEditing';
@@ -82,24 +81,13 @@ export function useEditFilterInGroup() {
     /**
      * The compact filter sheet below + Filter of a relation or filter group, on top of its conditions. A chosen filter is
      * one more condition of `group`. Toepassen closes the sheet, and a choice filter applies every tick right away and
-     * stays open until Escape. Once the sheet is gone, the focus goes back to + Filter.
+     * stays open until Escape, which closes the sheet so the new condition shows. Once the sheet is gone, the focus goes
+     * back to + Filter.
      */
     async function presentAddFilter(group: GroupUIFilter, event: MouseEvent) {
-        const button = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
         const sheet = new ComponentWithProperties(NavigationController, {
-            root: AsyncComponent(() => import('../UIFilterSheetRootView.vue'), { filter: group, nested: true }),
+            root: AsyncComponent(() => import('../UIFilterSheetRootView.vue'), { filter: group, nested: true, closeWhenApplied: true }),
         });
-        sheet.properties.onVnodeUnmounted = (vnode: VNode) => {
-            // The sheet stays in the page while it animates out, and its menu can still move the focus inside it on the next tick
-            const closing = vnode.el instanceof Element ? (vnode.el.closest('.positionable-sheet') ?? vnode.el) : null;
-            nextTick(() => {
-                // Unless a click outside the sheet closed it and moved the focus elsewhere
-                const focused = document.activeElement;
-                if (button?.isConnected && (!focused || focused === document.body || closing?.contains(focused))) {
-                    button.focus({ preventScroll: true });
-                }
-            }).catch(console.error);
-        };
         await presentPositionableSheet(event, { components: [sheet] }, { width: filterSheetWidth });
     }
 
