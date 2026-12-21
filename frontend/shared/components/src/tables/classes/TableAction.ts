@@ -207,7 +207,8 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
     }
 
     private requiresCurrentSelection(selection: TableActionSelection<T>) {
-        return selection.markedRowsAreSelected === false && (selection.markedRows.size > 0 || this.destructive || !this.allowAutoSelectAll);
+        const localExclusions = selection.fetcher.preserveExplicitSelection === 'local' && selection.markedRows.size > 0;
+        return selection.markedRowsAreSelected === false && (localExclusions || this.destructive || !this.allowAutoSelectAll);
     }
 
     private getRefreshSort(selection: TableActionSelection<T>) {

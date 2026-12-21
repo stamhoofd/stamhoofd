@@ -102,7 +102,7 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     private isFirstSelectionCurrent?: () => Promise<boolean>;
-    private selectionBeforeCollapse?: () => Promise<boolean>;
+    private retainedSelection?: () => Promise<boolean>;
 
     nextRequest: LimitedFilteredRequest | null = null;
     // IndexedDB associates its cursor with the exact next request it returned.
@@ -140,14 +140,14 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     private async validateRetainedPage(validate: () => Promise<boolean>, signal: AbortSignal) {
-        const membership = this.selectionBeforeCollapse;
+        const membership = this.retainedSelection;
         const current = await validate();
         if (current || signal.aborted || !membership) {
             return current;
         }
         // A ticket scan can invalidate displayed rows without changing the selection.
         const stale = membership === validate || !await membership();
-        if (stale && !signal.aborted && membership === this.selectionBeforeCollapse) {
+        if (stale && !signal.aborted && membership === this.retainedSelection) {
             this.staleSelectionGeneration++;
         }
         return false;
@@ -240,7 +240,10 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     // With hidden rows a short page cannot correct a stale total after a refresh.
     reset(total = this.collapsed !== null, filteredCount = this.collapsed !== null, error: Error | null = null) {
-        this.selectionBeforeCollapse = undefined;
+        // Sorting a local selection keeps the query and its counts, just like toggling a group.
+        this.retainedSelection = !total && !filteredCount && this.objectFetcher.preserveExplicitSelection === 'local'
+            ? this.selectionVersionCheck
+            : undefined;
         this.recoveringHeading = undefined;
         this.groupCountGeneration++;
         this.restart(total, filteredCount, null, error);
@@ -376,7 +379,7 @@ export class TableObjectFetcher<O extends { id: string }> {
             return;
         }
         // A visible count or heading can finish after the replacement page.
-        this.selectionBeforeCollapse = this.selectionVersionCheck;
+        this.retainedSelection = this.selectionVersionCheck;
         this.restart(false, false, group);
     }
 

@@ -227,7 +227,7 @@ it.each([
     expect(selection.getExpectedSelectionLength()).toBe(matches.length);
 });
 
-it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export unchanged'])('checks the original hidden selection before a bulk action (%s)', async (mode) => {
+it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export unchanged', 'reverse swap', 'reverse unchanged'])('checks the original hidden selection before a bulk action (%s)', async (mode) => {
     const { manager, table, orders, order, grouping, selection, ticket, other, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
     const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
     if (mode !== 'unfiltered') {
@@ -275,7 +275,7 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
         await expect.poll(() => table.fetchingData).toBe(false);
     }
 
-    const swap = mode === 'swap' || mode === 'late count' || mode === 'export swap';
+    const swap = mode.endsWith('swap') || mode === 'late count';
     if (swap || mode === 'unfiltered') {
         const second = new WebshopManager({} as SessionContext, manager.preview);
         onTestFinished(() => second.closeDatabase());
@@ -292,6 +292,11 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
         const exported = vi.spyOn(builder, 'exportToExcel').mockResolvedValue();
         await builder.getActions().find(action => action.icon === 'download')!.handle(opened!.selection);
         expect(exported.mock.calls.map(([items]) => items.map(item => item.id))).toEqual(swap ? [] : [['1']]);
+    } else if (mode.startsWith('reverse')) {
+        const original = table.firstPageVersionCheck;
+        table.setSort([{ key: 'number', order: SortItemDirection.ASC }], { ...grouping, direction: SortItemDirection.DESC });
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+        expect(table.firstPageVersionCheck).not.toBe(original);
     } else {
         if (mode === 'late count') {
             delayed.resume();
@@ -313,6 +318,58 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
     } else {
         expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([['1']]);
     }
+});
+
+it.each(['before', 'during', 'unchanged'])('exports the current automatic ticket filter in columns after a swap (%s)', async (timing) => {
+    const { manager, table, selection, ticket, other, setTicketFilter } = await useTicketTable();
+    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
+    other.scannedAt = new Date();
+    await new WebshopTicketsStore({ database: manager.database }).putAll([other]);
+    setTicketFilter('none', false);
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual([ticket.orderId]);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    const selected = (await selection.buildMenuSelection())!.selection;
+    expect(selected.markedRowsAreSelected).toBeNull();
+    const second = new WebshopManager({} as SessionContext, manager.preview);
+    onTestFinished(() => second.closeDatabase());
+    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+    const swap = () => second.tickets.putPatches([
+        TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }),
+        TicketPrivate.patch({ id: other.id, secret: other.secret, scannedAt: null }),
+    ]);
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
+    const present = vi.fn();
+    const context = { organization: Organization.create({}) } as SessionContext;
+    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
+    const rows = vi.spyOn(SheetJsWriterAdapter.prototype, 'addRow');
+    const close = vi.spyOn(SheetJsWriterAdapter.prototype, 'close').mockResolvedValue();
+    onTestFinished(() => {
+        rows.mockRestore();
+        close.mockRestore();
+    });
+    if (timing === 'before') {
+        await swap();
+    }
+    await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
+    expect(present).toHaveBeenCalledOnce();
+    const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
+    const dialog: ComponentWithProperties = await root.properties.promise();
+    const workbook: SelectableWorkbook = dialog.properties.workbook;
+    workbook.disableAll();
+    const sheet = workbook.sheets.find(sheet => sheet.id === 'tickets')!;
+    for (const column of sheet.columns) {
+        column.enabled = column.id === 'secret';
+    }
+    if (timing === 'during') {
+        await swap();
+    }
+    await dialog.properties.localExporter(workbook.getFilter());
+    const expected = timing === 'unchanged' ? ticket : other;
+    expect(rows.mock.calls.slice(2).map(([, values]) => values[0].value)).toEqual([expected.secret]);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual([expected.orderId]);
+    expect(table.totalFilteredCount).toBe(1);
 });
 
 it('keeps the column page when retained exclusions are fetched in a different order', async () => {
@@ -492,6 +549,8 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
     const selected = retry
         ? selection.buildSelectionObject((await manager.getAllOrdersWithPatchedTickets()).filter(order => order.id === ticket.orderId), true)
         : (await selection.buildMenuSelection())!.selection;
+    selected.isRowCollapsed = row => !columns && row.status === OrderStatus.Created;
+    const generation = table.groupCountGeneration;
     if (detail) {
         const [hidden] = await manager.getAllOrdersWithPatchedTickets();
         selected.fetcher = {} as typeof selected.fetcher;
@@ -536,6 +595,7 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
         return;
     }
     if (large) {
+        expect(table.groupCountGeneration).toBe(generation);
         const reads = [
             vi.spyOn(IDBIndex.prototype, 'openCursor'), vi.spyOn(IDBIndex.prototype, 'getAll'),
             vi.spyOn(IDBObjectStore.prototype, 'get'), vi.spyOn(IDBObjectStore.prototype, 'getAll'),

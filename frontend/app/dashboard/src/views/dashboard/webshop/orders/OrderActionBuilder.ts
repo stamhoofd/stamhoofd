@@ -43,6 +43,39 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         super(settings);
     }
 
+    // Without explicit choices the export follows the filter, including orders that
+    // start matching while the user is choosing columns.
+    private async getFilteredExport(selection: TableActionSelection<PrivateOrderWithTickets>, options: FetchAllOptions<PrivateOrderWithTickets>) {
+        const { tickets, syncSignal } = this.builder.webshopManager;
+        let token = await tickets.getChangeToken(true);
+        const current = selection.isPageCurrent && await selection.isPageCurrent();
+        let items = current ? selection.cachedAllValues?.slice() : undefined;
+        let fetched = false;
+        const refresh = async (progress?: FetchAllOptions<PrivateOrderWithTickets>) => {
+            for (let attempt = 0; attempt <= 2; attempt++) {
+                syncSignal.throwIfAborted();
+                const next = await tickets.getChangeToken(true);
+                syncSignal.throwIfAborted();
+                if (items && token === next) {
+                    return items;
+                }
+                if (attempt === 2) {
+                    break;
+                }
+                if (token !== next || (!fetched && !current)) {
+                    selection.invalidateQuery?.(true);
+                }
+                items = await this.fetchAll(new LimitedFilteredRequest({ ...selection.filter }), selection.fetcher, progress);
+                token = next;
+                fetched = true;
+            }
+            throw ticketSelectionChanged();
+        };
+        const initial = await refresh(options);
+        ticketRefreshers.set(initial, () => refresh());
+        return { items: initial, wereItemsFetched: fetched };
+    }
+
     override async getSelection(selection: TableActionSelection<PrivateOrderWithTickets>, options: FetchAllOptions<PrivateOrderWithTickets>) {
         const { webshopManager, organizationManager, platform } = this.builder;
         if (!selection.explicitGroupSelection && !selection.fetcher.getBulkSort?.(selection.filter.sort)
@@ -50,13 +83,17 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
             return super.getSelection(selection, options);
         }
 
+        const filter = selection.filter.filter;
+        const matches = filter && filterNeedsTickets(filter) ? compileOrderFilter(filter) : null;
+        if (matches && selection.markedRowsAreSelected === null && this.allowAutoSelectAll) {
+            return this.getFilteredExport(selection, options);
+        }
+
         // Local scans update visible rows in place, but can miss a hidden order from an earlier page.
         const { tickets, syncSignal } = webshopManager;
         const db = await webshopManager.database.get();
         let changedOrders = tickets.captureLocalVersion(db);
         let external = await tickets.getChangeToken(false);
-        const filter = selection.filter.filter;
-        const matches = filter && filterNeedsTickets(filter) ? compileOrderFilter(filter) : null;
         const result = await super.getSelection(selection, options);
         // Detail views may hold tickets from before the action captured its change token.
         if (!result.wereItemsFetched && result.items.length) {
@@ -428,8 +465,10 @@ export class OrderActionBuilder {
         }
 
         const refresh = ticketRefreshers.get(orders);
+        let excludeCanceled = false;
         const currentOrders = async () => {
-            const current = refresh ? await refresh(orders) : orders;
+            const refreshed = refresh ? await refresh(orders) : orders;
+            const current = excludeCanceled ? refreshed.filter(o => o.status !== OrderStatus.Canceled) : refreshed;
             if (orders.length && !current.length) {
                 throw ticketSelectionChanged();
             }
@@ -440,7 +479,7 @@ export class OrderActionBuilder {
         const hasNotCanceled = !!orders.find(o => o.status !== OrderStatus.Canceled);
         if (hasCanceledOrders && hasNotCanceled) {
             const confirmText = $t('%VD');
-            const excludeCanceled = await CenteredMessage.confirm({
+            excludeCanceled = await CenteredMessage.confirm({
                 title: $t('%VC'),
                 confirmText,
                 description: $t('%VE'),

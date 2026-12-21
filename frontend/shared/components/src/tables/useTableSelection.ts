@@ -530,14 +530,15 @@ export function useTableSelection<Value extends TableListable>(
         const table = props.tableObjectFetcher;
         const awaitingPage = table.fetchingData || table.errorState || table.retryTimer || (table.nextRequest && !table.objects.length);
         const explicitGroupSelection = selectedInGroup.value;
-        const isPageCurrent = grouped.value || explicitGroupSelection ? table.selectionVersionCheck ?? (awaitingPage ? null : undefined) : undefined;
+        const versioned = grouped.value || explicitGroupSelection || fetcher.preserveExplicitSelection === 'local';
+        const isPageCurrent = versioned ? table.selectionVersionCheck ?? (awaitingPage ? null : undefined) : undefined;
         const hasLoadedAllRows = () => {
             return !table.nextRequest && !table.fetchingData && (table.visibleCount === null || table.objects.length === table.visibleCount);
         };
         const canUseCache = !grouped.value && !selectedInGroup.value && getFilteredCount() === props.tableObjectFetcher.objects.length;
         const getLoadedRows = grouped.value || explicitGroupSelection ? () => props.tableObjectFetcher.objects : undefined;
         function invalidateQuery(membershipChanged: boolean) {
-            if (grouped.value || explicitGroupSelection || localSelection) {
+            if (versioned) {
                 props.tableObjectFetcher.reset(membershipChanged, true);
             }
         }
