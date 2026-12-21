@@ -20,8 +20,11 @@
                 :count="option.count"
                 @click="toggle(option)"
             >
-                <template #left>
+                <template v-if="!option.largeImage" #left>
                     <FilterOptionIcon :option="option" />
+                </template>
+                <template v-else #right>
+                    <FilterOptionIcon :option="option" size="large" />
                 </template>
             </STMenuItem>
         </STMenuSection>

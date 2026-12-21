@@ -10,7 +10,7 @@ import { hasOperatorChoice } from '../UIFilter';
 import { UnknownUIFilter } from '../UnknownUIFilter';
 
 /** Width of the compact filter sheet, the same as next to the filter button of a table. */
-export const filterSheetWidth = 270;
+export const filterSheetWidth = 290;
 
 /** The popover with the conditions of a relation or filter group is as wide as its content. This keeps it on screen up to this width. */
 const groupPopoverWidth = 480;

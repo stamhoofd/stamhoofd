@@ -5,6 +5,8 @@ import { expect, test, vi } from 'vitest';
 import { cdp } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, nextTick } from 'vue';
+import { kapoenen } from '../../tests/sampleImages.ts';
+import STThumbnail from '../typography/STThumbnail.vue';
 import STMenuItem from './STMenuItem.vue';
 
 test('marks every occurrence of the highlight, ignoring case', () => {
@@ -93,6 +95,21 @@ test('shows content of the left slot between the checkbox and the label', () => 
 
     const children = [...screen.container.querySelector('.st-menu-item')!.children].map(child => child.className);
     expect(children.slice(0, 3)).toEqual(['checkbox', 'value-image', 'text']);
+});
+
+test('shows content of the right slot after the count and before the checkmark', () => {
+    const screen = render(STMenuItem, {
+        props: { label: 'Weekend', check: 'checkmark', checked: true, count: 12 },
+        slots: { right: () => h(STThumbnail, { src: kapoenen, size: 'large' }) },
+    });
+
+    const item = screen.container.querySelector('.st-menu-item')!;
+    const parts = ['text', 'count', 'right', 'checkmark'];
+    expect([...item.children].map(child => parts.find(part => child.classList.contains(part)))).toEqual(parts);
+    const thumbnail = item.querySelector('.right > .st-thumbnail')!.getBoundingClientRect();
+    expect(thumbnail.width).toBe(36);
+    // The row grows with the thumbnail and keeps its padding around it
+    expect(item.getBoundingClientRect().height).toBe(42);
 });
 
 test('shows the description below the label and includes it in the name of the option', () => {

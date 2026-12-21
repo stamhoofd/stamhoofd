@@ -6,6 +6,7 @@ import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h } from 'vue';
 import STErrorsDefault from '../../src/errors/STErrorsDefault.vue';
+import { filterSheetWidth } from '../../src/filters/components/useEditFilterInGroup';
 import type { GroupUIFilter } from '../../src/filters/GroupUIFilter';
 import UIFilterSheetRootView from '../../src/filters/UIFilterSheetRootView.vue';
 import STNavigationBar from '../../src/navigation/STNavigationBar.vue';
@@ -30,7 +31,7 @@ export async function openInFilterSheet(root: ComponentWithProperties, buttonPos
             const { presentPositionableSheet } = usePositionableSheet();
             const openSheet = (event: MouseEvent) => presentPositionableSheet(event, {
                 components: [new ComponentWithProperties(NavigationController, { root })],
-            }, { width: 270 });
+            }, { width: filterSheetWidth });
             const style = buttonPosition === 'right' ? { position: 'fixed', top: '0', right: '0' } : undefined;
             return () => h('button', { type: 'button', style, onClick: openSheet }, 'Open');
         },

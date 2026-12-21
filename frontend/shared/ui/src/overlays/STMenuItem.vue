@@ -32,6 +32,9 @@
             <span v-if="description" class="description">{{ description }}</span>
         </span>
         <span v-if="count !== undefined" class="count">{{ count }}</span>
+        <span v-if="$slots.right" class="right">
+            <slot name="right" />
+        </span>
         <STIcon v-if="check === 'checkmark' && checked" class="checkmark" name="success-line" size="small" variant="primary" />
         <span v-if="arrow" class="arrow">
             <STIcon name="arrow-right-small" size="small" />
@@ -80,6 +83,8 @@ const emit = defineEmits<{
 defineSlots<{
     /** Before the label, after the checkbox: an STThumbnail or a colored STIcon of a value. */
     left?(): any;
+    /** After the count, before a checkmark or arrow: a large STThumbnail of an image that is too small to read at the left, such as the cover photo of an activity. */
+    right?(): any;
 }>();
 
 const id = useId();
@@ -235,6 +240,7 @@ onBeforeUnmount(() => {
     }
 
     > .item-icon,
+    > .right,
     > .arrow {
         display: flex;
         flex: none;
