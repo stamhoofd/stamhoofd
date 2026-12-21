@@ -163,13 +163,14 @@ describe('PropertyFilterInput', () => {
         await page.getByRole('button', { name: 'Leeftijdsgroep is Kapoenen of Leeftijdsgroep is Welpen' }).click();
         await page.getByTestId('condition-pill').nth(3).getByRole('button', { name: 'Leeftijdsgroep verwijderen' }).click();
         await userEvent.keyboard('{Escape}');
-        await expect.poll(pills).toEqual(['Leeftijd ≥ 18', 'of Leeftijdsgroep is Kapoenen']);
+        // With one condition, the group pill shows no en/of
+        await expect.poll(pills).toEqual(['Leeftijd ≥ 18', 'Leeftijdsgroep is Kapoenen']);
 
         await addCondition(0, 'Leeftijdsgroep');
         await page.getByRole('option', { name: 'Givers' }).click();
         await closeSheet();
 
-        await expect.poll(pills).toEqual(['Leeftijd ≥ 18', 'of Leeftijdsgroep is Kapoenen', 'Leeftijdsgroep is Givers']);
+        await expect.poll(pills).toEqual(['Leeftijd ≥ 18', 'Leeftijdsgroep is Kapoenen', 'Leeftijdsgroep is Givers']);
         expect(model.value?.enabledWhen).toEqual({ $and: [adult, kapoenen, { groupId: { $in: ['givers'] } }] });
     });
 
