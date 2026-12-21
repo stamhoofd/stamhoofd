@@ -342,6 +342,8 @@ export class WebshopManager {
         let remainingRefreshes: number | undefined;
         let lastRefresh: string | undefined;
         const page = { ...options };
+        options.signal?.throwIfAborted();
+        await this.orders.acceptRecoveredPayments();
         while (true) {
             try {
                 return visited + await this.streamOrderPage(page);
@@ -356,7 +358,9 @@ export class WebshopManager {
                 }
                 remainingRefreshes--;
                 lastRefresh = error.orderId;
-                const fresh = await this.recoverPayment(error.orderId, error.invalidation, options.signal).catch((e) => {
+                // A different tab can finish recovery after this stream started.
+                const recovered = !error.invalidation && await this.orders.acceptRecoveredPayment(error.orderId);
+                const fresh = recovered || await this.recoverPayment(error.orderId, error.invalidation, options.signal).catch((e) => {
                     void reportException({ error: e, boundary: 'browser.dashboard.webshop_orders_repo', logger });
                 });
                 // A mutable index can move the refreshed row across the cursor. Only
@@ -383,7 +387,6 @@ export class WebshopManager {
     }
 
     private async streamOrderPage(options: OrderStreamOptions): Promise<number> {
-        await this.orders.acceptRecoveredPayments();
         options.signal?.throwIfAborted();
         const db = await this.database.get();
         const openTransaction = db.transaction([OrdersStore.storeName, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');

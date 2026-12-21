@@ -2074,6 +2074,18 @@ describe('Local webshop order sorting', () => {
                 expect(refresh).toHaveBeenCalledTimes(3);
                 expect(request).toHaveBeenCalledOnce();
             }
+            if (scenario === 'both tabs fail') {
+                refresh.mockClear().mockRejectedValue(new Error('Offline'));
+                const offline = vi.spyOn(second.orders.apiClient, 'getById').mockRejectedValue(new Error('Offline'));
+                for (const tab of [manager, second]) {
+                    const local = await tab.orders.get(displayed.id);
+                    expect(local?.payments[0].status).toBe(PaymentStatus.Created);
+                    expect(local?.openBalance).toBe(100);
+                    expect(tab.database.unsavedPayments.has(displayed.id)).toBe(false);
+                }
+                expect(refresh).not.toHaveBeenCalled();
+                expect(offline).not.toHaveBeenCalled();
+            }
             for (const order of [displayed, (await manager.orders.get(displayed.id))!]) {
                 expect(order.payments[0].status).toBe(PaymentStatus.Created);
                 expect(order.openBalance).toBe(100);
@@ -2657,6 +2669,38 @@ describe('Local webshop order sorting', () => {
         const items = await action.fetchAll(new LimitedFilteredRequest({ limit: 1, sort: selection(true).filter.sort }), fetcher);
         expect(items.map(item => item.id)).toEqual([other.id, displayed.id]);
         expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
+    });
+
+    it('reads recovery markers linearly when resuming a filtered export in the same tab', async () => {
+        const { manager, store, displayed, selection, fetcher } = await usePaymentSelection(true);
+        const orders = Array.from({ length: 24 }, (_, i) => {
+            const order = displayed.clone();
+            order.id = 'pending-' + i;
+            order.number = i + 2;
+            order.payments[0].id = 'payment-' + i;
+            return order;
+        });
+        const ids = orders.map(order => order.id);
+        await store.putAll(orders);
+        await store.invalidatePayments(ids, { baseRevision: 0, payments: new Map() });
+        onTestFinished(async () => {
+            for (const id of ids) {
+                const key = manager.database.databaseName + ':payment-refresh:' + id;
+                await Storage.keyValue.removeItem(key);
+                await Storage.keyValue.removeItem(key + ':recovered');
+            }
+        });
+        const reads = vi.spyOn(Storage.keyValue, 'getItem');
+        onTestFinished(() => reads.mockRestore());
+        const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async id => orders.find(order => order.id === id)!.clone());
+        const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
+        const exported = await action.fetchAll(new LimitedFilteredRequest({
+            limit: 30, sort: selection(true).filter.sort, filter: { amountToPay: { $gt: 0 } },
+        }), fetcher);
+        expect(exported.map(order => order.id).sort()).toEqual([displayed.id, ...ids].sort());
+        expect(refresh).toHaveBeenCalledTimes(ids.length);
+        const acknowledgements = reads.mock.calls.filter(([key]) => key.endsWith(':recovered'));
+        expect(acknowledgements.length).toBeLessThanOrEqual(8 * ids.length);
     });
 
     it('reads only the target payment marker for each individual order recovery', async () => {

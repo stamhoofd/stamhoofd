@@ -540,6 +540,10 @@ export class WebshopOrdersRepo {
         await this.store.acceptRecoveredPayments();
     }
 
+    async acceptRecoveredPayment(id: string) {
+        return await this.store.acceptRecoveredPayment(id);
+    }
+
     async refreshInvalidatedCandidates(ids: ReadonlySet<string> | null, signal?: AbortSignal, { skipStalePayments = false } = {}) {
         signal?.throwIfAborted();
         await this.store.acceptRecoveredPayments();
@@ -1197,15 +1201,17 @@ export class OrdersStore {
         }
     }
 
-    private async acceptRecoveredPayment(id: string) {
+    async acceptRecoveredPayment(id: string) {
         const pending = this.database.unsavedPayments.get(id);
         if (!pending?.token) {
-            return;
+            return false;
         }
         const recovered = await Storage.keyValue.getItem(this.paymentInvalidationKey(id) + ':recovered');
-        if (recovered === pending.token && this.database.unsavedPayments.get(id) === pending) {
-            this.database.setUnsavedPayments(id, null);
+        if (!recovered?.split(',').includes(pending.token) || this.database.unsavedPayments.get(id) !== pending) {
+            return false;
         }
+        this.database.setUnsavedPayments(id, null);
+        return true;
     }
 
     async invalidatePayments(ids: string[], update: UnsavedPaymentUpdate) {
@@ -1213,7 +1219,10 @@ export class OrdersStore {
             const token = uuidv4();
             this.database.setUnsavedPayments(id, { ...update, token });
             try {
-                await Storage.keyValue.setItem(this.paymentInvalidationKey(id), token);
+                // The next verification also covers unresolved writes from other tabs.
+                // Keep their UUIDs until that exact set of failures has been acknowledged.
+                const previous = await this.paymentInvalidation(id);
+                await Storage.keyValue.setItem(this.paymentInvalidationKey(id), previous ? previous + ',' + token : token);
             } catch (error) {
                 // Storage may be full. Keep the in-memory marker and let the view refresh.
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
