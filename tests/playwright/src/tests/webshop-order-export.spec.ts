@@ -656,7 +656,7 @@ test.describe('Webshop order list @table-list-view', () => {
         await expect(rows).toHaveCount(3);
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
         await page.getByRole('combobox', { name: 'Groeperen op' }).selectOption('status');
-        await page.getByRole('button', { name: 'Klaar' }).click();
+        await page.keyboard.press('Escape');
         await table.search('Peeters');
         await expect(rows).toHaveText([/Bob Peeters/, /Jane Peeters/]);
         await table.clickAction('Selecteer alles');

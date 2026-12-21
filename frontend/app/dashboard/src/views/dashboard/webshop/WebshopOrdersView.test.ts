@@ -8,7 +8,7 @@ import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, mergeFilters, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { reactive } from 'vue';
 import { WebshopManager } from './WebshopManager';
@@ -72,7 +72,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
     await expect.element(grouping).toBeVisible();
     expect(options()).not.toContain('checkoutMethod');
     await grouping.selectOptions('timeSlot');
-    await page.getByRole('button', { name: 'Klaar' }).click();
+    await userEvent.keyboard('{Escape}');
 
     const contents = () => [...document.querySelectorAll('[data-testid=table-list] :is(h2 .label, [data-testid=table-row])')].map(item => item.textContent);
     const rows = slots.map(slot => expect.stringContaining(slot.toString()));
@@ -103,7 +103,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
         manager.preview.deepSet(expanded);
         await expect.poll(options).toContain(field);
         await grouping.selectOptions(field);
-        await page.getByRole('button', { name: 'Klaar' }).click();
+        await userEvent.keyboard('{Escape}');
         await expect.poll(() => fetch.mock.lastCall?.[0].sort).toEqual([{ key: field, order: SortItemDirection.ASC }, ...rowSort]);
 
         manager.preview.deepSet(refreshed.clone());

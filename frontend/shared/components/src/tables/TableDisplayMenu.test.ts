@@ -314,6 +314,6 @@ test('keeps grouping independent of visible fields and row order, only in list m
     await group.selectOptions('');
     await expect.element(direction).toBeDisabled();
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
-    await page.getByRole('button', { name: 'Klaar' }).click();
+    await userEvent.keyboard('{Escape}');
     expect(trigger.element().hasAttribute('aria-description')).toBe(false);
 });

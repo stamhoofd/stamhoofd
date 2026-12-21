@@ -128,26 +128,6 @@ export function useTableSelection<Value extends TableListable>(
         return [...markedRows.value.values()].filter(row => ids.has(row.id) || matches?.has(row.id));
     });
 
-    const matchingSelection = computed(() => {
-        if (grouped.value || selectedInGroup.value) {
-            return null;
-        }
-        const total = props.tableObjectFetcher.totalFilteredCount;
-        const loaded = values.value;
-        if (total === loaded.length) {
-            const count = loaded.filter(isValueSelected).length;
-            return { count, all: count > 0 && count === total };
-        }
-
-        // Marks can belong to a different search. Keep possible matches until the action verifies them.
-        if (markedRowsAreSelected.value) {
-            return { count: markedRows.size, all: false };
-        }
-        const excluded = loaded.filter(row => markedRows.value.has(row.id)).length;
-        const count = total === null ? Math.max(1, loaded.length - excluded) : total - excluded;
-        return { count, all: markedRows.size === 0 };
-    });
-
     // Sorting discards the loaded pages, but keeps the same query and selection.
     watch(() => props.tableObjectFetcher.sort, () => {
         if (!markedRowsAreSelected.value && matchingMarkedRows.value && partialSelectionCount.value !== 'blocked') {
@@ -256,8 +236,31 @@ export function useTableSelection<Value extends TableListable>(
         return Math.max(0, total - excluded.size);
     });
 
+    const matchingSelection = computed(() => {
+        if (grouped.value || selectedInGroup.value) {
+            return null;
+        }
+        const total = props.tableObjectFetcher.totalFilteredCount;
+        const loaded = values.value;
+        if (total === loaded.length) {
+            const count = loaded.filter(isValueSelected).length;
+            return { count, all: count > 0 && count === total };
+        }
+
+        // Marks can belong to a different search. Keep possible matches until the action verifies them.
+        if (markedRowsAreSelected.value) {
+            return { count: markedRows.size, all: false };
+        }
+        const excluded = loaded.filter(row => markedRows.value.has(row.id)).length;
+        const count = total === null ? Math.max(1, loaded.length - excluded) : total - excluded;
+        return { count, all: markedRows.size === 0 };
+    });
+
     const isAllSelected = computed({
         get: () => {
+            if (matchingSelection.value) {
+                return matchingSelection.value.all;
+            }
             if (markedRowsAreSelected.value) {
                 const count = matchingMarkedRows.value?.length ?? markedRows.size;
                 return count > 0 && count === (props.tableObjectFetcher.totalFilteredCount ?? values.value.length);

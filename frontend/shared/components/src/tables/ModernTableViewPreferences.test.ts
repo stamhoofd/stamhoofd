@@ -309,7 +309,7 @@ test('groups by a hidden field and removes the group sort outside the active lis
     await trigger.click();
     await page.getByRole('combobox', { name: 'Groeperen op' }).selectOptions('extra');
     await page.getByRole('combobox', { name: 'Volgorde groepen' }).selectOptions('DESC');
-    await page.getByRole('button', { name: 'Klaar' }).click();
+    await userEvent.keyboard('{Escape}');
     await expect.poll(() => tableObjectFetcher.sort).toEqual(groupSort);
     const header = page.getByRole('heading', { name: 'Group extra existing row' });
     await expect.element(header).toBeVisible();
