@@ -223,7 +223,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 }
             }
             const getSortValue = selection.fetcher.getSortValue?.bind(selection.fetcher);
-            let sortChanged = false;
+            let refreshed = false;
             let membershipChanged = false;
             // Reconcile each page immediately. A later sync can update those rows while the next page loads.
             const onResultsReceived = (page: T[]) => {
@@ -237,6 +237,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                     const row = rows[indexed];
                     live.set(row.id, row);
                 }
+                let sortChanged = false;
                 for (const item of page) {
                     pending.delete(item.id);
                     const row = live.get(item.id);
@@ -246,6 +247,11 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                         }
                         deepSet(row, item);
                     }
+                }
+                if (sortChanged) {
+                    // Rebuild group boundaries before another page can leave a moved row under the wrong heading.
+                    selection.invalidateQuery?.(true);
+                    refreshed = true;
                 }
                 return options.onResultsReceived?.(page);
             };
@@ -278,8 +284,8 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 }
                 return { items: fetched.map(item => live.get(item.id) ?? item), wereItemsFetched: true };
             } finally {
-                if (sortChanged || membershipChanged) {
-                    selection.invalidateQuery?.(membershipChanged);
+                if (!refreshed && membershipChanged) {
+                    selection.invalidateQuery?.(true);
                 }
             }
         }

@@ -28,10 +28,10 @@
                 <template v-if="hasTickets">
                     <STInputBox :title="$t(`%1t`)">
                         <p class="style-statistic" data-testid="statistics-tickets-count">
-                            {{ statistics?.totalTickets ?? '-' }}
+                            {{ ticketStatistics?.totalTickets ?? '-' }}
                         </p>
                         <p class="style-description-small" data-testid="statistics-tickets-scanned">
-                            {{ statistics ? $t('{count} gescand', { count: statistics.totalScannedTickets }) : '-' }}
+                            {{ ticketStatistics ? $t('{count} gescand', { count: ticketStatistics.totalScannedTickets }) : '-' }}
                         </p>
                     </STInputBox>
                 </template>
@@ -39,10 +39,10 @@
                 <template v-if="hasVouchers">
                     <STInputBox :title="$t(`%21`)">
                         <p class="style-statistic" data-testid="statistics-vouchers-count">
-                            {{ statistics?.totalVouchers ?? '-' }}
+                            {{ ticketStatistics?.totalVouchers ?? '-' }}
                         </p>
                         <p class="style-description-small" data-testid="statistics-vouchers-scanned">
-                            {{ statistics ? $t('{count} gescand', { count: statistics.totalScannedVouchers }) : '-' }}
+                            {{ ticketStatistics ? $t('{count} gescand', { count: ticketStatistics.totalScannedVouchers }) : '-' }}
                         </p>
                     </STInputBox>
                 </template>
@@ -382,11 +382,14 @@ type ProductTotal = { amount: number; name: string; description: string; price: 
 const statistics = shallowRef<{
     totalOrders: number;
     averagePrice: number;
+    products: ProductTotal[];
+}>();
+
+const ticketStatistics = shallowRef<{
     totalTickets: number;
     totalScannedTickets: number;
     totalVouchers: number;
     totalScannedVouchers: number;
-    products: ProductTotal[];
 }>();
 
 let reviewTimer: ReturnType<typeof setTimeout> | null = null;
@@ -511,6 +514,16 @@ async function reload() {
             return;
         }
 
+        // A missing ticket page should only hide ticket and voucher statistics.
+        revenueGraph.value.setOptions(buildDateRangeOptions(firstOrderDate, lastOrderDate));
+        countGraph.value.setOptions(buildDateRangeOptions(firstOrderDate, lastOrderDate));
+        const totalOrders = orderIds.size;
+        statistics.value = {
+            totalOrders,
+            averagePrice: totalOrders ? Math.round(totalRevenue / totalOrders) : 0,
+            products: Array.from(productMap.values()).sort((a, b) => b.amount - a.amount),
+        };
+
         if (props.webshopManager.preview.meta.ticketType !== WebshopTicketType.None) {
             // Store the updated tickets locally first: the graphs read the local database only, so
             // streaming network results here (which are not stored) makes both totals diverge.
@@ -545,10 +558,6 @@ async function reload() {
             });
         }
 
-        // Create separate date range options for reactivity.
-        revenueGraph.value.setOptions(buildDateRangeOptions(firstOrderDate, lastOrderDate));
-        countGraph.value.setOptions(buildDateRangeOptions(firstOrderDate, lastOrderDate));
-
         if (totalScannedTickets > 0 || totalScannedVouchers > 0) {
             const group: GraphViewConfiguration[] = [];
             if (totalScannedTickets > 0) {
@@ -573,16 +582,7 @@ async function reload() {
             graphConfigurations.value.push(group);
         }
 
-        const totalOrders = orderIds.size;
-        statistics.value = {
-            totalOrders,
-            averagePrice: totalOrders ? Math.round(totalRevenue / totalOrders) : 0,
-            totalTickets,
-            totalScannedTickets,
-            totalVouchers,
-            totalScannedVouchers,
-            products: Array.from(productMap.values()).sort((a, b) => b.amount - a.amount),
-        };
+        ticketStatistics.value = { totalTickets, totalScannedTickets, totalVouchers, totalScannedVouchers };
         if (syncError) {
             Toast.fromError(formDisplayError(syncError)).setTestId('statistics-fetch-error-toast').show();
         }

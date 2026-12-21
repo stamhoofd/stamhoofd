@@ -418,6 +418,48 @@ test.each([false, true, 'first page'])('refreshes the first page when an export 
     await expectDetailNavigation(present, stored);
 });
 
+test('keeps headings unique while a grouped export waits for its second page', async () => {
+    const items = ['A', 'B', 'C', 'D'].map(id => ({ id, status: id === 'D' ? 'Completed' : 'New' }));
+    const { extra, present, tableObjectFetcher: table } = await useTable(true, { enabled: true, items });
+    table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
+    table.objectFetcher.getSortValue = (item, key) => key === 'groupIndex' ? item.status : item.id;
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    const headings = () => [...document.querySelectorAll('[data-testid=table-list] h2 .label')].map(label => label.textContent);
+    const expected = ['Group New', 'Group Completed'];
+    await expect.poll(headings).toEqual(expected);
+
+    const [a, b, c, d] = items;
+    const updated = [a, c, { ...b, status: 'Completed' }, d];
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => release = resolve);
+    const secondPage = vi.fn();
+    table.objectFetcher.fetch = async (request, options) => {
+        if (!options?.bulk) {
+            return { results: updated };
+        }
+        if (!request.pageFilter) {
+            return { results: updated.slice(0, 3), next: new LimitedFilteredRequest({ limit: 3, pageFilter: { id: 'B' } }) };
+        }
+        secondPage();
+        await waiting;
+        return { results: [d] };
+    };
+    document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!.click();
+    const { selection } = present.mock.calls.at(-1)![0].components[0].properties;
+    const handler = vi.fn();
+    const action = new InMemoryTableAction<Item>({ handler }).handle(selection);
+    try {
+        await expect.poll(() => secondPage.mock.calls.length).toBe(1);
+        await flushPromises();
+        await expect.poll(headings).toEqual(expected);
+        expect(handler).not.toHaveBeenCalled();
+    } finally {
+        release();
+        await action;
+    }
+    expect(handler).toHaveBeenCalledExactlyOnceWith(updated, true);
+});
+
 test.each(['group', 'row', 'unchanged', 'added'])('keeps grouped headings and navigation in sync after export (%s sort key)', async (change) => {
     vi.stubGlobal('PromiseComponent', PromiseView);
     const items = ['A', 'B', 'C', 'D'].map(id => ({ id, name: id, status: id === 'D' ? 'Completed' : 'New' }));

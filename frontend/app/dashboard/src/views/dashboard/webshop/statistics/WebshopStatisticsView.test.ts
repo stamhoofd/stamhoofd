@@ -162,10 +162,11 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
         await expect(stream.mock.results[0].value).rejects.toMatchObject({ orderId: 'b', delivered: 1 });
     }
     const complete = recovered || scenario === 'complete cache' || completedElsewhere || ticketsCompletedElsewhere;
+    const ordersComplete = complete || ticketsCleared || scenario === 'incomplete tickets' || scenario === 'failed ticket stream';
     const error = scenario === 'stale order' || newer ? new StalePaymentError('b') : scenario === 'failed ticket stream' ? ticketError : offline;
     await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(error).message);
-    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent(complete ? '2' : '-');
-    await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent(complete ? '€ 1,50 / bestelling' : '-');
+    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent(ordersComplete ? '2' : '-');
+    await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent(ordersComplete ? '€ 1,50 / bestelling' : '-');
     await expect.element(page.getByTestId('statistics-tickets-count')).toHaveTextContent(complete ? '1' : '-');
     await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent(complete ? '1 gescand' : '-');
     expect(toasts).toHaveLength(1);
