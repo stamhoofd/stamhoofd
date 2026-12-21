@@ -189,15 +189,13 @@ const viewerFailed = ref(false);
 /** Set when the screen could not load what there is to judge, which is not the same as there being nothing. */
 const loadFailed = ref(false);
 
-/** The colour and badge of each outcome, so the three read apart before they are read at all. */
-function getOutcomeAppearance(outcome: JudicialRecordReviewDecision): { color: 'success' | 'secondary' | 'error' | 'gray'; badge: string } {
+/** The colour and badge of each outcome, so they read apart before they are read at all. */
+function getOutcomeAppearance(outcome: JudicialRecordReviewDecision): { color: 'success' | 'secondary' | 'gray'; badge: string } {
     switch (outcome) {
         case JudicialRecordReviewDecision.Ok:
             return { color: 'success', badge: 'success' };
         case JudicialRecordReviewDecision.TemporarilyRejected:
             return { color: 'secondary', badge: 'clock' };
-        case JudicialRecordReviewDecision.PermanentlyRejected:
-            return { color: 'error', badge: 'canceled' };
         case JudicialRecordReviewDecision.UnderReview:
             return { color: 'gray', badge: 'clock' };
     }
@@ -209,8 +207,6 @@ function getOutcomeDescription(outcome: JudicialRecordReviewDecision): string {
             return $t('%aBo');
         case JudicialRecordReviewDecision.TemporarilyRejected:
             return $t('%aDz');
-        case JudicialRecordReviewDecision.PermanentlyRejected:
-            return $t('%aDE');
         case JudicialRecordReviewDecision.UnderReview:
             return '';
     }
@@ -390,7 +386,7 @@ function getCommentPrompt(): { description: string; placeholder: string; missing
 
 /**
  * The decision is the click, not a separate save: the outcome that rests on a comment asks for it in a sheet
- * first, the two that carry none only confirm.
+ * first, the one that carries none only confirms.
  */
 async function decide(outcome: JudicialRecordReviewDecision) {
     if (saving.value || documentMissing.value || loadFailed.value || decided.value) {
@@ -404,7 +400,7 @@ async function decide(outcome: JudicialRecordReviewDecision) {
             title: $t('%aDg', { member: memberName, outcome: name.toLocaleLowerCase() }),
             confirmText: name,
             description: $t('%aCH'),
-            destructive: outcome === JudicialRecordReviewDecision.PermanentlyRejected,
+            destructive: false,
         });
 
         if (!confirmed) {

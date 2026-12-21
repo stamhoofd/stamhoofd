@@ -23,9 +23,6 @@ export enum JudicialRecordReviewDecision {
 
     /** Refused for now. The member has to deliver another extract. */
     TemporarilyRejected = 'TemporarilyRejected',
-
-    /** Refused. */
-    PermanentlyRejected = 'PermanentlyRejected',
 }
 
 /**
@@ -44,14 +41,13 @@ export const JUDICIAL_RECORD_MAX_COMMENT_LENGTH = 1000;
 export const judicialRecordReviewOutcomes: readonly JudicialRecordReviewDecision[] = [
     JudicialRecordReviewDecision.Ok,
     JudicialRecordReviewDecision.TemporarilyRejected,
-    JudicialRecordReviewDecision.PermanentlyRejected,
 ];
 
 /**
  * The outcomes whose comment is the decision rather than a note about it.
  *
  * A rejection for now rests on what the member has to deliver instead, so it says nothing without one. An
- * approval and a rejection for good carry no comment at all: what the member has to know is the status itself.
+ * approval carries no comment at all: what the member has to know is the status itself.
  */
 export const JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT: readonly JudicialRecordReviewDecision[] = [
     JudicialRecordReviewDecision.TemporarilyRejected,

@@ -306,7 +306,7 @@ test('opens the delivery flow in their own words for a member delivering their o
 
 test('leaves out the comment of a decision the status no longer rests on', () => {
     renderBox({ judicialRecord: MemberJudicialRecord.create({
-        reviewDecision: JudicialRecordReviewDecision.PermanentlyRejected,
+        reviewDecision: JudicialRecordReviewDecision.Ok,
         deliveredAt: new Date(2000, 0, 10),
         reviewedAt: new Date(2000, 0, 15),
         comment: 'Niet autorijden met leden.',
