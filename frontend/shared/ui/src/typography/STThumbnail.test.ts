@@ -275,3 +275,20 @@ test('an image without fit fills the square without a background', () => {
     expect(getComputedStyle(thumbnail).backgroundColor).toBe('rgba(0, 0, 0, 0)');
     expect(getComputedStyle(thumbnail).boxShadow).toBe('none');
 });
+
+test('a gray badge has the light gray of a pending status', () => {
+    const { container } = render(STThumbnail, { props: { icon: 'bank', variant: 'gray', badge: 'clock', badgeVariant: 'gray', size: 'large' } });
+    const gray = 'rgb(1, 2, 3)';
+    container.style.setProperty('--color-gray-4', gray);
+    const icon = container.querySelector('.badge .icon.clock')!;
+
+    expect(icon.getAttribute('data-variant')).toBeNull();
+    expect(getComputedStyle(icon).color).toBe(gray);
+});
+
+test('a contained image is never larger than a small large square', () => {
+    const { container } = render(STThumbnail, { props: { src: paymentLogo, fit: 'contain', size: 'large' } });
+    container.style.setProperty('--block-width', '20px');
+
+    expect(container.querySelector('img')!.getBoundingClientRect().width).toBe(20);
+});

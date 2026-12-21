@@ -2,10 +2,7 @@ import bancontact from '@stamhoofd/assets/images/partners/icons/bancontact.svg';
 import bancontactPay from '@stamhoofd/assets/images/partners/icons/bancontact-pay.svg';
 import ideal from '@stamhoofd/assets/images/partners/icons/ideal.svg';
 import mastercard from '@stamhoofd/assets/images/partners/icons/mastercard.svg';
-import visa from '@stamhoofd/assets/images/partners/icons/visa.svg';
 import { PaymentMethod, PaymentStatus, PaymentType, PaymentTypeHelper } from '@stamhoofd/structures';
-import type { PaymentMandate } from '@stamhoofd/structures/PaymentMandate.js';
-import { PaymentMandateStatus, PaymentMandateType } from '@stamhoofd/structures/PaymentMandate.js';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
 
 export function getPaymentStatusStyle(status: PaymentStatus): { icon: string; color: IconVariant } {
@@ -42,7 +39,7 @@ export type PaymentThumbnail = {
     icon: string;
     variant?: 'gray' | 'white' | 'error';
     badge?: string;
-    badgeVariant?: IconVariant;
+    badgeVariant?: IconVariant | 'gray';
 };
 
 /** The logo of the payment method with a margin, or an icon, and the status or type of the payment as badge. */
@@ -53,6 +50,7 @@ export function getPaymentThumbnail(payment: { method: PaymentMethod; type: Paym
     };
 }
 
+/** Reproduces the legacy PaymentMethodIcon of list rows. getPaymentMethodVisual differs on purpose: it is for filters and pills. */
 function getPaymentMethodThumbnail(method: PaymentMethod, type: PaymentType): PaymentThumbnail {
     switch (method) {
         case PaymentMethod.Bancontact: return { src: bancontact, fit: 'contain', icon: 'card', variant: 'gray' };
@@ -79,34 +77,4 @@ function getPaymentBadge(payment: { method: PaymentMethod; type: PaymentType; st
         return { badge: PaymentTypeHelper.getIcon(payment.type), badgeVariant: 'primary' };
     }
     return {};
-}
-
-/** The logo of the card brand with a margin, or an icon, and the status of the mandate as badge with its tooltip. */
-export function getPaymentMandateThumbnail(mandate: PaymentMandate): { thumbnail: PaymentThumbnail; tooltip: string | null } {
-    const thumbnail: PaymentThumbnail = {
-        ...getPaymentMandateLogo(mandate),
-        variant: mandate.status === PaymentMandateStatus.Invalid ? 'error' : 'gray',
-    };
-
-    if (mandate.status === PaymentMandateStatus.Invalid) {
-        return { thumbnail: { ...thumbnail, badge: 'error', badgeVariant: 'error' }, tooltip: $t('%1S9') };
-    }
-    if (mandate.status === PaymentMandateStatus.Pending) {
-        return { thumbnail: { ...thumbnail, badge: 'clock' }, tooltip: $t('%1SQ') };
-    }
-    if (mandate.isDefault) {
-        return { thumbnail: { ...thumbnail, badge: 'success', badgeVariant: 'success' }, tooltip: $t('%1QF') };
-    }
-    return { thumbnail, tooltip: null };
-}
-
-function getPaymentMandateLogo(mandate: PaymentMandate): Pick<PaymentThumbnail, 'src' | 'fit' | 'icon'> {
-    if (mandate.type !== PaymentMandateType.CreditCard) {
-        return { icon: 'bank' };
-    }
-    switch (mandate.details.brand) {
-        case 'Mastercard': return { src: mastercard, fit: 'contain', icon: 'card' };
-        case 'Visa': return { src: visa, fit: 'contain', icon: 'card' };
-        default: return { icon: 'card' };
-    }
 }

@@ -39,7 +39,7 @@ import type { PaymentMandate } from '@stamhoofd/structures/PaymentMandate.js';
 import STGridItem from '../layout/STGridItem.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { computed } from 'vue';
-import { getPaymentMandateThumbnail } from '../payments/paymentIcons.ts';
+import { getPaymentMandateThumbnail } from './paymentMandateThumbnail.ts';
 
 const props = defineProps<{
     mandate: PaymentMandate;

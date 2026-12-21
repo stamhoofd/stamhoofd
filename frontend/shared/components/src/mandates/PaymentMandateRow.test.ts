@@ -62,6 +62,9 @@ test('shows a pending direct debit mandate with a bank icon and a clock', () => 
 
     expect(thumbnail.dataset.variant).toBe('gray');
     expect(thumbnail.querySelector('.fallback-icon.bank')).not.toBeNull();
-    expect(thumbnail.querySelector('.badge .icon.clock')).not.toBeNull();
+    // Light gray, like the legacy gray icon class
+    const gray = 'rgb(1, 2, 3)';
+    thumbnail.style.setProperty('--color-gray-4', gray);
+    expect(getComputedStyle(thumbnail.querySelector('.badge .icon.clock')!).color).toBe(gray);
     expect(thumbnail.dataset.tooltip).toBe($t('%1SQ'));
 });
