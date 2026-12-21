@@ -33,6 +33,7 @@ import privacyPolicySvg from '@stamhoofd/assets/images/illustrations/privacy-pol
 import EventIcon from '../../events/components/EventIcon.vue';
 import { useOrganization } from '../../hooks/useOrganization.js';
 import { usePlatform } from '../../hooks/usePlatform.js';
+import { getGroupIconImage } from '../../thumbnails/groupSquarePhoto.js';
 import { useVisibilityChange } from '../../hooks/useVisibilityChange.js';
 import RegistrationInvitationIcon from '../RegistrationInvitationIcon.vue';
 
@@ -264,7 +265,7 @@ export function useRegistrationQuickActions(): QuickActions {
 
                 const groupsText = Formatter.joinLast(invitationData.map(i => i.invitation.group.name.toString()), ', ', ' ' + $t('%M1') + ' ');
 
-                const invitationDataForIcon = invitationData.find(({ group }) => group.squareImage !== null) ?? invitationData[0];
+                const invitationDataForIcon = invitationData.find(({ group }) => getGroupIconImage(group, platform.value) !== null) ?? invitationData[0];
 
                 if (!invitationDataForIcon) {
                     continue;

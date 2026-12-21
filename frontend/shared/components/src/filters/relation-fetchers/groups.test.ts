@@ -1,6 +1,6 @@
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { Group, GroupCategory, GroupSettings, GroupType, Organization, OrganizationRegistrationPeriod, OrganizationRegistrationPeriodSettings, Permissions, Platform, RegistrationPeriod, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { DefaultAgeGroup, File, Group, GroupCategory, GroupSettings, GroupType, Image, Organization, OrganizationRegistrationPeriod, OrganizationRegistrationPeriodSettings, Permissions, Platform, PlatformConfig, RegistrationPeriod, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { describe, expect, test, vi } from 'vitest';
@@ -92,6 +92,25 @@ describe('groups relation fetcher', () => {
         // Sorting again does not load the periods again
         expect(fetcher.resultsToOptions(groups).map(option => option.name)).toEqual(['Kapoenen', 'Welpen', 'Givers', 'Wachtlijst van Givers']);
         expect(request).toHaveBeenCalledTimes(2);
+    });
+
+    test('shows the logo of the default age group of a group without a square photo', () => {
+        const logo = Image.create({ source: new File({ id: 'logo', server: 'https://files.example.com', path: 'kapoenen-logo.png', size: 1000 }) });
+        const defaultAgeGroup = DefaultAgeGroup.create({ names: ['Kapoenen'], logo });
+        const platform = Platform.create({ config: PlatformConfig.create({ defaultAgeGroups: [defaultAgeGroup] }) });
+        const kapoenen = group('Kapoenen');
+        kapoenen.defaultAgeGroupId = defaultAgeGroup.id;
+        const welpen = group('Welpen');
+
+        let fetcher!: ReturnType<ReturnType<typeof useGroupsRelationFetcher>>;
+        render(defineComponent({
+            setup() {
+                fetcher = useGroupsRelationFetcher()({});
+                return () => null;
+            },
+        }), { global: { provide: { $context: new SessionContext(null, platform) } } });
+
+        expect(fetcher.resultsToOptions([kapoenen, welpen]).map(option => option.image?.id ?? null)).toEqual([logo.id, null]);
     });
 
     test('names a waiting list after its group, without “Wachtlijst van” or “Wachtlijst”', () => {

@@ -3,6 +3,7 @@ import { useFetchOrganizationRegistrationPeriods } from '#hooks/networking/useFe
 import { useFetchRegistrationPeriods } from '#hooks/networking/useFetchRegistrationPeriods';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
+import { usePlatform } from '#hooks/usePlatform.ts';
 import type { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import type { Group, Organization, OrganizationRegistrationPeriod, RegistrationPeriodList, StamhoofdFilter } from '@stamhoofd/structures';
 import { GroupType, SortItemDirection } from '@stamhoofd/structures';
@@ -10,6 +11,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { Ref } from 'vue';
 import { shallowRef } from 'vue';
 import { useGroupsObjectFetcher } from '../../fetchers/useGroupsObjectsFetcher';
+import { getGroupSquarePhoto } from '../../thumbnails/groupSquarePhoto';
 import { getGroupInitials } from '../../thumbnails/thumbnailInitials';
 import { RelationFetcher, RelationFetcherSubFilter } from '../RelationFetcher';
 
@@ -181,6 +183,7 @@ export function useGroupsRelationFetcher() {
     const fetchRegistrationPeriods = useFetchRegistrationPeriods();
     const periods = useOrganizationPeriods();
     const canChooseGroup = useCanFilterOnGroup(periods.get);
+    const platform = usePlatform();
 
     /**
      * @param showCount Set to false when the table that uses the filter can return fewer members than the group has.
@@ -262,7 +265,7 @@ export function useGroupsRelationFetcher() {
             getValue: group => group.id,
             valueFilterKey: 'id',
             getDescription,
-            getImage: group => group.settings.squarePhoto,
+            getImage: group => getGroupSquarePhoto(group, platform.value),
             // Initials of the group, not a “W” of “Wachtlijst” for every waiting list
             getInitials: group => getGroupInitials(group, getGroupName(group)),
             getCount: showCount ? group => group.getMemberCount() : undefined,

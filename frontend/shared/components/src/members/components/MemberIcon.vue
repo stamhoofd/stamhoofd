@@ -16,6 +16,7 @@
 </template>
 
 <script setup lang="ts">
+import { getGroupIconImage } from '#thumbnails/groupSquarePhoto.ts';
 import ImageComponent from '#views/ImageComponent.vue';
 import type { PlatformMember } from '@stamhoofd/structures';
 import { GroupType } from '@stamhoofd/structures';
@@ -31,6 +32,6 @@ const props = withDefaults(
 );
 
 const groups = computed(() => props.member.filterGroups({ currentPeriod: true, types: [GroupType.Membership], includePending: false }));
-const image = computed(() => groups.value.length === 1 ? (groups.value[0].settings.squarePhoto ?? groups.value[0].settings.coverPhoto) : null);
+const image = computed(() => groups.value.length === 1 ? getGroupIconImage(groups.value[0], props.member.platform) : null);
 
 </script>
