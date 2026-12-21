@@ -156,6 +156,29 @@ export async function cleanBackups() {
     }
 }
 
+/**
+ * Restores the binlog timestamp for the health endpoint after a restart. Each binlog pass ends by
+ * re-uploading the partial current log, so the newest upload marks the last completed pass.
+ */
+export async function refreshLastBinaryBackup() {
+    const binaryLogs = await listAllFiles(STAMHOOFD.objectStoragePath + '/binlogs');
+    let lastUpload: Date | null = null;
+
+    for (const file of binaryLogs) {
+        if (!path.basename(file.key).startsWith(BINARY_LOG_PREFIX) || !file.key.endsWith('.enc')) {
+            continue;
+        }
+        if (!lastUpload || file.lastModified > lastUpload) {
+            lastUpload = file.lastModified;
+        }
+    }
+
+    // A binlog pass may have finished while listing
+    if (lastUpload && (!LAST_BINARY_BACKUP || LAST_BINARY_BACKUP.date < lastUpload)) {
+        LAST_BINARY_BACKUP = { date: lastUpload };
+    }
+}
+
 export async function cleanBinaryLogBackups() {
     logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Cleaning binary log backups' });
 

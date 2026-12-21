@@ -11,7 +11,7 @@ import {
 } from '@stamhoofd/node-endpoints';
 import { CORSMiddleware, registerHttpRequestLogs } from '@stamhoofd/backend-middleware';
 import { startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
-import { cleanBackups } from './helpers/backup.js';
+import { cleanBackups, refreshLastBinaryBackup } from './helpers/backup.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-backup');
 
@@ -116,7 +116,8 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     await import('./crons.js');
     startCrons({ allowReadOnly: true, allowBeforeSeeds: true });
 
-    // Clean backups on boot (bit faster to retrieve the timestamp of the last backup for the health endpoint)
+    // Restore the backup timestamps for the health endpoint, which are kept in memory only
+    await refreshLastBinaryBackup();
     await cleanBackups();
     await lifecycle.ready();
 };
