@@ -3,6 +3,7 @@ import { SortItemDirection } from '@stamhoofd/structures';
 import { useEventsObjectFetcher } from '../../fetchers/useEventsObjectFetcher';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { RelationFetcher } from '../RelationFetcher';
+import { useCanFilterOnGroup } from './groups';
 
 export function useEventGroupsRelationFetcher() {
     // event fetcher
@@ -13,11 +14,14 @@ export function useEventGroupsRelationFetcher() {
     } });
 
     const organization = useOrganization();
+    const canChooseGroup = useCanFilterOnGroup();
 
     /**
      * @param showCount Set to false when the table that uses the filter can return fewer members than the activity has.
+     * @param onlyReadable Only list the activities whose registrations the admin can read, for a filter on registrations
+     * that the server checks (`canFilterOnGroup`).
      */
-    return ({ periodId, showCount = true }: { periodId?: string; showCount?: boolean } = {}) => {
+    return ({ periodId, showCount = true, onlyReadable = false }: { periodId?: string; showCount?: boolean; onlyReadable?: boolean } = {}) => {
         const filter = periodId
             ? {
                     group: {
@@ -35,6 +39,7 @@ export function useEventGroupsRelationFetcher() {
             getValue: event => getGroup(event).id,
             getImage: event => event.meta.coverPhoto,
             getCount: showCount ? event => getGroup(event).getMemberCount() : undefined,
+            canChoose: onlyReadable ? event => canChooseGroup(getGroup(event)) : undefined,
             getDescription: (event) => {
                 if (!organization.value) {
                     const organizationName = event.meta.organizationCache?.name;

@@ -70,12 +70,13 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private readonly getImage?: (object: OBJECT) => Image | null;
     private readonly getInitials?: (object: OBJECT) => ThumbnailInitials | null;
     private readonly getCount?: (object: OBJECT) => number | null;
+    private readonly canChoose?: (object: OBJECT) => boolean;
     readonly filter?: StamhoofdFilter;
     private readonly limit?: number;
     private readonly sort?: SortList;
     readonly subFilter?: RelationFetcherSubFilter;
 
-    constructor({ fetcher, getName, getListName, getDescription, getValue, getImage, getInitials, getCount, filter, limit, sort, compare, subFilter }: {
+    constructor({ fetcher, getName, getListName, getDescription, getValue, getImage, getInitials, getCount, canChoose, filter, limit, sort, compare, subFilter }: {
         fetcher: ObjectFetcher<OBJECT>;
         getName: (object: OBJECT) => string;
         /** Name in the list while an option of the sub filter is chosen, when that option already says part of the name. */
@@ -88,6 +89,8 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         getInitials?: (object: OBJECT) => ThumbnailInitials | null;
         /** Number shown after the name of an option, only when the object already has it (no request per option). */
         getCount?: (object: OBJECT) => number | null;
+        /** Leaves the objects out of the list that the user cannot filter on, such as groups the admin cannot read. */
+        canChoose?: (object: OBJECT) => boolean;
         filter?: StamhoofdFilter;
         limit?: number;
         sort?: SortList;
@@ -104,6 +107,7 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         this.getImage = getImage;
         this.getInitials = getInitials;
         this.getCount = getCount;
+        this.canChoose = canChoose;
         this.filter = filter;
         this.limit = limit;
         this.sort = sort;
@@ -123,7 +127,8 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     }
 
     resultsToOptions(results: OBJECT[]): RelationFilterOption<T>[] {
-        const sorted = this.compare ? [...results].sort(this.compare) : results;
+        const choosable = this.canChoose ? results.filter(this.canChoose) : results;
+        const sorted = this.compare ? [...choosable].sort(this.compare) : choosable;
         return sorted.map((object) => {
             const option: RelationFilterOption<T> = { name: this.getName(object), value: this.getValue(object) };
             if (this.getListName) {

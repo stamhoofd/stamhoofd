@@ -3,7 +3,7 @@
         <p v-if="errorMessage" class="error-box with-button">
             {{ errorMessage }}
 
-            <button v-if="unknownFilter" class="button text" type="button" @click="emit('clearFilter')">
+            <button v-if="offerClearFilter" class="button text" type="button" @click="emit('clearFilter')">
                 {{ filterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
             </button>
             <button v-else class="button text" type="button" @click="fetcher.reset()">
@@ -35,6 +35,7 @@
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import Spinner from '../Spinner.vue';
+import { isRefusedFilterError } from '../filters/isRefusedFilterError';
 import type { InfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 
 const props = withDefaults(defineProps<{
@@ -42,7 +43,7 @@ const props = withDefaults(defineProps<{
     emptyMessage?: string;
     /** `activeFilterCount` of useListFilter: above 0, the empty state says a filter is active instead of `emptyMessage`, and offers to clear the filters. */
     filterCount?: number;
-    /** `hasUnknownFilter` of useListFilter: the server refuses the filter, so an error offers to clear the filters instead of trying again. */
+    /** `hasUnknownFilter` of useListFilter: the server refuses the filter, so an error offers to clear the filters instead of trying again. An error that refuses an active filter does the same. */
     unknownFilter?: boolean;
 }>(), {
     emptyMessage: $t('%1XB'),
@@ -66,6 +67,8 @@ const errorMessage = computed(() => {
     }
     return new SimpleError({ code: 'unknown_error', message: error.message }).getHuman();
 });
+
+const offerClearFilter = computed(() => props.unknownFilter || (props.filterCount > 0 && isRefusedFilterError(props.fetcher.errorState)));
 
 const el = ref<HTMLElement | null>(null);
 

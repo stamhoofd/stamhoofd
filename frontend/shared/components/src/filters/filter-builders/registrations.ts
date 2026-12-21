@@ -149,7 +149,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
                 key: 'groupId',
                 allowCreation: true,
                 wrapper: FilterWrapperMarker,
-                relationFetcher: groupsRelationFetcher({ periodId, type: GroupType.Membership, showCount }),
+                relationFetcher: groupsRelationFetcher({ periodId, type: GroupType.Membership, showCount, onlyReadable: true }),
             }));
 
             groupFilters.push(new RelationFilterBuilder({
@@ -159,7 +159,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
                 key: 'groupId',
                 allowCreation: true,
                 wrapper: FilterWrapperMarker,
-                relationFetcher: groupsRelationFetcher({ periodId, type: GroupType.WaitingList, showCount }),
+                relationFetcher: groupsRelationFetcher({ periodId, type: GroupType.WaitingList, showCount, onlyReadable: true }),
             }));
         }
 
@@ -170,7 +170,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
             key: 'groupId',
             allowCreation: true,
             wrapper: FilterWrapperMarker,
-            relationFetcher: eventGroupsRelationFetcher({ periodId, showCount }),
+            relationFetcher: eventGroupsRelationFetcher({ periodId, showCount, onlyReadable: true }),
         }));
 
         const builderGroups: UIFilterBuilderGroup[] = [

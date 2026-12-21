@@ -186,7 +186,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 type: GroupType.Membership,
                 key: 'groupId',
                 wrapper: registrationWrapper,
-                relationFetcher: groupsRelationFetcher({ periodId: groupsPeriodId, type: GroupType.Membership, showCount: showAgeGroupCount }),
+                relationFetcher: groupsRelationFetcher({ periodId: groupsPeriodId, type: GroupType.Membership, showCount: showAgeGroupCount, onlyReadable: true }),
             }));
 
             // Members on a waiting list are mostly not registered, so this would find no one in a table with only registered members
@@ -197,7 +197,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                     type: GroupType.WaitingList,
                     key: 'groupId',
                     wrapper: registrationWrapper,
-                    relationFetcher: groupsRelationFetcher({ periodId: groupsPeriodId, type: GroupType.WaitingList, showCount: scope.type === 'all' }),
+                    relationFetcher: groupsRelationFetcher({ periodId: groupsPeriodId, type: GroupType.WaitingList, showCount: scope.type === 'all', onlyReadable: true }),
                 }));
             }
         } else if (isPlatform && platform.config.defaultAgeGroups.length > 0) {
@@ -224,7 +224,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             type: GroupType.EventRegistration,
             key: 'groupId',
             wrapper: registrationWrapper,
-            relationFetcher: eventGroupsRelationFetcher({ periodId: quickFilterPeriodId, showCount: scope.type === 'all' }),
+            relationFetcher: eventGroupsRelationFetcher({ periodId: quickFilterPeriodId, showCount: scope.type === 'all', onlyReadable: true }),
         }));
     }
 

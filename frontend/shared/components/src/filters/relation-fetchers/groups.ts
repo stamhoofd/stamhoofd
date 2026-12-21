@@ -1,9 +1,12 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
 import { useFetchOrganizationRegistrationPeriods } from '#hooks/networking/useFetchOrganizationRegistrationPeriods';
 import { useFetchRegistrationPeriods } from '#hooks/networking/useFetchRegistrationPeriods';
+import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
+import type { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import type { Group, Organization, OrganizationRegistrationPeriod, RegistrationPeriodList, StamhoofdFilter } from '@stamhoofd/structures';
 import { GroupType, SortItemDirection } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { Ref } from 'vue';
 import { shallowRef } from 'vue';
 import { useGroupsObjectFetcher } from '../../fetchers/useGroupsObjectsFetcher';
@@ -130,17 +133,61 @@ export function withoutWaitingListPrefix(name: string) {
     return name;
 }
 
+/**
+ * Whether an admin can filter registrations on a group. The server refuses that filter for a group the admin cannot
+ * read, unless the group lets every admin see its registrations: the same groups the members menu shows.
+ *
+ * Only the server knows the permissions for some groups, so these stay choosable: a group of another organization, a
+ * group in a category of a period that is not loaded (yet), and a waiting list of an activity (loaded without its
+ * activity, which can give access to it).
+ *
+ * @param getPeriod The period of the organization with this id, or null when it is not loaded.
+ */
+export function canFilterOnGroup({ group, organization, auth, getPeriod }: { group: Group; organization: Organization | null; auth: ContextPermissions; getPeriod: (periodId: string) => OrganizationRegistrationPeriod | null }): boolean {
+    if (!organization || group.organizationId !== organization.id || group.settings.implicitlyAllowViewRegistrations) {
+        return true;
+    }
+    if (group.type !== GroupType.Membership && group.type !== GroupType.WaitingList) {
+        return auth.canAccessGroup(group, PermissionLevel.Read, organization);
+    }
+    const period = getPeriod(group.periodId);
+    if (!period && group.type === GroupType.Membership) {
+        return true;
+    }
+    if (group.type === GroupType.WaitingList && !group.parentGroup && !period?.groups.some(g => g.waitingList?.id === group.id)) {
+        return true;
+    }
+    return auth.canAccessGroup(group, PermissionLevel.Read, organization, period);
+}
+
+/**
+ * `canFilterOnGroup` for the organization and admin of the current context.
+ * @param getPeriod Without it, only the periods the organization already loaded are known.
+ */
+export function useCanFilterOnGroup(getPeriod?: (periodId: string) => OrganizationRegistrationPeriod | null) {
+    const auth = useAuth();
+    const organization = useOrganization();
+    const getLoadedPeriod = (periodId: string) => {
+        const loaded = organization.value ? [organization.value.period, ...(organization.value.periods?.organizationPeriods ?? [])] : [];
+        return loaded.find(period => period.period.id === periodId) ?? null;
+    };
+    return (group: Group) => canFilterOnGroup({ group, organization: organization.value, auth, getPeriod: getPeriod ?? getLoadedPeriod });
+}
+
 export function useGroupsRelationFetcher() {
     const fetcher = useGroupsObjectFetcher({ requiredFilter: {
         deletedAt: null,
     } });
     const fetchRegistrationPeriods = useFetchRegistrationPeriods();
     const periods = useOrganizationPeriods();
+    const canChooseGroup = useCanFilterOnGroup(periods.get);
 
     /**
      * @param showCount Set to false when the table that uses the filter can return fewer members than the group has.
+     * @param onlyReadable Only list the groups the admin can read, for a filter on registrations that the server
+     * checks (`canFilterOnGroup`).
      */
-    return ({ periodId, type, defaultPeriodId, isPeriodRequired, organizationIds, showCount = true }: { periodId?: string; type?: GroupType | GroupType[]; defaultPeriodId?: string; isPeriodRequired?: boolean; organizationIds?: string[]; showCount?: boolean } = {}) => {
+    return ({ periodId, type, defaultPeriodId, isPeriodRequired, organizationIds, showCount = true, onlyReadable = false }: { periodId?: string; type?: GroupType | GroupType[]; defaultPeriodId?: string; isPeriodRequired?: boolean; organizationIds?: string[]; showCount?: boolean; onlyReadable?: boolean } = {}) => {
         const filter: StamhoofdFilter = {};
 
         if (type) {
@@ -218,6 +265,7 @@ export function useGroupsRelationFetcher() {
             // Initials of the group, not a “W” of “Wachtlijst” for every waiting list
             getInitials: group => getGroupInitials(group, getGroupName(group)),
             getCount: showCount ? group => group.getMemberCount() : undefined,
+            canChoose: onlyReadable ? canChooseGroup : undefined,
             filter,
             subFilter,
             sort: [{ key: 'name', order: SortItemDirection.ASC }, { key: 'periodId', order: SortItemDirection.ASC }],

@@ -41,6 +41,17 @@ describe('RelationFetcher', () => {
         ]);
     });
 
+    test('leaves out the objects the user cannot choose', () => {
+        const relationFetcher = new RelationFetcher<Item, string>({
+            fetcher: {} as ObjectFetcher<Item>,
+            getName: item => item.name,
+            getValue: item => item.id,
+            canChoose: item => item.id !== 'kapoenen',
+        });
+
+        expect(relationFetcher.resultsToOptions(items).map(option => option.value)).toEqual(['welpen']);
+    });
+
     test('adds the image of an object to its option, and no image when the object has none', () => {
         const options = createRelationFetcher().resultsToOptions(items);
 

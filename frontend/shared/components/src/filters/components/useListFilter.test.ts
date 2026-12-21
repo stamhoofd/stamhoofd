@@ -148,6 +148,25 @@ describe('useListFilter', () => {
         expect(fetcher.reset).not.toHaveBeenCalled();
     });
 
+    test('an error that refuses a filter, such as on a group the admin cannot read, offers to clear the filter', async () => {
+        const error = new SimpleError({ code: 'permission_denied', message: 'You do not have access to this group', human: 'Je hebt geen toegang tot leden uit Kapoenen' });
+        const { builtFilter, fetcher } = await renderList(1000, { groupId: { $in: ['kapoenen'] } }, { defaultFilter: null, error });
+        await expect.element(page.getByText('Je hebt geen toegang tot leden uit Kapoenen')).toBeVisible();
+        expect(page.getByRole('button', { name: 'Opnieuw' }).elements()).toHaveLength(0);
+
+        await page.getByRole('button', { name: 'Filter wissen' }).click();
+        expect(builtFilter.value).toBeNull();
+        expect(fetcher.reset).not.toHaveBeenCalled();
+    });
+
+    test('an error that refuses the list without a filter offers to try again', async () => {
+        const error = new SimpleError({ code: 'permission_denied', message: 'No access', human: 'Je hebt geen toegang' });
+        await renderList(1000, null, { defaultFilter: null, error });
+        await expect.element(page.getByText('Je hebt geen toegang')).toBeVisible();
+        expect(page.getByRole('button', { name: /wissen/ }).elements()).toHaveLength(0);
+        expect(page.getByRole('button', { name: 'Opnieuw' }).elements()).toHaveLength(1);
+    });
+
     test('an error with known filters offers to try again', async () => {
         const error = new SimpleError({ code: 'internal_error', message: 'Er ging iets mis' });
         const { fetcher } = await renderList(1000, { groupId: { $in: ['welpen'] } }, { defaultFilter: null, error });
