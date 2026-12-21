@@ -27,28 +27,28 @@ describe('Playwright CI aggregation', () => {
         await rm(directory, { recursive: true, force: true });
     });
 
-    it('accepts four successful shard reports', async () => {
-        await createReports(4);
+    it('accepts six successful shard reports', async () => {
+        await createReports(6);
 
         expect(() => check('success')).not.toThrow();
     });
 
     it.each(['failure', 'cancelled', 'skipped'])(
-        'fails when the matrix result is %s, even with four reports',
+        'fails when the matrix result is %s, even with six reports',
         async (result) => {
-            await createReports(4);
+            await createReports(6);
 
             expect(() => check(result)).toThrow();
         },
     );
 
-    it.each([0, 3, 5])('rejects a successful matrix with %s reports', async (count) => {
+    it.each([0, 5, 7])('rejects a successful matrix with %s reports', async (count) => {
         await createReports(count);
 
         expect(() => check('success')).toThrow();
     });
 
-    it.each(['Playwright Tests', 'Playwright Tests (shard 1/4)', 'Playwright Tests (shard 4/4)'])(
+    it.each(['Playwright Tests', 'Playwright Tests (shard 1/6)', 'Playwright Tests (shard 6/6)'])(
         'recognizes previous failure %s',
         (failed) => {
             expect(() =>
