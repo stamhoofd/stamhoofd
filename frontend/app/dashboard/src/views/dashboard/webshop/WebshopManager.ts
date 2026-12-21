@@ -400,11 +400,10 @@ export class WebshopManager {
     }
 
     /**
-     * Get all orders with patched tickets.
+     * Load the seating plan with patched tickets. A failed payment refresh only hides that reservation.
      */
     async getAllOrdersWithPatchedTickets(): Promise<PrivateOrderWithTickets[]> {
-        await this.orders.refreshInvalidatedCandidates(null);
-        const allOrders = await this.orders.getAllRaw();
+        const allOrders = await this.orders.getAllRaw({ skipStalePayments: true });
 
         const db = await this.database.get();
         const openTransaction = db.transaction([WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');

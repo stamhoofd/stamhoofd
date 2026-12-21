@@ -379,9 +379,12 @@ export class WebshopOrdersRepo {
         }
     }
 
-    async getAllRaw(): Promise<any []> {
+    async getAllRaw({ skipStalePayments = false } = {}): Promise<any []> {
         try {
-            return await this.store.getAllRaw();
+            if (skipStalePayments) {
+                await this.refreshInvalidatedCandidates(null, undefined, { skipStalePayments });
+            }
+            return await this.store.getAllRaw({ skipStalePayments });
         } catch (e) {
             throw orderLoadingError(e);
         }
@@ -476,14 +479,14 @@ export class WebshopOrdersRepo {
         return unresolved;
     }
 
-    async refreshInvalidatedCandidates(ids: ReadonlySet<string> | null, signal?: AbortSignal) {
+    async refreshInvalidatedCandidates(ids: ReadonlySet<string> | null, signal?: AbortSignal, { skipStalePayments = false } = {}) {
         const candidates = ids ?? await this.store.getIndexedOrderIds();
         for (const id of candidates) {
             signal?.throwIfAborted();
             const marker = await this.store.paymentInvalidation(id);
             if (marker || this.store.needsPaymentRefresh(id)) {
                 const fresh = await this.fetchAndNotify(id, marker).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
-                if (!fresh) {
+                if (!fresh && !skipStalePayments) {
                     throw new StalePaymentError(id, marker ?? undefined);
                 }
             }
@@ -1615,7 +1618,7 @@ export class OrdersStore {
         });
     }
 
-    async getAllRaw(): Promise<any []> {
+    async getAllRaw({ skipStalePayments = false } = {}): Promise<any []> {
         const db = await this.database.get();
 
         const orders = await new Promise<StoredOrder[]>((resolve, reject) => {
@@ -1633,10 +1636,18 @@ export class OrdersStore {
 
             request.onsuccess = () => resolve(request.result);
         });
+        const current: StoredOrder[] = [];
         for (const order of orders) {
-            await this.assertPaymentCurrent(order.value.id);
+            try {
+                await this.assertPaymentCurrent(order.value.id);
+                current.push(order);
+            } catch (error) {
+                if (!skipStalePayments || !(error instanceof StalePaymentError)) {
+                    throw error;
+                }
+            }
         }
-        return orders;
+        return current;
     }
 
     async clear(snapshot?: PaymentSnapshot): Promise<void> {
