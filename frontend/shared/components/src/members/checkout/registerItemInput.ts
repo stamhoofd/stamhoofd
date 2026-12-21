@@ -36,12 +36,12 @@ export function getRegisterItemMissingData(item: RegisterItem, context: SessionC
     const checkPermissions = context.user ? { user: context.user, level: PermissionLevel.Write } : undefined;
     const scope = {
         scopeGroups: [item.group],
-        // Only a national register number that the current user is allowed to fill in for the organization of the activity
+        // Only a national register number that the current user is allowed to fill in for the organizations of the items in the cart
         checkPermissions,
     };
 
     // With tax certificates, the national register numbers are asked in the tax certificate step, which admins can save without them.
-    // Not scoped to the activity, the same as MemberGeneralStep and EditMemberGeneralBox, which skip the national register number then.
+    // Not scoped to the activity and with the same permission check as EditMemberGeneralBox, which hides the national register number input then.
     const taxCertificates = member.isPropertyEnabled('taxCertificates', { checkPermissions });
     const missing = member.getMissingRequiredProperties(scope)
         .filter(p => !(taxCertificates && (p.property === 'nationalRegisterNumber' || p.property === 'parents.nationalRegisterNumber')))

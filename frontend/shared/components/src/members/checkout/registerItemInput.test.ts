@@ -176,6 +176,27 @@ describe('getRegisterItemMissingData', () => {
         expect(getRegisterItemMissingData(item, noUser)).toEqual([]);
     });
 
+    test('does not report the national register number when the admin may enable tax certificates for a severe disability', () => {
+        // At 15, a member only needs a tax certificate with a severe disability, which only admins with full access can enable
+        const item = createItem({
+            details: { birthDay: yearsAgo(15) },
+            localConfiguration: { taxCertificates: true },
+            activityConfiguration: { nationalRegisterNumber: new PropertyFilter(null, {}) },
+        });
+        const localOrganizationId = item.member.patchedMember.registrations[0].organizationId;
+        const user = UserWithMembers.create({
+            email: 'admin@example.com',
+            permissions: UserPermissions.create({
+                organizationPermissions: new Map([
+                    [localOrganizationId, Permissions.create({ level: PermissionLevel.Full })],
+                    [item.organization.id, Permissions.create({ level: PermissionLevel.Full })],
+                ]),
+            }),
+        });
+        expect(item.member.isPropertyEnabled('taxCertificates')).toBe(false);
+        expect(getRegisterItemMissingData(item, { user } as unknown as SessionContext)).toEqual([]);
+    });
+
     test('reports nothing for admins of the organization of the activity', () => {
         const item = createItem({ activityConfiguration: { emergencyContacts: new PropertyFilter(null, {}) }, sameOrganization: true });
         expect(item.checkout.isAdminFromSameOrganization).toBe(true);
