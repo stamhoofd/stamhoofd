@@ -69,6 +69,7 @@ const preview = computed(() => props.webshopManager.preview);
 const webshop = computed(() => props.webshopManager.webshop);
 const loading = ref(false);
 const orders = ref([]) as Ref<PrivateOrderWithTickets[]>;
+const ordersById = computed(() => new Map(orders.value.map(order => [order.id, order])));
 const selectedProductId = ref<string | null>(null);
 const requestOwner = useRequestOwner();
 const isLoadingOrders = ref(true);
@@ -81,10 +82,38 @@ const selectedProduct = computed({
     },
 });
 
-const onNewOrders = async (orders: PrivateOrder[]) => {
-    // Search for the orders and replace / add them
-    for (const order of orders) {
-        putOrder(order);
+const onNewOrders = async (updates: PrivateOrder[]) => {
+    const signal = props.webshopManager.syncSignal;
+    const added: PrivateOrderWithTickets[] = [];
+    const current = ordersById.value;
+    for (const order of updates) {
+        const existing = current.get(order.id);
+        if (existing) {
+            existing.set(order);
+        } else {
+            added.push(PrivateOrderWithTickets.create(order));
+        }
+    }
+    if (added.length) {
+        orders.value.push(...added);
+        if (preview.value.hasTickets) {
+            // The ticket cursor can already be ahead of the order download.
+            const ids = added.map(order => order.id);
+            try {
+                const tickets = await props.webshopManager.tickets.getForOrders(ids, signal);
+                if (signal.aborted) {
+                    return;
+                }
+                for (const [index, id] of ids.entries()) {
+                    ordersById.value.get(id)?.addTickets(tickets[index]);
+                }
+            } catch (error) {
+                if (isSyncCancelled(signal, error)) {
+                    return;
+                }
+                throw error;
+            }
+        }
     }
 
     // If we received new orders, the webshop will also have changed reserved seats for the products
@@ -116,7 +145,7 @@ function created() {
     const tickets = props.webshopManager.tickets;
     tickets.eventBus.addListener(requestOwner, 'fetched', async (downloaded) => {
         const signal = props.webshopManager.syncSignal;
-        const byOrder = new Map(orders.value.map(order => [order.id, order]));
+        const byOrder = ordersById.value;
         const current = await tickets.withPendingPatches(downloaded.filter(ticket => byOrder.has(ticket.orderId)));
         if (signal.aborted) {
             return;
@@ -273,20 +302,6 @@ function onHoverSeat(seat: ReservedSeat) {
         }
     }
     highlightedSeats.value = [];
-}
-
-/**
-     * Insert or update an order
-     */
-function putOrder(order: PrivateOrder) {
-    for (const _order of orders.value) {
-        if (order.id === _order.id) {
-            // replace data without affecting reference or tickets
-            _order.set(order);
-            return;
-        }
-    }
-    orders.value.push(PrivateOrderWithTickets.create(order));
 }
 
 async function loadOrders() {

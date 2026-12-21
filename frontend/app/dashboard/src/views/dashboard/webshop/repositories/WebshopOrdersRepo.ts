@@ -61,6 +61,7 @@ export class WebshopOrdersRepo {
     readonly eventBus = new EventBus<string, PrivateOrder[]>();
 
     private readonly store: OrdersStore;
+    private readonly database: WebshopDatabase;
     private readonly sync = new SharedSync();
     readonly apiClient: WebshopOrdersApiClient;
     private readonly tickets: WebshopTicketsRepo;
@@ -94,6 +95,7 @@ export class WebshopOrdersRepo {
 
     constructor({ database, context, settingsStore, webshopId, tickets, getSyncSignal }: { database: WebshopDatabase; context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string; tickets: WebshopTicketsRepo; getSyncSignal: () => AbortSignal }) {
         this.getSyncSignal = getSyncSignal;
+        this.database = database;
         this.apiClient = new WebshopOrdersApiClient({ context, settingsStore, webshopId });
         this.store = new OrdersStore({ database });
         this.tickets = tickets;
@@ -386,42 +388,54 @@ export class WebshopOrdersRepo {
     async putPatches(patches: PatchableArrayAutoEncoder<PrivateOrder>, onRefreshFailure?: (confirmed: readonly PrivateOrder[]) => void) {
         const signal = this.getSyncSignal();
         const orderIds = new Set(patches.getPatches().map(patch => patch.id));
-        const payments = await this.store.paymentSnapshot({ orderIds });
-        const patched = await this.apiClient.putPatches(patches);
-        try {
-            return await this.storePatchedOrders(patched, payments, signal);
-        } catch (error) {
-            if (onRefreshFailure) {
-                reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
-                onRefreshFailure(patched);
-                // A confirmed deletion must still close open views and replace personal data.
-                // Other orders remain blocked until their payment data can be verified.
-                const deleted = patched.filter(order => order.status === OrderStatus.Deleted);
-                if (deleted.length) {
-                    await this.eventBus.sendEvent('deleted', deleted).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+        const payments = await this.store.paymentSnapshot({ orderIds, signal });
+        signal.throwIfAborted();
+        return this.database.withWriteConnection(async (db) => {
+            const patched = await this.apiClient.putPatches(patches);
+            try {
+                return await this.storePatchedOrders(patched, payments, signal, db);
+            } catch (error) {
+                if (signal.aborted) {
+                    // The server already committed this PATCH. A retry could duplicate an order.
+                    return patched;
                 }
-                return deleted;
+                if (onRefreshFailure) {
+                    reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
+                    onRefreshFailure(patched);
+                    // A confirmed deletion must still close open views and replace personal data.
+                    // Other orders remain blocked until their payment data can be verified.
+                    const deleted = patched.filter(order => order.status === OrderStatus.Deleted);
+                    if (deleted.length) {
+                        await this.eventBus.sendEvent('deleted', deleted).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+                    }
+                    return deleted;
+                }
+                if (!patches.getPuts().length) {
+                    throw error;
+                }
+                // The server already created the order. A retry from the editor would create another one.
+                reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
+                return patched;
             }
-            if (!patches.getPuts().length) {
-                throw error;
-            }
-            // The server already created the order. A retry from the editor would create another one.
-            reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
-            return patched;
-        }
+        });
     }
 
-    private async storePatchedOrders(patched: PrivateOrder[], payments: PaymentSnapshot, signal: AbortSignal) {
+    private async storePatchedOrders(patched: PrivateOrder[], payments: PaymentSnapshot, signal: AbortSignal, db: IDBDatabase | null) {
         const verify = new Map<string, string | null>();
         try {
-            await this.store.putAll(patched, { snapshot: { ...payments, verify } });
+            if (!db && signal.aborted) {
+                throw signal.reason;
+            }
+            await this.store.putAll(patched, { snapshot: { ...payments, verify }, connection: db });
         } catch (e) {
-            reportCaughtException('browser.dashboard.webshop_orders_repo')(e);
+            if (!signal.aborted) {
+                reportCaughtException('browser.dashboard.webshop_orders_repo')(e);
+            }
             // An older recovery must not acknowledge this failed PATCH, even for an already marked order.
             await this.store.invalidatePayments(patched.map(order => order.id), { baseRevision: payments.revision, payments: new Map() });
             const pendingTokens = this.store.pendingPaymentTokens();
             for (const order of patched) {
-                verify.set(order.id, await this.store.paymentInvalidation(order.id, pendingTokens));
+                verify.set(order.id, await this.store.paymentInvalidation(order.id, pendingTokens, undefined, signal));
             }
         }
 
@@ -436,7 +450,10 @@ export class WebshopOrdersRepo {
 
         const accepted = verify.size ? new Map(patched.map(order => [order.id, order])) : undefined;
         if (accepted) {
-            await this.verifyOrders(verify, accepted, payments.revision);
+            await this.verifyOrders(verify, accepted, payments.revision, signal);
+        }
+        if (signal.aborted) {
+            return patched;
         }
         try {
             if (accepted) {
@@ -452,12 +469,14 @@ export class WebshopOrdersRepo {
             }
             // A verification GET can overlap a failed payment write for any order in the batch.
             const markers = this.store.paymentMarkerIndex();
-            await Promise.all(patched.map(order => this.store.assertPaymentCurrent(order.id, markers)));
+            await Promise.all(patched.map(order => this.store.assertPaymentCurrent(order.id, markers, undefined, signal)));
         } catch (error) {
+            signal.throwIfAborted();
             // The PATCH was committed, but its results are no longer safe to publish.
             await this.eventBus.sendEvent('invalidated', []);
             throw error;
         }
+        signal.throwIfAborted();
         const fetched = patched.filter(order => order.status !== OrderStatus.Deleted);
         const deleted = patched.filter(order => order.status === OrderStatus.Deleted);
         if (fetched.length) {
@@ -2102,14 +2121,15 @@ export class OrdersStore {
         return revisions;
     }
 
-    async putAll(orders: PrivateOrder[], { paymentTransaction, payments, syncRevisions, snapshot, syncState }: {
+    async putAll(orders: PrivateOrder[], { paymentTransaction, payments, syncRevisions, snapshot, syncState, connection }: {
+        connection?: IDBDatabase | null;
         syncState?: SyncState;
         paymentTransaction?: IDBTransaction;
         payments?: Map<string, PrivatePayment>;
         syncRevisions?: Map<string, number>;
         snapshot?: PaymentSnapshot;
     } = {}) {
-        const transaction = paymentTransaction ?? (await this.database.get()).transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
+        const transaction = paymentTransaction ?? (connection ?? await this.database.get()).transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
         const settings = transaction.objectStore(WebshopSettingsStore.storeName);
         const key = WebshopSettingsKeys.OrdersPaymentRevision;
         const revision = await requestResult<number | undefined>(settings.get(key));

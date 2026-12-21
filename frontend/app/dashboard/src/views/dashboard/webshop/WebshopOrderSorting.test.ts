@@ -2474,7 +2474,7 @@ describe('Local webshop order sorting', () => {
             expect(fetched).toHaveBeenCalledOnce();
             expect(await store.paymentInvalidation(displayed.id)).toBeFalsy();
         }
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
     });
 
     it('waits for payment verification when downloading the next page fails', async () => {
@@ -2542,7 +2542,7 @@ describe('Local webshop order sorting', () => {
         onTestFinished(() => manager.orders.eventBus.removeListener(invalidated));
         await expect(manager.orders.putPatches(patches)).resolves.toMatchObject([{ id: draft.id, number: 17 }]);
         expect(submit).toHaveBeenCalledOnce();
-        expect(read).toHaveBeenCalledExactlyOnceWith(draft.id);
+        expect(read).toHaveBeenCalledExactlyOnceWith(draft.id, manager.syncSignal);
         expect(invalidated).toHaveBeenCalledOnce();
         read.mockClear().mockResolvedValueOnce(created.clone());
         if (mode === 'list' || mode === 'count' || mode === 'ungrouped') {
@@ -2704,7 +2704,7 @@ describe('Local webshop order sorting', () => {
             }
             expect(invalidated).toHaveBeenCalledTimes(change.startsWith('invalidate') ? 1 : 0);
             expect(verify.mock.calls.map(([id]) => id)).toEqual(aborted ? [] : [displayed.id]);
-            expect(batch.mock.calls).toEqual(aborted ? [[[displayed.id, other.id]]] : []);
+            expect(batch.mock.calls).toEqual(aborted ? [[[displayed.id, other.id], manager.syncSignal]] : []);
         } finally {
             manager.orders.eventBus.removeListener(deleted);
             manager.orders.eventBus.removeListener(invalidated);
@@ -4111,7 +4111,7 @@ describe('Local webshop order sorting', () => {
         const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValueOnce(new Error('Verification offline'));
         await builder.markAs([displayed], OrderStatus.Canceled);
         expect(submit).toHaveBeenCalledOnce();
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
         expect(displayed.status).toBe(OrderStatus.Canceled);
         expect(reload).toHaveBeenCalledOnce();

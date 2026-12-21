@@ -197,6 +197,13 @@ export class WebshopTicketsRepo {
         return patchedTickets.filter(t => !t.deletedAt);
     }
 
+    async getForOrders(ids: string[], signal: AbortSignal) {
+        signal.throwIfAborted();
+        const transaction = await this.ticketReadTransaction();
+        signal.throwIfAborted();
+        return Promise.all(ids.map(id => this.getForOrder(id, true, transaction)));
+    }
+
     private async ticketReadTransaction() {
         const db = await this.database.get();
         return db.transaction([WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');
@@ -279,7 +286,12 @@ export class WebshopTicketsRepo {
                 if (!patches.length || signal?.aborted) {
                     return;
                 }
-                await this.database.withWriteConnection(db => this.patchAllTickets({ db, patches }, signal));
+                await this.database.withWriteConnection((db) => {
+                    if (!db) {
+                        throw new DOMException('Webshop closed', 'AbortError');
+                    }
+                    return this.patchAllTickets({ db, patches }, signal);
+                });
             }
         } catch (error) {
             // Keep unsent scans for the next sync when offline or closing the webshop.

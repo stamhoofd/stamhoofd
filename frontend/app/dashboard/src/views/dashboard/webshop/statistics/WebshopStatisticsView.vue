@@ -234,7 +234,7 @@ async function createGroupedChart(range: DateOption, dataGenerator: (callback: (
 }
 
 async function loadOrderGraph(range: DateOption, type: 'revenue' | 'count'): Promise<Graph> {
-    console.log('Loading ' + type + ' graph');
+    const signal = props.webshopManager.syncSignal;
     const orderIds = new Set<string>();
 
     return await createGroupedChart(range, async (callback) => {
@@ -263,6 +263,7 @@ async function loadOrderGraph(range: DateOption, type: 'revenue' | 'count'): Pro
 }
 
 async function loadScanGraph(range: DateOption, filterVouchers: boolean): Promise<Graph> {
+    const signal = props.webshopManager.syncSignal;
     return await createGroupedChart(range, async (callback) => {
         const orderIds = new Set<string>();
 
@@ -284,6 +285,7 @@ async function loadScanGraph(range: DateOption, filterVouchers: boolean): Promis
                 }
             } });
 
+        signal.throwIfAborted();
         await props.webshopManager.tickets.streamAll((ticket: TicketPrivate) => {
             if (ticket.scannedAt && orderIds.has(ticket.orderId)) {
                 if (filterVouchers) {
@@ -302,7 +304,7 @@ async function loadScanGraph(range: DateOption, filterVouchers: boolean): Promis
                 // Only count tickets for not canceled orders
                 return callback(1, ticket.scannedAt);
             }
-        });
+        }, signal);
     });
 }
 

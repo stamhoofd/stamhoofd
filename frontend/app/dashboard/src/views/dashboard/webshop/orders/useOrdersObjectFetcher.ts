@@ -334,6 +334,14 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             if (signal && (localReset || (local && !local.aborted && (local === signal || !reloadRows)))) {
                 return false;
             }
+            // Clearing a filter discards the table total. If the last cache was empty,
+            // wait for the download unless another tab has already stored orders.
+            if (this.isOffline && allowCachedRead && total?.count === 0) {
+                const lifetime = manager.syncSignal;
+                allowCachedRead = await manager.orders.countAll() > 0;
+                lifetime.throwIfAborted();
+                signal?.throwIfAborted();
+            }
             if (this.isOffline ? !allowCachedRead : this.lastInternetLoad === 0) {
                 if (!reloadRows || !signal) {
                     return this.loadFromInternet(signal);

@@ -527,6 +527,9 @@ it.each(['scanner', 'stream'])('keeps IndexedDB closed during a local payment ch
     const key = manager.database.databaseName + ':payment-refresh:' + id;
     if (step === 'stream') {
         manager.database.setUnsavedPayments(id, { baseRevision: 0, token: crypto.randomUUID(), payments: new Map() });
+    } else {
+        await Storage.keyValue.setItem(key, crypto.randomUUID());
+        onTestFinished(() => Storage.keyValue.removeItem(key));
     }
     const signal = manager.syncSignal;
     const get = Storage.keyValue.getItem.bind(Storage.keyValue);

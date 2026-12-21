@@ -189,15 +189,16 @@ export class WebshopDatabase {
     }
 
     /** A submitted write must be acknowledged on the same connection even if the view closes. */
-    async withWriteConnection(write: (db: IDBDatabase) => Promise<void>) {
-        const db = await this.get();
-        if (db !== this._database) {
-            throw new DOMException('Webshop closed', 'AbortError');
+    async withWriteConnection<T>(write: (db: IDBDatabase | null) => Promise<T>): Promise<T> {
+        const db = this._database;
+        if (!db) {
+            // An order can still be submitted online when the local cache is unavailable.
+            return write(null);
         }
         const writes = this.writes;
         writes.set(db, (writes.get(db) ?? 0) + 1);
         try {
-            await write(db);
+            return await write(db);
         } finally {
             const remaining = writes.get(db)! - 1;
             if (remaining) {
