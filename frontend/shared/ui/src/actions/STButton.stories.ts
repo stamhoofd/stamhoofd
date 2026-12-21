@@ -119,6 +119,13 @@ export const FullWidth: Story = {
     }),
 };
 
+export const TrailingContent: Story = {
+    render: () => ({
+        components: { STButton },
+        template: '<STButton variant="primary">Verder<template #trailing><span class="bubble">3</span></template></STButton>',
+    }),
+};
+
 export const Link: Story = {
     render: () => ({
         components: { STButton },

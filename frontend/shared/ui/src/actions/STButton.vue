@@ -20,6 +20,7 @@
             <template v-if="variant !== 'icon'">
                 <STIcon v-if="icon" :name="icon" :size="iconSize" />
                 <span v-if="$slots.default"><slot /></span>
+                <slot name="trailing" />
             </template>
             <span v-if="loading" class="st-button-spinner">
                 <STSpinner />
@@ -34,6 +35,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import STProgressOutline from '../feedback/STProgressOutline.vue';
 import STSpinner from '../feedback/STSpinner.vue';
 import STIcon from '../typography/STIcon.vue';
+import { isWaiting } from './isWaiting';
 
 defineOptions({
     inheritAttrs: false,
@@ -76,7 +78,7 @@ const props = withDefaults(defineProps<{
      * For an action that cannot be undone, so the user does not confirm it by reflex.
      *
      * The view that owns the action sets it, e.g. when it opens a dialog, and passes the same time to every
-     * button of that action. The button only blocks its own click: check `Date.now() < availableAt` in the
+     * button of that action. The button only blocks its own click: check `isWaiting(availableAt)` in the
      * handler as well when the action also starts from a shortcut or a form submit.
      */
     availableAt?: number;
@@ -96,6 +98,8 @@ const props = withDefaults(defineProps<{
 defineSlots<{
     /** The text of the button. Not shown for icon buttons. */
     default?: () => unknown;
+    /** A trailing icon or badge beside the label. */
+    trailing?: () => unknown;
 }>();
 
 const emit = defineEmits<{
@@ -113,7 +117,7 @@ let frame: number | undefined;
 
 function tick() {
     now.value = Date.now();
-    frame = props.availableAt !== undefined && now.value < props.availableAt ? requestAnimationFrame(tick) : undefined;
+    frame = isWaiting(props.availableAt, now.value) ? requestAnimationFrame(tick) : undefined;
 }
 
 watch(() => props.availableAt, (availableAt) => {
@@ -137,10 +141,10 @@ onBeforeUnmount(() => {
     }
 });
 
-const waiting = computed(() => props.availableAt !== undefined && now.value < props.availableAt);
+const waiting = computed(() => isWaiting(props.availableAt, now.value));
 
 const progress = computed(() => {
-    if (!waiting.value || props.availableAt === undefined) {
+    if (!waiting.value || props.availableAt === undefined || props.availableAt - since.value < MIN_ANIMATED_WAIT) {
         return 100;
     }
     const elapsed = Math.min(1, Math.max(0, (now.value - since.value) / (props.availableAt - since.value)));
@@ -274,6 +278,9 @@ function onClick(event: MouseEvent) {
 // The colors of a disabled button
 .st-button-delay {
     display: inline-flex;
+    // The toolbar can stretch a single action, including its outline.
+    flex-grow: var(--st-toolbar-action-grow, 0);
+    width: var(--st-toolbar-action-width, auto);
     color: $color-gray-2;
 
     // The button fills the outline when a parent stretches it, e.g. in a column of buttons
