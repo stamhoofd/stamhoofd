@@ -85,3 +85,14 @@ export const WithFooter: Story = {
             </STListItem>`,
     }),
 };
+
+/**
+ * A row that is not selectable as a whole, but tracks its own pressed state (such as `STCheckboxListItem` with
+ * `usePressed`), passes it to `pressed`. While true, the row shows the darker background of a pressed selectable row.
+ */
+export const Pressed: Story = {
+    args: {
+        pressed: true,
+    },
+    render: Default.render,
+};

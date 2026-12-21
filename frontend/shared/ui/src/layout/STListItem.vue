@@ -51,7 +51,8 @@ const props = withDefaults(
         disabled?: boolean;
         /**
          * For a row that is not selectable as a whole but tracks its own pressed state, such as with `usePressed`: shows
-         * the pressed state of a selectable row (a darker background that fades out) while true. Leave it out for other rows.
+         * the pressed state of a selectable row (a darker background that fades out) while true. Leave it out for rows
+         * without a pressed state: `false` still adds the background, so it can fade out.
          */
         pressed?: boolean;
     }>(),
