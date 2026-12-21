@@ -91,6 +91,9 @@ export function useTableSelection<Value extends TableListable>(
     } | null>(null);
     // A page reload must not approve a replacement order in an inverse selection.
     const staleExclusions = ref(false);
+    // A bulk read may reset the page before it can report a stale selection.
+    // Only a new choice or query should detach that check from the current selection.
+    let selectionRevision = 0;
     watch(() => props.tableObjectFetcher.staleSelectionGeneration, () => {
         if (!markedRowsAreSelected.value && (grouped.value || selectedInGroup.value)) {
             staleExclusions.value = true;
@@ -130,6 +133,7 @@ export function useTableSelection<Value extends TableListable>(
 
     // A Shift range can be applied before the new query's exclusion count starts.
     watch([() => props.tableObjectFetcher.filter, () => props.tableObjectFetcher.searchQuery], () => {
+        selectionRevision++;
         if (!markedRowsAreSelected.value && markedRows.size && !lastExclusion.value) {
             marksOutsideFilter.value = null;
         }
@@ -445,6 +449,7 @@ export function useTableSelection<Value extends TableListable>(
 
     let pendingMenu: AbortController | undefined;
     function setAllSelected(selected: boolean) {
+        selectionRevision++;
         staleExclusions.value = false;
         resetMarkedCount();
         markedRowsAreSelected.value = !selected;
@@ -530,6 +535,7 @@ export function useTableSelection<Value extends TableListable>(
         const table = props.tableObjectFetcher;
         const awaitingPage = table.fetchingData || table.errorState || table.retryTimer || (table.nextRequest && !table.objects.length);
         const explicitGroupSelection = selectedInGroup.value;
+        const revision = selectionRevision;
         const versioned = grouped.value || explicitGroupSelection || fetcher.preserveExplicitSelection === 'local';
         const isPageCurrent = versioned ? table.selectionVersionCheck ?? (awaitingPage ? null : undefined) : undefined;
         const hasLoadedAllRows = () => {
@@ -602,7 +608,7 @@ export function useTableSelection<Value extends TableListable>(
                 isRowCollapsed,
                 invalidateQuery,
                 onStaleSelection: () => {
-                    if (!markedRowsAreSelected.value && table.selectionVersionCheck === isPageCurrent
+                    if (!markedRowsAreSelected.value && revision === selectionRevision
                         && markedRows.size === customMarkedRows.length && customMarkedRows.every(row => markedRows.value.has(row.id))) {
                         staleExclusions.value = true;
                     }
@@ -1024,6 +1030,7 @@ export function useTableSelection<Value extends TableListable>(
     }
 
     function setInvisibleSelectionValue(value: Value, selected: boolean, range = false) {
+        selectionRevision++;
         pendingMenu?.abort();
         if (staleExclusions.value || (lastExclusion.value && (lastExclusion.value.queryChanged || !countController.value || !markedRows.value.has(value.id)))) {
             // A new choice must not carry an unconfirmed inverse selection into another query.

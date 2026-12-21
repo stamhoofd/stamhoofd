@@ -46,27 +46,30 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
     // Without explicit choices the export follows the filter, including orders that
     // start matching while the user is choosing columns.
     private async getFilteredExport(selection: TableActionSelection<PrivateOrderWithTickets>, options: FetchAllOptions<PrivateOrderWithTickets>) {
-        const { tickets, syncSignal } = this.builder.webshopManager;
-        let token = await tickets.getChangeToken(true);
+        const { orders, tickets, syncSignal } = this.builder.webshopManager;
+        const readVersion = () => Promise.all([orders.getChangeToken(), tickets.getChangeToken(true)]);
+        let [orderToken, ticketToken] = await readVersion();
         const current = selection.isPageCurrent && await selection.isPageCurrent();
         let items = current ? selection.cachedAllValues?.slice() : undefined;
         let fetched = false;
         const refresh = async (progress?: FetchAllOptions<PrivateOrderWithTickets>) => {
             for (let attempt = 0; attempt <= 2; attempt++) {
                 syncSignal.throwIfAborted();
-                const next = await tickets.getChangeToken(true);
+                const [nextOrders, nextTickets] = await readVersion();
                 syncSignal.throwIfAborted();
-                if (items && token === next) {
+                const changed = orderToken !== nextOrders || ticketToken !== nextTickets;
+                if (items && !changed) {
                     return items;
                 }
                 if (attempt === 2) {
                     break;
                 }
-                if (token !== next || (!fetched && !current)) {
+                if (changed || (!fetched && !current)) {
                     selection.invalidateQuery?.(true);
                 }
                 items = await this.fetchAll(new LimitedFilteredRequest({ ...selection.filter }), selection.fetcher, progress);
-                token = next;
+                orderToken = nextOrders;
+                ticketToken = nextTickets;
                 fetched = true;
             }
             throw ticketSelectionChanged();
@@ -124,7 +127,8 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
             }
             throw ticketSelectionChanged();
         };
-        result.items = await refresh(result.items);
+        // The live table array can outlast the dialog and retain every later scan through the refresher.
+        result.items = await refresh(result.items === selection.cachedAllValues ? result.items.slice() : result.items);
         ticketRefreshers.set(result.items, refresh);
         return result;
     }
