@@ -353,10 +353,15 @@ export class WebshopOrdersRepo {
             return await this.storePatchedOrders(patched, payments);
         } catch (error) {
             if (onRefreshFailure) {
-                // Only the submitted change is confirmed. Do not publish the whole response as current.
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
                 onRefreshFailure(patched);
-                return [];
+                // A confirmed deletion must still close open views and replace personal data.
+                // Other orders remain blocked until their payment data can be verified.
+                const deleted = patched.filter(order => order.status === OrderStatus.Deleted);
+                if (deleted.length) {
+                    await this.eventBus.sendEvent('deleted', deleted).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+                }
+                return deleted;
             }
             if (!patches.getPuts().length) {
                 throw error;

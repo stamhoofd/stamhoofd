@@ -3545,6 +3545,34 @@ describe('Local webshop order sorting', () => {
         expect(lookups).toHaveLength(ids.length);
     });
 
+    it.each([false, true])('clears the open order and announces a confirmed deletion when storage stays full (list: %s)', async (enabled) => {
+        const { manager, store, displayed, platform } = await usePaymentSelection(enabled);
+        const { builder } = paymentActions(manager, platform);
+        displayed.data.customer.firstName = 'Sam';
+        await store.putAll([displayed]);
+        const removed = displayed.clone();
+        removed.status = OrderStatus.Deleted;
+        removed.data.removePersonalData();
+        removed.number = null;
+        vi.spyOn(manager, 'backgroundReloadWebshop').mockImplementation(() => {});
+        vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+        vi.spyOn(manager.orders.apiClient, 'putPatches').mockResolvedValueOnce([removed]);
+        vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(removed.clone());
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValue(new DOMException('Full', 'QuotaExceededError'));
+        const deleted = vi.fn();
+        manager.orders.eventBus.addListener(deleted, 'deleted', deleted);
+        onTestFinished(() => {
+            write.mockRestore();
+            manager.orders.eventBus.removeListener(deleted);
+        });
+        await builder.markAs([displayed], OrderStatus.Deleted);
+        expect(write).toHaveBeenCalledTimes(2);
+        expect.soft(displayed.data.customer).toEqual(removed.data.customer);
+        expect.soft(displayed.number).toBeNull();
+        expect.soft(deleted).toHaveBeenCalledExactlyOnceWith([removed], 'deleted');
+        await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+    });
+
     it.each([false, true])('acknowledges a saved cancellation when local storage and verification fail (list: %s)', async (enabled) => {
         const { manager, store, displayed, platform, resultToasts } = await usePaymentSelection(enabled);
         const { builder } = paymentActions(manager, platform);
