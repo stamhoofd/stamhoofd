@@ -1,8 +1,11 @@
 import bancontact from '@stamhoofd/assets/images/partners/icons/bancontact.svg';
 import bancontactPay from '@stamhoofd/assets/images/partners/icons/bancontact-pay.svg';
 import ideal from '@stamhoofd/assets/images/partners/icons/ideal.svg';
-import { PaymentMethod, PaymentStatus, PaymentType } from '@stamhoofd/structures';
+import { decodeFilterFromUrl, encodeFilterForUrl } from '@stamhoofd/common-filters/StamhoofdFilterUrl';
+import { PaymentMethod, PaymentStatus, PaymentStatusHelper, PaymentType } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
+import { MultipleChoiceUIFilter } from '../MultipleChoiceUIFilter';
+import { getUIFilterPills } from '../UIFilterPillData';
 import { PaymentFilterBuilders } from './payments';
 
 describe('PaymentFilterBuilders', () => {
@@ -11,8 +14,38 @@ describe('PaymentFilterBuilders', () => {
             { value: PaymentStatus.Pending, icon: 'clock', color: 'warning' },
             { value: PaymentStatus.Failed, icon: 'error', color: 'error' },
             { value: PaymentStatus.Succeeded, icon: 'success', color: 'success' },
-            { value: PaymentStatus.Created, icon: 'clock', color: 'warning' },
         ]);
+    });
+
+    test('the status filter shows pending and created payments as one choice that keeps its selection in the URL', () => {
+        const builder = PaymentFilterBuilders.status;
+        const waiting = builder.multipleChoiceOptions.filter(o => o.name === PaymentStatusHelper.getNameCapitalized(PaymentStatus.Created));
+        expect(waiting).toHaveLength(1);
+
+        const filter = builder.create();
+        filter.selectedOptions = waiting;
+        expect(filter.build()).toEqual({ status: { $in: [PaymentStatus.Pending, PaymentStatus.Created] } });
+
+        const fromUrl = decodeFilterFromUrl(encodeFilterForUrl(filter.build()));
+        const restored = builder.fromFilter(fromUrl);
+        expect(restored).toBeInstanceOf(MultipleChoiceUIFilter);
+        expect((restored as MultipleChoiceUIFilter).selectedOptions).toEqual(waiting);
+        expect(getUIFilterPills(fromUrl, builder).map(pill => pill.value)).toEqual([waiting[0].name]);
+    });
+
+    test('the status filter reads a filter on only pending or only created payments as the waiting choice', () => {
+        const builder = PaymentFilterBuilders.status;
+        const waiting = builder.multipleChoiceOptions.find(o => o.value === PaymentStatus.Pending);
+
+        for (const status of [PaymentStatus.Pending, PaymentStatus.Created]) {
+            const restored = builder.fromFilter({ status: { $in: [status, PaymentStatus.Failed] } }) as MultipleChoiceUIFilter;
+            expect(restored.selectedOptions.map(o => o.value)).toEqual([PaymentStatus.Pending, PaymentStatus.Failed]);
+            expect(restored.selectedOptions[0]).toBe(waiting);
+        }
+
+        const inverted = builder.fromFilter({ $not: { status: { $in: [PaymentStatus.Pending, PaymentStatus.Created] } } }) as MultipleChoiceUIFilter;
+        expect(inverted.isInverted).toBe(true);
+        expect(inverted.selectedOptions).toEqual([waiting]);
     });
 
     test('the method filter shows the logo or icon of each method', () => {
