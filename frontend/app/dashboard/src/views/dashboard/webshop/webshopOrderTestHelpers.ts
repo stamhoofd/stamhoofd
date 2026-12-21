@@ -17,7 +17,11 @@ import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 export async function useTicketOrders(listEnabled = true, secondStatus = OrderStatus.Created) {
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     const request = vi.fn();
-    const manager = new WebshopManager({ authenticatedServer: { request } } as unknown as SessionContext, preview);
+    const manager = new WebshopManager({
+        user: { id: 'scanner' },
+        auth: { canAccessWebshopTickets: () => true },
+        authenticatedServer: { request },
+    } as unknown as SessionContext, preview);
     vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
     const sync = vi.spyOn(manager, 'syncAll').mockResolvedValue();
     vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();

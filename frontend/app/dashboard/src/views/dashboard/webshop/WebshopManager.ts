@@ -50,6 +50,9 @@ export class WebshopManager {
 
     private readonly context: SessionContext;
     private readonly webshopApiClient: WebshopApiClient;
+    // A full disk can prevent recording a denial. Share the fallback across managers
+    // of this webshop until a fresh check succeeds for the same user.
+    private static readonly unsavedDenials = new Map<string, string>();
     private readonly orderAccessKey: `orderAccessDenied:${string}` | undefined;
     readonly database: WebshopDatabase;
 
@@ -86,7 +89,7 @@ export class WebshopManager {
         this.orderAccessKey = context.user ? `orderAccessDenied:${context.user.id}` : undefined;
 
         const webshopId = preview.id;
-        const database = new WebshopDatabase({ webshopId });
+        const database = new WebshopDatabase({ webshopId, userId: context.user?.id });
         this.database = database;
 
         const settingsStore = new WebshopSettingsStore(database);
@@ -119,20 +122,37 @@ export class WebshopManager {
         }
     }
 
+    private get denialKey() {
+        return this.database.databaseName + ':' + this.orderAccessKey;
+    }
+
     async rememberOrderDenial(signal: AbortSignal) {
         signal.throwIfAborted();
         if (this.orderAccessKey) {
+            const token = crypto.randomUUID();
+            WebshopManager.unsavedDenials.set(this.denialKey, token);
             try {
-                await this.settings.set(this.orderAccessKey, crypto.randomUUID());
+                await this.settings.set(this.orderAccessKey, token);
+                if (WebshopManager.unsavedDenials.get(this.denialKey) === token) {
+                    WebshopManager.unsavedDenials.delete(this.denialKey);
+                }
             } catch (error) {
                 void reportException({ error, boundary: 'browser.dashboard.webshop_order_access', logger });
             }
         }
     }
 
+    private assertSameUser() {
+        if (this.database.userId !== this.context.user?.id) {
+            throw this.orderAccessError();
+        }
+    }
+
     async assertCachedOrderAccess(signal: AbortSignal) {
         signal.throwIfAborted();
-        if (this.orderAccessKey && await this.settings.get<string | boolean>(this.orderAccessKey)) {
+        const stored = this.orderAccessKey && await this.settings.get<string | boolean>(this.orderAccessKey);
+        this.assertSameUser();
+        if (stored || WebshopManager.unsavedDenials.has(this.denialKey)) {
             throw this.orderAccessError();
         }
         signal.throwIfAborted();
@@ -155,13 +175,16 @@ export class WebshopManager {
     async checkOrderAccess({ sync = false, onStoredDenial }: { sync?: boolean; onStoredDenial?: () => Promise<void> } = {}) {
         const signal = this.syncSignal;
         const key = this.orderAccessKey;
-        const denied = key && await this.settings.get<string | boolean>(key);
+        const unsaved = WebshopManager.unsavedDenials.get(this.denialKey);
+        const stored = key && await this.settings.get<string | boolean>(key);
+        const denied = stored || unsaved;
         signal.throwIfAborted();
         if (denied && onStoredDenial) {
             // Clear previously displayed rows before waiting on a potentially slow connection.
             await onStoredDenial();
             signal.throwIfAborted();
         }
+        this.assertSameUser();
         try {
             const access = this.trackOrderAccess(this.verifyOrderAccess(), signal);
             if (sync) {
@@ -184,14 +207,17 @@ export class WebshopManager {
             return this.assertCachedOrderAccess(signal);
         }
         signal.throwIfAborted();
-        if (key && denied) {
-            if (!await this.settings.clearDenialIfUnchanged(key, denied)) {
+        this.assertSameUser();
+        if (key && stored) {
+            if (!await this.settings.clearDenialIfUnchanged(key, stored)) {
                 throw this.orderAccessError();
             }
             signal.throwIfAborted();
-        } else {
-            await this.assertCachedOrderAccess(signal);
         }
+        if (unsaved && WebshopManager.unsavedDenials.get(this.denialKey) === unsaved) {
+            WebshopManager.unsavedDenials.delete(this.denialKey);
+        }
+        await this.assertCachedOrderAccess(signal);
     }
 
     private downloadUpdates(): Promise<void> {
@@ -535,7 +561,7 @@ export class WebshopManager {
     /**
      * Load the seating plan with patched tickets. A failed payment refresh only hides that reservation.
      */
-    async getAllOrdersWithPatchedTickets(onCached?: (orders: PrivateOrderWithTickets[]) => void): Promise<PrivateOrderWithTickets[]> {
+    async getAllOrdersWithPatchedTickets(onCached?: (orders: PrivateOrderWithTickets[]) => void | Promise<void>): Promise<PrivateOrderWithTickets[]> {
         const signal = this.syncSignal;
         const stale = new Set<string>();
         const cached = await this.readSeatingOrders(stale, signal);
@@ -543,7 +569,8 @@ export class WebshopManager {
         if (!stale.size) {
             return cached;
         }
-        onCached?.(cached);
+        await onCached?.(cached);
+        signal.throwIfAborted();
         await this.orders.refreshInvalidatedCandidates(stale, signal, { skipStalePayments: true });
         return this.readSeatingOrders(new Set(), signal);
     }

@@ -141,6 +141,17 @@ test.each(['offline', 'denied'])('clears the current table immediately after ano
     expect(table.objects).toEqual([]);
 });
 
+test('a different account cannot clear the original account’s denial on an open manager', async () => {
+    const { manager, context, request, revokeInAnotherTab } = await openShop();
+    await revokeInAnotherTab();
+    const original = context.user;
+    context.user = UserWithMembers.create({ email: 'next@example.com' });
+    await expect(manager.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+    context.user = original;
+    request.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    await expect(manager.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+});
+
 test('keeps a failed denial write in memory until the same user regains access', async () => {
     const { manager, second, request } = await openShop();
     vi.spyOn(manager.settings, 'set').mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'));

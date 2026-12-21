@@ -1,7 +1,7 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, ObjectData } from '@stamhoofd/common-encoding';
-import { isSimpleErrors } from '@stamhoofd/common-errors';
+import { isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { EventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
@@ -9,6 +9,7 @@ import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts'
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { CountFilteredRequest, SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { CountResponse, LimitedFilteredRequest, PaginatedResponseDecoder, SortItemDirection, TicketPrivate, Version } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { v4 as uuidv4 } from 'uuid';
 import type { WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
@@ -219,6 +220,14 @@ export class WebshopTicketsRepo {
             return;
         }
 
+        if (!this.apiClient.canScan(this.database.userId)) {
+            throw new SimpleError({
+                code: 'permission_denied',
+                message: 'Cannot scan tickets for this webshop',
+                human: $t('Je hebt geen toestemming om tickets te scannen voor deze webshop.'),
+            });
+        }
+
         // First save the patch in the local database
         const signal = this.getSyncSignal?.();
         await this.patchesStore.putAll(patches);
@@ -271,6 +280,9 @@ export class WebshopTicketsRepo {
      * - Clear the offline patches that did not change while saving
      */
     async trySavePatches(): Promise<void> {
+        if (!this.apiClient.canScan(this.database.userId)) {
+            return;
+        }
         const signal = this.getSyncSignal?.();
         try {
             await this.patchSync.run(async () => {
@@ -291,7 +303,7 @@ export class WebshopTicketsRepo {
     }
 
     private async savePendingPatches(signal?: AbortSignal) {
-        while (!signal?.aborted) {
+        while (!signal?.aborted && this.apiClient.canScan(this.database.userId)) {
             const patches = await this.patchesStore.getAll();
             if (!patches.length || signal?.aborted) {
                 return;
@@ -321,6 +333,10 @@ export class WebshopTicketsRepo {
         const { patches } = confirmation;
         const revision = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision) ?? 0;
         signal?.throwIfAborted();
+        // Both the session and scan permissions may have changed while waiting for the lock.
+        if (!this.apiClient.canScan(this.database.userId)) {
+            return;
+        }
         let patched: TicketPrivate[];
         try {
             patched = await this.apiClient.patchAll(patches);
@@ -469,7 +485,7 @@ export class WebshopTicketsStore {
                 ? ticketWriteTransaction(db, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName)
                 : ticketWriteTransaction(db, WebshopTicketsStore.storeName);
             if (confirmation) {
-                WebshopTicketPatchesStore.deleteIfUnchanged(transaction, confirmation.patches);
+                WebshopTicketPatchesStore.deleteIfUnchanged(transaction, confirmation.patches, this.database.userId);
             }
             const store = transaction.objectStore(WebshopTicketsStore.storeName);
             const settings = transaction.objectStore(WebshopSettingsStore.storeName);
@@ -552,6 +568,13 @@ export class WebshopTicketPatchesStore {
         this.database = database;
     }
 
+    // Keep the existing keyPath. Legacy records have a string key and no verifiable
+    // owner, so retain them without replaying them under the next user's session.
+    private get range() {
+        const owner = this.database.userId ?? '';
+        return IDBKeyRange.bound([owner], [owner, []], false, true);
+    }
+
     async applyTo(tickets: TicketPrivate[], openTransaction?: IDBTransaction) {
         if (!tickets.length) {
             return [];
@@ -566,19 +589,20 @@ export class WebshopTicketPatchesStore {
     /**
      * Delete the patches, except the ones that were replaced in the meantime.
      */
-    static deleteIfUnchanged(transaction: IDBTransaction, patches: AutoEncoderPatchType<TicketPrivate>[]) {
+    static deleteIfUnchanged(transaction: IDBTransaction, patches: AutoEncoderPatchType<TicketPrivate>[], userId: string | undefined) {
         const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
         const encode = (patch: AutoEncoderPatchType<TicketPrivate>) => JSON.stringify(patch.encode({ version: Version }));
         const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
         for (const patch of patches) {
-            const request = store.get(patch.secret!);
+            const key = [userId ?? '', patch.secret!];
+            const request = store.get(key);
             request.onsuccess = () => {
                 if (request.result === undefined) {
                     return;
                 }
-                const current = decoder.decode(new ObjectData(request.result, { version: Version }));
+                const current = decoder.decode(new ObjectData(request.result.patch, { version: Version }));
                 if (encode(current) === encode(patch)) {
-                    store.delete(patch.secret!);
+                    store.delete(key);
                 }
             };
         }
@@ -601,7 +625,7 @@ export class WebshopTicketPatchesStore {
 
             // Do the actual saving
             const ticketPatches = transaction.objectStore(WebshopTicketPatchesStore.storeName);
-            ticketPatches.delete(secret);
+            ticketPatches.delete([this.database.userId ?? '', secret]);
         });
     }
 
@@ -619,11 +643,11 @@ export class WebshopTicketPatchesStore {
             // Do the actual saving
             const objectStore = transaction.objectStore(WebshopTicketPatchesStore.storeName);
 
-            const request = objectStore.openCursor();
+            const request = objectStore.openCursor(this.range);
             request.onsuccess = (event: any) => {
                 const cursor = event.target.result;
                 if (cursor) {
-                    const rawPatch = cursor.value;
+                    const rawPatch = cursor.value.patch;
                     const patch = (TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>).decode(new ObjectData(rawPatch, { version: Version }));
                     callback(patch);
                     cursor.continue();
@@ -636,9 +660,9 @@ export class WebshopTicketPatchesStore {
     }
 
     async get(secret: string, openTransaction?: IDBTransaction): Promise<AutoEncoderPatchType<TicketPrivate> | undefined> {
-        const rawItem = await this.database.getItemFromStore({ storeName: WebshopTicketPatchesStore.storeName, id: secret, openTransaction });
+        const rawItem = await this.database.getItemFromStore({ storeName: WebshopTicketPatchesStore.storeName, id: [this.database.userId ?? '', secret], openTransaction });
         if (rawItem) {
-            return (TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>).decode(new ObjectData(rawItem, { version: Version }));
+            return (TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>).decode(new ObjectData(rawItem.patch, { version: Version }));
         }
 
         return undefined;
@@ -658,12 +682,12 @@ export class WebshopTicketPatchesStore {
             // Do the actual saving
             const objectStore = transaction.objectStore(WebshopTicketPatchesStore.storeName);
 
-            const request = objectStore.getAll();
+            const request = objectStore.getAll(this.range);
             request.onsuccess = () => {
-                const rawOrders = request.result;
+                const rawPatches = request.result.map(record => record.patch);
 
                 // TODO: need version fix here
-                const patches = new ArrayDecoder(TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>).decode(new ObjectData(rawOrders, { version: Version }));
+                const patches = new ArrayDecoder(TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>).decode(new ObjectData(rawPatches, { version: Version }));
                 resolve(patches);
             };
         });
@@ -688,7 +712,10 @@ export class WebshopTicketPatchesStore {
             const ticketPatches = transaction.objectStore(WebshopTicketPatchesStore.storeName);
 
             for (const patch of patches) {
-                ticketPatches.put(patch.encode({ version: Version }));
+                ticketPatches.put({
+                    secret: [this.database.userId ?? '', patch.secret!],
+                    patch: patch.encode({ version: Version }),
+                });
             }
         });
     }
@@ -825,6 +852,10 @@ class WebshopTicketsApiClient {
             bag,
         }));
         return response.data.results;
+    }
+
+    canScan(userId: string | undefined) {
+        return !!userId && this.context.user?.id === userId && this.context.auth.canAccessWebshopTickets({ id: this.webshopId }, PermissionLevel.Write);
     }
 
     async patchAll(patches: AutoEncoderPatchType<TicketPrivate>[]) {

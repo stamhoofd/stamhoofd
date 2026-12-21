@@ -110,6 +110,7 @@ const hasTickets = computed(() => preview.value.meta.ticketType !== WebshopTicke
 const hasVouchers = computed(() => preview.value.meta.ticketType === WebshopTicketType.Tickets);
 
 async function createGroupedChart(range: DateOption, dataGenerator: (callback: (total: number, date: Date) => void) => Promise<void>): Promise<Graph> {
+    const signal = props.webshopManager.syncSignal;
     // Create range copy so we don't change the reference
     range = new DateOption(range.name, { ...range.range });
 
@@ -200,6 +201,16 @@ async function createGroupedChart(range: DateOption, dataGenerator: (callback: (
             });
         }
     });
+
+    try {
+        await props.webshopManager.assertCachedOrderAccess(signal);
+    } catch (error) {
+        if (isSyncAccessDenied(error)) {
+            statistics.value = undefined;
+            ticketStatistics.value = undefined;
+        }
+        throw error;
+    }
 
     // Sort by date
 
@@ -524,7 +535,7 @@ async function reload() {
 
         signal.throwIfAborted();
         const unresolved = syncError && await orders.hasUnresolvedPayments(signal);
-        signal.throwIfAborted();
+        await props.webshopManager.assertCachedOrderAccess(signal);
         if (syncError && unresolved) {
             Toast.fromError(formDisplayError(syncError)).show();
             return;
@@ -575,7 +586,7 @@ async function reload() {
             }, signal);
         }
 
-        signal.throwIfAborted();
+        await props.webshopManager.assertCachedOrderAccess(signal);
         if (totalScannedTickets > 0 || totalScannedVouchers > 0) {
             const group: GraphViewConfiguration[] = [];
             if (totalScannedTickets > 0) {

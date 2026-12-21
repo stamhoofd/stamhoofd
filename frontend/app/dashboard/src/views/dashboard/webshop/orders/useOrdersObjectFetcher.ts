@@ -760,6 +760,12 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             await this.assertCachedAccess(lifetime);
             signal?.throwIfAborted();
 
+            const count = await this.countCachedOrders(data, countTotal, signal);
+            await this.assertCachedAccess(lifetime);
+            signal?.throwIfAborted();
+            return count;
+        },
+        async countCachedOrders(data: CountFilteredRequest, countTotal: boolean, signal?: AbortSignal): Promise<number> {
             const listEnabled = featureEnabled('table-list-view');
             if (listEnabled && countTotal) {
                 await refreshBeforeFiltering(null, signal);

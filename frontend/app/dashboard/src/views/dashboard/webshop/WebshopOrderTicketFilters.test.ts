@@ -760,12 +760,20 @@ it.each(['orders', 'tickets'])('retries a failed %s version read for the next gr
     setTicketFilter('none');
     await fetcher.fetchCount(new CountFilteredRequest({ filter: fetcher.requiredFilter }));
     const orderToken = vi.spyOn(manager.orders, 'getChangeToken');
+    const get = manager.settings.get.bind(manager.settings);
     const ticketToken = vi.spyOn(manager.settings, 'get');
     const failure = new Error('Change token unavailable');
     if (source === 'orders') {
         orderToken.mockRejectedValueOnce(failure);
     } else {
-        ticketToken.mockRejectedValueOnce(failure);
+        let failed = false;
+        ticketToken.mockImplementation(async (key) => {
+            if (!failed && key === String(WebshopSettingsKeys.TicketsChangeToken)) {
+                failed = true;
+                throw failure;
+            }
+            return get(key);
+        });
     }
 
     await counts.requestGroupCount(OrderStatus.Created);

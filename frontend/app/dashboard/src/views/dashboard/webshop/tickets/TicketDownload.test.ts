@@ -225,7 +225,8 @@ test('closing during a payment refresh skips the next ticket download and detach
 });
 
 test('the order detail keeps a pending local scan when an older download arrives', async () => {
-    const { manager, preview, global } = setup();
+    const { manager, preview, global, context } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
     const ticket = TicketPrivate.create({ secret: 'offline', orderId: 'a', index: 1, total: 1 });
     vi.mocked(manager.tickets.getForOrder).mockResolvedValue([ticket.clone()]);
     vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
@@ -244,7 +245,8 @@ test('the order detail keeps a pending local scan when an older download arrives
 });
 
 test.each([false, true])('the seating plan highlights a newly downloaded scan without reopening (ticket first: %s)', async (ticketFirst) => {
-    const { manager, preview, global } = setup();
+    const { manager, preview, global, context } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
     const plan = SeatingPlan.create({});
     const product = Product.create({ type: ProductType.Ticket, seatingPlanId: plan.id });
     manager.webshop!.meta.seatingPlans = [plan];

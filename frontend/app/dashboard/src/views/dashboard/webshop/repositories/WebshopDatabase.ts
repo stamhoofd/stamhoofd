@@ -22,6 +22,7 @@ const noUnsavedPayments: UnsavedPayments = new Map();
  */
 export class WebshopDatabase {
     readonly databaseName: string;
+    readonly userId?: string;
     // When IndexedDB itself rejects writes, other connections to this webshop still need to
     // know which orders cannot be used until their payment data has been refreshed.
     private static readonly failedWrites = new Map<string, UnsavedPayments>();
@@ -32,7 +33,8 @@ export class WebshopDatabase {
     private _database: IDBDatabase | null = null;
     private isDeleting = false;
 
-    constructor({ webshopId }: { webshopId: string }) {
+    constructor({ webshopId, userId }: { webshopId: string; userId?: string }) {
+        this.userId = userId;
         this.databaseName = 'webshop-' + webshopId;
     }
 
@@ -160,7 +162,7 @@ export class WebshopDatabase {
         }
     }
 
-    async getItemFromStore({ storeName, id, openTransaction }: { storeName: string; id: string; openTransaction?: IDBTransaction }) {
+    async getItemFromStore({ storeName, id, openTransaction }: { storeName: string; id: IDBValidKey; openTransaction?: IDBTransaction }) {
         const transaction = openTransaction ?? (await this.get()).transaction([storeName], 'readonly');
         return new Promise<any | undefined>((resolve, reject) => {
             // The error of a request also reaches the onerror of its transaction, which an openTransaction's owner handles

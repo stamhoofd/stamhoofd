@@ -315,7 +315,8 @@ async function loadOrders() {
     orders.value = [];
     isLoadingOrders.value = true;
 
-    function showOrders(loadedOrders: PrivateOrderWithTickets[]) {
+    async function showOrders(loadedOrders: PrivateOrderWithTickets[]) {
+        await props.webshopManager.assertCachedOrderAccess(signal);
         orders.value = loadedOrders;
         isLoadingOrders.value = loadedOrders.length === 0;
     }
@@ -333,9 +334,14 @@ async function loadOrders() {
     }
 
     try {
-        showOrders(await props.webshopManager.getAllOrdersWithPatchedTickets(showOrders));
+        await showOrders(await props.webshopManager.getAllOrdersWithPatchedTickets(showOrders));
     } catch (e) {
         if (isSyncCancelled(signal, e)) {
+            return;
+        }
+        if (isSyncAccessDenied(e)) {
+            clearOrders();
+            Toast.fromError(e).show();
             return;
         }
         // Database error. We can ignore this and simply move on.
@@ -349,14 +355,19 @@ async function loadOrders() {
 
 const hasTickets = computed(() => preview.value.hasTickets);
 
+function clearOrders() {
+    canShowOrders = false;
+    orders.value = [];
+    highlightedSeats.value = [];
+    isLoadingOrders.value = false;
+}
+
 async function refresh(signal: AbortSignal) {
     async function stopIfDenied(error: unknown) {
         if (!isSyncAccessDenied(error)) {
             return false;
         }
-        canShowOrders = false;
-        orders.value = [];
-        highlightedSeats.value = [];
+        clearOrders();
         await props.webshopManager.rememberOrderDenial(signal);
         return true;
     }
@@ -397,6 +408,14 @@ async function refresh(signal: AbortSignal) {
                     }
                 });
             }
+        }
+        await props.webshopManager.assertCachedOrderAccess(signal);
+    } catch (error) {
+        if (!isSyncCancelled(signal, error)) {
+            if (isSyncAccessDenied(error)) {
+                clearOrders();
+            }
+            Toast.fromError(error).show();
         }
     } finally {
         isLoadingOrders.value = false;
