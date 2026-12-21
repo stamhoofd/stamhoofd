@@ -68,6 +68,10 @@ function updateSize() {
 @use "@stamhoofd/scss/base/variables.scss" as *;
 @use '@stamhoofd/scss/base/text-styles.scss';
 
+// The .button and .loading-button rules below are for legacy button markup and LoadingButton in the slots, and so are
+// the context selectors (.sheet, .modal, .st-view.small). Replace them with props or a context once the toolbars use
+// STButton (STA-1905).
+
 @mixin center {
     > div:first-child {
         display: none;

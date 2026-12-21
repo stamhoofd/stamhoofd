@@ -41,6 +41,11 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 - **`ST` prefix.** Every component starts with `ST` (`STView`, `STTitle`), and `src/conventions.test.ts` enforces it.
   New components in other packages never use the prefix, but some older components in `@stamhoofd/components`
   still do until they move or are renamed.
+- **No styling of other components.** A component never styles another component through its class
+  (`:deep(.st-…)`, `:slotted(.st-…)`, `> .st-…`): it passes props or uses a documented slot or context, such as
+  `useThumbnailStack()` or `useBottomSheet()`. `src/conventions.test.ts` fails when a component uses the class of
+  another component anywhere in its styles, or `:deep`/`:slotted` with an `st-` class. Its short allowlist lists the
+  exceptions and why. Rules for legacy markup classes such as `.button` and `.input` are tracked in STA-1905.
 - **No barrel file.** Import each component from its own path:
   `import STView from '@stamhoofd/ui/layout/STView.vue'`.
 - **Same DOM as before.** A component that replaces existing markup renders the same markup and classes, so the
