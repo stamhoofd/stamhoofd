@@ -36,6 +36,7 @@ import type { MultipleChoiceUIFilter, MultipleChoiceUIFilterOption } from './Mul
 import { MultipleChoiceFilterBuilder } from './MultipleChoiceUIFilter';
 import type { UIFilter, UIFilterBuilder, UIFilterSheetHandlers } from './UIFilter';
 import { filterNamePrefixSeparator } from './UIFilter';
+import type { UIFilterBuilderGroup } from './UIFilterBuilderGroup';
 import type { FilterSearchMatch } from './UIFilterSearch';
 import { findFilterSearchMatch, matchesFilterSearch, matchesFilterSearchAtWordStart, minimumFilterSearchLengthInsideWord, normalizeFilterSearch } from './UIFilterSearch';
 
@@ -148,8 +149,13 @@ function keyOf(object: object) {
  * “Allergieën” in “Medische fiche”. Search results of a list, such as a large questionnaire, are listed below the name
  * of that list, so their name leaves it out too, and they show the title of their group, such as a subcategory.
  */
-function toItem(filterBuilder: UIFilterBuilder, { relation, groupTitle, list }: { relation?: GroupUIFilterBuilder; groupTitle?: string; list?: boolean } = {}): FilterSheetItem {
-    const name = props.list || list ? withoutNamePrefix(filterBuilder) : withoutPrefix(filterBuilder.name, groupTitle);
+function toItem(filterBuilder: UIFilterBuilder, { relation, groupTitle, inList }: {
+    relation?: GroupUIFilterBuilder;
+    groupTitle?: string;
+    /** A filter of a list, such as a large questionnaire, shown in the search results outside that list. */
+    inList?: boolean;
+} = {}): FilterSheetItem {
+    const name = props.list || inList ? withoutNamePrefix(filterBuilder) : withoutPrefix(filterBuilder.name, groupTitle);
     return {
         key: (relation ? keyOf(relation) + '-' : '') + keyOf(filterBuilder),
         builder: filterBuilder,
@@ -234,25 +240,35 @@ const sections = computed<FilterSheetSection[]>(() => {
             return [{ key: 'options-' + item.key, title: item.label, items }];
         });
     // A list inside a relation, such as a large questionnaire of the member, is not a step of its own: its filters are
-    // listed with the name of the list (and of their subcategory) below them
+    // listed with the name of the list (and of their subcategory) below them, and its name finds all of them
     const findInListOfRelation = (relation: GroupUIFilterBuilder, list: GroupUIFilterBuilder) => list.creatableBuilderGroups.flatMap(group => group.builders
-        .map(b => withMatch({ ...toItem(b, { relation, list: true }), leftOutOfLabel: b.namePrefix ?? list.name }))
-        .filter(item => matches(item, group.title)),
+        .map(b => withMatch({ ...toItem(b, { relation, inList: true }), leftOutOfLabel: b.namePrefix ?? list.name }))
+        .filter(item => matches(item, group.title) || matchesGroupTitle(list.name)),
     );
+    const findInRelation = (relation: GroupUIFilterBuilder, group: UIFilterBuilderGroup): FilterSheetItem[] => {
+        const items: FilterSheetItem[] = [];
+        for (const b of group.builders) {
+            if (!isFilterList(relation) && isFilterList(b)) {
+                items.push(...findInListOfRelation(relation, b));
+                continue;
+            }
+            // A filter of a list is added as it is, a filter of a relation inside that relation
+            const item = isFilterList(relation)
+                ? withMatch(toItem(b, { groupTitle: group.title, inList: true }))
+                : withMatch(toItem(b, { relation, groupTitle: group.title }));
+            if (matches(item, group.title)) {
+                items.push(item);
+            }
+        }
+        return items;
+    };
     const results: FilterSheetSection[] = [
         { key: 'results', items: allSections.value.flatMap(section => section.items.map(withMatch).filter(item => matches(item, section.title))) },
         ...optionSections,
         ...relations.value.map(relation => ({
             key: 'relation-' + keyOf(relation),
             title: Formatter.capitalizeFirstLetter(relation.name),
-            items: relation.creatableBuilderGroups.flatMap(group => group.builders.flatMap((b) => {
-                // A filter of a list is added as it is, a filter of a relation inside that relation
-                if (isFilterList(relation)) {
-                    return [withMatch(toItem(b, { groupTitle: group.title, list: true }))].filter(item => matches(item, group.title));
-                }
-                const item = withMatch(toItem(b, { relation, groupTitle: group.title }));
-                return [...(matches(item, group.title) ? [item] : []), ...(isFilterList(b) ? findInListOfRelation(relation, b) : [])];
-            })),
+            items: relation.creatableBuilderGroups.flatMap(group => findInRelation(relation, group)),
         })),
     ];
     return results.filter(section => section.items.length > 0);

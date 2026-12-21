@@ -298,7 +298,7 @@ describe('UIFilterSheetRootView', () => {
         expect(filter.filters).toHaveLength(2);
     });
 
-    test('finds the filters of a list inside a relation, such as a large questionnaire of the member, and adds them wrapped in that relation', async () => {
+    test('finds the filters of a list inside a relation, such as a large questionnaire of the member, also by the name of the list, and adds them wrapped in that relation', async () => {
         const diet: UIFilterBuilder = new StringFilterBuilder({ key: 'diet', name: 'Medische fiche → Dieet', icon: 'text-style' });
         diet.namePrefix = 'Medische fiche';
         const member = new GroupUIFilterBuilder({
@@ -310,12 +310,17 @@ describe('UIFilterSheetRootView', () => {
         const filter = reactive<object>(new GroupUIFilterBuilder({ icon: 'category', builders: [age, member] }).create()) as GroupUIFilter;
         await open(filter);
 
-        await userEvent.keyboard('dieet');
-
-        expect([...document.querySelectorAll('.st-menu-section')].map(section => ({
+        const results = () => [...document.querySelectorAll('.st-menu-section')].map(section => ({
             title: section.querySelector('.title')?.textContent?.trim(),
             items: [...section.querySelectorAll('.st-menu-item')].map(item => [item.querySelector('.label')!.textContent.trim(), item.querySelector('.description')?.textContent.trim()]),
-        }))).toEqual([{ title: 'Lid', items: [['Dieet', 'Medische fiche']] }]);
+        }));
+
+        await userEvent.keyboard('dieet');
+        expect(results()).toEqual([{ title: 'Lid', items: [['Dieet', 'Medische fiche']] }]);
+
+        // The name of the list finds its filters, not the list: that would add them without the relation
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('medische');
+        expect(results()).toEqual([{ title: 'Lid', items: [['Dieet', 'Medische fiche']] }]);
 
         await page.getByRole('option', { name: 'Dieet' }).click();
         await page.getByTestId('menu-field').fill('vegan');

@@ -29,8 +29,8 @@ type RecordCategoryFilterOptions = {
 };
 
 /**
- * From this number of questions, subcategories included, a questionnaire is one filter in the list, named after it,
- * that slides to its questions. A smaller questionnaire lists its questions below its title.
+ * Up to this number of questions, subcategories included, a questionnaire lists its questions below its title. A larger
+ * one is one filter in the list, named after it, that slides to its questions.
  */
 const maximumInlineQuestions = 5;
 
