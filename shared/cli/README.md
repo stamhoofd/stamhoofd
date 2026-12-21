@@ -280,7 +280,7 @@ and listener are ready. Nitro rebuild failures/recovery use its structured hooks
 These independently compiled adapters remain usable while Turbo rebuilds the CLI itself.
 Restart the development session after editing tooling code.
 
-`stam dev all` keeps application logs above one compact footer:
+`stam dev all --docs` keeps application logs above one compact footer:
 
 ```text
 dashboard  api  docs  webshop  renderer  stats
@@ -383,6 +383,8 @@ The CLI uses an always-on local sampler; remote export remains opt-in.
 | Setup        | `pnpm stam setup caddy`                | Install Caddy with Homebrew on macOS.                                      |
 | Setup        | `pnpm stam setup cert`                 | Trust the local Caddy HTTPS authority.                                     |
 | Development  | `pnpm stam dev all`                    | Start shared services and the full app stack.                              |
+| Development  | `pnpm stam dev all --docs`             | Same as `dev all`, and also start the docs site.                           |
+| Development  | `pnpm stam dev docs`                   | Start only the docs site.                                                  |
 | Development  | `pnpm stam dev backend`                | Start backend apps for the current instance.                               |
 | Development  | `pnpm stam dev frontend`               | Start frontend apps only.                                                  |
 | Development  | `pnpm stam dev instance`               | Start this workspace instance using shared services.                       |

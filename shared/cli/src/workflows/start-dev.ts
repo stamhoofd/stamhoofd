@@ -82,6 +82,8 @@ export async function runDev(
         services: boolean;
         stripe: boolean;
         open?: boolean;
+        /** Also start the docs site in the `all` target. */
+        docs?: boolean;
         traceFilter?: string;
         traceDetail?: TraceDetail;
     },
@@ -101,7 +103,10 @@ export async function runDev(
         const tty = getCliTelemetry()?.terminal.isTTY ?? !!process.stderr.isTTY;
         output.setStatus(status.items().map((app) => ({ label: formatDevStatus(app, tty) })));
     };
-    const status = new DevStatus(devApps(target, domains, ports), setStatus);
+    const status = new DevStatus(
+        devApps(target, domains, ports, { docs: options.docs }),
+        setStatus,
+    );
     const lifecycle = new DevLifecycle((event) => status.event(event));
     let channel: Awaited<ReturnType<typeof openDevSession>> | undefined;
 
@@ -268,20 +273,17 @@ export async function runDev(
             { detail: options.traceDetail, quiet: context.verbosity === RunVerbosity.Quiet },
         );
         status.start();
-        const names =
-            target === DevTarget.Docs
-                ? 'docs'
-                : target === DevTarget.All
-                  ? 'shared,apps,docs'
-                  : 'shared,apps';
         const result = await execResult(
             'pnpm',
             [
                 'exec',
                 'node',
                 devToolPath(context.rootDir, 'concurrently'),
-                names,
-                ...concurrentlyTargets(context.rootDir, target, ports, context.verbose),
+                concurrentlyNames(target, options.docs),
+                ...concurrentlyTargets(context.rootDir, target, ports, {
+                    verbose: context.verbose,
+                    docs: options.docs,
+                }),
             ],
             {
                 cwd: context.rootDir,
@@ -357,11 +359,17 @@ export async function runDev(
     }
 }
 
+/** The `all` target only starts the docs site when asked, because Nuxt needs a lot of memory. */
+function startsDocs(target: DevTarget, docs = false): boolean {
+    return target === DevTarget.Docs || (target === DevTarget.All && docs);
+}
+
 /** Only selected applications appear; short service names still link to their local routes. */
 export function devApps(
     target: DevTarget,
     domains: ReturnType<typeof buildDomains>,
     ports: ReturnType<typeof buildPorts>,
+    options: { docs?: boolean } = {},
 ): DevApp[] {
     const frontend =
         target === DevTarget.All || target === DevTarget.Instance || target === DevTarget.Frontend;
@@ -377,7 +385,7 @@ export function devApps(
         });
     if (backend)
         apps.push({ id: 'api', label: 'api', href: `https://${domains.api}`, port: ports.api });
-    if (target === DevTarget.All || target === DevTarget.Docs)
+    if (startsDocs(target, options.docs))
         apps.push({ id: 'docs', label: 'docs', href: `https://${domains.docs}`, port: ports.docs });
     if (frontend)
         apps.push({
@@ -440,6 +448,7 @@ export function commandsForTarget(
     rootDir: string,
     target: DevTarget,
     ports: ReturnType<typeof buildPorts>,
+    options: { docs?: boolean } = {},
 ): string[] {
     if (target === DevTarget.Docs) {
         return [docsCommand(rootDir, ports)];
@@ -450,31 +459,39 @@ export function commandsForTarget(
     if (target === DevTarget.Frontend) {
         return [appCommand(rootDir, target)];
     }
-    if (target === DevTarget.All) {
+    if (startsDocs(target, options.docs)) {
         return [appCommand(rootDir, target), docsCommand(rootDir, ports)];
     }
     return [appCommand(rootDir, target)];
 }
 
+/** Labels for the processes of {@link concurrentlyTargets}, in the same order. */
+function concurrentlyNames(target: DevTarget, docs = false): string {
+    if (target === DevTarget.Docs) {
+        return 'docs';
+    }
+    return startsDocs(target, docs) ? 'shared,apps,docs' : 'shared,apps';
+}
+
 // The docs site does not consume any @stamhoofd/* build output, so it never
 // waits for the shared build: a docs-only session skips the watcher entirely,
-// and in `all` the docs server starts immediately while the app processes
+// and in `all --docs` the docs server starts immediately while the app processes
 // wait for the shared build to be ready.
 export function concurrentlyTargets(
     rootDir: string,
     target: DevTarget,
     ports: ReturnType<typeof buildPorts>,
-    verbose = false,
+    { verbose = false, docs = false }: { verbose?: boolean; docs?: boolean } = {},
 ): string[] {
-    const commands = commandsForTarget(rootDir, target, ports);
+    const commands = commandsForTarget(rootDir, target, ports, { docs });
     if (target === DevTarget.Docs) {
         return commands;
     }
-    const docs = docsCommand(rootDir, ports);
+    const docsServer = docsCommand(rootDir, ports);
     return [
         sharedBuildWatchCommand(verbose),
         ...commands.map((command) =>
-            command === docs ? command : `${sharedBuildReadyCommand()} && ${command}`,
+            command === docsServer ? command : `${sharedBuildReadyCommand()} && ${command}`,
         ),
     ];
 }

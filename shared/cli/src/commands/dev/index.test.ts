@@ -81,6 +81,7 @@ describe('Dev command', () => {
                 services: false,
                 stripe: true,
                 open: true,
+                docs: false,
                 'trace-filter': 'PATCH /invoices',
                 'trace-detail': 'full',
             },
@@ -92,6 +93,7 @@ describe('Dev command', () => {
             services: false,
             stripe: true,
             open: true,
+            docs: false,
             traceFilter: 'PATCH /invoices',
             traceDetail: 'full',
         });
@@ -122,6 +124,27 @@ describe('Dev command', () => {
         expect(runDev).not.toHaveBeenCalled();
     });
 
+    it('starts docs with the all target only when asked', async () => {
+        await createCommand({
+            args: { target: DevTarget.All },
+            flags: { services: undefined, stripe: false, open: false, docs: true },
+        }).run();
+        expect(runDev).toHaveBeenCalledWith(
+            { context: 'dev' },
+            DevTarget.All,
+            expect.objectContaining({ docs: true }),
+        );
+    });
+
+    it('rejects --docs for targets other than all', async () => {
+        const command = createCommand({
+            args: { target: DevTarget.Instance },
+            flags: { services: undefined, stripe: false, open: false, docs: true },
+        });
+        await expect(command.run()).rejects.toThrow(/--docs requires the all target/);
+        expect(runDev).not.toHaveBeenCalled();
+    });
+
     it('stops before creating a development context when Node.js is wrong', async () => {
         vi.mocked(checkNodeVersion).mockResolvedValue({
             ok: false,
@@ -148,6 +171,7 @@ function createCommand(parseResult: {
         services: boolean | undefined;
         stripe: boolean;
         open: boolean;
+        docs?: boolean;
         'trace-filter'?: string;
         'trace-detail'?: string;
     };

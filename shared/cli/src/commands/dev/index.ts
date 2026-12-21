@@ -18,6 +18,7 @@ export default class Dev extends BaseCommand {
         'Use this to start the full stack, only the backend, only the frontend, or a single inferred local instance.';
     static examples = [
         'stam dev all --env keeo --open',
+        'stam dev all --docs',
         'stam dev backend --env keeo --name feature-payments --stripe',
         'stam dev frontend --name feature-payments --services',
         'stam dev docs',
@@ -36,6 +37,10 @@ export default class Dev extends BaseCommand {
         services: servicesOptionFlag,
         stripe: stripeFlag,
         open: openFlag,
+        docs: Flags.boolean({
+            default: false,
+            description: 'Also start the docs site (all target only)',
+        }),
         'trace-filter': Flags.string({
             description: `Show every matching local request or job (also STAM_DEV_CAPTURE). Choices: ${devCaptureSelectors.join(', ')}`,
         }),
@@ -56,6 +61,11 @@ export default class Dev extends BaseCommand {
         }
 
         const target = parseDevTarget(args.target);
+        if (flags.docs && target !== DevTarget.All) {
+            this.error(
+                '--docs requires the all target. Use stam dev docs to start only the docs site.',
+            );
+        }
         const traceFilter = flags['trace-filter'] ?? process.env.STAM_DEV_CAPTURE;
         if (traceFilter !== undefined) {
             if (!devCaptureSelectors.includes(traceFilter)) {
@@ -83,6 +93,7 @@ export default class Dev extends BaseCommand {
             services: flags.services ?? target !== DevTarget.Frontend,
             stripe: flags.stripe,
             open: flags.open,
+            docs: flags.docs,
             traceFilter,
             traceDetail: flags['trace-detail'],
         });
