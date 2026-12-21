@@ -745,13 +745,6 @@ describe('PlatformMember', () => {
             const period = RegistrationPeriod.create({});
             const localOrganization = Organization.create({
                 period: OrganizationRegistrationPeriod.create({ period }),
-                meta: OrganizationMetaData.create({
-                    // Optional data never counts as missing
-                    recordsConfiguration: OrganizationRecordsConfiguration.create({
-                        financialSupport: true,
-                        uitpasNumber: new PropertyFilter(null, null),
-                    }),
-                }),
             });
             const activityOrganization = Organization.create({
                 period: OrganizationRegistrationPeriod.create({ period }),
@@ -787,21 +780,29 @@ describe('PlatformMember', () => {
             return { member, activity };
         }
 
+        const emergencyContact = () =>
+            EmergencyContact.create({ name: 'Jane Doe', phone: '+32 470 00 00 00' });
+
         test('returns the data that the activity requires', () => {
             const { member, activity } = createMemberWithActivityInCart();
             expect(member.getMissingRequiredProperties({ scopeGroups: [activity] })).toEqual([
-                $t('%zd'),
+                { property: 'emergencyContacts', name: $t('%zd') },
             ]);
         });
 
-        test('returns nothing when the required data is filled in, also when optional data is empty', () => {
+        test('returns nothing when the required data is filled in', () => {
             const { member, activity } = createMemberWithActivityInCart({
-                emergencyContacts: [
-                    EmergencyContact.create({ name: 'Jane Doe', phone: '+32 470 00 00 00' }),
-                ],
+                emergencyContacts: [emergencyContact()],
             });
-            expect(member.patchedMember.details.requiresFinancialSupport).toBeNull();
             expect(member.getMissingRequiredProperties({ scopeGroups: [activity] })).toEqual([]);
+        });
+
+        test('reads the given details instead of the patched details', () => {
+            const { member, activity } = createMemberWithActivityInCart();
+            const saved = MemberDetails.create({ emergencyContacts: [emergencyContact()] });
+            expect(member.getMissingRequiredProperties({ scopeGroups: [activity] }, saved)).toEqual(
+                [],
+            );
         });
     });
 });

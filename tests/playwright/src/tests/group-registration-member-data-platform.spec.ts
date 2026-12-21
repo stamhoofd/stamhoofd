@@ -183,10 +183,15 @@ test.describe('Group registrations @group-registration-member-data', () => {
         await memberRow(searchView, memberName).locator('label.checkbox').click();
 
         await test.step('should go through the optional steps without filling them in', async () => {
-            await expect(page.locator('.register-item-view')).toBeVisible();
-            for (let step = 0; step < 6 && !(await checkbox.isChecked()); step++) {
+            const registerItemView = page.locator('.register-item-view');
+            await expect(registerItemView).toBeVisible();
+            await registerItemView.getByTestId('save-button').click();
+
+            for (const title of ['UiTPAS-nummer', 'Financiële ondersteuning']) {
+                const stepTitle = page.locator('h1:visible').filter({ hasText: title }).last();
+                await expect(stepTitle).toBeVisible();
                 await page.getByTestId('save-button').last().click();
-                await page.waitForTimeout(500);
+                await expect(stepTitle).toHaveCount(0);
             }
             await expect(checkbox).toBeChecked();
         });

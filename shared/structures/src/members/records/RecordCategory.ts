@@ -94,14 +94,17 @@ export class RecordCategory extends AutoEncoder {
         return this.records.filter((r) => r.isEnabled(filterValue, options));
     }
 
-    validate<T extends ObjectWithRecords>(value: T) {
+    /**
+     * @param options Only validate the records that match these options, such as the records a user manager can write
+     */
+    validate<T extends ObjectWithRecords>(value: T, options?: RecordFilterOptions) {
         // check if everything has been answered already + check out of date
         const requiredCategory = this.isRequired(value);
 
         // Check all the properties in this category and check their last review times
         const errors = new SimpleErrors();
 
-        for (const record of this.getAllFilteredRecords(value)) {
+        for (const record of this.getAllFilteredRecords(value, options)) {
             try {
                 record.validate(value.getRecordAnswers(), requiredCategory);
             } catch (e) {

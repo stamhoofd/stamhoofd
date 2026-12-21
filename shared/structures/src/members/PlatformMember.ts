@@ -712,7 +712,9 @@ export class PlatformRegistration extends Registration {
         };
 
         const member = this.member;
-        const base = member.getMissingRequiredProperties(scope, this.member.member.details);
+        const base = member
+            .getMissingRequiredProperties(scope, this.member.member.details)
+            .map((p) => p.name);
 
         const { categories: enabledCategories } = member.getEnabledRecordCategories(scope);
 
@@ -1301,8 +1303,10 @@ export class PlatformMember implements ObjectWithRecords {
     }
 
     /**
-     * Names of the member properties (phone, address, parents...) that are required in the scope, but still empty.
-     * Uses the patched details by default.
+     * The member properties (phone, address, parents...) that are required in the scope, but still empty, with their name.
+     *
+     * @param details The details to check for empty values, the patched details by default. Whether the national register numbers
+     * of the parents are complete and whether the member opted out of a national register number are always read from the patched details.
      */
     getMissingRequiredProperties(
         scope: {
@@ -1310,43 +1314,43 @@ export class PlatformMember implements ObjectWithRecords {
             scopeGroups?: Group[] | null;
         },
         details: MemberDetails = this.patchedMember.details,
-    ): string[] {
-        const missing: string[] = [];
+    ): { property: MemberProperty; name: string }[] {
+        const missing: { property: MemberProperty; name: string }[] = [];
 
         if (!details.phone && this.isPropertyRequired('phone', scope)) {
-            missing.push($t('%zY'));
+            missing.push({ property: 'phone', name: $t('%zY') });
         }
 
         if (!details.email && this.isPropertyRequired('emailAddress', scope)) {
-            missing.push($t('%zZ'));
+            missing.push({ property: 'emailAddress', name: $t('%zZ') });
         }
 
         if (!details.address && this.isPropertyRequired('address', scope)) {
-            missing.push($t('%19P'));
+            missing.push({ property: 'address', name: $t('%19P') });
         }
 
         if (!details.birthDay && this.isPropertyRequired('birthDay', scope)) {
-            missing.push($t('%za'));
+            missing.push({ property: 'birthDay', name: $t('%za') });
         }
 
         if (
             !details.nationalRegisterNumber &&
             this.isPropertyRequired('nationalRegisterNumber', scope)
         ) {
-            missing.push($t('%19Q'));
+            missing.push({ property: 'nationalRegisterNumber', name: $t('%19Q') });
         } else {
             if (
                 this.isPropertyRequired('parents', scope) &&
                 this.isPropertyRequired('parents.nationalRegisterNumber', scope) &&
                 !this.hasRequiredParentNationalRegisterNumbers
             ) {
-                missing.push($t('%zb'));
+                missing.push({ property: 'parents.nationalRegisterNumber', name: $t('%zb') });
             }
         }
 
         if (this.isPropertyRequired('parents', scope)) {
             if (details.parents.length === 0) {
-                missing.push($t('%zc'));
+                missing.push({ property: 'parents', name: $t('%zc') });
             }
         }
 
@@ -1354,7 +1358,7 @@ export class PlatformMember implements ObjectWithRecords {
             details.emergencyContacts.length === 0 &&
             this.isPropertyRequired('emergencyContacts', scope)
         ) {
-            missing.push($t('%zd'));
+            missing.push({ property: 'emergencyContacts', name: $t('%zd') });
         }
 
         return missing;

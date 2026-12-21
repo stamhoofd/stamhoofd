@@ -23,8 +23,9 @@ function getMissingMemberDataSteps(item: RegisterItem, manager: MemberStepManage
 
 /**
  * Names of the required member data that is still missing for this item, for the same members as getMissingMemberDataSteps.
- * Only required data counts: admins can save the optional steps (such as UiTPAS or financial support) without an answer,
- * and those should never block the cart. Missing answers to the questionnaires of the group are already reported by the validation of the cart.
+ * Only data that the member steps require from an admin counts: admins can save optional steps (such as UiTPAS, financial support
+ * or the tax certificate) without an answer, and those should never block the cart.
+ * Missing answers to the questionnaires of the group itself are already reported by the validation of the cart.
  * The item needs to be in the cart or in `pendingRegisterItems`.
  */
 export function getRegisterItemMissingData(item: RegisterItem, context: SessionContext): string[] {
@@ -34,15 +35,24 @@ export function getRegisterItemMissingData(item: RegisterItem, context: SessionC
     const member = item.member;
     const scope = {
         scopeGroups: [item.group],
-        scopeOrganization: item.organization,
-        // Only data that the current user is allowed to fill in
+        // Same as MemberGeneralStep: only a national register number that the current user is allowed to fill in
         checkPermissions: context.user ? { user: context.user, level: PermissionLevel.Write } : undefined,
     };
-    const missing = member.getMissingRequiredProperties(scope);
 
-    for (const category of member.getEnabledRecordCategories(scope).categories) {
+    // With tax certificates, the national register numbers are asked in the tax certificate step, which admins can save without them
+    const taxCertificates = member.isPropertyEnabled('taxCertificates', scope);
+    const missing = member.getMissingRequiredProperties(scope)
+        .filter(p => !(taxCertificates && (p.property === 'nationalRegisterNumber' || p.property === 'parents.nationalRegisterNumber')))
+        .map(p => p.name);
+
+    // Same questionnaires and records as MemberRecordCategoryStep: the ones a user manager can fill in
+    const { categories } = member.getEnabledRecordCategories({ scopeOrganization: item.organization, scopeGroup: item.group });
+    for (const category of categories) {
+        if (!category.checkPermissionForUserManager(PermissionLevel.Write)) {
+            continue;
+        }
         try {
-            category.validate(member);
+            category.validate(member, { level: PermissionLevel.Write });
         } catch {
             missing.push(category.name.toString());
         }
