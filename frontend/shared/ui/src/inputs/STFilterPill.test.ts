@@ -354,7 +354,7 @@ function renderRelation(width: number) {
 }
 
 // A pill in the filter sheet on a 390 px wide phone is about 358 px wide
-test('gives up the width of the name of a relation first on a phone, so its values stay complete', () => {
+test('gives up the width of the name of a relation first on a phone, so more of its values show', () => {
     const { container, conditions, conditionName, operator, value } = renderRelation(358);
     const pill = container.querySelector<HTMLElement>('.st-filter-pill')!;
     const name = container.querySelector<HTMLElement>('.name-segment > .text')!;
@@ -362,10 +362,11 @@ test('gives up the width of the name of a relation first on a phone, so its valu
     for (const element of [container.querySelector<HTMLElement>('.name-segment .pill-icon')!, name, conditions, operator, value, container.querySelector<HTMLElement>('.remove-segment')!]) {
         expectInsidePill(element, pill);
     }
-    // “Juniors, Vlinders” is complete, the name of the relation is shortened to 3em
-    expect(isTruncated(value)).toBe(false);
+    // The name of the relation is shortened to 3em, and the conditions get the rest: far more than the name, where they
+    // used to share the width equally. Whether “Vlinders” fits depends on the font.
     expect(isTruncated(name)).toBe(true);
-    expect(name.getBoundingClientRect().width).toBeGreaterThanOrEqual(3 * 15);
+    expect(name.getBoundingClientRect().width).toBeCloseTo(3 * 15, 0);
+    expect(container.querySelector('.value-segment')!.getBoundingClientRect().width).toBeGreaterThan(1.5 * container.querySelector('.name-segment')!.getBoundingClientRect().width);
     expect(isTruncated(conditionName)).toBe(true);
     expect(container.querySelector('.remove-segment')!.getBoundingClientRect().width).toBe(40);
 });
