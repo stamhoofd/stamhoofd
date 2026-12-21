@@ -110,6 +110,15 @@ describe('useListFilter', () => {
         expect(builtFilter.value).toBeNull();
     });
 
+    test('on desktop, the compact filter sheet is 290 px wide', async () => {
+        await renderList(1000);
+        await filterButton().click();
+        await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeVisible();
+
+        expect(document.querySelector('.st-menu')!.getBoundingClientRect().width).toBe(290);
+        await closeSheets();
+    });
+
     test('the empty state does not blame the default filter of a list', async () => {
         await renderList(1000, { groupId: { $in: ['welpen'] } });
         await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);

@@ -12,9 +12,10 @@ import type { FilterOptionVisual } from '../FilterOptionVisual';
 const props = defineProps<{
     /** Shows the image of the option, else its initials, else its icon. Shows nothing when the option has none of them. */
     option: FilterOptionVisual;
-    /** Size of an image or initials: small in a filter pill, medium (the default) in a list. Icons are always 16 px. */
-    size?: 'small' | 'medium';
+    /** Size of an image or initials: small in a filter pill, medium (the default) in a list, large on the right of a row for an image that is too small to read otherwise. Icons are always 16 px. */
+    size?: 'small' | 'medium' | 'large';
 }>();
 
-const src = computed(() => props.option.src ?? props.option.image?.getPathForSize(16, 16) ?? null);
+const imageSize = computed(() => props.size === 'large' ? 36 : 16);
+const src = computed(() => props.option.src ?? props.option.image?.getPathForSize(imageSize.value, imageSize.value) ?? null);
 </script>

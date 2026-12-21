@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { menuSurface } from '../../tests/menuExamples.ts';
-import { kapoenen } from '../../tests/sampleImages.ts';
+import { kapoenen, weekendCover } from '../../tests/sampleImages.ts';
 import STThumbnail from '../typography/STThumbnail.vue';
 import STMenu from './STMenu.vue';
 import STMenuItem from './STMenuItem.vue';
@@ -23,6 +23,7 @@ const meta = {
                     '- `icon`: het grijze icoon van bv. een filter. Een waarde met een eigen icoon of afbeelding gaat in `#left` (een [STThumbnail](/docs/typography-stthumbnail--docs) of een gekleurde [STIcon](/docs/typography-sticon--docs)).',
                     '- `check="checkbox"`: meerdere keuzes. `check="checkmark"`: één keuze, met een vinkje rechts.',
                     '- `description`: een kleinere grijze regel onder de tekst, bv. de datum van een activiteit. Lange tekst loopt door op de volgende regel, net als de tekst erboven.',
+                    '- `#right`: een grote [STThumbnail](/docs/typography-stthumbnail--docs) (`size="large"`) rechts, na het aantal, voor een afbeelding die links te klein is om te lezen, zoals de omslagfoto van een activiteit.',
                     '- `highlight` markeert de zoekopdracht in de tekst. `highlightRange` markeert precies één deel, bv. waar een zoekopdracht met eigen regels de tekst vond.',
                     '- De grijze selectie volgt de muis en het toetsenbord; STMenu beheert ze.',
                 ].join('\n'),
@@ -89,6 +90,22 @@ export const DescriptionWithImageAndCount: Story = {
             </STMenuItem>`,
     }),
     args: { label: 'Kapoenen', description: '6 tot 8 jaar', check: 'checkbox', checked: false, count: 24 },
+};
+
+export const LargeImageOnTheRight: Story = {
+    name: 'Large image on the right',
+    render: args => ({
+        components: { STMenuItem, STThumbnail },
+        setup: () => ({ args, weekendCover }),
+        template: `
+            <STMenuItem v-bind="args">
+                <template #right>
+                    <STThumbnail :src="weekendCover" size="large" />
+                </template>
+            </STMenuItem>
+            <STMenuItem label="Kamp" description="ma 21 – do 31 juli 2025" check="checkbox" :count="64" />`,
+    }),
+    args: { label: 'Weekend', description: 'vr 14 – zo 16 maart 2025', check: 'checkbox', checked: true, count: 24 },
 };
 
 export const LongDescription: Story = {

@@ -14,4 +14,6 @@ export type FilterOptionVisual = {
     src?: string;
     /** For a group, organization or member without an image. */
     initials?: ThumbnailInitials | null;
+    /** The image is too small to read before the name, such as the cover photo of an activity: the menu of a relation filter shows it large on the right of the row instead. A pill still shows it small. */
+    largeImage?: boolean;
 };

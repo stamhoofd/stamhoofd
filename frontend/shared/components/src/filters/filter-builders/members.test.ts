@@ -1,6 +1,6 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { LimitedFilteredRequest, StamhoofdFilter } from '@stamhoofd/structures';
-import { DefaultAgeGroup, Event, File, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, Image, MemberResponsibility, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, PropertyFilter, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { DefaultAgeGroup, Event, EventMeta, File, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, Image, MemberResponsibility, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, PropertyFilter, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
 import { Formatter } from '@stamhoofd/utility';
@@ -284,6 +284,18 @@ describe('quick filters for a table with a part of the members of an organizatio
         expect(getCountOption(findBuilder(builders, $t('%wH'), RelationFilterBuilder), GroupType.Membership).count).toBe(12);
         expect(getCountOption(findBuilder(builders, $t('%1IQ'), RelationFilterBuilder), GroupType.WaitingList).count).toBe(12);
         expect(getCountOption(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBe(12);
+    });
+
+    test('shows the cover photo of an activity large on the right, and an activity without one without image', () => {
+        const builder = findBuilder(setup({ type: 'all' }), $t('%1IR'), RelationFilterBuilder);
+        const coverPhoto = Image.create({ source: new File({ id: 'cover', server: 'https://files.example.com', path: 'kamp.jpg', size: 1000 }) });
+        const withCover = Event.create({ name: 'Kamp', group: createGroup(GroupType.EventRegistration), meta: EventMeta.create({ coverPhoto }) });
+        const withoutCover = Event.create({ name: 'Weekend', group: createGroup(GroupType.EventRegistration) });
+
+        const [kamp, weekend] = builder.relationFetcher.resultsToOptions([withCover, withoutCover]);
+        expect(kamp).toMatchObject({ image: coverPhoto, largeImage: true });
+        expect(weekend.image).toBeUndefined();
+        expect(weekend.largeImage).toBeUndefined();
     });
 
     test('names a waiting list after its group, with the initials of the group', () => {

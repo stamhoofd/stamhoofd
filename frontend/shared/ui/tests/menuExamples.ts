@@ -1,7 +1,7 @@
 import { givers, jins, jonggivers, kapoenen, leiding, welpen } from './sampleImages.ts';
 
 /**
- * Story decorator that shows a menu on the surface of a positionable sheet, 270 px wide like the compact filter menu.
+ * Story decorator that shows a menu on the surface of a positionable sheet, 290 px wide like the compact filter menu.
  * With the `fullWidth` parameter, the menu fills the viewport, like in a bottom sheet on a phone. Without it, the
  * surface sets the widths a positionable sheet sets, so a wide menu is 400 px wide.
  */
@@ -10,7 +10,7 @@ export function menuSurface(_story: unknown, context: { parameters: { fullWidth?
     return {
         template: `
             <div style="padding: ${fullWidth ? '0' : '24px'}">
-                <div style="display: flex; flex-direction: column; width: ${fullWidth ? '100%' : 'fit-content; --st-menu-sheet-width: 270px; --st-menu-sheet-wide-width: 400px'}; max-height: 640px; overflow: hidden; box-sizing: border-box; border: 1px solid var(--color-border, #d1d1d1); border-radius: 16px; background: var(--color-background, #fff); box-shadow: 0 20px 25px rgba(0, 0, 0, 0.05), 0 20px 20px rgba(0, 0, 0, 0.05), 0 20px 10px rgba(0, 0, 0, 0.05)">
+                <div style="display: flex; flex-direction: column; width: ${fullWidth ? '100%' : 'fit-content; --st-menu-sheet-width: 290px; --st-menu-sheet-wide-width: 400px'}; max-height: 640px; overflow: hidden; box-sizing: border-box; border: 1px solid var(--color-border, #d1d1d1); border-radius: 16px; background: var(--color-background, #fff); box-shadow: 0 20px 25px rgba(0, 0, 0, 0.05), 0 20px 20px rgba(0, 0, 0, 0.05), 0 20px 10px rgba(0, 0, 0, 0.05)">
                     <story />
                 </div>
             </div>`,

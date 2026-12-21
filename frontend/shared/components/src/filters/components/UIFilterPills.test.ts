@@ -130,7 +130,7 @@ describe('UIFilterPills', () => {
         const [pill] = pills(screen);
         const thumbnails = [...pill.querySelectorAll<HTMLElement>('.value-prefix .st-thumbnail-stack .st-thumbnail')];
 
-        expect(thumbnails.map(thumbnail => [thumbnail.dataset.kind, thumbnail.querySelector('.initials')?.getAttribute('data-initials')])).toEqual([['initials', 'J'], ['initials', 'W']]);
+        expect(thumbnails.map(thumbnail => [thumbnail.dataset.kind, thumbnail.querySelector('.initials')?.getAttribute('data-initials')])).toEqual([['initials', 'JG'], ['initials', 'W']]);
         expect(thumbnails.map(thumbnail => thumbnail.getBoundingClientRect().width)).toEqual([14, 14]);
         // The initials are not part of the text of the pill
         expect(pill.textContent!.replace(/\s+/g, '')).toBe('GroepisJongGivers,Welpen');

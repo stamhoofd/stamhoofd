@@ -49,7 +49,7 @@ const props = defineProps<{
     src?: string;
     /** Sources for other pixel densities, in the format of the srcset attribute of img. */
     srcset?: string;
-    /** One to three letters, shown on a colored square when there is no image (or it fails to load). Small and medium show only the first letter. */
+    /** One to three letters, shown on a colored square when there is no image (or it fails to load). Small and medium show the first two letters, so a group has the same letters at every size. */
     initials?: string;
     /** Hex color (#rrggbb) of the resource, such as the color of an organization. The square behind the initials or icon gets its hue. Omit to use the primary color. */
     color?: string | null;
@@ -99,7 +99,7 @@ const kind = computed(() => {
     return null;
 });
 
-const visibleInitials = computed(() => [...props.initials ?? ''].slice(0, resolvedSize.value === 'large' ? 3 : 1).join('').toLocaleUpperCase());
+const visibleInitials = computed(() => [...props.initials ?? ''].slice(0, resolvedSize.value === 'large' ? 3 : 2).join('').toLocaleUpperCase());
 
 const hueAndSaturation = computed(() => props.color ? hexToHueAndSaturation(props.color) : null);
 const colorStyle = computed(() => hueAndSaturation.value
@@ -282,6 +282,16 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
 
     &[data-size='small'] > .initials {
         font-size: 9px;
+    }
+
+    // Two letters fit in the square with a small margin. Not at large size, which keeps the font of the legacy avatars.
+    &:not([data-size='large']) > .initials[data-length='2'] {
+        font-size: 8px;
+        letter-spacing: -0.2px;
+    }
+
+    &[data-size='small'] > .initials[data-length='2'] {
+        font-size: 7px;
     }
 
     // Same font sizes as GroupAvatar (one or two letters) and OrganizationAvatar (three letters)

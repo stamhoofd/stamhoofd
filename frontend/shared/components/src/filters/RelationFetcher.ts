@@ -73,6 +73,7 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private readonly getDescription?: (object: OBJECT) => string;
     private readonly getValue: (object: OBJECT) => T;
     private readonly getImage?: (object: OBJECT) => Image | null;
+    private readonly largeImage: boolean;
     private readonly getInitials?: (object: OBJECT) => ThumbnailInitials | null;
     private readonly getCount?: (object: OBJECT) => number | null;
     private readonly canChoose?: (object: OBJECT) => boolean;
@@ -88,7 +89,7 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private readonly requestedValues = markRaw(new Set<T>());
     private pendingValues = markRaw<T[]>([]);
 
-    constructor({ fetcher, getName, getListName, getDescription, getValue, getImage, getInitials, getCount, canChoose, valueFilterKey, filter, limit, sort, compare, subFilter }: {
+    constructor({ fetcher, getName, getListName, getDescription, getValue, getImage, largeImage, getInitials, getCount, canChoose, valueFilterKey, filter, limit, sort, compare, subFilter }: {
         fetcher: ObjectFetcher<OBJECT>;
         getName: (object: OBJECT) => string;
         /** Name in the list while an option of the sub filter is chosen, when that option already says part of the name. */
@@ -97,6 +98,8 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         getDescription?: (object: OBJECT) => string;
         /** Small image shown before the name of an option. */
         getImage?: (object: OBJECT) => Image | null;
+        /** Shows the image of getImage large on the right of the row instead, such as the cover photo of an activity that is too small to read before the name. */
+        largeImage?: boolean;
         /** Letters and color shown before the name of an option without an image. */
         getInitials?: (object: OBJECT) => ThumbnailInitials | null;
         /** Number shown after the name of an option, only when the object already has it (no request per option). */
@@ -119,6 +122,7 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         this.getDescription = getDescription;
         this.getValue = getValue;
         this.getImage = getImage;
+        this.largeImage = largeImage ?? false;
         this.getInitials = getInitials;
         this.getCount = getCount;
         this.canChoose = canChoose;
@@ -184,6 +188,9 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         const image = this.getImage?.(object);
         if (image) {
             visual.image = image;
+            if (this.largeImage) {
+                visual.largeImage = true;
+            }
         }
         const initials = this.getInitials?.(object);
         if (initials) {

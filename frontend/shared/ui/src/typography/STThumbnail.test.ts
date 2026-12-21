@@ -132,14 +132,33 @@ test('reads the hue of a short hex color', () => {
 });
 
 test.each([
-    ['small', 'Jong Givers', 'J'],
-    ['medium', 'jg', 'J'],
+    ['small', 'jg', 'JG'],
+    ['medium', 'jg', 'JG'],
+    ['medium', 'K', 'K'],
+    ['small', 'ssj', 'SS'],
+    ['medium', 'ssj', 'SS'],
+    ['large', 'jg', 'JG'],
     ['large', 'ssj', 'SSJ'],
     ['large', 'ABCD', 'ABC'],
 ] as const)('at size %s, initials %s show as %s', (size, initials, visible) => {
     const { container } = render(STThumbnail, { props: { initials, size } });
 
     expect(container.querySelector('.initials')!.getAttribute('data-initials')).toBe(visible);
+});
+
+test.each(['small', 'medium'] as const)('at size %s, two letters fit inside the square with a margin', (size) => {
+    const { container } = render(STThumbnail, { props: { initials: 'JG', size } });
+    const initials = container.querySelector('.initials')!;
+    const square = container.querySelector('.st-thumbnail')!.getBoundingClientRect();
+
+    expect(initials.getAttribute('data-initials')).toBe('JG');
+    expect(initials.getBoundingClientRect().width).toBeLessThanOrEqual(square.width - 2);
+});
+
+test('two letters at large size keep the spacing of the legacy avatars', () => {
+    const { container } = render(STThumbnail, { props: { initials: 'JG', size: 'large' } });
+
+    expect(getComputedStyle(container.querySelector('.initials')!).letterSpacing).toBe('normal');
 });
 
 test('prefers the image over the initials, and falls back to the initials when the image fails to load', async () => {

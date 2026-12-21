@@ -3,12 +3,14 @@ import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { File, FilterWrapperMarker, Group, GroupSettings, Image, isEqualFilter, LimitedFilteredRequest, TranslatedString } from '@stamhoofd/structures';
+import bancontact from '@stamhoofd/assets/images/partners/icons/bancontact.svg?no-inline';
 import { describe, expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { defineComponent, h, reactive } from 'vue';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { closeAddFilterSheet, openFilterSheet, openInFilterSheet, renderInModalStack } from '../../tests/helpers/openFilterSheet';
 import { usePositionableSheet } from '../tables/usePositionableSheet';
+import { filterSheetWidth } from './components/useEditFilterInGroup';
 import UIFilterSheetRootView from './UIFilterSheetRootView.vue';
 import type { ObjectFetcher } from '../tables/classes/ObjectFetcher';
 import { ColorHelper } from '../ColorHelper';
@@ -678,7 +680,7 @@ describe('UIFilterSheetRootView', () => {
                 const openSheet = (event: MouseEvent) => presentPositionableSheet(event, {
                     // eslint-disable-next-line stamhoofd/async-component-with-properties
                     components: [new ComponentWithProperties(NavigationController, { root: new ComponentWithProperties(UIFilterSheetRootView, { filter }) })],
-                }, { width: 270 });
+                }, { width: filterSheetWidth });
                 return () => h('button', { type: 'button', style: { position: 'fixed', bottom: '10px', left: '10px' }, onClick: openSheet }, 'Open');
             },
         });
@@ -1210,13 +1212,47 @@ describe('UIFilterSheetRootView with groups as values', () => {
 
         await expect.poll(() => thumbnail('Jong Givers')?.dataset.kind, { timeout: 5000 }).toBe('initials');
         const initials = thumbnail('Jong Givers')!;
-        expect(initials.querySelector('.initials')?.getAttribute('data-initials')).toBe('J');
+        expect(initials.querySelector('.initials')?.getAttribute('data-initials')).toBe('JG');
         expect(initials.getBoundingClientRect().width).toBe(16);
         expect(initials.hasAttribute('data-colored')).toBe(true);
         expect(getGroupInitials(groups[1])?.color).toBe(ColorHelper.getColorForId('jong-givers'));
 
         await page.getByRole('option', { name: 'Jong Givers' }).click();
         await expect.poll(() => filter.build()).toEqual({ groupId: { $: '$rel', name: 'Jong Givers', value: 'jong-givers' } });
+    });
+
+    test('shows the cover photo of an activity large on the right of its row', async () => {
+        // Like useEventGroupsRelationFetcher: the cover photo, which is too small to read before the name. An image the
+        // test server serves, so it loads
+        const cover = Image.create({ source: new File({ id: 'cover', server: window.location.origin, path: bancontact.replace(/^\//, ''), size: 1000 }) });
+        const activities = [
+            Group.create({ id: 'weekend', settings: GroupSettings.create({ name: new TranslatedString('Weekend'), coverPhoto: cover }) }),
+            Group.create({ id: 'kamp', settings: GroupSettings.create({ name: new TranslatedString('Kamp') }) }),
+        ];
+        const activityBuilder = new RelationFilterBuilder<string>({
+            key: 'groupId',
+            name: 'Activiteit',
+            icon: 'calendar',
+            relationFetcher: new RelationFetcher<Group, string>({
+                fetcher: { fetch: async () => ({ results: activities }), fetchCount: async () => activities.length },
+                getName: group => group.settings.name.toString(),
+                getValue: group => group.id,
+                getImage: group => group.settings.coverPhoto,
+                largeImage: true,
+            }),
+        });
+        await open(reactive<object>(new GroupUIFilterBuilder({ builders: [activityBuilder] }).create()) as GroupUIFilter);
+        await page.getByRole('option', { name: 'Activiteit' }).click();
+
+        await expect.poll(() => thumbnail('Weekend')?.querySelector('img')?.complete, { timeout: 5000 }).toBe(true);
+        const weekend = thumbnail('Weekend')!;
+        const item = weekend.closest('.st-menu-item')!;
+        expect(weekend.dataset.kind).toBe('image');
+        expect(weekend.parentElement!.classList.contains('right')).toBe(true);
+        expect(weekend.getBoundingClientRect().width).toBe(36);
+        expect(weekend.getBoundingClientRect().left).toBeGreaterThan(item.querySelector('.text')!.getBoundingClientRect().right);
+        // An activity without a cover photo has no thumbnail
+        expect(thumbnail('Kamp')).toBeNull();
     });
 });
 
