@@ -21,12 +21,16 @@ export interface TableActionSelection<T extends ObjectWithId> {
     explicitGroupSelection?: boolean;
     getLoadedRows?: () => T[];
     getFilteredCount?: () => number | null;
-    isPageCurrent?: () => Promise<boolean>;
+    hasLoadedAllRows?: () => boolean;
+    /** Null when the menu opened before the grouped page was available. */
+    isPageCurrent?: (() => Promise<boolean>) | null;
+    isRowCollapsed?(row: T): boolean;
     invalidateQuery?: (membershipChanged: boolean) => void;
     /** A retry on a stale menu must not pick up a different set of rows. */
     stale?: boolean;
     /** What 'select all' contained when the menu opened, without a count while that is still loading. The table can load other rows while the menu stays open. */
     shownInverseSelection?: { loadedIds: string[]; count: number | null };
+    onStaleSelection?: () => void;
 
     // Manually selected rows that are already in memory
     markedRows: Map<string, T>;
@@ -181,6 +185,10 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             return true;
         }
 
+        if (selection.isPageCurrent === null && this.requiresCurrentSelection(selection)) {
+            return true;
+        }
+
         if (!this.disableIfAll) {
             return false;
         }
@@ -196,6 +204,10 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
 
     async fetchAll(initialRequest: LimitedFilteredRequest, objectFetcher: ObjectFetcher<T>, options?: FetchAllOptions<T>) {
         return await fetchAll(initialRequest, objectFetcher, { ...options, fetchLimitSettings: this.fetchLimitSettings });
+    }
+
+    private requiresCurrentSelection(selection: TableActionSelection<T>) {
+        return selection.markedRowsAreSelected === false && (this.destructive || !this.allowAutoSelectAll);
     }
 
     private getRefreshSort(selection: TableActionSelection<T>) {
@@ -228,6 +240,10 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         if (refreshSort) {
             // Without a group sort, fetching checks membership but the user chose the order.
             const keepSelectionOrder = selection.markedRowsAreSelected && !selection.fetcher.getBulkSort?.(selection.filter.sort);
+            const requiresCurrentSelection = this.requiresCurrentSelection(selection);
+            if (requiresCurrentSelection && selection.isPageCurrent === null) {
+                return { items: [], wereItemsFetched: false };
+            }
             const live = new Map(selection.markedRows);
             const pending = new Set<string>(selection.markedRowsAreSelected ? selection.markedRows.keys() : []);
             let loaded = selection.getLoadedRows?.() ?? selection.cachedAllValues ?? [];
@@ -279,10 +295,23 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                     // A new group can precede every loaded row. Only selected rows appear in the export.
                     let index = 0;
                     for (const row of loaded) {
-                        if (!selection.markedRows.has(row.id) && row.id !== fetched[index++]?.id) {
+                        if (selection.markedRows.has(row.id)) {
+                            continue;
+                        }
+                        while (index < fetched.length && selection.isRowCollapsed?.(fetched[index])) {
+                            index++;
+                        }
+                        if (row.id !== fetched[index++]?.id) {
                             membershipChanged = true;
                             break;
                         }
+                    }
+                    // A previously collapsed order may now sort after the last visible row.
+                    if (!membershipChanged && selection.hasLoadedAllRows?.()) {
+                        while (index < fetched.length && selection.isRowCollapsed?.(fetched[index])) {
+                            index++;
+                        }
+                        membershipChanged = index < fetched.length;
                     }
                     if (!selection.markedRows.size && total !== null && total !== undefined) {
                         membershipChanged ||= total !== fetched.length;
@@ -295,6 +324,13 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 if (selection.isPageCurrent && !await selection.isPageCurrent()) {
                     membershipChanged = true;
                     refreshed = false;
+                    // A status action must not substitute a different order after the menu opened.
+                    if (requiresCurrentSelection) {
+                        if (selection.markedRows.size) {
+                            selection.onStaleSelection?.();
+                        }
+                        return { items: [], wereItemsFetched: true };
+                    }
                 }
                 for (const row of selection.getLoadedRows?.() ?? []) {
                     live.set(row.id, row);

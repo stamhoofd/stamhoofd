@@ -67,6 +67,8 @@
                 v-if="list && preferences"
                 :fetcher="tableObjectFetcher"
                 :grouping="preferences.grouping.value"
+                :collapsed-keys="preferences.collapsedKeys.value"
+                @collapse="setCollapsed"
                 :selection="selection"
                 :name="props.listRowName ?? rowName"
             >
@@ -151,7 +153,7 @@ import STButtonToolbar from '#navigation/STButtonToolbar.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { Column } from '#tables/classes/Column.ts';
-import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
+import type { TableAction } from '#tables/classes/TableAction.ts';
 import { AsyncTableAction, MenuTableAction } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import type { TableSlots } from '#tables/hooks/useTableViewPreferences';
@@ -160,7 +162,7 @@ import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamh
 import { ComponentWithProperties, defineRoute, useCanPop, useNavigate, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { Request } from '@stamhoofd/common-networking';
-import { isEmptyFilter, LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
+import { isEmptyFilter, LimitedFilteredRequest, mergeFilters, SortItemDirection } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Component, ComputedRef, Ref } from 'vue';
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
@@ -322,8 +324,11 @@ const titleSuffix = computed(() => {
 
 const instance = getCurrentInstance();
 const hasClickListener = computed(() => !!instance?.vnode.props?.onClick || props.route !== null);
-const selection = useTableSelection(props, wrapColumns, hasClickListener, openRow, supportsGrouping);
-const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildMenuSelection, getExpectedSelectionLength } = selection;
+const selection = useTableSelection(props, wrapColumns, hasClickListener, openRow, supportsGrouping, (row) => {
+    const group = list.value ? preferences?.grouping.value?.column.group : null;
+    return !!group && !!preferences?.collapsedKeys.value.includes(group.getKey(row));
+});
+const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildSelectionObject, getExpectedSelectionLength } = selection;
 const columnsBody = ref<{ saveColumnConfiguration: () => void; remeasurePosition: () => void } | null>(null);
 
 const sortBy = ref(props.defaultSortColumn ?? columns.value.find(c => c.allowSorting)) as Ref<Column<Value, any>>;
@@ -408,6 +413,11 @@ function getSortingContextMenu() {
 
 async function showActions(isOnTop: boolean, event: MouseEvent) {
     const el = event.currentTarget as HTMLElement;
+    const result = selection.buildMenuSelection();
+    const menuSelection = result instanceof Promise ? await result : result;
+    if (!menuSelection) {
+        return;
+    }
     const bounds = el.getBoundingClientRect();
 
     const actions = (isMobile.value && showSelection.value ? props.actions.filter(a => a.needsSelection) : props.actions.slice());
@@ -472,7 +482,7 @@ async function showActions(isOnTop: boolean, event: MouseEvent) {
         xPlacement: 'left',
         yPlacement: isOnTop ? 'bottom' : 'top',
         actions,
-        ...selection.buildMenuSelection(),
+        ...menuSelection,
     });
     // displayedComponent.forceCanHaveFocus = true;
     await present(displayedComponent.setDisplayStyle('overlay'));
@@ -553,6 +563,25 @@ const offerClearFilters = computed(() => hasUnknownFilter.value || (activeFilter
 
 const columnState = { reactiveColumns, columns, showPrefix, wrapColumns, sortBy, sortDirection, lastFilteredCount, totalFilteredCount };
 
+const collapsedFilter = computed(() => {
+    const group = list.value ? preferences?.grouping.value?.column.group : null;
+    return group && preferences ? mergeFilters(preferences.collapsedKeys.value.map(key => ({ $not: group.getFilter(key) }))) : null;
+});
+
+function setCollapsed(key: unknown, closed: boolean) {
+    const grouping = preferences?.grouping.value;
+    const column = grouping?.column;
+    if (!preferences || !grouping || !column?.group || !column.compare) {
+        return;
+    }
+
+    const direction = grouping.direction === SortItemDirection.DESC ? -1 : 1;
+    const { compare, group } = column;
+    const start = values.value.findIndex(row => direction * compare(group.getKey(row), key) >= 0);
+    preferences.setCollapsed(key, closed);
+    props.tableObjectFetcher.setCollapsedFilter(collapsedFilter.value, { key, start: start < 0 ? values.value.length : start });
+}
+
 watchEffect(() => {
     props.tableObjectFetcher.setSort([
         {
@@ -560,6 +589,7 @@ watchEffect(() => {
             order: sortDirection.value,
         },
     ], list.value ? preferences?.grouping.value : null);
+    props.tableObjectFetcher.setCollapsedFilter(collapsedFilter.value);
 });
 
 const emit = defineEmits<{
@@ -603,14 +633,21 @@ function doRefresh() {
 const { canFilter, pillsFilter, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders: () => props.filterBuilders, selectedUIFilter });
 
 async function handleAction(action: TableAction<Value>, event: MouseEvent) {
-    if (action.needsSelection && !action.allowAutoSelectAll && getExpectedSelectionLength() === 0) {
+    const el = event.currentTarget as HTMLElement;
+    const hasChildActions = action.hasChildActions;
+    const result = action.needsSelection || hasChildActions
+        ? selection.buildMenuSelection(hasChildActions)
+        : { selection: buildSelectionObject() };
+    const menuSelection = result instanceof Promise ? await result : result;
+    if (!menuSelection) {
+        return;
+    }
+    const recoveryActions = 'actions' in menuSelection ? menuSelection.actions : undefined;
+    if (!recoveryActions && action.needsSelection && !action.allowAutoSelectAll && getExpectedSelectionLength() === 0) {
         return;
     }
 
-    const selection: TableActionSelection<Value> = buildMenuSelection().selection;
-
-    if (action.hasChildActions) {
-        const el = event.currentTarget as HTMLElement;
+    if (recoveryActions || hasChildActions) {
         const bounds = el.getBoundingClientRect();
         const isOnTop = !(isIOS && isMobile.value);
 
@@ -619,14 +656,14 @@ async function handleAction(action: TableAction<Value>, event: MouseEvent) {
             y: isOnTop ? bounds.bottom : bounds.top,
             xPlacement: 'right',
             yPlacement: isOnTop ? 'bottom' : 'top',
-            actions: action.getChildActions(),
-            selection,
+            ...menuSelection,
+            actions: recoveryActions ?? action.getChildActions(),
         });
         await present(displayedComponent.setDisplayStyle('overlay'));
         return;
     }
 
-    action.handle(selection)?.catch((e) => {
+    action.handle(menuSelection.selection)?.catch((e) => {
         // The table was closed in the meantime
         if (Request.isAbortError(e) || (e instanceof DOMException && e.name === 'AbortError')) {
             return;

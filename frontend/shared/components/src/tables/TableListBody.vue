@@ -1,7 +1,15 @@
 <template>
     <STList ref="list" class="table-list-body" data-testid="table-list" :style="layout.style" :aria-busy="rows.some(row => !row.header && !row.value)">
         <template v-for="row in rows" :key="row.id">
-            <STTableGroupHeader v-if="row.header" v-bind="row.header.props" :count="row.count" :data-scroll-index="row.scrollIndex" />
+            <STTableGroupHeader
+                v-if="row.header"
+                :key="collapsedKeys ? row.itemId : row.id"
+                v-bind="row.header.props"
+                :count="row.count"
+                :expanded="collapsedKeys ? !collapsedKeys.includes(row.header.groupKey) : null"
+                :data-scroll-index="row.scrollIndex"
+                @update:expanded="toggleGroup(row.itemId, row.header.groupKey, $event)"
+            />
             <STTableRow
                 v-else-if="row.value"
                 :data-scroll-index="row.scrollIndex"
@@ -39,17 +47,25 @@ import type { TableListable, useTableSelection, VisibleRow } from './useTableSel
 const props = defineProps<{
     fetcher: TableObjectFetcher<Value>;
     grouping?: TableGrouping<Value> | null;
+    collapsedKeys?: readonly unknown[];
     selection: ReturnType<typeof useTableSelection<Value>>;
     name: (row: Value) => string;
 }>();
 const { showSelection, selectsOnClick, getSelectionValue, isRowFocused, toggleRow, onClickRow, onRightClickRow } = props.selection;
 const list = useTemplateRef<{ $el: HTMLElement }>('list');
-const { layout, estimate, groupCounts } = useTableListScroll(list, () => props.fetcher, () => props.grouping);
+const emit = defineEmits<{ collapse: [key: unknown, closed: boolean] }>();
+const { layout, estimate, groupCounts, anchorGroup } = useTableListScroll(list, () => props.fetcher, () => props.grouping, () => props.collapsedKeys);
+
+function toggleGroup(id: string, key: unknown, expanded: boolean | null) {
+    anchorGroup(id);
+    emit('collapse', key, !expanded);
+}
+
 const rows = computed(() => layout.value.indices.map(({ index, key, item }) => {
     if (item.header) {
         const count = groupCounts.get(item.header.groupKey);
         return {
-            id: key, scrollIndex: index, header: item.header, value: null, currentIndex: null,
+            id: key, itemId: item.id, scrollIndex: index, header: item.header, value: null, currentIndex: null,
             count: typeof count === 'number' ? Formatter.integer(count) : count,
         };
     }

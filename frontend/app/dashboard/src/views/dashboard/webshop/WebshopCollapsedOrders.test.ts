@@ -1,0 +1,1009 @@
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { SimpleError } from '@stamhoofd/common-errors';
+import { Column } from '@stamhoofd/components/tables/classes/Column';
+import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
+import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
+import { useTableGroupCounts } from '@stamhoofd/components/tables/hooks/useTableGroupCounts';
+import { useTableSelection } from '@stamhoofd/components/tables/useTableSelection';
+import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
+import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, mergeFilters, OrderStatus, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { Formatter, StringCompare } from '@stamhoofd/utility';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { createApp, effectScope, reactive, ref, shallowReactive } from 'vue';
+import { IndexBoxDecoder } from './IndexBox';
+import { WebshopManager } from './WebshopManager';
+import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
+import OrderView from './orders/OrderView.vue';
+import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
+import { OrdersStore } from './repositories/WebshopOrdersRepo';
+import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
+
+const created = { status: { $eq: OrderStatus.Created } };
+
+function useCollapsedOrdersTest(listEnabled = true) {
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    const manager = new WebshopManager({} as SessionContext, preview);
+    const sync = vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    const store = new OrdersStore({ database: manager.database });
+    const objectFetcher = useOrdersObjectFetcher(manager, {
+        requiredFilter: OrderRequiredFilterHelper.getDefault(preview.id),
+    }, flag => listEnabled && flag === 'table-list-view');
+    const table = new TableObjectFetcher({ objectFetcher, maxLimit: 3 });
+    const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
+    const column = getOrderListFields([status]).find(field => field.id === 'status')!;
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], listEnabled ? { column, direction: SortItemDirection.ASC } : null);
+    table.delayFetchUntil = null;
+    table.minimumLimit = 3;
+    const order = (number: number, status: OrderStatus) => PrivateOrder.create({ id: String(number), number, status, webshopId: preview.id });
+    const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
+    const decodedIds = () => decode.mock.results.map(result => (result.value as PrivateOrder).id);
+    onTestFinished(async () => {
+        decode.mockRestore();
+        table.destroy();
+        await manager.database.delete();
+    });
+    return { table, objectFetcher, store, manager, sync, order, decodedIds };
+}
+
+it.each(['+32470123456', '1'])('never reads hidden order records for a cold exact search for %s', async (search) => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    const orders = [order(1, OrderStatus.Created), order(2, OrderStatus.Prepared)];
+    for (const match of orders) {
+        match.data.customer.phone = '+32 470 12 34 56';
+    }
+    await store.putAll(orders);
+    const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+    try {
+        table.searchQuery = search;
+        table.setCollapsedFilter({ $not: created });
+        table.currentEndIndex = 2;
+        await table.fetchIfNeeded();
+        const visible = search === '1' ? [] : ['2'];
+        expect(table.objects.map(item => item.id)).toEqual(visible);
+        expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(1);
+        expect(decodedIds()).toEqual(visible);
+        const orderIds = reads.mock.calls.flatMap(([id], i) => {
+            const store = reads.mock.contexts[i] as IDBObjectStore;
+            return store.name === OrdersStore.storeName ? [id] : [];
+        });
+        expect(new Set(orderIds)).toEqual(new Set(visible));
+    } finally {
+        reads.mockRestore();
+    }
+});
+
+it('only visits group keys near exact phone matches in a large collapsed group', async () => {
+    const { store, order, decodedIds } = useCollapsedOrdersTest();
+    const hidden = Array.from({ length: 200 }, (_, i) => order(100 + i, OrderStatus.Created));
+    const visible = order(300, OrderStatus.Prepared);
+    const phone = '+32470123456';
+    hidden[150].data.customer.phone = phone;
+    visible.data.customer.phone = phone;
+    await store.putAll([...hidden, visible]);
+
+    let visited = 0;
+    const open = IDBIndex.prototype.openKeyCursor;
+    const cursors = vi.spyOn(IDBIndex.prototype, 'openKeyCursor').mockImplementation(function (this: IDBIndex, ...args) {
+        const request = open.apply(this, args);
+        request.addEventListener('success', () => {
+            if (request.result) {
+                visited++;
+            }
+        });
+        return request;
+    });
+    const keys = vi.spyOn(IDBIndex.prototype, 'getAllKeys');
+    try {
+        const result = await store.getCandidateIds({ $and: [{ phone: { $eq: phone } }, { $not: created }] }, { allowGroupFilters: true });
+        expect([...result.ids]).toEqual(['300']);
+        expect(result.exact).toBe(true);
+        expect(decodedIds()).toEqual([]);
+        const fetched = keys.mock.results.reduce((count, call) => count + (call.type === 'return' ? call.value.result.length : 0), 0);
+        // Two phone matches, then the first group key and at most one seek per match.
+        expect(fetched + visited).toBeLessThanOrEqual(5);
+    } finally {
+        keys.mockRestore();
+        cursors.mockRestore();
+    }
+});
+
+it.each([false, true])('stops a cancelled group cursor unless another reader still needs it (shared: %s)', async (shared) => {
+    const { store, order } = useCollapsedOrdersTest();
+    const phone = '+32470123456';
+    const orders = [1, 2, 3].map(number => order(number, OrderStatus.Created));
+    for (const match of orders) {
+        match.data.customer.phone = phone;
+    }
+    await store.putAll(orders);
+    const controller = new AbortController();
+    const open = IDBIndex.prototype.openKeyCursor;
+    const cursor = vi.spyOn(IDBIndex.prototype, 'openKeyCursor').mockImplementation(function (this: IDBIndex, ...args) {
+        const request = open.apply(this, args);
+        request.addEventListener('success', () => controller.abort(), { once: true });
+        return request;
+    });
+    const seek = vi.spyOn(IDBCursor.prototype, 'continuePrimaryKey');
+    try {
+        const filter = { $and: [{ phone: { $eq: phone } }, created] };
+        const first = store.getCandidateIds(filter, { signal: controller.signal, allowGroupFilters: true, count: true });
+        const second = shared ? store.getCandidateIds(filter, { allowGroupFilters: true }) : undefined;
+        await expect(first).rejects.toMatchObject({ name: 'AbortError' });
+        if (second) {
+            expect([...(await second).ids]).toEqual(['1', '2', '3']);
+        } else {
+            expect(seek).not.toHaveBeenCalled();
+        }
+        expect(cursor).toHaveBeenCalledOnce();
+    } finally {
+        cursor.mockRestore();
+        seek.mockRestore();
+    }
+});
+
+it('avoids full index cursors for a cold exact order number with a status filter', async () => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    await store.putAll([order(1, OrderStatus.Created), order(2, OrderStatus.Prepared), order(3, OrderStatus.Completed)]);
+    const indexCursor = vi.spyOn(IDBIndex.prototype, 'openKeyCursor');
+    const idCursor = vi.spyOn(IDBObjectStore.prototype, 'openKeyCursor');
+    try {
+        table.baseFilter = { status: { $in: [OrderStatus.Created, OrderStatus.Prepared] } };
+        table.searchQuery = '2';
+        table.setCollapsedFilter({ $not: created });
+        table.currentEndIndex = 2;
+        await table.fetchIfNeeded();
+        await expect.poll(() => table.totalFilteredCount).toBe(1);
+        expect(table.objects.map(item => item.id)).toEqual(['2']);
+        expect(decodedIds()).toEqual(['2']);
+        for (const [range] of indexCursor.mock.calls) {
+            expect(range).toMatchObject({ lower: 'created', upper: 'created' });
+        }
+        expect(idCursor).not.toHaveBeenCalled();
+    } finally {
+        indexCursor.mockRestore();
+        idCursor.mockRestore();
+    }
+});
+
+it.each([false, true])('reads candidates and sort keys from the same version when another store moves an order (empty candidates: %s)', async (empty) => {
+    const { table, manager, store, order } = useCollapsedOrdersTest();
+    const { Created, Completed } = OrderStatus;
+    const visible = empty ? [] : [order(1, Created)];
+    await store.putAll([...visible, order(2, Completed), order(3, Completed)]);
+    table.sort[1].order = SortItemDirection.DESC;
+    const sort = manager.orders.sortGroupedIds.bind(manager.orders);
+    vi.spyOn(manager.orders, 'sortGroupedIds').mockImplementationOnce(async (ids, ...args) => {
+        expect([...(ids ?? [])]).toEqual(visible.map(item => item.id));
+        await store.putAll([order(2, Created)]);
+        return sort(ids, ...args);
+    });
+
+    table.setCollapsedFilter({ $not: { status: { $eq: Completed } } });
+    table.currentEndIndex = 3;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.fetchingData).toBe(false);
+    const beforeOpening = table.objects.map(item => item.id);
+    table.setCollapsedFilter(null, { key: Completed, start: table.objects.length });
+    await expect.poll(() => table.fetchingData).toBe(false);
+    const expected = empty ? ['2'] : ['2', '1'];
+    expect(table.objects.map(item => item.id)).toEqual([...expected, '3']);
+    expect(beforeOpening).toEqual(expected);
+});
+
+it('stops automatic retries when a second store changes the candidates on both reads', async () => {
+    const { table, manager, store, order } = useCollapsedOrdersTest();
+    const { Created, Completed } = OrderStatus;
+    await store.putAll([order(1, Created), order(2, Completed)]);
+    const sort = manager.orders.sortGroupedIds.bind(manager.orders);
+    const reads = vi.spyOn(manager.orders, 'sortGroupedIds');
+    for (const status of [Created, Completed]) {
+        reads.mockImplementationOnce(async (...args) => {
+            await store.putAll([order(2, status)]);
+            return sort(...args);
+        });
+    }
+
+    table.setCollapsedFilter({ $not: { status: { $eq: Completed } } });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(table.errorState).toBeInstanceOf(Error);
+    expect(table.objects).toEqual([]);
+
+    table.reset();
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1']);
+    expect(table.errorState).toBeNull();
+});
+
+it('refreshes the first search page when another store swaps two orders across a collapsed group', async () => {
+    const { table, store, order } = useCollapsedOrdersTest();
+    const { Created, Prepared } = OrderStatus;
+    const matching = (number: number, status: OrderStatus) => {
+        const item = order(number, status);
+        item.data.customer.firstName = 'Anne';
+        return item;
+    };
+    await store.putAll([matching(1, Created), matching(2, Prepared), matching(3, Prepared), matching(4, Prepared), order(5, Prepared)]);
+    table.searchQuery = 'Anne';
+    table.minimumLimit = 2;
+    table.limit = 2;
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 1;
+    await table.fetchIfNeeded();
+    expect(table.objects.map(item => item.id)).toEqual(['2', '3']);
+    await expect.poll(() => table.visibleCount).toBe(3);
+
+    // Both versions have one result after the cursor at 3 and the same number of hidden orders.
+    await store.putAll([matching(2, Created), matching(1, Prepared)]);
+    table.setVisible(0, 2);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(table.objects.map(item => item.id)).toEqual(['1', '3', '4']);
+    expect(table.visibleCount).toBe(3);
+    await expect.poll(() => table.totalFilteredCount).toBe(4);
+    expect(table.totalCount).toBe(5);
+    expect(table.errorState).toBeNull();
+});
+
+it('reloads a mid-page prefix when another store moved its last order into a later group', async () => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    const { Created, Prepared, Completed } = OrderStatus;
+    await store.putAll([order(1, Created), order(2, Created), order(3, Created), order(4, Prepared), order(5, Completed)]);
+    table.limit = 2;
+    table.minimumLimit = 2;
+    table.currentEndIndex = 4;
+    table.reset();
+    await expect.poll(() => table.objects.length).toBe(5);
+    expect(decodedIds()).toEqual(['1', '2', '3', '4', '5']);
+
+    // The table reads through the manager's store. This writer shares only its database.
+    await store.putAll([order(3, Completed)]);
+    table.setCollapsedFilter({ $not: { status: { $eq: Prepared } } }, { key: Prepared, start: 3 });
+    await expect.poll(() => table.objects.length).toBe(4);
+    expect(table.objects.map(item => [item.id, item.status])).toEqual([
+        ['1', Created], ['2', Created], ['3', Completed], ['5', Completed],
+    ]);
+    await expect.poll(() => table.visibleCount).toBe(4);
+    await expect.poll(() => table.totalFilteredCount).toBe(5);
+});
+
+it.each([
+    { source: 'tickets', filtered: true },
+    { source: 'patches', filtered: true },
+    { source: 'tickets', filtered: false },
+    { source: 'patches', filtered: false },
+])('rechecks the retained cursor when another manager swaps two scans via $source (filtered: $filtered)', async ({ source, filtered }) => {
+    const { table, manager, store, order, objectFetcher } = useCollapsedOrdersTest();
+    const { Created, Prepared, Completed } = OrderStatus;
+    await store.putAll([order(1, Created), order(2, Created), order(3, Created), order(4, Prepared), order(5, Completed)]);
+    const scanned = TicketPrivate.create({ orderId: '1', secret: 'first', index: 1, total: 1, scannedAt: new Date() });
+    const unscanned = TicketPrivate.create({ orderId: '2', secret: 'second', index: 1, total: 1 });
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    await tickets.putAll([scanned, unscanned]);
+    if (filtered) {
+        table.baseFilter = { ticketScanStatus: { $in: ['none'] } };
+    }
+    table.limit = 2;
+    table.minimumLimit = 2;
+    table.currentEndIndex = 4;
+    table.reset();
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(filtered ? ['2', '3', '4', '5'] : ['1', '2', '3', '4', '5']);
+    await expect.poll(() => table.totalFilteredCount).toBe(filtered ? 4 : 5);
+
+    const other = new WebshopManager({} as SessionContext, manager.preview);
+    try {
+        const undo = TicketPrivate.patch({ id: scanned.id, secret: scanned.secret, scannedAt: null });
+        const scan = TicketPrivate.patch({ id: unscanned.id, secret: unscanned.secret, scannedAt: new Date() });
+        if (source === 'patches') {
+            vi.spyOn(other.tickets, 'trySavePatches').mockResolvedValue();
+            await other.tickets.putPatches([undo, scan]);
+        } else {
+            await new WebshopTicketsStore({ database: other.database }).putAll([scanned.patch(undo), unscanned.patch(scan)]);
+        }
+    } finally {
+        other.database.close();
+    }
+
+    if (!filtered && source === 'tickets') {
+        // A subsequent local update must not hide an earlier write from another tab.
+        const third = TicketPrivate.create({ orderId: '3', secret: 'third', index: 1, total: 1 });
+        await tickets.putAll([third]);
+        await objectFetcher.onNewTickets(table, [third]);
+    }
+
+    table.setCollapsedFilter({ $not: { status: { $eq: Prepared } } }, { key: Prepared, start: filtered ? 2 : 3 });
+    await expect.poll(() => table.visibleCount).toBe(filtered ? 3 : 4);
+    await expect.poll(() => table.totalFilteredCount).toBe(filtered ? 4 : 5);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(filtered ? ['1', '3', '5'] : ['1', '2', '3', '5']);
+    expect(table.objects[0].ticketScanStatus).toBe('none');
+    if (!filtered) {
+        expect(table.objects[1].ticketScanStatus).toBe('all');
+    }
+});
+
+it.each([0, 2])('recounts when reopening the first group after another store added an order with %i rows visible', async (visible) => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    const otherOrders = Array.from({ length: visible }, (_, i) => order(i + 4, OrderStatus.Prepared));
+    await store.putAll([order(1, OrderStatus.Created), order(2, OrderStatus.Created), ...otherOrders]);
+    table.limit = 2;
+    table.minimumLimit = 2;
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 4;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalCount).toBe(visible + 2);
+    await expect.poll(() => table.visibleCount).toBe(visible);
+    expect(decodedIds()).toEqual(otherOrders.map(item => item.id));
+
+    await store.putAll([order(3, OrderStatus.Created)]);
+    table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 0 });
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(table.objects.map(item => item.id)).toEqual(['1', '2', '3', ...otherOrders.map(item => item.id)]);
+    expect(table.visibleCount).toBe(visible + 3);
+    expect(table.totalFilteredCount).toBe(visible + 3);
+    await expect.poll(() => table.totalCount).toBe(visible + 3);
+});
+
+it('recounts after a delayed reconnect sync adds an order while opening the only collapsed group', async () => {
+    const { table, store, sync, order } = useCollapsedOrdersTest();
+    await store.putAll([order(1, OrderStatus.Created)]);
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalCount).toBe(1);
+    expect(table.visibleCount).toBe(0);
+    expect(table.objectFetcher.isOffline).toBe(true);
+    expect(table.retryTimer).toBeNull();
+
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    sync.mockImplementationOnce(async () => {
+        await pending;
+        await store.putAll([order(2, OrderStatus.Created)]);
+    });
+    table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 0 });
+    await expect.poll(() => sync.mock.calls.length).toBe(2);
+    expect(table.objects).toEqual([]);
+    release();
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await expect.poll(() => table.totalCount).toBe(2);
+    expect(table.totalFilteredCount).toBe(2);
+    expect(table.visibleCount).toBe(2);
+    expect(sync).toHaveBeenCalledTimes(2);
+});
+
+it('recounts hidden orders from another store when reversing the group direction before reopening', async () => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    await store.putAll([order(1, OrderStatus.Created), order(2, OrderStatus.Prepared)]);
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalCount).toBe(2);
+    expect(table.visibleCount).toBe(1);
+
+    await store.putAll([order(3, OrderStatus.Created)]);
+    const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
+    const column = getOrderListFields([status]).find(field => field.id === 'status')!;
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], { column, direction: SortItemDirection.DESC });
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    expect(decodedIds()).toEqual(['2', '2']);
+    expect(table.visibleCount).toBe(1);
+    await expect.poll(() => table.totalCount).toBe(3);
+    expect(table.totalFilteredCount).toBe(3);
+
+    table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 1 });
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '1', '3']);
+    expect(table.visibleCount).toBe(3);
+});
+
+it('normalizes retained IDs once per filter when a group starts halfway through a page', async () => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    const prefix = Array.from({ length: 20 }, (_, i) => order(i + 1, OrderStatus.Created));
+    const tail = Array.from({ length: 120 }, (_, i) => order(i + 22, OrderStatus.Completed));
+    await store.putAll([...prefix, order(21, OrderStatus.Prepared), ...tail]);
+    table.currentEndIndex = 24;
+    table.reset();
+    await expect.poll(() => table.objects.length).toBe(25);
+    const normalize = vi.spyOn(StringCompare, 'normalizeForEquality');
+    try {
+        table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Prepared } } }, { key: OrderStatus.Prepared, start: prefix.length });
+        await expect.poll(() => table.objects.length).toBe(25);
+        expect(table.objects.map(item => item.id)).toEqual([...prefix, ...tail.slice(0, 5)].map(item => item.id));
+        expect(decodedIds().slice(25)).toEqual(['22', '23', '24', '25', '26']);
+        // Once for each compiled filter (indexes and orders) and once as a candidate.
+        expect(normalize.mock.calls.filter(([value]) => value === '1').length).toBeLessThanOrEqual(3);
+    } finally {
+        normalize.mockRestore();
+    }
+});
+
+it('keeps a phone lookup local to its matches when collapsing mid-page excludes earlier IDs', async () => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    const matches = [order(1, OrderStatus.Created), order(2, OrderStatus.Prepared), order(3, OrderStatus.Completed)];
+    for (const match of matches) {
+        match.data.customer.phone = '+32 470 12 34 56';
+    }
+    await store.putAll([...matches, order(4, OrderStatus.Completed)]);
+    const indexCursor = vi.spyOn(IDBIndex.prototype, 'openKeyCursor');
+    const idCursor = vi.spyOn(IDBObjectStore.prototype, 'openKeyCursor');
+    try {
+        table.searchQuery = '+32470123456';
+        table.reset();
+        table.setVisible(0, 2);
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
+
+        table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Prepared } } }, { key: OrderStatus.Prepared, start: 1 });
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '3']);
+        expect(decodedIds()).toEqual(['1', '2', '3', '3']);
+        for (const [range] of indexCursor.mock.calls) {
+            expect(range).toMatchObject({ lower: 'prepared', upper: 'prepared' });
+        }
+        expect(idCursor).not.toHaveBeenCalled();
+    } finally {
+        indexCursor.mockRestore();
+        idCursor.mockRestore();
+    }
+});
+
+it('skips 10,000 collapsed orders while retaining totals and selecting hidden orders', { timeout: 30_000 }, async () => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    const hidden = Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created));
+    await store.putAll([...hidden, order(10_001, OrderStatus.Prepared), order(10_002, OrderStatus.Prepared)]);
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    expect(table.objects.map(item => item.id)).toEqual(['10001', '10002']);
+    expect(table.visibleCount).toBe(2);
+    await expect.poll(() => table.totalCount).toBe(10_002);
+    expect(table.totalFilteredCount).toBe(10_002);
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(10_000);
+    expect(decodedIds()).toEqual(['10001', '10002']);
+
+    const selection = createApp({}).runWithContext(() => useTableSelection(
+        { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
+    ));
+    selection.isAllSelected.value = true;
+    expect(selection.getExpectedSelectionLength()).toBe(10_002);
+    const { fetcher, filter } = selection.buildSelectionObject();
+    expect(await fetcher.fetchCount(filter)).toBe(10_002);
+    const selected = await fetcher.fetch(filter, { bulk: true });
+    expect(selected.results.map(item => item.id)).toEqual(['1', '2', '3']);
+
+    table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 0 });
+    await expect.poll(() => table.objects.map(item => item.id), { timeout: 10_000 }).toEqual(['1', '2', '3']);
+    expect(table.visibleCount).toBe(10_002);
+    expect(decodedIds()).toEqual(['10001', '10002', '1', '2', '3', '1', '2', '3']);
+});
+
+it.each([false, true])('retries an unmatched offline grouped search with unrelated cached orders and collapsed=%s', async (collapsed) => {
+    const { store, order, table, sync } = useCollapsedOrdersTest();
+    await store.putAll([order(1, OrderStatus.Created)]);
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.searchQuery = '999';
+    if (collapsed) {
+        table.setCollapsedFilter({ $not: created });
+    } else {
+        table.reset();
+    }
+    table.currentEndIndex = 2;
+    await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+    expect(table.retryTimer).not.toBeNull();
+});
+
+it.each([false, true])('refreshes the column total when an offline search reconnects with listEnabled=%s', async (listEnabled) => {
+    const { store, order, table, sync } = useCollapsedOrdersTest(listEnabled);
+    const first = order(1, OrderStatus.Created);
+    const second = order(2, OrderStatus.Created);
+    first.data.customer.firstName = 'Anne';
+    second.data.customer.firstName = 'Anne';
+    await store.putAll([first]);
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.reset();
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    expect(table.objects.map(item => item.id)).toEqual(['1']);
+    expect(table.objectFetcher.isOffline).toBe(true);
+    await expect.poll(() => table.totalCount).toBe(1);
+
+    sync.mockImplementationOnce(async () => {
+        await store.putAll([second]);
+    });
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await expect.poll(() => table.totalCount).toBe(2);
+    expect(sync).toHaveBeenCalledTimes(2);
+});
+
+async function useTicketReconnectTest(ticket: TicketPrivate, unscannedOnly = false) {
+    const { table: rawTable, objectFetcher, store, manager, order, sync, decodedIds } = useCollapsedOrdersTest();
+    const table = shallowReactive(rawTable);
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    await store.putAll([order(1, OrderStatus.Created), order(2, OrderStatus.Prepared)]);
+    await tickets.putAll([ticket]);
+    manager.tickets.eventBus.addListener(manager, 'fetched', updates => objectFetcher.onNewTickets(table, updates));
+    onTestFinished(() => manager.tickets.eventBus.removeListener(manager));
+
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    manager.tickets.patchesEventBus.addListener(manager, 'patched', patches => objectFetcher.onNewTicketPatches(table, patches));
+    onTestFinished(() => manager.tickets.patchesEventBus.removeListener(manager));
+
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    if (unscannedOnly) {
+        table.baseFilter = { ticketScanStatus: { $in: ['none'] } };
+    }
+    table.reset();
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    expect(objectFetcher.isOffline).toBe(true);
+    expect(table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+
+    const prepared = { status: { $eq: OrderStatus.Prepared } };
+    async function reconnect(scanned: TicketPrivate) {
+        sync.mockImplementationOnce(async () => {
+            await tickets.putAll([scanned]);
+            expect(objectFetcher.isWaitingForInternet).toBe(true);
+            await manager.tickets.eventBus.sendEvent('fetched', [scanned]);
+        });
+        table.setCollapsedFilter({ $not: prepared }, { key: OrderStatus.Prepared, start: 1 });
+        await expect.poll(() => table.fetchingData).toBe(false);
+        expect(sync).toHaveBeenCalledTimes(2);
+        expect(table.objects.map(item => item.id)).toEqual(['1']);
+    }
+
+    return { table, manager, decodedIds, prepared, reconnect, sync, objectFetcher };
+}
+
+it.each(['fetched', 'patched'])('opens a group without restarting for two unrelated %s scans on consecutive pages', async (source) => {
+    const { table, manager, objectFetcher, store, order, decodedIds } = useCollapsedOrdersTest();
+    const { Created, Prepared, Completed } = OrderStatus;
+    await store.putAll([order(1, Created), order(2, Prepared), order(3, Prepared), order(4, Completed), order(5, Completed)]);
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    const allTickets = ['2', '3', '4', '5'].map(orderId => TicketPrivate.create({ orderId, secret: 'ticket-' + orderId, index: 1, total: 1 }));
+    await tickets.putAll(allTickets);
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    table.limit = 1;
+    table.minimumLimit = 1;
+    const completed = { status: { $eq: Completed } };
+    table.setCollapsedFilter({ $not: { $or: [{ status: { $eq: Prepared } }, completed] } });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(table.objects.map(item => item.id)).toEqual(['1']);
+    const retained = table.objects[0];
+
+    const fetch = objectFetcher.fetch.bind(objectFetcher);
+    const pages = vi.spyOn(objectFetcher, 'fetch');
+    for (const ticket of allTickets.slice(2)) {
+        pages.mockImplementationOnce(async (...args) => {
+            const page = await fetch(...args);
+            const patch = TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() });
+            if (source === 'patched') {
+                await manager.tickets.putPatch(patch);
+                objectFetcher.onNewTicketPatches(table, [patch]);
+            } else {
+                const scanned = ticket.patch(patch);
+                await tickets.putAll([scanned]);
+                await objectFetcher.onNewTickets(table, [scanned]);
+            }
+            return page;
+        });
+    }
+
+    table.setCollapsedFilter({ $not: completed }, { key: Prepared, start: 1 });
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(table.errorState).toBeNull();
+    expect(table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
+    expect(table.objects[0]).toBe(retained);
+    expect(decodedIds()).toEqual(['1', '2', '3']);
+});
+
+it('opens a group without restarting for two scans during sorting before the page read', async () => {
+    const { table, manager, store, order, decodedIds } = useCollapsedOrdersTest();
+    const { Created, Prepared } = OrderStatus;
+    await store.putAll([order(1, Created), order(2, Prepared), order(3, Prepared)]);
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    const incoming = ['2', '3'].map(orderId => TicketPrivate.create({ orderId, secret: 'ticket-' + orderId, index: 1, total: 1 }));
+    await tickets.putAll(incoming);
+    table.limit = 1;
+    table.minimumLimit = 1;
+    table.setCollapsedFilter({ $not: { status: { $eq: Prepared } } });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(table.objects.map(item => item.id)).toEqual(['1']);
+
+    const sort = manager.orders.sortGroupedIds.bind(manager.orders);
+    const pages = vi.spyOn(manager.orders, 'sortGroupedIds');
+    for (const ticket of incoming) {
+        pages.mockImplementationOnce(async (...args) => {
+            const page = await sort(...args);
+            ticket.scannedAt = new Date();
+            await tickets.putAll([ticket]);
+            return page;
+        });
+    }
+    table.setCollapsedFilter(null, { key: Prepared, start: 1 });
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(table.errorState).toBeNull();
+    expect(table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
+    expect(table.objects.slice(1).map(item => item.tickets[0]?.scannedAt)).toEqual(incoming.map(ticket => ticket.scannedAt));
+    expect(decodedIds()).toEqual(['1', '2', '3']);
+});
+
+it.each(['fetched', 'patched', 'new ticket'])('checks a local %s scan after reading an unfiltered page while opening a group', async (source) => {
+    const ticket = TicketPrivate.create({ orderId: '2', secret: 'ticket', index: 1, total: 1 });
+    const other = TicketPrivate.create({ orderId: '1', secret: 'other', index: 1, total: 1 });
+    const { table, manager, objectFetcher, prepared, sync } = await useTicketReconnectTest(source === 'new ticket' ? other : ticket);
+    const group = { key: OrderStatus.Prepared, start: 1 };
+    table.setCollapsedFilter({ $not: prepared }, group);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(table.objects.map(item => item.id)).toEqual(['1']);
+
+    // Let the background sync deliver a scan while the decoded row is still outside the table.
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_001);
+    onTestFinished(() => now.mockRestore());
+    const scannedAt = new Date();
+    let startScan!: () => void;
+    const pageRead = new Promise<void>((resolve) => {
+        startScan = resolve;
+    });
+    sync.mockImplementationOnce(async () => {
+        await pageRead;
+        const patch = TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt });
+        if (source === 'patched') {
+            await manager.tickets.putPatch(patch);
+        } else {
+            const scanned = ticket.patch(patch);
+            const tickets = new WebshopTicketsStore({ database: manager.database });
+            await tickets.putAll([scanned]);
+            await manager.tickets.eventBus.sendEvent('fetched', [scanned]);
+            if (source === 'new ticket') {
+                // A later unrelated write must not mask the first ticket for the pending row.
+                other.scannedAt = scannedAt;
+                await tickets.putAll([other]);
+                await manager.tickets.eventBus.sendEvent('fetched', [other]);
+            }
+        }
+    });
+    const fetch = objectFetcher.fetch.bind(objectFetcher);
+    vi.spyOn(objectFetcher, 'fetch').mockImplementationOnce(async (...args) => {
+        const page = await fetch(...args);
+        expect(page.results.map(item => item.ticketScanStatus)).toEqual(['none']);
+        startScan();
+        await sync.mock.results.at(-1)!.value;
+        expect(table.objects.map(item => item.id)).toEqual(['1']);
+        return page;
+    });
+    table.setCollapsedFilter(null, group);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    expect(sync).toHaveBeenCalledTimes(3);
+    expect(table.objects[1].ticketScanStatus).toBe('all');
+    expect(table.objects[1].ticketScannedAt).toEqual(scannedAt);
+    expect(table.errorState).toBeNull();
+});
+
+it('applies a ticket-only reconnect to the retained group when collapsing mid-page', async () => {
+    const ticket = TicketPrivate.create({ orderId: '1', secret: 'ticket', index: 1, total: 1 });
+    const { table, decodedIds, reconnect } = await useTicketReconnectTest(ticket);
+    const retained = table.objects[0];
+    expect(retained.tickets).toHaveLength(1);
+    expect(retained.ticketScanStatus).toBe('none');
+
+    const scanned = ticket.clone();
+    scanned.scannedAt = new Date();
+    await reconnect(scanned);
+    expect(table.objects[0]).toBe(retained);
+    expect(decodedIds()).toEqual(['1', '2']);
+    expect(retained.tickets).toHaveLength(1);
+    expect(retained.ticketScanStatus).toBe('all');
+    expect(retained.ticketScannedAt).toEqual(scanned.scannedAt);
+});
+
+it('recounts the filtered selection and hidden group when a ticket-only reconnect removes its only match', async () => {
+    const ticket = TicketPrivate.create({ orderId: '2', secret: 'ticket', index: 1, total: 1 });
+    const { table, prepared, reconnect } = await useTicketReconnectTest(ticket, true);
+    const generation = table.groupCountGeneration;
+    const selection = createApp({}).runWithContext(() => useTableSelection(
+        { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
+    ));
+    selection.isAllSelected.value = true;
+    expect(selection.getExpectedSelectionLength()).toBe(2);
+
+    const scanned = ticket.clone();
+    scanned.scannedAt = new Date();
+    await reconnect(scanned);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+    expect(table.groupCountGeneration).toBeGreaterThan(generation);
+    expect(await table.fetchGroupCount(prepared, new AbortController().signal)).toBe(0);
+    expect(table.visibleCount).toBe(1);
+    expect(table.totalCount).toBe(2);
+});
+
+it('refreshes a hidden group and the filtered selection after an offline ticket scan', async () => {
+    const ticket = TicketPrivate.create({ orderId: '2', secret: 'ticket', index: 1, total: 1 });
+    const { table, manager, prepared, sync, objectFetcher } = await useTicketReconnectTest(ticket, true);
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setCollapsedFilter({ $not: prepared }, { key: OrderStatus.Prepared, start: 1 });
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(table.objects.map(item => item.id)).toEqual(['1']);
+
+    const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
+    const column = getOrderListFields([status]).find(field => field.id === 'status')!;
+    const grouping = { column, direction: SortItemDirection.ASC };
+    let counts!: ReturnType<typeof useTableGroupCounts<PrivateOrderWithTickets>>;
+    const app = createApp({
+        setup() {
+            counts = useTableGroupCounts(() => table, () => grouping);
+            return () => null;
+        },
+    });
+    app.mount(document.createElement('div'));
+    onTestFinished(() => app.unmount());
+    const selection = app.runWithContext(() => useTableSelection(
+        { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
+    ));
+    selection.isAllSelected.value = true;
+    await counts.requestGroupCount(OrderStatus.Prepared);
+    expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(1);
+    expect(selection.getExpectedSelectionLength()).toBe(2);
+
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }));
+    await counts.requestGroupCount(OrderStatus.Prepared);
+    expect(counts.groupCounts.get(OrderStatus.Prepared)).toBe(0);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(table.objects.map(item => item.id)).toEqual(['1']);
+    expect(table.visibleCount).toBe(1);
+    expect(table.totalCount).toBe(2);
+    expect(objectFetcher.isOffline).toBe(true);
+});
+
+it('keeps a pending offline undo when a ticket-only reconnect replays the original scan', async () => {
+    const scanned = TicketPrivate.create({ orderId: '1', secret: 'ticket', index: 1, total: 1, scannedAt: new Date() });
+    const { table, manager, decodedIds, reconnect } = await useTicketReconnectTest(scanned);
+    const retained = table.objects[0];
+    expect(retained.ticketScanStatus).toBe('all');
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: scanned.id, secret: scanned.secret, scannedAt: null, scannedBy: null }));
+    expect(retained.ticketScanStatus).toBe('none');
+
+    await reconnect(scanned);
+    expect(table.objects[0]).toBe(retained);
+    expect(decodedIds()).toEqual(['1', '2']);
+    expect(retained.ticketScanStatus).toBe('none');
+    expect(retained.ticketScannedAt).toBeNull();
+});
+
+async function useOpenSelectedOrder(enabled: boolean, amount = 0) {
+    const { table, manager, store, order } = useCollapsedOrdersTest(enabled);
+    const platform = Platform.create({});
+    if (enabled) {
+        platform.config.featureFlags.push('table-list-view');
+    }
+    const context = new SessionContext(null, platform);
+    const webshop = PrivateWebshop.create({ id: manager.preview.id });
+    webshop.meta.ticketType = WebshopTicketType.SingleTicket;
+    manager.webshop = webshop;
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(webshop);
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const ticket = TicketPrivate.create({ orderId: '1', secret: 'ticket', index: 1, total: 1 });
+    const selected = order(1, OrderStatus.Created);
+    selected.data.administrationFee = amount;
+    await store.putAll([selected]);
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }));
+    if (enabled) {
+        table.setCollapsedFilter({ $not: created });
+    } else {
+        table.reset();
+    }
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    expect(table.objects).toHaveLength(enabled ? 0 : 1);
+    const scope = effectScope();
+    onTestFinished(() => scope.stop());
+    const selection = scope.run(() => createApp({}).runWithContext(() => useTableSelection(
+        { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
+    )))!;
+    selection.isAllSelected.value = true;
+    const action = new InMemoryTableAction<PrivateOrderWithTickets>({ singleSelection: true, handler: vi.fn() });
+    const { items } = await action.getSelection(selection.buildSelectionObject(), {});
+    expect(items).toHaveLength(1);
+    const initialOrder = reactive(items[0]) as unknown as PrivateOrderWithTickets;
+    const props = { initialOrder, webshopManager: manager, openTicketHandler: vi.fn() };
+    const view = render(OrderView, {
+        props,
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                navigation_currentComponent: new ComponentWithProperties(OrderView, props),
+                reactive_navigation_present: vi.fn(),
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $organization: null, formatPrice: Formatter.price.bind(Formatter) } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: true, PriceBreakdownBox: true, EmailAddress: true },
+        },
+    });
+    const status = () => view.container.querySelector('[data-testid=tickets-button] p')?.textContent?.trim();
+    await expect.poll(() => download.mock.calls.length).toBe(1);
+    await expect.poll(status).toBe($t('%V1'));
+    return { manager, initialOrder, view, status, ticket, order };
+}
+
+it('shows a missing payment added to a selected hidden order without losing its pending scan', async () => {
+    const { manager, initialOrder, view, status, ticket, order } = await useOpenSelectedOrder(true, 125_000);
+    const payments = () => view.container.querySelectorAll('[data-testid=order-payment-row]');
+    expect(payments()).toHaveLength(0);
+    expect(initialOrder.openBalance).toBe(125_000);
+    const paid = order(1, OrderStatus.Created);
+    paid.data.administrationFee = 125_000;
+    const payment = PrivatePayment.create({ method: PaymentMethod.PointOfSale, price: 125_000, status: PaymentStatus.Succeeded });
+    paid.balanceItems = [BalanceItemWithPrivatePayments.create({
+        payments: [BalanceItemPaymentWithPrivatePayment.create({ payment, price: payment.price })],
+    })];
+    paid.updatePricePaid();
+    await manager.orders.eventBus.sendEvent('fetched', [order(2, OrderStatus.Prepared), paid]);
+    await expect.poll(() => payments().length).toBe(1);
+    expect(payments()[0].querySelector('.icon.success')).not.toBeNull();
+    expect(initialOrder.payments[0].id).toBe(payment.id);
+    expect(initialOrder.pricePaid).toBe(125_000);
+    expect(initialOrder.openBalance).toBe(0);
+    expect(initialOrder.tickets.map(item => item.id)).toEqual([ticket.id]);
+    expect(initialOrder.ticketScanStatus).toBe('all');
+    expect(status()).toBe($t('%V1'));
+});
+
+it.each([true, false])('handles a delayed ticket update in order details after a pending scan (list enabled: %s)', async (enabled) => {
+    const { manager, initialOrder, status, ticket } = await useOpenSelectedOrder(enabled);
+    await manager.tickets.eventBus.sendEvent('fetched', [ticket]);
+    expect(initialOrder.ticketScanStatus).toBe(enabled ? 'all' : 'none');
+    await expect.poll(status).toBe(enabled ? $t('%V1') : $t('%1MZ'));
+});
+
+it('applies ticket updates in place without reloading a filtered table when the list flag is off', async () => {
+    const { table, objectFetcher, store, manager, order } = useCollapsedOrdersTest(false);
+    await store.putAll([order(1, OrderStatus.Created)]);
+    table.baseFilter = { ticketScanStatus: { $in: ['none'] } };
+    table.reset();
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    const generation = table.groupCountGeneration;
+    const patches = vi.spyOn(manager.tickets, 'withPendingPatches');
+    const ticket = TicketPrivate.create({ orderId: '1', secret: 'ticket', index: 1, total: 1, scannedAt: new Date() });
+    await objectFetcher.onNewTickets(table, [ticket]);
+    expect(table.groupCountGeneration).toBe(generation);
+    expect(table.objects[0].ticketScanStatus).toBe('all');
+    expect(patches).not.toHaveBeenCalled();
+});
+
+it('refreshes rows and totals when a group heading alone reconnects and receives new orders', async () => {
+    const { table, objectFetcher, store, manager, order, sync } = useCollapsedOrdersTest();
+    await store.putAll([order(1, OrderStatus.Created), order(2, OrderStatus.Prepared)]);
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    expect(table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalCount).toBe(2);
+    expect(table.retryTimer).toBeNull();
+
+    // WebshopOrdersView skips the event only if a pending reload will read the new rows.
+    const fetch = vi.spyOn(objectFetcher, 'fetch');
+    manager.orders.eventBus.addListener(table, 'fetched', () => {
+        if (!objectFetcher.isWaitingForInternet) {
+            table.reset(true, true);
+        }
+    });
+    onTestFinished(() => manager.orders.eventBus.removeListener(table));
+    sync.mockImplementationOnce(async () => {
+        const added = [order(3, OrderStatus.Created), order(4, OrderStatus.Prepared)];
+        await store.putAll(added);
+        expect(fetch).not.toHaveBeenCalled();
+        await manager.orders.eventBus.sendEvent('fetched', added);
+    });
+
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(2);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '4']);
+    expect(table.visibleCount).toBe(2);
+    await expect.poll(() => table.totalCount).toBe(4);
+    expect(table.totalFilteredCount).toBe(4);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(sync).toHaveBeenCalledTimes(2);
+});
+
+it('waits for the same delayed sync for counts and rows when reconnecting after a zero visible count', async () => {
+    const { store, order, table, sync, objectFetcher } = useCollapsedOrdersTest();
+    await store.putAll([order(1, OrderStatus.Created)]);
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.searchQuery = '999';
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+        await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+        await vi.waitFor(() => expect(table.visibleCount).toBe(0));
+        sync.mockImplementation(async () => {
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            await store.putAll([order(999, OrderStatus.Prepared)]);
+        });
+        await vi.advanceTimersByTimeAsync(5000);
+        // The retry reads the stored order version before starting the shared sync.
+        await vi.waitFor(() => expect(sync).toHaveBeenCalledTimes(2));
+        expect(objectFetcher.isWaitingForInternet).toBe(true);
+        await vi.advanceTimersByTimeAsync(1000);
+        await vi.waitFor(() => {
+            expect(table.objects.map(item => item.id)).toEqual(['999']);
+            expect(table.visibleCount).toBe(1);
+            expect(table.totalFilteredCount).toBe(1);
+            expect(table.totalCount).toBe(2);
+        });
+        expect(table.objectFetcher.isOffline).toBe(false);
+        expect(objectFetcher.isWaitingForInternet).toBe(false);
+        expect(sync).toHaveBeenCalledTimes(2);
+        expect(table.retryTimer).toBeNull();
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
+it('allows an empty offline page when the only search match is collapsed', async () => {
+    const { store, order, table, sync, decodedIds } = useCollapsedOrdersTest();
+    await store.putAll([order(1, OrderStatus.Created), order(2, OrderStatus.Prepared)]);
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.searchQuery = '1';
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    expect(table.objects).toEqual([]);
+    expect(table.retryTimer).toBeNull();
+    expect(decodedIds()).toEqual([]);
+});
+
+it('allows an empty first offline page when all cached orders are explicitly collapsed', async () => {
+    const { store, order, table, sync, decodedIds } = useCollapsedOrdersTest();
+    await store.putAll([order(1, OrderStatus.Created)]);
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    const request = new LimitedFilteredRequest({
+        filter: mergeFilters([table.filter, { $not: created }]),
+        sort: table.objectFetcher.extendSort!(table.sort),
+        limit: 3,
+    });
+    const options = { uncollapsedQuery: new CountFilteredRequest({ filter: table.filter }), signal: new AbortController().signal };
+    const page = await table.objectFetcher.fetch(request, options);
+    expect(table.objectFetcher.isOffline).toBe(true);
+    expect(page.results).toEqual([]);
+    expect(decodedIds()).toEqual([]);
+});
+
+it.each([
+    { listEnabled: true, cached: false },
+    { listEnabled: false, cached: true },
+])('retries an empty offline first page with listEnabled=$listEnabled and cached=$cached', async ({ listEnabled, cached }) => {
+    const { store, order, table, sync } = useCollapsedOrdersTest(listEnabled);
+    if (cached) {
+        await store.putAll([order(1, OrderStatus.Created)]);
+    }
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+    expect(table.retryTimer).not.toBeNull();
+});

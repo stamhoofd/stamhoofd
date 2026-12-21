@@ -23,6 +23,8 @@ export interface ObjectFetcher<O> {
     /**
      * signal is aborted when the result is no longer needed (e.g. the search query changed).
      * Implementations may ignore it, but long running local work should stop on it.
+     * uncollapsedQuery is present only for rows with collapsed groups. It includes the
+     * original filters and search, without exclusions for hidden or retained rows.
      */
     fetch(data: LimitedFilteredRequest, options?: {
         shouldRetry?: boolean;
@@ -30,6 +32,7 @@ export interface ObjectFetcher<O> {
         bulk?: boolean;
         /** The table can read cached results while a background refresh is in progress. */
         allowCachedRead?: boolean;
+        uncollapsedQuery?: CountFilteredRequest;
         /** Validate retained counts before reporting an empty offline first page as a network error. */
         isFirstPageCurrent?: () => Promise<boolean>;
     }): Promise<{
@@ -37,11 +40,20 @@ export interface ObjectFetcher<O> {
         next?: LimitedFilteredRequest;
         /** Check whether the data source still matches this page before reusing its rows. */
         isCurrent?: () => Promise<boolean>;
+        /** Membership can remain current even when displayed row data changes. */
+        isSelectionCurrent?: () => Promise<boolean>;
         /** Check for row updates during this page read, without invalidating preceding pages. */
         isPageCurrent?: () => boolean;
     }>;
 
-    fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal; allowCachedRead?: boolean }): Promise<number>;
+    /** Local fetchers can report matching IDs while counting, without loading hidden rows. */
+    fetchCount(data: CountFilteredRequest, options?: {
+        signal?: AbortSignal;
+        allowCachedRead?: boolean;
+        /** Share the table's snapshot while keeping cancellation local to this count. */
+        versionSignal?: AbortSignal;
+        onMatch?: (id: string) => void;
+    }): Promise<number>;
 
     destroy?(): void;
 

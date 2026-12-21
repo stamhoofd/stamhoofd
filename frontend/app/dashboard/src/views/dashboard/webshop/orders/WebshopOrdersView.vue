@@ -558,9 +558,10 @@ watch(configuredColumns, (columns) => {
 });
 
 function openOrder(order: PrivateOrder) {
-    const getCurrentIndex = (order: PrivateOrder): number => {
+    const adjacentOrder = (order: PrivateOrder, offset: -1 | 1) => {
         const objects = tableObjectFetcher.objects;
-        return objects.findIndex(o => o.id === order.id);
+        const index = objects.findIndex(o => o.id === order.id);
+        return index === -1 ? null : objects[index + offset] ?? null;
     };
 
     const component = new ComponentWithProperties(NavigationController, {
@@ -568,14 +569,8 @@ function openOrder(order: PrivateOrder) {
             initialOrder: order,
             webshopManager: props.webshopManager,
             openTicketHandler: createTicketPresenter(props.webshopManager),
-            getNext: (order: PrivateOrder) => {
-                const currentIndex = getCurrentIndex(order);
-                return currentIndex < 0 ? undefined : tableObjectFetcher.objects[currentIndex + 1];
-            },
-            getPrevious: (order: PrivateOrder) => {
-                const currentIndex = getCurrentIndex(order);
-                return tableObjectFetcher.objects[currentIndex - 1];
-            },
+            getNext: (order: PrivateOrder) => adjacentOrder(order, 1),
+            getPrevious: (order: PrivateOrder) => adjacentOrder(order, -1),
         }),
     });
 

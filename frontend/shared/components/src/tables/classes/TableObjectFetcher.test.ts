@@ -5,6 +5,7 @@ import { flushPromises } from '@vue/test-utils';
 import { createApp, effectScope, reactive, ref } from 'vue';
 import { Column } from '#tables/classes/Column';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
+import { useTableSelection } from '#tables/useTableSelection';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { ObjectFetcher } from './ObjectFetcher';
 import { getTableSort, TableObjectFetcher } from './TableObjectFetcher';
@@ -100,6 +101,29 @@ describe('TableObjectFetcher', () => {
         expect(errorSpy).not.toHaveBeenCalled();
     });
 
+    test('destroy cancels a scheduled network retry before it can request counts or rows', async () => {
+        vi.useFakeTimers();
+        try {
+            const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+                .mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }))
+                .mockResolvedValue({ results: [{ id: '1' }] });
+            const fetchCount = vi.fn(async () => 1);
+            const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+            table.reset();
+            table.currentEndIndex = 0;
+            await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+            expect(table.retryTimer).not.toBeNull();
+
+            table.destroy();
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(fetch).toHaveBeenCalledOnce();
+            expect(fetchCount).toHaveBeenCalledOnce();
+            expect(table.retryTimer).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     test('the search query is trimmed', () => {
         const { objectFetcher } = controllableFetcher();
         const fetcher = new TableObjectFetcher<Item>({ objectFetcher });
@@ -107,6 +131,185 @@ describe('TableObjectFetcher', () => {
         fetcher.setSearchQuery('  abc ');
         expect(fetcher.searchQuery).toBe('abc');
         fetcher.destroy();
+    });
+});
+
+describe('collapsed table groups', () => {
+    const collapsed = { $not: { $or: [{ status: 'old' }, { status: 'closed' }] } };
+
+    test('only row requests and their count exclude the 10,000 collapsed results', async () => {
+        const requiredFilter = { organization: 'a' };
+        const baseFilter = { active: true };
+        const filter = { $and: [baseFilter, requiredFilter] };
+        const rowFilter = { $and: [filter, collapsed] };
+        const pageFilter = { id: { $gt: '1' } };
+        const fetchCount = vi.fn<ObjectFetcher<Item>['fetchCount']>()
+            .mockResolvedValueOnce(12000)
+            .mockResolvedValueOnce(10002)
+            .mockResolvedValueOnce(2);
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockResolvedValueOnce({
+                results: [{ id: '1' }],
+                next: new LimitedFilteredRequest({ limit: 1, filter: { custom: true }, pageFilter }),
+            })
+            .mockResolvedValueOnce({ results: [{ id: '2' }], next: new LimitedFilteredRequest({ limit: 1 }) });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { requiredFilter, fetch, fetchCount } });
+        table.minimumLimit = 1;
+        table.limit = 2;
+        table.setFilter(baseFilter);
+        table.setSearchQuery(' Sam ');
+        table.setCollapsedFilter(collapsed);
+        table.delayFetchUntil = null;
+        table.setVisible(0, 20);
+        await flushPromises();
+
+        expect(fetchCount.mock.calls.map(([request]) => request)).toEqual([
+            { filter: requiredFilter, search: null },
+            { filter, search: 'Sam' },
+            { filter: rowFilter, search: 'Sam' },
+        ]);
+        expect(fetch.mock.calls.map(([request]) => request)).toMatchObject([
+            { filter: rowFilter, search: 'Sam', pageFilter: null },
+            { filter: rowFilter, search: 'Sam', pageFilter },
+        ]);
+        expect(fetch.mock.calls.map(([, options]) => options?.uncollapsedQuery)).toEqual([
+            { filter, search: 'Sam' },
+            { filter, search: 'Sam' },
+        ]);
+        expect(table.objects).toEqual([{ id: '1' }, { id: '2' }]);
+        expect(table.visibleCount).toBe(2);
+        expect(table.totalFilteredCount).toBe(10002);
+        expect(table.totalCount).toBe(12000);
+        expect(table.filter).toEqual(filter);
+
+        const selection = createApp({}).runWithContext(() => useTableSelection(
+            { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
+        ));
+        selection.isAllSelected.value = true;
+        expect(selection.getExpectedSelectionLength()).toBe(10002);
+        expect(selection.buildSelectionObject().filter).toMatchObject({ filter, search: 'Sam' });
+        table.destroy();
+    });
+
+    test('an empty last page only corrects the visible count, and reopening restores the complete query', async () => {
+        const fetchCount = vi.fn<ObjectFetcher<Item>['fetchCount']>()
+            .mockResolvedValueOnce(2)
+            .mockResolvedValueOnce(1);
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockResolvedValueOnce({ results: [] })
+            .mockResolvedValueOnce({ results: [{ id: '1' }, { id: '2' }] });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+        table.setCollapsedFilter(collapsed);
+        table.setVisible(0, 9);
+        await flushPromises();
+
+        expect(table.visibleCount).toBe(0);
+        expect(table.totalFilteredCount).toBe(2);
+        expect(table.totalCount).toBe(2);
+        table.setCollapsedFilter({ ...collapsed });
+        expect(fetch).toHaveBeenCalledTimes(1);
+        table.setCollapsedFilter(null);
+        expect(table.visibleCount).toBe(2);
+        await flushPromises();
+        expect(fetch.mock.calls[0][1]?.uncollapsedQuery).toEqual({ filter: null, search: '' });
+        expect(fetch.mock.calls[1][1]?.uncollapsedQuery).toBeUndefined();
+        expect(fetch.mock.calls[1][0].filter).toBeNull();
+        expect(fetchCount).toHaveBeenCalledTimes(2);
+        expect(table.objects).toHaveLength(2);
+        table.destroy();
+    });
+
+    test('removing an order without collapsed groups corrects the short page without a new count query', async () => {
+        const orders = [{ id: 'one' }, { id: 'two' }];
+        const fetchCount = vi.fn(async () => orders.length);
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch: async () => ({ results: [...orders] }), fetchCount },
+        });
+        table.setVisible(0, 9);
+        table.reset(true, true);
+        await flushPromises();
+        expect(table.totalCount).toBe(2);
+        orders.pop();
+        table.reset();
+        await flushPromises();
+        expect(fetchCount).toHaveBeenCalledOnce();
+        expect(table.totalCount).toBe(1);
+        expect(table.totalFilteredCount).toBe(1);
+        expect(table.visibleCount).toBe(1);
+        table.destroy();
+    });
+
+    test('refreshing after deleting the last hidden order updates totals and select all', async () => {
+        const orders = [{ id: 'hidden' }];
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: {
+                fetch: async () => ({ results: [] }),
+                fetchCount: async request => request.filter ? 0 : orders.length,
+            },
+        });
+        table.setSearchQuery('hidden');
+        table.delayFetchUntil = null;
+        table.setCollapsedFilter(collapsed);
+        table.setVisible(0, 9);
+        await flushPromises();
+        const selection = createApp({}).runWithContext(() => useTableSelection(
+            { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
+        ));
+        selection.isAllSelected.value = true;
+        expect(selection.getExpectedSelectionLength()).toBe(1);
+        expect(table.visibleCount).toBe(0);
+
+        orders.pop();
+        table.reset();
+        expect(table.totalCount).toBeNull();
+        expect(table.totalFilteredCount).toBeNull();
+        expect(table.visibleCount).toBeNull();
+        await flushPromises();
+        expect(table.totalCount).toBe(0);
+        expect(table.totalFilteredCount).toBe(0);
+        expect(table.visibleCount).toBe(0);
+        expect(selection.getExpectedSelectionLength()).toBe(0);
+        table.destroy();
+    });
+
+    test('refresh and filter changes discard obsolete pages and counts even when abort is ignored', async () => {
+        let release!: () => void;
+        const stale = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const fetchCount = vi.fn<ObjectFetcher<Item>['fetchCount']>()
+            .mockResolvedValueOnce(10)
+            .mockResolvedValueOnce(0)
+            .mockReturnValueOnce(stale.then(() => 20))
+            .mockReturnValueOnce(stale.then(() => 8))
+            .mockResolvedValueOnce(12)
+            .mockResolvedValueOnce(5)
+            .mockResolvedValueOnce(1);
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockResolvedValueOnce({ results: [] })
+            .mockReturnValueOnce(stale.then(() => ({ results: [{ id: 'old' }] })))
+            .mockResolvedValueOnce({ results: [{ id: 'new' }] });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+        table.setCollapsedFilter(collapsed);
+        table.setVisible(0, 9);
+        await flushPromises();
+        expect(table.visibleCount).toBe(0);
+
+        table.reset(true, true);
+        expect(table.visibleCount).toBeNull();
+        table.setFilter({ active: true });
+        table.delayFetchUntil = null;
+        await table.fetchIfNeeded();
+        release();
+        await flushPromises();
+        expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
+        expect(fetchCount.mock.calls[3][1]?.signal?.aborted).toBe(true);
+        expect(fetch.mock.calls[2][0].filter).toEqual({ $and: [{ active: true }, collapsed] });
+        expect(table.objects).toEqual([{ id: 'new' }]);
+        expect(table.totalCount).toBe(12);
+        expect(table.totalFilteredCount).toBe(5);
+        expect(table.visibleCount).toBe(1);
+        table.destroy();
     });
 });
 
@@ -431,6 +634,59 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
+    test('detects an order moving across a retained page when closing a later group', async () => {
+        const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(id => ({ id }));
+        const page = () => new LimitedFilteredRequest({ limit: 2 });
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockResolvedValueOnce({ results: [a, b], next: page() })
+            .mockResolvedValueOnce({ results: [c, d] })
+            .mockResolvedValueOnce({ results: [a] })
+            .mockResolvedValueOnce({ results: [b, d], next: page() })
+            .mockResolvedValueOnce({ results: [a] });
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch, fetchCount: async request => request.filter ? 3 : 4 },
+        });
+        table.minimumLimit = 2;
+        table.limit = 2;
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 3);
+        await expect.poll(() => table.objects).toEqual([a, b, c, d]);
+
+        table.setCollapsedFilter({ $not: { status: 'c' } }, { key: 'c', start: 2 });
+        await expect.poll(() => table.objects).toEqual([b, d, a]);
+        expect(fetch).toHaveBeenCalledTimes(5);
+        table.destroy();
+    });
+
+    test('checks the first page version again when it changes during a continuation request', async () => {
+        let current = true;
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockResolvedValueOnce({
+                results: [{ id: 'old' }],
+                next: new LimitedFilteredRequest({ limit: 1 }),
+                isCurrent: async () => current,
+            })
+            .mockImplementationOnce(async () => {
+                current = false;
+                return { results: [{ id: 'last' }], isCurrent: async () => true };
+            })
+            .mockResolvedValueOnce({ results: [{ id: 'new' }, { id: 'last' }], isCurrent: async () => true });
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount: async () => 2 } });
+        table.minimumLimit = 1;
+        table.setSort([{ key: 'number', order: ASC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 0);
+        await flushPromises();
+        expect(table.objects.map(item => item.id)).toEqual(['old']);
+        table.setVisible(0, 1);
+        await flushPromises();
+        expect(table.objects.map(item => item.id)).toEqual(['new', 'last']);
+        expect(fetch).toHaveBeenCalledTimes(3);
+        expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
     test('stops after one automatic restart when grouped pages keep overlapping', async () => {
         const fetch = vi.fn(async () => ({ results: [{ id: 'a' }, { id: 'a' }] }));
         const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount: async () => 2 } });
@@ -446,6 +702,59 @@ describe('grouped table sort', () => {
         table.reset();
         await expect.poll(() => table.objects.map(item => item.id)).toEqual(['a', 'b']);
         expect(table.errorState).toBeNull();
+        table.destroy();
+    });
+
+    test.each(['before', 'after'])('a delayed group count finishing %s a failed recovery cannot start a third attempt', async (timing) => {
+        let version = 0;
+        let releasePage!: () => void;
+        let releaseCount!: (count: number) => void;
+        const continuation = new Promise<void>((resolve) => {
+            releasePage = resolve;
+        });
+        const count = new Promise<number>((resolve) => {
+            releaseCount = resolve;
+        });
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockResolvedValueOnce({ results: [{ id: 'old' }], isCurrent: async () => false })
+            .mockResolvedValueOnce({
+                results: [{ id: 'first' }],
+                next: new LimitedFilteredRequest({ limit: 1 }),
+                isCurrent: async () => version === 0,
+            })
+            .mockImplementationOnce(async () => {
+                await continuation;
+                return { results: [{ id: 'second' }] };
+            })
+            .mockResolvedValue({ results: [{ id: 'unexpected' }, { id: 'restart' }] });
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch, fetchCount: async request => request.filter ? count : 2 },
+        });
+        table.minimumLimit = 1;
+        table.limit = 1;
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 1);
+        await flushPromises();
+        expect(table.objects).toEqual([{ id: 'first' }]);
+        expect(fetch).toHaveBeenCalledTimes(3);
+        const pending = table.fetchGroupCount({ status: 'first' }, new AbortController().signal);
+        version++;
+        if (timing === 'after') {
+            releasePage();
+            await flushPromises();
+            expect(table.errorState).toMatchObject({ code: 'inconsistent_grouped_pages' });
+        }
+        const error = table.errorState;
+        releaseCount(0);
+        await pending;
+        releasePage();
+        await flushPromises();
+        expect(fetch).toHaveBeenCalledTimes(3);
+        expect(table.errorState).toMatchObject({ code: 'inconsistent_grouped_pages' });
+        if (error) {
+            expect(table.errorState).toBe(error);
+        }
         table.destroy();
     });
 
@@ -502,6 +811,113 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
+    test('keeps the page retry delay when the visible count arrives after a timeout', async () => {
+        const timeout = new SimpleError({ code: 'network_timeout', message: 'Rows timed out' });
+        let finish!: (count: number) => void;
+        const late = new Promise<number>((resolve) => {
+            finish = resolve;
+        });
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>().mockRejectedValue(timeout);
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch, fetchCount: async request => request.filter ? late : 4 },
+        });
+        vi.useFakeTimers();
+        try {
+            table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+            table.setCollapsedFilter({ $not: { status: 'old' } });
+            table.delayFetchUntil = null;
+            table.currentEndIndex = 1;
+            await expect(table.fetchIfNeeded()).rejects.toBe(timeout);
+            await vi.advanceTimersByTimeAsync(500);
+            finish(3);
+            await vi.advanceTimersByTimeAsync(4_499);
+            expect(table.visibleCount).toBe(3);
+            expect(fetch).toHaveBeenCalledOnce();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(fetch).toHaveBeenCalledTimes(2);
+        } finally {
+            table.destroy();
+            vi.useRealTimers();
+        }
+    });
+
+    test('retries a failed visible count with the timed-out page and keeps the uncollapsed total', async () => {
+        const timeout = new SimpleError({ code: 'network_timeout', message: 'Rows timed out' });
+        const visibleCount = vi.fn(async () => 3).mockRejectedValueOnce(new Error('Visible count unavailable'));
+        const totalCount = vi.fn(async () => 4);
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockRejectedValueOnce(timeout)
+            .mockResolvedValue({ results: [{ id: 'a' }, { id: 'b' }], next: new LimitedFilteredRequest({ limit: 2 }) });
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch, fetchCount: request => request.filter ? visibleCount() : totalCount() },
+        });
+        vi.useFakeTimers();
+        try {
+            table.minimumLimit = 2;
+            table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+            table.setCollapsedFilter({ $not: { status: 'old' } });
+            table.delayFetchUntil = null;
+            table.currentEndIndex = 1;
+            await expect(table.fetchIfNeeded()).rejects.toBe(timeout);
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(fetch).toHaveBeenCalledTimes(2);
+            expect(visibleCount).toHaveBeenCalledTimes(2);
+            expect(totalCount).toHaveBeenCalledOnce();
+            expect(table.visibleCount).toBe(3);
+            expect(table.totalFilteredCount).toBe(4);
+            expect(table.errorState).toBeNull();
+        } finally {
+            table.destroy();
+            vi.useRealTimers();
+        }
+    });
+
+    test('retries a rejected visible count without counting collapsed orders as visible', async () => {
+        const visibleCount = vi.fn(async () => 1).mockRejectedValueOnce(new Error('Visible count unavailable'));
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: {
+                fetch: async () => ({ results: [{ id: 'a' }] }),
+                fetchCount: async request => request.filter ? visibleCount() : 3,
+            },
+        });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.setCollapsedFilter({ $not: { status: 'old' } });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 9);
+        await flushPromises();
+
+        expect(visibleCount).toHaveBeenCalledTimes(2);
+        expect(table.errorState).toBeNull();
+        expect(table.visibleCount).toBe(1);
+        expect(table.totalFilteredCount).toBe(3);
+        expect(table.totalCount).toBe(3);
+        expect(table.objects).toEqual([{ id: 'a' }]);
+        table.destroy();
+    });
+
+    test('bounds recovery when the visible count repeatedly misses an order after a full page', async () => {
+        const first = () => ({ results: [{ id: 'a' }, { id: 'b' }], next: new LimitedFilteredRequest({ limit: 2 }) });
+        const extra = { results: [{ id: 'c' }] };
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>()
+            .mockResolvedValueOnce(first())
+            .mockResolvedValueOnce(extra)
+            .mockResolvedValueOnce(first())
+            .mockResolvedValueOnce(extra)
+            .mockRejectedValue(new Error('Unexpected second restart'));
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch, fetchCount: async request => request.filter ? 2 : 4 },
+        });
+        table.minimumLimit = 2;
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.setCollapsedFilter({ $not: { status: 'old' } });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 1);
+        await flushPromises();
+        expect(fetch).toHaveBeenCalledTimes(4);
+        expect(table.errorState).toMatchObject({ code: 'inconsistent_grouped_pages' });
+        table.destroy();
+    });
+
     test('keeps the expected count and allows retry when a grouped page is still short after refreshing', async () => {
         const first = () => ({ results: [{ id: 'a' }, { id: 'b' }], next: new LimitedFilteredRequest({ limit: 2 }) });
         const last = { results: [{ id: 'd' }] };
@@ -528,7 +944,7 @@ describe('grouped table sort', () => {
         table.destroy();
     });
 
-    test.each([false, true])('checks short grouped pages when both counts arrive late (filtered: %s)', async (filtered) => {
+    test.each(['total', 'filtered', 'collapsed'])('checks short grouped pages when both counts arrive late (%s)', async (scenario) => {
         const counts: ((count: number) => void)[] = [];
         let page = 0;
         const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async () => {
@@ -541,13 +957,16 @@ describe('grouped table sort', () => {
         const table = new TableObjectFetcher<Item>({
             objectFetcher: {
                 fetch,
-                fetchCount: request => filtered && !request.search ? Promise.resolve(6) : new Promise<number>(resolve => counts.push(resolve)),
+                fetchCount: request => scenario !== 'total' && !request.search && !request.filter ? Promise.resolve(6) : new Promise<number>(resolve => counts.push(resolve)),
             },
         });
         table.minimumLimit = 2;
         table.limit = 2;
-        table.searchQuery = filtered ? 'Lotte' : '';
+        table.searchQuery = scenario === 'filtered' ? 'Lotte' : '';
         table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        if (scenario === 'collapsed') {
+            table.setCollapsedFilter({ $not: { status: 'old' } });
+        }
         table.delayFetchUntil = null;
         table.setVisible(0, 3);
         await flushPromises();
@@ -557,20 +976,22 @@ describe('grouped table sort', () => {
         expect(fetch).toHaveBeenCalledTimes(4);
         counts[1](4);
         await flushPromises();
-        expect(table.totalFilteredCount).toBe(4);
+        expect(table.visibleCount).toBe(4);
+        expect(table.totalFilteredCount).toBe(scenario === 'collapsed' ? 6 : 4);
         expect(table.errorState).toMatchObject({ human: 'Niet alle rijen konden worden geladen. Probeer opnieuw.' });
         expect(fetch).toHaveBeenCalledTimes(4);
         table.destroy();
     });
 
-    test.each([false, true])('checks for more grouped orders when a page ends at the original count (late filtered count: %s)', async (late) => {
+    test.each(['early', 'late search', 'late collapsed', 'late undercount'])('checks for more grouped orders when a page ends at the original count (%s)', async (scenario) => {
+        const late = scenario !== 'early';
         const orders = Array.from({ length: 21 }, (_, i) => ({ id: String(i) }));
         let release!: (count: number) => void;
         const delayed = new Promise<number>((resolve) => {
             release = resolve;
         });
         const matchingCount = vi.fn<() => Promise<number>>().mockResolvedValue(21).mockReturnValueOnce(late ? delayed : Promise.resolve(20));
-        const fetchCount: ObjectFetcher<Item>['fetchCount'] = request => late && !request.search ? Promise.resolve(30) : matchingCount();
+        const fetchCount: ObjectFetcher<Item>['fetchCount'] = request => late && !request.search && !request.filter ? Promise.resolve(30) : matchingCount();
         const fetch = vi.fn<ObjectFetcher<Item>['fetch']>(async (request) => {
             const cursor = request.pageFilter;
             const start = cursor && typeof cursor === 'object' && 'start' in cursor ? Number(cursor.start) : 0;
@@ -583,18 +1004,21 @@ describe('grouped table sort', () => {
         const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
         table.minimumLimit = 10;
         table.limit = 10;
-        table.searchQuery = late ? 'Anne' : '';
+        table.searchQuery = scenario === 'late search' ? 'Anne' : '';
         table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        if (scenario === 'late collapsed' || scenario === 'late undercount') {
+            table.setCollapsedFilter({ $not: { status: 'old' } });
+        }
         table.delayFetchUntil = null;
         table.setVisible(0, 19);
         await flushPromises();
         if (late) {
             expect(table.objects).toHaveLength(20);
-            expect(table.totalFilteredCount).toBeNull();
-            release(20);
+            expect(table.visibleCount).toBeNull();
+            release(scenario === 'late undercount' ? 19 : 20);
             await flushPromises();
         }
-        expect(table.totalFilteredCount).toBe(21);
+        expect(table.visibleCount).toBe(21);
         table.setVisible(0, 20);
         await flushPromises();
         expect(table.objects).toEqual(orders);
@@ -651,6 +1075,44 @@ describe('grouped table sort', () => {
         expect(table.objects).toEqual(orders);
         expect(table.errorState).toBeNull();
         expect(fetchCount).toHaveBeenCalledTimes(2);
+        table.destroy();
+    });
+
+    test.each([true, false])('refreshes the unfiltered total when switching views with the same filtered count (from list: %s)', async (fromList) => {
+        let total = 2;
+        const filter = { active: true };
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: {
+                fetchCount: async request => request.filter ? (request.filter === filter ? 1 : 0) : total,
+                fetch: async (_request, options) => {
+                    if (!options?.uncollapsedQuery) {
+                        return { results: [{ id: 'a' }] };
+                    }
+                    const version = total;
+                    return { results: [], isCurrent: async () => total === version };
+                },
+            },
+        });
+        async function showView(list: boolean) {
+            table.setSort([{ key: 'number', order: ASC }], list ? { column, direction: ASC } : null);
+            table.setCollapsedFilter(list ? { $not: { status: 'a' } } : null);
+            table.delayFetchUntil = null;
+            await table.fetchIfNeeded();
+            await flushPromises();
+        }
+
+        table.baseFilter = filter;
+        table.currentEndIndex = 1;
+        await showView(fromList);
+        expect(table.totalCount).toBe(2);
+        expect(table.visibleCount).toBe(fromList ? 0 : 1);
+
+        total++;
+        await showView(!fromList);
+        expect(table.objects).toEqual(fromList ? [{ id: 'a' }] : []);
+        expect(table.visibleCount).toBe(fromList ? 1 : 0);
+        expect(table.totalFilteredCount).toBe(1);
+        expect(table.totalCount).toBe(3);
         table.destroy();
     });
 

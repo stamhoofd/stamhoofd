@@ -47,6 +47,8 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
         mode: 'table-view-mode-' + configurationId,
         listColumnIds: 'table-list-columns-' + listConfigurationId,
     };
+    const collapsedKey = (columnId: string) => 'table-collapsed-' + JSON.stringify([configurationId, columnId]);
+    const collapsed = shallowRef(new Map<string, readonly unknown[]>());
     const defaults = shallowRef(columns.filter(column => column.enabled));
     const preferences = shallowRef<Preferences>();
     const selectedGroup = shallowRef<TableGrouping<T> | null>(null);
@@ -63,18 +65,29 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
         }
     });
 
-    watch(enabled, async (active, _, onCleanup) => {
-        if (!active || preferences.value) {
+    watch([enabled, () => [...columns]], async ([active, fields], _, onCleanup) => {
+        if (!active) {
+            return;
+        }
+        const missing = fields.filter(column => hasListRow && column.group?.isValidKey && !collapsed.value.has(column.id));
+        if (preferences.value && !missing.length) {
             return;
         }
         let cancelled = false;
         onCleanup(() => cancelled = true);
-        const [desktopMode, ids] = await Promise.all([
-            readPreference(keys.mode).catch(report),
-            readPreference(keys.listColumnIds).catch(report),
+        const [desktopMode, ids, groups] = await Promise.all([
+            preferences.value ? undefined : readPreference(keys.mode).catch(report),
+            preferences.value ? undefined : readPreference(keys.listColumnIds).catch(report),
+            Promise.all(missing.map(async (column) => {
+                const saved = await readPreference(collapsedKey(column.id)).catch(report);
+                const valid = Array.isArray(saved) ? saved.filter(key => column.group?.isValidKey?.(key)) : [];
+                return [column.id, [...new Set(valid)]] as const;
+            })),
         ]);
         if (!cancelled) {
-            preferences.value = {
+            // A user may already have toggled a newly available group while storage was loading.
+            collapsed.value = new Map([...groups, ...collapsed.value]);
+            preferences.value ??= {
                 mode: desktopMode === 'columns' ? 'columns' : 'list',
                 listColumnIds: Array.isArray(ids) && ids.every(id => typeof id === 'string') ? ids : undefined,
             };
@@ -101,7 +114,9 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
     });
     const grouping = computed(() => mode.value === 'list' ? selectedGroup.value : null);
 
-    function save(key: string, value: TableViewMode | string[]) {
+    const collapsedKeys = computed(() => grouping.value ? collapsed.value.get(grouping.value.column.id) ?? [] : []);
+
+    function save(key: string, value: TableViewMode | readonly unknown[]) {
         const previous = pendingWrites.get(key) ?? Promise.resolve();
         const write = previous.then(() => Storage.keyValue.setItem(key, JSON.stringify(value))).catch(report);
         pendingWrites.set(key, write);
@@ -142,5 +157,21 @@ export function useTableViewPreferences<T>(configurationId: string, columns: rea
         }
     }
 
-    return { mode, setMode, listColumns, setListColumns, grouping, setGrouping };
+    function setCollapsed(key: unknown, closed: boolean) {
+        const column = grouping.value?.column;
+        if (!column || !column.group || (column.group.isValidKey && !column.group.isValidKey(key))) {
+            return;
+        }
+        const current = collapsedKeys.value;
+        if (current.includes(key) === closed) {
+            return;
+        }
+        const next = closed ? [...current, key] : current.filter(value => value !== key);
+        collapsed.value = new Map(collapsed.value).set(column.id, next);
+        if (column.group.isValidKey) {
+            save(collapsedKey(column.id), next);
+        }
+    }
+
+    return { mode, setMode, listColumns, setListColumns, grouping, setGrouping, collapsedKeys, setCollapsed };
 }

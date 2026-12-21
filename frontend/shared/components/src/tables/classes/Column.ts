@@ -6,6 +6,8 @@ export interface ColumnGroup<Key> {
     /** Query key when the stored list field ID differs from the sort index. */
     readonly sortKey?: string;
     getDirectionLabels?: () => { ASC: string; DESC: string };
+    /** Validate keys from local preferences before passing them to filters and formatters. */
+    isValidKey?: (key: unknown) => boolean;
     getName: (key: Key) => string;
     getFilter: (key: Key) => StamhoofdFilter;
     getStyle?: (key: Key) => { icon?: string; color?: string };
@@ -100,6 +102,7 @@ export class Column<T, ValueType> {
                 menuLabel: group.menuLabel,
                 sortKey: group.sortKey,
                 getDirectionLabels: group.getDirectionLabels?.bind(group),
+                isValidKey: group.isValidKey?.bind(group),
                 getKey: row => this.getValue(row),
                 getName: key => group.getName(key),
                 getFilter: key => group.getFilter(key),

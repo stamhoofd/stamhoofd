@@ -11,8 +11,8 @@ import type { CountFilteredRequest, InMemoryFilterRunner, SortItem, SortList, St
 import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderStatus, PaginatedResponseDecoder, PrivateOrder, privateOrderWithTicketsFilterCompilers, PrivatePayment, SortItemDirection, Version } from '@stamhoofd/structures';
 import { toRaw } from 'vue';
 import { IndexBoxDecoder } from '../IndexBox';
-import type { OrderIndexedDBIndex, OrderIndexKey, OrderIndexLookup, OrderSortItem } from '../ordersIndexedDBSorters';
-import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getGroupIndexLookup, getIndexKeysOfFilter, getMethodRanks, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, nullableGroupIndexes, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
+import type { OrderIndexKey, OrderIndexLookup, OrderSortItem } from '../ordersIndexedDBSorters';
+import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getGroupIndexLookup, getIndexKeysOfFilter, getMethodRanks, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, nullableGroupIndexes, OrderIndexedDBIndex, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
 import type { UnsavedPaymentUpdate, WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress, withSyncRequest } from './syncProgress';
@@ -23,6 +23,10 @@ import type { WebshopTicketsRepo } from './WebshopTicketsRepo';
 
 const orderFilterCompilers = new Map(privateOrderWithTicketsFilterCompilers);
 orderFilterCompilers.set('id', compileOrderIdFilter);
+
+export function compileOrderFilter(filter: StamhoofdFilter) {
+    return compileToInMemoryFilter(filter, orderFilterCompilers);
+}
 
 class CompilerFilterError extends Error {}
 class CallbackError extends Error {}
@@ -920,14 +924,31 @@ function setIndexValue(values: Map<string, IDBValidKey>, id: string, value: unkn
  * Up to this many orders are sorted by reading their own stored index values, if the values of the whole sort index are not cached yet.
  */
 const maxIdsToSortWithoutIndexValues = 100;
+const statusKeys = new Set(Object.values(OrderStatus).map(status => status.toLocaleLowerCase()));
+
+function getStatusList(filter: StamhoofdFilter) {
+    if (!filter || typeof filter !== 'object' || !('status' in filter)) {
+        return null;
+    }
+    const condition = filter.status;
+    if (!condition || typeof condition !== 'object' || !('$in' in condition) || Object.keys(condition).length !== 1) {
+        return null;
+    }
+    const statuses: unknown = condition.$in;
+    if (!Array.isArray(statuses) || !statuses.every((status): status is string => typeof status === 'string' && statusKeys.has(status.toLocaleLowerCase()))) {
+        return null;
+    }
+    return new Set(statuses.map(status => status.toLocaleLowerCase()));
+}
 
 type GroupedEntry = [IDBValidKey, IDBValidKey, string];
 
 type SortEntry = { value: IDBValidKey; id: string };
 type OrderCandidates = { ids: Set<string>; exact: boolean };
-type CandidateOptions = { signal?: AbortSignal; count?: boolean; filterLookup?: boolean };
+type CandidateOptions = { signal?: AbortSignal; count?: boolean; allowGroupFilters?: boolean };
 type CandidateRead = {
     indexFilter: string;
+    filter: StamhoofdFilter;
     token: string;
     signals: Set<AbortSignal | undefined>;
     result: Promise<OrderCandidates>;
@@ -1140,12 +1161,9 @@ export class OrdersStore {
      *
      * exact is false if the ids can also contain orders that do not match.
      */
-    async getCandidateIds(indexFilter: StamhoofdFilter, { signal, count, filterLookup = false }: CandidateOptions = {}): Promise<OrderCandidates> {
+    async getCandidateIds(indexFilter: StamhoofdFilter, { signal, count, allowGroupFilters = false }: CandidateOptions = {}): Promise<OrderCandidates> {
         signal?.throwIfAborted();
-        // Counts can narrow an exact lookup by additional predicates. Other filters share the page scan.
-        const conjuncts = filterLookup ? getFilterConjuncts(indexFilter) : [];
-        const narrowLookup = conjuncts.length > 1 && conjuncts.some(filter => getExactIndexLookup(filter) !== null);
-        const key = JSON.stringify([narrowLookup, indexFilter]);
+        const key = JSON.stringify([allowGroupFilters, indexFilter]);
         const token = await this.getChangeToken();
         signal?.throwIfAborted();
 
@@ -1153,7 +1171,7 @@ export class OrdersStore {
         let read = [this.pageCandidates, this.countCandidates].find(entry => entry?.indexFilter === key && entry.token === token);
         if (!read) {
             const signals = new Set([signal]);
-            read = { indexFilter: key, token, signals, result: this.readCandidateIds(indexFilter, token, signals, narrowLookup) };
+            read = { indexFilter: key, filter: indexFilter, token, signals, result: this.readCandidateIds(indexFilter, token, signals, allowGroupFilters) };
         } else {
             read.signals.add(signal);
         }
@@ -1181,7 +1199,7 @@ export class OrdersStore {
         return result;
     }
 
-    private async readCandidateIds(indexFilter: StamhoofdFilter, token: string, signals: ReadonlySet<AbortSignal | undefined>, filterLookup: boolean): Promise<OrderCandidates> {
+    private async readCandidateIds(indexFilter: StamhoofdFilter, token: string, signals: ReadonlySet<AbortSignal | undefined>, allowGroupFilters: boolean): Promise<OrderCandidates> {
         const conjuncts = getFilterConjuncts(indexFilter);
         let lookupIds: Set<string> | null = null;
         for (const conjunct of conjuncts) {
@@ -1190,27 +1208,64 @@ export class OrdersStore {
                 continue;
             }
             lookupIds = await this.lookupIds(lookup);
-            if (!filterLookup || conjuncts.length === 1 || !lookupIds.size) {
+            if (!allowGroupFilters || conjuncts.length === 1 || !lookupIds.size) {
                 return { ids: lookupIds, exact: conjuncts.length === 1 || !lookupIds.size };
             }
-            if (!isActiveReader(signals)) {
-                throw new DOMException('Order candidate read cancelled', 'AbortError');
+
+            // Intersect primary keys before sorting. Reading the stored sort values
+            // of a small lookup would otherwise load hidden orders in full.
+            const remaining: StamhoofdFilter[] = [];
+            const statusCached = this.indexValuesToken === token && this.indexValues.has(OrderIndexedDBIndex.Status);
+            for (const other of conjuncts) {
+                if (other === conjunct) {
+                    continue;
+                }
+                const group = getGroupIndexLookup(other);
+                const statuses = !statusCached && lookupIds.size <= maxIdsToSortWithoutIndexValues ? getStatusList(other) : null;
+                if (!group && !statuses) {
+                    remaining.push(other);
+                    continue;
+                }
+                const members = group ? await this.lookupGroupMembers(group, lookupIds, signals) : await this.lookupStatuses(statuses!, lookupIds, signals);
+                if (group?.key === '' && nullableGroupIndexes.has(group.index) && members.size < lookupIds.size) {
+                    // Older records can omit the key entirely. Only inspect the unresolved
+                    // candidates, never the rest of the index or a known empty-group row.
+                    const unresolved = new Set([...lookupIds].filter(id => !members.has(id)));
+                    const [values] = await this.getIndexValuesForIds([group.index], unresolved, token, signals);
+                    for (const id of unresolved) {
+                        if (!values.has(id)) {
+                            members.add(id);
+                        }
+                    }
+                }
+                for (const id of lookupIds) {
+                    if (members.has(id) === (group?.exclude ?? false)) {
+                        lookupIds.delete(id);
+                    }
+                }
+                if (!lookupIds.size) {
+                    break;
+                }
             }
-            // The lookup already satisfied the search. Only evaluate the remaining keys for these ids.
-            indexFilter = { $and: conjuncts.filter(other => other !== conjunct) };
+            if (!remaining.length || !lookupIds.size) {
+                return { ids: lookupIds, exact: true };
+            }
+            indexFilter = { $and: remaining };
             break;
         }
 
-        const keys = getIndexKeysOfFilter(indexFilter, true);
+        const keys = getIndexKeysOfFilter(indexFilter, allowGroupFilters);
         if (!keys) {
             throw new Error('The index filter reads keys without stored index values');
         }
-
         const compiledIndexFilter = compileToInMemoryFilter(indexFilter, orderIndexesInMemoryFilterCompilers);
+        // The candidate IDs already provide the primary key, including for a mid-page exclusion.
         const indexKeys = [...keys].filter(key => key !== 'id');
+        // A missing nullable key belongs to the empty group. Read only index keys even for small lookups.
+        const keysOnly = indexKeys.some(key => nullableGroupIndexes.has(key));
         const [ids, keyValues] = await Promise.all([
             lookupIds ?? this.getIndexValues('id', token, signals),
-            this.getIndexValuesForIds(indexKeys, lookupIds, token, signals),
+            this.getIndexValuesForIds(indexKeys, keysOnly ? null : lookupIds, token, signals),
         ]);
 
         if (!isActiveReader(signals)) {
@@ -1238,6 +1293,77 @@ export class OrdersStore {
             const request = db.transaction([OrdersStore.storeName], 'readonly').objectStore(OrdersStore.storeName).index(lookup.index).getAllKeys(IDBKeyRange.only(lookup.key));
             request.onsuccess = () => resolve(new Set(request.result as string[]));
             request.onerror = () => reject(request.error);
+        });
+    }
+
+    private async lookupStatuses(statuses: Set<string>, candidates: Set<string>, signals: IndexReader) {
+        const matches = new Set<string>();
+        for (const key of statuses) {
+            const members = await this.lookupGroupMembers({ index: OrderIndexedDBIndex.Status, key }, candidates, signals);
+            for (const id of members) {
+                matches.add(id);
+            }
+            if (matches.size === candidates.size) {
+                break;
+            }
+        }
+        return matches;
+    }
+
+    /** Seek directly to each candidate within one group, without reading its orders or enumerating all its keys. */
+    private async lookupGroupMembers(group: OrderIndexLookup, candidates: Set<string>, signals: IndexReader): Promise<Set<string>> {
+        if (!isActiveReader(signals)) {
+            throw new DOMException('Order group read cancelled', 'AbortError');
+        }
+        const ids = [...candidates].sort();
+        const members = new Set<string>();
+        const db = await this.database.get();
+        if (!isActiveReader(signals)) {
+            throw new DOMException('Order group read cancelled', 'AbortError');
+        }
+        const index = db.transaction([OrdersStore.storeName], 'readonly').objectStore(OrdersStore.storeName).index(group.index);
+        if (ids.length === 1) {
+            // A single match at or before the first key needs no cursor.
+            const first = await requestResult<string | undefined>(index.getKey(group.key));
+            if (first === undefined || first > ids[0]) {
+                return members;
+            }
+            if (first === ids[0]) {
+                members.add(first);
+                return members;
+            }
+        }
+        return new Promise((resolve, reject) => {
+            if (!isActiveReader(signals)) {
+                reject(new DOMException('Order group read cancelled', 'AbortError'));
+                return;
+            }
+            const request = index.openKeyCursor(IDBKeyRange.only(group.key));
+            let i = 0;
+            request.onerror = () => reject(request.error);
+            request.onsuccess = () => {
+                if (!isActiveReader(signals)) {
+                    reject(new DOMException('Order group read cancelled', 'AbortError'));
+                    return;
+                }
+                const cursor = request.result;
+                if (cursor) {
+                    // A seek can land beyond several ids that are not in this group.
+                    const id = cursor.primaryKey as string;
+                    while (i < ids.length && ids[i] < id) {
+                        i++;
+                    }
+                    if (ids[i] === id) {
+                        members.add(id);
+                        i++;
+                    }
+                    if (i < ids.length) {
+                        cursor.continuePrimaryKey(group.key, ids[i]);
+                        return;
+                    }
+                }
+                resolve(members);
+            };
         });
     }
 
@@ -1283,6 +1409,9 @@ export class OrdersStore {
     }
 
     private async getIndexValuesForIds(keys: OrderIndexKey[], ids: Set<string> | null, token: string, signals?: IndexReader) {
+        if (!keys.length) {
+            return [];
+        }
         const cached = this.indexValuesToken === token && keys.every(key => this.indexValues.has(key));
         if (ids && ids.size <= maxIdsToSortWithoutIndexValues && !cached && !keys.includes('id')) {
             return this.readStoredIndexValues(ids, keys);
@@ -1308,8 +1437,16 @@ export class OrdersStore {
         const lookup = getGroupIndexLookup(parts.splice(position, 1)[0])!;
         if (sorted.ids) {
             const page = this.pageCandidates;
-            const base = parts.length === 1 ? parts[0] : { $and: parts };
-            if (!page || page.token !== sorted.token || page.indexFilter !== JSON.stringify([false, base])) {
+            if (!page || page.token !== sorted.token) {
+                return;
+            }
+            // Collapsing other groups leaves the requested range intact. A collapsed
+            // heading itself still needs its uncollapsed count.
+            const relevant = getFilterConjuncts(page.filter).filter((part) => {
+                const excluded = getGroupIndexLookup(part);
+                return !excluded?.exclude || excluded.index !== lookup.index || excluded.key === lookup.key;
+            });
+            if (JSON.stringify(relevant) !== JSON.stringify(parts)) {
                 return;
             }
             const candidates = await page.result;
@@ -2352,7 +2489,7 @@ export class OrdersStore {
 
             try {
                 if (filter) {
-                    compiledFilter = compileToInMemoryFilter(filter, orderFilterCompilers);
+                    compiledFilter = compileOrderFilter(filter);
                 }
             } catch (e: any) {
                 console.error('Compile filter failed', e);

@@ -1,3 +1,4 @@
+import { SortItemDirection } from '@stamhoofd/structures';
 import { useWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
 import { computed, nextTick, onBeforeUnmount, onMounted, type Ref, shallowRef, watch } from 'vue';
 import type { TableObjectFetcher } from '../classes/TableObjectFetcher';
@@ -35,10 +36,11 @@ export function useTableListScroll<Value extends TableListable>(
     list: Readonly<Ref<{ $el: HTMLElement } | null>>,
     fetcher: () => TableObjectFetcher<Value>,
     grouping: () => TableGrouping<Value> | null | undefined,
+    collapsedKeys: () => readonly unknown[] | undefined,
 ) {
     const scroll = new TableScroll([], 0);
     const { isNative } = useWebEnvironment();
-    const { groupCounts, requestGroupCount, clearGroupCounts } = useTableGroupCounts(fetcher, grouping);
+    const { groupCounts, emptyGroups, requestGroupCount, clearGroupCounts } = useTableGroupCounts(fetcher, grouping);
     const heights = new Map<string, number>();
     const layout = shallowRef({
         indices: [] as { index: number; key: string; item: ListItem }[],
@@ -46,9 +48,9 @@ export function useTableListScroll<Value extends TableListable>(
     });
     let nextKey = 0;
     const items = computed(() => {
-        const { objects, totalFilteredCount, errorState } = fetcher();
+        const { objects, visibleCount, errorState, pendingGroup } = fetcher();
         const loaded = objects.length;
-        const count = errorState ? loaded : totalFilteredCount ?? loaded + 20;
+        const count = errorState ? loaded : visibleCount ?? loaded + 20;
         const column = grouping()?.column;
         const group = column?.group;
         const result: ListItem[] = [];
@@ -60,27 +62,56 @@ export function useTableListScroll<Value extends TableListable>(
             return occurrence + ':' + id;
         }
 
+        const closed = (collapsedKeys() ?? []).filter(key => !emptyGroups.has(key));
+        const direction = grouping()?.direction === SortItemDirection.DESC ? -1 : 1;
+        const compare = (a: unknown, b: unknown) => direction * (column?.compare?.(a, b) ?? 0);
+        closed.sort(compare);
+        let cursor = 0;
+
+        function addHeading(key: unknown, objectIndex: number) {
+            if (!column || !group) {
+                return;
+            }
+            const style = group.getStyle?.(key);
+            result.push({
+                id: uniqueId('header:' + JSON.stringify([column.id, key])),
+                objectIndex,
+                estimatedHeight: 34,
+                header: {
+                    groupKey: key,
+                    props: { label: group.getName(key), icon: style?.icon, variant: headerVariant(style?.color) },
+                },
+            });
+        }
+
+        function addGroup(key: unknown, objectIndex: number) {
+            while (cursor < closed.length && compare(closed[cursor], key) < 0) {
+                addHeading(closed[cursor++], objectIndex);
+            }
+            addHeading(key, objectIndex);
+        }
+
         for (let objectIndex = 0; objectIndex < count; objectIndex++) {
             if (objectIndex >= loaded) {
+                // The clicked group still starts here while its replacement page loads.
+                if (objectIndex === pendingGroup?.start) {
+                    addGroup(pendingGroup.key, objectIndex);
+                }
                 result.push({ id: 'loading:' + objectIndex, objectIndex, estimatedHeight: estimate });
                 continue;
             }
 
             const object = objects[objectIndex];
             if (column && group && (objectIndex === 0 || column.doCompare(objects[objectIndex - 1], object) !== 0)) {
-                const key = group.getKey(object);
-                const style = group.getStyle?.(key);
-                result.push({
-                    id: uniqueId('header:' + JSON.stringify([column.id, key])),
-                    objectIndex,
-                    estimatedHeight: 34,
-                    header: {
-                        groupKey: key,
-                        props: { label: group.getName(key), icon: style?.icon, variant: headerVariant(style?.color) },
-                    },
-                });
+                addGroup(group.getKey(object), objectIndex);
             }
             result.push({ id: uniqueId('row:' + object.id), objectIndex, estimatedHeight: estimate });
+        }
+        // Only the final page can establish which collapsed groups follow all rows.
+        if (loaded >= count && !errorState) {
+            while (cursor < closed.length) {
+                addHeading(closed[cursor++], Math.max(0, loaded - 1));
+            }
         }
         return result;
     });
@@ -99,7 +130,7 @@ export function useTableListScroll<Value extends TableListable>(
         return { sort, baseFilter, searchQuery, requiredFilter: objectFetcher.requiredFilter };
     });
     let previousQuery = query.value;
-    let previousCount = fetcher().totalFilteredCount;
+    let previousCount = fetcher().visibleCount;
     let pendingAnchor: { id: string; objectIndex: number; count: number | null } | undefined;
     let destination: { objectIndex: number; offset: number } | undefined;
     let keepBottom = false;
@@ -129,16 +160,23 @@ export function useTableListScroll<Value extends TableListable>(
             const key = previous.find(row => row.index === index)?.key ?? spare.pop()?.key ?? String(nextKey++);
             return { index, key, item: items.value[index] };
         });
-        layout.value = { indices, style: { height: scroll.totalHeight + 'px', paddingTop: Math.max(0, padding) + 'px' } };
+        let height = scroll.totalHeight;
+        // The viewport can have scrolled part of the table header away even
+        // when the first row is still at list offset zero.
+        if (scroll.hasPinnedItem && viewport.scrollTop > 0 && height < viewportHeight) {
+            const listTop = list.value!.$el.getBoundingClientRect().top - viewport.getBoundingClientRect().top - viewport.clientTop;
+            height = Math.max(height, viewportHeight - listTop);
+        }
+        layout.value = { indices, style: { height: height + 'px', paddingTop: Math.max(0, padding) + 'px' } };
         if (end > start && !fetcher().errorState) {
-            const { objects, totalFilteredCount, limit } = fetcher();
+            const { objects, visibleCount, limit } = fetcher();
             let lastIndex = items.value[end - 1].objectIndex;
-            if (pendingAnchor && totalFilteredCount !== null) {
+            if (pendingAnchor && visibleCount !== null) {
                 // Allow for inserts and one page of churn, but never scan an entire
                 // large result for a deleted row. Request only one more page at a time.
-                const growth = Math.max(0, totalFilteredCount - (pendingAnchor.count ?? totalFilteredCount));
+                const growth = Math.max(0, visibleCount - (pendingAnchor.count ?? visibleCount));
                 const budget = Math.min(growth + limit, maxRecoveryPages * limit);
-                const stop = Math.min(totalFilteredCount - 1, pendingAnchor.objectIndex + budget);
+                const stop = Math.min(visibleCount - 1, pendingAnchor.objectIndex + budget);
                 if (objects.length > stop) {
                     pendingAnchor = undefined;
                 } else {
@@ -336,9 +374,11 @@ export function useTableListScroll<Value extends TableListable>(
                 ? { objectIndex: items.value[first.index].objectIndex, offset: scroll.scrollTop - first.top }
                 : undefined;
             // A temporary clamp during refresh is not a request to follow the end.
-            keepBottom = fetcher().totalFilteredCount !== null
+            keepBottom = fetcher().visibleCount !== null
                 && scroll.totalHeight - viewportHeight - scroll.scrollTop <= 0.5
                 && visible.some(item => item.id.startsWith('loading:'));
+            renderWindow();
+        } else if (scroll.hasPinnedItem && scroll.totalHeight < viewportHeight) {
             renderWindow();
         } else if (grouping()) {
             // While the table header scrolls out, listOffset can still be clamped to zero.
@@ -355,10 +395,10 @@ export function useTableListScroll<Value extends TableListable>(
             keepBottom = false;
         }
         const atStart = !pendingAnchor && scroll.scrollTop === 0;
-        const { objects, totalFilteredCount } = fetcher();
+        const { objects, visibleCount } = fetcher();
         const visible = scroll.visible;
         const first = visible[0];
-        keepBottom = keepBottom && totalFilteredCount !== null && visible.some(item => item.id.startsWith('loading:'));
+        keepBottom = keepBottom && visibleCount !== null && visible.some(item => item.id.startsWith('loading:'));
         // Intermediate pages can put a different row at the anchor's old position.
         // Keep applying the same frame until its original ID is available again.
         if (!atStart && !pendingAnchor && !keepBottom && first && !first.id.startsWith('loading:')) {
@@ -368,8 +408,8 @@ export function useTableListScroll<Value extends TableListable>(
             }
             apply = scroll.beginFrame();
         }
-        previousCount = totalFilteredCount;
-        if (totalFilteredCount !== null && objects.length >= totalFilteredCount) {
+        previousCount = visibleCount;
+        if (visibleCount !== null && objects.length >= visibleCount) {
             pendingAnchor = undefined;
             const ids = new Set(items.value.map(item => item.id));
             for (const id of heights.keys()) {
@@ -454,5 +494,16 @@ export function useTableListScroll<Value extends TableListable>(
         viewport.removeEventListener('scroll', onScroll);
     });
 
-    return { layout, estimate, groupCounts };
+    function anchorGroup(id: string) {
+        const row = layout.value.indices.find(row => row.item.id === id);
+        if (!row) {
+            return;
+        }
+        pendingAnchor = { id, objectIndex: row.item.objectIndex, count: null };
+        destination = undefined;
+        keepBottom = false;
+        apply = scroll.beginFrame(scroll.scrollTop, id);
+    }
+
+    return { layout, estimate, groupCounts, anchorGroup };
 }

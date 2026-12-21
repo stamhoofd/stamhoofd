@@ -1,5 +1,6 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import type { usePresent } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
@@ -10,6 +11,7 @@ import { manualFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts
 import { isMailchimpReady } from '@stamhoofd/components/mailchimp/useMailchimp.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import type { FetchAllOptions } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import { AsyncTableAction, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
@@ -19,9 +21,70 @@ import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecip
 import { MailchimpSyncRequest, MailchimpSyncType } from '@stamhoofd/structures/mailchimp/MailchimpSyncRequest.js';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
 import type { WebshopManager } from '../WebshopManager';
-import { StalePaymentError } from '../repositories/WebshopOrdersRepo';
+import { filterNeedsTickets } from '../orderTicketFilters';
+import { compileOrderFilter, StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 import { useOrderPopupAccess } from './useOrderAccess';
+
+type RefreshTickets = (orders: PrivateOrderWithTickets[]) => Promise<PrivateOrderWithTickets[]>;
+// Keep each export dialog tied to its own selection, even when two exports overlap.
+const ticketRefreshers = new WeakMap<PrivateOrderWithTickets[], RefreshTickets>();
+
+function ticketSelectionChanged() {
+    return new SimpleError({
+        code: 'ticket_selection_changed',
+        message: 'Ticket selection changed during the action',
+        human: $t('De tickets zijn gewijzigd. Controleer je selectie en probeer opnieuw.'),
+    });
+}
+
+class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets> {
+    constructor(private readonly manager: WebshopManager, settings: ConstructorParameters<typeof InMemoryTableAction<PrivateOrderWithTickets>>[0]) {
+        super(settings);
+    }
+
+    override async getSelection(selection: TableActionSelection<PrivateOrderWithTickets>, options: FetchAllOptions<PrivateOrderWithTickets>) {
+        if (!selection.explicitGroupSelection && !selection.fetcher.getBulkSort?.(selection.filter.sort)) {
+            return super.getSelection(selection, options);
+        }
+
+        // Local scans update visible rows in place, but can miss a hidden order from an earlier page.
+        const { tickets, syncSignal } = this.manager;
+        const db = await this.manager.database.get();
+        let changedOrders = tickets.captureLocalVersion(db);
+        let external = await tickets.getChangeToken(false);
+        const filter = selection.filter.filter;
+        const matches = filter && filterNeedsTickets(filter) ? compileOrderFilter(filter) : null;
+        const result = await super.getSelection(selection, options);
+        const refresh: RefreshTickets = async (orders) => {
+            // Another tab can scan while the column dialog is open. Only local writes identify affected orders.
+            for (let attempt = 0; attempt <= 2; attempt++) {
+                syncSignal.throwIfAborted();
+                const current = await tickets.getChangeToken(false);
+                syncSignal.throwIfAborted();
+                const changed = current === external ? changedOrders(orders) : orders;
+                if (!changed.length) {
+                    // The dialog can retry an export with the original selection.
+                    return matches ? orders.filter(matches) : orders;
+                }
+                if (attempt === 2) {
+                    break;
+                }
+                const next = tickets.captureLocalVersion(db);
+                if (matches && current !== external) {
+                    selection.invalidateQuery?.(true);
+                }
+                await tickets.refreshOrders(changed, db);
+                changedOrders = next;
+                external = current;
+            }
+            throw ticketSelectionChanged();
+        };
+        result.items = await refresh(result.items);
+        ticketRefreshers.set(result.items, refresh);
+        return result;
+    }
+}
 
 export class OrderActionBuilder {
     webshopManager: WebshopManager;
@@ -80,7 +143,7 @@ export class OrderActionBuilder {
     }
 
     getTicketStatusActions(): TableAction<PrivateOrderWithTickets>[] {
-        return [true, false].map(scan => new InMemoryTableAction<PrivateOrderWithTickets>({
+        return [true, false].map(scan => new TicketSelectionAction(this.webshopManager, {
             name: scan ? $t('%V1') : $t('%1MZ'),
             needsSelection: true,
             allowAutoSelectAll: false,
@@ -216,7 +279,7 @@ export class OrderActionBuilder {
                     })]
                 : []),
 
-            new InMemoryTableAction({
+            new TicketSelectionAction(this.webshopManager, {
                 name: $t('%V8'),
                 enabled: () => this.webshopManager.hasRead,
                 icon: 'download',
@@ -357,6 +420,15 @@ export class OrderActionBuilder {
             return;
         }
 
+        const refresh = ticketRefreshers.get(orders);
+        const currentOrders = async () => {
+            const current = refresh ? await refresh(orders) : orders;
+            if (orders.length && !current.length) {
+                throw ticketSelectionChanged();
+            }
+            return current;
+        };
+
         const hasCanceledOrders = !!orders.find(o => o.status === OrderStatus.Canceled);
         const hasNotCanceled = !!orders.find(o => o.status !== OrderStatus.Canceled);
         if (hasCanceledOrders && hasNotCanceled) {
@@ -388,8 +460,7 @@ export class OrderActionBuilder {
                 sheet.withCategoryRow = false;
             }
 
-            await assertAccess();
-            await exportOrdersToExcel({ webshop, orders, organization, filter: workbook.getFilter(), assertAccess });
+            await exportOrdersToExcel({ webshop, orders: await currentOrders(), organization, filter: workbook.getFilter() });
             return;
         }
 
@@ -401,8 +472,7 @@ export class OrderActionBuilder {
                         configurationId: 'webshop-orders-' + webshop.id,
                         localExporter: async (workbookFilter: ExcelWorkbookFilter) => {
                             const { exportOrdersToExcel } = await import('./excel/exportOrdersToExcel');
-                            await assertAccess();
-                            await exportOrdersToExcel({ webshop, orders, organization, filter: workbookFilter, assertAccess });
+                            await exportOrdersToExcel({ webshop, orders: await currentOrders(), organization, filter: workbookFilter });
                         },
                     }),
                 }),

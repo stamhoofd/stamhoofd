@@ -341,6 +341,7 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
+import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
@@ -369,8 +370,8 @@ const props = withDefaults(defineProps<{
     initialOrder: PrivateOrderWithTickets;
     webshopManager: WebshopManager;
     openTicketHandler: OpenTicketHandler;
-    getNext?: ((order: PrivateOrderWithTickets) => PrivateOrderWithTickets) | null;
-    getPrevious?: ((order: PrivateOrderWithTickets) => PrivateOrderWithTickets) | null;
+    getNext?: ((order: PrivateOrderWithTickets) => PrivateOrderWithTickets | null) | null;
+    getPrevious?: ((order: PrivateOrderWithTickets) => PrivateOrderWithTickets | null) | null;
 }>(), {
     getNext: null,
     getPrevious: null,
@@ -385,6 +386,7 @@ const { hasNext, hasPrevious, goBack, goForward } = useBackForward('initialOrder
 
 const webshop = computed(() => props.webshopManager.webshop);
 const auth = useAuth();
+const featureEnabled = useFeatureFlag();
 
 const canShowOrder = ref(false);
 
@@ -561,6 +563,16 @@ function created() {
     props.webshopManager.tickets.eventBus.addListener(owner, 'fetched', tickets => onNewTickets(tickets));
     props.webshopManager.tickets.patchesEventBus.addListener(owner, 'patched', tickets => onNewTicketPatches(tickets));
     props.webshopManager.orders.eventBus.addListener(owner, 'deleted', orders => onOrdersDeleted(orders));
+    if (featureEnabled('table-list-view')) {
+        props.webshopManager.orders.eventBus.addListener(owner, 'fetched', (orders) => {
+            // A selection from a collapsed group has no loaded table row to update.
+            const current = order.value;
+            const updated = orders.find(item => item.id === current.id);
+            if (updated) {
+                current.deepSet({ ...updated, tickets: current.tickets });
+            }
+        });
+    }
 
     // Listen for patches in payments (a new refund is not in order.payments yet, but its
     // reversingPaymentId references the payment of the order that is being refunded)

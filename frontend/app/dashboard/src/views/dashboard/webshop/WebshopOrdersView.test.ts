@@ -94,7 +94,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
     await grouping.selectOptions('timeSlot');
     await display.close();
 
-    const contents = () => [...document.querySelectorAll('[data-testid=table-list] :is(h2 .label, [data-testid=table-row])')].map(item => item.textContent);
+    const contents = () => [...document.querySelectorAll('[data-testid=table-list] :is(button[aria-expanded] .label, [data-testid=table-row])')].map(item => item.textContent);
     const rows = (hours: boolean) => slots.map((slot, i) => {
         const time = hours || i === 2 ? ', ' + Formatter.minutesRangeShort(slot.startTime, slot.endTime) : '(?!,)';
         return expect.stringMatching(new RegExp(`#${i + 1}\\b.*${Formatter.dateWithDayShort(slot.date)}${time}`, 's'));
@@ -450,10 +450,10 @@ test('does not navigate to the first row when opening an unloaded selection from
     await open.handle(singleSelection ?? selection);
     const detail = vi.mocked(AsyncComponent).mock.calls.at(-1)![1] as {
         initialOrder: PrivateOrder;
-        getNext: (order: PrivateOrder) => PrivateOrder | undefined;
-        getPrevious: (order: PrivateOrder) => PrivateOrder | undefined;
+        getNext: (order: PrivateOrder) => PrivateOrder | null;
+        getPrevious: (order: PrivateOrder) => PrivateOrder | null;
     };
     expect(detail.initialOrder.number).toBe(120);
-    expect(detail.getPrevious(detail.initialOrder)).toBeUndefined();
-    expect(detail.getNext(detail.initialOrder)).toBeUndefined();
+    expect(detail.getPrevious(detail.initialOrder)).toBeNull();
+    expect(detail.getNext(detail.initialOrder)).toBeNull();
 });

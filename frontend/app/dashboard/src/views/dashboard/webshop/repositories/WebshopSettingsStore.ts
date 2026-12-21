@@ -71,8 +71,8 @@ export class WebshopSettingsStore {
         });
     }
 
-    async get<T = any>(key: WebshopSettingsKey): Promise<T | undefined> {
-        const db = await this.database.get();
+    async get<T = any>(key: WebshopSettingsKey, connection?: IDBDatabase): Promise<T | undefined> {
+        const db = connection ?? await this.database.get();
 
         return new Promise<T | undefined>((resolve, reject) => {
             const transaction = db.transaction([WebshopSettingsStore.storeName], 'readonly');
