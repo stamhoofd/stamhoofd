@@ -123,6 +123,77 @@ describe('grouped table sort', () => {
         },
     });
 
+    test.each(['scheduled', 'running'])('destroy stops a %s offline retry on an empty grouped table', async (state) => {
+        const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>().mockRejectedValue(offline);
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch, fetchCount: async () => 0, isOffline: true },
+        });
+        vi.useFakeTimers();
+        try {
+            table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+            table.delayFetchUntil = null;
+            table.currentEndIndex = 9;
+            await expect(table.fetchIfNeeded()).rejects.toBe(offline);
+            expect(table.totalFilteredCount).toBe(0);
+            expect(table.retryTimer).not.toBeNull();
+
+            if (state === 'running') {
+                let fail!: (error: Error) => void;
+                fetch.mockImplementationOnce(() => new Promise((_, reject) => {
+                    fail = reject;
+                }));
+                await vi.advanceTimersByTimeAsync(5_000);
+                expect(fetch).toHaveBeenCalledTimes(2);
+                table.destroy();
+                expect(fetch.mock.calls[1][1]?.signal?.aborted).toBe(true);
+                fail(offline);
+            } else {
+                table.destroy();
+            }
+
+            await vi.advanceTimersByTimeAsync(60_000);
+            expect(fetch).toHaveBeenCalledTimes(state === 'running' ? 2 : 1);
+            expect(table.retryTimer).toBeNull();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    test.each(['late total', 'resize'])('keeps the offline retry delay after ungrouping (%s)', async (event) => {
+        const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+        const fetch = vi.fn<ObjectFetcher<Item>['fetch']>().mockRejectedValue(offline);
+        let resolve!: (count: number) => void;
+        const late = new Promise<number>((done) => {
+            resolve = done;
+        });
+        const fetchCount = vi.fn<() => Promise<number>>().mockResolvedValueOnce(0).mockReturnValueOnce(late).mockResolvedValue(0);
+        const table = new TableObjectFetcher<Item>({
+            objectFetcher: { fetch, fetchCount, isOffline: true },
+        });
+        vi.useFakeTimers();
+        try {
+            table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+            table.setSort([{ key: 'number', order: DESC }]);
+            table.delayFetchUntil = null;
+            table.currentEndIndex = 9;
+            await expect(table.fetchIfNeeded()).rejects.toBe(offline);
+            await vi.advanceTimersByTimeAsync(5_500);
+            expect(table.retryCount).toBe(2);
+            if (event === 'resize') {
+                table.setVisible(0, 15);
+            }
+            resolve(0);
+            await vi.advanceTimersByTimeAsync(9_499);
+            expect(fetch).toHaveBeenCalledTimes(2);
+            await vi.advanceTimersByTimeAsync(1);
+            expect(fetch).toHaveBeenCalledTimes(3);
+        } finally {
+            table.destroy();
+            vi.useRealTimers();
+        }
+    });
+
     test('rechecks an empty grouped result after a sort change', async () => {
         const orders: Item[] = [];
         const table = new TableObjectFetcher<Item>({
@@ -323,6 +394,41 @@ describe('grouped table sort', () => {
             table.destroy();
             vi.useRealTimers();
         }
+    });
+
+    test('checks the first page version after counting a group and ignores a cancelled count', async () => {
+        let version = 0;
+        const fetch = vi.fn(async () => {
+            const snapshot = version;
+            return { results: [{ id: String(snapshot) }], isCurrent: async () => snapshot === version };
+        });
+        const fetchCount = vi.fn(async () => 1);
+        const table = new TableObjectFetcher<Item>({ objectFetcher: { fetch, fetchCount } });
+        table.setSort([{ key: 'number', order: DESC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 9);
+        await flushPromises();
+        expect(table.nextRequest).toBeNull();
+
+        const cancelled = new AbortController();
+        fetchCount.mockImplementationOnce(async () => {
+            version++;
+            cancelled.abort();
+            return 0;
+        });
+        await table.fetchGroupCount({ status: '0' }, cancelled.signal);
+        expect(fetch).toHaveBeenCalledOnce();
+
+        version = 0;
+        fetchCount.mockImplementationOnce(async () => {
+            version++;
+            return 0;
+        });
+        await table.fetchGroupCount({ status: '0' }, new AbortController().signal);
+        await flushPromises();
+        expect(table.objects).toEqual([{ id: '1' }]);
+        expect(fetch).toHaveBeenCalledTimes(2);
+        table.destroy();
     });
 
     test('stops after one automatic restart when grouped pages keep overlapping', async () => {

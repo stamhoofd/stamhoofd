@@ -62,6 +62,13 @@ export class WebshopManager {
      */
     syncState: { tickets: SyncPart; orders: SyncPart } | null = null;
     private syncPromise: Promise<void> | null = null;
+    // A table and other consumers share the download until the webshop itself closes.
+    private syncController = new AbortController();
+
+    /** Shared downloads stay active until the webshop itself closes. */
+    get syncSignal() {
+        return this.syncController.signal;
+    }
 
     get hasWrite() {
         return this.context.auth.canAccessWebshop(this.preview, PermissionLevel.Write);
@@ -82,7 +89,7 @@ export class WebshopManager {
         const settingsStore = new WebshopSettingsStore(database);
         this.settings = settingsStore;
         this.webshopApiClient = new WebshopApiClient({ context, webshopId });
-        this.tickets = new WebshopTicketsRepo({ database, context, settingsStore, webshopId });
+        this.tickets = new WebshopTicketsRepo({ database, context, settingsStore, webshopId, getSyncSignal: () => this.syncSignal });
         this.orders = new WebshopOrdersRepo({ database, context, settingsStore, webshopId, tickets: this.tickets });
     }
 
@@ -99,6 +106,7 @@ export class WebshopManager {
             orders: { isRunning: true, progress: null },
         };
         const sync = this.syncState;
+        const { signal } = this.syncController;
 
         const run = async (part: SyncPart, fetch: (onProgress: (progress: SyncProgress | null) => void) => Promise<void>) => {
             try {
@@ -112,8 +120,8 @@ export class WebshopManager {
 
         this.syncPromise = (async () => {
             const results = await Promise.allSettled([
-                run(sync.tickets, onProgress => this.tickets.fetchAllUpdated({ onProgress })),
-                run(sync.orders, onProgress => this.orders.fetchAllUpdated({ onProgress })),
+                run(sync.tickets, onProgress => this.tickets.fetchAllUpdated({ onProgress, signal })),
+                run(sync.orders, onProgress => this.orders.fetchAllUpdated({ onProgress, signal })),
             ]);
             const failed = results.find(result => result.status === 'rejected');
             if (failed) {
@@ -160,6 +168,8 @@ export class WebshopManager {
      * Cancel all pending loading states and retries and close the database
      */
     closeDatabase() {
+        this.syncController.abort();
+        this.syncController = new AbortController();
         this.closeRequests();
         this.orders.close();
         this.database.close();
@@ -324,6 +334,7 @@ export class WebshopManager {
         options.signal?.throwIfAborted();
         await this.orders.acceptRecoveredPayments();
         while (true) {
+            options.signal?.throwIfAborted();
             try {
                 return visited + await this.streamOrderPage(page);
             } catch (error) {
@@ -337,9 +348,11 @@ export class WebshopManager {
                 }
                 remainingRefreshes--;
                 lastRefresh = error.orderId;
+                options.signal?.throwIfAborted();
                 // A different tab can finish recovery after this stream started.
                 const recovered = !error.invalidation && await this.orders.acceptRecoveredPayment(error.orderId);
                 const fresh = recovered || await this.orders.recoverPayment(error.orderId, error.invalidation, options.signal).catch((e) => {
+                    options.signal?.throwIfAborted();
                     void reportException({ error: e, boundary: 'browser.dashboard.webshop_orders_repo', logger });
                 });
                 // A mutable index can move the refreshed row across the cursor. Only

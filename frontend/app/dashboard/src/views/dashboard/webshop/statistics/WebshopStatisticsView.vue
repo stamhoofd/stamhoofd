@@ -77,7 +77,7 @@
 </template>
 
 <script lang="ts" setup>
-import { Request } from '@stamhoofd/common-networking';
+import { isSyncCancelled } from '../repositories/syncProgress';
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { formDisplayError } from '@stamhoofd/components/errors/useErrors';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
@@ -430,6 +430,7 @@ const totalByCategory = computed(() => {
 });
 
 async function reload() {
+    const signal = props.webshopManager.syncSignal;
     try {
         let totalRevenue = 0;
         let totalTickets = 0;
@@ -449,6 +450,7 @@ async function reload() {
         const ticketIds = new Set<string>();
 
         await props.webshopManager.loadWebshopIfNeeded(false);
+        signal.throwIfAborted();
 
         // Keep track of all the order item ids that are a voucher, so we can count them separately
         const voucherItemMap = new Set<string>();
@@ -458,18 +460,20 @@ async function reload() {
         const { orders, tickets, settings } = props.webshopManager;
         const onSyncError = async (error: unknown, key: WebshopSettingsKeys.OrdersSyncCompleted | WebshopSettingsKeys.TicketsSyncCompleted) => {
             // Another tab can finish or clear the cache without updating this manager's sync state.
-            if (Request.isAbortError(error) || !await settings.get<boolean>(key)) {
+            if (isSyncCancelled(signal, error) || !await settings.get<boolean>(key)) {
                 throw error;
             }
             reportBrowserException('browser.dashboard.webshop_statistics_view', error);
             syncError ??= error;
         };
-        await orders.fetchAllUpdated().catch(error => onSyncError(error, WebshopSettingsKeys.OrdersSyncCompleted));
+        await orders.fetchAllUpdated({ signal }).catch(error => onSyncError(error, WebshopSettingsKeys.OrdersSyncCompleted));
+        signal.throwIfAborted();
         if (!syncError) {
             // An empty incremental sync can leave a payment that another tab recovered in the local queue.
-            await props.webshopManager.orders.refreshInvalidatedCandidates(null);
+            await props.webshopManager.orders.refreshInvalidatedCandidates(null, signal);
         }
 
+        signal.throwIfAborted();
         await props.webshopManager.orders.stream({
             callback: (order: Order) => {
                 if (order.status !== OrderStatus.Canceled && order.status !== OrderStatus.Deleted && !orderIds.has(order.id)) {
@@ -509,6 +513,7 @@ async function reload() {
                 }
             } });
 
+        signal.throwIfAborted();
         if (syncError && await orders.hasUnresolvedPayments()) {
             Toast.fromError(formDisplayError(syncError)).show();
             return;
@@ -528,8 +533,9 @@ async function reload() {
             // Store the updated tickets locally first: the graphs read the local database only, so
             // streaming network results here (which are not stored) makes both totals diverge.
 
-            await tickets.fetchAllUpdated().catch(error => onSyncError(error, WebshopSettingsKeys.TicketsSyncCompleted));
+            await tickets.fetchAllUpdated({ signal }).catch(error => onSyncError(error, WebshopSettingsKeys.TicketsSyncCompleted));
 
+            signal.throwIfAborted();
             await props.webshopManager.tickets.streamAll((ticket: TicketPrivate) => {
                 if (!orderIds.has(ticket.orderId)) {
                     return;
@@ -558,6 +564,7 @@ async function reload() {
             });
         }
 
+        signal.throwIfAborted();
         if (totalScannedTickets > 0 || totalScannedVouchers > 0) {
             const group: GraphViewConfiguration[] = [];
             if (totalScannedTickets > 0) {
@@ -591,7 +598,7 @@ async function reload() {
             reviewTimer = setTimeout(() => markReviewMoment(context.value.organization), 5 * 1000);
         }
     } catch (error) {
-        if (!Request.isAbortError(error)) {
+        if (!isSyncCancelled(signal, error)) {
             reportBrowserException('browser.dashboard.webshop_statistics_view', error);
             Toast.fromError(formDisplayError(error)).show();
         }

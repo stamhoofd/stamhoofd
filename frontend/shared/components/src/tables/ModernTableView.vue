@@ -515,6 +515,7 @@ function refresh() {
 }
 
 function refreshOnline() {
+    props.tableObjectFetcher.objectFetcher.prepareOnlineRetry?.();
     refresh();
 }
 

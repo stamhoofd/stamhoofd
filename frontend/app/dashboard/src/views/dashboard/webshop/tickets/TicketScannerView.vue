@@ -55,6 +55,7 @@
 <script lang="ts" setup>
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { Request } from '@stamhoofd/common-networking';
+import { isSyncCancelled } from '../repositories/syncProgress';
 import { useDismiss, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
@@ -234,17 +235,25 @@ function toggleFlash() {
 }
 
 async function updateTickets() {
+    const signal = props.webshopManager.syncSignal;
     try {
         await props.webshopManager.syncAll();
+        signal.throwIfAborted();
 
         hadNetworkError.value = false;
 
         // Do we still have some missing patches that are not yet synced with the server?
         props.webshopManager.tickets.trySavePatches().catch((e: any) => {
+            if (isSyncCancelled(signal, e)) {
+                return;
+            }
             console.error(e);
             Toast.fromError(e).show();
         });
     } catch (e: any) {
+        if (isSyncCancelled(signal, e)) {
+            return;
+        }
         if (Request.isNetworkError(e as Error)) {
             hadNetworkError.value = true;
         } else {
@@ -458,9 +467,10 @@ async function checkTicket(result: string) {
         return;
     }
 
-    // Fetch ticket from database
+    const signal = props.webshopManager.syncSignal;
     try {
-        const ticket = await getTicket(secret);
+        const ticket = await getTicket(secret, signal);
+        signal.throwIfAborted();
         if (ticket === 'notDownloaded') {
             notYetDownloadedTicket();
             return;
@@ -471,7 +481,8 @@ async function checkTicket(result: string) {
         }
 
         if (ticket !== 'invalid') {
-            const order = await getTicketOrder(props.webshopManager.orders, ticket.orderId, fetchIfOnline);
+            const order = await getTicketOrder(props.webshopManager.orders, ticket.orderId, fetchIfOnline, signal);
+            signal.throwIfAborted();
             if (!order && mightMissTickets.value) {
                 notYetDownloadedTicket();
             } else if (!order) {
@@ -502,6 +513,9 @@ async function checkTicket(result: string) {
             invalidTicket();
         }
     } catch (e) {
+        if (isSyncCancelled(signal, e)) {
+            return;
+        }
         console.error(e);
         // database error
         Toast.fromError(e).show();
@@ -515,8 +529,9 @@ async function checkTicket(result: string) {
  * - notDownloaded: not stored, but the download is not complete and the server could not be reached
  * - notChecked: not stored, and the server could not be reached although the device has a connection (e.g. too slow)
  */
-async function getTicket(secret: string): Promise<TicketPrivate | 'invalid' | 'notDownloaded' | 'notChecked'> {
+async function getTicket(secret: string, signal: AbortSignal): Promise<TicketPrivate | 'invalid' | 'notDownloaded' | 'notChecked'> {
     const ticket = await props.webshopManager.tickets.get(secret);
+    signal.throwIfAborted();
     if (ticket) {
         return ticket;
     }

@@ -22,14 +22,22 @@ export interface ObjectFetcher<O> {
      * signal is aborted when the result is no longer needed (e.g. the search query changed).
      * Implementations may ignore it, but long running local work should stop on it.
      */
-    fetch(data: LimitedFilteredRequest, options?: { shouldRetry?: boolean; signal?: AbortSignal; bulk?: boolean }): Promise<{
+    fetch(data: LimitedFilteredRequest, options?: {
+        shouldRetry?: boolean;
+        signal?: AbortSignal;
+        bulk?: boolean;
+        /** An ungrouped offline table can read the cache without waiting for a background refresh. */
+        allowCachedRead?: boolean;
+        /** Validate retained counts before reporting an empty offline first page as a network error. */
+        isFirstPageCurrent?: () => Promise<boolean>;
+    }): Promise<{
         results: O[];
         next?: LimitedFilteredRequest;
         /** Check whether the data source still matches this page before reusing its rows. */
         isCurrent?: () => Promise<boolean>;
     }>;
 
-    fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal }): Promise<number>;
+    fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal; allowCachedRead?: boolean }): Promise<number>;
 
     destroy?(): void;
 
@@ -37,6 +45,10 @@ export interface ObjectFetcher<O> {
      * Returns true if operating in offline mode. Can be used for UI hints
      */
     isOffline?: boolean;
+    /** Allow an explicit offline retry to bypass the delay between automatic syncs. */
+    prepareOnlineRetry?(): void;
+    /** A multi-page download will refresh this table when the final page settles. */
+    isGroupRefreshPending?(loadSignal: AbortSignal): boolean;
 }
 
 export interface FetchLimitSettings {

@@ -98,7 +98,25 @@ export class TableObjectFetcher<O extends { id: string }> {
         return mergeFilters([this.baseFilter, this.objectFetcher.requiredFilter ?? null]);
     }
 
+    /** Count the whole group, even when its rows are hidden in the list. */
+    async fetchGroupCount(groupFilter: StamhoofdFilter, signal: AbortSignal) {
+        const validate = this.isFirstPageCurrent;
+        const count = await this.objectFetcher.fetchCount(new CountFilteredRequest({
+            filter: mergeFilters([this.filter, groupFilter]),
+            search: this.searchQuery,
+        }), { signal });
+        // A newly visible heading can read a newer snapshot even after the last page.
+        if (validate && !signal.aborted) {
+            const current = await validate();
+            if (!current && !signal.aborted && this.isFirstPageCurrent === validate && !this.objectFetcher.isGroupRefreshPending?.(this.loadSignal)) {
+                this.reset(true, true);
+            }
+        }
+        return count;
+    }
+
     destroy() {
+        this.cancelRetry();
         this.abortRunningFetches();
         Request.cancelAll(this.objectFetcher);
         if (this.objectFetcher.destroy) {
@@ -158,10 +176,6 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     reset(total = false, filteredCount = false) {
         console.info('Reset');
-        // A sort change keeps the counts. Validate their old snapshot against the replacement page.
-        if (total || filteredCount) {
-            this.isFirstPageCurrent = undefined;
-        }
         this.groupedIds?.clear();
         this.recoveringGroupedPages = false;
 
@@ -178,19 +192,7 @@ export class TableObjectFetcher<O extends { id: string }> {
 
         this.objects = [];
 
-        if (total) {
-            this.totalCount = null;
-        }
-        if (filteredCount) {
-            this.totalFilteredCount = null;
-        }
-
-        if (this.totalCount !== null && !this.filter && !this.searchQuery) {
-            this.totalFilteredCount = this.totalCount;
-        }
-
-        this.fetchingCount = false;
-        this.fetchingFilteredCount = false;
+        this.resetCounts(total, filteredCount);
         this.fetchingData = false;
         this.errorState = null;
         this.resetRetryCount();
@@ -204,6 +206,27 @@ export class TableObjectFetcher<O extends { id: string }> {
             search: this.searchQuery,
         });
         this.fetchIfNeeded().catch(reportPageFetchFailure);
+    }
+
+    private resetCounts(total: boolean, filteredCount: boolean) {
+        // A sort change keeps the counts. Validate their old snapshot against the replacement page.
+        if (total || filteredCount) {
+            this.isFirstPageCurrent = undefined;
+        }
+        // Releasing the grouped page version also releases the total it validated.
+        if (total || (this.groupedIds && filteredCount)) {
+            this.totalCount = null;
+        }
+        if (filteredCount) {
+            this.totalFilteredCount = null;
+        }
+
+        if (this.totalCount !== null && !this.filter && !this.searchQuery) {
+            this.totalFilteredCount = this.totalCount;
+        }
+
+        this.fetchingCount = false;
+        this.fetchingFilteredCount = false;
     }
 
     setSearchQuery(query: string) {
@@ -264,10 +287,17 @@ export class TableObjectFetcher<O extends { id: string }> {
         // Load more if needed
         this.currentStartIndex = startIndex;
         this.currentEndIndex = endIndex;
-        this.fetchIfNeeded().catch(reportPageFetchFailure);
+        if (!this.retryTimer) {
+            this.fetchIfNeeded().catch(reportPageFetchFailure);
+        }
     }
 
     private recoverGroupedPages() {
+        // A multi-page sync can invalidate both rows and totals more than once.
+        // Its final refresh already replaces this snapshot.
+        if (this.objectFetcher.isGroupRefreshPending?.(this.loadSignal)) {
+            return;
+        }
         if (this.recoveringGroupedPages) {
             this.abortRunningFetches();
             this.fetchingCount = false;
@@ -347,12 +377,42 @@ export class TableObjectFetcher<O extends { id: string }> {
         console.info('Started fetching');
         this.cancelRetry();
 
+        // A reconnect can change which orders match. Read both counts and the first page
+        // after the same sync, even if the cached filtered count was zero.
+        const offlineRetry = this.objectFetcher.isOffline && this.retryCount > 0 && !this.objects.length;
+        if (offlineRetry) {
+            this.abortRunningFetches();
+            this.recoveringGroupedPages = false;
+            this.resetCounts(true, true);
+        }
+
         this.fetchingData = true;
         const currentClearIndex = this._clearIndex;
         const signal = this._abortController.signal;
         const hasFilter = !!this.baseFilter || !!this.searchQuery;
         let pagePending = false;
         let countFailed = false;
+        const validateCount = !!this.groupedIds || offlineRetry;
+        const allowCachedRead = this.objectFetcher.isOffline && !validateCount && this.totalCount !== 0;
+        const recoverCount = () => {
+            // A failed page has its own retry. Only restart for the count if the page succeeds.
+            if (validateCount && !signal.aborted && !this.errorState && !this.retryTimer) {
+                if (pagePending) {
+                    countFailed = true;
+                } else {
+                    this.recoverGroupedPages();
+                }
+            }
+        };
+        const fetchCount = async (request: CountFilteredRequest) => {
+            const count = await this.objectFetcher.fetchCount(request, { signal, allowCachedRead });
+            // The first page may already be visible when a slower count reads a newer snapshot.
+            if (!signal.aborted && validateCount && this.isFirstPageCurrent && !await this.isFirstPageCurrent()) {
+                recoverCount();
+                return null;
+            }
+            return count;
+        };
         const onCountError = (e: unknown, count: 'total' | 'filtered') => {
             if (!signal.aborted) {
                 if (count === 'total') {
@@ -363,14 +423,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                 }
                 reportBrowserException('browser.table.count', e);
                 console.error(e);
-                // A failed page has its own retry. Only restart for the count if the page succeeds.
-                if (this.groupedIds && !this.errorState && !this.retryTimer) {
-                    if (pagePending) {
-                        countFailed = true;
-                    } else {
-                        this.recoverGroupedPages();
-                    }
-                }
+                recoverCount();
             }
         };
 
@@ -383,11 +436,10 @@ export class TableObjectFetcher<O extends { id: string }> {
                 }
 
                 // Fetch count in parallel
-                this.objectFetcher.fetchCount(new CountFilteredRequest({
+                fetchCount(new CountFilteredRequest({
                     filter: this.objectFetcher.requiredFilter,
-                }), { signal }).then((c) => {
-                    if (currentClearIndex !== this._clearIndex) {
-                        // Discard old requests
+                })).then((c) => {
+                    if (signal.aborted || c === null) {
                         return;
                     }
                     this.totalCount = c;
@@ -398,7 +450,9 @@ export class TableObjectFetcher<O extends { id: string }> {
                         this.fetchingFilteredCount = false;
                     }
                     this.reconcileGroupedCounts();
-                    this.fetchIfNeeded().catch(reportPageFetchFailure);
+                    if (!this.retryTimer) {
+                        this.fetchIfNeeded().catch(reportPageFetchFailure);
+                    }
                 }).catch(e => onCountError(e, 'total'));
             }
 
@@ -406,15 +460,14 @@ export class TableObjectFetcher<O extends { id: string }> {
                 this.fetchingFilteredCount = true;
 
                 // Fetch count in parallel
-                this.objectFetcher.fetchCount(new CountFilteredRequest({ filter: this.filter, search: this.searchQuery }), { signal }).then((c) => {
-                    if (currentClearIndex !== this._clearIndex) {
-                        // Discard old requests
+                fetchCount(new CountFilteredRequest({ filter: this.filter, search: this.searchQuery })).then((c) => {
+                    if (signal.aborted || c === null) {
                         return;
                     }
                     this.totalFilteredCount = c;
                     this.fetchingFilteredCount = false;
                     this.reconcileGroupedCounts();
-                    if (this.groupedIds) {
+                    if (this.groupedIds && !this.retryTimer) {
                         this.fetchIfNeeded().catch(reportPageFetchFailure);
                     }
                 }).catch(e => onCountError(e, 'filtered'));
@@ -441,7 +494,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                 this.nextRequest.sort = this.objectFetcher.extendSort ? this.objectFetcher.extendSort([...this.sort]) : this.sort;
 
                 pagePending = true;
-                const data = await this.objectFetcher.fetch(this.nextRequest, { signal });
+                const data = await this.objectFetcher.fetch(this.nextRequest, { signal, allowCachedRead, isFirstPageCurrent: this.isFirstPageCurrent });
                 // A swap before the cursor can leave both the count and the next page unchanged.
                 // All pages must still match the version from the first candidate lookup.
                 const validate = this.isFirstPageCurrent ?? data.isCurrent;

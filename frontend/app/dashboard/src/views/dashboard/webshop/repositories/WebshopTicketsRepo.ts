@@ -13,7 +13,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress } from './syncProgress';
-import { countSyncItems, getNewItemsFilter, SharedSync, SINGLE_FETCH_TIMEOUT_MS } from './syncProgress';
+import { countSyncItems, getNewItemsFilter, SharedSync, SINGLE_FETCH_TIMEOUT_MS, withSyncRequest } from './syncProgress';
 import { SyncState } from './SyncState';
 
 /**
@@ -27,6 +27,7 @@ export class WebshopTicketsRepo {
     private readonly sync = new SharedSync();
     private readonly patchesStore: WebshopTicketPatchesStore;
     private readonly apiClient: WebshopTicketsApiClient;
+    private readonly settingsStore: WebshopSettingsStore;
 
     private isSavingPatches = false;
 
@@ -48,7 +49,11 @@ export class WebshopTicketsRepo {
         return this.apiClient.state.hasCompletedSync;
     }
 
-    constructor({ database, context, settingsStore, webshopId }: { database: WebshopDatabase; context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string }) {
+    private readonly getSyncSignal?: () => AbortSignal;
+
+    constructor({ database, context, settingsStore, webshopId, getSyncSignal }: { database: WebshopDatabase; context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string; getSyncSignal?: () => AbortSignal }) {
+        this.getSyncSignal = getSyncSignal;
+        this.settingsStore = settingsStore;
         this.apiClient = new WebshopTicketsApiClient({ context, settingsStore, webshopId });
         this.store = new WebshopTicketsStore({ database });
         this.patchesStore = new WebshopTicketPatchesStore({ database });
@@ -62,39 +67,95 @@ export class WebshopTicketsRepo {
      * Fetch all the updated tickets from the server and store them in the offline database.
      * @param onProgress called while a sync of more than one page of new tickets is running
      */
-    async fetchAllUpdated({ onProgress }: { onProgress?: ProgressListener } = {}): Promise<void> {
-        return this.sync.run(async report => this.fetchAllUpdatedNow(report), onProgress);
+    async fetchAllUpdated({ onProgress, signal = this.getSyncSignal?.() }: { onProgress?: ProgressListener; signal?: AbortSignal } = {}): Promise<void> {
+        return this.sync.run(async report => this.fetchAllUpdatedNow(report, signal), onProgress);
     }
 
-    private async fetchAllUpdatedNow(onProgress: (progress: SyncProgress) => void): Promise<void> {
+    /** Other views can start a download while the order list is already visible. */
+    get pendingDownload() {
+        return this.sync.isRunning ? this.sync.waitUntilIdle() : undefined;
+    }
+
+    private async storeDownloaded(tickets: TicketPrivate[], revision: number, { signal, patches }: { signal?: AbortSignal; patches?: AutoEncoderPatchType<TicketPrivate>[] }) {
+        const conflicts = new Map<string, string | undefined>();
+        const accepted = await this.store.putAll(tickets, { source: revision, conflicts, confirmingPatch: !!patches });
+        signal?.throwIfAborted();
+        if (patches) {
+            // An undo made while saving still needs to be sent. Publish only after removing confirmed patches.
+            await this.patchesStore.deleteIfUnchanged(patches);
+        }
+        // Publish each commit immediately. An unrelated scan may supersede it during verification.
+        if (accepted.length) {
+            await this.eventBus.sendEvent('fetched', accepted);
+        }
+        if (!conflicts.size) {
+            return;
+        }
+
+        // Server timestamps have second precision. Verify all ties before advancing the cursor.
+        signal?.throwIfAborted();
+        const current = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision) ?? 0;
+        signal?.throwIfAborted();
+        const secrets = [...conflicts.keys()];
+        const verified: TicketPrivate[] = [];
+        // A PATCH can contain more scans than a single ticket query allows.
+        for (let offset = 0; offset < secrets.length; offset += 100) {
+            verified.push(...await this.apiClient.getBySecrets(secrets.slice(offset, offset + 100), signal));
+            signal?.throwIfAborted();
+        }
+        const returned = new Set(verified.map(ticket => ticket.secret));
+        if (returned.size !== conflicts.size || verified.length !== conflicts.size || !verified.every(ticket => conflicts.has(ticket.secret))) {
+            throw new Error('Ticket missing during scan verification');
+        }
+
+        const repeated = new Map<string, string | undefined>();
+        const saved = await this.store.putAll(verified, { source: current, conflicts: repeated, verifying: conflicts });
+        signal?.throwIfAborted();
+        if (saved.length) {
+            await this.eventBus.sendEvent('fetched', saved);
+        }
+        if (repeated.size) {
+            throw new Error('Ticket changed again during scan verification');
+        }
+    }
+
+    private async fetchAllUpdatedNow(onProgress: (progress: SyncProgress) => void, signal?: AbortSignal): Promise<void> {
         let lastTicket = null as TicketPrivate | null;
 
         let stored = Promise.resolve();
 
-        const onResultsReceived = async (tickets: TicketPrivate[]): Promise<void> => {
+        const onResultsReceived = async (tickets: TicketPrivate[], revision: number): Promise<void> => {
             if (tickets.length) {
                 const lastOfPage = tickets[tickets.length - 1];
                 lastTicket = lastOfPage;
                 // Offline lookups (e.g. while scanning) wait for every queued write, so never queue more than one page
                 await stored;
-                stored = this.store.putAll(tickets).then(async () => {
+                signal?.throwIfAborted();
+                stored = this.storeDownloaded(tickets, revision, { signal }).then(async () => {
                     // Moving the cursor once this page and all pages before it are stored lets an interrupted sync resume here
+                    signal?.throwIfAborted();
                     await this.apiClient.state.setCursor(new Date(lastOfPage.updatedAt), { isComplete: false });
-
-                    // deleted tickets get handled in listener
-                    await this.eventBus.sendEvent('fetched', tickets);
                 });
+                // Observe a rejection even while the next page is in flight. Awaiting stored still propagates it.
+                void stored.catch(() => undefined);
             }
         };
 
-        await this.apiClient.getAllUpdated({ isFetchAll: false, onResultsReceived, onProgress });
-        await stored;
+        try {
+            signal?.throwIfAborted();
+            await this.apiClient.getAllUpdated({ isFetchAll: false, onResultsReceived, onProgress, signal });
+        } finally {
+            // A failed next page must not leave the previous page's write or fetched event outside this sync.
+            await stored;
+        }
 
         if (lastTicket) {
+            signal?.throwIfAborted();
             await this.apiClient.state.setCursor(new Date(lastTicket.updatedAt), { isComplete: true });
         }
 
-        await this.apiClient.state.setCompleted();
+        signal?.throwIfAborted();
+        await this.apiClient.state.setCompleted(signal);
     }
 
     /**
@@ -102,13 +163,16 @@ export class WebshopTicketsRepo {
      * @returns undefined if the ticket does not exist
      */
     async fetchBySecret(secret: string): Promise<TicketPrivate | undefined> {
-        const ticket = await this.apiClient.getBySecret(secret);
+        const signal = this.getSyncSignal?.();
+        const revision = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision) ?? 0;
+        const ticket = await this.apiClient.getBySecret(secret, signal);
+        signal?.throwIfAborted();
         if (!ticket) {
             return undefined;
         }
 
-        await this.store.putAll([ticket]);
-        await this.eventBus.sendEvent('fetched', [ticket]);
+        await this.storeDownloaded([ticket], revision, { signal });
+        signal?.throwIfAborted();
         return this.get(secret);
     }
 
@@ -116,19 +180,23 @@ export class WebshopTicketsRepo {
      * Get all the tickets for an order (that are stored in the offline database).
      */
     async getForOrder(orderId: string, withPatches = true, openTransaction?: IDBTransaction) {
+        const signal = this.getSyncSignal?.();
         const tickets = await this.store.getForOrder(orderId, openTransaction);
+        if (!openTransaction) {
+            signal?.throwIfAborted();
+        }
 
         if (!withPatches) {
             return tickets.filter(t => !t.deletedAt);
         }
 
-        const patches = await Promise.all(tickets.map(ticket => this.patchesStore.get(ticket.secret, openTransaction)));
-        const patchedTickets = tickets.map((ticket, index) => {
-            const patch = patches[index];
-            return patch ? ticket.patch(patch) : ticket;
-        });
-
+        const patchedTickets = await this.withPendingPatches(tickets, openTransaction);
         return patchedTickets.filter(t => !t.deletedAt);
+    }
+
+    /** Keep deletions in the result so listeners can remove those tickets from loaded orders. */
+    async withPendingPatches(tickets: TicketPrivate[], openTransaction?: IDBTransaction) {
+        return this.patchesStore.applyTo(tickets, openTransaction);
     }
 
     /**
@@ -159,7 +227,9 @@ export class WebshopTicketsRepo {
      * Get a ticket from the offline database.
      */
     async get(secret: string, withPatches = true): Promise<TicketPrivate | undefined> {
+        const signal = this.getSyncSignal?.();
         const ticket = await this.store.get(secret);
+        signal?.throwIfAborted();
         if (!withPatches || !ticket) {
             return ticket;
         }
@@ -218,7 +288,7 @@ export class WebshopTicketsRepo {
      * Patch all tickets in the backend and store them in the database.
      */
     private async patchAllTickets(patches: AutoEncoderPatchType<TicketPrivate>[]) {
-        // Then make one try for a request (might fail if we don't have internet)
+        const revision = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision) ?? 0;
         let patched: TicketPrivate[];
         try {
             patched = await this.apiClient.patchAll(patches);
@@ -245,18 +315,7 @@ export class WebshopTicketsRepo {
             throw e;
         }
 
-        // Move all data to original order
-        try {
-            await this.store.putAll(patched);
-            // A patch that changed while saving (e.g. an undone scan) still has to be saved
-            await this.patchesStore.deleteIfUnchanged(patches);
-        } catch (e) {
-            console.error(e);
-            // No db support or other error. Should ignore
-        }
-
-        this.eventBus.sendEvent('fetched', patched).catch(reportCaughtException('browser.dashboard.webshop_tickets_repo'));
-        return patched;
+        await this.storeDownloaded(patched, revision, { patches });
     }
 }
 
@@ -279,13 +338,10 @@ export class WebshopTicketsStore {
     }
 
     async getForOrder(orderId: string, openTransaction?: IDBTransaction) {
-        const db = await this.database.get();
-
+        const transaction = openTransaction ?? (await this.database.get()).transaction([WebshopTicketsStore.storeName], 'readonly');
         const tickets: TicketPrivate[] = [];
 
         await new Promise<void>((resolve, reject) => {
-            const transaction = openTransaction ?? db.transaction([WebshopTicketsStore.storeName], 'readonly');
-
             // The error of a request also reaches the onerror of its transaction, which an openTransaction's owner handles
             if (!openTransaction) {
                 transaction.onerror = (event) => {
@@ -360,31 +416,82 @@ export class WebshopTicketsStore {
         });
     }
 
-    async putAll(tickets: TicketPrivate[]) {
+    async putAll(tickets: TicketPrivate[], { source, conflicts, verifying, confirmingPatch }: {
+        source?: number;
+        conflicts?: Map<string, string | undefined>;
+        verifying?: ReadonlyMap<string, string | undefined>;
+        confirmingPatch?: boolean;
+    } = {}) {
         const db = await this.database.get();
 
-        return new Promise<void>((resolve, reject) => {
+        return new Promise<TicketPrivate[]>((resolve, reject) => {
             const transaction = ticketWriteTransaction(db, WebshopTicketsStore.storeName);
+            const store = transaction.objectStore(WebshopTicketsStore.storeName);
+            const settings = transaction.objectStore(WebshopSettingsStore.storeName);
+            const accepted: TicketPrivate[] = [];
+            transaction.oncomplete = () => resolve(accepted);
+            transaction.onabort = () => reject(transaction.error ?? new Error('Ticket write aborted'));
 
-            transaction.oncomplete = () => {
-                resolve();
-            };
-
-            transaction.onerror = (event) => {
-                // Don't forget to handle errors!
-                reject(event);
-            };
-
-            // Do the actual saving
-            const objectStore = transaction.objectStore(WebshopTicketsStore.storeName);
-
-            for (const ticket of tickets) {
-                if (ticket.deletedAt) {
-                    objectStore.delete(ticket.secret);
-                } else {
-                    objectStore.put(ticket.encode({ version: Version }));
+            // Downloads and PATCH responses can both race with another tab. Record their
+            // revisions in the write transaction, including deletions without a ticket row.
+            const key = WebshopSettingsKeys.TicketPatchRevision;
+            const latest = settings.get(key);
+            latest.onsuccess = () => {
+                const revision: number = latest.result ?? 0;
+                const save = (ticket: TicketPrivate) => {
+                    if (ticket.deletedAt) {
+                        store.delete(ticket.secret);
+                    } else {
+                        store.put(ticket.encode({ version: Version }));
+                    }
+                    settings.put(revision + 1, [key, ticket.id]);
+                    accepted.push(ticket);
+                };
+                settings.put(revision + 1, key);
+                if (source === undefined || (!verifying && revision === source)) {
+                    tickets.forEach(save);
+                    return;
                 }
-            }
+                for (const ticket of tickets) {
+                    const written = settings.get([key, ticket.id]);
+                    written.onsuccess = () => {
+                        const unchanged = (written.result ?? 0) <= source;
+                        if (!verifying && unchanged) {
+                            save(ticket);
+                            return;
+                        }
+                        const read = store.get(ticket.secret);
+                        read.onsuccess = () => {
+                            const encoded = JSON.stringify(read.result);
+                            if (verifying && unchanged && verifying.get(ticket.secret) === encoded) {
+                                save(ticket);
+                                return;
+                            }
+                            if (!read.result) {
+                                conflicts?.set(ticket.secret, undefined);
+                                return;
+                            }
+                            const stored = TicketPrivate.decode(new ObjectData(read.result, { version: Version }));
+                            if (ticket.updatedAt > stored.updatedAt) {
+                                save(ticket);
+                            } else if (ticket.updatedAt.getTime() === stored.updatedAt.getTime()
+                                && JSON.stringify(ticket.encode({ version: Version })) !== encoded) {
+                                // A confirmed scan must remain usable offline if verification fails.
+                                // Never clear a stored scan on a tied undo without verifying first.
+                                if (confirmingPatch && ticket.scannedAt && !stored.scannedAt) {
+                                    save(ticket);
+                                    conflicts?.set(ticket.secret, JSON.stringify(ticket.encode({ version: Version })));
+                                } else {
+                                    conflicts?.set(ticket.secret, encoded);
+                                }
+                            } else if (confirmingPatch) {
+                                // Removing the local patch reveals the newer value from the other tab.
+                                accepted.push(stored);
+                            }
+                        };
+                    };
+                }
+            };
         });
     }
 }
@@ -398,6 +505,17 @@ export class WebshopTicketPatchesStore {
 
     constructor({ database }: { database: WebshopDatabase }) {
         this.database = database;
+    }
+
+    async applyTo(tickets: TicketPrivate[], openTransaction?: IDBTransaction) {
+        if (!tickets.length) {
+            return [];
+        }
+        const transaction = openTransaction ?? (await this.database.get()).transaction([WebshopTicketPatchesStore.storeName], 'readonly');
+        return Promise.all(tickets.map(async (ticket) => {
+            const patch = await this.get(ticket.secret, transaction);
+            return patch ? ticket.patch(patch) : ticket;
+        }));
     }
 
     /**
@@ -574,15 +692,23 @@ class WebshopTicketsApiClient {
         this.state.reset();
     }
 
-    async getAllUpdated({ isFetchAll, onResultsReceived, onProgress }: { isFetchAll?: boolean; onResultsReceived: (results: TicketPrivate[]) => Promise<void> | void; onProgress?: (progress: SyncProgress) => void }): Promise<void> {
+    async getAllUpdated({ isFetchAll, onResultsReceived, onProgress, signal }: { signal?: AbortSignal; isFetchAll?: boolean; onResultsReceived: (results: TicketPrivate[], revision: number) => Promise<void> | void; onProgress?: (progress: SyncProgress) => void }): Promise<void> {
         // TODO: clear local database if resetting
         if (this._isFetching) {
             return;
         }
+        signal?.throwIfAborted();
         this._isFetching = true;
 
-        await this.state.load();
+        try {
+            await this.state.load(signal);
+            await this.download({ isFetchAll, onResultsReceived, onProgress, signal });
+        } finally {
+            this._isFetching = false;
+        }
+    }
 
+    private async download({ isFetchAll, onResultsReceived, onProgress, signal }: Parameters<WebshopTicketsApiClient['getAllUpdated']>[0]) {
         // create request
         const filter: StamhoofdFilter = {
             webshopId: this.webshopId,
@@ -601,7 +727,9 @@ class WebshopTicketsApiClient {
             filter,
         });
 
-        // fetch
+        // fetchAll delivers each page before requesting the next. A scan confirmed
+        // during an earlier page may already have been undone by another device.
+        let pageRevision = 0;
         const fetcher: ObjectFetcher<TicketPrivate> = {
             extendSort(): SortList {
                 // fetchAll does clear list anyway, no need to assert
@@ -611,60 +739,63 @@ class WebshopTicketsApiClient {
                 ];
             },
             fetch: async (data: LimitedFilteredRequest) => {
-                const response = await this.context.authenticatedServer.request({
+                signal?.throwIfAborted();
+                pageRevision = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision) ?? 0;
+                const response = await withSyncRequest(signal, bag => this.context.authenticatedServer.request({
                     method: 'GET',
                     path: '/webshop/tickets/private',
                     decoder: new PaginatedResponseDecoder(new ArrayDecoder(TicketPrivate as Decoder<TicketPrivate>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
                     query: data,
                     shouldRetry: false,
                     owner: this,
-                });
-
+                    bag,
+                }));
                 return response.data;
             },
             fetchCount: async (data: CountFilteredRequest): Promise<number> => {
-                const response = await this.context.authenticatedServer.request({
+                const response = await withSyncRequest(signal, bag => this.context.authenticatedServer.request({
                     method: 'GET',
                     path: '/webshop/tickets/private/count',
                     decoder: CountResponse as Decoder<CountResponse>,
                     query: data,
                     shouldRetry: false,
                     owner: this,
-                });
+                    bag,
+                }));
                 return response.data.count;
             },
         };
 
-        try {
-            await fetchAll(filteredRequest, fetcher, {
-                onResultsReceived,
-                ...(onProgress
-                    ? {
-                            countAfterFirstPage: async () => countSyncItems(fetcher, filter, newItemsFilter),
-                            onProgress: (count: number, total: number) => onProgress({ count, total }),
-                        }
-                    : {}),
-            });
-        } finally {
-            this._isFetching = false;
-        }
+        await fetchAll(filteredRequest, fetcher, {
+            onResultsReceived: tickets => onResultsReceived(tickets, pageRevision),
+            ...(onProgress
+                ? {
+                        countAfterFirstPage: async () => countSyncItems(fetcher, filter, newItemsFilter, signal),
+                        onProgress: (count: number, total: number) => onProgress({ count, total }),
+                    }
+                : {}),
+        });
     }
 
-    async getBySecret(secret: string): Promise<TicketPrivate | undefined> {
-        const response = await this.context.authenticatedServer.request({
+    async getBySecret(secret: string, signal?: AbortSignal): Promise<TicketPrivate | undefined> {
+        return (await this.getBySecrets([secret], signal))[0];
+    }
+
+    async getBySecrets(secrets: string[], signal?: AbortSignal): Promise<TicketPrivate[]> {
+        const response = await withSyncRequest(signal, bag => this.context.authenticatedServer.request({
             method: 'GET',
             path: '/webshop/tickets/private',
             decoder: new PaginatedResponseDecoder(new ArrayDecoder(TicketPrivate as Decoder<TicketPrivate>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
             query: new LimitedFilteredRequest({
-                filter: { webshopId: this.webshopId, secret },
-                limit: 1,
+                filter: { webshopId: this.webshopId, secret: secrets.length === 1 ? secrets[0] : { $in: secrets } },
+                limit: secrets.length,
             }),
             shouldRetry: false,
             timeout: SINGLE_FETCH_TIMEOUT_MS,
             owner: this,
-        });
-
-        return response.data.results[0];
+            bag,
+        }));
+        return response.data.results;
     }
 
     async patchAll(patches: AutoEncoderPatchType<TicketPrivate>[]) {

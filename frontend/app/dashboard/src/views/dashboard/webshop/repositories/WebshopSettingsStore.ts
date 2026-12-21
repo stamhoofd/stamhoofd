@@ -17,6 +17,8 @@ export enum WebshopSettingsKeys {
     OrdersChangeToken = 'ordersChangeToken',
     /** Ticket filters depend on both downloaded tickets and pending local scans. */
     TicketsChangeToken = 'ticketsChangeToken',
+    /** Latest ticket write, also tracked per ticket to detect overlapping responses from any tab. */
+    TicketPatchRevision = 'ticketPatchRevision',
     /** Latest local payment revision. [OrdersPaymentRevision, orderId] maps payment IDs to their revisions. */
     OrdersPaymentRevision = 'ordersPaymentRevision',
 }

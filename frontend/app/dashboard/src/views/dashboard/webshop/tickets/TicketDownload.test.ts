@@ -1,0 +1,191 @@
+import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
+import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { defineComponent, h, KeepAlive } from 'vue';
+import { WebshopManager } from '../WebshopManager';
+import OrderView from '../orders/OrderView.vue';
+import WebshopSeatingView from '../orders/WebshopSeatingView.vue';
+import { WebshopTicketsStore } from '../repositories/WebshopTicketsRepo';
+import TicketScannerView from './TicketScannerView.vue';
+
+function setup() {
+    const context = new SessionContext(Organization.create({}), Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    preview.meta.ticketType = WebshopTicketType.SingleTicket;
+    const manager = new WebshopManager(context, preview);
+    manager.webshop = PrivateWebshop.create({ id: preview.id, meta: preview.meta });
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(manager.webshop);
+    vi.spyOn(manager.tickets, 'getForOrder').mockResolvedValue([]);
+    const toasts: Toast[] = [];
+    Toast.addListener(toasts, toast => toasts.push(toast));
+    const media = vi.spyOn(navigator, 'mediaDevices', 'get').mockReturnValue(undefined as unknown as MediaDevices);
+    onTestFinished(() => {
+        media.mockRestore();
+        Toast.removeListener(toasts);
+    });
+    const global = {
+        provide: { $context: context },
+        config: { globalProperties: { formatPrice: String, formatDate: String, formatDateTime: String, $t: (globalThis as any).$t } as any },
+        stubs: { STNavigationBar: true, PriceBreakdownBox: true },
+    };
+    return { context, manager, preview, global, toasts };
+}
+
+test.each(['scanner', 'order'])('closing the webshop during a ticket download shows no error in the %s', async (view) => {
+    const { manager, preview, global, toasts } = setup();
+    const signal = manager.syncSignal;
+    const download = vi.fn(async () => {
+        manager.closeDatabase();
+        signal.throwIfAborted();
+    });
+    vi.spyOn(manager, 'syncAll').mockImplementation(download);
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockImplementation(download);
+    if (view === 'scanner') {
+        render(defineComponent({
+            render: () => h(KeepAlive, () => h(TicketScannerView, { webshopManager: manager, disabledProducts: [] })),
+        }), { global });
+    } else {
+        render(OrderView, {
+            props: {
+                initialOrder: PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: preview.id }),
+                webshopManager: manager,
+                openTicketHandler: vi.fn(),
+            },
+            global,
+        });
+    }
+    await expect.poll(() => download.mock.calls.length).toBe(1);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(toasts).toHaveLength(0);
+});
+
+test('closing the webshop while the seating plan downloads tickets skips patch saving', async () => {
+    const { manager, global, toasts } = setup();
+    vi.spyOn(manager, 'getAllOrdersWithPatchedTickets').mockResolvedValue([]);
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    const save = vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    const signal = manager.syncSignal;
+    const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockImplementationOnce(async () => {
+        manager.closeDatabase();
+        signal.throwIfAborted();
+    });
+    render(WebshopSeatingView, { props: { webshopManager: manager }, global });
+    await expect.poll(() => download.mock.calls.length).toBe(1);
+    expect.soft(save).not.toHaveBeenCalled();
+    expect(toasts).toHaveLength(0);
+});
+
+test('closing the webshop during a ticket read on the order detail keeps IndexedDB closed', async () => {
+    const { manager, preview, global, toasts } = setup();
+    vi.mocked(manager.tickets.getForOrder).mockRestore();
+    const ticket = TicketPrivate.create({ secret: 'detail', orderId: 'a', index: 1, total: 1 });
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    const read = WebshopTicketsStore.prototype.getForOrder;
+    const tickets = vi.spyOn(WebshopTicketsStore.prototype, 'getForOrder').mockImplementationOnce(async function (this: WebshopTicketsStore, ...args) {
+        const result = await read.call(this, ...args);
+        manager.closeDatabase();
+        return result;
+    });
+    const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const open = vi.spyOn(window.indexedDB, 'open');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(async () => {
+        open.mockRestore();
+        log.mockRestore();
+        tickets.mockRestore();
+        await manager.database.delete();
+    });
+    render(OrderView, {
+        props: {
+            initialOrder: PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: preview.id }),
+            webshopManager: manager,
+            openTicketHandler: vi.fn(),
+        },
+        global,
+    });
+    await expect.poll(() => tickets.mock.settledResults[0]?.type).toBe('fulfilled');
+    expect(open).not.toHaveBeenCalled();
+    expect(download).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+    expect(toasts).toHaveLength(0);
+});
+
+test.each(['unknown ticket', 'missing order'])('closing the webshop while checking %s keeps the scanner silent and the database closed', async (step) => {
+    const { context, manager, global, toasts } = setup();
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    const previous = AppManager.shared.QRScanner;
+    const listen = vi.fn(async (_event: string, _listener: (result: { value: string }) => void) => ({ remove: async () => {} }));
+    AppManager.shared.QRScanner = {
+        startScanning: async () => {},
+        stopScanning: async () => {},
+        addListener: listen,
+        getTorch: async () => ({ status: false }),
+        toggleTorch: vi.fn(),
+        checkPermissions: vi.fn(),
+        requestPermissions: vi.fn(),
+    };
+    const haptic = vi.spyOn(AppManager.shared, 'hapticError').mockImplementation(() => {});
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const view = render(defineComponent({
+        render: () => h(KeepAlive, () => h(TicketScannerView, { webshopManager: manager, disabledProducts: [] })),
+    }), { global });
+    onTestFinished(async () => {
+        await view.unmount();
+        AppManager.shared.QRScanner = previous;
+        haptic.mockRestore();
+        log.mockRestore();
+        await manager.database.delete();
+    });
+    const ticket = TicketPrivate.create({ secret: 'unknown', orderId: '1', index: 1, total: 1 });
+    if (step === 'missing order') {
+        await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    }
+    const request = vi.fn(async () => {
+        manager.closeDatabase();
+        const order = PrivateOrder.create({ id: ticket.orderId, number: 1, webshopId: manager.preview.id });
+        return { data: { results: [step === 'unknown ticket' ? ticket : order] } };
+    });
+    vi.spyOn(context, 'authenticatedServer', 'get').mockReturnValue({ request } as unknown as SessionContext['authenticatedServer']);
+    await manager.database.get();
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    await expect.poll(() => listen.mock.calls.length).toBe(1);
+    listen.mock.calls[0][1]({ value: 'https://example.com/tickets/unknown' });
+    await expect.poll(() => request.mock.calls.length).toBe(1);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect.soft(toasts).toHaveLength(0);
+    expect.soft(haptic).not.toHaveBeenCalled();
+    expect.soft(log).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+});
+
+test('closing during a payment refresh skips the next ticket download and detaches the order listener', async () => {
+    const { manager, preview, global } = setup();
+    const payment = PrivatePayment.create({ id: crypto.randomUUID(), method: PaymentMethod.PointOfSale, price: 100 });
+    const order = PrivateOrderWithTickets.create({
+        id: 'a', number: 1, webshopId: preview.id,
+        balanceItems: [BalanceItemWithPrivatePayments.create({
+            payments: [BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment })],
+        })],
+    });
+    const tickets = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const orders = vi.spyOn(manager.orders, 'fetchAllUpdated').mockImplementation(async () => {
+        manager.closeDatabase();
+    });
+    const view = render(OrderView, {
+        props: { initialOrder: order, webshopManager: manager, openTicketHandler: vi.fn() },
+        global,
+    });
+    await expect.poll(() => tickets.mock.calls.length).toBe(1);
+    await GlobalEventBus.sendEvent('paymentPatch', payment);
+    expect(orders).toHaveBeenCalledOnce();
+    expect.soft(tickets).toHaveBeenCalledOnce();
+    await view.unmount();
+    await GlobalEventBus.sendEvent('paymentPatch', payment);
+    expect(orders).toHaveBeenCalledOnce();
+});

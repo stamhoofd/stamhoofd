@@ -1,6 +1,7 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
-import { compileToInMemoryFilter, type CountFilteredRequest, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection } from '@stamhoofd/structures';
-import { expect, test, vi } from 'vitest';
+import { baseInMemoryFilterCompilers, compileToInMemoryFilter, type CountFilteredRequest, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection } from '@stamhoofd/structures';
+import STNavigationBar from '@stamhoofd/ui/navigation/STNavigationBar.vue';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
 import { defineComponent, type DirectiveBinding, h, nextTick, reactive, ref, shallowRef } from 'vue';
@@ -26,11 +27,11 @@ const groupColumn = new Column<Item, number>({
     },
 });
 
-async function mountList(loaded = 10000, mobile = false, groupingSupport: 'enabled' | 'flag off' | 'unsupported' = 'unsupported') {
+async function mountList(loaded = 10000, mobile = false, options: { groupingSupport?: 'enabled' | 'flag off' | 'unsupported'; navigation?: boolean; tabs?: boolean; native?: boolean; outerScroller?: boolean } = {}) {
     const items = Array.from({ length: 10000 }, (_, i) => ({ id: String(i) }));
     const fetcher = reactive(new TableObjectFetcher<Item>({
         objectFetcher: {
-            preserveExplicitSelection: groupingSupport === 'enabled' ? 'local' : undefined,
+            preserveExplicitSelection: options.groupingSupport === 'enabled' ? 'local' : undefined,
             fetch: async () => ({ results: [] }),
             fetchCount: async () => items.length,
         },
@@ -46,22 +47,34 @@ async function mountList(loaded = 10000, mobile = false, groupingSupport: 'enabl
     const grouping = shallowRef<TableGrouping<Item> | null>(null);
     let selection!: ReturnType<typeof useTableSelection<Item>>;
     const heights = reactive(new Map<string, number>());
-    render(defineComponent({
+    const result = render(defineComponent({
         setup() {
-            const supportsGrouping = groupingSupport === 'unsupported' ? undefined : ref(groupingSupport === 'enabled');
+            const supportsGrouping = !options.groupingSupport || options.groupingSupport === 'unsupported' ? undefined : ref(options.groupingSupport === 'enabled');
             selection = useTableSelection({ tableObjectFetcher: fetcher, actions }, ref(mobile), ref(true), open, supportsGrouping);
-            return () => h('main', { style: 'height: 400px; width: 500px; overflow: auto' }, [
+            const main = () => h('main', { style: 'height: 400px; width: 500px; overflow: auto' }, [
                 h('header', { style: 'height: 50px' }),
                 h(TableListBody<Item>, { fetcher, selection, grouping: grouping.value, name: (row: Item) => row.id }, {
                     default: ({ row }: { row: Item }) => h('div', { style: { height: (heights.get(row.id) ?? 74) + 'px' } }, row.id),
                 }),
                 fetcher.errorState && h('button', { style: 'height: 60px', onClick: retry }, 'Retry'),
             ]);
+            if (options.outerScroller) {
+                return () => h('div', { style: 'height: 280px; overflow: auto' }, [main()]);
+            }
+            if (options.tabs) {
+                return () => h('div', { class: 'tab-bar-controller' }, [
+                    h('div', { class: 'main showBottomBar' }, [main()]),
+                    h('footer', { style: 'position: fixed; inset: auto 0 0; height: 80px' }),
+                ]);
+            }
+            return options.navigation
+                ? () => h('div', [h(STNavigationBar, {}, { right: () => 'Menu' }), main()])
+                : main;
         },
     }), {
         global: {
             provide: { reactive_navigation_present: present },
-            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isNative: options.native } as any },
             directives: {
                 'long-press': {
                     beforeMount(element: HTMLElement, binding: DirectiveBinding<(event: TouchEvent) => void>) {
@@ -79,7 +92,7 @@ async function mountList(loaded = 10000, mobile = false, groupingSupport: 'enabl
     await expect.poll(() => top('0')).toBe(50);
     // Let the initial ResizeObserver delivery settle before simulating a user scroll.
     await afterScroll();
-    return { list, viewport, items, fetcher, setVisible, rows, find, top, heights, open, present, longPress, retry, grouping, selection, actions };
+    return { list, viewport, items, fetcher, setVisible, rows, find, top, heights, open, present, longPress, retry, grouping, selection, actions, unmount: () => result.unmount() };
 }
 
 test('reuses a bounded window and requests the destination when jumping to unloaded rows', async () => {
@@ -239,7 +252,7 @@ test('positions both occurrences of an order from overlapping pages', async () =
 test('renders one static heading per group across pages, direction and filter changes', async () => {
     const { list, fetcher, grouping, top, items } = await mountList(1);
     const headings = () => [...list.querySelectorAll('h2')];
-    const labels = () => headings().map(header => header.textContent);
+    const labels = () => headings().map(header => header.querySelector('.label')?.textContent);
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
     await afterScroll();
     expect(labels()).toEqual(['Group 0']);
@@ -267,6 +280,462 @@ test('renders one static heading per group across pages, direction and filter ch
     await afterScroll();
     expect(labels()).toEqual([]);
     expect(top('1')).toBe(50);
+});
+
+test('counts only visible headings, including when scrolling within the header offset', async () => {
+    const { viewport, list, fetcher, grouping } = await mountList(10);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockResolvedValue(0);
+    viewport.style.height = '260px';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await expect.poll(() => list.querySelector('h2 .count')?.textContent).toBe('0');
+    const headers = list.querySelectorAll('h2');
+    expect(headers.length).toBeGreaterThan(1);
+    expect(headers[0].hasAttribute('groupkey')).toBe(false);
+    expect(count).toHaveBeenCalledOnce();
+    expect(count.mock.calls[0][0].filter).toEqual({ group: { $eq: 0 } });
+    viewport.scrollTop = 25;
+    await expect.poll(() => count.mock.calls.length).toBe(2);
+    expect(count.mock.calls[1][0].filter).toEqual({ group: { $eq: 1 } });
+    viewport.scrollTop = 0;
+    await afterScroll();
+    viewport.style.height = '300px';
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(2);
+});
+
+test('keeps a zero count after the same heading element displayed another group', async () => {
+    const { viewport, list, fetcher, grouping } = await mountList(100);
+    let finishFirst!: (value: number) => void;
+    let finishSecond!: (value: number) => void;
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount')
+        .mockReturnValueOnce(new Promise<number>(resolve => finishFirst = resolve))
+        .mockReturnValueOnce(new Promise<number>(resolve => finishSecond = resolve));
+    viewport.style.height = '200px';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await expect.poll(() => count.mock.calls[0]?.[0].filter).toEqual({ group: { $eq: 0 } });
+    const first = list.querySelector('h2')!;
+    expect(first.querySelector('.label')?.textContent).toBe('Group 0');
+    expect(first.querySelector('.count')).toBeNull();
+
+    viewport.scrollTop = 50 + 10 * 234 + 60;
+    await expect.poll(() => count.mock.calls[1]?.[0].filter).toEqual({ group: { $eq: 11 } });
+    expect(list.contains(first)).toBe(true);
+    expect(first.querySelector('.label')?.textContent).toBe('Group 11');
+    expect(list.querySelector('[title="Group 0"]')).toBeNull();
+    finishSecond(7);
+    await expect.poll(() => first.querySelector('.count')?.textContent).toBe('7');
+    finishFirst(0);
+    await afterScroll();
+    expect(first.querySelector('.count')?.textContent).toBe('7');
+
+    viewport.scrollTop = 0;
+    await expect.poll(() => list.querySelector('h2 .count')?.textContent).toBe('0');
+    expect(list.querySelector('h2 .label')?.textContent).toBe('Group 0');
+    expect(count).toHaveBeenCalledTimes(2);
+});
+
+test('counts a heading below the screen only after scrolling it into view', async () => {
+    const { viewport, fetcher, grouping } = await mountList(10);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    viewport.style.position = 'fixed';
+    viewport.style.top = 'calc(100vh - 280px)';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count).toHaveBeenCalledOnce();
+    viewport.scrollTop = 5;
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(2);
+});
+
+test('waits for the outer scroller to reveal a clipped heading', async () => {
+    const { viewport, fetcher, grouping } = await mountList(10, false, { outerScroller: true });
+    const outer = viewport.parentElement!;
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count.mock.calls.map(([request]) => request.filter)).toEqual([{ group: { $eq: 0 } }]);
+    outer.scrollTop = 4;
+    await afterScroll();
+    expect(count).toHaveBeenCalledOnce();
+    outer.scrollTop = 5;
+    await expect.poll(() => count.mock.calls.length).toBe(2);
+    expect(count.mock.calls[1][0].filter).toEqual({ group: { $eq: 1 } });
+    expect(viewport.scrollTop).toBe(0);
+});
+
+test('counts when navigation moves the list into view without scrolling or resizing', async () => {
+    const { viewport, fetcher, grouping } = await mountList(1);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    viewport.style.transform = 'translateX(110vw)';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count).not.toHaveBeenCalled();
+    viewport.style.transform = '';
+    await expect.poll(() => count.mock.calls.length).toBe(1);
+});
+
+test('waits until a heading crosses the horizontal edge of the scroll container', async () => {
+    const { viewport, list, fetcher, grouping } = await mountList(1);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    viewport.style.width = '160px';
+    list.style.width = '120px';
+    list.style.marginLeft = '180px';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count).not.toHaveBeenCalled();
+    viewport.scrollLeft = 40;
+    await afterScroll();
+    expect(count).toHaveBeenCalledOnce();
+});
+
+function mockVisualViewport(width: number, height: number) {
+    const visual = Object.assign(new EventTarget(), { offsetTop: 0, offsetLeft: 0, width, height });
+    vi.stubGlobal('visualViewport', visual);
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+    return visual;
+}
+
+test('counts a heading only after panning the visual viewport onto it horizontally', async () => {
+    const { viewport, fetcher, grouping } = await mountList(1, true);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    const visual = mockVisualViewport(100, 400);
+    viewport.style.position = 'fixed';
+    viewport.style.left = '100px';
+    viewport.style.width = '120px';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count).not.toHaveBeenCalled();
+    visual.offsetLeft = 220;
+    visual.dispatchEvent(new Event('scroll'));
+    await afterScroll();
+    expect(count).not.toHaveBeenCalled();
+    visual.offsetLeft = 150;
+    visual.dispatchEvent(new Event('scroll'));
+    await afterScroll();
+    expect(count).toHaveBeenCalledOnce();
+});
+
+test('follows visual viewport resize and pan without subtracting the keyboard twice', async () => {
+    const { viewport, fetcher, grouping } = await mountList(10, true);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    const visual = mockVisualViewport(window.innerWidth, 260);
+    viewport.style.position = 'fixed';
+    viewport.style.top = '0';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count).toHaveBeenCalledOnce();
+    visual.offsetTop = 25;
+    visual.dispatchEvent(new Event('scroll'));
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(2);
+    viewport.style.height = '600px';
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(2);
+    visual.height = 500;
+    visual.dispatchEvent(new Event('resize'));
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(3);
+});
+
+function mockKeyboard(boundingRect: DOMRect) {
+    const keyboard = Object.assign(new EventTarget(), { boundingRect });
+    const original = Object.getOwnPropertyDescriptor(navigator, 'virtualKeyboard');
+    Object.defineProperty(navigator, 'virtualKeyboard', { configurable: true, value: keyboard });
+    onTestFinished(() => {
+        if (original) {
+            Object.defineProperty(navigator, 'virtualKeyboard', original);
+        } else {
+            Reflect.deleteProperty(navigator, 'virtualKeyboard');
+        }
+    });
+    return keyboard;
+}
+
+test('waits for the overlay keyboard to uncover a heading without a list resize', async () => {
+    const { viewport, fetcher, grouping } = await mountList(10, true);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    const keyboard = mockKeyboard(new DOMRect(0, 280, window.innerWidth, window.innerHeight - 280));
+    viewport.style.position = 'fixed';
+    viewport.style.top = '0';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count).toHaveBeenCalledOnce();
+    keyboard.boundingRect = new DOMRect();
+    keyboard.dispatchEvent(new Event('geometrychange'));
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(2);
+});
+
+test('counts headings below and beside a floating keyboard, excluding only fully covered headings', async () => {
+    const { viewport, fetcher, grouping } = await mountList(10, true);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    viewport.style.position = 'fixed';
+    viewport.style.top = '0';
+    viewport.style.left = '0';
+    viewport.style.width = '280px';
+    const visual = mockVisualViewport(120, 400);
+    const keyboard = mockKeyboard(new DOMRect(0, 40, 120, 60));
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count.mock.calls.map(([request]) => request.filter)).toEqual([{ group: { $eq: 1 } }]);
+    visual.offsetLeft = 120;
+    visual.dispatchEvent(new Event('scroll'));
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(2);
+    expect(count.mock.calls[1][0].filter).toEqual({ group: { $eq: 0 } });
+    keyboard.boundingRect = new DOMRect(120, 40, 119, 60);
+    fetcher.reset();
+    fetcher.objects = [{ id: '0' }];
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(3);
+});
+
+test('uses the native keyboard height even when the browser viewport stays the same', async () => {
+    const { viewport, fetcher, grouping } = await mountList(10, true, { native: true });
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    const style = document.documentElement.style;
+    const original = style.getPropertyValue('--keyboard-height');
+    onTestFinished(() => style.setProperty('--keyboard-height', original));
+    style.setProperty('--keyboard-height', (window.innerHeight - 280) + 'px');
+    viewport.style.position = 'fixed';
+    viewport.style.top = '0';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count).toHaveBeenCalledOnce();
+    style.setProperty('--keyboard-height', '0px');
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(2);
+});
+
+test('counts a heading immediately when main already ends above the fixed tab bar', async () => {
+    const { viewport, fetcher, grouping } = await mountList(10, true, { tabs: true });
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    viewport.style.position = 'fixed';
+    viewport.style.bottom = '80px';
+    viewport.style.height = '300px';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(2);
+});
+
+test('counts when an ancestor scrolls a fully intersecting heading out from under the fixed tab bar', async () => {
+    const { viewport, list, fetcher, grouping } = await mountList(10, true, { tabs: true });
+    const outer = viewport.parentElement!;
+    outer.style.cssText = 'position: fixed; inset: auto 0 0; height: 360px; overflow: auto';
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await expect.poll(() => count.mock.calls.length).toBe(1);
+    const heading = list.querySelectorAll('h2')[1];
+    const barTop = outer.nextElementSibling!.getBoundingClientRect().top;
+    expect(heading.getBoundingClientRect().top).toBeGreaterThanOrEqual(barTop);
+    expect(heading.getBoundingClientRect().bottom).toBeLessThan(outer.getBoundingClientRect().bottom);
+    outer.scrollTop = 40;
+    expect(viewport.scrollTop).toBe(0);
+    expect(heading.getBoundingClientRect().bottom).toBeLessThan(barTop);
+    await expect.poll(() => count.mock.calls.length).toBe(2);
+    expect(count.mock.calls[1][0].filter).toEqual({ group: { $eq: 1 } });
+});
+
+test('counts above a fixed tab bar and when the bar no longer covers the next heading', async () => {
+    const { viewport, fetcher, grouping } = await mountList(10, true, { tabs: true });
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    viewport.style.position = 'fixed';
+    viewport.style.bottom = '0';
+    viewport.style.height = '360px';
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count).toHaveBeenCalledOnce();
+    viewport.parentElement!.nextElementSibling!.remove();
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(2);
+});
+
+test('ignores a heading covered by the sticky table header until it is revealed', async () => {
+    const { viewport, fetcher, grouping } = await mountList(10);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    viewport.querySelector('header')!.style.cssText = 'height: 50px; position: sticky; top: 0';
+    viewport.scrollTop = 34;
+    await afterScroll();
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(count.mock.calls.map(([request]) => request.filter)).toEqual([{ group: { $eq: 1 } }]);
+    viewport.scrollTop = 33;
+    await afterScroll();
+    expect(count.mock.calls.at(-1)![0].filter).toEqual({ group: { $eq: 0 } });
+});
+
+test('excludes headings covered by the navigation bar before main and reacts to a resize', async () => {
+    const { viewport, list, fetcher, grouping } = await mountList(10, false, { navigation: true });
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount');
+    viewport.scrollTop = 45;
+    await afterScroll();
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    const bar = viewport.previousElementSibling!.querySelector('.st-navigation-bar')!;
+    const heading = list.querySelector('h2')!.getBoundingClientRect();
+    expect(heading.top).toBeGreaterThan(viewport.getBoundingClientRect().top);
+    expect(heading.bottom).toBeLessThan(bar.getBoundingClientRect().bottom);
+    expect(count.mock.calls.map(([request]) => request.filter)).toEqual([{ group: { $eq: 1 } }]);
+    bar.querySelector<HTMLElement>('.header')!.style.height = '24px';
+    await expect.poll(() => count.mock.calls.at(-1)?.[0].filter).toEqual({ group: { $eq: 0 } });
+});
+
+test('refreshes cached and pending counts when the required filter changes without a reset', async () => {
+    const { list, fetcher, grouping } = await mountList(10);
+    const required = reactive({ shop: 'a' });
+    fetcher.objectFetcher.requiredFilter = required;
+    let finish!: (value: number) => void;
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount')
+        .mockResolvedValueOnce(8)
+        .mockReturnValueOnce(new Promise<number>(resolve => finish = resolve))
+        .mockResolvedValueOnce(3)
+        .mockResolvedValueOnce(0)
+        .mockResolvedValue(1);
+    const displayed = () => [...list.querySelectorAll('h2 .count')].map(element => element.textContent);
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(displayed()).toEqual(['8']);
+    const pending = count.mock.calls[1][1]!.signal!;
+    required.shop = 'b';
+    await afterScroll();
+    expect(pending.aborted).toBe(true);
+    expect(count.mock.calls.slice(2).map(([request]) => request.filter)).toEqual([
+        { $and: [{ shop: 'b' }, { group: { $eq: 0 } }] },
+        { $and: [{ shop: 'b' }, { group: { $eq: 1 } }] },
+    ]);
+    finish(42);
+    await afterScroll();
+    expect(displayed()).toEqual(['3', '0']);
+    fetcher.objectFetcher.requiredFilter = { shop: 'c' };
+    await afterScroll();
+    expect(displayed()).toEqual(['1', '1']);
+    expect(count).toHaveBeenCalledTimes(6);
+});
+
+test('counts with the current filters and search and refreshes the same heading on reset', async () => {
+    const { list, items, fetcher, grouping } = await mountList(1);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockResolvedValueOnce(8).mockResolvedValueOnce(3).mockResolvedValueOnce(2);
+    fetcher.objectFetcher.requiredFilter = { shop: 'a' };
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    const displayed = () => list.querySelector('h2 .count')?.textContent;
+    expect(displayed()).toBe('8');
+    fetcher.setFilter({ paid: true });
+    fetcher.setSearchQuery(' Jane ');
+    fetcher.objects = items.slice(0, 1);
+    await afterScroll();
+    expect(count.mock.calls[1][0]).toMatchObject({
+        filter: { $and: [{ $and: [{ paid: true }, { shop: 'a' }] }, { group: { $eq: 0 } }] },
+        search: 'Jane',
+    });
+    expect(displayed()).toBe('3');
+    fetcher.reset();
+    fetcher.objects = items.slice(0, 1);
+    await afterScroll();
+    expect(displayed()).toBe('2');
+    expect(fetcher.totalFilteredCount).toBeNull();
+    expect(fetcher.nextRequest?.filter).toEqual(fetcher.filter);
+});
+
+test.each(['search', 'filter'])('discards a late count after a %s reset for the same group', async (change) => {
+    const { list, items, fetcher, grouping } = await mountList(1);
+    fetcher.searchQuery = 'Jane';
+    let finish!: (value: number) => void;
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount')
+        .mockReturnValueOnce(new Promise<number>(resolve => finish = resolve))
+        .mockResolvedValue(3);
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    const pending = count.mock.calls[0][1]!.signal!;
+    if (change === 'search') {
+        fetcher.setSearchQuery('John');
+    } else {
+        fetcher.setFilter({ paid: true });
+    }
+    fetcher.objects = items.slice(0, 1);
+    await afterScroll();
+    expect(pending.aborted).toBe(true);
+    expect(count.mock.calls[1][0].search).toBe(change === 'search' ? 'John' : 'Jane');
+    if (change === 'filter') {
+        expect(count.mock.calls[1][0].filter).toEqual({ $and: [{ paid: true }, { group: { $eq: 0 } }] });
+    }
+    expect(list.querySelector('h2 .count')?.textContent).toBe('3');
+    finish(42);
+    await afterScroll();
+    expect(list.querySelector('h2 .count')?.textContent).toBe('3');
+});
+
+test('discards late counts and errors after switching groups, including the same key', async () => {
+    const { list, fetcher, grouping } = await mountList(4);
+    let finish!: (value: number) => void;
+    let fail!: (error: Error) => void;
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount')
+        .mockReturnValueOnce(new Promise<number>(resolve => finish = resolve))
+        .mockReturnValueOnce(new Promise<number>((_, reject) => fail = reject))
+        .mockResolvedValue(4);
+    const error = vi.spyOn(console, 'error');
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    expect(list.querySelectorAll('h2 [aria-busy=true]')).toHaveLength(2);
+    grouping.value = {
+        column: new Column<Item, number>({
+            name: 'Other', getValue: () => 0, compare: (a, b) => a - b,
+            group: { getName: () => 'Other', getFilter: key => ({ other: key }) },
+        }),
+        direction: SortItemDirection.ASC,
+    };
+    await afterScroll();
+    expect(count.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(list.querySelector('h2 .count')?.textContent).toBe('4');
+    finish(42);
+    fail(new Error('Old group'));
+    await afterScroll();
+    expect(list.querySelector('h2 .count')?.textContent).toBe('4');
+    expect(fetcher.errorState).toBeNull();
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+    grouping.value = null;
+    await afterScroll();
+    expect(count).toHaveBeenCalledTimes(3);
+});
+
+test('aborts pending counts and ignores a late failure after unmounting the list', async () => {
+    const { fetcher, grouping, unmount } = await mountList(1);
+    let fail!: (error: Error) => void;
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount')
+        .mockReturnValueOnce(new Promise<number>((_, reject) => fail = reject));
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await expect.poll(() => count.mock.calls.length).toBe(1);
+    const error = vi.spyOn(console, 'error');
+    onTestFinished(() => {
+        error.mockRestore();
+    });
+    await unmount();
+    expect(count.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    fail(new Error('Closed list'));
+    await afterScroll();
+    expect(error).not.toHaveBeenCalled();
+});
+
+test('hides a failed count without interrupting the list and retries on reset', async () => {
+    const { list, items, fetcher, grouping, viewport } = await mountList(1);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockRejectedValueOnce(new Error('Count unavailable')).mockResolvedValue(1);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
+    await afterScroll();
+    error.mockRestore();
+    expect(list.querySelector('h2')?.textContent).toBe('Group 0');
+    expect(list.querySelector('h2 [aria-busy=true]')).toBeNull();
+    expect(fetcher.errorState).toBeNull();
+    viewport.scrollTop = 10;
+    await afterScroll();
+    expect(count).toHaveBeenCalledOnce();
+    fetcher.reset();
+    fetcher.objects = items.slice(0, 1);
+    await afterScroll();
+    expect(list.querySelector('h2 .count')?.textContent).toBe('1');
 });
 
 test('keeps selection, row actions and the context menu on object indices across headings', async () => {
@@ -438,7 +907,7 @@ test.each([
     { start: 'columns', end: 'grouped', count: 10 },
     { start: 'columns', end: 'grouped', count: 500 },
 ])('keeps $count explicit selections from $start to $end after widening the filter and syncing', async ({ start, end, count }) => {
-    const list = await mountList(count + 1, false, 'enabled');
+    const list = await mountList(count + 1, false, { groupingSupport: 'enabled' });
     const { fetcher, grouping, items, selection, find, present } = list;
     fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
     fetcher.baseFilter = { id: { $in: fetcher.objects.map(item => item.id) } };
@@ -483,7 +952,7 @@ test.each([
 });
 
 test('checks 500 explicit column choices against a partial search without grouping', async () => {
-    const list = await mountList(501, false, 'enabled');
+    const list = await mountList(501, false, { groupingSupport: 'enabled' });
     const { fetcher, selection, items } = list;
     fetcher.totalFilteredCount = 501;
     fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
@@ -504,7 +973,7 @@ test('checks 500 explicit column choices against a partial search without groupi
 });
 
 test.each([true, false])('limits each order ID filter to 1000 choices in columns (explicit: %s)', async (explicit) => {
-    const list = await mountList(1002, false, 'enabled');
+    const list = await mountList(1002, false, { groupingSupport: 'enabled' });
     const { fetcher, selection, items } = list;
     fetcher.totalFilteredCount = 1002;
     if (!explicit) {
@@ -519,7 +988,7 @@ test.each([true, false])('limits each order ID filter to 1000 choices in columns
 });
 
 test.each(['unsupported', 'flag off'] as const)('keeps checked rows as the selection in columns when almost every row is checked (%s)', async (mode) => {
-    const list = await mountList(11, false, mode);
+    const list = await mountList(11, false, { groupingSupport: mode });
     const { fetcher, selection } = list;
     if (mode === 'flag off') {
         fetcher.objectFetcher.getBulkSort = () => undefined;
@@ -532,7 +1001,7 @@ test.each(['unsupported', 'flag off'] as const)('keeps checked rows as the selec
 });
 
 test('only changes the matching status after grouping a column selection and returning to partial columns', async () => {
-    const { fetcher, grouping, items, selection, find } = await mountList(3, false, 'enabled');
+    const { fetcher, grouping, items, selection, find } = await mountList(3, false, { groupingSupport: 'enabled' });
     const orders = items.slice(0, 3).map(item => ({ ...item, status: 'Created' }));
     const [a, b, c] = orders;
     fetcher.objects = orders;
@@ -680,8 +1149,17 @@ test('refreshes a live row that first appears while fetching the second grouped 
     expect(second.status).toBe('paid');
 });
 
+function groupedOrderCompilers() {
+    const compilers = new Map(privateOrderWithTicketsFilterCompilers);
+    compilers.set('group', (filter) => {
+        const matches = compileToInMemoryFilter(filter, baseInMemoryFilterCompilers);
+        return (item: Item) => matches(groupColumn.group!.getKey(item));
+    });
+    return compilers;
+}
+
 test.each([false, true])('resolves explicit choices across partial search results in both menus (columns: %s)', async (columns) => {
-    const { fetcher, grouping, items, selection, find, present, actions } = await mountList(10);
+    const { fetcher, grouping, items, selection, find, present, actions, list } = await mountList(10);
     const orders = items.slice(0, 122);
     const names = ['Open', 'Bewerken', 'Kopieer'];
     const handler = vi.fn();
@@ -694,25 +1172,28 @@ test.each([false, true])('resolves explicit choices across partial search result
         }
         return search ? orders.slice(2) : orders;
     };
+    const compilers = groupedOrderCompilers();
     fetcher.objectFetcher.fetch = async request => ({
-        results: matches(request.search).filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).slice(0, request.limit),
+        results: matches(request.search).filter(compileToInMemoryFilter(request.filter, compilers)).slice(0, request.limit),
     });
-    fetcher.objectFetcher.fetchCount = async request => matches(request.search).filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
+    fetcher.objectFetcher.fetchCount = async request => matches(request.search).filter(compileToInMemoryFilter(request.filter, compilers)).length;
     setGroupedSort(fetcher);
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
     fetcher.totalFilteredCount = orders.length;
     await afterScroll();
+    await expect.poll(() => list.querySelector('h2 .count')?.textContent).toBe('2');
     find('0')!.querySelector('input')!.click();
     find('1')!.querySelector('input')!.click();
 
     async function search(query: string) {
-        fetcher.searchQuery = query;
+        fetcher.setSearchQuery(query);
         fetcher.objects = matches(query).slice(0, 10);
         fetcher.totalFilteredCount = matches(query).length;
         await afterScroll();
     }
 
     await search('Anne');
+    await expect.poll(() => list.querySelector('h2 .count')?.textContent).toBe('1');
     if (columns) {
         grouping.value = null;
         fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
@@ -792,7 +1273,7 @@ test('offers single-order actions for the matching selection and restores hidden
 });
 
 test('offers single-order menu actions for the remaining grouped order without changing exclusions', async () => {
-    const list = await mountList(11, false, 'enabled');
+    const list = await mountList(11, false, { groupingSupport: 'enabled' });
     const { fetcher, grouping, items, selection, find, present, actions } = list;
     const orders = items.slice(0, 12);
     const names = ['Open', 'Bewerken', 'Kopieer'];
@@ -855,7 +1336,7 @@ test('offers single-order menu actions for the remaining grouped order without c
 });
 
 test('exports the filtered orders after manually clearing the last match with a hidden exclusion', async () => {
-    const { fetcher, grouping, items, selection, find, rows } = await mountList(3, false, 'enabled');
+    const { fetcher, grouping, items, selection, find, rows } = await mountList(3, false, { groupingSupport: 'enabled' });
     const orders = items.slice(0, 3);
     setGroupedSort(fetcher);
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
@@ -895,7 +1376,7 @@ test('exports the filtered orders after manually clearing the last match with a 
 
 async function mountSortedOrders(search = '', getRevision = () => 0, selectionMode: 'exclude' | 'select' = 'exclude', versionedColumns = true) {
     const table = await mountList(120);
-    const { fetcher, grouping, items, selection, find, viewport } = table;
+    const { fetcher, grouping, items, selection, find, viewport, list } = table;
     const orders = items.slice(0, 120).reverse();
     const stored = search ? [{ id: '121' }, { id: '120' }, ...orders] : [...orders, { id: 'hidden' }];
     fetcher.searchQuery = search;
@@ -905,9 +1386,10 @@ async function mountSortedOrders(search = '', getRevision = () => 0, selectionMo
     fetcher.baseFilter = search ? null : { $not: { id: 'hidden' } };
     fetcher.totalFilteredCount = orders.length;
     fetcher.totalCount = stored.length;
-    fetcher.objectFetcher.fetchCount = async request => (request.search ? orders : stored).filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
+    const compilers = groupedOrderCompilers();
+    fetcher.objectFetcher.fetchCount = async request => (request.search ? orders : stored).filter(compileToInMemoryFilter(request.filter, compilers)).length;
     fetcher.objectFetcher.fetch = async (request, options) => {
-        const matches = (request.search ? orders : stored).filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers));
+        const matches = (request.search ? orders : stored).filter(compileToInMemoryFilter(request.filter, compilers));
         const cursor = request.pageFilter;
         const offset = cursor && typeof cursor === 'object' && 'id' in cursor ? matches.findIndex(item => item.id === cursor.id) + 1 : 0;
         const results = matches.slice(offset, offset + request.limit);
@@ -918,6 +1400,8 @@ async function mountSortedOrders(search = '', getRevision = () => 0, selectionMo
         const versioned = !options?.bulk && ((versionedColumns && !request.pageFilter) || fetcher.objectFetcher.getBulkSort?.(request.sort));
         return { results, next, isCurrent: versioned ? async () => revision === getRevision() : undefined };
     };
+    const firstHeading = () => [list.querySelector('h2 .label')?.textContent, list.querySelector('h2 .count')?.textContent];
+    await expect.poll(firstHeading).toEqual(['Group 0', '2']);
     selection.isAllSelected.value = selectionMode === 'exclude';
     await toggleFirstRows(table, 119);
     expect(selection.getExpectedSelectionLength()).toBe(selectionMode === 'exclude' ? 1 : 119);
@@ -927,6 +1411,7 @@ async function mountSortedOrders(search = '', getRevision = () => 0, selectionMo
     fetcher.currentEndIndex = 9;
     fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping.value);
     expect(fetcher.objectFetcher.getBulkSort(fetcher.sort)).toEqual(fetcher.sort);
+    await expect.poll(firstHeading).toEqual(['Group 59', '2']);
     await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(selectionMode === 'exclude');
     expect(fetcher.objects).toHaveLength(10);
     expect(fetcher.nextRequest).not.toBeNull();

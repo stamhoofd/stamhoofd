@@ -647,6 +647,17 @@ export class Request<T> {
                         err = json;
                     }
                 } catch (e) {
+                    // A proxy can return an empty or malformed JSON body during an outage.
+                    if (response.status >= 500 && response.status < 600) {
+                        return await this.retryOrThrowServerError(
+                            response,
+                            new SimpleError({
+                                code: 'http_status_error',
+                                message: response.statusText || 'Invalid JSON response from server',
+                                statusCode: response.status,
+                            }),
+                        );
+                    }
                     return await this.retryOrThrowServerError(response, e as Error);
                 }
 

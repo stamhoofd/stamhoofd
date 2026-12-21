@@ -9,6 +9,7 @@ import { render } from 'vitest-browser-vue';
 import { WebshopManager } from '../WebshopManager';
 import { OrdersStore, StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
+import { WebshopTicketsStore } from '../repositories/WebshopTicketsRepo';
 import WebshopStatisticsView from './WebshopStatisticsView.vue';
 
 test('recovers the remaining payment before publishing statistics after an empty sync', async () => {
@@ -39,8 +40,51 @@ test('recovers the remaining payment before publishing statistics after an empty
     });
     await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('2');
     await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent('€ 1,50 / bestelling');
-    expect(refresh).toHaveBeenCalledExactlyOnceWith('b');
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('b', manager.syncSignal);
     expect(manager.database.unsavedPayments.has('b')).toBe(false);
+});
+
+test('closing statistics during a ticket write does not reopen the database or show a warning', async () => {
+    const context = new SessionContext(null, Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    preview.meta.ticketType = WebshopTicketType.SingleTicket;
+    const manager = new WebshopManager(context, preview);
+    const ticket = TicketPrivate.create({ orderId: 'a', secret: 'ticket', index: 1, total: 1 });
+    const request = vi.fn().mockResolvedValue({ data: { results: [ticket], next: null } });
+    vi.spyOn(context, 'authenticatedServer', 'get').mockReturnValue({ request } as unknown as SessionContext['authenticatedServer']);
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    const download = vi.spyOn(manager.tickets, 'fetchAllUpdated');
+    const open = vi.spyOn(window.indexedDB, 'open');
+    const toasts: Toast[] = [];
+    Toast.addListener(toasts, toast => toasts.push(toast));
+    const put = WebshopTicketsStore.prototype.putAll;
+    const write = vi.spyOn(WebshopTicketsStore.prototype, 'putAll').mockImplementationOnce(async function (this: WebshopTicketsStore, ...args) {
+        const accepted = await put.apply(this, args);
+        manager.closeDatabase();
+        open.mockClear();
+        return accepted;
+    });
+    onTestFinished(async () => {
+        open.mockRestore();
+        write.mockRestore();
+        Toast.removeListener(toasts);
+        await manager.database.delete();
+    });
+    render(WebshopStatisticsView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true, GraphView: true },
+        },
+    });
+    await expect.poll(() => download.mock.calls.length).toBe(1);
+    await expect(download.mock.results[0].value).rejects.toMatchObject({ name: 'AbortError' });
+    expect(write).toHaveBeenCalledOnce();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(open).not.toHaveBeenCalled();
+    expect(toasts).toHaveLength(0);
 });
 
 test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing order', 'missing order after completed sync', 'missing order before first page', 'incomplete tickets', 'completed in another tab', 'tickets completed in another tab', 'tickets cleared in another tab', 'payment recovered in another tab', 'newer failed payment'])('only publishes complete offline statistics (%s)', async (scenario) => {

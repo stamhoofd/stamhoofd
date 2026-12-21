@@ -1,0 +1,467 @@
+import type { RequestBag } from '@stamhoofd/common-networking';
+import { SimpleError } from '@stamhoofd/common-errors';
+import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { LimitedFilteredRequest, OrderStatus } from '@stamhoofd/structures';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { WebshopManager } from './WebshopManager';
+import { OrdersStore } from './repositories/WebshopOrdersRepo';
+import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
+import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
+import { useTicketOrders, pause } from './webshopOrderTestHelpers';
+
+it.each(['orders', 'tickets'])('handles a cancelled %s write while the second page is pending', async (part) => {
+    const { manager, sync, request, order, ticket } = await useTicketOrders();
+    const storage = pause();
+    const writing = pause();
+    const write = () => {
+        writing.resume();
+        return storage.pending;
+    };
+    const second = pause();
+    const downloading = pause();
+    const unhandled = vi.fn((event: PromiseRejectionEvent) => event.preventDefault());
+    window.addEventListener('unhandledrejection', unhandled);
+    onTestFinished(() => window.removeEventListener('unhandledrejection', unhandled));
+    const store = part === 'tickets'
+        ? vi.spyOn(WebshopTicketsStore.prototype, 'putAll').mockImplementationOnce(async (tickets) => {
+                await write();
+                return tickets;
+            })
+        : vi.spyOn(OrdersStore.prototype, 'putAll').mockImplementationOnce(write);
+    onTestFinished(() => store.mockRestore());
+    if (part === 'tickets') {
+        vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    } else {
+        vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    }
+    let first = true;
+    request.mockImplementation(async ({ path }: { path: string }) => {
+        if (path.endsWith('/count')) {
+            return { data: { count: 2 } };
+        }
+        if (first) {
+            first = false;
+            return { data: { results: [part === 'tickets' ? ticket : order(3)], next: new LimitedFilteredRequest({ limit: 1 }) } };
+        }
+        downloading.resume();
+        await second.pending;
+        return { data: { results: [], next: null } };
+    });
+    sync.mockRestore();
+    const result = manager.syncAll().catch((error: unknown) => error);
+    await Promise.all([writing.pending, downloading.pending]);
+    manager.closeDatabase();
+    storage.resume();
+    // Give the browser a task boundary to report an unobserved write rejection.
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    second.resume();
+    expect(await result).toMatchObject({ name: 'AbortError' });
+    expect(unhandled).not.toHaveBeenCalled();
+});
+
+it.each(['orders', 'tickets'])('stops loading the %s sync cursor on close and retries on reopening', async (part) => {
+    const { manager, sync, request } = await useTicketOrders();
+    vi.spyOn(part === 'orders' ? manager.tickets : manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    const cursor = part === 'orders' ? WebshopSettingsKeys.LastFetchedOrder : WebshopSettingsKeys.LastFetchedTicket;
+    const get = manager.settings.get.bind(manager.settings);
+    let reads = 0;
+    vi.spyOn(manager.settings, 'get').mockImplementation(async (key) => {
+        const value = await get(key);
+        if (key === String(cursor) && ++reads === 1) {
+            manager.closeDatabase();
+        }
+        return value;
+    });
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    sync.mockRestore();
+    await expect(manager.syncAll()).rejects.toMatchObject({ name: 'AbortError' });
+    expect(open).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+    request.mockResolvedValue({ data: { results: [], next: null } });
+    await manager.syncAll();
+    expect(reads).toBe(2);
+    expect(request).toHaveBeenCalledOnce();
+});
+
+it.each(['orders', 'tickets'])('does not reopen IndexedDB when closing while marking %s as synced', async (part) => {
+    const { manager, sync, request } = await useTicketOrders();
+    const pending = pause();
+    const writing = pause();
+    if (part === 'tickets') {
+        vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    } else {
+        vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    }
+    request.mockResolvedValue({ data: { results: [], next: null } });
+    const set = manager.settings.set.bind(manager.settings);
+    vi.spyOn(manager.settings, 'set').mockImplementation(async (key, value) => {
+        await set(key, value);
+        if (key === part + 'SyncCompleted' && value === true) {
+            writing.resume();
+            await pending.pending;
+        }
+    });
+    sync.mockRestore();
+    const result = manager.syncAll().catch((error: unknown) => error);
+    await writing.pending;
+    manager.closeDatabase();
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    pending.resume();
+    const error = await result;
+    expect(open).not.toHaveBeenCalled();
+    expect(error).toMatchObject({ name: 'AbortError' });
+});
+
+it('cancels the payment verification request without cancelling another order read', async () => {
+    const { manager, request, order, table, setTicketFilter } = await useTicketOrders();
+    const key = manager.database.databaseName + ':payment-refresh:1';
+    await Storage.keyValue.setItem(key, crypto.randomUUID());
+    onTestFinished(() => Storage.keyValue.removeItem(key));
+    setTicketFilter('none');
+    const started = pause();
+    const pending = pause();
+    const controller = new AbortController();
+    const cancelled = vi.fn();
+    request.mockImplementation(async ({ bag, query }: { bag?: RequestBag; query: LimitedFilteredRequest }) => {
+        const filter = query.filter;
+        if (filter && typeof filter === 'object' && 'id' in filter && filter.id === '1') {
+            if (bag) {
+                vi.spyOn(bag, 'cancel').mockImplementation(cancelled);
+            }
+            started.resume();
+            await pending.pending;
+            return { data: { results: [order(1)] } };
+        }
+        await pending.pending;
+        return { data: { results: [order(2)] } };
+    });
+    const independent = manager.orders.apiClient.getById('2');
+    const count = table.fetchGroupCount({ status: OrderStatus.Created }, controller.signal);
+    await started.pending;
+    controller.abort();
+    pending.resume();
+    await expect(count).rejects.toMatchObject({ name: 'AbortError' });
+    expect((await independent)?.id).toBe('2');
+    expect(cancelled).toHaveBeenCalledOnce();
+});
+
+it('leaves recovered payments usable offline after cancelling a concurrent group count', async () => {
+    const { table, manager, setTicketFilter, order } = await useTicketOrders();
+    const ids = ['1', '2'];
+    for (const id of ids) {
+        const key = manager.database.databaseName + ':payment-refresh:' + id;
+        await Storage.keyValue.setItem(key, crypto.randomUUID());
+        onTestFinished(async () => {
+            await Storage.keyValue.removeItem(key);
+            await Storage.keyValue.removeItem(key + ':recovered');
+        });
+    }
+    const controller = new AbortController();
+    setTicketFilter('none');
+    const second = new WebshopManager({} as SessionContext, manager.preview);
+    const store = new OrdersStore({ database: manager.database });
+    const verify = vi.spyOn(manager.orders.apiClient, 'getByIds').mockImplementationOnce(async () => {
+        vi.spyOn(second.orders.apiClient, 'getByIds').mockResolvedValueOnce([order(1), order(2)]);
+        await second.orders.refreshInvalidatedCandidates(new Set(ids));
+        for (const id of ids) {
+            expect(await store.paymentInvalidation(id)).toBeNull();
+        }
+        controller.abort();
+        return [order(1), order(2)];
+    });
+    try {
+        await expect(table.fetchGroupCount({ status: OrderStatus.Created }, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+        expect(verify).toHaveBeenCalledOnce();
+        for (const id of ids) {
+            expect(await store.paymentInvalidation(id)).toBeNull();
+            expect((await store.get(id))?.id).toBe(id);
+        }
+    } finally {
+        second.database.close();
+    }
+});
+
+it('keeps the payment marker when closing during a filtered group count recovery', async () => {
+    const { table, manager, setTicketFilter, order } = await useTicketOrders();
+    const key = manager.database.databaseName + ':payment-refresh:1';
+    const marker = crypto.randomUUID();
+    await Storage.keyValue.setItem(key, marker);
+    onTestFinished(async () => {
+        await Storage.keyValue.removeItem(key);
+        await Storage.keyValue.removeItem(key + ':recovered');
+    });
+    const controller = new AbortController();
+    setTicketFilter('none');
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+        controller.abort();
+        table.destroy();
+        manager.closeDatabase();
+        return order(1);
+    });
+    const count = table.fetchGroupCount({ status: OrderStatus.Created }, controller.signal);
+    await expect(count).rejects.toMatchObject({ name: 'AbortError' });
+    expect(verify).toHaveBeenCalledExactlyOnceWith('1', controller.signal);
+    expect(open).not.toHaveBeenCalled();
+    expect(await new OrdersStore({ database: manager.database }).paymentInvalidation('1')).toBe(marker);
+});
+
+it.each(['tickets', 'patches'])('finishes reading %s in the original transaction when the webshop closes', async (part) => {
+    const { manager, ticket } = await useTicketOrders();
+    const db = await manager.database.get();
+    const tx = db.transaction([WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');
+    const apply = manager.tickets.withPendingPatches.bind(manager.tickets);
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    if (part === 'tickets') {
+        manager.closeDatabase();
+    } else {
+        vi.spyOn(manager.tickets, 'withPendingPatches').mockImplementationOnce((tickets, transaction) => {
+            manager.closeDatabase();
+            return apply(tickets, transaction);
+        });
+    }
+    const result = await manager.tickets.getForOrder(ticket.orderId, true, tx);
+    expect(open).not.toHaveBeenCalled();
+    expect(result.map(item => item.id)).toEqual([ticket.id]);
+});
+
+it('restarts an interrupted full sync without skipping orders cleared before cancellation', async () => {
+    const { manager, orders, request, order } = await useTicketOrders();
+    const state = manager.orders.apiClient.state;
+    const controller = new AbortController();
+    await state.setCursor(new Date(10_000), { isComplete: true });
+    await state.setCompleted();
+    request.mockImplementation(async ({ query }: { query: LimitedFilteredRequest }) => {
+        const filter = query.filter;
+        const incremental = filter !== null && typeof filter === 'object' && 'updatedAt' in filter;
+        return { data: { results: incremental ? [] : [order(1), order(2)], next: null } };
+    });
+    const clear = OrdersStore.prototype.clear;
+    const spy = vi.spyOn(OrdersStore.prototype, 'clear').mockImplementationOnce(async function (this: OrdersStore, ...args) {
+        await clear.apply(this, args);
+        controller.abort();
+    });
+    try {
+        await expect(manager.orders.fetchAllUpdated({ isFetchAll: true, signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    } finally {
+        spy.mockRestore();
+    }
+    expect(await orders.countAll()).toBe(0);
+    expect(state.syncCursor).toBeNull();
+    expect(state.hasCompletedSync).toBe(false);
+    expect(state.lastUpdated).toBeNull();
+    state.reset();
+    await manager.orders.fetchAllUpdated();
+    expect(request.mock.calls.at(-1)![0].query.filter.updatedAt).toBeUndefined();
+    expect(await orders.countAll()).toBe(2);
+    expect(state.hasCompletedSync).toBe(true);
+});
+
+it('does not recreate a recovered marker on closing during sync verification', async () => {
+    const { manager, sync, request, order } = await useTicketOrders();
+    const fresh = order(1);
+    const key = manager.database.databaseName + ':payment-refresh:' + fresh.id;
+    await Storage.keyValue.setItem(key, crypto.randomUUID());
+    onTestFinished(async () => {
+        await Storage.keyValue.removeItem(key);
+        await Storage.keyValue.removeItem(key + ':recovered');
+    });
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    request.mockImplementation(async ({ path }: { path: string }) => ({
+        data: path.endsWith('/count') ? { count: 1 } : { results: [fresh], next: null },
+    }));
+    const second = new WebshopManager({} as SessionContext, manager.preview);
+    const store = new OrdersStore({ database: second.database });
+    vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(fresh.clone());
+    const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+        await second.orders.fetchById(fresh.id);
+        expect(await store.paymentInvalidation(fresh.id)).toBeNull();
+        manager.closeDatabase();
+        return fresh.clone();
+    });
+    sync.mockRestore();
+    try {
+        await expect(manager.syncAll()).rejects.toMatchObject({ name: 'AbortError' });
+        expect(verify).toHaveBeenCalledOnce();
+        expect(await store.paymentInvalidation(fresh.id)).toBeNull();
+        expect((await store.get(fresh.id))?.id).toBe(fresh.id);
+    } finally {
+        second.database.close();
+    }
+});
+
+it('leaves IndexedDB closed when another tab marks a payment during sync verification', async () => {
+    const { manager, orders, sync, request, order } = await useTicketOrders();
+    const fresh = order(1);
+    const key = manager.database.databaseName + ':payment-refresh:' + fresh.id;
+    const marker = crypto.randomUUID();
+    onTestFinished(() => Storage.keyValue.removeItem(key));
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    request.mockImplementation(async ({ path }: { path: string }) => {
+        if (path.endsWith('/count')) {
+            return { data: { count: 1 } };
+        }
+        // A concurrent sync changed the order in the same second, without a payment marker.
+        const concurrent = fresh.clone();
+        concurrent.status = OrderStatus.Prepared;
+        await orders.putAll([concurrent], { snapshot: await orders.paymentSnapshot() });
+        return { data: { results: [fresh], next: null } };
+    });
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+        await Storage.keyValue.setItem(key, marker);
+        manager.closeDatabase();
+        return fresh.clone();
+    });
+    sync.mockRestore();
+    await expect(manager.syncAll()).rejects.toMatchObject({ name: 'AbortError' });
+    expect(verify).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+    expect(await Storage.keyValue.getItem(key)).toBe(marker);
+});
+
+it('does not reopen the database when a payment verification finishes after closing', async () => {
+    const { manager, sync, request, order } = await useTicketOrders();
+    await manager.orders.apiClient.state.setCompleted();
+    const fresh = order(3);
+    const key = manager.database.databaseName + ':payment-refresh:' + fresh.id;
+    const marker = crypto.randomUUID();
+    await Storage.keyValue.setItem(key, marker);
+    onTestFinished(() => Storage.keyValue.removeItem(key));
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    request.mockImplementation(async ({ path }: { path: string }) => ({
+        data: path.endsWith('/count') ? { count: 1 } : { results: [fresh], next: null },
+    }));
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+        manager.closeDatabase();
+        return fresh.clone();
+    });
+    sync.mockRestore();
+    await expect(manager.syncAll()).rejects.toMatchObject({ name: 'AbortError' });
+    expect(verify).toHaveBeenCalledExactlyOnceWith(fresh.id, expect.any(AbortSignal));
+    expect(open).not.toHaveBeenCalled();
+    expect(await Storage.keyValue.getItem(key)).toBe(marker);
+    expect(await manager.settings.get(WebshopSettingsKeys.OrdersSyncCompleted)).toBe(false);
+});
+
+it('cancels pending counts even if both downloads have already finished', async () => {
+    const { manager, sync, request, order, ticket } = await useTicketOrders();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => log.mockRestore());
+    const pending = pause();
+    const cancelled = vi.fn();
+    const counts = new Set<string>();
+    const pages = new Set<string>();
+    request.mockImplementation(async ({ path, bag }: { path: string; bag?: RequestBag }) => {
+        if (path.endsWith('/count')) {
+            counts.add(path);
+            if (bag) {
+                vi.spyOn(bag, 'cancel').mockImplementation(cancelled);
+            }
+            await pending.pending;
+            return { data: { count: 1 } };
+        }
+        if (pages.has(path)) {
+            return { data: { results: [], next: null } };
+        }
+        pages.add(path);
+        return { data: { results: path.endsWith('/orders') ? [order(3)] : [ticket], next: new LimitedFilteredRequest({ limit: 100 }) } };
+    });
+    sync.mockRestore();
+    try {
+        await manager.syncAll();
+        expect(counts.size).toBe(2);
+        manager.closeDatabase();
+        expect(cancelled).toHaveBeenCalledTimes(2);
+    } finally {
+        pending.resume();
+    }
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(log).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('ignores successful order and ticket responses after closing the webshop during a retry (next page: %s)', async (paginated) => {
+    const { table, manager, sync, setTicketFilter, request, order, ticket } = await useTicketOrders();
+    const pending = pause();
+    const downloading = pause();
+    sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('all');
+    table.currentEndIndex = 9;
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+        await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+        await vi.waitFor(() => expect(table.totalFilteredCount).toBe(0));
+        const paths = new Set<string>();
+        const cancelled = vi.fn();
+        request.mockImplementation(async ({ path, bag }: { path: string; bag?: RequestBag }) => {
+            if (bag) {
+                vi.spyOn(bag, 'cancel').mockImplementation(cancelled);
+            }
+            if (path.endsWith('/count')) {
+                return { data: { count: 1 } };
+            }
+            paths.add(path);
+            if (paths.size === 2) {
+                downloading.resume();
+            }
+            await pending.pending;
+            return { data: { results: path.endsWith('/orders') ? [order(3)] : [ticket], next: paginated ? new LimitedFilteredRequest({ limit: 100 }) : null } };
+        });
+        sync.mockImplementation(WebshopManager.prototype.syncAll.bind(manager));
+        const retry = vi.spyOn(table, 'fetchIfNeeded');
+        await vi.advanceTimersByTimeAsync(5_000);
+        await downloading.pending;
+        table.destroy();
+        manager.closeDatabase();
+        expect(cancelled).toHaveBeenCalledTimes(2);
+        const open = vi.spyOn(window.indexedDB, 'open');
+        onTestFinished(() => open.mockRestore());
+        request.mockClear();
+        pending.resume();
+        await retry.mock.results[0].value;
+        expect(request).not.toHaveBeenCalled();
+        expect(open).not.toHaveBeenCalled();
+        expect(table.retryTimer).toBeNull();
+    } finally {
+        pending.resume();
+        vi.useRealTimers();
+    }
+});
+
+it('keeps IndexedDB closed when seating payment recovery finishes after closing', async () => {
+    const { manager, order } = await useTicketOrders();
+    const key = manager.database.databaseName + ':payment-refresh:1';
+    await Storage.keyValue.setItem(key, crypto.randomUUID());
+    onTestFinished(() => Storage.keyValue.removeItem(key));
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+        manager.closeDatabase();
+        return order(1);
+    });
+    const read = manager.getAllOrdersWithPatchedTickets().catch((error: unknown) => error);
+    expect.soft(await read).toMatchObject({ name: 'AbortError' });
+    expect(verify).toHaveBeenCalledOnce();
+    expect(open).not.toHaveBeenCalled();
+});
+
+it('stops a direct order download when the webshop closes without an explicit signal', async () => {
+    const { manager, request, order } = await useTicketOrders();
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    request.mockImplementationOnce(async () => {
+        manager.closeDatabase();
+        return { data: { results: [order(3)], next: null } };
+    });
+    const result = await manager.orders.fetchAllUpdated().catch((error: unknown) => error);
+    expect.soft(result).toMatchObject({ name: 'AbortError' });
+    expect(open).not.toHaveBeenCalled();
+});

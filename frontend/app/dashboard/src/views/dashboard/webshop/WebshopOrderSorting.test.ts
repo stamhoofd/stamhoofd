@@ -37,6 +37,68 @@ describe('Local webshop order sorting', () => {
         expect(splitIndexFilter(excluded, null)).toEqual({ indexFilter: excluded, coversFilter: true });
     });
 
+    it.each(['checkoutMethod', 'timeSlotTime'])('keeps other %s filters on decoded orders', (key) => {
+        const group = { [key]: { $eq: null } };
+        const fallback = { indexFilter: null, coversFilter: false };
+        expect(splitIndexFilter(group, null)).toEqual(fallback);
+        expect(splitIndexFilter({ [key]: { $neq: null } }, null, true)).toEqual(fallback);
+        expect(splitIndexFilter({ $or: [group, excluded] }, null, true)).toEqual(fallback);
+    });
+
+    it.each(['checkoutMethod', 'timeSlotTime'])('counts %s groups on indexes without decoding orders', async (key) => {
+        const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+        const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'syncAll').mockResolvedValue();
+        const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
+        try {
+            const orders = ['a', 'b', 'c', 'd'].map((id, i) => PrivateOrder.create({ id, number: i + 1, webshopId: preview.id }));
+            for (const [i, order] of orders.entries()) {
+                order.data.customer.firstName = i === 1 ? 'Jan' : 'Eva';
+                if (i !== 1) {
+                    order.data.customer.phone = '+32 478 12 34 56';
+                }
+                if (i < 3) {
+                    const address = Address.create({});
+                    order.data.checkoutMethod = i === 2 ? WebshopOnSiteMethod.create({ address }) : WebshopTakeoutMethod.create({ address });
+                    order.data.timeSlot = WebshopTimeSlot.create({ date: new Date(), startTime: i === 2 ? 540 : 480 });
+                }
+            }
+            await new OrdersStore({ database: manager.database }).putAll(orders);
+            const value = key === 'checkoutMethod' ? orders[0].data.checkoutMethod!.type : orders[0].data.timeSlot!.timeIndex;
+            const group = { [key]: { $eq: value } };
+            const missing = { [key]: { $eq: null } };
+            const required = OrderRequiredFilterHelper.getDefault(preview.id);
+            let enabled = true;
+            const fetcher = useOrdersObjectFetcher(manager, {}, flag => enabled && flag === 'table-list-view');
+            const count = (filter: StamhoofdFilter, search?: string) => fetcher.fetchCount(new CountFilteredRequest({ filter: mergeFilters([required, filter]), search }));
+
+            expect(await count(group)).toBe(2);
+            expect(await count(missing)).toBe(1);
+            expect(await count({ $not: missing })).toBe(3);
+            expect(await count({ [key]: { $eq: '' } })).toBe(0);
+            expect(await count(group, 'Eva')).toBe(1);
+            expect(await count(group, '1')).toBe(1);
+            expect(await count(missing, '1')).toBe(0);
+            expect(await count(group, '0478 12 34 56')).toBe(1);
+            expect(await count(missing, '0478 12 34 56')).toBe(1);
+            expect(await count({ $and: [group, { number: { $eq: 1 } }] })).toBe(1);
+            expect(await count({ $and: [missing, { phone: { $eq: '+32 478 12 34 56' } }] })).toBe(1);
+            expect(decode).not.toHaveBeenCalled();
+
+            // Only orders in this group need decoding to check their tickets.
+            expect(await count({ $and: [group, { ticketScanStatus: { $in: ['all'] } }] })).toBe(0);
+            expect(decode).toHaveBeenCalledTimes(2);
+
+            enabled = false;
+            decode.mockClear();
+            expect(await count(group)).toBe(2);
+            expect(decode).toHaveBeenCalledTimes(4);
+        } finally {
+            decode.mockRestore();
+            await manager.database.delete();
+        }
+    });
+
     it('resumes between two missing number keys and keeps the id order', async () => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
@@ -1368,13 +1430,22 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it('keeps both conflicting orders blocked when their verification request fails', async () => {
+    it.each([false, true])('keeps unverified orders blocked after an interrupted verification GET (closed: %s)', async (closed) => {
         const { manager, displayed, store } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const other = displayed.clone();
         other.id = 'b';
         other.payments[0].id = 'other';
         const unpaid = [displayed, other];
+        if (closed) {
+            // The final order belongs to a batch that never starts.
+            for (let i = 2; i < 26; i++) {
+                const order = displayed.clone();
+                order.id = 'extra-' + i;
+                order.payments[0].id = 'payment-' + i;
+                unpaid.push(order);
+            }
+        }
         const paid = unpaid.map((order) => {
             const copy = order.clone();
             copy.payments[0].status = PaymentStatus.Succeeded;
@@ -1388,18 +1459,44 @@ describe('Local webshop order sorting', () => {
             await second.orders.fetchAllUpdated();
             await onResultsReceived(unpaid);
         });
-        const verify = vi.spyOn(manager.orders.apiClient, 'getByIds').mockRejectedValueOnce(new Error('Verification failed'));
+        const invalidated = vi.fn();
+        manager.orders.eventBus.addListener(invalidated, 'invalidated', invalidated);
+        const verify = vi.spyOn(manager.orders.apiClient, 'getByIds').mockImplementationOnce(async () => {
+            if (closed) {
+                manager.closeDatabase();
+            }
+            throw new Error('Verification failed');
+        });
         try {
+            if (closed) {
+                const reader = new OrdersStore({ database: second.database });
+                vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+                for (const order of unpaid) {
+                    expect(await reader.paymentInvalidation(order.id)).toBeFalsy();
+                }
+                await expect(manager.orders.fetchAllUpdated({ signal: manager.syncSignal })).rejects.toMatchObject({ name: 'AbortError' });
+                expect(invalidated).not.toHaveBeenCalled();
+                expect(verify).toHaveBeenCalledOnce();
+                for (const order of unpaid) {
+                    expect(await reader.paymentInvalidation(order.id)).toBeTruthy();
+                    await expect(reader.get(order.id)).rejects.toMatchObject({ code: 'loading_failed' });
+                }
+                return;
+            }
             await expect(manager.orders.fetchAllUpdated()).rejects.toThrow('Verification failed');
             expect(verify).toHaveBeenCalledOnce();
+            expect(invalidated).toHaveBeenCalledOnce();
             expect(verify.mock.calls[0][0].slice().sort()).toEqual([displayed.id, other.id]);
             for (const order of unpaid) {
                 await expect(store.get(order.id)).rejects.toMatchObject({ code: 'loading_failed' });
             }
             expect(manager.orders.apiClient.state.syncCursor).toBeNull();
         } finally {
+            manager.orders.eventBus.removeListener(invalidated);
             second.database.close();
-            await Storage.keyValue.removeItem(`${manager.database.databaseName}:payment-refresh:${other.id}`);
+            for (const order of unpaid) {
+                await Storage.keyValue.removeItem(`${manager.database.databaseName}:payment-refresh:${order.id}`);
+            }
         }
     });
 

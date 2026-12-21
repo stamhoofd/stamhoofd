@@ -142,11 +142,8 @@ export class WebshopDatabase {
     }
 
     async getItemFromStore({ storeName, id, openTransaction }: { storeName: string; id: string; openTransaction?: IDBTransaction }) {
-        const db = await this.get();
-
+        const transaction = openTransaction ?? (await this.get()).transaction([storeName], 'readonly');
         return new Promise<any | undefined>((resolve, reject) => {
-            const transaction = openTransaction ?? db.transaction([storeName], 'readonly');
-
             // The error of a request also reaches the onerror of its transaction, which an openTransaction's owner handles
             if (!openTransaction) {
                 transaction.onerror = (event) => {

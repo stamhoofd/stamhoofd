@@ -1,7 +1,7 @@
 <template>
     <STList ref="list" class="table-list-body" data-testid="table-list" :style="layout.style" :aria-busy="rows.some(row => !row.header && !row.value)">
         <template v-for="row in rows" :key="row.id">
-            <STTableGroupHeader v-if="row.header" v-bind="row.header" :data-scroll-index="row.scrollIndex" />
+            <STTableGroupHeader v-if="row.header" v-bind="row.header.props" :count="row.count" :data-scroll-index="row.scrollIndex" />
             <STTableRow
                 v-else-if="row.value"
                 :data-scroll-index="row.scrollIndex"
@@ -29,6 +29,7 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import STTableGroupHeader from '@stamhoofd/ui/layout/STTableGroupHeader.vue';
 import STTableRow from '@stamhoofd/ui/layout/STTableRow.vue';
 import STTableRowSkeleton from '@stamhoofd/ui/layout/STTableRowSkeleton.vue';
+import { Formatter } from '@stamhoofd/utility';
 import { computed, type ObjectDirective, useTemplateRef } from 'vue';
 import type { TableObjectFetcher } from './classes/TableObjectFetcher';
 import { useTableListScroll } from './hooks/useTableListScroll';
@@ -43,10 +44,14 @@ const props = defineProps<{
 }>();
 const { showSelection, selectsOnClick, getSelectionValue, isRowFocused, toggleRow, onClickRow, onRightClickRow } = props.selection;
 const list = useTemplateRef<{ $el: HTMLElement }>('list');
-const { layout, estimate } = useTableListScroll(list, () => props.fetcher, () => props.grouping);
+const { layout, estimate, groupCounts } = useTableListScroll(list, () => props.fetcher, () => props.grouping);
 const rows = computed(() => layout.value.indices.map(({ index, key, item }) => {
     if (item.header) {
-        return { id: key, scrollIndex: index, header: item.header, value: null, currentIndex: null };
+        const count = groupCounts.get(item.header.groupKey);
+        return {
+            id: key, scrollIndex: index, header: item.header, value: null, currentIndex: null,
+            count: typeof count === 'number' ? Formatter.integer(count) : count,
+        };
     }
     const row: VisibleRow<Value> = {
         id: key,

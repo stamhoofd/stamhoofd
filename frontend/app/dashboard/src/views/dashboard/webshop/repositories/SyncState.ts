@@ -57,26 +57,29 @@ export class SyncState {
         this.lastSyncedAt = null;
     }
 
-    async load() {
+    async load(signal?: AbortSignal) {
         if (this.cursor !== undefined) {
             return;
         }
 
         try {
-            this.cursor = await this.settingsStore.get<SyncCursor>(this.keys.cursor) ?? null;
-
+            const cursor = await this.settingsStore.get<SyncCursor>(this.keys.cursor) ?? null;
+            signal?.throwIfAborted();
             const completed = await this.settingsStore.get<boolean>(this.keys.completed);
+            signal?.throwIfAborted();
+            // Older versions only stored the cursor once a sync completed.
+            const hasCompletedSync = completed ?? (cursor !== null);
             if (completed === undefined) {
-                // Older versions only stored the cursor once a sync completed. Stored, because an interrupted sync
-                // also leaves a cursor behind.
-                this._hasCompletedSync = this.cursor !== null;
-                await this.settingsStore.set(this.keys.completed, this._hasCompletedSync);
-            } else {
-                this._hasCompletedSync = completed;
+                await this.settingsStore.set(this.keys.completed, hasCompletedSync);
+                signal?.throwIfAborted();
             }
-
-            this.lastSyncedAt = await this.settingsStore.get<Date>(this.keys.lastSyncedAt) ?? null;
+            const lastSyncedAt = await this.settingsStore.get<Date>(this.keys.lastSyncedAt) ?? null;
+            signal?.throwIfAborted();
+            this.cursor = cursor;
+            this._hasCompletedSync = hasCompletedSync;
+            this.lastSyncedAt = lastSyncedAt;
         } catch (e) {
+            signal?.throwIfAborted();
             console.error(e);
             // Probably no database support. Ignore it and load everything.
             this.cursor = null;
@@ -97,16 +100,25 @@ export class SyncState {
     }
 
     /** Keep the last stored cursor so the missing page can be retried. */
-    async setIncomplete() {
+    setIncomplete(settings: IDBObjectStore) {
         this._hasCompletedSync = false;
-        await this.settingsStore.set(this.keys.completed, false);
+        settings.put(false, this.keys.completed);
     }
 
-    async setCompleted() {
+    async setCompleted(signal?: AbortSignal) {
         this._hasCompletedSync = true;
         this.lastSyncedAt = new Date();
         await this.settingsStore.set(this.keys.completed, true);
+        signal?.throwIfAborted();
         await this.settingsStore.set(this.keys.lastSyncedAt, this.lastSyncedAt);
+    }
+
+    /** Clearing a store must also invalidate its cursor, even when the caller cancels during commit. */
+    clearInTransaction(settings: IDBObjectStore) {
+        settings.put(null, this.keys.cursor);
+        settings.put(false, this.keys.completed);
+        settings.put(null, this.keys.lastSyncedAt);
+        settings.transaction.addEventListener('complete', () => this.reset());
     }
 
     async clear() {

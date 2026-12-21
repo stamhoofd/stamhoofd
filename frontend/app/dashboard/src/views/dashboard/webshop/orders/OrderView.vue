@@ -332,6 +332,7 @@
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
+import { isSyncCancelled } from '../repositories/syncProgress';
 import { usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import EmailAddress from '@stamhoofd/components/email/EmailAddress.vue';
@@ -618,16 +619,21 @@ created();
 
 function recheckTickets() {
     if (hasTickets.value) {
+        const signal = props.webshopManager.syncSignal;
         loadingTickets.value = true;
         props.webshopManager.tickets.getForOrder(order.value.id, true).then((tickets) => {
             order.value.tickets = tickets;
             loadingTickets.value = false;
         }).catch((e) => {
-            reportBrowserException('browser.dashboard.order_view', e);
-            console.error(e);
             loadingTickets.value = false;
+            if (!isSyncCancelled(signal, e)) {
+                reportBrowserException('browser.dashboard.order_view', e);
+                console.error(e);
+            }
         }).finally(() => {
-            downloadNewTickets();
+            if (!signal.aborted) {
+                downloadNewTickets();
+            }
         });
     }
 }
@@ -654,8 +660,9 @@ function downloadNewTickets() {
     if (!hasTickets.value) {
         return;
     }
+    const signal = props.webshopManager.syncSignal;
     props.webshopManager.tickets.fetchAllUpdated().catch((e: Error) => {
-        if (tickets.value.length === 0) {
+        if (!isSyncCancelled(signal, e) && tickets.value.length === 0) {
             if (Request.isNetworkError(e)) {
                 new Toast($t('%Zos'), 'error red').show();
             } else {

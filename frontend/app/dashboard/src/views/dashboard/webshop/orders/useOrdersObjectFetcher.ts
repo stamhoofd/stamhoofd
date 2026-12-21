@@ -1,16 +1,19 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import { SimpleError } from '@stamhoofd/common-errors';
+import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
+import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
-import type { CountFilteredRequest, PrivateOrderWithTickets, SortItem, SortList, StamhoofdFilter } from '@stamhoofd/structures';
+import type { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
+import type { CountFilteredRequest, PrivateOrder, PrivateOrderWithTickets, SortItem, SortList, StamhoofdFilter, TicketPrivate } from '@stamhoofd/structures';
 import { assertSort, getOrderSearchFilter, getSortFilter, LimitedFilteredRequest, mergeFilters, SortItemDirection } from '@stamhoofd/structures';
 import { parsePhoneNumber } from 'libphonenumber-js/max';
-import { toRaw } from 'vue';
+import { reactive, toRaw } from 'vue';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { filterNeedsTickets } from '../orderTicketFilters';
 import type { OrderSortItem } from '../ordersIndexedDBSorters';
 import { getFilterConjuncts, getIndexKeysOfFilter, getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
+import { isSyncCancelled } from '../repositories/syncProgress';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 
@@ -77,7 +80,15 @@ function getSortIndexKey(order: PrivateOrderWithTickets, sortItem: SortItem & { 
     return [value, order.id];
 }
 
-export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Partial<ObjectFetcher<ObjectType>>, featureEnabled = useFeatureFlag()): ObjectFetcher<ObjectType> & { reset: () => void; isWaitingForInternet: boolean } {
+type OrdersObjectFetcher = ObjectFetcher<ObjectType> & {
+    reset: () => void;
+    isWaitingForInternet: boolean;
+    onNewTickets: (table: TableObjectFetcher<ObjectType>, tickets: TicketPrivate[]) => Promise<void>;
+    onNewTicketPatches: (table: TableObjectFetcher<ObjectType>, patches: AutoEncoderPatchType<TicketPrivate>[]) => void;
+    onOrdersChanged: (table: TableObjectFetcher<ObjectType>, updated?: PrivateOrder[]) => void;
+};
+
+export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Partial<ObjectFetcher<ObjectType>>, featureEnabled = useFeatureFlag()): OrdersObjectFetcher {
     // A verified change can bring an order into a status filter. Only the ID selection is stable.
     async function refreshBeforeFiltering(indexFilter: StamhoofdFilter | null, signal?: AbortSignal) {
         const selection = mergeFilters(getFilterConjuncts(indexFilter).filter((part) => {
@@ -87,15 +98,219 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         await manager.orders.refreshBeforeFiltering(selection, signal);
     }
 
+    // Both counts and all pages share a signal until the table resets. Start tracking each
+    // store before the first read that depends on it, including the unfiltered count.
+    const versions = new WeakMap<AbortSignal, { orders: Promise<string>; tickets?: Promise<string | undefined> }>();
+    let total: { orders?: string; count: number } | undefined;
+
+    async function readVersion(signal: AbortSignal | undefined, needsTickets: boolean) {
+        let version = signal && versions.get(signal);
+        if (!version) {
+            version = { orders: manager.orders.getChangeToken() };
+            if (signal) {
+                versions.set(signal, version);
+            }
+        }
+        if (needsTickets) {
+            version.tickets ??= manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken);
+        }
+        try {
+            const [orders, tickets] = await Promise.all([version.orders, version.tickets]);
+            return { orders, tickets };
+        } catch (error) {
+            // Later headings share the same signal and must be able to retry a failed read.
+            if (signal && versions.get(signal) === version) {
+                versions.delete(signal);
+            }
+            throw error;
+        }
+    }
+
+    let externalRefresh: AbortSignal | undefined;
+    let localReset = false;
+    const syncReloads = new WeakSet<AbortSignal>();
+    const syncDelay = 5_000;
+
+    function resetForTicketFilter(table: TableObjectFetcher<ObjectType>, downloaded = false) {
+        if (!featureEnabled('table-list-view') || !filterNeedsTickets(table.filter)) {
+            return false;
+        }
+
+        if (downloaded && pendingSync && (pendingSync.background || pendingSync.localPage?.signal === table.loadSignal)) {
+            pendingSync.ticketRefresh = { table, signal: table.loadSignal };
+            return true;
+        }
+
+        if (downloaded && !pendingSync) {
+            const signal = table.loadSignal;
+            if (externalRefresh === signal) {
+                return true;
+            }
+            const download = manager.tickets.pendingDownload;
+            if (download) {
+                // Keep per-page events for detail views. Replace the list once, even after a partial sync.
+                externalRefresh = signal;
+                const lifetime = manager.syncSignal;
+                download.then(() => {
+                    if (externalRefresh !== signal) {
+                        return;
+                    }
+                    externalRefresh = undefined;
+                    if (!destroyed && !signal.aborted && !lifetime.aborted) {
+                        // Reading this download must not immediately request its last page again.
+                        objectFetcher.nextInternetAttempt = Date.now() + syncDelay;
+                        resetForTicketFilter(table, true);
+                    }
+                }).catch(reportCaughtException('browser.dashboard.use_orders_object_fetcher'));
+                return true;
+            }
+        }
+
+        reloadTable(table, !downloaded, false);
+        return true;
+    }
+
+    function reloadTable(table: TableObjectFetcher<ObjectType>, local: boolean, resetTotal = true): void {
+        // A local scan is already committed. Read it immediately, even when the
+        // scan itself starts a reconnect or an order update replaces the page.
+        localReset = local;
+        try {
+            table.reset(resetTotal, true);
+        } finally {
+            localReset = false;
+        }
+        if (local) {
+            if (!destroyed) {
+                reactive(objectFetcher).syncInBackground(table.loadSignal);
+            }
+            if (pendingSync) {
+                pendingSync.localPage = { table, signal: table.loadSignal, empty: false };
+                // The new page includes all ticket pages committed before this reset.
+                pendingSync.ticketRefresh = undefined;
+            }
+        }
+        if (pendingSync) {
+            syncReloads.add(table.loadSignal);
+        }
+    }
+
+    let destroyed = false;
+    const waitingForTotal = new WeakSet<AbortSignal>();
+    let waitingForRows: AbortSignal | undefined;
+    let pendingSync: {
+        signals: Set<AbortSignal | undefined>;
+        promise: Promise<boolean>;
+        background: boolean;
+        localPage?: { table: TableObjectFetcher<ObjectType>; signal: AbortSignal; empty: boolean };
+        ticketRefresh?: { table: TableObjectFetcher<ObjectType>; signal: AbortSignal };
+    } | undefined;
+    let receivedUpdates = false;
+    let hasLoadedRows = false;
     const objectFetcher = {
         isOffline: false,
-        internetPromise: null as Promise<void> | null,
         lastInternetLoad: 0,
-        lastInternetAttempt: 0,
-        /**
-         * True while a fetch waits for the sync before reading, so it will read whatever the sync stores.
-         */
-        isWaitingForInternet: false,
+        nextInternetAttempt: 0,
+        // Only a pending table reload will read the changes without a refresh from the sync event.
+        get isWaitingForInternet() {
+            return !!waitingForRows && !waitingForRows.aborted;
+        },
+        isGroupRefreshPending(loadSignal: AbortSignal) {
+            return externalRefresh === loadSignal || pendingSync?.ticketRefresh?.signal === loadSignal;
+        },
+        async onNewTickets(table: TableObjectFetcher<ObjectType>, tickets: TicketPrivate[]) {
+            receivedUpdates = true;
+            const listEnabled = featureEnabled('table-list-view');
+            // Sorting reloads the rows but can reuse a filtered count from before the scan.
+            if (this.isWaitingForInternet && (!listEnabled || (!table.objects.length && table.totalFilteredCount === null))) {
+                if (listEnabled && waitingForRows && filterNeedsTickets(table.filter)) {
+                    syncReloads.add(waitingForRows);
+                }
+                return;
+            }
+            if (resetForTicketFilter(table, true) || !table.objects.length) {
+                return;
+            }
+
+            let changes = tickets;
+            if (listEnabled) {
+                const loaded = new Set(table.objects.map(order => order.id));
+                changes = await manager.tickets.withPendingPatches(tickets.filter(ticket => loaded.has(ticket.orderId)));
+            }
+            // Overlapping pages can contain separate instances of the same order.
+            const ticketsByOrder = new Map<string, TicketPrivate[]>();
+            for (const ticket of changes) {
+                const updates = ticketsByOrder.get(ticket.orderId);
+                if (updates) {
+                    updates.push(ticket);
+                } else {
+                    ticketsByOrder.set(ticket.orderId, [ticket]);
+                }
+            }
+            for (const order of table.objects) {
+                const updates = ticketsByOrder.get(order.id);
+                if (updates) {
+                    order.addTickets(updates);
+                }
+            }
+        },
+        onNewTicketPatches(table: TableObjectFetcher<ObjectType>, patches: AutoEncoderPatchType<TicketPrivate>[]) {
+            if (resetForTicketFilter(table)) {
+                return;
+            }
+            // Apply each ticket's patches in order, including on overlapping pages.
+            const patchesByTicket = new Map<string, typeof patches>();
+            for (const patch of patches) {
+                const id = patch.id;
+                const updates = patchesByTicket.get(id);
+                if (updates) {
+                    updates.push(patch);
+                } else {
+                    patchesByTicket.set(id, [patch]);
+                }
+            }
+            for (const order of table.objects) {
+                for (const ticket of order.tickets) {
+                    const updates = patchesByTicket.get(ticket.id);
+                    if (!updates) {
+                        continue;
+                    }
+                    for (const patch of updates) {
+                        ticket.set(ticket.patch(patch));
+                    }
+                }
+            }
+        },
+        onOrdersChanged(table: TableObjectFetcher<ObjectType>, updated: PrivateOrder[] = []) {
+            receivedUpdates = true;
+            // Search and filter changes reload the rows but reuse the previous total.
+            // Only a full reload will pick up all changes from this sync.
+            if (this.isWaitingForInternet && !table.objects.length && table.totalCount === null && table.totalFilteredCount === null) {
+                if (waitingForRows) {
+                    syncReloads.add(waitingForRows);
+                }
+                return;
+            }
+
+            // Preserve references and tickets for open orders, including overlapping pages.
+            if (updated.length && table.objects.length) {
+                const loaded = new Map<string, ObjectType[]>();
+                for (const item of table.objects) {
+                    const id = item.id;
+                    const instances = loaded.get(id);
+                    if (instances) {
+                        instances.push(item);
+                    } else {
+                        loaded.set(id, [item]);
+                    }
+                }
+                for (const order of updated) {
+                    for (const item of loaded.get(order.id) ?? []) {
+                        item.deepSet(order);
+                    }
+                }
+            }
+            reloadTable(table, pendingSync?.localPage?.signal === table.loadSignal);
+        },
         extendSort(list: SortList) {
             return extendSort(list, featureEnabled('table-list-view'));
         },
@@ -108,58 +323,150 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         getSortValue(order: ObjectType, key: string) {
             return ordersIndexedDBSorters.get(key)?.getValue(order);
         },
-        /**
-         * Only the first read waits for the network: until then the stored orders can be missing or outdated.
-         * Later reads use the stored orders right away, and the sync updates the table when it brings in changes.
-         */
-        async syncBeforeReading() {
-            if (this.lastInternetLoad === 0 && !this.isOffline) {
-                this.isWaitingForInternet = true;
-                try {
-                    await this.loadFromInternet();
-                } finally {
-                    this.isWaitingForInternet = false;
+        async syncBeforeReading(signal?: AbortSignal, reloadRows = false, allowCachedRead = false) {
+            signal?.throwIfAborted();
+            // Group counts use their own signal. Keep them on the local page until
+            // another search or a reset replaces the scan's load signal.
+            const local = pendingSync?.localPage?.signal;
+            if (signal && (localReset || (local && !local.aborted && (local === signal || !reloadRows)))) {
+                return false;
+            }
+            if (this.isOffline ? !allowCachedRead : this.lastInternetLoad === 0) {
+                if (!reloadRows || !signal) {
+                    return this.loadFromInternet(signal);
                 }
-                return;
+                waitingForRows = signal;
+                try {
+                    return await this.loadFromInternet(signal);
+                } finally {
+                    if (waitingForRows === signal) {
+                        waitingForRows = undefined;
+                    }
+                }
             }
 
-            this.loadFromInternet().catch(reportCaughtException('browser.dashboard.use_orders_object_fetcher'));
+            this.syncInBackground(signal);
         },
-        async loadFromInternet() {
-            if (this.internetPromise) {
-                return this.internetPromise;
-            }
-
-            this.internetPromise = this.doLoadFromInternet().finally(() => {
-                this.internetPromise = null;
+        syncInBackground(signal?: AbortSignal) {
+            const lifetime = manager.syncSignal;
+            this.loadFromInternet(signal, true).catch((error: unknown) => {
+                if (!isSyncCancelled(lifetime, error)) {
+                    reportCaughtException('browser.dashboard.use_orders_object_fetcher')(error);
+                }
             });
-
-            return this.internetPromise;
         },
-        async doLoadFromInternet() {
-            // Prevent doing multiple calls within 5 seconds (other rate limiting should happen outside of the object fetcher).
-            // Until a sync succeeded, the stored orders can be missing, so a retry always fetches.
-            if (this.lastInternetLoad !== 0 && this.lastInternetAttempt > Date.now() - 5_000) {
-                return;
+        loadFromInternet(signal?: AbortSignal, background = false) {
+            if (pendingSync) {
+                pendingSync.signals.add(signal);
+                return pendingSync.promise;
             }
-            this.lastInternetAttempt = Date.now();
 
+            const signals = new Set([signal]);
+            const lifetime = manager.syncSignal;
+            const promise = this.doLoadFromInternet(signals, background).finally(() => {
+                if (pendingSync?.signals === signals) {
+                    // Ticket pages commit independently. Publish them together, even after a partial download.
+                    const { ticketRefresh, localPage } = pendingSync;
+                    pendingSync = undefined;
+                    if (destroyed || lifetime.aborted) {
+                        return;
+                    }
+                    // A scan can empty the local page before the reconnect fails.
+                    // Re-read it offline so the table schedules its usual retry.
+                    const refresh = ticketRefresh ?? (this.isOffline && localPage?.empty ? localPage : undefined);
+                    if (refresh && !refresh.signal.aborted && resetForTicketFilter(refresh.table, true)) {
+                        syncReloads.add(refresh.table.loadSignal);
+                    }
+                }
+            });
+            pendingSync = { signals, promise, background };
+            return promise;
+        },
+        /** Returns whether the waiting row request must restart after a partial download. */
+        async doLoadFromInternet(signals: ReadonlySet<AbortSignal | undefined>, background: boolean): Promise<boolean> {
+            if (Date.now() < this.nextInternetAttempt) {
+                return false;
+            }
+            receivedUpdates = false;
+            // Orders are committed per page, but 'fetched' is only sent after the final page.
+            const lifetime = manager.syncSignal;
+            const ordersBeforeSync = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
+
+            lifetime.throwIfAborted();
+            // Counts and rows can join while the token is being read. A caller without
+            // a signal still needs the sync even if the original caller cancelled.
+            if (pendingSync?.signals !== signals) {
+                return false;
+            }
+            if ([...signals].every(signal => signal?.aborted)) {
+                // A new caller must start its own sync even before this promise settles.
+                pendingSync = undefined;
+                return false;
+            }
+
+            // Only a failed foreground load needs an immediate manual retry.
+            let throttle = background;
             try {
-                this.isOffline = false;
-
                 await manager.syncAll();
+                lifetime.throwIfAborted();
+                this.isOffline = false;
                 this.lastInternetLoad = Date.now();
+                throttle = true;
+                return false;
             } catch (e) {
-                if (Request.isNetworkError(e)) {
+                lifetime.throwIfAborted();
+                const networkError = Request.isNetworkError(e);
+                if (networkError) {
                     console.warn('Failed to fetch new orders from the network', e);
                     this.isOffline = true;
-                } else {
+                }
+                // A failed download can outlive the webshop. Reading settings would reopen IndexedDB.
+                if (destroyed && [...signals].every(signal => signal?.aborted)) {
+                    return false;
+                }
+                const ordersAfterSync = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
+                lifetime.throwIfAborted();
+                const partialOrders = ordersBeforeSync !== ordersAfterSync;
+                const restartWaitingRead = partialOrders && !background && this.isWaitingForInternet;
+                if (partialOrders && !restartWaitingRead) {
+                    // A cancelled group count can leave no row request to notice the partial download.
+                    await manager.orders.eventBus.sendEvent('invalidated', []);
+                }
+                // A failed reconnect is shared by the ticket refresh and any waiting next page.
+                // JSON errors omit the HTTP status. Only accept the server's transient codes.
+                const transient = e instanceof SimpleErrors
+                    ? e.errors.length > 0 && e.errors.every(error => error.code === 'internal_error' || error.code === 'SHUTDOWN')
+                    : e instanceof SimpleError && (
+                        e.code === 'loading_failed'
+                        || (e.code === 'http_status_error' && e.statusCode !== undefined && e.statusCode >= 500 && e.statusCode < 600)
+                    );
+                // An empty filtered page can still have a non-empty local order cache.
+                let hasCachedOrders = hasLoadedRows || (total?.count ?? 0) > 0;
+                if (this.isOffline && transient && !hasCachedOrders) {
+                    // A download in this or another tab can populate the cache after an empty count.
+                    hasCachedOrders = await manager.orders.countAll() > 0;
+                    lifetime.throwIfAborted();
+                }
+                const offlineRetry = this.isOffline && hasCachedOrders && transient;
+                if (!networkError && !offlineRetry) {
                     throw e;
+                }
+                if (offlineRetry) {
+                    reportCaughtException('browser.dashboard.use_orders_object_fetcher')(e);
+                }
+                throttle = offlineRetry || hasLoadedRows || this.lastInternetLoad !== 0 || receivedUpdates || partialOrders;
+                // Offline retries already refresh both counts after this sync. Restarting
+                // the table would reset the delay before the next retry.
+                return restartWaitingRead && !(waitingForRows && waitingForTotal.has(waitingForRows));
+            } finally {
+                // A partial sync can recreate the same heading that started it.
+                if (throttle) {
+                    this.nextInternetAttempt = Date.now() + syncDelay;
                 }
             }
         },
 
-        async fetch(data: LimitedFilteredRequest, options?: { signal?: AbortSignal; bulk?: boolean }) {
+        async fetch(data: LimitedFilteredRequest, options?: Parameters<ObjectFetcher<ObjectType>['fetch']>[1]) {
             data = toRaw(data);
             console.log('Orders(IndexedDb).fetch', data);
             const results: PrivateOrderWithTickets[] = [];
@@ -170,10 +477,19 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 filters.push(searchFilter);
             }
 
-            // A next page continues after the order in resumeStates: its pageFilter is not needed to read it
             if (!data.pageFilter) {
-                await this.syncBeforeReading();
+                const partialOrders = await this.syncBeforeReading(options?.signal, !options?.bulk, options?.allowCachedRead);
+                if (partialOrders && !options?.bulk && options?.signal) {
+                    // A search or sort can retain counts from before this interrupted download.
+                    // Let the table restart with fresh counts before reading the first page.
+                    return { results, next: undefined, isCurrent: async () => false };
+                }
+            } else if (pendingSync && !pendingSync.background && !options?.allowCachedRead && !(options?.signal && pendingSync.localPage?.signal === options.signal)) {
+                // A continuation can join a reconnect but does not refresh the earlier rows.
+                pendingSync.signals.add(options?.signal);
+                await pendingSync.promise;
             }
+            options?.signal?.throwIfAborted();
 
             // validate sort
             if (data.sort.length === 0) {
@@ -216,10 +532,16 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             let groupedCursor: IDBValidKey[] | null = null;
             // A selection made in a group can still be active on the first page in columns.
-            const versionedColumns = listEnabled && !grouped && !options?.bulk && !data.pageFilter;
+            const versionedColumns = listEnabled && !grouped && !data.pageFilter;
             let isCurrent: (() => Promise<boolean>) | undefined;
-            const checkTickets = !options?.bulk && (grouped || versionedColumns) && filterNeedsTickets(filter);
-            const ticketVersion = checkTickets ? await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken) : undefined;
+            if (!options?.bulk && (grouped || versionedColumns)) {
+                const needsTickets = filterNeedsTickets(filter);
+                const version = await readVersion(options?.signal, needsTickets);
+                options?.signal?.throwIfAborted();
+                isCurrent = async () => version.orders === await manager.orders.getChangeToken()
+                    && !destroyed
+                    && (!needsTickets || version.tickets === await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken));
+            }
             let bulk = resume?.bulk;
             if (listEnabled && !bulk && (indexFilter || !data.pageFilter)) {
                 await refreshBeforeFiltering(indexFilter, options?.signal);
@@ -227,7 +549,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             if (grouped && options?.bulk) {
                 // A sync can move orders across the cursor in either direction. Freeze membership and order once per action.
                 if (!bulk) {
-                    const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter) : null;
+                    const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter, { signal: options.signal }) : null;
                     let ids = candidates?.ids ?? null;
                     if (!coversFilter || candidates?.exact === false) {
                         const matches = new Set<string>();
@@ -242,23 +564,21 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                         });
                         ids = matches;
                     }
-                    const page = await manager.orders.sortGroupedIds(ids, grouped, null);
+                    const page = await manager.orders.sortGroupedIds(ids, grouped, null, options.signal);
                     bulk = { ids: page.ids, idOffset: 0 };
                 }
+                options.signal?.throwIfAborted();
                 const visited = await manager.streamOrdersWithPatchedTickets({ ...pageOptions, ...bulk });
                 bulk = { ids: bulk.ids, idOffset: bulk.idOffset + visited };
             } else if (indexFilter || grouped) {
                 // Find and sort the matching orders on their stored index values, so only the orders of this page get decoded
-                const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter) : null;
+                const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter, { signal: options?.signal }) : null;
                 const ids = candidates?.ids ?? null;
                 const page = grouped
-                    ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null)
+                    ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null, options?.signal)
                     : null;
-                if (page || versionedColumns) {
-                    // Sorting can see a newer version than the filter, even when it found no candidates.
-                    isCurrent = candidates?.isCurrent ?? page?.isCurrent;
-                }
-                const sortedIds = page?.ids ?? await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter);
+                const sortedIds = page?.ids ?? await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter, options?.signal);
+                options?.signal?.throwIfAborted();
 
                 await manager.streamOrdersWithPatchedTickets({
                     ...pageOptions,
@@ -271,10 +591,6 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     groupedCursor = page.cursorFor(results[results.length - 1].id);
                 }
             } else {
-                if (versionedColumns) {
-                    const token = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
-                    isCurrent = async () => token === await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
-                }
                 await manager.streamOrdersWithPatchedTickets({
                     ...pageOptions,
                     filter,
@@ -306,8 +622,16 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             console.log('[Done] Orders(IndexedDb).fetch', { results, next });
 
-            if (!data.pageFilter && results.length === 0 && this.isOffline) {
-                // First page load failed
+            const localPage = pendingSync?.localPage;
+            if (!data.pageFilter && results.length === 0 && localPage && localPage.signal === options?.signal) {
+                localPage.empty = true;
+            } else if (!data.pageFilter && results.length === 0 && this.isOffline) {
+                // Another tab can remove the last match after counting, or before a sort
+                // that reuses the previous counts. Let the table recount before retrying.
+                const validate = options?.isFirstPageCurrent ?? isCurrent;
+                if (validate && !await validate()) {
+                    return { results, next: undefined, isCurrent: validate };
+                }
                 throw new SimpleError({
                     code: 'network_error',
                     message: 'No internet connection',
@@ -321,17 +645,52 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 });
             }
 
-            if (checkTickets && isCurrent) {
-                const ordersCurrent = isCurrent;
-                isCurrent = async () => await ordersCurrent() && ticketVersion === await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken);
+            if (!options?.bulk && results.length && !options?.signal?.aborted) {
+                hasLoadedRows = true;
+                // Recreated headings must not restart the sync that triggered a slow local read.
+                if (!data.pageFilter && options?.signal && syncReloads.delete(options.signal)) {
+                    this.nextInternetAttempt = Date.now() + syncDelay;
+                }
             }
             return { results, next, isCurrent };
         },
-        async fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal }): Promise<number> {
+        async fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal; allowCachedRead?: boolean }): Promise<number> {
             data = toRaw(data);
             console.log('Orders(IndexedDb).fetchCount', data);
 
-            await this.syncBeforeReading();
+            const signal = options?.signal;
+            const countTotal = !data.search && data.filter !== null && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter);
+            if (countTotal && signal) {
+                waitingForTotal.add(signal);
+            }
+            try {
+                await this.syncBeforeReading(signal, false, options?.allowCachedRead);
+            } finally {
+                if (countTotal && signal) {
+                    waitingForTotal.delete(signal);
+                }
+            }
+            signal?.throwIfAborted();
+
+            const listEnabled = featureEnabled('table-list-view');
+            if (listEnabled && countTotal) {
+                await refreshBeforeFiltering(null, signal);
+                signal?.throwIfAborted();
+            }
+            const version = signal && listEnabled
+                ? await readVersion(signal, filterNeedsTickets(data.filter))
+                : undefined;
+            signal?.throwIfAborted();
+            if (countTotal) {
+                if (version && total?.orders === version.orders) {
+                    return total.count;
+                }
+                const count = await manager.orders.countAll();
+                if (!signal?.aborted) {
+                    total = { orders: version?.orders, count };
+                }
+                return count;
+            }
 
             let count = 0;
 
@@ -343,14 +702,22 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             }
 
             const filter = mergeFilters(filters, '$and');
-            const { indexFilter, coversFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id));
-            if (featureEnabled('table-list-view')) {
-                await refreshBeforeFiltering(indexFilter, options?.signal);
+            const { indexFilter, coversFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id), listEnabled);
+            if (listEnabled) {
+                await refreshBeforeFiltering(indexFilter, signal);
             }
-            if (!data.search && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter)) {
-                return await manager.orders.countAll();
+            const sorted = listEnabled && indexFilter ? await manager.orders.getSortedGroup(indexFilter) : undefined;
+            signal?.throwIfAborted();
+            if (sorted && coversFilter) {
+                return sorted.count;
             }
-            const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter) : null;
+            const candidates = !sorted && indexFilter
+                ? await manager.orders.getCandidateIds(indexFilter, {
+                        signal,
+                        count: true,
+                        filterLookup: listEnabled,
+                    })
+                : null;
 
             if (candidates && candidates.exact && coversFilter) {
                 return candidates.ids.size;
@@ -361,20 +728,28 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     count++;
                 },
                 filter,
-                ids: candidates ? [...candidates.ids] : undefined,
+                ids: sorted ? sorted.ids() : candidates ? [...candidates.ids] : undefined,
                 // Counting never looks at an order, let alone at its tickets
                 withTickets: false,
-                signal: options?.signal,
+                signal,
             });
             console.log('[Done] Orders(IndexedDb).fetchCount', data, count);
 
             return count;
         },
+        destroy() {
+            destroyed = true;
+        },
+        prepareOnlineRetry() {
+            this.nextInternetAttempt = 0;
+        },
         reset() {
+            hasLoadedRows = false;
+            total = undefined;
             this.isOffline = false;
             this.lastInternetLoad = 0;
-            this.lastInternetAttempt = 0;
-            this.internetPromise = null;
+            this.nextInternetAttempt = 0;
+            pendingSync = undefined;
         },
         ...overrides,
     };

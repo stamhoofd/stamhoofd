@@ -25,8 +25,9 @@ import { readFile } from 'node:fs/promises';
 import XLSX from 'xlsx';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
 import { DashboardPage, DashboardTab, TableHelper, waitForAnimationEnd, WorkerData } from '../helpers/index.js';
-import { WebshopOrdersView } from '../helpers/page/webshop/WebshopOrdersView.js';
 import { OrdersTable } from '../helpers/page/webshop/OrdersTable.js';
+import { TicketScannerDevice } from '../helpers/page/webshop/TicketScannerDevice.js';
+import { WebshopOrdersView } from '../helpers/page/webshop/WebshopOrdersView.js';
 import { TestOrders } from '../helpers/test-data/TestOrders.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
@@ -522,13 +523,18 @@ test.describe('Webshop order list @table-list-view', () => {
         await page.getByRole('combobox', { name: 'Groeperen op' }).selectOption('status');
         await page.mouse.click(10, 10);
         const headers = list.getByRole('heading', { level: 2 });
-        await expect(headers).toHaveText(['Nieuw', 'Voltooid']);
+        await expect(headers).toHaveText([/^Nieuw\s*2$/, /^Voltooid\s*1$/]);
+        const table = new TableHelper(page);
+        await table.search('Peeters');
+        await expect(headers).toHaveText([/^Nieuw\s*1$/, /^Voltooid\s*1$/]);
+        await expect(list.getByTestId('table-row')).toHaveText([/Anne Peeters/, /Bob Peeters/]);
+        await table.search('');
+        await expect(headers).toHaveText([/^Nieuw\s*2$/, /^Voltooid\s*1$/]);
         await page.getByRole('button', { name: 'Weergave', exact: true }).click();
         await page.getByRole('combobox', { name: 'Volgorde groepen' }).selectOption('DESC');
         await page.keyboard.press('Escape');
-        await expect(headers).toHaveText(['Voltooid', 'Nieuw']);
+        await expect(headers).toHaveText([/^Voltooid\s*1$/, /^Nieuw\s*2$/]);
         await expect(list.getByTestId('table-row')).toContainText(['Bob Peeters', 'Jane Janssens']);
-        const table = new TableHelper(page);
         const orderCheckbox = (name: string) => list.getByTestId('table-row').filter({ hasText: name }).getByRole('checkbox');
         const anne = orderCheckbox('Anne Peeters');
         await orderCheckbox('Jane Janssens').click();
@@ -612,13 +618,13 @@ test.describe('Webshop order list @table-list-view', () => {
         }
 
         await showUnpaidOrdersByStatus();
-        await expect(headings).toHaveText(['Nieuw']);
+        await expect(headings).toHaveText([/^Nieuw\s*2$/]);
         await expect(anne).toContainText('Niet betaald');
         await anne.getByRole('checkbox').check();
         await table.clickActions(['Wijzig betaalstatus', 'Betaald']);
         await expect(table.getResultCount()).toHaveText('1 van 2');
         await expect(rows).toHaveText([/Bob Peeters/]);
-        await expect(headings).toHaveText(['Nieuw']);
+        await expect(headings).toHaveText([/^Nieuw\s*1$/]);
 
         await page.getByRole('button', { name: 'Betaalstatus verwijderen' }).click();
         await expect(anne).toBeVisible();
@@ -629,7 +635,7 @@ test.describe('Webshop order list @table-list-view', () => {
 
         await openWebshopOrders(page, organization, webshop.meta.name);
         await showUnpaidOrdersByStatus();
-        await expect(headings).toHaveText(['Nieuw']);
+        await expect(headings).toHaveText([/^Nieuw\s*2$/]);
         await expect(rows).toHaveCount(2);
         await expect(anne).toContainText('Niet betaald');
         await expect(anne).toContainText(Formatter.price(30_0000));
@@ -675,6 +681,78 @@ test.describe('Webshop order list @table-list-view', () => {
         for (const { order } of [anne, bob]) {
             expect((await Order.getByID(order.id))?.status).toBe(OrderStatus.Created);
         }
+    });
+
+    test('refreshes ticket-filtered rows and totals when scrolling reconnects an uncounted order group', async ({ page, browser }) => {
+        test.slow();
+        await page.clock.install();
+        await page.setViewportSize({ width: 1280, height: 540 });
+        const organization = await createWebshopOrganization('OrderListReconnect');
+        organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'table-list-view'];
+        await organization.save();
+        const { webshop } = await TestWebshops.create({ organization, ticketType: WebshopTicketType.SingleTicket });
+        // Keep the second group below the viewport, but within the first page of orders.
+        await TestOrders.create(webshop, Array.from({ length: 7 }, (_, i) => ({
+            number: i + 1, firstName: 'Klant', lastName: String(i + 1), tickets: [{}],
+        })));
+        const [anne, bob, jane] = await TestOrders.create(webshop, [
+            { number: 8, firstName: 'Anne', lastName: 'Janssens', status: OrderStatus.Completed, tickets: [{ scannedAt: new Date() }] },
+            { number: 9, firstName: 'Bob', lastName: 'Peeters', status: OrderStatus.Completed, tickets: [{}] },
+            { number: 10, firstName: 'Jane', lastName: 'Peeters', status: OrderStatus.Completed, tickets: [{}] },
+        ]);
+        const admin = await createAdmin(organization);
+        await loginAs({ page, user: admin });
+        await openWebshopOrders(page, organization, webshop.meta.name);
+        const table = new OrdersTable(page);
+        const list = page.getByTestId('table-list');
+        const rows = list.getByTestId('table-row');
+        await table.expectCount(10);
+        await expect(rows.filter({ hasText: anne.name })).toBeVisible();
+
+        // Reopen from the local database while only the order and ticket downloads are offline.
+        await page.goBack();
+        await expect(list).toBeHidden();
+        const downloads = /\/webshop\/(orders|tickets\/private)(\?|$)/;
+        await page.route(downloads, route => route.abort('internetdisconnected'));
+        await page.getByTestId('open-orders-button').click();
+        await expect(page.getByTestId('offline-icon')).toBeVisible();
+        await table.addChoiceFilter('Ticket scanstatus', ['Niet gescand']);
+        await table.expectCount(9, 10);
+        await expect(rows.filter({ hasText: jane.name })).toBeVisible();
+        await expect(rows.filter({ hasText: bob.name })).toBeVisible();
+        await page.getByRole('button', { name: 'Weergave', exact: true }).click();
+        await page.getByRole('combobox', { name: 'Groeperen op' }).selectOption('status');
+        await page.keyboard.press('Escape');
+        const headings = list.getByRole('heading', { level: 2 });
+        const firstGroup = headings.filter({ hasText: 'Nieuw' });
+        const completed = headings.filter({ hasText: 'Voltooid' });
+        await expect(firstGroup).toHaveText(/^Nieuw\s*7$/);
+
+        const scanner = await TicketScannerDevice.createForUser({ browser, user: admin, organization, webshop });
+        try {
+            await scanner.openScanner();
+            await scanner.waitUntilReady();
+            const ticket = jane.tickets[0];
+            await scanner.scan(ticket);
+            await expect.poll(async () => (await Ticket.getByID(ticket.id))?.scannedAt ?? null, { timeout: 30_000 }).not.toBeNull();
+        } finally {
+            await scanner.close();
+        }
+
+        await firstGroup.hover();
+        await expect(completed.locator('.count')).toHaveCount(0);
+        await table.expectCount(9, 10);
+        await page.clock.fastForward(5_001);
+        await page.unroute(downloads);
+        const synced = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/webshop/tickets/private') && response.ok());
+        await page.mouse.wheel(0, 1500);
+        await synced;
+        await expect(completed).toHaveText(/^Voltooid\s*1$/);
+        await expect(rows.filter({ hasText: bob.name })).toBeInViewport();
+        await expect(rows.filter({ hasText: jane.name })).toHaveCount(0);
+        await expect(rows.filter({ hasText: anne.name })).toHaveCount(0);
+        await table.expectCount(8, 10);
+        await expect(page.getByTestId('offline-icon')).toBeHidden();
     });
 
     test('exports all filtered orders after unchecking every grouped order but keeps status changes disabled', async ({ page }) => {

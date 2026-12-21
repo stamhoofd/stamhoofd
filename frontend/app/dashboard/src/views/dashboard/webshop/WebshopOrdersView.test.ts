@@ -358,7 +358,11 @@ test.each(['payment', 'sync', 'quota'])('removes an unverified payment from the 
     expect(invalidated).toHaveBeenCalledOnce();
     await expect.poll(first).toBeNull();
     await expect.poll(() => table.errorState).toBeTruthy();
-    expect(read).toHaveBeenCalledWith(order.id);
+    if (source === 'quota') {
+        expect(read).toHaveBeenCalledWith(order.id, expect.any(AbortSignal));
+    } else {
+        expect(read).toHaveBeenCalledWith(order.id);
+    }
     expect(store.needsPaymentRefresh(order.id)).toBe(true);
     if (source === 'quota') {
         expect(await store.paymentInvalidation(order.id)).toBeFalsy();

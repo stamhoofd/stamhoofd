@@ -1,6 +1,8 @@
+import { Request, RequestBag } from '@stamhoofd/common-networking';
 import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectFetcher';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { CountFilteredRequest } from '@stamhoofd/structures';
+import { toRaw } from 'vue';
 
 export type SyncProgress = { count: number; total: number };
 
@@ -8,6 +10,28 @@ export type SyncProgress = { count: number; total: number };
  * A scanned ticket waits for a single fetch, so it should fail fast on a bad connection.
  */
 export const SINGLE_FETCH_TIMEOUT_MS = 5_000;
+
+export function isSyncCancelled(signal: AbortSignal, error: unknown) {
+    return signal.aborted || Request.isAbortError(error) || (error instanceof DOMException && error.name === 'AbortError');
+}
+
+// Progress counts can outlive the last page, so keep the abort listener until each request settles.
+export async function withSyncRequest<T>(signal: AbortSignal | undefined, request: (bag?: RequestBag) => Promise<T>): Promise<T> {
+    if (!signal) {
+        return request();
+    }
+    signal.throwIfAborted();
+    const bag = new RequestBag();
+    const cancel = () => bag.cancel();
+    signal.addEventListener('abort', cancel, { once: true });
+    try {
+        const response = await request(bag);
+        signal.throwIfAborted();
+        return response;
+    } finally {
+        signal.removeEventListener('abort', cancel);
+    }
+}
 
 /**
  * Matches the items of a sync that are newer than the last stored item, null if nothing is stored yet.
@@ -21,12 +45,19 @@ export function getNewItemsFilter(webshopId: string, lastStoredUpdatedAt: Date |
  *
  * @param newItemsFilter matches the items of the sync that are not stored yet, null if none are stored
  */
-export async function countSyncItems<T>(fetcher: ObjectFetcher<T>, filter: StamhoofdFilter, newItemsFilter: StamhoofdFilter | null): Promise<number | null> {
-    const [all, newItems] = await Promise.all([
-        fetcher.fetchCount(new CountFilteredRequest({ filter })),
-        newItemsFilter ? fetcher.fetchCount(new CountFilteredRequest({ filter: newItemsFilter })) : null,
-    ]);
-    return newItems === 0 ? null : all;
+export async function countSyncItems<T>(fetcher: ObjectFetcher<T>, filter: StamhoofdFilter, newItemsFilter: StamhoofdFilter | null, signal?: AbortSignal): Promise<number | null> {
+    try {
+        const [all, newItems] = await Promise.all([
+            fetcher.fetchCount(new CountFilteredRequest({ filter })),
+            newItemsFilter ? fetcher.fetchCount(new CountFilteredRequest({ filter: newItemsFilter })) : null,
+        ]);
+        return newItems === 0 ? null : all;
+    } catch (error) {
+        if (signal && isSyncCancelled(signal, error)) {
+            return null;
+        }
+        throw error;
+    }
 }
 
 /**
@@ -106,7 +137,7 @@ export class SharedSync {
                 listener(progress);
             }
         }).finally(() => {
-            if (this.running === running) {
+            if (toRaw(this.running) === running) {
                 this.running = null;
             }
         });

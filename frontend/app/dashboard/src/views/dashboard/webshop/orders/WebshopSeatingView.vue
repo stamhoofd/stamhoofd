@@ -55,6 +55,7 @@ import type { Ref } from 'vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 
 import type { WebshopManager } from '../WebshopManager';
+import { isSyncCancelled } from '../repositories/syncProgress';
 import { createTicketPresenter } from '../tickets/createTicketPresenter';
 
 const props = defineProps<{
@@ -274,6 +275,7 @@ function putOrder(order: PrivateOrder) {
 }
 
 async function loadOrders() {
+    const signal = props.webshopManager.syncSignal;
     console.log('Loading orders...');
     orders.value = [];
     isLoadingOrders.value = true;
@@ -286,50 +288,56 @@ async function loadOrders() {
     try {
         showOrders(await props.webshopManager.getAllOrdersWithPatchedTickets(showOrders));
     } catch (e) {
+        if (isSyncCancelled(signal, e)) {
+            return;
+        }
         // Database error. We can ignore this and simply move on.
         reportBrowserException('browser.dashboard.webshop_seating_view', e);
         console.error(e);
     }
-    await refresh(false);
+    if (!signal.aborted) {
+        await refresh(signal);
+    }
 }
 
 const hasTickets = computed(() => preview.value.hasTickets);
 
-async function refresh(reset = false) {
+async function refresh(signal: AbortSignal) {
+    isRefreshingOrders.value = true;
+    isLoadingOrders.value = orders.value.length === 0;
     try {
-        // Initiate a refresh
-        // don't wait
-        isRefreshingOrders.value = true;
-        isLoadingOrders.value = orders.value.length === 0;
-
-        if (reset) {
-            orders.value = [];
-        }
-        await props.webshopManager.orders.fetchAllUpdated({ isFetchAll: reset });
-    } catch (e) {
-        // Fetching failed
-        Toast.fromError(e).show();
-    }
-
-    // And preload the tickets if needed
-    if (hasTickets.value) {
         try {
-            await props.webshopManager.tickets.fetchAllUpdated();
+            await props.webshopManager.orders.fetchAllUpdated({ signal });
         } catch (e) {
-            // Fetching failed
+            if (isSyncCancelled(signal, e)) {
+                return;
+            }
             Toast.fromError(e).show();
         }
 
-        // Do we still have some missing patches that are not yet synced with the server?
-        props.webshopManager.tickets.trySavePatches().catch((e: Error) => {
-            reportBrowserException('browser.dashboard.webshop_seating_view', e);
-            console.error(e);
-            Toast.fromError(e).show();
-        });
+        if (!signal.aborted && hasTickets.value) {
+            try {
+                await props.webshopManager.tickets.fetchAllUpdated({ signal });
+            } catch (e) {
+                if (isSyncCancelled(signal, e)) {
+                    return;
+                }
+                Toast.fromError(e).show();
+            }
+            if (!signal.aborted) {
+                props.webshopManager.tickets.trySavePatches().catch((e: Error) => {
+                    if (!isSyncCancelled(signal, e)) {
+                        reportBrowserException('browser.dashboard.webshop_seating_view', e);
+                        console.error(e);
+                        Toast.fromError(e).show();
+                    }
+                });
+            }
+        }
+    } finally {
+        isLoadingOrders.value = false;
+        isRefreshingOrders.value = false;
     }
-
-    isLoadingOrders.value = false;
-    isRefreshingOrders.value = false;
 }
 
 const auth = useAuth();
