@@ -649,7 +649,8 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
         key: 'groupIds',
         allowCreation: true,
         wrapper: FilterWrapperMarker,
-        relationFetcher: groupsRelationFetcher({ type: GroupType.Membership, defaultPeriodId: periodId, isPeriodRequired: true, organizationIds }),
+        // The number of members of a group says nothing about its events
+        relationFetcher: groupsRelationFetcher({ type: GroupType.Membership, defaultPeriodId: periodId, isPeriodRequired: true, organizationIds, showCount: false }),
         defaultOptions: [{
             name: $t('%1FW'),
             value: null,

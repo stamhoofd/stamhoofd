@@ -82,10 +82,10 @@ test.describe('Filters of the events in a bottom sheet on a phone @filter-pills'
         await expect(main.getByText(ownEvent, { exact: true })).toBeVisible();
         await expect(main.getByText(nationalEvent, { exact: true })).toHaveCount(0);
 
-        // Without results, the empty state says a filter is active and clears the filters
+        // Without results, the empty state says a filter is active and clears the filter
         await main.getByTestId('search-input').fill('no event has this name');
-        await expect(main.getByText('Geen resultaten gevonden voor deze filter')).toBeVisible();
-        await main.getByRole('button', { name: 'Filters wissen' }).click();
+        await expect(main.getByText(/Geen resultaten met deze filter(?!s)/)).toBeVisible();
+        await main.getByRole('button', { name: 'Filter wissen' }).click();
         await expect(dot).toHaveCount(0);
         await expect(main.getByText('Geen activiteiten gevonden')).toBeVisible();
     });

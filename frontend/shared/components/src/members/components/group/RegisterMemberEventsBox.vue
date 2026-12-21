@@ -21,7 +21,7 @@
             </STList>
         </div>
 
-        <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
+        <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" :filter-count="activeFilterCount" :unknown-filter="hasUnknownFilter" @clear-filter="clearFilter" />
     </div>
 </template>
 
@@ -60,7 +60,7 @@ const { filterBuilders, createRecommendedUIFilter, getRequiredFilter } = useRegi
 });
 
 const selectedUIFilter = ref(createRecommendedUIFilter()) as Ref<null | UIFilter>;
-const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
+const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 
 const objectFetcher = useEventsObjectFetcher({
     get requiredFilter() {

@@ -2,16 +2,17 @@ import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { SimpleError } from '@stamhoofd/common-errors';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
 import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import STBottomSheet from '@stamhoofd/ui/overlays/STBottomSheet.vue';
 import { Formatter } from '@stamhoofd/utility';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import type { Ref } from 'vue';
-import { computed, defineComponent, h, ref } from 'vue';
+import { computed, defineComponent, h, reactive, ref } from 'vue';
 import TestAppWithModalStackComponent from '../../../tests/helpers/TestAppWithModalStackComponent.vue';
 import STErrorsDefault from '../../errors/STErrorsDefault.vue';
 import STNavigationBar from '../../navigation/STNavigationBar.vue';
@@ -31,17 +32,20 @@ const ageGroups = new MultipleChoiceFilterBuilder({
 const root = new GroupUIFilterBuilder({ icon: 'category', builders: [ageGroups] });
 const filterBuilders = [root, ageGroups];
 
-/** An empty list with a filter button, pills and an empty state, like the events overview. */
-async function renderList(width: number, defaultFilter: StamhoofdFilter | null = null) {
-    const selectedUIFilter = ref(defaultFilter ? root.fromFilter(defaultFilter) : null) as Ref<UIFilter | null>;
-    const fetcher = { objects: [], hasMoreObjects: false, setReachedEnd: () => {} };
+/**
+ * An empty list with a filter button, pills and an empty state, like the events overview. Without `defaultFilter`, the
+ * filter it starts with is the default filter. With `error`, the fetcher stopped after that error.
+ */
+async function renderList(width: number, initialFilter: StamhoofdFilter | null = null, { defaultFilter, error = null }: { defaultFilter?: StamhoofdFilter | null; error?: Error | null } = {}) {
+    const selectedUIFilter = ref(initialFilter ? root.fromStoredFilter(initialFilter) : null) as Ref<UIFilter | null>;
+    const fetcher = reactive({ objects: [], hasMoreObjects: !!error, errorState: error, setReachedEnd: () => {}, reset: vi.fn() });
     const List = defineComponent({
         setup() {
-            const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
+            const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter, ...(defaultFilter !== undefined ? { defaultFilter: () => defaultFilter } : {}) });
             return () => h('div', [
                 h(STFilterButton, { active: filterButtonActive.value, onClick: editFilter }),
                 h(ListFilterPills, { filter: pillsFilter.value, onAdd: editFilter }),
-                h(InfiniteObjectFetcherEnd, { fetcher: fetcher as any, emptyMessage: 'Geen activiteiten gevonden', filtered: hasActiveFilter.value, onClearFilter: clearFilter }),
+                h(InfiniteObjectFetcherEnd, { fetcher: fetcher as any, emptyMessage: 'Geen activiteiten gevonden', filterCount: activeFilterCount.value, unknownFilter: hasUnknownFilter.value, onClearFilter: clearFilter }),
             ]);
         },
     });
@@ -57,7 +61,7 @@ async function renderList(width: number, defaultFilter: StamhoofdFilter | null =
             provide: { navigation_bottomSheetSurface: STBottomSheet },
         },
     });
-    return computed(() => selectedUIFilter.value?.build() ?? null);
+    return { builtFilter: computed(() => selectedUIFilter.value?.build() ?? null), fetcher };
 }
 
 /** Escape goes back one view at a time in a sheet. */
@@ -73,7 +77,7 @@ const filterDot = () => document.querySelector('[data-testid="filter-active"]');
 
 describe('useListFilter', () => {
     test('on desktop, the filter button opens the compact filter sheet, the new filter shows as a pill, and the empty state clears it', async () => {
-        const builtFilter = await renderList(1000);
+        const { builtFilter } = await renderList(1000);
         await expect.element(page.getByText('Geen activiteiten gevonden')).toBeVisible();
         expect(page.getByTestId('filter-pill').elements()).toHaveLength(0);
 
@@ -90,7 +94,7 @@ describe('useListFilter', () => {
         expect(builtFilter.value).toEqual({ groupId: { $in: ['kapoenen'] } });
         // The pills show the filter, so the filter button has no dot
         expect(filterDot()).toBeNull();
-        await expect.element(page.getByText('Geen resultaten gevonden voor deze filter')).toBeVisible();
+        await expect.element(page.getByText(/Geen resultaten met deze filter(?!s)/)).toBeVisible();
 
         await closeSheets();
 
@@ -99,8 +103,8 @@ describe('useListFilter', () => {
         await expect.element(page.getByRole('combobox', { name: 'Filter op…' }), { timeout: 10_000 }).toBeVisible();
         await closeSheets();
 
-        // The empty state clears the filters
-        await page.getByRole('button', { name: 'Filters wissen' }).click();
+        // The empty state clears the filter
+        await page.getByRole('button', { name: 'Filter wissen' }).click();
         await expect.element(page.getByText('Geen activiteiten gevonden')).toBeVisible();
         expect(page.getByTestId('filter-pill').elements()).toHaveLength(0);
         expect(builtFilter.value).toBeNull();
@@ -110,7 +114,37 @@ describe('useListFilter', () => {
         await renderList(1000, { groupId: { $in: ['welpen'] } });
         await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Welpen/);
         await expect.element(page.getByText('Geen activiteiten gevonden')).toBeVisible();
-        expect(page.getByRole('button', { name: 'Filters wissen' }).elements()).toHaveLength(0);
+        expect(page.getByRole('button', { name: /wissen/ }).elements()).toHaveLength(0);
+    });
+
+    test('the empty state counts the filters, as the pills do', async () => {
+        await renderList(1000, { $and: [{ groupId: { $in: ['welpen'] } }, { groupId: { $in: ['kapoenen'] } }] }, { defaultFilter: null });
+        await expect.element(page.getByText('Geen resultaten met deze filters')).toBeVisible();
+        expect(page.getByTestId('filter-pill').elements()).toHaveLength(2);
+        await page.getByRole('button', { name: 'Filters wissen' }).click();
+        await expect.element(page.getByText('Geen activiteiten gevonden')).toBeVisible();
+    });
+
+    test('an error with a filter it does not know offers to clear the filter instead of trying again', async () => {
+        const error = new SimpleError({ code: 'unknown_filter', message: 'Unknown filter unknownField' });
+        const { builtFilter, fetcher } = await renderList(1000, { unknownField: { $eq: 'x' } }, { defaultFilter: null, error });
+        await expect.element(page.getByText('Niet ondersteunde filter').first()).toBeVisible();
+        expect(page.getByRole('button', { name: 'Opnieuw' }).elements()).toHaveLength(0);
+        expect(document.querySelector('.spinner-container')).toBeNull();
+
+        await page.getByRole('button', { name: 'Filter wissen' }).click();
+        expect(builtFilter.value).toBeNull();
+        expect(fetcher.reset).not.toHaveBeenCalled();
+    });
+
+    test('an error with known filters offers to try again', async () => {
+        const error = new SimpleError({ code: 'internal_error', message: 'Er ging iets mis' });
+        const { fetcher } = await renderList(1000, { groupId: { $in: ['welpen'] } }, { defaultFilter: null, error });
+        await expect.element(page.getByText('Er ging iets mis')).toBeVisible();
+        expect(page.getByRole('button', { name: /wissen/ }).elements()).toHaveLength(0);
+
+        await page.getByRole('button', { name: 'Opnieuw' }).click();
+        expect(fetcher.reset).toHaveBeenCalledTimes(1);
     });
 
     test('on a phone, the filter button shows a dot instead of pills and opens the active filters in a bottom sheet', async () => {

@@ -274,6 +274,46 @@ test('names more than one filter in plural and clears them all', async () => {
     expect(isEmptyFilter(tableObjectFetcher.baseFilter)).toBe(true);
 });
 
+test('an error with a filter it does not know offers to clear the filters instead of trying again', async () => {
+    const unknownFilter: StamhoofdFilter = { $and: [{ type: { $eq: 'test' } }, { unknownField: { $eq: 'x' } }] };
+    const { table, tableObjectFetcher } = await useTestTable(1200, [{ id: 'A' }], {
+        grouped: true,
+        filter: unknownFilter,
+        matchesFilter: () => {
+            throw new Error('Unknown filter field unknownField');
+        },
+        first: null,
+    });
+    const errorButton = () => document.querySelector<HTMLButtonElement>('main > .error-box button');
+    await expect.poll(errorButton).not.toBeNull();
+    expect(errorButton()!.textContent!.trim()).toBe('Filters wissen');
+
+    errorButton()!.click();
+    await expect.poll(() => table.textContent).toContain('Item A');
+    expect(isEmptyFilter(tableObjectFetcher.baseFilter)).toBe(true);
+    expect(errorButton()).toBeNull();
+});
+
+test('an error with known filters offers to try again', async () => {
+    let fail = true;
+    const { table } = await useTestTable(1200, [{ id: 'A', type: 'test' }], {
+        matchesFilter: () => {
+            if (fail) {
+                throw new Error('Server error');
+            }
+            return true;
+        },
+        first: null,
+    });
+    const errorButton = () => document.querySelector<HTMLButtonElement>('main > .error-box button');
+    await expect.poll(errorButton).not.toBeNull();
+    expect(errorButton()!.textContent!.trim()).toBe('Opnieuw');
+
+    fail = false;
+    errorButton()!.click();
+    await expect.poll(() => table.textContent).toContain('Item A');
+});
+
 test('opens the iOS row menu on long press and exposes the selected item in the toolbar', async () => {
     const handler = vi.fn();
     const actions = [new AsyncTableAction<Item>({ name: 'Test', handler })];

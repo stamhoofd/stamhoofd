@@ -22,14 +22,7 @@
                 </STList>
             </div>
 
-            <p v-if="errorMessage" class="error-box with-button">
-                {{ errorMessage }}
-
-                <button class="button text" type="button" @click="refresh">
-                    {{ $t('%Y9') }}
-                </button>
-            </p>
-            <InfiniteObjectFetcherEnd v-else :fetcher="fetcher" :empty-message="$t(`%1ET`)" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
+            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%1ET`)" :filter-count="activeFilterCount" :unknown-filter="hasUnknownFilter" @clear-filter="clearFilter" />
         </main>
     </div>
 </template>
@@ -39,7 +32,6 @@ import ListFilterPills from '@stamhoofd/components/filters/components/ListFilter
 import { useListFilter } from '@stamhoofd/components/filters/components/useListFilter.ts';
 import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
-import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import { useUserEmailsObjectFetcher } from '@stamhoofd/components/fetchers/useUserEmailsObjectFetcher.ts';
 import { useEmailFilterBuilders } from '@stamhoofd/components/filters/filterBuilders.ts';
@@ -64,7 +56,7 @@ const $navigate = useNavigate();
 const buildFilters = useEmailFilterBuilders();
 const filterBuilders = buildFilters();
 const selectedUIFilter = ref(createDefaultUIFilter()) as Ref<null | UIFilter>;
-const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
+const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 
 enum Routes {
     Email = 'bericht',
@@ -120,28 +112,6 @@ fetcher.sort = [{
     order: SortItemDirection.DESC,
 }];
 
-const errorMessage = computed(() => {
-    if (fetcher.errorState) {
-        const errors = fetcher.errorState;
-
-        let simpleErrors!: SimpleErrors;
-        if (isSimpleError(errors)) {
-            simpleErrors = new SimpleErrors(errors);
-        } else if (isSimpleErrors(errors)) {
-            simpleErrors = errors;
-        } else {
-            simpleErrors = new SimpleErrors(new SimpleError({
-                code: 'unknown_error',
-                message: errors.message,
-            }));
-        }
-
-        return simpleErrors.getHuman();
-    }
-
-    return null;
-});
-
 useVisibilityChange(() => {
     if (fetcher.objects.length > fetcher.limit) {
         // Do not update when coming back because we would loose scroll position
@@ -149,10 +119,6 @@ useVisibilityChange(() => {
     }
     fetcher.reset();
 });
-
-function refresh() {
-    fetcher.reset();
-}
 
 const groupedEmails = computed(() => {
     return groupData(fetcher.objects);

@@ -87,7 +87,10 @@
             <p v-if="errorMessage" class="error-box with-button">
                 {{ errorMessage }}
 
-                <button class="button text" type="button" @click="refresh">
+                <button v-if="hasUnknownFilter" class="button text" type="button" @click="clearFilters">
+                    {{ activeFilterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
+                </button>
+                <button v-else class="button text" type="button" @click="refresh">
                     {{ $t('%Y9') }}
                 </button>
             </p>
@@ -515,7 +518,10 @@ const totalFilteredCount = computed(() => {
 });
 const totalItemsCount = computed(() => props.tableObjectFetcher.totalCount);
 
-/** The number of filters the user chose, as in the pills: a search is not a filter. */
+/**
+ * The number of filters the user chose, as in the pills: a search is not a filter. Not `activeFilterCount` of
+ * useListFilter: a table also names its default filter when it has no results.
+ */
 const activeFilterCount = computed(() => {
     const filter = selectedUIFilter.value;
     if (!filter || isEmptyFilter(filter.build())) {
@@ -577,7 +583,7 @@ function doRefresh() {
     }
 }
 
-const { canFilter, pillsFilter, filterButtonActive, editFilter } = useListFilter({ filterBuilders: () => props.filterBuilders, selectedUIFilter });
+const { canFilter, pillsFilter, hasUnknownFilter, filterButtonActive, editFilter } = useListFilter({ filterBuilders: () => props.filterBuilders, selectedUIFilter });
 
 async function handleAction(action: TableAction<Value>, event: MouseEvent) {
     if (action.needsSelection && !action.allowAutoSelectAll && getExpectedSelectionLength() === 0) {

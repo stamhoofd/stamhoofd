@@ -27,6 +27,7 @@ describe('useUIFilterInUrl', () => {
     let viewUrl: ReactiveUrl | null;
     let unmounts: (() => Promise<void>)[];
     const toastError = vi.spyOn(Toast, 'error');
+    const toastInfo = vi.spyOn(Toast, 'info');
     const originalShared = UrlHelper.shared;
 
     beforeEach(() => {
@@ -35,6 +36,7 @@ describe('useUIFilterInUrl', () => {
         unmounts = [];
         viewUrl = new ReactiveUrl({ url: 'leden/alle' });
         toastError.mockClear();
+        toastInfo.mockClear();
     });
 
     afterEach(async () => {
@@ -264,5 +266,31 @@ describe('useUIFilterInUrl', () => {
         await nextTick();
         expect(writtenUrls).toHaveLength(3);
         expect(writtenUrls[2]).toBe(writtenUrls[0]);
+    });
+
+    test('says once that a filter that is too long for a URL is gone after a reload', async () => {
+        openPage('/leden/alle');
+        const selected = setup();
+
+        selected.value = root.fromFilter({ city: { $contains: 'é'.repeat(300) } });
+        await nextTick();
+        expect(toastInfo).not.toHaveBeenCalled();
+
+        selected.value = root.fromFilter({ city: { $contains: 'é'.repeat(400) } });
+        await nextTick();
+        expect(toastInfo).toHaveBeenCalledTimes(1);
+        expect(toastInfo).toHaveBeenCalledWith('Deze filter is te lang voor de link en verdwijnt als je de pagina herlaadt');
+
+        // Still too long: no second message
+        selected.value = root.fromFilter({ city: { $contains: 'é'.repeat(500) } });
+        await nextTick();
+        expect(toastInfo).toHaveBeenCalledTimes(1);
+
+        // Short again, then too long again: a new message
+        selected.value = root.fromFilter({ city: { $contains: 'é'.repeat(300) } });
+        await nextTick();
+        selected.value = root.fromFilter({ city: { $contains: 'é'.repeat(400) } });
+        await nextTick();
+        expect(toastInfo).toHaveBeenCalledTimes(2);
     });
 });

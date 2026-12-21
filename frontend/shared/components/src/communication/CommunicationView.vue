@@ -28,14 +28,7 @@
                 </STList>
             </div>
 
-            <p v-if="errorMessage" class="error-box with-button">
-                {{ errorMessage }}
-
-                <button class="button text" type="button" @click="refresh">
-                    {{ $t('%Y9') }}
-                </button>
-            </p>
-            <InfiniteObjectFetcherEnd v-else :fetcher="fetcher" :empty-message="$t(`%1ET`)" :filtered="hasActiveFilter" @clear-filter="clearFilter" />
+            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%1ET`)" :filter-count="activeFilterCount" :unknown-filter="hasUnknownFilter" @clear-filter="clearFilter" />
         </main>
     </div>
 </template>
@@ -55,7 +48,6 @@ import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useInfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 import InfiniteObjectFetcherEnd from '#tables/InfiniteObjectFetcherEnd.vue';
-import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import type { EmailPreview, PlatformMember, StamhoofdFilter } from '@stamhoofd/structures';
 import { LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
@@ -80,7 +72,7 @@ const filterBuilders = buildFilters();
 const organization = useOrganization();
 const selectedUIFilter = ref(createDefaultUIFilter()) as Ref<null | UIFilter>;
 // Before useUIFilterInUrl: a filter from the URL is not the default filter of the list
-const { pillsFilter, hasActiveFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
+const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 useUIFilterInUrl(selectedUIFilter, filterBuilders);
 
 enum Routes {
@@ -135,35 +127,9 @@ fetcher.sort = [{
     order: SortItemDirection.DESC,
 }];
 
-const errorMessage = computed(() => {
-    if (fetcher.errorState) {
-        const errors = fetcher.errorState;
-
-        let simpleErrors!: SimpleErrors;
-        if (isSimpleError(errors)) {
-            simpleErrors = new SimpleErrors(errors);
-        } else if (isSimpleErrors(errors)) {
-            simpleErrors = errors;
-        } else {
-            simpleErrors = new SimpleErrors(new SimpleError({
-                code: 'unknown_error',
-                message: errors.message,
-            }));
-        }
-
-        return simpleErrors.getHuman();
-    }
-
-    return null;
-});
-
 useVisibilityChange(() => {
     fetcher.reset();
 });
-
-function refresh() {
-    fetcher.reset();
-}
 
 const groupedEmails = computed(() => {
     return groupData(fetcher.objects);
