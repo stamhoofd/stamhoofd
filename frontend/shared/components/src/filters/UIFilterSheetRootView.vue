@@ -278,8 +278,9 @@ async function choose(item: FilterSheetItem) {
 }
 
 /**
- * In the filters of a table, a new relation shows its conditions once it has one, like a new filter group: the filters
- * of the relation and the editor of its first condition are replaced, and Back goes to the filters of the table.
+ * Without an appliedHandler, such as in the filters of a table, a new relation shows its conditions once it has one,
+ * like a new filter group: the filters of the relation and the editor of its first condition are replaced, and Back
+ * goes to the filters before it.
  */
 function showConditionsOfRelation(relation: GroupUIFilter, saveHandler: UIFilterSheetHandlers['saveHandler']) {
     const navigation = navigationController.value;
@@ -296,6 +297,8 @@ function showConditionsOfRelation(relation: GroupUIFilter, saveHandler: UIFilter
             replace: navigation.components.length - depth,
             reverse: true,
             force: true,
+            // Back in the browser then goes to the filters, instead of bringing back the filters of the relation and the editor
+            adjustHistory: false,
         });
     };
 }

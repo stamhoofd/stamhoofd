@@ -793,8 +793,8 @@ describe('a space or Enter typed while the server searches, before a value is se
                 default: () => results.value.map(name => h(STMenuItem, { key: name, label: name, check: 'checkbox', onClick: () => clicks.push(name) })),
             }),
         }));
-        const respond = async () => {
-            results.value = values.filter(name => name.toLowerCase().includes(query.value.trim().toLowerCase()));
+        const respond = async (names = values.filter(name => name.toLowerCase().includes(query.value.trim().toLowerCase()))) => {
+            results.value = names;
             loading.value = false;
             await settle();
         };
@@ -866,26 +866,35 @@ describe('a space or Enter typed while the server searches, before a value is se
         expect(query.value).toBe('kap');
     });
 
-    test('forgets an Enter when typing goes on, Escape clears the query or nothing matches', async () => {
+    test('forgets an Enter when typing goes on before the results are there', async () => {
+        const { clicks, respond } = await renderServerSearch();
+
+        await type('kap');
+        await press('Enter');
+        // A key that does not change the query yet, such as the start of a longer search
+        await press('x');
+        await respond();
+        expect(clicks).toEqual([]);
+    });
+
+    test('forgets an Enter when Escape clears the query before the results are there', async () => {
         const { clicks, query, respond } = await renderServerSearch();
 
         await type('kap');
         await press('Enter');
-        await type('kapx');
-        await respond();
-
-        await type('kap');
-        await press('Enter');
         await press('Escape');
-        await respond();
         expect(query.value).toBe('');
+        await respond();
+        expect(clicks).toEqual([]);
+    });
+
+    test('forgets an Enter when nothing matches, also when results show later', async () => {
+        const { clicks, respond } = await renderServerSearch();
 
         await type('xyz');
         await press('Enter');
         await respond();
-        // The Enter is not kept for the next results
-        await type('kap');
-        await respond();
+        await respond(['Kapoenen']);
         expect(clicks).toEqual([]);
     });
 });
