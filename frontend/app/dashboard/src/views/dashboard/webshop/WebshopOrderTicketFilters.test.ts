@@ -321,6 +321,41 @@ it.each(['swap', 'unchanged', 'unfiltered', 'late count', 'export swap', 'export
     }
 });
 
+it.each(['send', 'sync'].flatMap(action => [false, true].map(explicit => ({ action, explicit }))))('pins $action recipients to the selected IDs while local scans are pending (explicit: $explicit)', async ({ action, explicit }) => {
+    const { manager, table, selection, ticket, other, setTicketFilter } = await useTicketTable();
+    const scanned = other.clone();
+    scanned.scannedAt = new Date();
+    await new WebshopTicketsStore({ database: manager.database }).putAll([scanned]);
+    await manager.tickets.putPatches([
+        TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }),
+        TicketPrivate.patch({ id: other.id, secret: other.secret, scannedAt: null }),
+    ]);
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    if (explicit) {
+        selection.isAllSelected.value = true;
+    }
+    const menu = (await selection.buildMenuSelection())!;
+    expect(menu.selection.markedRowsAreSelected).toBe(explicit ? false : null);
+    const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({ mailchimp: MailchimpSettings.create({ audienceId: 'test' }) }) });
+    const context = { organization, auth: { hasFullAccess: () => true } } as unknown as SessionContext;
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('mailchimp', 'table-list-view');
+    const present = vi.fn();
+    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
+    await builder.getActions().find(item => item.icon === action)!.handle(menu.selection);
+    expect(present).toHaveBeenCalledOnce();
+    const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
+    const dialog: ComponentWithProperties = await root.properties.promise();
+    const request = action === 'send' ? dialog.properties.recipientFilterOptions[0].options[0].value[0] : dialog.properties.request;
+    expect(request.filter).toEqual({ $and: [
+        { webshopId: manager.preview.id, status: { $neq: OrderStatus.Deleted } },
+        { id: { $in: ['2'] } },
+    ] });
+});
+
 it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].map(swap => ({ action, swap }))))('keeps the original ticket selection for $action (swap: $swap)', async ({ action, swap }) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
@@ -670,6 +705,9 @@ it.each([
     { source: 'download', exclude: false, swap: true },
     { source: 'patch', exclude: false, swap: false },
     { source: 'download', exclude: false, swap: false },
+    { source: 'download', exclude: true, swap: false },
+    { source: 'cancel', exclude: false, swap: true },
+    { source: 'cancel', exclude: true, swap: false },
 ])('keeps the selected sheets and protects the next status action when a variant leaves the ticket filter ($source, exclude: $exclude, swap: $swap)', async ({ source, exclude, swap }) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
@@ -725,7 +763,7 @@ it.each([
         changes.push(replacement.clone());
         changes[1].scannedAt = null;
     }
-    if (source === 'download') {
+    if (source === 'download' || source === 'cancel') {
         await new WebshopTicketsStore({ database: manager.database }).putAll(changes);
         await manager.tickets.eventBus.sendEvent('fetched', changes);
     } else {
@@ -736,13 +774,15 @@ it.each([
         }
         await writer.tickets.putPatches(changes.map(item => TicketPrivate.patch({ id: item.id, secret: item.secret, scannedAt: item.scannedAt })));
     }
-    await dialog.properties.localExporter(workbook.getFilter());
-    expect(close).toHaveBeenCalledOnce();
-    const values = rows.mock.calls.map(([, cells]) => cells[0].value);
-    expect(values.filter(value => String(value).startsWith('ticket-')).sort()).toEqual(exclude ? ['ticket-4'] : ['ticket-2', 'ticket-4']);
-    if (!exclude) {
-        expect(values).toContain('Water');
-        expect(values).not.toContain('Menu');
+    if (source !== 'cancel') {
+        await dialog.properties.localExporter(workbook.getFilter());
+        expect(close).toHaveBeenCalledOnce();
+        const values = rows.mock.calls.map(([, cells]) => cells[0].value);
+        expect(values.filter(value => String(value).startsWith('ticket-')).sort()).toEqual(exclude ? ['ticket-4'] : ['ticket-2', 'ticket-4']);
+        if (!exclude) {
+            expect(values).toContain('Water');
+            expect(values).not.toContain('Menu');
+        }
     }
     await expect.poll(() => table.totalFilteredCount).toBe(swap ? 3 : 2);
     await expect.poll(() => table.fetchingData).toBe(false);
@@ -750,7 +790,7 @@ it.each([
     const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
     await builder.getStatusActions()[0].handle(next.selection);
     if (!swap) {
-        expect(markAs.mock.calls.map(([items]) => items.map(item => item.id).sort())).toEqual([['2', '4']]);
+        expect(markAs.mock.calls.map(([items]) => items.map(item => item.id).sort())).toEqual(exclude ? [['4']] : [['2', '4']]);
         return;
     }
     expect(markAs).not.toHaveBeenCalled();

@@ -1,12 +1,25 @@
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { deepSet } from '@stamhoofd/common-encoding';
 
-import { LimitedFilteredRequest } from '@stamhoofd/structures';
+import type { LimitedFilteredRequest, StamhoofdFilter } from '@stamhoofd/structures';
 import type { FetchAllOptions, FetchLimitSettings, ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import { fetchAll } from '#tables/classes/ObjectFetcher.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 type ObjectWithId = { id: string };
+
+// The SQL filter compiler accepts at most 1,000 values per $in.
+export function getSelectionIdFilter(ids: string[], splitLargeSelections = false): StamhoofdFilter {
+    const limit = 1000;
+    if (!splitLargeSelections || ids.length <= limit) {
+        return { id: { $in: ids } };
+    }
+    const parts: StamhoofdFilter[] = [];
+    for (let start = 0; start < ids.length; start += limit) {
+        parts.push({ id: { $in: ids.slice(start, start + limit) } });
+    }
+    return { $or: parts };
+}
 
 export interface TableActionSelection<T extends ObjectWithId> {
     /**
@@ -31,6 +44,8 @@ export interface TableActionSelection<T extends ObjectWithId> {
     /** What 'select all' contained when the menu opened, without a count while that is still loading. The table can load other rows while the menu stays open. */
     shownInverseSelection?: { loadedIds: string[]; count: number | null };
     onStaleSelection?: () => void;
+    /** Keep the resolved selection across page reloads while an action dialog is open. */
+    rememberSelection?: (ids: string[]) => void;
 
     // Manually selected rows that are already in memory
     markedRows: Map<string, T>;

@@ -1,11 +1,11 @@
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
-import { AsyncTableAction } from '#tables/classes/TableAction.ts';
+import { AsyncTableAction, getSelectionIdFilter } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { ComponentWithProperties, useFocused, usePresent } from '@stamhoofd/browser-navigation';
-import { isEqualFilter, LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
+import { CountFilteredRequest, isEqualFilter, LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
 import { sleep } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, onScopeDispose, ref, shallowRef, watch, watchEffect } from 'vue';
@@ -94,6 +94,7 @@ export function useTableSelection<Value extends TableListable>(
     // A bulk read may reset the page before it can report a stale selection.
     // Only a new choice or query should detach that check from the current selection.
     let selectionRevision = 0;
+    let resolvedIds: Set<string> | undefined;
     // A sync can replace the entire page while the filter and exclusions stay the same.
     let exclusionPage: (() => Promise<boolean>) | undefined;
     watch(() => props.tableObjectFetcher.staleSelectionGeneration, () => {
@@ -137,6 +138,7 @@ export function useTableSelection<Value extends TableListable>(
     watch([() => props.tableObjectFetcher.filter, () => props.tableObjectFetcher.searchQuery], () => {
         selectionRevision++;
         exclusionPage = undefined;
+        resolvedIds = undefined;
         if (!markedRowsAreSelected.value && markedRows.size && !lastExclusion.value) {
             marksOutsideFilter.value = null;
         }
@@ -161,14 +163,15 @@ export function useTableSelection<Value extends TableListable>(
         const retained = retainedSortPage;
         retainedSortPage = undefined;
         resetMarkedCount();
-        if ((!grouped.value && !selectedInGroup.value) || !markedRows.size) {
+        const snapshot = resolvedIds;
+        if ((!grouped.value && !selectedInGroup.value) || (!markedRows.size && !snapshot)) {
             return;
         }
 
         const table = props.tableObjectFetcher;
         const ids = [...markedRows.value.keys()];
         const checkExclusions = exclusionPage;
-        if (!checkExclusions && table.totalFilteredCount === values.value.length) {
+        if (!snapshot && !checkExclusions && table.totalFilteredCount === values.value.length) {
             const loaded = new Set(values.value.map(row => row.id));
             const outside = new Set(ids.filter(id => !loaded.has(id)));
             excludedExplicitIds.value = outside;
@@ -196,10 +199,39 @@ export function useTableSelection<Value extends TableListable>(
             try {
                 // Reloading after a stale exclusion count could select a replacement order.
                 // Validate inverse selections against the original page below.
-                count = outside
-                    ? await table.fetchGroupCount({ id: { $in: ids } }, signal, id => outside.delete(id))
-                    : await table.fetchGroupCount({ id: { $in: ids } }, signal, undefined, 'preserve-selection');
+                if (snapshot) {
+                    // Closing a dialog without saving must be as safe as completing it.
+                    const query = new CountFilteredRequest({ filter: table.filter, search: table.searchQuery });
+                    const remaining = new Set<string>();
+                    const exclusions = new Set(ids);
+                    count = 0;
+                    const total = await table.objectFetcher.fetchCount(query, {
+                        signal, versionSignal: table.loadSignal, uncollapsedQuery: query,
+                        onMatch: (id) => {
+                            if (exclusions.has(id)) {
+                                count++;
+                            } else if (snapshot.has(id)) {
+                                remaining.add(id);
+                            }
+                        },
+                    });
+                    if (signal.aborted || snapshot !== resolvedIds) {
+                        return;
+                    }
+                    if (total !== remaining.size + count) {
+                        staleExclusions.value = true;
+                        return;
+                    }
+                    resolvedIds = remaining;
+                } else {
+                    count = outside
+                        ? await table.fetchGroupCount({ id: { $in: ids } }, signal, id => outside.delete(id))
+                        : await table.fetchGroupCount({ id: { $in: ids } }, signal, undefined, 'preserve-selection');
+                }
             } catch (error) {
+                if (snapshot && !signal.aborted && snapshot === resolvedIds) {
+                    staleExclusions.value = true;
+                }
                 if (outside && previous && !signal.aborted && previous.search === table.searchQuery
                     && isEqualFilter(previous.filter, table.filter) && await previous.validate() && !signal.aborted) {
                     const unknown = excludedExplicitIds.value;
@@ -219,7 +251,7 @@ export function useTableSelection<Value extends TableListable>(
             // The first page may arrive during the exclusion count. A scan can replace
             // one of its matches without changing the total.
             if (!outside) {
-                if (checkExclusions && checkExclusions !== table.selectionVersionCheck) {
+                if (!snapshot && checkExclusions && checkExclusions !== table.selectionVersionCheck) {
                     const current = await checkExclusions();
                     if (signal.aborted || checkExclusions !== exclusionPage) {
                         return;
@@ -250,6 +282,9 @@ export function useTableSelection<Value extends TableListable>(
                         staleExclusions.value = true;
                     }
                     return;
+                }
+                if (snapshot && !signal.aborted) {
+                    exclusionPage = validate;
                 }
             }
             marksOutsideFilter.value = ids.length - count;
@@ -468,6 +503,7 @@ export function useTableSelection<Value extends TableListable>(
         }
         exclusionPage = undefined;
         selectionRevision++;
+        resolvedIds = undefined;
         staleExclusions.value = false;
         resetMarkedCount();
         markedRowsAreSelected.value = !selected;
@@ -605,7 +641,7 @@ export function useTableSelection<Value extends TableListable>(
                 customMarkedRowsSelected = true;
             }
 
-            const idFilter = getSelectionIdFilter(customMarkedRows);
+            const idFilter = getSelectionIdFilter(customMarkedRows.map(row => row.id), true);
             const filter = customMarkedRowsSelected
                 ? (forceFilter ? mergeFilters([idFilter, props.tableObjectFetcher.filter]) : idFilter)
                 : mergeFilters([props.tableObjectFetcher.filter, customMarkedRows.length ? { $not: idFilter } : null]);
@@ -625,6 +661,11 @@ export function useTableSelection<Value extends TableListable>(
                 isPageCurrent,
                 isRowCollapsed,
                 invalidateQuery,
+                rememberSelection: (ids) => {
+                    if (!markedRowsAreSelected.value && revision === selectionRevision && !staleExclusions.value) {
+                        resolvedIds = new Set(ids);
+                    }
+                },
                 onStaleSelection: () => {
                     if (!markedRowsAreSelected.value && revision === selectionRevision
                         && markedRows.size === customMarkedRows.length && customMarkedRows.every(row => markedRows.value.has(row.id))) {
@@ -1050,6 +1091,7 @@ export function useTableSelection<Value extends TableListable>(
 
     function setInvisibleSelectionValue(value: Value, selected: boolean, range = false) {
         selectionRevision++;
+        resolvedIds = undefined;
         pendingMenu?.abort();
         if (staleExclusions.value || (lastExclusion.value && (lastExclusion.value.queryChanged || !countController.value || !markedRows.value.has(value.id)))) {
             // A new choice must not carry an unconfirmed inverse selection into another query.
@@ -1104,18 +1146,4 @@ export function useTableSelection<Value extends TableListable>(
         buildSelectionObject, buildMenuSelection, getExpectedSelectionLength,
         visibleRows, getSelectionValue, isRowFocused, resetRange, toggleRow, onClickRow, onRightClickRow,
     };
-}
-
-// The SQL filter compiler accepts at most 1,000 values per $in.
-function getSelectionIdFilter(rows: TableListable[]): StamhoofdFilter {
-    const ids = rows.map(row => row.id);
-    const limit = 1000;
-    if (ids.length <= limit) {
-        return { id: { $in: ids } };
-    }
-    const parts: StamhoofdFilter[] = [];
-    for (let start = 0; start < ids.length; start += limit) {
-        parts.push({ id: { $in: ids.slice(start, start + limit) } });
-    }
-    return { $or: parts };
 }

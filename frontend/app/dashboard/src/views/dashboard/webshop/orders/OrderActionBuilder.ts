@@ -13,10 +13,10 @@ import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { FetchAllOptions } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
-import { AsyncTableAction, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
+import { AsyncTableAction, getSelectionIdFilter, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { ExcelWorkbookFilter, Platform, PrivateOrderWithTickets, PrivatePayment } from '@stamhoofd/structures';
-import { BalanceItemRelationType, EmailRecipientSubfilter, LimitedFilteredRequest, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
+import { BalanceItemRelationType, EmailRecipientSubfilter, LimitedFilteredRequest, mergeFilters, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { MailchimpSyncRequest, MailchimpSyncType } from '@stamhoofd/structures/mailchimp/MailchimpSyncRequest.js';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
@@ -100,6 +100,9 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         const checkMembership = matches !== null && selection.markedRowsAreSelected === false;
         let version = await tickets.getChangeToken(checkMembership);
         const result = await super.getSelection(selection, options);
+        if (checkMembership && result.items.length) {
+            selection.rememberSelection?.(result.items.map(order => order.id));
+        }
         // Detail views may hold tickets from before the action captured its change token.
         if (!result.wereItemsFetched && result.items.length) {
             syncSignal.throwIfAborted();
@@ -151,22 +154,6 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         ticketRefreshers.set(result.items, refresh);
         return result;
     }
-}
-
-// Recipient actions forward a filter directly, so they bypass the checks when fetching selected rows.
-async function canUseRecipientFilter(selection: TableActionSelection<PrivateOrder>) {
-    if (selection.markedRowsAreSelected !== false || selection.fetcher.preserveExplicitSelection !== 'local') {
-        return true;
-    }
-    if (selection.isPageCurrent === null) {
-        return false;
-    }
-    if (selection.isPageCurrent && !await selection.isPageCurrent()) {
-        selection.onStaleSelection?.();
-        selection.invalidateQuery?.(true);
-        return false;
-    }
-    return true;
 }
 
 export class OrderActionBuilder {
@@ -344,8 +331,9 @@ export class OrderActionBuilder {
                 priority: 10,
                 groupIndex: 3,
                 handler: async (selection: TableActionSelection<PrivateOrder>) => {
-                    if (await canUseRecipientFilter(selection)) {
-                        await this.openMail(selection);
+                    const recipients = await this.getRecipients(selection);
+                    if (recipients) {
+                        await this.openMail(recipients);
                     }
                 },
             }),
@@ -382,8 +370,9 @@ export class OrderActionBuilder {
                         priority: 7,
                         groupIndex: 3,
                         handler: async (selection: TableActionSelection<PrivateOrder>) => {
-                            if (await canUseRecipientFilter(selection)) {
-                                await this.syncWithMailchimp(selection);
+                            const recipients = await this.getRecipients(selection);
+                            if (recipients) {
+                                await this.syncWithMailchimp(recipients);
                             }
                         },
                     })]
@@ -404,6 +393,42 @@ export class OrderActionBuilder {
                 },
             }),
         ];
+    }
+
+    private async getRecipients(selection: TableActionSelection<PrivateOrder>) {
+        const pin = filterNeedsTickets(selection.filter.filter);
+        if (selection.fetcher.preserveExplicitSelection !== 'local' || (!pin && selection.markedRowsAreSelected !== false)) {
+            return selection;
+        }
+        if (selection.isPageCurrent === null) {
+            return;
+        }
+        // The server can still be waiting for local scans. Resolve ticket filters on this device.
+        const ids: string[] = [];
+        if (pin) {
+            const signal = this.webshopManager.syncSignal;
+            const count = await selection.fetcher.fetchCount(selection.filter, {
+                signal, versionSignal: new AbortController().signal, uncollapsedQuery: selection.filter,
+                onMatch: id => ids.push(id),
+            });
+            signal.throwIfAborted();
+            if (count !== ids.length) {
+                return;
+            }
+        }
+        if (selection.isPageCurrent && !await selection.isPageCurrent()) {
+            selection.onStaleSelection?.();
+            selection.invalidateQuery?.(true);
+            return;
+        }
+        if (!pin) {
+            return selection;
+        }
+        if (!ids.length) {
+            return;
+        }
+        const filter = mergeFilters([OrderRequiredFilterHelper.getDefault(this.webshopManager.preview.id), getSelectionIdFilter(ids, true)]);
+        return { ...selection, filter: new LimitedFilteredRequest({ filter, limit: selection.filter.limit }) };
     }
 
     async syncWithMailchimp(selection: TableActionSelection<PrivateOrder>) {
