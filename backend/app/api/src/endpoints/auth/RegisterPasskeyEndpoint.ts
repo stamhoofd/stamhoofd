@@ -2,7 +2,7 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
-import { WebauthnChallenge, WebauthnCredential } from '@stamhoofd/models';
+import { WebauthnChallenge, WebauthnChallengePurpose, WebauthnCredential } from '@stamhoofd/models';
 import type { MFAEnrollmentResult } from '@stamhoofd/structures';
 import { MFAMethodType, WebauthnRegistrationRequest } from '@stamhoofd/structures';
 
@@ -47,7 +47,10 @@ export class RegisterPasskeyEndpoint extends Endpoint<Params, Query, Body, Respo
             });
         }
 
-        const challenge = await WebauthnChallenge.consumeForUser(user.id);
+        const challenge = await WebauthnChallenge.consumeForUser(
+            user.id,
+            WebauthnChallengePurpose.PasskeyRegistration,
+        );
         if (!challenge) {
             throw new SimpleError({
                 code: 'invalid_challenge',
