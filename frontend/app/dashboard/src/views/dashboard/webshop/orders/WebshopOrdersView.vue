@@ -612,11 +612,13 @@ function onDeleteOrders(_orders: PrivateOrder[]) {
 function resetForTicketFilter() {
     if (featureEnabled('table-list-view') && filterNeedsTickets(tableObjectFetcher.filter)) {
         tableObjectFetcher.reset(false, true);
+        return true;
     }
+    return false;
 }
 
 function onNewTickets(tickets: TicketPrivate[]) {
-    if (objectFetcher.isWaitingForInternet) {
+    if (objectFetcher.isWaitingForInternet || resetForTicketFilter()) {
         return;
     }
 
@@ -639,13 +641,12 @@ function onNewTickets(tickets: TicketPrivate[]) {
             order.addTickets(orderTickets);
         }
     }
-    resetForTicketFilter();
 }
 
 function onNewTicketPatches(patches: AutoEncoderPatchType<TicketPrivate>[]) {
-    console.log('Received new tickets from network');
-    PrivateOrderWithTickets.addTicketPatches(tableObjectFetcher.objects, patches);
-    resetForTicketFilter();
+    if (!resetForTicketFilter()) {
+        PrivateOrderWithTickets.addTicketPatches(tableObjectFetcher.objects, patches);
+    }
     return Promise.resolve();
 }
 

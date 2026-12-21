@@ -1791,9 +1791,13 @@ export class OrdersStore {
         const latest = stored ? this.orderPayments(stored.order) : new Map<string, PrivatePayment>();
         const synced = snapshot && (stored?.syncRevision ?? 0) > snapshot.revision;
         if (overlap && snapshot?.verify) {
-            if (synced && stored && stored.order.status !== order.status && stored.order.updatedAt.getTime() === order.updatedAt.getTime()) {
-                snapshot.verify.set(order.id, snapshot.invalidations.get(order.id) ?? null);
-                return;
+            if (synced && stored && stored.order.updatedAt.getTime() === order.updatedAt.getTime()) {
+                // Changes to the time slot, checkout method or payment method can move the group within the same second.
+                const encode = (value: PrivateOrder) => JSON.stringify(value.data.encode({ version: Version, medium: EncodeMedium.Database }));
+                if (stored.order.status !== order.status || encode(stored.order) !== encode(order)) {
+                    snapshot.verify.set(order.id, snapshot.invalidations.get(order.id) ?? null);
+                    return;
+                }
             }
             // The response can predate either an added payment or a removed refund.
             const incoming = this.orderPayments(order);

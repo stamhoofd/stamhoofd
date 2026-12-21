@@ -1191,6 +1191,26 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it('checks a changed time slot when two tabs sync the same second', async () => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const fresh = displayed.clone();
+        fresh.data.timeSlot = WebshopTimeSlot.create({ date: new Date(2026, 11, 21), startTime: 480, endTime: 540 });
+        vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValue(fresh.clone());
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValue(fresh.clone());
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await second.orders.fetchById(displayed.id);
+            await onResultsReceived([displayed.clone()]);
+        });
+        try {
+            await manager.orders.fetchAllUpdated();
+            expect((await store.get(displayed.id))?.data.timeSlot?.startTime).toBe(480);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        } finally {
+            second.database.close();
+        }
+    });
+
     it('does not restore an order deleted between full sync pages after clearing a newer revision', async () => {
         const { manager, store, displayed } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);

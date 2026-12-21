@@ -6,6 +6,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import EditWebshopLinkView from './edit/EditWebshopLinkView.vue';
+import WebshopSeatingView from './orders/WebshopSeatingView.vue';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { WebshopManager } from './WebshopManager';
@@ -97,4 +98,24 @@ test('warns when changing an existing webshop link despite a payment marker on t
     });
     await expect.element(page.getByText($t('%45'))).toBeVisible();
     expect(refresh).not.toHaveBeenCalled();
+});
+
+test('keeps deletion events intact for listeners after the seating view', async () => {
+    const { manager, context, orders } = await setupOrders();
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: manager.preview.id }));
+    vi.spyOn(manager, 'getAllOrdersWithPatchedTickets').mockResolvedValue([]);
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    render(WebshopSeatingView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context, $organizationManager: new OrganizationManager(context), reactive_navigation_present: vi.fn() },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { LoadingViewTransition: true },
+        },
+    });
+    const received = vi.fn();
+    manager.orders.eventBus.addListener(received, 'deleted', received);
+    onTestFinished(() => manager.orders.eventBus.removeListener(received));
+    await manager.orders.eventBus.sendEvent('deleted', [orders[0]]);
+    expect(received).toHaveBeenCalledExactlyOnceWith([orders[0]], 'deleted');
 });
