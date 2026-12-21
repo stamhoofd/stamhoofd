@@ -593,6 +593,14 @@ describe('searching the member filters in the compact filter sheet', () => {
         expect(await search('adres')).toEqual([$t('%wT'), $t('%7b'), $t('%7p'), $t('%7q'), $t('%1PP'), $t('%c')]);
     });
 
+    test('“ge” only finds filters with “ge” in their name, not all filters of the groups that start with “ge”', async () => {
+        const results = await search('ge');
+
+        expect(results).toContain($t('%1PP'));
+        expect(results).not.toContain($t('%7o'));
+        expect(results.filter(label => !label.toLocaleLowerCase().includes('ge'))).toEqual([]);
+    });
+
     test('“gsm” finds the phone numbers', async () => {
         expect(await search('gsm')).toEqual([$t('%7c'), $t('%7d')]);
     });

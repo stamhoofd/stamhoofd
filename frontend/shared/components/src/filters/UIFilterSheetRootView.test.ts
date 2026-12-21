@@ -121,6 +121,14 @@ describe('UIFilterSheetRootView', () => {
         expect(sections()).toEqual([{ title: undefined, items: ['Naam', 'E-mailadres'] }]);
     });
 
+    test('finds a group by its title only from the start of a word', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('gegevens');
+
+        expect(sections()).toEqual([]);
+    });
+
     test('finds a filter by its keywords, also inside a relation', async () => {
         await open(readFilter(null));
 
