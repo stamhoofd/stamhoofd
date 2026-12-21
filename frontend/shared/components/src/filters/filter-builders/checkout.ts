@@ -5,7 +5,7 @@ import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from '../NumberUIFilter';
 import type { UIFilterBuilders } from '../UIFilter';
-import { getFilterBuildersForRecordCategories } from './record-categories';
+import { getFilterBuilderGroupsForRecordCategories } from './record-categories';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
 import { getFilterBuildersForOptionMenus } from './option-menus';
 
@@ -135,9 +135,8 @@ export function useCheckoutInMemoryFilterBuilders() {
             icon: 'category',
             builderGroups: [
                 { builders: all },
-                // Relation filters come before the questionnaires: a questionnaire group has no wrapper and would otherwise read their filters first
                 { title: $t('%HQ'), builders: [getCartFilterBuilder(webshop)] },
-                { title: $t('%8i'), builders: getFilterBuildersForRecordCategories(categories) },
+                ...getFilterBuilderGroupsForRecordCategories(categories),
             ],
         });
         return [root, ...root.builders];

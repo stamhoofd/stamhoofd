@@ -11,7 +11,7 @@ import type { UIFilterBuilders } from '../UIFilter';
 import { getCartFilterBuilder } from './checkout';
 import { simpleMultipleChoiceFilterFactory } from './helpers';
 import { PaymentFilterBuilders } from './payments';
-import { getFilterBuildersForRecordCategories } from './record-categories';
+import { getFilterBuilderGroupsForRecordCategories } from './record-categories';
 import { NumberFilterFormat } from '#filters/NumberFilterFormat.ts';
 import { orderStatusGroup } from '#webshops/orderListMetadata';
 
@@ -237,9 +237,8 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
         builderGroups: [
             { builders },
             { title: $t('%ZlW'), builders: customerData },
-            // Relation filters come before the questionnaires: a questionnaire group has no wrapper and would otherwise read their filters first
             { title: $t('%HQ'), builders: relations },
-            { title: $t('%8i'), builders: getFilterBuildersForRecordCategories(preview.meta.allRecordCategories) },
+            ...getFilterBuilderGroupsForRecordCategories(preview.meta.allRecordCategories),
         ],
     });
     return [root, ...root.builders];

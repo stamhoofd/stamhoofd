@@ -2,10 +2,12 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { FilterWrapperMarker, PropertyFilter, RecordCategory, RecordSettings, RecordType, TranslatedString } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { getFilterBuildersForRecordCategories } from '../filter-builders/record-categories';
+import { getFilterBuilderGroupsForRecordCategories } from '../filter-builders/record-categories';
 import { GroupUIFilterBuilder } from '../GroupUIFilter';
-import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilter, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
-import { NumberFilterBuilder, NumberUIFilter } from '../NumberUIFilter';
+import type { MultipleChoiceUIFilter } from '../MultipleChoiceUIFilter';
+import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
+import type { NumberUIFilter } from '../NumberUIFilter';
+import { NumberFilterBuilder } from '../NumberUIFilter';
 import { buildPropertyFilter, OptionalFor } from '../PropertyFilterChoices';
 import { UINumberFilterMode } from '../UINumberFilterMode';
 import PropertyFilterPills from './PropertyFilterPills.vue';
@@ -22,7 +24,7 @@ const statusBuilder = new MultipleChoiceFilterBuilder({
 });
 // Created in each test: the questionnaire builders translate their option names when they are created
 function createRecordBuilders() {
-    return getFilterBuildersForRecordCategories([medical]);
+    return getFilterBuilderGroupsForRecordCategories([medical]).flatMap(group => group.builders);
 }
 
 function age(mode: UINumberFilterMode, value: number): StamhoofdFilter {
@@ -33,7 +35,7 @@ function age(mode: UINumberFilterMode, value: number): StamhoofdFilter {
 }
 
 function allergiesChecked(): StamhoofdFilter {
-    const recordBuilder = (createRecordBuilders()[0] as GroupUIFilterBuilder).builders[0] as MultipleChoiceFilterBuilder;
+    const recordBuilder = createRecordBuilders()[0] as MultipleChoiceFilterBuilder;
     const filter = recordBuilder.create();
     filter.selectedOptions = recordBuilder.multipleChoiceOptions.filter(option => option.value === true);
     return filter.build();

@@ -10,7 +10,7 @@ import { Formatter } from '@stamhoofd/utility';
 import type { MaybeRefOrGetter } from 'vue';
 import { computed, toValue } from 'vue';
 import { DateFilterBuilder } from './DateUIFilter';
-import { getFilterBuildersForRecordCategories } from './filter-builders/record-categories';
+import { getFilterBuilderGroupsForRecordCategories } from './filter-builders/record-categories';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import { NumberFilterFormat } from './NumberFilterFormat';
@@ -329,7 +329,7 @@ export function useRegisterItemFilterBuilders() {
             icon: 'category',
             builderGroups: [
                 { builders: all },
-                { title: $t('%8i'), builders: getFilterBuildersForRecordCategories(group.settings.recordCategories) },
+                ...getFilterBuilderGroupsForRecordCategories(group.settings.recordCategories),
             ],
         });
         return [root, ...root.builders];
@@ -1061,7 +1061,7 @@ export function useEventNotificationInMemoryFilterBuilders() {
             icon: 'category',
             builderGroups: [
                 { builders: all },
-                { title: $t('%8i'), builders: type ? getFilterBuildersForRecordCategories(type.recordCategories) : [] },
+                ...(type ? getFilterBuilderGroupsForRecordCategories(type.recordCategories) : []),
             ],
         });
         return [root, ...root.builders];

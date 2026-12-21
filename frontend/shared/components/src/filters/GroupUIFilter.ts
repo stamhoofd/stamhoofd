@@ -310,7 +310,7 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
             return null;
         }
         const group = this.andOrGroupBuilder.fromFilter((filter as StamhoofdNotFilter).$not);
-        // A group that only knows some of the filters, such as one questionnaire inside the filters of a member, leaves
+        // A group that only knows some of the filters, such as Naam inside the filters of a member, leaves
         // the filter to a group that knows all of them
         if (!(group instanceof GroupUIFilter) || group.filters.length === 0 || containsUnknownFilter(group)) {
             return null;
