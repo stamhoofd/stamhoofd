@@ -3,7 +3,7 @@ import type { RequestBag } from '@stamhoofd/common-networking';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { LimitedFilteredRequest, OrderStatus, PrivateOrder } from '@stamhoofd/structures';
+import { LimitedFilteredRequest, OrderStatus, PrivateOrder, SortItemDirection } from '@stamhoofd/structures';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { WebshopManager } from './WebshopManager';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
@@ -662,4 +662,21 @@ it.each(['request', 'verification'])('keeps the recovery marker when closing dur
     }
     expect(open).not.toHaveBeenCalled();
     expect(await orders.paymentInvalidation(confirmed.id, undefined, 'storage-only')).toBeTruthy();
+});
+
+it.each(['orders', 'tickets'])('prioritizes denied access to %s over the other download going offline', async (part) => {
+    const { manager, sync, table } = await useTicketOrders();
+    sync.mockRestore();
+    const denied = new SimpleError({ code: 'permission_denied', statusCode: 403, message: 'Access denied' });
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockRejectedValue(part === 'orders' ? denied : offline);
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockRejectedValue(part === 'tickets' ? denied : offline);
+    const read = vi.spyOn(manager, 'streamOrdersWithPatchedTickets');
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.currentEndIndex = 9;
+    await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'permission_denied' });
+    expect(read).not.toHaveBeenCalled();
+    expect(table.objects).toEqual([]);
+    expect(table.objectFetcher.isOffline).toBe(false);
 });

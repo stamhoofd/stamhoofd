@@ -1893,3 +1893,87 @@ it.each(['fetched', 'patched'] as const)('discards an in-flight group count when
     await expect.poll(() => table.totalFilteredCount).toBe(1);
     expect(table.totalCount).toBe(2);
 });
+
+it.each([
+    { source: 'patched', enabled: false, continuation: false },
+    { source: 'fetched', enabled: false, continuation: false },
+    { source: 'patched', enabled: true, continuation: false },
+    { source: 'fetched', enabled: true, continuation: false },
+    { source: 'patched', enabled: true, continuation: true },
+    { source: 'fetched', enabled: false, continuation: true },
+] as const)('shows a $source scan received before publishing an unfiltered page (list enabled: $enabled, continuation: $continuation)', async ({ source, enabled, continuation }) => {
+    const { manager, ticket, other, table, scan } = await useTicketOrders(enabled);
+    table.minimumLimit = 1;
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    if (continuation) {
+        table.setVisible(0, 0);
+        await expect.poll(() => table.objects.length).toBe(1);
+    }
+    const first = table.objects[0];
+    const read = pause();
+    const publish = pause();
+    const stream = manager.streamOrdersWithPatchedTickets.bind(manager);
+    vi.spyOn(manager, 'streamOrdersWithPatchedTickets').mockImplementation(async (options) => {
+        const result = await stream(options);
+        if (options.withTickets !== false) {
+            read.resume();
+            await publish.pending;
+        }
+        return result;
+    });
+    table.setVisible(0, 9);
+    try {
+        await read.pending;
+        expect(table.objects).toHaveLength(continuation ? 1 : 0);
+        await scan(continuation ? other : ticket, source);
+    } finally {
+        publish.resume();
+    }
+    await expect.poll(() => table.objects.length).toBe(2);
+    expect(table.objects.map(order => order.ticketScanStatus)).toEqual(continuation ? ['none', 'all'] : ['all', 'none']);
+    if (continuation) {
+        expect(table.objects[0]).toBe(first);
+    }
+});
+
+it.each([false, true])('recovers an empty offline page after sorting columns (switched back: %s)', async (switchBack) => {
+    const { table, sync, orders, order, grouping, fetcher } = await useTicketOrders(switchBack);
+    const sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    if (switchBack) {
+        table.setSort(sort, grouping);
+    }
+    table.setSort(sort);
+    await orders.clear();
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.currentEndIndex = 9;
+    table.delayFetchUntil = null;
+    await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+    await expect.poll(() => table.totalFilteredCount).toBe(0);
+    sync.mockImplementationOnce(async () => {
+        await orders.putAll([order(1), order(2)]);
+    });
+    fetcher.prepareOnlineRetry!();
+    table.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '1']);
+    expect(sync).toHaveBeenCalledTimes(2);
+    await expect.poll(() => table.totalCount).toBe(2);
+});
+
+it('refreshes the online column total after switching back and searching across tabs', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1100, 800);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    const { table, viewport, orders, third, title } = await useRenderedOrders({ offline: false });
+    vi.mocked(useTableViewPreferences).mock.results.at(-1)!.value.setMode('columns');
+    await expect.poll(() => viewport.querySelector('[data-testid=table-list]')).toBeNull();
+    await expect.poll(() => table.objects.length).toBe(2);
+    await expect.poll(() => table.totalCount).toBe(2);
+    await orders.putAll([third]);
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.objects.length).toBe(3);
+    await expect.poll(() => table.totalCount).toBe(3);
+    await expect.poll(title).toBe('3');
+});

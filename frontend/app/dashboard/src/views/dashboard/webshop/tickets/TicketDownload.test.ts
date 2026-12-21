@@ -1,5 +1,6 @@
 import type { RequestBag } from '@stamhoofd/common-networking';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
+import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
@@ -12,6 +13,7 @@ import { WebshopManager } from '../WebshopManager';
 import OrderView from '../orders/OrderView.vue';
 import WebshopSeatingView from '../orders/WebshopSeatingView.vue';
 import { WebshopTicketsStore } from '../repositories/WebshopTicketsRepo';
+import TicketScannerSetupView from './TicketScannerSetupView.vue';
 import TicketScannerView from './TicketScannerView.vue';
 
 function setup() {
@@ -296,6 +298,26 @@ test('closing the seating plan cancels its pending webshop GET before saving', a
     expect.soft(cancel).toHaveBeenCalledOnce();
     expect.soft(save).not.toHaveBeenCalled();
     expect.soft(open).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+    expect(toasts).toHaveLength(0);
+});
+
+test('closing the scanner setup during its first sync is silent', async () => {
+    const { manager, global, toasts } = setup();
+    const docs = vi.spyOn(LocalizedDomains, 'getDocs').mockReturnValue('https://example.com/tickets');
+    onTestFinished(() => docs.mockRestore());
+    const signal = manager.syncSignal;
+    const sync = vi.spyOn(manager, 'syncAll').mockImplementationOnce(async () => {
+        manager.closeDatabase();
+        signal.throwIfAborted();
+    });
+    const log = vi.spyOn(console, 'error');
+    onTestFinished(async () => {
+        log.mockRestore();
+        await manager.database.delete();
+    });
+    render(TicketScannerSetupView, { props: { webshopManager: manager }, global });
+    await expect.poll(() => sync.mock.settledResults[0]?.type).toBe('rejected');
     expect(log).not.toHaveBeenCalled();
     expect(toasts).toHaveLength(0);
 });
