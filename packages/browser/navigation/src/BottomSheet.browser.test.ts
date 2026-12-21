@@ -831,7 +831,9 @@ describe('BottomSheet', () => {
         const drawn = getOffset()!;
         expect(drawn).toBeGreaterThan(5);
 
-        await touch('touchStart', start.x, start.y);
+        // The middle of the header where it is drawn now; the sheet moves on a little until the touch arrives
+        const grab = pointIn('header', headerHeight / 2);
+        await touch('touchStart', grab.x, grab.y);
         // The animation stops and the inline style holds where the sheet was, moving up: no jump back down or past the top
         expect(surface.getAnimations()).toHaveLength(0);
         const caught = getOffset()!;
@@ -839,12 +841,12 @@ describe('BottomSheet', () => {
         expect(caught).toBeGreaterThan(-20);
 
         // The sheet follows the finger from there
-        await touch('touchMove', start.x, start.y + 30);
+        await touch('touchMove', grab.x, grab.y + 30);
         await nextFrame();
         expect(getOffset()).toBeCloseTo(caught + 30 - 8, 0);
 
         await sleep(150);
-        await touch('touchEnd', start.x, start.y + 30);
+        await touch('touchEnd', grab.x, grab.y + 30);
         await waitForOffset(0);
     });
 
