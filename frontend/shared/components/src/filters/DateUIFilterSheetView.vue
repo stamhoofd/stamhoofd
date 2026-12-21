@@ -5,7 +5,10 @@
                 <DateSelection v-model="value" :label="title" :placeholder="$t('%bM')" :required="false" :invalid="invalid" calendar="click" keep-focus />
             </STMenuField>
         </template>
-        <STMenuItem v-for="option of options" :key="option.key" :label="option.label" check="checkmark" :checked="isDateFilterOperator(option, mode, empty)" @click="choose(option)" />
+        <!-- One operator is no choice, so the view only shows the field -->
+        <template v-if="options.length > 1">
+            <STMenuItem v-for="option of options" :key="option.key" :label="option.label" check="checkmark" :checked="isDateFilterOperator(option, mode, empty)" @click="choose(option)" />
+        </template>
     </STMenu>
 </template>
 
