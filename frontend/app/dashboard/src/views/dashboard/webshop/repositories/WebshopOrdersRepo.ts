@@ -278,8 +278,9 @@ export class WebshopOrdersRepo {
                     throw new StalePaymentError();
                 }
             } catch (error) {
+                const pendingTokens = this.store.pendingPaymentTokens();
                 for (const id of pending) {
-                    if (!this.store.needsPaymentRefresh(id) && !await this.store.paymentInvalidation(id)) {
+                    if (!this.store.needsPaymentRefresh(id) && !await this.store.paymentInvalidation(id, pendingTokens)) {
                         await this.store.invalidatePayments([id], { baseRevision: snapshot.revision, payments: new Map() });
                     }
                 }
@@ -535,8 +536,11 @@ export class WebshopOrdersRepo {
 
         const unresolved = new Set<string>();
         const markers = new Map<string, string | null>();
+        // A recovery started before this PATCH must not acknowledge the new conflict.
+        await this.store.invalidatePayments([...conflicts], { baseRevision: snapshot.revision, payments: new Map() });
+        const conflictTokens = this.store.pendingPaymentTokens();
         for (const id of conflicts) {
-            markers.set(id, await this.store.paymentInvalidation(id, pendingTokens));
+            markers.set(id, await this.store.paymentInvalidation(id, conflictTokens));
             accepted.delete(id);
         }
         await this.verifyBatches(markers, accepted).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
@@ -1362,13 +1366,13 @@ export class OrdersStore {
     /** Browsers without Web Locks use one key per failed write. Index those keys once per read. */
     pendingPaymentTokens() {
         const pending = new Map<string, string[]>();
-        if (navigator.locks || !Storage.keyValue.keysWithPrefix) {
+        if (!Storage.keyValue.keysWithPrefix) {
             return pending;
         }
         try {
             for (const key of Storage.keyValue.keysWithPrefix(this.paymentInvalidationKey(''))) {
                 const [orderKey, token] = key.split(':pending:');
-                if (!token || key.endsWith(':recovered')) {
+                if (!token || key.endsWith(':recovered') || OrdersStore.recoveredPayments.get(key) === token) {
                     continue;
                 }
                 const tokens = pending.get(orderKey) ?? [];
@@ -1415,14 +1419,19 @@ export class OrdersStore {
     private async clearPaymentInvalidation(id: string, invalidation: string) {
         const key = this.paymentInvalidationKey(id);
         try {
-            if (!navigator.locks && Storage.keyValue.keysWithPrefix) {
+            if (invalidation.includes('write-')) {
                 // A writer may publish after a different tab has already confirmed its own token.
                 const legacy: string[] = [];
                 for (const token of invalidation.split(',')) {
                     if (token.startsWith('write-')) {
                         const pending = key + ':pending:' + token;
-                        await Storage.keyValue.setItem(pending + ':recovered', token);
-                        await Storage.keyValue.removeItem(pending);
+                        try {
+                            await Storage.keyValue.setItem(pending + ':recovered', token);
+                            await Storage.keyValue.removeItem(pending);
+                        } catch (error) {
+                            OrdersStore.recoveredPayments.set(pending, token);
+                            reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
+                        }
                     } else {
                         legacy.push(token);
                     }
@@ -1476,7 +1485,7 @@ export class OrdersStore {
         try {
             const key = this.paymentInvalidationKey(id);
             const suffix = pending.token.startsWith('write-') ? ':pending:' + pending.token : '';
-            recovered = await Storage.keyValue.getItem(key + suffix + ':recovered');
+            recovered = OrdersStore.recoveredPayments.get(key + suffix) ?? await Storage.keyValue.getItem(key + suffix + ':recovered');
         } catch {
             return false;
         }

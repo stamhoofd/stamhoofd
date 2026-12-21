@@ -2273,6 +2273,73 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    function withoutWebLocks() {
+        vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: undefined } }));
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+    }
+
+    it.each([true, false])('protects a conflicting payment PATCH during an older recovery (locks: %s)', async (locks) => {
+        const { manager, store, displayed, payment } = await usePaymentSelection(true);
+        if (!locks) {
+            withoutWebLocks();
+        }
+        const snapshot = await manager.orders.paymentSnapshot([displayed], [payment.id]);
+        await store.putAll([displayed.clone()], { snapshot: await store.paymentSnapshot() });
+        await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        const before = await store.paymentInvalidation(displayed.id);
+        const paid = displayed.clone();
+        paid.payments[0].status = PaymentStatus.Succeeded;
+        paid.updatePricePaid();
+        const read = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            const unresolved = await manager.orders.updatePayments([displayed.id], new Map([[payment.id, paid.payments[0]]]), snapshot);
+            expect(unresolved.has(displayed.id)).toBe(true);
+            return displayed.clone();
+        }).mockRejectedValueOnce(new Error('Verification unavailable')).mockResolvedValueOnce(paid);
+        await expect(manager.orders.fetchById(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        expect(read).toHaveBeenCalledTimes(2);
+        expect(await store.paymentInvalidation(displayed.id)).not.toBe(before);
+        await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        expect((await manager.orders.fetchById(displayed.id))?.openBalance).toBe(0);
+    });
+
+    it('acknowledges two failed writes when only the first confirmation fits in storage', async () => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        withoutWebLocks();
+        for (let i = 0; i < 2; i++) {
+            await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        }
+        const set = Storage.keyValue.setItem.bind(Storage.keyValue);
+        let acknowledgements = 0;
+        const write = vi.spyOn(Storage.keyValue, 'setItem').mockImplementation(async (key, value) => {
+            if (key.endsWith(':recovered') && ++acknowledgements === 2) {
+                throw new DOMException('Full', 'QuotaExceededError');
+            }
+            await set(key, value);
+        });
+        onTestFinished(() => write.mockRestore());
+        vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+        await manager.orders.fetchById(displayed.id);
+        expect(acknowledgements).toBe(2);
+        expect((await store.get(displayed.id))?.id).toBe(displayed.id);
+        await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
+    });
+
+    it('reads pending payments after a reload with Web Locks', async () => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        withoutWebLocks();
+        await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        manager.database.setUnsavedPayments(displayed.id, null);
+        vi.unstubAllGlobals();
+        await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+        await manager.orders.fetchById(displayed.id);
+        expect(await store.paymentMarkerIds()).toEqual(new Set());
+        expect((await store.get(displayed.id))?.id).toBe(displayed.id);
+    });
+
     it('does not acknowledge a failed status change during recovery of an older payment', async () => {
         const { manager, displayed, store } = await usePaymentSelection(true);
         const key = manager.database.databaseName + ':payment-refresh:' + displayed.id;
@@ -2371,10 +2438,7 @@ describe('Local webshop order sorting', () => {
         const update = { baseRevision: 0, payments: new Map() };
         const concurrent = view.startsWith('concurrent');
         if (view.endsWith('without locks')) {
-            vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: undefined } }));
-            onTestFinished(() => {
-                vi.unstubAllGlobals();
-            });
+            withoutWebLocks();
         }
         if (!concurrent) {
             await store.invalidatePayments([displayed.id], update);
@@ -2929,13 +2993,10 @@ describe('Local webshop order sorting', () => {
         expect(published.mock.calls[0][0]).toHaveLength(ids.length);
     });
 
-    it.each(['filtered export', 'list and count', 'before payment', 'export without locks'])('reads recovery markers linearly in the same tab (%s)', async (mode) => {
+    it.each(['filtered export', 'list and count', 'before payment', 'export without locks', 'reload without locks'])('reads recovery markers linearly in the same tab (%s)', async (mode) => {
         const { manager, store, displayed, selection, fetcher } = await usePaymentSelection(true);
-        if (mode === 'export without locks') {
-            vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: undefined } }));
-            onTestFinished(() => {
-                vi.unstubAllGlobals();
-            });
+        if (mode.endsWith('without locks')) {
+            withoutWebLocks();
         }
         const orders = Array.from({ length: 24 }, (_, i) => {
             const order = displayed.clone();
@@ -2969,6 +3030,16 @@ describe('Local webshop order sorting', () => {
         const request = new LimitedFilteredRequest({
             limit: 30, sort: selection(true).filter.sort, filter: { amountToPay: { $gt: 0 } },
         });
+        if (mode === 'reload without locks') {
+            for (const id of ids) {
+                manager.database.setUnsavedPayments(id, null);
+            }
+            batch.mockRejectedValueOnce(new Error('Verification offline'));
+            await expect(manager.orders.refreshInvalidatedCandidates(new Set(ids))).rejects.toMatchObject({ code: 'loading_failed' });
+            expect(batch).toHaveBeenCalledOnce();
+            expect(scans.mock.calls.length).toBeLessThan(12);
+            return;
+        }
         if (mode === 'list and count') {
             const signal = new AbortController().signal;
             const [page, total] = await Promise.all([
@@ -2996,7 +3067,7 @@ describe('Local webshop order sorting', () => {
         expect(published.mock.calls[0][0]).toHaveLength(ids.length);
         const acknowledgements = reads.mock.calls.filter(([key]) => key.endsWith(':recovered'));
         expect(acknowledgements.length).toBeLessThanOrEqual(8 * ids.length);
-        if (mode === 'export without locks') {
+        if (mode.endsWith('without locks')) {
             expect(scans.mock.calls.length).toBeLessThan(12);
         }
     });
