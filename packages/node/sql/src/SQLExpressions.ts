@@ -275,6 +275,14 @@ export class SQLAge implements SQLExpression {
     }
 }
 
+export class SQLYear implements SQLExpression {
+    constructor(readonly date: SQLExpression) {}
+
+    getSQL(options?: SQLExpressionOptions): SQLQuery {
+        return joinSQLQuery(['YEAR(', this.date.getSQL(options), ')']);
+    }
+}
+
 /**
  * DATE_ADD(date, INTERVAL years YEAR), cast to a DATETIME so it can be compared with datetime columns.
  */

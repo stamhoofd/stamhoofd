@@ -3,6 +3,7 @@ import { RelationFilterBuilder } from '#filters/RelationUIFilter.ts';
 import { useRegistrationPeriodsRelationFetcher } from '#filters/relation-fetchers/useRegistrationPeriodsRelationFetcher.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
+import { isMultilingual } from '#members/helpers/isMultilingual.ts';
 import type { Organization } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { FilterWrapperMarker } from '@stamhoofd/structures';
@@ -100,7 +101,10 @@ export function useGetPlatformMembershipsUIFilterBuilders(organization: Organiza
             new GroupUIFilterBuilder({
                 name: $t('%1Oi'),
                 icon: 'links',
-                builders: getMemberBaseFilters(platform.value.config.recordsConfiguration, { groupNameFilters: false }),
+                builders: getMemberBaseFilters(platform.value.config.recordsConfiguration, {
+                    groupNameFilters: false,
+                    showLanguage: isMultilingual(organization, platform.value),
+                }),
                 wrapper: {
                     member: FilterWrapperMarker,
                 },

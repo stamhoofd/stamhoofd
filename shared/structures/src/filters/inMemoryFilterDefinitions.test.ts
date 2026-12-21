@@ -1,6 +1,10 @@
 import { compileToInMemoryFilter } from './InMemoryFilter.js';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
-import { privateOrderWithTicketsFilterCompilers } from './inMemoryFilterDefinitions.js';
+import {
+    memberWithRegistrationsBlobInMemoryFilterCompilers,
+    privateOrderWithTicketsFilterCompilers,
+} from './inMemoryFilterDefinitions.js';
+import { MemberDetails } from '../members/MemberDetails.js';
 
 function makeOrder(overrides: Record<string, any> = {}) {
     return {
@@ -266,5 +270,75 @@ describe('privateOrderWithTicketsFilterCompilers', () => {
                 ],
             );
         });
+    });
+});
+
+describe('memberWithRegistrationsBlobInMemoryFilterCompilers', () => {
+    function member(birthDay: Date | null, trackingYear: number | null = null) {
+        return { details: MemberDetails.create({ firstName: 'Jan', birthDay, trackingYear }) };
+    }
+
+    it('filters on the volgjaar instead of the birth year when it is set', () => {
+        const trackedIn2014 = member(new Date('2015-06-15T12:00:00.000Z'), 2014);
+        const trackedWithoutBirthDay = member(null, 2014);
+        const born2014 = member(new Date('2014-06-15T12:00:00.000Z'));
+
+        const equals = compileToInMemoryFilter(
+            { birthYear: 2014 },
+            memberWithRegistrationsBlobInMemoryFilterCompilers,
+        );
+        expect([trackedIn2014, trackedWithoutBirthDay, born2014].map(equals)).toEqual([
+            true,
+            true,
+            true,
+        ]);
+
+        const born2015 = compileToInMemoryFilter(
+            { birthYear: 2015 },
+            memberWithRegistrationsBlobInMemoryFilterCompilers,
+        );
+        expect(born2015(trackedIn2014)).toBe(false);
+    });
+
+    it('filters on the birth year in Brussels time', () => {
+        // Midnight of 1 January 2016 in Brussels is still 2015 in UTC
+        const newYear2016 = member(new Date('2015-12-31T23:00:00.000Z'));
+        const born2015 = member(new Date('2015-06-15T12:00:00.000Z'));
+        const born2014 = member(new Date('2014-06-15T12:00:00.000Z'));
+        const noBirthDay = member(null);
+
+        const equals = compileToInMemoryFilter(
+            { birthYear: 2015 },
+            memberWithRegistrationsBlobInMemoryFilterCompilers,
+        );
+        expect([newYear2016, born2015, born2014, noBirthDay].map(equals)).toEqual([
+            false,
+            true,
+            false,
+            false,
+        ]);
+
+        const atLeast = compileToInMemoryFilter(
+            { birthYear: { $gte: 2015 } },
+            memberWithRegistrationsBlobInMemoryFilterCompilers,
+        );
+        expect([newYear2016, born2015, born2014, noBirthDay].map(atLeast)).toEqual([
+            true,
+            true,
+            false,
+            false,
+        ]);
+
+        // A missing value is smaller than any value, like in the backend
+        const before = compileToInMemoryFilter(
+            { birthYear: { $lt: 2016 } },
+            memberWithRegistrationsBlobInMemoryFilterCompilers,
+        );
+        expect([newYear2016, born2015, born2014, noBirthDay].map(before)).toEqual([
+            false,
+            true,
+            true,
+            true,
+        ]);
     });
 });

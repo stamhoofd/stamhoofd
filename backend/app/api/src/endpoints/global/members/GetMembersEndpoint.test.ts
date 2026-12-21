@@ -2138,6 +2138,183 @@ describe('Endpoint.GetMembersEndpoint', () => {
         });
     });
 
+    describe('Birth date and birth year filtering', () => {
+        async function setup() {
+            const organization = await new OrganizationFactory({ period }).create();
+
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({
+                    level: PermissionLevel.Full,
+                }),
+            }).create();
+
+            const token = await SessionService.createSession(user);
+            const group = await new GroupFactory({ organization, period }).create();
+
+            // Midnight in Brussels, which is still the previous day (and year) in UTC
+            const firstDayOf2015 = await new MemberFactory({
+                birthDay: { year: 2015, month: 1, day: 1 },
+            }).create();
+            const lastDayOf2015 = await new MemberFactory({
+                birthDay: { year: 2015, month: 12, day: 31 },
+            }).create();
+            const firstDayOf2016 = await new MemberFactory({
+                birthDay: { year: 2016, month: 1, day: 1 },
+            }).create();
+
+            const withoutBirthDay = await new MemberFactory({}).create();
+            withoutBirthDay.details.birthDay = null;
+            await withoutBirthDay.save();
+
+            // Born in 2015, but with a volgjaar of 2014 for the age group rules
+            const trackedIn2014 = await new MemberFactory({
+                birthDay: { year: 2015, month: 6, day: 15 },
+            }).create();
+            trackedIn2014.details.trackingYear = 2014;
+            await trackedIn2014.save();
+
+            for (const member of [
+                firstDayOf2015,
+                lastDayOf2015,
+                firstDayOf2016,
+                withoutBirthDay,
+                trackedIn2014,
+            ]) {
+                await new RegistrationFactory({ member, group }).create();
+            }
+
+            return {
+                organization,
+                token,
+                firstDayOf2015,
+                lastDayOf2015,
+                firstDayOf2016,
+                withoutBirthDay,
+                trackedIn2014,
+            };
+        }
+
+        async function fetchMembers(
+            organization: Awaited<ReturnType<typeof setup>>['organization'],
+            token: Token,
+            filter: StamhoofdFilter,
+        ) {
+            const request = Request.get({
+                path: baseUrl,
+                host: organization.getApiHost(),
+                query: new LimitedFilteredRequest({
+                    filter,
+                    limit: 10,
+                }),
+                headers: {
+                    authorization: 'Bearer ' + token.accessToken,
+                },
+            });
+
+            const response = await testServer.test(endpoint, request);
+            expect(response.status).toBe(200);
+            return response.body.results.members;
+        }
+
+        function brusselsDay(year: number, month: number, day: number) {
+            return Formatter.luxon().set({
+                year,
+                month,
+                day,
+                hour: 0,
+                minute: 0,
+                second: 0,
+                millisecond: 0,
+            });
+        }
+
+        test('Members can be filtered on their birth year', async () => {
+            const {
+                organization,
+                token,
+                firstDayOf2015,
+                lastDayOf2015,
+                firstDayOf2016,
+                withoutBirthDay,
+                trackedIn2014,
+            } = await setup();
+
+            expect(
+                await fetchMembers(organization, token, { birthYear: 2015 }),
+            ).toIncludeSameMembers([
+                expect.objectContaining({ id: firstDayOf2015.id }),
+                expect.objectContaining({ id: lastDayOf2015.id }),
+            ]);
+
+            expect(
+                await fetchMembers(organization, token, { birthYear: { $gte: 2016 } }),
+            ).toIncludeSameMembers([expect.objectContaining({ id: firstDayOf2016.id })]);
+
+            // A missing value is smaller than any value, like in the in-memory filters
+            expect(
+                await fetchMembers(organization, token, { birthYear: { $lt: 2016 } }),
+            ).toIncludeSameMembers([
+                expect.objectContaining({ id: firstDayOf2015.id }),
+                expect.objectContaining({ id: lastDayOf2015.id }),
+                expect.objectContaining({ id: withoutBirthDay.id }),
+                expect.objectContaining({ id: trackedIn2014.id }),
+            ]);
+        });
+
+        test('The birth year filter uses the volgjaar when it is set', async () => {
+            const { organization, token, trackedIn2014 } = await setup();
+
+            expect(
+                await fetchMembers(organization, token, { birthYear: 2014 }),
+            ).toIncludeSameMembers([expect.objectContaining({ id: trackedIn2014.id })]);
+
+            expect(await fetchMembers(organization, token, { birthYear: 2015 })).not.toContainEqual(
+                expect.objectContaining({ id: trackedIn2014.id }),
+            );
+        });
+
+        test('Members can be filtered on their birth date', async () => {
+            const {
+                organization,
+                token,
+                firstDayOf2015,
+                lastDayOf2015,
+                firstDayOf2016,
+                withoutBirthDay,
+                trackedIn2014,
+            } = await setup();
+            const day = brusselsDay(2015, 12, 31);
+
+            // The filters that the date filter builds for Op, Voor and Na
+            const on = await fetchMembers(organization, token, {
+                $and: [
+                    { birthDay: { $gte: day.startOf('day').toJSDate() } },
+                    { birthDay: { $lte: day.endOf('day').toJSDate() } },
+                ],
+            });
+            expect(on).toIncludeSameMembers([expect.objectContaining({ id: lastDayOf2015.id })]);
+
+            // A missing value is smaller than any value, like in the in-memory filters
+            const before = await fetchMembers(organization, token, {
+                birthDay: { $lt: day.startOf('day').toJSDate() },
+            });
+            // The birth date filter ignores the volgjaar
+            expect(before).toIncludeSameMembers([
+                expect.objectContaining({ id: firstDayOf2015.id }),
+                expect.objectContaining({ id: withoutBirthDay.id }),
+                expect.objectContaining({ id: trackedIn2014.id }),
+            ]);
+
+            const after = await fetchMembers(organization, token, {
+                birthDay: { $gt: day.endOf('day').toJSDate() },
+            });
+            expect(after).toIncludeSameMembers([
+                expect.objectContaining({ id: firstDayOf2016.id }),
+            ]);
+        });
+    });
+
     describe('Record answer filtering', () => {
         test('A user can filter members on the date of a date record answer', async () => {
             const resources = new Map();

@@ -256,6 +256,16 @@ export function useRegisterItemFilterBuilders() {
                     member: FilterWrapperMarker,
                 },
             }),
+            new NumberFilterBuilder({
+                name: $t('Geboortejaar'),
+                icon: 'calendar',
+                description: $t('Volgjaar indien ingesteld'),
+                keywords: [$t('%7w')],
+                key: 'birthYear',
+                wrapper: {
+                    member: FilterWrapperMarker,
+                },
+            }),
             new MultipleChoiceFilterBuilder({
                 name: $t('%1d'),
                 icon: 'user',

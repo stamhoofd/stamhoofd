@@ -105,6 +105,7 @@ export const memberWithRegistrationsBlobInMemoryFilterCompilers: InMemoryFilterD
         ['age', createInMemoryFilterCompiler('details.defaultAge')],
         ['gender', createInMemoryFilterCompiler('details.gender')],
         ['birthDay', createInMemoryFilterCompiler('details.birthDay')],
+        ['birthYear', createInMemoryFilterCompiler('details.trackedBirthYear')],
         ['missingData', createInMemoryFilterCompiler('details.missingData')],
         [
             'recordAnswers',

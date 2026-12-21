@@ -1,7 +1,8 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { LimitedFilteredRequest, StamhoofdFilter } from '@stamhoofd/structures';
-import { DefaultAgeGroup, Event, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, MemberResponsibility, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { DefaultAgeGroup, Event, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, MemberResponsibility, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, PropertyFilter, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { Language } from '@stamhoofd/types/Language';
 import { Formatter } from '@stamhoofd/utility';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -15,11 +16,13 @@ import { GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
 import type { MultipleChoiceUIFilter } from '../MultipleChoiceUIFilter';
 import { MultipleChoiceFilterBuilder } from '../MultipleChoiceUIFilter';
 import type { RelationUIFilter } from '../RelationUIFilter';
-import { NumberUIFilter } from '../NumberUIFilter';
+import { NumberFilterBuilder, NumberUIFilter } from '../NumberUIFilter';
+import { UINumberFilterMode } from '../UINumberFilterMode';
 import { RelationFilterBuilder } from '../RelationUIFilter';
 import type { UIFilter, UIFilterBuilder } from '../UIFilter';
 import { useBalanceItemRelationFilterBuilders } from '../filterBuilders';
 import type { MemberTableScope } from './members';
+import { useGetPlatformMembershipsUIFilterBuilders } from './platform-memberships';
 import { getMemberFilterBuildersForInheritedRecords, getMemberTableScope, useAdvancedMemberWithRegistrationsBlobUIFilterBuilders, useMemberWithRegistrationsBlobFilterBuilders } from './members';
 
 const kapoenen = DefaultAgeGroup.create({ names: ['Kapoenen'] });
@@ -654,10 +657,26 @@ describe('conditions of member data', () => {
         expect(creatableNames(getMemberFilterBuildersForInheritedRecords('gender')[0])).not.toContain($t('%1d'));
     });
 
-    test('other member data still offers Geboortedatum, Leeftijd and Gender', () => {
+    test('Geboortedatum does not offer Geboortejaar, but still reads a stored condition on it', () => {
+        const [root] = getMemberFilterBuildersForInheritedRecords('birthDay');
+
+        expect(creatableNames(root)).not.toContain($t('Geboortejaar'));
+        expect(readFilter(root as GroupUIFilterBuilder, { birthYear: 2015 })).toBeInstanceOf(NumberUIFilter);
+    });
+
+    test('Taal is only offered when members can choose a language, but always reads a stored condition', () => {
+        const filter = { language: { $in: [Language.French] } };
+        const [oneLanguage] = getMemberFilterBuildersForInheritedRecords('address', { showLanguage: false });
+        expect(creatableNames(oneLanguage)).not.toContain($t('%14T'));
+        expect(readFilter(oneLanguage as GroupUIFilterBuilder, filter).build()).toEqual(filter);
+
+        expect(creatableNames(getMemberFilterBuildersForInheritedRecords('address', { showLanguage: true })[0])).toContain($t('%14T'));
+    });
+
+    test('other member data still offers Geboortedatum, Geboortejaar, Leeftijd and Gender', () => {
         const names = creatableNames(getMemberFilterBuildersForInheritedRecords('address')[0]);
 
-        expect(names).toEqual(expect.arrayContaining([$t('%17w'), $t('%9S'), $t('%1d')]));
+        expect(names).toEqual(expect.arrayContaining([$t('%17w'), $t('Geboortejaar'), $t('%9S'), $t('%1d')]));
     });
 
     test('Naam has the same structure as in the members table', () => {
@@ -668,6 +687,117 @@ describe('conditions of member data', () => {
 
         expect(creatableNames(conditions)).toEqual(creatableNames(table));
         expect(creatableNames(table)).toEqual([$t('%1MS'), $t('%1MT'), $t('%1MU')]);
+    });
+});
+
+describe('Persoonsgegevens filters of members', () => {
+    function setup({ organization, platform = createPlatform() }: { organization: Organization | null; platform?: Platform }) {
+        TestUtils.setEnvironment('userMode', organization ? 'organization' : 'platform');
+        const { root } = getFilterBuilders({ platform, organization, app: organization ? 'dashboard' : 'admin' });
+        const personalData = root.creatableBuilderGroups.find(group => group.title === $t('%1aW'));
+        if (!personalData) {
+            throw new Error('Persoonsgegevens not found');
+        }
+        return { root, names: personalData.builders.map(b => b.name) };
+    }
+
+    /** A platform that asks the birth date of members, which shows the filters on it */
+    function createPlatformWithBirthDay() {
+        const platform = createPlatform();
+        platform.config.recordsConfiguration.birthDay = PropertyFilter.createDefault();
+        return platform;
+    }
+
+    test('list Geboortejaar between Geboortedatum and Leeftijd', () => {
+        const { names } = setup({ organization: Organization.create({ name: 'Scouts Gent' }), platform: createPlatformWithBirthDay() });
+
+        expect(names).toEqual(expect.arrayContaining([$t('%17w'), $t('Geboortejaar'), $t('%9S')]));
+        expect(names.indexOf($t('Geboortejaar'))).toBe(names.indexOf($t('%17w')) + 1);
+        expect(names.indexOf($t('%9S'))).toBe(names.indexOf($t('Geboortejaar')) + 1);
+    });
+
+    test('Geboortejaar starts on equals and filters on the birth year', () => {
+        const { root } = setup({ organization: Organization.create({ name: 'Scouts Gent' }), platform: createPlatformWithBirthDay() });
+        const builder = findBuilder(root.builders, $t('Geboortejaar'), NumberFilterBuilder);
+
+        expect(builder.icon).toBe('calendar');
+        expect(builder.description).toBe($t('Volgjaar indien ingesteld'));
+        expect(builder.keywords).toEqual([$t('%7w')]);
+        const filter = builder.create();
+        expect(filter.mode).toBe(UINumberFilterMode.Equals);
+        filter.value = 2015;
+        expect(filter.build()).toEqual({ birthYear: { $eq: 2015 } });
+
+        const read = readFilter(root, { birthYear: { $gte: 2015 } });
+        expect(read.builder).toBe(builder);
+        expect(read.build()).toEqual({ birthYear: { $gte: 2015 } });
+    });
+
+    test('Taal is listed for an organization without a fixed language', () => {
+        const { names } = setup({ organization: Organization.create({ name: 'Scouts Gent', language: null }) });
+
+        expect(names).toContain($t('%14T'));
+    });
+
+    test('Taal is hidden for an organization with one language, but still reads a stored filter', () => {
+        const { root, names } = setup({ organization: Organization.create({ name: 'Scouts Gent', language: Language.Dutch }) });
+
+        expect(names).not.toContain($t('%14T'));
+        const filter = { language: { $in: [Language.French] } };
+        const read = readFilter(root, filter);
+        expect(read.builder.name).toBe($t('%14T'));
+        expect(read.build()).toEqual(filter);
+    });
+
+    test('Taal follows the language of the platform when there is no organization', () => {
+        const oneLanguage = createPlatform();
+        oneLanguage.language = Language.Dutch;
+        expect(setup({ organization: null, platform: oneLanguage }).names).not.toContain($t('%14T'));
+
+        expect(setup({ organization: null, platform: createPlatform() }).names).toContain($t('%14T'));
+    });
+
+    test('Taal is hidden in the member conditions of an organization with one language', () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const organization = Organization.create({ name: 'Scouts Gent', language: Language.Dutch });
+        const [root] = createBuilders({ platform: createPlatform(), organization, app: 'dashboard', useBuilders: () => useMemberWithRegistrationsBlobFilterBuilders()(OrganizationRecordsConfiguration.create({})) });
+
+        if (!(root instanceof GroupUIFilterBuilder)) {
+            throw new Error('Expected a filter group');
+        }
+        expect(root.creatableBuilderGroups.flatMap(group => group.builders).map(b => b.name)).not.toContain($t('%14T'));
+    });
+
+    test('Taal is hidden in the member filters of platform memberships of an organization with one language', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const memberNames = (language: Language | null) => {
+            const organization = Organization.create({ name: 'Scouts Gent', language });
+            const builders = createBuilders({ platform: createPlatform(), organization, app: 'dashboard', useBuilders: () => useGetPlatformMembershipsUIFilterBuilders(organization).getPlatformMembershipsUIFilterBuilders() });
+            const member = findBuilder(builders, $t('%1Oi'), GroupUIFilterBuilder);
+            return member.creatableBuilderGroups.flatMap(group => group.builders).map(b => b.name);
+        };
+
+        expect(memberNames(Language.Dutch)).not.toContain($t('%14T'));
+        expect(memberNames(null)).toContain($t('%14T'));
+    });
+});
+
+describe('responsibility filters of members', () => {
+    test('use the star icon, in the quick filters and in the responsibility history', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const groupLeader = MemberResponsibility.create({ name: 'Takleiding', organizationBased: true, defaultAgeGroupIds: [kapoenen.id] });
+        const platform = createPlatform();
+        platform.config.responsibilities.push(groupLeader);
+        const { builders } = getFilterBuilders({ platform, organization: null, app: 'admin' });
+        const history = findBuilder(builders, $t('%c2'), GroupUIFilterBuilder);
+
+        const responsibilityBuilders = [
+            findBuilder(builders, $t('%H2'), MultipleChoiceFilterBuilder),
+            findBuilder(builders, 'Takleiding', MultipleChoiceFilterBuilder),
+            findBuilder(history.builders, $t('%H2'), MultipleChoiceFilterBuilder),
+            findBuilder(history.builders, 'Takleiding', MultipleChoiceFilterBuilder),
+        ];
+        expect(responsibilityBuilders.map(b => b.icon)).toEqual(['star', 'star', 'star', 'star']);
     });
 });
 
