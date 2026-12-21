@@ -2,9 +2,13 @@ import { AuditLogType, Platform } from '@stamhoofd/structures';
 import type { AuditLogTypeContext } from '#audit-logs/auditLogTypeCategories.ts';
 import { AuditLogTypeCategory, auditLogTypeOrder, getAuditLogTypeCategory, getAuditLogTypeCategoryName } from '#audit-logs/auditLogTypeCategories.ts';
 import { describe, expect, test } from 'vitest';
-import { getAuditLogUIFilterBuilders } from './filterBuilders';
-import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
-import { addFilterToGroup } from './GroupUIFilterEditing';
+import type { Organization } from '@stamhoofd/structures';
+import { getAuditLogUIFilterBuilders, getPlatformAuditLogDefaultFilter } from './filterBuilders';
+import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
+import { addFilterToGroup, removeFilterFromGroup } from './GroupUIFilterEditing';
+import { RelationFetcher } from './RelationFetcher';
+import { RelationUIFilter } from './RelationUIFilter';
+import { getUIFilterPill } from './UIFilterPillData';
 import type { MultipleChoiceUIFilter } from './MultipleChoiceUIFilter';
 import { MultipleChoiceFilterBuilder } from './MultipleChoiceUIFilter';
 
@@ -208,5 +212,63 @@ describe('audit log type filters', () => {
             expect(types.has(AuditLogType.EventAdded)).toBe(true);
             expect(getAuditLogTypeCategoryName(AuditLogTypeCategory.Events, context)).toBe('Activiteiten');
         }
+    });
+});
+
+describe('audit log filter on organization', () => {
+    const organizationsRelationFetcher = new RelationFetcher<Organization, string | null>({
+        fetcher: { fetch: () => Promise.resolve({ results: [] }), fetchCount: () => Promise.resolve(0) },
+        getName: organization => organization.name,
+        getValue: organization => organization.id,
+    });
+    const packages = { members: true, webshops: true };
+
+    function getRoot(context: AuditLogTypeContext) {
+        const [root] = getAuditLogUIFilterBuilders({ ...context, packages, organizationsRelationFetcher: context.isOrganizationLog ? undefined : organizationsRelationFetcher });
+        if (!(root instanceof GroupUIFilterBuilder)) {
+            throw new Error('Expected a root group');
+        }
+        return root;
+    }
+
+    test('the admin panel starts with a pill on the logs of the platform, which can be removed to show all organizations', () => {
+        const root = getRoot(platformAdmin);
+        expect(root.builderGroups[0].builders.map(b => b.name)).toEqual(['Categorie', $t('%1PI')]);
+
+        const filter = root.fromFilter(getPlatformAuditLogDefaultFilter());
+        if (!(filter instanceof GroupUIFilter)) {
+            throw new Error('Expected a root group filter');
+        }
+        expect(filter.filters).toHaveLength(1);
+        const organizationFilter = filter.filters[0];
+        expect(organizationFilter).toBeInstanceOf(RelationUIFilter);
+        expect(organizationFilter.builder.name).toBe($t('%1PI'));
+        expect((organizationFilter as RelationUIFilter<string | null>).values).toEqual([{ name: 'Platform', value: null }]);
+        expect(getUIFilterPill(organizationFilter)).toMatchObject({ name: $t('%1PI'), value: 'Platform' });
+        expect(filter.build()).toEqual({ organizationId: { $: '$rel', name: 'Platform', value: null } });
+
+        removeFilterFromGroup(filter, organizationFilter);
+        expect(filter.filters).toHaveLength(0);
+        expect(filter.build()).toBeNull();
+    });
+
+    test('offers the logs of the platform as a value next to the organizations it searches on the server', () => {
+        const organizationFilter = getRoot(platformAdmin).builderGroups[0].builders[1].create();
+        expect(organizationFilter).toBeInstanceOf(RelationUIFilter);
+        expect((organizationFilter as RelationUIFilter<string | null>).relationFetcher).toBe(organizationsRelationFetcher);
+        expect((organizationFilter as RelationUIFilter<string | null>).defaultOptions).toMatchObject([{ name: 'Platform', value: null }]);
+    });
+
+    test('has no filter on organization in the log of an organization', () => {
+        const root = getRoot({ isPlatform: true, isOrganizationLog: true, platform: platformWithEventNotifications });
+        expect(root.builderGroups[0].builders.map(b => b.name)).toEqual(['Categorie']);
+    });
+});
+
+describe('audit log type search', () => {
+    test('the separate types can be found in the search of all filters, the categories only as a filter', () => {
+        const { category, categoryBuilders } = getBuilders();
+        expect(categoryBuilders.every(b => b.searchOptions)).toBe(true);
+        expect(category.searchOptions).toBe(false);
     });
 });

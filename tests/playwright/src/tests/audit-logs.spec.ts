@@ -201,3 +201,87 @@ test.describe('Audit log type filter @audit', () => {
         await expect(main.getByText(webshopEdited, { exact: true })).toHaveCount(0);
     });
 });
+
+test.describe('Audit log of the administration portal @audit', () => {
+    let admin: User;
+    let organization: Organization;
+
+    // The e2e database keeps audit logs between runs, so the texts of a run are unique
+    const runId = randomUUID().slice(0, 8);
+    const organizationName = 'Scouts Zoekbaar ' + runId;
+    const platformLog = 'Audit log of the platform ' + runId;
+    const organizationLog = 'Audit log of ' + organizationName;
+    const otherOrganizationLog = 'Audit log of Chiro Anders ' + runId;
+
+    async function loginAsPlatformAdmin(page: Page) {
+        const token = await SessionService.createSession(admin);
+        const tokenString = JSON.stringify(new TokenStruct(token).encode({ version: Version }));
+        await page.addInitScript(({ tokenString }) => {
+            window.localStorage.removeItem('platform');
+            window.localStorage.removeItem('user-platform');
+            window.localStorage.setItem('token-platform', tokenString);
+        }, { tokenString });
+    }
+
+    test.beforeAll(async () => {
+        TestUtils.setPermanentEnvironment('userMode', 'platform');
+        TestUtils.setPermanentEnvironment('singleOrganization', undefined);
+        organization = await new OrganizationFactory({ name: organizationName }).create();
+        const otherOrganization = await new OrganizationFactory({ name: 'Chiro Anders ' + runId }).create();
+        admin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+
+        for (const [organizationId, description] of [
+            [null, platformLog],
+            [organization.id, organizationLog],
+            [otherOrganization.id, otherOrganizationLog],
+        ] as const) {
+            const log = new AuditLog();
+            log.organizationId = organizationId;
+            log.description = description;
+            await log.save();
+        }
+    });
+
+    test.afterAll(async () => {
+        await WorkerData.resetDatabase();
+    });
+
+    test('starts with the logs of the platform in a filter that can be removed, and filters on a searched organization', async ({ page }) => {
+        await loginAsPlatformAdmin(page);
+        await page.goto(WorkerData.urls.dashboard + '/platform');
+        await page.getByTestId('tab-button').filter({ hasText: 'Meer' }).click({ timeout: 30_000 });
+        await page.locator('.st-view').last().getByRole('button', { name: 'Logboek' }).click();
+
+        const main = activeLogs(page);
+        const pills = main.getByTestId('filter-pill');
+        await expect(main.getByText(platformLog, { exact: true })).toBeVisible();
+        await expect(main.getByText(organizationLog, { exact: true })).toHaveCount(0);
+        await expect(main.getByText(otherOrganizationLog, { exact: true })).toHaveCount(0);
+        await expect(pills).toHaveText([/is\s*Platform/]);
+
+        // Without the filter, the log shows the logs of all organizations
+        await pills.first().getByRole('button', { name: /verwijderen/ }).click();
+        await expect(pills).toHaveCount(0);
+        for (const text of [platformLog, organizationLog, otherOrganizationLog]) {
+            await expect(main.getByText(text, { exact: true })).toBeVisible();
+        }
+
+        // The organizations are searched on the server
+        const sheet = page.locator('.positionable-sheet');
+        await main.getByRole('button', { name: 'Filter', exact: true }).click();
+        await sheet.getByRole('option', { name: /^(Vereniging|Groep)$/ }).click();
+        await sheet.getByRole('combobox').last().fill('Zoekbaar ' + runId);
+        await sheet.getByRole('option', { name: organizationName }).click();
+        await expect(async () => {
+            await page.keyboard.press('Escape');
+            await expect(sheet).toHaveCount(0, { timeout: 500 });
+        }).toPass();
+
+        await expect(pills).toHaveText([new RegExp('is\\s*' + organizationName)]);
+        await expect(main.getByText(organizationLog, { exact: true })).toBeVisible();
+        await expect(main.getByText(platformLog, { exact: true })).toHaveCount(0);
+        await expect(main.getByText(otherOrganizationLog, { exact: true })).toHaveCount(0);
+    });
+});

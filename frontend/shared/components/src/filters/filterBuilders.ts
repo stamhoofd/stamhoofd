@@ -4,7 +4,7 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import type { AuditLogTypeContext } from '#audit-logs/auditLogTypeCategories.ts';
 import { AuditLogTypeCategory, auditLogTypeOrder, getAuditLogTypeCategory, getAuditLogTypeCategoryName, getAuditLogTypeFilterName } from '#audit-logs/auditLogTypeCategories.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
-import type { AppType, EventNotificationType, Group, LoadedPermissions, Organization, Platform, WrapperFilter } from '@stamhoofd/structures';
+import type { AppType, EventNotificationType, Group, LoadedPermissions, Organization, Platform, StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { AuditLogType, BalanceItemRelationType, BalanceItemStatus, DocumentStatus, DocumentStatusHelper, EventNotificationStatus, EventNotificationStatusHelper, FilterWrapperMarker, Gender, getApplicableBalanceItemRelationTypes, getApplicableBalanceItemTypes, getBalanceItemRelationTypeName, getBalanceItemStatusName, getBalanceItemTypeName, getEventTypes, GroupType, unwrapFilter, wrapFilter } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { MaybeRefOrGetter } from 'vue';
@@ -17,8 +17,10 @@ import { NumberFilterFormat } from './NumberFilterFormat';
 import { NumberFilterBuilder } from './NumberUIFilter';
 import { useEventGroupsRelationFetcher } from './relation-fetchers/event-groups';
 import { useGroupsRelationFetcher } from './relation-fetchers/groups';
+import { useOrganizationsRelationFetcher } from './relation-fetchers/organizations';
 import { useRegistrationPeriodsRelationFetcher } from './relation-fetchers/useRegistrationPeriodsRelationFetcher';
 import { useWebshopsRelationFetcher } from './relation-fetchers/webshops';
+import type { RelationFetcher } from './RelationFetcher';
 import { RelationFilterBuilder } from './RelationUIFilter';
 import { SimpleNumberFilterBuilder } from './SimpleNumberUIFilter';
 import { UINumberFilterMode } from './UINumberFilterMode';
@@ -725,11 +727,16 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
 }
 
 // Events
-export function useAuditLogUIFilterBuilders() {
+/**
+ * withOrganizationFilter: for the log of all organizations in the admin panel, not for the history of one object.
+ */
+export function useAuditLogUIFilterBuilders({ withOrganizationFilter }: { withOrganizationFilter: boolean }) {
     const organization = useOrganization();
     const platform = usePlatform();
     const packages = organization.value?.meta.packages;
+    const organizationsRelationFetcher = useOrganizationsRelationFetcher();
     return getAuditLogUIFilterBuilders({
+        organizationsRelationFetcher: withOrganizationFilter ? organizationsRelationFetcher : undefined,
         isPlatform: STAMHOOFD.userMode === 'platform',
         isOrganizationLog: !!organization.value,
         platform: platform.value,
@@ -746,7 +753,22 @@ export type AuditLogFilterContext = AuditLogTypeContext & {
      * Packages that are currently active. Types of other packages are left out of the filters.
      */
     packages: { members: boolean; webshops: boolean };
+    /**
+     * Searches the organizations for the filter on organization. Only in the admin panel, which shows the logs of all
+     * organizations.
+     */
+    organizationsRelationFetcher?: RelationFetcher<Organization, string | null>;
 };
+
+/**
+ * The filter the audit log of the admin panel starts with: the logs of the platform itself, without an organization.
+ * It is a normal filter that can be removed to show the logs of all organizations.
+ */
+export function getPlatformAuditLogDefaultFilter(): StamhoofdFilter {
+    return {
+        organizationId: { $: '$rel', name: $t('%Zk7'), value: null },
+    };
+}
 
 const membersPackageCategories = new Set([
     AuditLogTypeCategory.Members,
@@ -839,13 +861,31 @@ export function getAuditLogUIFilterBuilders(context: AuditLogFilterContext) {
         multipleChoiceConfiguration: {
             showOptionSelectAll: types.length > 1,
         },
+        // The types can be found by name in the search of all filters, such as “betaling”
+        searchOptions: true,
     }));
+
+    const firstGroup: UIFilterBuilder<UIFilter>[] = [getAuditLogCategoryFilterBuilder(categories)];
+    if (context.organizationsRelationFetcher) {
+        firstGroup.push(new RelationFilterBuilder({
+            name: $t('%1PI'),
+            icon: 'company',
+            key: 'organizationId',
+            wrapper: FilterWrapperMarker,
+            relationFetcher: context.organizationsRelationFetcher,
+            defaultOptions: [{
+                name: $t('%Zk7'),
+                value: null,
+                description: $t('Wijzigingen die niet bij één vereniging horen'),
+            }],
+        }));
+    }
 
     // Categorie is used most, so it comes first. The filters on separate types come in a group after it.
     const root = new GroupUIFilterBuilder({
         icon: 'category',
         builderGroups: [
-            { builders: [getAuditLogCategoryFilterBuilder(categories)] },
+            { builders: firstGroup },
             { title: $t('%aFV'), builders: typeFilters },
         ],
     });
