@@ -117,8 +117,13 @@ jobs:
                         - 'packages/common/**'
                         - 'frontend/**'
                         - 'packages/browser/**'
-                        # Dependency of frontend/shared/vite-config.
+                        # Transitive workspace dependencies of shared/cli (used by vite-config).
+                        - 'packages/node/application/**'
+                        - 'packages/node/application-development/**'
                         - 'packages/node/dev-tools/**'
+                        - 'packages/node/opentelemetry-process/**'
+                        - 'packages/node/opentelemetry-terminal/**'
+                        - 'packages/node/terminal/**'
                       shared:
                         - 'package.json'
                         - 'pnpm-lock.yaml'
@@ -127,7 +132,7 @@ jobs:
                         - 'shared/**'
                         - 'packages/common/**'
                         - '.development/stam.mjs'
-                        # Dependencies of shared/cli and shared/stdsync.
+                        # Transitive workspace dependencies of shared/cli and shared/stdsync.
                         - 'packages/node/application/**'
                         - 'packages/node/application-development/**'
                         - 'packages/node/dev-tools/**'
@@ -182,10 +187,8 @@ jobs:
                         backend_apps=true; backend_shared=true; frontend=true; shared=true; playwright=true ;;
                       shared/*|packages/common/*)
                         backend_apps=true; backend_shared=true; frontend=true; shared=true; playwright=true ;;
-                      packages/node/dev-tools/*)
+                      packages/node/application/*|packages/node/application-development/*|packages/node/dev-tools/*|packages/node/opentelemetry-process/*|packages/node/opentelemetry-terminal/*|packages/node/terminal/*)
                         backend_apps=true; backend_shared=true; frontend=true; shared=true; playwright=true ;;
-                      packages/node/application/*|packages/node/application-development/*|packages/node/opentelemetry-process/*|packages/node/opentelemetry-terminal/*|packages/node/terminal/*)
-                        backend_apps=true; backend_shared=true; shared=true; playwright=true ;;
                       backend/shared/*|packages/node/*) backend_apps=true; backend_shared=true; playwright=true ;;
                       backend/*) backend_apps=true; playwright=true ;;
                       frontend/*|packages/browser/*) frontend=true; playwright=true ;;
