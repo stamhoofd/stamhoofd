@@ -119,13 +119,13 @@ export class JudicialRecordHelper {
     static getStatusName(status: JudicialRecordStatus): string {
         switch (status) {
             case JudicialRecordStatus.Required:
-                return $t(`%zX`);
+                return $t(`Ontbrekend`);
             case JudicialRecordStatus.NotRequired:
                 return $t(`%aDI`);
             case JudicialRecordStatus.UnderReview:
-                return $t(`%aBu`);
+                return $t(`In beoordeling`);
             case JudicialRecordStatus.TemporarilyRejected:
-                return $t(`%aCa`);
+                return $t(`Ontbrekend (foutief document)`);
             case JudicialRecordStatus.Ok:
                 return $t(`%aCl`);
         }
@@ -145,11 +145,11 @@ export class JudicialRecordHelper {
     static getReviewDecisionName(status: JudicialRecordReviewDecision): string {
         switch (status) {
             case JudicialRecordReviewDecision.UnderReview:
-                return $t(`%aBu`);
+                return $t(`In beoordeling`);
             case JudicialRecordReviewDecision.Ok:
                 return $t(`%aCX`);
             case JudicialRecordReviewDecision.TemporarilyRejected:
-                return $t(`%aCa`);
+                return $t(`Nieuw uittreksel nodig`);
         }
     }
 

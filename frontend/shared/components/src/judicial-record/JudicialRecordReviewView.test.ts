@@ -340,7 +340,7 @@ test('shows who decided what and when for an extract that was reviewed before, w
 
     const decision = view.getByTestId('judicial-record-decision');
 
-    await expect.element(decision).toHaveTextContent('Tijdelijk afgekeurd');
+    await expect.element(decision).toHaveTextContent('Nieuw uittreksel nodig');
     await expect.element(decision).toHaveTextContent('Onleesbaar.');
     await expect.element(decision).toHaveTextContent('door Benjamin');
     await expect.element(decision).toHaveTextContent('20 januari 2026');
