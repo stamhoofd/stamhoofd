@@ -6,6 +6,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { cdp, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
+import STBottomSheet from './STBottomSheet.vue';
 import STMenu from './STMenu.vue';
 import STMenuField from './STMenuField.vue';
 import STMenuItem from './STMenuItem.vue';
@@ -1080,9 +1081,79 @@ test('fits the room of a bottom sheet: the list scrolls, and the bottom stays ab
     }));
     const menu = screen.container.querySelector<HTMLElement>('.st-menu')!;
     const body = menu.querySelector<HTMLElement>('.body')!;
-    const footer = menu.querySelector<HTMLElement>('.footer')!;
+    const button = menu.querySelector<HTMLElement>('.footer .st-button')!;
 
     expect(menu.getBoundingClientRect().height).toBe(300);
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
-    expect(menu.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom).toBe(30);
+    // The footer pads the keyboard below its button, so the list ends above the button
+    expect(menu.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom).toBe(30 + 8);
+    expect(body.getBoundingClientRect().bottom).toBeLessThanOrEqual(button.getBoundingClientRect().top);
+    expect(getComputedStyle(body).scrollPaddingBottom).toBe('auto');
+});
+
+describe('in a bottom sheet', () => {
+    const many = Array.from({ length: 40 }, (_, index) => `Groep ${index}`);
+
+    function renderInSheet(sheetViewport: { height: number; top: number; bottom: number }) {
+        const screen = render(defineComponent({
+            setup: () => () => h(STBottomSheet, { label: 'Filters', viewport: sheetViewport }, {
+                default: () => h(STMenu, { title: 'Filters' }, { default: () => many.map(name => h(STMenuItem, { key: name, label: name })) }),
+            }),
+        }));
+        // The apps set this from env(safe-area-inset-bottom), which is 0 in the test browser
+        screen.container.style.setProperty('--st-safe-area-bottom', '34px');
+        const surface = screen.container.querySelector<HTMLElement>('[role=dialog]')!;
+        const body = screen.container.querySelector<HTMLElement>('.st-menu > .body')!;
+        const items = screen.container.querySelectorAll<HTMLElement>('.st-menu-item');
+        return { surface, body, last: items[items.length - 1] };
+    }
+
+    test('runs on below the keyboard and pads it at the end of the list, so the last item scrolls above it', () => {
+        const height = window.innerHeight;
+        const keyboard = 300;
+        const { surface, body, last } = renderInSheet({ height, top: 0, bottom: keyboard });
+
+        expect(surface.getBoundingClientRect().bottom).toBe(height);
+        // The list is not cut off above the keyboard: it scrolls to the bottom of the sheet
+        expect(body.getBoundingClientRect().bottom).toBe(height);
+        expect(getComputedStyle(body).paddingBottom).toBe(`${keyboard}px`);
+        expect(getComputedStyle(body).scrollPaddingBottom).toBe(`${keyboard}px`);
+
+        body.scrollTop = body.scrollHeight;
+        expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(height - keyboard);
+    });
+
+    test('pads the bottom safe area at the end of the list without a keyboard', () => {
+        const height = window.innerHeight;
+        const { surface, body, last } = renderInSheet({ height, top: 0, bottom: 0 });
+
+        expect(surface.getBoundingClientRect().bottom).toBe(height);
+        expect(body.getBoundingClientRect().bottom).toBe(height);
+        expect(getComputedStyle(body).paddingBottom).toBe('34px');
+        expect(getComputedStyle(body).scrollPaddingBottom).toBe('34px');
+
+        body.scrollTop = body.scrollHeight;
+        expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(height - 34);
+    });
+
+    test('scrolls what gets the focus above the items to above the keyboard', async () => {
+        const height = window.innerHeight;
+        const keyboard = 300;
+        const screen = render(defineComponent({
+            setup: () => () => h(STBottomSheet, { label: 'Filters', viewport: { height, top: 0, bottom: keyboard } }, {
+                default: () => h(STMenu, { title: 'Filtergroep' }, {
+                    'list-prefix': () => [
+                        ...Array.from({ length: 60 }, (_, index) => h('p', { key: index, style: 'height: 30px; margin: 0' }, `Voorwaarde ${index}`)),
+                        h('button', { type: 'button' }, 'Filter'),
+                    ],
+                }),
+            }),
+        }));
+        await settle();
+        const button = screen.getByRole('button', { name: 'Filter' }).element() as HTMLElement;
+
+        button.focus({ preventScroll: true });
+        expect(button.getBoundingClientRect().bottom).toBeLessThanOrEqual(height - keyboard);
+        expect(button.getBoundingClientRect().top).toBeGreaterThan(0);
+    });
 });

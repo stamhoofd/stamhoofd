@@ -126,10 +126,12 @@ function revealFocused(event: FocusEvent) {
     }
     const bounds = body.getBoundingClientRect();
     const target = event.target.getBoundingClientRect();
+    // In a bottom sheet the body runs on below the keyboard and the home indicator, which it pads
+    const visibleBottom = bounds.bottom - (parseFloat(getComputedStyle(body).scrollPaddingBottom) || 0);
     if (target.top < bounds.top) {
         body.scrollTop -= bounds.top - target.top;
-    } else if (target.bottom > bounds.bottom) {
-        body.scrollTop += target.bottom - bounds.bottom;
+    } else if (target.bottom > visibleBottom) {
+        body.scrollTop += target.bottom - visibleBottom;
     }
 }
 
@@ -528,10 +530,11 @@ function onKeydown(event: KeyboardEvent) {
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
-    // In a bottom sheet: below its handle, which lies over the top of its content, and above the home indicator and
-    // the keyboard. Positionable sheets set these to 0.
+    // In a bottom sheet: below its handle, which lies over the top of its content. Positionable sheets set these to 0.
     padding-top: var(--st-safe-area-top, 0px);
-    padding-bottom: max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px));
+    // The home indicator and the keyboard lie over the bottom of a bottom sheet, which runs on below them. The list
+    // pads them at the end of what it scrolls, or the footer below it, so nothing is cut off above them.
+    --st-menu-safe-area-bottom: max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px));
     // A positionable sheet sets the width of a menu in it, and of a wide menu. The menu is at most as high as the
     // modal, or as the room an STBottomSheet gives its content, so the list scrolls and the header and button stay in
     // place.
@@ -608,6 +611,11 @@ function onKeydown(event: KeyboardEvent) {
         overflow-y: auto;
         overscroll-behavior: contain;
 
+        &:last-child {
+            padding-bottom: var(--st-menu-safe-area-bottom);
+            scroll-padding-bottom: var(--st-menu-safe-area-bottom);
+        }
+
         > .list {
             padding: 8px var(--st-menu-list-padding);
             outline: none;
@@ -632,7 +640,7 @@ function onKeydown(event: KeyboardEvent) {
 
     > .footer {
         flex: none;
-        padding: 0 8px 8px;
+        padding: 0 8px calc(8px + var(--st-menu-safe-area-bottom));
     }
 }
 </style>
