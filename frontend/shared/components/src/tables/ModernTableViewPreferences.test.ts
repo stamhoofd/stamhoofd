@@ -366,20 +366,23 @@ test('starts a new Shift range after reversing groups and keeps the selected IDs
     await expect.poll(selected).toEqual(['C', 'B', 'A']);
 });
 
-test.each(['group', 'row', 'unchanged'])('keeps grouped headings and navigation in sync after export (%s sort key)', async (change) => {
+test.each(['group', 'row', 'unchanged', 'added'])('keeps grouped headings and navigation in sync after export (%s sort key)', async (change) => {
     vi.stubGlobal('PromiseComponent', PromiseView);
     const items = ['A', 'B', 'C', 'D'].map(id => ({ id, name: id, status: id === 'D' ? 'Completed' : 'New' }));
     const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, routed: true, items });
     table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
     table.objectFetcher.getSortValue = (item, key) => key === 'groupIndex' ? item.status : item.name;
     let stored = items;
+    table.objectFetcher.fetchCount = async () => stored.length;
     fetch.mockImplementation(async () => ({ results: stored.map(item => ({ ...item })) }));
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
     const headings = () => [...document.querySelectorAll('[data-testid=table-list] h2 .label')].map(label => label.textContent);
     await expect.poll(headings).toEqual(['Group New', 'Group Completed']);
 
     const [a, b, c, d] = items;
-    if (change === 'group') {
+    if (change === 'added') {
+        stored = [...items, { id: 'E', name: 'E', status: 'Shipped' }];
+    } else if (change === 'group') {
         stored = [a, c, { ...b, status: 'Completed' }, d];
     } else if (change === 'row') {
         stored = [a, c, { ...b, name: 'Z' }, d];
@@ -391,7 +394,12 @@ test.each(['group', 'row', 'unchanged'])('keeps grouped headings and navigation 
     const handler = vi.fn();
     await new InMemoryTableAction<Item>({ handler }).handle(selection);
     expect(handler).toHaveBeenCalledWith(stored, true);
-    await expect.poll(headings).toEqual(['Group New', 'Group Completed']);
+    const expected = ['Group New', 'Group Completed'];
+    if (change === 'added') {
+        expected.push('Group Shipped');
+    }
+    await expect.poll(headings).toEqual(expected);
+    await expect.poll(() => table.totalFilteredCount).toBe(stored.length);
     await expect.poll(() => table.objects).toEqual(stored);
     expect(fetch).toHaveBeenCalledTimes(change === 'unchanged' ? 1 : 2);
     await expectDetailNavigation(present, stored);

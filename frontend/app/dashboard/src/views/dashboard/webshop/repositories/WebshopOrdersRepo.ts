@@ -1138,6 +1138,12 @@ export class OrdersStore {
                 for (const id of newerPayments) {
                     conflicts.add(id);
                 }
+                // A failed write in another tab can leave a marker without an IndexedDB revision.
+                for (const id of ids) {
+                    if (await this.paymentInvalidation(id)) {
+                        conflicts.add(id);
+                    }
+                }
                 const unverified = ids.filter(id => !conflicts.has(id));
                 await this.invalidatePayments(unverified, { baseRevision: snapshot.revision, payments: new Map(payments) });
                 if (conflicts.size) {

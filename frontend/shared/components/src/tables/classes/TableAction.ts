@@ -20,7 +20,8 @@ export interface TableActionSelection<T extends ObjectWithId> {
     cachedAllValues?: T[];
     explicitGroupSelection?: boolean;
     getLoadedRows?: () => T[];
-    invalidateQuery?: (missingRows: boolean) => void;
+    allRowsLoaded?: boolean;
+    invalidateQuery?: (membershipChanged: boolean) => void;
 
     // Manually selected rows that are already in memory
     markedRows: Map<string, T>;
@@ -222,7 +223,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             }
             const getSortValue = selection.fetcher.getSortValue?.bind(selection.fetcher);
             let sortChanged = false;
-            let missingRows = false;
+            let membershipChanged = false;
             // Reconcile each page immediately. A later sync can update those rows while the next page loads.
             const onResultsReceived = (page: T[]) => {
                 // Scrolling appends live rows, whereas a table reset replaces the array.
@@ -249,14 +250,14 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             };
             try {
                 const fetched = await this.fetchAll(selection.filter, selection.fetcher, { ...options, onResultsReceived });
-                missingRows = pending.size > 0;
+                membershipChanged = pending.size > 0 || (!!selection.allRowsLoaded && fetched.some(item => !live.has(item.id)));
                 for (const row of selection.getLoadedRows?.() ?? []) {
                     live.set(row.id, row);
                 }
                 return { items: fetched.map(item => live.get(item.id) ?? item), wereItemsFetched: true };
             } finally {
-                if (sortChanged || missingRows) {
-                    selection.invalidateQuery?.(missingRows);
+                if (sortChanged || membershipChanged) {
+                    selection.invalidateQuery?.(membershipChanged);
                 }
             }
         }

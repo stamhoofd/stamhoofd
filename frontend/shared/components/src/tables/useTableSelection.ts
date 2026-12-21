@@ -295,12 +295,13 @@ export function useTableSelection<Value extends TableListable>(
         const fetcher = props.tableObjectFetcher.objectFetcher;
         const sort = getActionSort();
         // Grouped pages can overlap after a sync even when the row count looks complete.
-        const canUseCache = !grouped.value && !selectedInGroup.value && props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length;
+        const allRowsLoaded = props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length;
+        const canUseCache = !grouped.value && !selectedInGroup.value && allRowsLoaded;
         const explicitGroupSelection = selectedInGroup.value && (customMarkedRowsSelected ?? markedRowsAreSelected.value);
         const getLoadedRows = grouped.value || explicitGroupSelection ? () => props.tableObjectFetcher.objects : undefined;
-        function invalidateQuery(missingRows: boolean) {
+        function invalidateQuery(membershipChanged: boolean) {
             if (grouped.value || explicitGroupSelection) {
-                props.tableObjectFetcher.reset(missingRows, true);
+                props.tableObjectFetcher.reset(membershipChanged, true);
             }
         }
 
@@ -357,6 +358,7 @@ export function useTableSelection<Value extends TableListable>(
                 fetcher,
                 explicitGroupSelection,
                 getLoadedRows,
+                allRowsLoaded,
                 invalidateQuery,
                 markedRows: new Map(customMarkedRows.map(i => [i.id, i])),
                 markedRowsAreSelected: customMarkedRowsSelected ?? true,
@@ -373,6 +375,7 @@ export function useTableSelection<Value extends TableListable>(
             }),
             fetcher,
             getLoadedRows,
+            allRowsLoaded,
             invalidateQuery,
             cachedAllValues: canUseCache ? props.tableObjectFetcher.objects : undefined,
             markedRows: new Map(),

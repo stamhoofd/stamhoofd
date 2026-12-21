@@ -14,7 +14,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-async function showMenu(mobile = false, extraColumns: Column<string, string>[] = []) {
+async function showMenu(mobile = false, extraColumns: Column<string, string>[] = [], groupable = false) {
     await page.viewport(mobile ? 390 : 1024, 800);
     vi.spyOn(Storage.keyValue, 'getItem').mockResolvedValue(null);
     vi.spyOn(Storage.keyValue, 'setItem').mockResolvedValue(undefined);
@@ -23,7 +23,7 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
     const status = new Column<string, string>({
         id: 'status', name: 'Status', allowSorting: false, getValue: row => row,
         compare: (a, b) => a.localeCompare(b),
-        group: { menuLabel: 'Bestelstatus', getName: key => key, getFilter: key => ({ status: { $eq: key } }) },
+        group: groupable ? { menuLabel: 'Bestelstatus', getName: key => key, getFilter: key => ({ status: { $eq: key } }) } : undefined,
     });
     const onSort = vi.fn();
     const pop = vi.fn();
@@ -109,7 +109,7 @@ test('keeps list fields independent of column visibility when switching and reop
     expect.soft(label.top - control.bottom).toBeGreaterThanOrEqual(12);
     expect(page.getByTestId('sheet-handle').query()).toBeNull();
     expect(field('Naam').query()).toBeNull();
-    await expect.element(dropdown('Groeperen op')).toHaveValue('');
+    expect(dropdown('Groeperen op').query()).toBeNull();
     await field('Status').click();
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
     await dropdown('Sorteren op').selectOptions('number');
@@ -285,9 +285,10 @@ test('counts a question and a built-in column with the same id separately', asyn
 });
 
 test('keeps grouping independent of visible fields and row order, only in list mode', async () => {
-    const { trigger, onSort } = await showMenu();
+    const { trigger, onSort } = await showMenu(false, [], true);
     const group = dropdown('Groeperen op');
     const direction = dropdown('Volgorde groepen');
+    await expect.element(group).toHaveValue('');
     await expect.element(direction).toBeDisabled();
     await field('Status').click();
     await expect.element(group.getByRole('option', { name: 'Bestelstatus' })).toBeInTheDocument();

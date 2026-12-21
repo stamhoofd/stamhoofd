@@ -1734,7 +1734,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each([false, true, 'failed writes'] as const)('checks a same-second reversal when two connections receive PATCH responses in reverse order (GET fails: %s)', async (scenario) => {
+    it.each([false, true, 'failed writes', 'both tabs fail'] as const)('checks a same-second reversal when two connections receive PATCH responses in reverse order (GET fails: %s)', async (scenario) => {
         const fails = scenario === true;
         const { manager, displayed, payment, request, paid, unpaid, selection, platform, resultToasts } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
@@ -1744,10 +1744,21 @@ describe('Local webshop order sorting', () => {
             published.push(item.status);
         });
         onTestFinished(() => GlobalEventBus.removeListener(published));
-        if (scenario === 'failed writes') {
-            vi.spyOn(manager.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+        if (scenario === 'failed writes' || scenario === 'both tabs fail') {
+            const pending = new Map(second.database.unsavedPayments);
+            vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(pending);
+            vi.spyOn(second.database, 'setUnsavedPayments').mockImplementation((id, update) => {
+                if (update) {
+                    pending.set(id, update);
+                } else {
+                    pending.delete(id);
+                }
+            });
             const write = vi.spyOn(OrdersStore.prototype, 'putAll')
                 .mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+            if (scenario === 'both tabs fail') {
+                write.mockRejectedValueOnce(new Error('Delayed write failed')).mockRejectedValueOnce(new Error('Delayed retry failed'));
+            }
             onTestFinished(() => write.mockRestore());
         }
         const serverOrder = displayed.clone();
