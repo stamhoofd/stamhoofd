@@ -38,12 +38,12 @@ import { useAdvancedRegistrationsUIFilterBuilders } from './registrations';
  * - limited-registered: a part of the registered members, such as one age group
  * - limited: another part of the members, such as a waiting list or an activity
  *
- * The quick filters list the groups and activities of the period of the table, or of the current period when it has none.
+ * The quick filters and the Huidige inschrijving relation filter use the period of the table, or the current period when it has none.
  */
 export type MemberTableScope = { type: 'all' } | { type: 'registered'; periodId: string } | { type: 'limited-registered'; periodId: string | null } | { type: 'limited'; periodId: string | null };
 
 /**
- * The period of a members or registrations table, whose groups and activities the quick filters list.
+ * The period of a members or registrations table, whose groups and activities the quick filters and the Huidige inschrijving filter list.
  * An activity belongs to the period of its start date, which is not always the period its members are registered in,
  * so an activity table uses the current period (null).
  */
@@ -137,6 +137,8 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
     const hasPlatformPermissions = !!user?.permissions?.forPlatform(platform, user?.email ?? null);
     const currentPeriodId = isPlatform ? platform.period.id : organization.value?.period.period.id;
     const tablePeriodId = scope.type === 'all' ? null : scope.periodId;
+    // The quick filters and the Huidige inschrijving filter use the period of the table, or the current period when it has none
+    const filterPeriodId = tablePeriodId ?? currentPeriodId;
 
     const filterResponsibilities = (responsibilities: MemberResponsibility[]) => {
         return responsibilities.filter((r) => {
@@ -170,8 +172,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
     // that matches a quick filter exactly is shown as that quick filter.
     // A group (age group, waiting list or activity) belongs to one period, so the quick filters
     // on a group have no period condition.
-    const quickFilterPeriodId = tablePeriodId ?? currentPeriodId;
-    if (quickFilterPeriodId) {
+    if (filterPeriodId) {
         if (organization.value) {
             // The groups of the period the organization uses, which can differ from the platform period
             const groupsPeriodId = tablePeriodId ?? organization.value.period.period.id;
@@ -224,7 +225,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             type: GroupType.EventRegistration,
             key: 'groupId',
             wrapper: registrationWrapper,
-            relationFetcher: eventGroupsRelationFetcher({ periodId: quickFilterPeriodId, showCount: scope.type === 'all', onlyReadable: true }),
+            relationFetcher: eventGroupsRelationFetcher({ periodId: filterPeriodId, showCount: scope.type === 'all', onlyReadable: true }),
         }));
     }
 
@@ -768,14 +769,16 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         icon: 'calendar',
     }));
 
-    if (currentPeriodId) {
+    if (filterPeriodId) {
+        // On the platform, an organization can already use a later period than the platform
+        const isCurrentPeriod = filterPeriodId === currentPeriodId || filterPeriodId === organization.value?.period.period.id;
         registrations.push(
             new GroupUIFilterBuilder({
                 name: $t('%c0'),
                 icon: 'links',
-                description: $t('Enkel het huidige werkjaar'),
-                builderGroups: getRegistrationFilters({ periodId: currentPeriodId, showCount: scope.type === 'all' }).value,
-                wrapper: currentRegistrationWrapper(currentPeriodId, FilterWrapperMarker),
+                description: isCurrentPeriod ? $t('Enkel het huidige werkjaar') : $t('Enkel het geselecteerde werkjaar'),
+                builderGroups: getRegistrationFilters({ periodId: filterPeriodId, showCount: scope.type === 'all' }).value,
+                wrapper: currentRegistrationWrapper(filterPeriodId, FilterWrapperMarker),
             }),
         );
     }
