@@ -143,7 +143,7 @@ const fieldNumbers = computed(() => {
 });
 
 function numberedLabel(name: string, index: number) {
-    return $t('{name} ({index})', { name, index });
+    return name + ' ' + $t('({index})', { index });
 }
 
 function fieldLabel(column: Field) {

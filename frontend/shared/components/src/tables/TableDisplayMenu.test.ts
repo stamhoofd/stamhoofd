@@ -74,7 +74,7 @@ test.each([false, true])('can dismiss the menu from inside and return focus to t
     if (!mobile) {
         await dialog.getByRole('radio', { name: 'Kolommen' }).click();
     }
-    const last = field(mobile ? 'Status' : label);
+    const last = field(label);
     const close = dialog.getByRole('button', { name: 'Sluiten' });
     const button = close.element() as HTMLButtonElement;
     expect(getComputedStyle(button).clipPath).not.toBe('none');
@@ -181,6 +181,16 @@ test('keeps duplicate numbers in view even for truncated questions on a phone', 
     expect(number.textContent).toBe('2');
     expect(number.getBoundingClientRect().right).toBeLessThanOrEqual(option.getBoundingClientRect().right);
     expect(number.getBoundingClientRect().width).toBeGreaterThan(0);
+});
+
+test('preserves literal placeholders in duplicate questions across layouts', async () => {
+    const name = 'Kleur {index}';
+    await showMenu(false, [question(name, true), question(name, false)]);
+    for (const layout of ['Kolommen', 'Lijst']) {
+        await page.getByRole('radio', { name: layout }).click();
+        expect.soft(field('Kleur {index} (1)').elements()).toHaveLength(1);
+        expect.soft(field('Kleur {index} (2)').elements()).toHaveLength(1);
+    }
 });
 
 test.each(['Kleur (1)', 'Kleur  (1)'])('reserves %s when numbering duplicates', async (reserved) => {
