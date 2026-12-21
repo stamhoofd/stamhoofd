@@ -31,6 +31,7 @@ export const oxcPackages = [
     'packages/node/sql',
     'packages/node/terminal',
     'shared/cli',
+    'shared/encryption',
     'shared/excel-writer',
     'shared/metabase',
     'shared/sgv',
