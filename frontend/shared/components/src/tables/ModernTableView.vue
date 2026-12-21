@@ -130,7 +130,7 @@
 import { reportBrowserException } from '#errors/reportCaughtException';
 import ListFilterPills from '#filters/components/ListFilterPills.vue';
 import { useListFilter } from '#filters/components/useListFilter.ts';
-import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
+import { GroupUIFilter, GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useUIFilterInUrl } from '#filters/useUIFilterInUrl.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -153,7 +153,7 @@ import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, defineRoute, useCanPop, useNavigate, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
+import { isEmptyFilter, LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Component, ComputedRef, Ref } from 'vue';
 import { computed, getCurrentInstance, onBeforeUnmount, onMounted, reactive, ref, watchEffect } from 'vue';
