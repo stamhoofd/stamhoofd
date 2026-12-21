@@ -37,6 +37,7 @@ const props = defineProps<{
     load: () => Promise<ComponentWithProperties>;
 }>();
 
+// No provideBottomSheet({ sizeView: false }): the loaded view takes the place of this view in a bottom sheet
 const bottomSheetStyle = useBottomSheetViewStyle();
 const loadedComponent = shallowRef<ComponentWithProperties | null>(null);
 const loading = ref(false);
