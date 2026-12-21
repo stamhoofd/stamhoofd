@@ -58,7 +58,17 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
     if (filter instanceof GroupUIFilter) {
         return getGroupPill(filter);
     }
+    return {
+        ...getPillTexts(filter),
+        visuals: getVisuals(filter),
+        interactive: getInteractiveSegments(filter),
+    };
+}
 
+/**
+ * The texts of the pill of a filter that is not a group, also used for a condition of a relation or group pill, which shows no images.
+ */
+function getPillTexts(filter: UIFilter): Pick<UIFilterPillData, 'icon' | 'name' | 'namePrefix' | 'operator' | 'value'> {
     const [namePart, operatorPart, ...valueParts] = filter.styledDescription;
     const selectedOperator = operatorPart?.choices?.find(choice => choice.isSelected());
     const operator = selectedOperator ? (selectedOperator.short ?? selectedOperator.text) : operatorPart?.text;
@@ -73,9 +83,6 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
         ...name,
         operator: operator?.trim() || undefined,
         value: value.trim() || undefined,
-        // Only the values named in the text, so the images always fit next to it in a pill on a phone
-        visuals: options?.slice(0, maxVisibleValues).filter(option => option.src || option.image || option.initials || option.icon) ?? [],
-        interactive: getInteractiveSegments(filter),
     };
 }
 
@@ -104,6 +111,22 @@ function getSelectedOptions(filter: UIFilter): ({ name: string } & FilterOptionV
         return filter.values;
     }
     return null;
+}
+
+const hasVisual = (visual: FilterOptionVisual) => !!(visual.src || visual.image || visual.initials || visual.icon);
+
+/**
+ * The images, initials or icons of the values named in the text only, so they always fit next to it in a pill on a phone.
+ */
+function getVisuals(filter: UIFilter): FilterOptionVisual[] {
+    if (filter instanceof RelationUIFilter) {
+        // A value read from a stored filter, such as from the URL, only has its name and value: its image or initials
+        // load through the relation fetcher
+        return filter.values.slice(0, maxVisibleValues)
+            .map(option => hasVisual(option) ? option : (filter.relationFetcher.getVisual(option.value) ?? option))
+            .filter(hasVisual);
+    }
+    return getSelectedOptions(filter)?.slice(0, maxVisibleValues).filter(hasVisual) ?? [];
 }
 
 /**
@@ -157,11 +180,12 @@ function getRelationOperator(filter: GroupUIFilter) {
 }
 
 function getCondition(filter: UIFilter): FilterPillCondition {
-    const pill = getUIFilterPill(filter);
-    if (pill.conditions) {
+    if (filter instanceof GroupUIFilter) {
         // A nested group or relation is too long to show inside the text of a pill
+        const pill = getGroupPill(filter);
         return { name: pill.name ? [pill.operator, pill.name].filter(Boolean).join(' ') : '(…)' };
     }
+    const pill = getPillTexts(filter);
     return { name: pill.name ?? '', operator: pill.operator, value: pill.value };
 }
 

@@ -30,6 +30,7 @@ const meta = {
                     '- **Vragen**: `namePrefix` zet de vragenlijst grijs voor de naam (“Medische fiche › Allergieën”).',
                     '- **Maten**: `small` (24 px) met `readonly` in lijsten, `medium` (28 px, standaard) onder een zoekbalk, `large` (40 px) met `width="full"` op een smartphone. Met `width="full"` gaat de extra breedte naar de waarde of de voorwaarden, of naar de naam als er geen waarde is; × blijft even breed.',
                     '- Lange namen en waarden worden afgekort met “…”; de volledige tekst staat in de tooltip. Een korte waarde blijft volledig en de naam krijgt de rest; zijn beide lang, dan delen ze de breedte. Het icoon en de afbeeldingen van de waarden blijven altijd zichtbaar.',
+                    '- Bij één voorwaarde wordt eerst de naam van de voorwaarde korter (tot ze wegvalt), daarna pas de waarde: “Heeft · huidige inschrijving · is Juniors, Vlinders”. Meerdere voorwaarden worden aan het einde afgekort.',
                     '',
                     'De pill kent geen filters: ze krijgt tekst, iconen en events.',
                     '',

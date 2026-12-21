@@ -260,6 +260,7 @@ export function useGroupsRelationFetcher() {
             getName,
             getListName,
             getValue: group => group.id,
+            valueFilterKey: 'id',
             getDescription,
             getImage: group => group.settings.squarePhoto,
             // Initials of the group, not a “W” of “Wachtlijst” for every waiting list

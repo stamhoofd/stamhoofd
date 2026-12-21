@@ -338,27 +338,66 @@ test.each([
     expect(full.querySelector('.remove-segment')!.getBoundingClientRect().width).toBe(40);
 });
 
-test('keeps the icon and the name of a relation at full width on a phone, and truncates the name and the conditions', () => {
-    const { container } = render(() => h('div', { style: 'width: 358px' }, [
+function renderRelation(width: number) {
+    const { container } = render(() => h('div', { style: `width: ${width}px` }, [
         h(STFilterPill, {
             ...relation,
-            conditions: [{ name: 'Wachtlijst', operator: 'is', value: 'Givers (2024 - 2025)' }],
+            name: 'huidige inschrijving',
+            conditions: [{ name: 'Inschrijvingsgroep', operator: 'is', value: 'Juniors, Vlinders' }],
             size: 'large',
             width: 'full',
         }),
     ]));
+    const conditions = container.querySelector<HTMLElement>('.value-segment > .text')!;
+    const [conditionName, operator, value] = [...conditions.querySelectorAll<HTMLElement>('.token')];
+    return { container, conditions, conditionName, operator, value };
+}
+
+test('keeps the icon and the name of a relation at full width on a phone, and drops the name of a condition before shortening its value', () => {
+    const { container, conditions, conditionName, operator, value } = renderRelation(358);
     const pill = container.querySelector<HTMLElement>('.st-filter-pill')!;
     const name = container.querySelector<HTMLElement>('.name-segment > .text')!;
-    const conditions = container.querySelector<HTMLElement>('.value-segment > .text')!;
 
-    for (const element of [container.querySelector<HTMLElement>('.name-segment .pill-icon')!, name, conditions]) {
+    for (const element of [container.querySelector<HTMLElement>('.name-segment .pill-icon')!, name, conditions, operator, value]) {
         expectInsidePill(element, pill);
     }
-    expect(isTruncated(name)).toBe(true);
-    expect(isTruncated(conditions)).toBe(true);
-    // Both get a readable part of the width
     expect(name.getBoundingClientRect().width).toBeGreaterThan(60);
-    expect(conditions.getBoundingClientRect().width).toBeGreaterThan(60);
+    // The values get all the width of the conditions except for the gray “is”
+    expect(conditionName.getBoundingClientRect().width).toBe(0);
+    expect(value.getBoundingClientRect().width).toBeCloseTo(conditions.getBoundingClientRect().width - operator.getBoundingClientRect().width, 1);
+    expect(getComputedStyle(value).textOverflow).toBe('ellipsis');
+});
+
+test('cuts off several conditions at the end as one text, so no condition disappears completely', () => {
+    const { container } = render(() => h('div', { style: 'width: 358px' }, [
+        h(STFilterPill, {
+            ...relation,
+            name: 'huidige inschrijving',
+            conditions: [{ name: 'Inschrijvingsgroep', operator: 'is', value: 'Juniors, Vlinders' }, { name: 'Werkjaar', operator: 'is', value: '2025-2026' }],
+            size: 'large',
+            width: 'full',
+        }),
+    ]));
+    const conditions = container.querySelector<HTMLElement>('.value-segment > .text')!;
+
+    expect(getComputedStyle(conditions).display).not.toBe('flex');
+    expect(isTruncated(conditions)).toBe(true);
+    expect(getComputedStyle(conditions).textOverflow).toBe('ellipsis');
+    expect(conditions.querySelector<HTMLElement>('.token')!.getBoundingClientRect().width).toBeGreaterThan(0);
+});
+
+test('shows the whitespace in a condition as single spaces', () => {
+    const { container } = render(STFilterPill, { props: { ...relation, conditions: [{ name: 'Opmerking', operator: 'is', value: 'Twee\nlijnen' }] } });
+
+    expect(container.querySelector('.value-segment > .text')!.textContent).toBe('Opmerking is Twee lijnen');
+});
+
+test('shortens the name of a condition and keeps its value complete when the value fits', () => {
+    const { conditionName, value } = renderRelation(440);
+
+    expect(isTruncated(conditionName)).toBe(true);
+    expect(conditionName.getBoundingClientRect().width).toBeGreaterThan(0);
+    expect(isTruncated(value)).toBe(false);
 });
 
 test('shares the width between a long name and a long value at full width', () => {

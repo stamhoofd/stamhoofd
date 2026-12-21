@@ -37,6 +37,7 @@ export function useEventGroupsRelationFetcher() {
             filter,
             getName: event => event.name,
             getValue: event => getGroup(event).id,
+            valueFilterKey: 'groupId',
             getImage: event => event.meta.coverPhoto,
             getCount: showCount ? event => getGroup(event).getMemberCount() : undefined,
             canChoose: onlyReadable ? event => canChooseGroup(getGroup(event)) : undefined,

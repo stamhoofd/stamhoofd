@@ -1,5 +1,6 @@
+import type { LimitedFilteredRequest } from '@stamhoofd/structures';
 import { File, Image } from '@stamhoofd/structures';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import { RelationFetcher } from './RelationFetcher';
 import { RelationFilterBuilder } from './RelationUIFilter';
@@ -118,5 +119,80 @@ describe('RelationFetcher', () => {
                 ],
             },
         });
+    });
+});
+
+describe('RelationFetcher.getVisual', () => {
+    /** A fetcher that returns the items with the ids in the filter, and fails as often as `failures`. */
+    function createVisualFetcher({ failures = 0 } = {}) {
+        let failed = 0;
+        const fetch = vi.fn((request: LimitedFilteredRequest) => {
+            if (failed < failures) {
+                failed++;
+                return Promise.reject(new Error('Server error'));
+            }
+            const ids = (request.filter as { id: { $in: string[] } }).id.$in;
+            return Promise.resolve({ results: ids.map(id => ({ id, name: id, photo: null })) });
+        });
+        const relationFetcher = new RelationFetcher<Item, string | null>({
+            fetcher: { fetch, fetchCount: () => Promise.resolve(0) },
+            getName: item => item.name,
+            getValue: item => item.id,
+            getInitials: item => ({ letters: item.name[0].toUpperCase(), color: '#006622' }),
+            valueFilterKey: 'id',
+        });
+        return { fetch, relationFetcher };
+    }
+
+    const requestedIds = (fetch: ReturnType<typeof createVisualFetcher>['fetch']) => fetch.mock.calls.map(([request]) => (request.filter as { id: { $in: string[] } }).id.$in);
+
+    test('loads the values asked for at the same moment in one request, and each value only once', async () => {
+        const { fetch, relationFetcher } = createVisualFetcher();
+
+        expect(relationFetcher.getVisual('kapoenen')).toBeNull();
+        expect(relationFetcher.getVisual('welpen')).toBeNull();
+        expect(relationFetcher.getVisual(null)).toBeNull();
+        await vi.waitFor(() => expect(relationFetcher.getVisual('welpen')).toEqual({ initials: { letters: 'W', color: '#006622' } }));
+
+        relationFetcher.getVisual('kapoenen');
+        await Promise.resolve();
+        expect(requestedIds(fetch)).toEqual([['kapoenen', 'welpen']]);
+    });
+
+    test('splits more than 100 values over several requests', async () => {
+        const { fetch, relationFetcher } = createVisualFetcher();
+        const ids = Array.from({ length: 150 }, (_, i) => `group-${i}`);
+
+        ids.forEach(id => relationFetcher.getVisual(id));
+        await vi.waitFor(() => expect(relationFetcher.getVisual('group-149')).not.toBeNull());
+
+        expect(requestedIds(fetch).map(chunk => chunk.length)).toEqual([100, 50]);
+        expect(fetch.mock.calls.map(([request]) => request.limit)).toEqual([100, 50]);
+    });
+
+    test('asks again for a value whose request failed', async () => {
+        const { fetch, relationFetcher } = createVisualFetcher({ failures: 1 });
+
+        relationFetcher.getVisual('kapoenen');
+        await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+        await new Promise(resolve => setTimeout(resolve));
+
+        relationFetcher.getVisual('kapoenen');
+        await vi.waitFor(() => expect(relationFetcher.getVisual('kapoenen')).not.toBeNull());
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    test('loads nothing without a key to filter on', async () => {
+        const fetch = vi.fn();
+        const relationFetcher = new RelationFetcher<Item, string>({
+            fetcher: { fetch, fetchCount: () => Promise.resolve(0) },
+            getName: item => item.name,
+            getValue: item => item.id,
+            getImage: item => item.photo,
+        });
+
+        expect(relationFetcher.getVisual('kapoenen')).toBeNull();
+        await new Promise(resolve => setTimeout(resolve));
+        expect(fetch).not.toHaveBeenCalled();
     });
 });
