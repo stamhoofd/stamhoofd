@@ -27,12 +27,12 @@ type Story = StoryObj<typeof meta>;
 const groups = ['Kapoenen', 'Welpen', 'Jonggivers', 'Givers', 'Jin', 'Leiding', 'Oudleiding', 'Vrienden'];
 
 export const Default: Story = {
+    args: { description: 'Beheer de groepen van je vereniging.' },
     render: args => ({
         components: { STView, STList, STListItem },
         setup: () => ({ args, groups }),
         template: `
             <STView v-bind="args">
-                <p class="style-description-block">Beheer de groepen van je vereniging.</p>
                 <STList>
                     <STListItem v-for="group of groups" :key="group" :selectable="true">
                         <h3 class="style-title-list">{{ group }}</h3>

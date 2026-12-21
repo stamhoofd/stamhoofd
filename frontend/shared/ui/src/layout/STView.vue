@@ -16,6 +16,7 @@
                     {{ title }}
                 </STTitle>
             </slot>
+            <STSecondaryText v-if="description" class="st-view-description" :label="description" />
             <slot />
         </main>
 
@@ -30,12 +31,15 @@
 <script setup lang="ts">
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import STToolbar from '../navigation/STToolbar.vue';
+import STSecondaryText from '../typography/STSecondaryText.vue';
 import STTitle from '../typography/STTitle.vue';
 import { provideBottomSheet, useBottomSheet, useBottomSheetViewStyle } from '../overlays/useBottomSheet.ts';
 
 withDefaults(defineProps<{
     /** Shown in the navigation bar (and the browser tab) and as the h1 of the view. */
     title?: string;
+    /** Translated introduction below the title, with 20 px of space below it. Put the content below it in STSection, which adds the space above a section title. */
+    description?: string;
     /** Hides the h1 in main, when the view shows its own heading or none at all. The navigation bar still shows the title. */
     hideTitle?: boolean;
     /** small: a narrow column, e.g. for login forms. full: no centered column, e.g. for tables. */
@@ -44,6 +48,7 @@ withDefaults(defineProps<{
     disableDismiss?: boolean;
 }>(), {
     title: '',
+    description: '',
     hideTitle: false,
     width: 'default',
     disablePop: false,
@@ -69,3 +74,10 @@ defineSlots<{
     'toolbar-right'?(): any;
 }>();
 </script>
+
+<style scoped lang="scss">
+// The space that `h1 + p.style-description` had in @stamhoofd/scss
+.st-view-description {
+    padding-bottom: 20px;
+}
+</style>

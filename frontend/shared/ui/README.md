@@ -63,7 +63,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 
 | Component                                    | Replaces                                                                                                                                     |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `layout/STView.vue`                          | `<div class="st-view">` + `STNavigationBar` + `<main>` + `STToolbar`                                                                         |
+| `layout/STView.vue`                          | `<div class="st-view">` + `STNavigationBar` + `<main>` + `STToolbar`; `description` replaces `style-description-block`                       |
 | `layout/STSection.vue`                       | `<hr>` + `<h2>` + `<p>` in the main of a view: a section with title, description and content, spaced by the section                          |
 | `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`                                                                                                           |
 | `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                                                                           |
