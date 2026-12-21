@@ -237,8 +237,8 @@ export function getWebshopOrderUIFilterBuilders(preview: PrivateWebshop | Websho
         builderGroups: [
             { builders },
             { title: $t('%ZlW'), builders: customerData },
-            { title: $t('%HQ'), builders: relations },
             ...getFilterBuilderGroupsForRecordCategories(preview.meta.allRecordCategories),
+            { title: $t('%HQ'), builders: relations },
         ],
     });
     return [root, ...root.builders];

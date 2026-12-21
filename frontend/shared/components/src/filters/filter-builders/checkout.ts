@@ -135,8 +135,8 @@ export function useCheckoutInMemoryFilterBuilders() {
             icon: 'category',
             builderGroups: [
                 { builders: all },
-                { title: $t('%HQ'), builders: [getCartFilterBuilder(webshop)] },
                 ...getFilterBuilderGroupsForRecordCategories(categories),
+                { title: $t('%HQ'), builders: [getCartFilterBuilder(webshop)] },
             ],
         });
         return [root, ...root.builders];

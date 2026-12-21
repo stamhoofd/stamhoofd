@@ -2,16 +2,16 @@ import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { Option, OptionMenu, Product, ProductPrice, Webshop, WebshopField } from '@stamhoofd/structures';
+import { Option, OptionMenu, Product, ProductPrice, RecordCategory, RecordSettings, RecordType, TranslatedString, Webshop, WebshopField } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { openInFilterSheet } from '../../../tests/helpers/openFilterSheet';
-import { GroupUIFilter } from '../GroupUIFilter';
+import { GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
 import type { MultipleChoiceFilterBuilder } from '../MultipleChoiceUIFilter';
 import MultipleChoiceUIFilterSheetView from '../MultipleChoiceUIFilterSheetView.vue';
 import type { UIFilter } from '../UIFilter';
 import { UnknownUIFilter } from '../UnknownUIFilter';
-import { getCartFilterBuilder } from './checkout';
+import { getCartFilterBuilder, useCheckoutInMemoryFilterBuilders } from './checkout';
 
 function containsUnknownFilter(filter: UIFilter): boolean {
     if (filter instanceof UnknownUIFilter) {
@@ -73,5 +73,20 @@ describe('getCartFilterBuilder', () => {
 
         await expect.element(page.getByRole('status')).toHaveTextContent('Deze webshop heeft nog geen artikels');
         await expect.element(page.getByText('Geen resultaten')).not.toBeInTheDocument();
+    });
+});
+
+describe('useCheckoutInMemoryFilterBuilders', () => {
+    test('the questionnaires are groups just before the advanced filters, which come last', () => {
+        const questionnaire = RecordCategory.create({
+            name: TranslatedString.create('Allergieën'),
+            records: [RecordSettings.create({ name: TranslatedString.create('Allergisch'), type: RecordType.Checkbox })],
+        });
+        const [root] = useCheckoutInMemoryFilterBuilders()(Webshop.create({}), [questionnaire]);
+        if (!(root instanceof GroupUIFilterBuilder)) {
+            throw new Error('Expected a filter group');
+        }
+
+        expect(root.creatableBuilderGroups.slice(-2).map(group => group.title)).toEqual(['Allergieën', $t('%HQ')]);
     });
 });

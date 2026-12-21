@@ -171,7 +171,8 @@ const allSections = computed<FilterSheetSection[]>(() => {
         label: $t('Filtergroep (en/of)'),
         icon: 'category',
     };
-    const advanced = sections.find(section => section.title === advancedTitle);
+    // The last one: a questionnaire before it can have the same title
+    const advanced = sections.findLast(section => section.title === advancedTitle);
     const lastSection = sections.at(-1);
     if (advanced) {
         advanced.items.push(andOrGroup);

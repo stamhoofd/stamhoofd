@@ -1050,8 +1050,8 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         { title: $t('%1JH'), builders: payments },
         { builders: otherData },
         { title: $t('%1EI'), builders: registrations },
-        { title: $t('%HQ'), builders: relations },
         ...getFilterBuilderGroupsForRecordCategories(recordCategories, { includeNullable: true, wrapper: { details: FilterWrapperMarker } }),
+        { title: $t('%HQ'), builders: relations },
     ];
     return builderGroups;
 }
@@ -1498,8 +1498,8 @@ export function useMemberWithRegistrationsBlobFilterBuilders() {
             builderGroups: [
                 { title: $t('%1aW'), builders: getMemberBaseFilters(recordConfiguration) },
                 { builders: [missingData] },
-                { title: $t('%HQ'), builders: [registrationsRelation] },
                 ...getFilterBuilderGroupsForRecordCategories(recordConfiguration.recordCategories),
+                { title: $t('%HQ'), builders: [registrationsRelation] },
             ],
         });
         return [root, ...root.builders];
