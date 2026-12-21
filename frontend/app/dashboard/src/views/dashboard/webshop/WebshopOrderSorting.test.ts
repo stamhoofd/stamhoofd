@@ -439,6 +439,9 @@ describe('Local webshop order sorting', () => {
         onTestFinished(async () => {
             await Storage.keyValue.removeItem(key);
             await Storage.keyValue.removeItem(key + ':recovered');
+            for (const token of Storage.keyValue.keysWithPrefix?.(key + ':pending:') ?? []) {
+                await Storage.keyValue.removeItem(token);
+            }
         });
         const payment = { id: 'payment', method: PaymentMethod.PointOfSale, price: 100, createdAt: new Date(0), updatedAt: new Date(1000) };
         displayed.data = OrderData.create({ administrationFee: 100 });
@@ -2279,6 +2282,78 @@ describe('Local webshop order sorting', () => {
             vi.unstubAllGlobals();
         });
     }
+
+    it('blocks a delayed confirmation after a newer unsaved reversal when marker storage fails', async () => {
+        const { manager, store, displayed, payment } = await usePaymentSelection(true);
+        const first = await manager.orders.paymentSnapshot([displayed], [payment.id]);
+        const second = await manager.orders.paymentSnapshot([displayed], [payment.id]);
+        const write = vi.spyOn(store, 'putAll').mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+        const denied = vi.spyOn(Storage.keyValue, 'setItem').mockRejectedValue(new DOMException('Denied', 'SecurityError'));
+        try {
+            const reversal = PrivatePayment.create({ ...payment, updatedAt: new Date(3000), status: PaymentStatus.Created });
+            await store.updatePayments([displayed.id], new Map([[payment.id, reversal]]), second);
+            expect(store.needsPaymentRefresh(displayed.id)).toBe(true);
+            const confirmation = PrivatePayment.create({ ...payment, updatedAt: new Date(2000), status: PaymentStatus.Succeeded });
+            const { conflicts, changed } = await store.updatePayments([displayed.id], new Map([[payment.id, confirmation]]), first);
+            expect(conflicts.has(displayed.id)).toBe(true);
+            expect(changed).toHaveLength(0);
+            await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        } finally {
+            denied.mockRestore();
+            write.mockRestore();
+        }
+    });
+
+    it.each([true, false])('registers each failed payment conflict once when storage is nearly full (locks: %s)', async (locks) => {
+        const { manager, store, displayed, payment } = await usePaymentSelection(true);
+        if (!locks) {
+            withoutWebLocks();
+        }
+        const snapshot = await manager.orders.paymentSnapshot([displayed], [payment.id]);
+        await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+        const set = Storage.keyValue.setItem.bind(Storage.keyValue);
+        const publish = vi.spyOn(Storage.keyValue, 'setItem').mockImplementationOnce(set).mockRejectedValue(new DOMException('Full', 'QuotaExceededError'));
+        vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValueOnce(new Error('Offline'));
+        const paid = displayed.clone();
+        paid.payments[0].updatedAt = new Date(2000);
+        paid.payments[0].status = PaymentStatus.Succeeded;
+        paid.updatePricePaid();
+        try {
+            const unresolved = await manager.orders.updatePayments([displayed.id], new Map([[payment.id, paid.payments[0]]]), snapshot);
+            expect(unresolved.has(displayed.id)).toBe(true);
+            expect(publish).toHaveBeenCalledOnce();
+        } finally {
+            write.mockRestore();
+            publish.mockRestore();
+        }
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        try {
+            vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+            vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(paid);
+            await second.orders.fetchById(displayed.id);
+            expect((await store.get(displayed.id))?.openBalance).toBe(0);
+        } finally {
+            second.database.close();
+        }
+    });
+
+    it.each([true, false])('accepts a persisted acknowledgement when the pending key survives a reload (locks: %s)', async (locks) => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        withoutWebLocks();
+        await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        const token = await store.paymentInvalidation(displayed.id);
+        const key = manager.database.databaseName + ':payment-refresh:' + displayed.id + ':pending:' + token;
+        await Storage.keyValue.setItem(key + ':recovered', token!);
+        manager.database.setUnsavedPayments(displayed.id, null);
+        if (locks) {
+            vi.unstubAllGlobals();
+        }
+        expect(await store.paymentInvalidation(displayed.id)).toBeNull();
+        expect((await store.get(displayed.id))?.id).toBe(displayed.id);
+        await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
+    });
 
     it.each([true, false])('protects a conflicting payment PATCH during an older recovery (locks: %s)', async (locks) => {
         const { manager, store, displayed, payment } = await usePaymentSelection(true);

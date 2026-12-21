@@ -517,7 +517,7 @@ export class WebshopOrdersRepo {
 
     /** Reconcile the PATCH response and return the order IDs whose payments could not be verified. */
     async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
-        const { changed, conflicts, accepted } = await this.store.updatePayments(ids, payments, snapshot);
+        const { changed, conflicts, accepted, registered } = await this.store.updatePayments(ids, payments, snapshot);
         const pendingTokens = this.store.pendingPaymentTokens();
         // A failed reversal in another tab leaves a shared marker but no local payment revision.
         for (const id of ids) {
@@ -537,7 +537,10 @@ export class WebshopOrdersRepo {
         const unresolved = new Set<string>();
         const markers = new Map<string, string | null>();
         // A recovery started before this PATCH must not acknowledge the new conflict.
-        await this.store.invalidatePayments([...conflicts], { baseRevision: snapshot.revision, payments: new Map() });
+        const unregistered = [...conflicts].filter(id => !registered.has(id));
+        if (unregistered.length) {
+            await this.store.invalidatePayments(unregistered, { baseRevision: snapshot.revision, payments: new Map() });
+        }
         const conflictTokens = this.store.pendingPaymentTokens();
         for (const id of conflicts) {
             markers.set(id, await this.store.paymentInvalidation(id, conflictTokens));
@@ -1388,18 +1391,27 @@ export class OrdersStore {
     async paymentInvalidation(id: string, pending = this.pendingPaymentTokens()) {
         try {
             const key = this.paymentInvalidationKey(id);
-            return await this.readPaymentMarker(key, pending.get(key));
+            const marker = await this.readPaymentMarker(key);
+            const tokens = pending.get(key);
+            if (!tokens?.length) {
+                return marker;
+            }
+            // Acknowledgement can succeed even when removing the pending key fails.
+            const active = marker ? [marker] : [];
+            for (const token of tokens.sort()) {
+                if (await Storage.keyValue.getItem(key + ':pending:' + token + ':recovered') !== token) {
+                    active.push(token);
+                }
+            }
+            return active.join(',') || null;
         } catch {
             // The caller also checks unsavedPayments for failures in this tab.
             return null;
         }
     }
 
-    private async readPaymentMarker(key: string, tokens?: string[]) {
-        let marker = await Storage.keyValue.getItem(key);
-        if (tokens?.length) {
-            marker = marker ? [marker, ...tokens.sort()].join(',') : tokens.sort().join(',');
-        }
+    private async readPaymentMarker(key: string) {
+        const marker = await Storage.keyValue.getItem(key);
         if (marker && OrdersStore.recoveredPayments.get(key) === marker) {
             return null;
         }
@@ -1552,7 +1564,7 @@ export class OrdersStore {
                 if (conflicts.size) {
                     await this.invalidatePayments([...conflicts], { baseRevision: snapshot.revision, payments: new Map() });
                 }
-                return { changed: [], conflicts, accepted: new Map<string, PrivateOrder>() };
+                return { changed: [], conflicts, accepted: new Map<string, PrivateOrder>(), registered: new Set(ids) };
             }
         }
     }
@@ -1604,6 +1616,19 @@ export class OrdersStore {
             }
             const { order, syncRevision } = stored;
             const pending = this.database.unsavedPayments.get(id)?.payments;
+            // A newer failed write may exist only in memory and be absent from the stored revision.
+            for (const [paymentId, unsaved] of pending ?? []) {
+                const incoming = confirmed.get(paymentId);
+                if (!incoming) {
+                    continue;
+                }
+                const concurrent = snapshot.unsaved.get(id)?.payments.get(paymentId) !== unsaved;
+                const sameTime = incoming.updatedAt.getTime() === unsaved.updatedAt.getTime();
+                if (incoming.updatedAt < unsaved.updatedAt || (concurrent && sameTime && !samePayment(incoming, unsaved))) {
+                    conflicts.add(id);
+                    return;
+                }
+            }
             let alreadyConfirmed = false;
             const preferStored = (paymentId: string, unchanged: boolean) => {
                 if (syncRevision <= snapshot.revision && canReplacePayment(snapshot, revisions, id, paymentId, pending?.get(paymentId))) {
@@ -1644,7 +1669,7 @@ export class OrdersStore {
         for (const [id, payment] of payments) {
             confirmed.set(id, payment);
         }
-        return { changed, conflicts, accepted };
+        return { changed, conflicts, accepted, registered: new Set<string>() };
     }
 
     private orderPayments(order: PrivateOrder) {
