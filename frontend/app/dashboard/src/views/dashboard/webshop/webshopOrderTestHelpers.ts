@@ -89,7 +89,7 @@ export async function useTicketTable(listEnabled = true, secondStatus = OrderSta
     let selection!: ReturnType<typeof useTableSelection<PrivateOrderWithTickets>>;
     const app = createApp({
         setup() {
-            selection = useTableSelection({ tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn());
+            selection = useTableSelection({ tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(), ref(listEnabled));
             counts = useTableGroupCounts(() => table, () => grouping);
             return () => null;
         },

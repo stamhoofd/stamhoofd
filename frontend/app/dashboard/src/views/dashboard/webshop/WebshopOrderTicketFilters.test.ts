@@ -1695,15 +1695,9 @@ it.each([false, true])('keeps the selection consistent when a scan changes a par
     const handler = vi.fn();
     const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler, allowAutoSelectAll: false });
     await action.handle(selection.buildSelectionObject());
-    if (grouped) {
-        expect(handler).not.toHaveBeenCalled();
-        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
-        await expect.poll(() => table.totalFilteredCount).toBe(2);
-    } else {
-        expect(table.objects[0]).toBe(selected);
-        expect(selected.ticketScanStatus).toBe('all');
-        expect(handler).toHaveBeenCalledExactlyOnceWith([selected], false);
-    }
+    expect(handler).not.toHaveBeenCalled();
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
 });
 
 it.each([
