@@ -594,17 +594,34 @@ function onKeydown(event: KeyboardEvent) {
 
         // On touch screens, the back arrow gets a touch area of 44 × 44 px from the top left corner of the header,
         // a few pixels into the row below. It never reaches above the header, where a bottom sheet has its handle.
+        // The padding is that touch area and the margins keep the 20 px arrow in place. ::after no longer reaches past
+        // the button, so Android can draw its hit animation around the arrow.
         @media (pointer: coarse) {
-            position: relative;
-
             > .st-button {
-                position: static;
+                align-self: flex-start;
+                box-sizing: content-box;
+                padding: 10px 14px 14px 10px;
+                margin: 0 -14px 0 -10px;
 
+                // The 10 px breakout of an icon button would reach above the header
                 &::after {
-                    inset: 0 auto auto 0;
-                    width: 44px;
-                    height: 44px;
+                    inset: 0;
                 }
+            }
+
+            // Android centers its hit animation with left and top 50% !important: here, on the arrow. The padding is
+            // the touch area, so the circle takes no taps, also not above the header.
+            body.web-android & > .st-button::after,
+            body.native-android & > .st-button::after {
+                left: 20px !important;
+                top: 20px !important;
+                pointer-events: none;
+            }
+
+            // Above the hit animation, while taps still reach the touch area of the arrow below it
+            > .st-button + .title {
+                position: relative;
+                pointer-events: none;
             }
         }
 
