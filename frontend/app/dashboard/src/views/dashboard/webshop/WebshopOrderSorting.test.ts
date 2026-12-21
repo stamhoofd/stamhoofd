@@ -1218,7 +1218,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each(['browser', 'no enumeration', 'denied enumeration'])('avoids reading absent payment markers during sync when keys are available (%s)', async (mode) => {
+    it.each(['browser', 'no enumeration', 'denied enumeration'])('avoids reading absent payment markers during sync and statistics when keys are available (%s)', async (mode) => {
         const { manager, displayed } = await usePaymentSelection(false);
         const orders = Array.from({ length: 100 }, (_, i) => PrivateOrder.create({
             id: 'clean-' + i, number: i + 2, webshopId: displayed.webshopId,
@@ -1250,12 +1250,22 @@ describe('Local webshop order sorting', () => {
         });
         await manager.orders.fetchAllUpdated();
         expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
-        const absent = reads.mock.calls.filter(([key]) => key.startsWith(prefix + 'clean-'));
-        if (mode === 'browser') {
-            expect(absent).toHaveLength(0);
-        } else {
-            expect(absent.length).toBeGreaterThanOrEqual(orders.length);
+        function checkReads(source: string) {
+            const absent = reads.mock.calls.filter(([key]) => key.startsWith(prefix + 'clean-'));
+            if (mode === 'browser') {
+                expect.soft(absent, source).toHaveLength(0);
+            } else {
+                expect.soft(absent.length, source).toBeGreaterThanOrEqual(orders.length);
+            }
+            reads.mockClear();
         }
+        checkReads('sync');
+        const callback = vi.fn();
+        await manager.orders.stream({ callback });
+        expect(callback).toHaveBeenCalledTimes(orders.length + 1);
+        checkReads('statistics');
+        expect(await manager.orders.getAllRaw()).toHaveLength(orders.length + 1);
+        checkReads('all orders');
     });
 
     it('checks a changed time slot when two tabs sync the same second', async () => {

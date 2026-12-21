@@ -411,8 +411,8 @@ export class WebshopOrdersRepo {
                 });
             }
             // A verification GET can overlap a failed payment write for any order in the batch.
-            const pendingTokens = this.store.pendingPaymentTokens();
-            await Promise.all(patched.map(order => this.store.assertPaymentCurrent(order.id, pendingTokens)));
+            const markers = this.store.paymentMarkerIndex();
+            await Promise.all(patched.map(order => this.store.assertPaymentCurrent(order.id, markers)));
         } catch (error) {
             // The PATCH was committed, but its results are no longer safe to publish.
             await this.eventBus.sendEvent('invalidated', []);
@@ -1265,8 +1265,8 @@ export class OrdersStore {
         return (await this.readOrder(id))?.order;
     }
 
-    async assertPaymentCurrent(id: string, pending?: Map<string, string[]>, transaction?: IDBTransaction) {
-        const marker = await this.paymentInvalidation(id, pending, transaction);
+    async assertPaymentCurrent(id: string, markers = this.paymentMarkerIndex(), transaction?: IDBTransaction) {
+        const marker = markers.markerIds?.has(id) === false ? null : await this.paymentInvalidation(id, markers.pendingTokens, transaction);
         if (marker || this.needsPaymentRefresh(id)) {
             throw new StalePaymentError(id, marker ?? undefined);
         }
@@ -2114,13 +2114,13 @@ export class OrdersStore {
                 return false;
             };
 
-            const pendingTokens = this.pendingPaymentTokens();
+            const markers = this.paymentMarkerIndex();
             const handleValue = (value: unknown, next: () => void) => {
                 if (!isStoredOrder(value)) {
                     reject(new Error('Invalid stored order'));
                     return;
                 }
-                this.assertPaymentCurrent(value.value.id, pendingTokens, transaction).then(() => transform(value)).then(async (decodedResult) => {
+                this.assertPaymentCurrent(value.value.id, markers, transaction).then(() => transform(value)).then(async (decodedResult) => {
                     lastId = value.value.id;
                     if (compiledFilter && !compiledFilter(decodedResult)) {
                         totalIterationCount += 1;
@@ -2269,11 +2269,11 @@ export class OrdersStore {
 
             request.onsuccess = () => resolve(request.result);
         });
-        const pendingTokens = this.pendingPaymentTokens();
+        const markers = this.paymentMarkerIndex();
         const current: StoredOrder[] = [];
         for (const order of orders) {
             try {
-                await this.assertPaymentCurrent(order.value.id, pendingTokens);
+                await this.assertPaymentCurrent(order.value.id, markers);
                 current.push(order);
             } catch (error) {
                 if (!stalePayments || !(error instanceof StalePaymentError)) {
