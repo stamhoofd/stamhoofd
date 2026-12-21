@@ -221,7 +221,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             const checkTickets = !options?.bulk && (grouped || versionedColumns) && filterNeedsTickets(filter);
             const ticketVersion = checkTickets ? await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken) : undefined;
             let bulk = resume?.bulk;
-            if (listEnabled && !bulk && (indexFilter || (grouped && !data.pageFilter))) {
+            if (listEnabled && !bulk && (indexFilter || !data.pageFilter)) {
                 await refreshBeforeFiltering(indexFilter, options?.signal);
             }
             if (grouped && options?.bulk) {

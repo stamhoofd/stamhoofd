@@ -12,6 +12,7 @@ import { InMemoryTableAction, type TableAction } from '#tables/classes/TableActi
 import ColumnSelectorContextMenu from '#tables/ColumnSelectorContextMenu.vue';
 import ColumnSortingContextMenu from '#tables/ColumnSortingContextMenu.vue';
 import { TableObjectFetcher } from '#tables/classes/TableObjectFetcher';
+import { useTableSelection, VisibleRow } from '#tables/useTableSelection';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import ModernTableView from '#tables/ModernTableView.vue';
 import TableActionsContextMenu from '#tables/TableActionsContextMenu.vue';
@@ -25,6 +26,7 @@ import { render } from 'vitest-browser-vue';
 import { defineComponent, h, reactive, shallowReactive } from 'vue';
 
 vi.mock('#tables/hooks/useTableViewPreferences', { spy: true });
+vi.mock('#tables/useTableSelection', { spy: true });
 
 type Item = { id: string; status?: string; name?: string };
 const id = 'view-preferences-integration';
@@ -366,14 +368,14 @@ test('starts a new Shift range after reversing groups and keeps the selected IDs
     await expect.poll(selected).toEqual(['C', 'B', 'A']);
 });
 
-test.each([false, true])('refreshes the first page when an export discovers an earlier group (exclusion: %s)', async (exclude) => {
+test.each([false, true, 'first page'])('refreshes the first page when an export discovers an earlier group (exclusion: %s)', async (exclude) => {
     vi.stubGlobal('PromiseComponent', PromiseView);
     const items = Array.from({ length: 121 }, (_, i) => ({ id: String(i), status: 'Prepared' }));
     const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, routed: true, items });
     table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
     let stored = items;
-    table.objectFetcher.fetchCount = async () => stored.length;
-    const firstPage = { results: items.slice(0, 100), next: new LimitedFilteredRequest({ limit: 100 }) };
+    table.objectFetcher.fetchCount = async request => stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
+    const firstPage = { isCurrent: async () => stored === items, results: items.slice(0, 100), next: new LimitedFilteredRequest({ limit: 100 }) };
     fetch.mockResolvedValueOnce(firstPage);
     fetch.mockImplementation(async request => ({
         results: stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)),
@@ -389,8 +391,19 @@ test.each([false, true])('refreshes the first page when an export discovers an e
         await all.actions.find((action: TableAction<Item>) => action.name === $t('%eH')).handle(all.selection);
         const first = document.querySelector<HTMLInputElement>('[data-testid=table-row] input')!;
         await expect.poll(() => first.checked).toBe(true);
-        first.click();
-        await expect.poll(() => first.checked).toBe(false);
+        if (exclude === 'first page') {
+            const state = vi.mocked(useTableSelection).mock.results.at(-1)!.value;
+            for (const [index, item] of table.objects.entries()) {
+                const row = new VisibleRow<Item>();
+                row.currentIndex = index;
+                row.value = item;
+                state.toggleRow(row, false);
+            }
+            await expect.poll(() => state.getExpectedSelectionLength()).toBe(21);
+        } else {
+            first.click();
+            await expect.poll(() => first.checked).toBe(false);
+        }
     }
     stored = [{ id: 'early', status: 'Created' }, ...items];
     more.click();
@@ -398,7 +411,8 @@ test.each([false, true])('refreshes the first page when an export discovers an e
     present.mockClear();
     const handler = vi.fn();
     await new InMemoryTableAction<Item>({ handler }).handle(selection);
-    expect(handler).toHaveBeenCalledExactlyOnceWith(exclude ? stored.filter(row => row.id !== '0') : stored, true);
+    const excluded = new Set(items.slice(0, exclude === 'first page' ? 100 : Number(exclude)).map(item => item.id));
+    expect(handler).toHaveBeenCalledExactlyOnceWith(stored.filter(row => !excluded.has(row.id)), true);
     await expect.element(page.getByRole('heading', { name: 'Group Created' })).toBeVisible();
     await expect.poll(() => table.totalFilteredCount).toBe(122);
     await expectDetailNavigation(present, stored);

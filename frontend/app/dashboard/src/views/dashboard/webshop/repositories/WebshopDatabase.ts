@@ -11,6 +11,8 @@ export type UnsavedPaymentUpdate = {
     baseRevision: number;
     /** Published failure token, including the recovery round shared with other tabs. */
     token?: string;
+    /** Identifies this write even when storage cannot publish a shared token. */
+    localToken?: string;
     payments: ReadonlyMap<string, PrivatePayment>;
 };
 type UnsavedPayments = Map<string, UnsavedPaymentUpdate>;

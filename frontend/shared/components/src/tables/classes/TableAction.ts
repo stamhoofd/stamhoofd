@@ -21,6 +21,7 @@ export interface TableActionSelection<T extends ObjectWithId> {
     explicitGroupSelection?: boolean;
     getLoadedRows?: () => T[];
     getFilteredCount?: () => number | null;
+    isPageCurrent?: () => Promise<boolean>;
     invalidateQuery?: (membershipChanged: boolean) => void;
 
     // Manually selected rows that are already in memory
@@ -260,6 +261,10 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                             membershipChanged = true;
                             break;
                         }
+                    }
+                    // The entire first page can be excluded, leaving no selected rows to compare.
+                    if (!membershipChanged && selection.markedRows.size && selection.isPageCurrent) {
+                        membershipChanged = !await selection.isPageCurrent();
                     }
                     if (!selection.markedRows.size && total !== null && total !== undefined) {
                         membershipChanged ||= total !== fetched.length;

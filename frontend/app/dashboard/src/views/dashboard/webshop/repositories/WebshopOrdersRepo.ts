@@ -584,7 +584,8 @@ export class WebshopOrdersRepo {
     private readonly paymentReads = new WeakMap<AbortSignal, Map<string, ReturnType<WebshopOrdersRepo['fetchAndNotify']>>>();
 
     recoverPayment(id: string, marker?: string | null, signal?: AbortSignal) {
-        if (!signal || !marker) {
+        const local = this.store.localPaymentToken(id);
+        if (!signal || (!marker && !local)) {
             return this.fetchAndNotify(id, marker);
         }
         let reads = this.paymentReads.get(signal);
@@ -592,7 +593,7 @@ export class WebshopOrdersRepo {
             reads = new Map();
             this.paymentReads.set(signal, reads);
         }
-        const key = JSON.stringify([id, marker]);
+        const key = JSON.stringify([id, marker, local]);
         let request = reads.get(key);
         if (!request) {
             request = this.fetchAndNotify(id, marker).finally(() => reads.delete(key));
@@ -659,7 +660,7 @@ export class WebshopOrdersRepo {
             const fresh = await this.recoverPayment(id, marker, signal).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
             return new Map<string, PrivateOrder>(fresh ? [[id, fresh]] : []);
         }
-        if (!signal || [...markers.values()].includes(null)) {
+        if (!signal) {
             return this.recoverBatch(markers, signal);
         }
         // Only share an in-flight recovery for the same page and the same failed writes.
@@ -668,7 +669,8 @@ export class WebshopOrdersRepo {
             reads = new Map();
             this.batchReads.set(signal, reads);
         }
-        const key = JSON.stringify([...markers].sort(([a], [b]) => a.localeCompare(b)));
+        const writes = [...markers].map(([id, marker]) => [id, marker, this.store.localPaymentToken(id)] as const);
+        const key = JSON.stringify(writes.sort(([a], [b]) => a.localeCompare(b)));
         let request = reads.get(key);
         if (!request) {
             request = this.recoverBatch(markers, signal).finally(() => reads.delete(key));
@@ -1362,6 +1364,10 @@ export class OrdersStore {
         }
     }
 
+    localPaymentToken(id: string) {
+        return this.database.unsavedPayments.get(id)?.localToken;
+    }
+
     needsPaymentRefresh(id: string) {
         return this.database.unsavedPayments.has(id);
     }
@@ -1395,14 +1401,15 @@ export class OrdersStore {
 
     async invalidatePayments(ids: string[], update: UnsavedPaymentUpdate) {
         await Promise.all(ids.map(async (id) => {
-            const pending: UnsavedPaymentUpdate = { ...update, token: undefined };
+            const localToken = uuidv4();
+            const pending: UnsavedPaymentUpdate = { ...update, localToken, token: undefined };
             this.database.setUnsavedPayments(id, pending);
             try {
                 const key = this.paymentInvalidationKey(id);
                 const previous = await this.paymentInvalidation(id);
                 const round = this.recoveryRound(previous) || this.recoveryRound(await Storage.keyValue.getItem(key + ':recovered')) + 1;
                 // Concurrent failures share a round but still need their own acknowledgement.
-                const token = round + ':' + uuidv4();
+                const token = round + ':' + localToken;
                 await Storage.keyValue.setItem(key, previous ? previous + ',' + token : token);
                 pending.token = token;
             } catch (error) {

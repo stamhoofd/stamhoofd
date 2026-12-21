@@ -1898,7 +1898,7 @@ describe('Local webshop order sorting', () => {
         onTestFinished(() => write.mockRestore());
     }
 
-    it.each(['all', 'selected', 'excluded', 'extra filter', 'list', 'count'])('avoids creating an order twice when storage and verification fail after a successful creation and exports it before sync (%s)', async (mode) => {
+    it.each(['all', 'selected', 'excluded', 'extra filter', 'list', 'count', 'ungrouped'])('avoids creating an order twice when storage and verification fail after a successful creation and exports it before sync (%s)', async (mode) => {
         const { manager, displayed, selection, fetcher } = await usePaymentSelection(true);
         const draft = displayed.clone();
         draft.id = crypto.randomUUID();
@@ -1925,11 +1925,11 @@ describe('Local webshop order sorting', () => {
         expect(read).toHaveBeenCalledExactlyOnceWith(draft.id);
         expect(invalidated).toHaveBeenCalledOnce();
         read.mockClear().mockResolvedValueOnce(created.clone());
-        if (mode === 'list' || mode === 'count') {
+        if (mode === 'list' || mode === 'count' || mode === 'ungrouped') {
             if (mode === 'count') {
                 expect(await fetcher.fetchCount(new CountFilteredRequest({}))).toBe(2);
             } else {
-                const page = await fetcher.fetch(new LimitedFilteredRequest({ sort: selection(true).filter.sort, limit: 10 }));
+                const page = await fetcher.fetch(new LimitedFilteredRequest({ sort: selection(mode !== 'ungrouped').filter.sort, limit: 10 }));
                 expect(page.results.map(order => order.id)).toEqual([displayed.id, created.id]);
             }
             expect(read).toHaveBeenCalledExactlyOnceWith(created.id);
@@ -2852,6 +2852,35 @@ describe('Local webshop order sorting', () => {
         expect(published.mock.calls[0][0]).toHaveLength(ids.length);
         const acknowledgements = reads.mock.calls.filter(([key]) => key.endsWith(':recovered'));
         expect(acknowledgements.length).toBeLessThanOrEqual(8 * ids.length);
+    });
+
+    it.each([1, 24])('shares recovery between list and count when marker storage is full (%i orders)', async (size) => {
+        const { manager, store, displayed, selection, fetcher } = await usePaymentSelection(true);
+        const orders = Array.from({ length: size }, (_, i) => {
+            const order = displayed.clone();
+            order.id = 'pending-' + i;
+            order.number = i + 2;
+            order.payments[0].id = 'payment-' + i;
+            return order;
+        });
+        await store.putAll(orders);
+        const write = vi.spyOn(Storage.keyValue, 'setItem').mockRejectedValue(new DOMException('Full', 'QuotaExceededError'));
+        try {
+            await store.invalidatePayments(orders.map(order => order.id), { baseRevision: 0, payments: new Map() });
+        } finally {
+            write.mockRestore();
+        }
+        const single = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValue(orders[0].clone());
+        const batch = vi.spyOn(manager.orders.apiClient, 'getByIds').mockResolvedValue(orders.map(order => order.clone()));
+        const signal = new AbortController().signal;
+        const [page, total] = await Promise.all([
+            fetcher.fetch(new LimitedFilteredRequest({ sort: selection(true).filter.sort, limit: 30 }), { signal }),
+            fetcher.fetchCount(new CountFilteredRequest({}), { signal }),
+        ]);
+        expect(total).toBe(size + 1);
+        expect(page.results).toHaveLength(size + 1);
+        expect(single).toHaveBeenCalledTimes(size === 1 ? 1 : 0);
+        expect(batch).toHaveBeenCalledTimes(size === 1 ? 0 : 1);
     });
 
     it('reads only the target payment markers for a recovery batch', async () => {
