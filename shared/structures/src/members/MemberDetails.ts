@@ -459,7 +459,8 @@ export class MemberDetails extends AutoEncoder {
         }
 
         if (this.trackingYear && this.birthDay) {
-            if (this.trackingYear === this.birthDay.getFullYear()) {
+            // The year in Brussels, also on a server that runs in UTC
+            if (this.trackingYear === Formatter.luxon(this.birthDay).year) {
                 // tracking year is not needed
                 this.trackingYear = null;
             }
@@ -478,16 +479,27 @@ export class MemberDetails extends AutoEncoder {
 
     /// The age this member will become according to his tracking year or birth year, this year
     trackedAgeForYear(year: number): number | null {
+        const trackedBirthYear = this.trackedBirthYear;
+        if (trackedBirthYear === null) {
+            return null;
+        }
+        return year - trackedBirthYear;
+    }
+
+    /**
+     * The tracking year (volgjaar) when it is set, otherwise the year of the birth date.
+     * The SQL filter on birthYear in the backend uses the same rule.
+     */
+    get trackedBirthYear(): number | null {
         if (this.trackingYear) {
-            return year - this.trackingYear;
+            return this.trackingYear;
         }
 
         if (!this.birthDay) {
             return null;
         }
         // For now calculate based on Brussels timezone (we'll need to correct this later)
-        const birthDay = Formatter.luxon(this.birthDay);
-        return year - birthDay.year;
+        return Formatter.luxon(this.birthDay).year;
     }
 
     ageOnDate(date: Date): number | null {

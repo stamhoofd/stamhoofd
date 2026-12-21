@@ -9,6 +9,7 @@ import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
+import { isMultilingual } from '#members/helpers/isMultilingual.ts';
 import type { Group, GroupCategoryTree, MemberPropertyWithFilter, MemberResponsibility, Organization, RecordCategory, StamhoofdCompareValue, StamhoofdFilter, WrapperFilter } from '@stamhoofd/structures';
 import { Language } from '@stamhoofd/types/Language';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
@@ -161,7 +162,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
     });
 
     const quickFilters: UIFilterBuilders = [];
-    const personalData = getMemberBaseFilters(recordsConfiguration);
+    const personalData = getMemberBaseFilters(recordsConfiguration, { showLanguage: isMultilingual(organization.value, platform) });
     const contactData: UIFilterBuilders = [];
     const address: UIFilterBuilders = [];
     const payments: UIFilterBuilders = [];
@@ -240,7 +241,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         quickFilters.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%H2'),
-                icon: 'user-admin-layer-1',
+                icon: 'star',
                 options: filterResponsibilities(platform.config.responsibilities).map((responsibility) => {
                     return new MultipleChoiceUIFilterOption(responsibility.name, responsibility.id);
                 }),
@@ -304,7 +305,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             quickFilters.push(
                 new MultipleChoiceFilterBuilder({
                     name: responsibility.name,
-                    icon: 'user-admin-layer-1',
+                    icon: 'star',
                     options: platform.config.defaultAgeGroups.filter(group => responsibility.defaultAgeGroupIds?.includes(group.id)).map((group) => {
                         return new MultipleChoiceUIFilterOption(group.name, group.id);
                     }),
@@ -825,7 +826,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
         responsibilitiesFilters.push(
             new MultipleChoiceFilterBuilder({
                 name: $t('%H2'),
-                icon: 'user-admin-layer-1',
+                icon: 'star',
                 multipleChoiceConfiguration: {
                     isSubjectPlural: false,
                 },
@@ -848,7 +849,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             responsibilitiesFilters.push(
                 new MultipleChoiceFilterBuilder({
                     name: responsibility.name,
-                    icon: 'user-admin-layer-1',
+                    icon: 'star',
                     options: platform.config.defaultAgeGroups.filter(group => responsibility.defaultAgeGroupIds?.includes(group.id)).map((group) => {
                         return new MultipleChoiceUIFilterOption(group.name, group.id);
                     }),
@@ -1300,10 +1301,11 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
  *
  * @param property - The property whose conditions are edited. A question can't depend on its own answer, so its filters
  * (and what follows directly from it, such as Leeftijd for Geboortedatum) can't be added. They still read a stored condition.
+ * @param options.showLanguage - See getMemberBaseFilters
  */
-export const getMemberFilterBuildersForInheritedRecords: (property?: MemberPropertyWithFilter) => UIFilterBuilders = (property) => {
+export const getMemberFilterBuildersForInheritedRecords: (property?: MemberPropertyWithFilter, options?: { showLanguage?: boolean }) => UIFilterBuilders = (property, options = {}) => {
     const builders: UIFilterBuilders = [
-        ...getMemberBaseFilters(undefined, { withoutProperty: property }),
+        ...getMemberBaseFilters(undefined, { withoutProperty: property, showLanguage: options.showLanguage }),
         new GroupUIFilterBuilder({
             name: $t('%1EI'),
             icon: 'links',
@@ -1356,8 +1358,9 @@ export const getMemberFilterBuildersForInheritedRecords: (property?: MemberPrope
 
 /**
  * @param options.withoutProperty - Hides the filters of this property from the list of filters to add. They still read a stored filter.
+ * @param options.showLanguage - False hides the language filter from the list of filters to add, for organizations and platforms with one language. It still reads a stored filter.
  */
-export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsConfiguration, options: { groupNameFilters?: boolean; withoutProperty?: MemberPropertyWithFilter } = {}) {
+export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsConfiguration, options: { groupNameFilters?: boolean; withoutProperty?: MemberPropertyWithFilter; showLanguage?: boolean } = {}) {
     const all: UIFilterBuilders = [];
     const groupNameFilters = options.groupNameFilters ?? true;
 
@@ -1399,6 +1402,15 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
         }));
 
         all.push(new NumberFilterBuilder({
+            name: $t('Geboortejaar'),
+            icon: 'calendar',
+            description: $t('Volgjaar indien ingesteld'),
+            keywords: [$t('%7w')],
+            key: 'birthYear',
+            allowCreation: options.withoutProperty !== 'birthDay',
+        }));
+
+        all.push(new NumberFilterBuilder({
             name: $t('%9S'),
             icon: 'history',
             key: 'age',
@@ -1429,6 +1441,7 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
     all.push(new MultipleChoiceFilterBuilder({
         name: $t('%14T'),
         icon: 'language',
+        allowCreation: options.showLanguage ?? true,
         options: [
             new MultipleChoiceUIFilterOption($t('%Zni'), null),
             ...Object.values(Language).map(language => new MultipleChoiceUIFilterOption(LanguageHelper.getNativeName(language), language)),
@@ -1448,6 +1461,8 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
  */
 export function useMemberWithRegistrationsBlobFilterBuilders() {
     const groupsRelationFetcher = useGroupsRelationFetcher();
+    const organization = useOrganization();
+    const platform = usePlatform();
 
     return (recordConfiguration: OrganizationRecordsConfiguration) => {
         const registrationsRelation = new GroupUIFilterBuilder({
@@ -1496,7 +1511,7 @@ export function useMemberWithRegistrationsBlobFilterBuilders() {
         const root = new GroupUIFilterBuilder({
             icon: 'category',
             builderGroups: [
-                { title: $t('%1aW'), builders: getMemberBaseFilters(recordConfiguration) },
+                { title: $t('%1aW'), builders: getMemberBaseFilters(recordConfiguration, { showLanguage: isMultilingual(organization.value, platform.value) }) },
                 { builders: [missingData] },
                 ...getFilterBuilderGroupsForRecordCategories(recordConfiguration.recordCategories),
                 { title: $t('%HQ'), builders: [registrationsRelation] },

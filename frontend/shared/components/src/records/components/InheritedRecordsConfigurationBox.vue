@@ -72,6 +72,7 @@ import { useFinancialSupportSettings } from '#groups/hooks/useFinancialSupportSe
 import { useEmitPatch } from '#hooks/useEmitPatch.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
+import { isMultilingual } from '#members/helpers/isMultilingual.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { MemberPropertyWithFilter, Organization, OrganizationRecordsConfiguration, PatchAnswers, RecordCategory } from '@stamhoofd/structures';
 import { BooleanStatus, isEqualFilter, MemberDetails, MemberWithRegistrationsBlob, PlatformFamily, PlatformMember, PropertyFilter } from '@stamhoofd/structures';
@@ -101,7 +102,7 @@ const baseOrg = useOrganization();
 const organization = computed(() => props.overrideOrganization ?? baseOrg.value);
 const platform = usePlatform();
 const present = usePresent();
-const filterBuilders = getMemberFilterBuildersForInheritedRecords();
+const filterBuilders = getMemberFilterBuildersForInheritedRecords(undefined, { showLanguage: isMultilingual(organization.value, platform.value) });
 const filterBuilder = filterBuilders[0];
 const { financialSupportSettings } = useFinancialSupportSettings();
 
@@ -306,7 +307,7 @@ async function editPropertyFilterConfiguration(property: MemberPropertyWithFilte
                 configuration: patched.value[property] ?? (props.inheritedRecordsConfiguration?.[property] ? null : PropertyFilter.createDefault()), // do not use inherits when editing a configuration
                 title,
                 options,
-                builder: getMemberFilterBuildersForInheritedRecords(property)[0],
+                builder: getMemberFilterBuildersForInheritedRecords(property, { showLanguage: isMultilingual(organization.value, platform.value) })[0],
                 texts: getPropertyFilterTexts('question', 'members'),
                 setConfiguration: (configuration: PropertyFilter | null) => {
                     addPatch({

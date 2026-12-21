@@ -149,6 +149,8 @@ export class NumberFilterBuilder implements UIFilterBuilder<NumberUIFilter> {
     additionalUnwrappers?: WrapperFilter[];
     allowCreation?: boolean;
     icon?: string;
+    description?: string;
+    keywords?: string[];
 
     floatingPoint = false;
     type = NumberFilterFormat.Number;
@@ -158,7 +160,7 @@ export class NumberFilterBuilder implements UIFilterBuilder<NumberUIFilter> {
      */
     defaultMode: UINumberFilterMode;
 
-    constructor(data: { key: string; name: string; icon?: string; type?: NumberFilterFormat; defaultMode?: UINumberFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; additionalUnwrappers?: WrapperFilter[]; allowCreation?: boolean }) {
+    constructor(data: { key: string; name: string; icon?: string; description?: string; keywords?: string[]; type?: NumberFilterFormat; defaultMode?: UINumberFilterMode; wrapFilter?: UIFilterWrapper; unwrapFilter?: UIFilterUnwrapper; wrapper?: WrapperFilter; additionalUnwrappers?: WrapperFilter[]; allowCreation?: boolean }) {
         this.key = data.key;
         this.wrapFilter = data.wrapFilter;
         this.unwrapFilter = data.unwrapFilter;
@@ -167,6 +169,8 @@ export class NumberFilterBuilder implements UIFilterBuilder<NumberUIFilter> {
         this.additionalUnwrappers = data.additionalUnwrappers;
         this.allowCreation = data.allowCreation;
         this.icon = data.icon;
+        this.description = data.description;
+        this.keywords = data.keywords;
         if (data.type !== undefined) {
             this.type = data.type;
         }

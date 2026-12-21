@@ -10,11 +10,14 @@ import {
     SQL,
     SQLAge,
     SQLCast,
+    SQLCoalesce,
     SQLConcat,
     SQLIfNull,
     SQLJsonExtract,
+    SQLNullIf,
     SQLScalar,
     SQLValueType,
+    SQLYear,
 } from '@stamhoofd/node-sql';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { Context } from '../helpers/Context.js';
@@ -86,6 +89,25 @@ export const memberFilterCompilers = (
             'age',
             createColumnFilter({
                 expression: new SQLAge(SQL.column(membersTable, 'birthDay')),
+                type: SQLValueType.Number,
+                nullable: true,
+            }),
+        ],
+        [
+            'birthYear',
+            createColumnFilter({
+                // Same rule as MemberDetails.trackedBirthYear: the tracking year (volgjaar) when it is set, where 0 counts as not set
+                expression: new SQLCoalesce(
+                    new SQLNullIf(
+                        SQL.jsonValue(
+                            SQL.column(membersTable, 'details'),
+                            '$.value.trackingYear',
+                            'SIGNED',
+                        ),
+                        new SQLScalar(0),
+                    ),
+                    new SQLYear(SQL.column(membersTable, 'birthDay')),
+                ),
                 type: SQLValueType.Number,
                 nullable: true,
             }),

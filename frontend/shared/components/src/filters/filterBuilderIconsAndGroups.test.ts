@@ -249,6 +249,13 @@ describe('register item filters', () => {
         const ageBuilder = useRegisterItemFilterBuilders()(createGroup()).find(b => b instanceof NumberFilterBuilder && b.key === 'age') as NumberFilterBuilder;
         expect(ageBuilder.create().mode).toBe(UINumberFilterMode.GreaterThanOrEqual);
     });
+
+    test('Geboortejaar filters on the birth year of the member', () => {
+        const builder = useRegisterItemFilterBuilders()(createGroup()).find(b => b instanceof NumberFilterBuilder && b.key === 'birthYear') as NumberFilterBuilder;
+        const filter = builder.create();
+        filter.value = 2015;
+        expect(filter.build()).toEqual({ member: { birthYear: { $eq: 2015 } } });
+    });
 });
 
 describe('event filters', () => {
