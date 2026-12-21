@@ -526,11 +526,13 @@ export class WebshopOrdersRepo {
                 conflicts.add(id);
             }
         }
+        includeSharedPaymentOrders(conflicts, snapshot);
         if (!conflicts.size) {
             if (accepted.size) {
                 // A newer payment in another tab can also change the order's group without a local write.
                 await this.eventBus.sendEvent('fetched', [...accepted.values()]);
-            } else if (ids.some(id => this.store.needsPaymentRefresh(id))) {
+            } else if (ids.length) {
+                // The only matching order may have been deleted in another tab.
                 await this.eventBus.sendEvent('invalidated', []);
             }
             return new Set<string>();
@@ -797,6 +799,7 @@ type SortEntry = { value: IDBValidKey; id: string };
 type OrderCandidates = { ids: Set<string>; exact: boolean; isCurrent: () => Promise<boolean> };
 type StoredOrder = { value: { id: string }; syncRevision?: unknown };
 type PaymentSnapshot = {
+    byOrder?: Map<string, string[]>;
     trackedOrders?: Set<string>;
     revision: number;
     unsaved: Map<string, UnsavedPaymentUpdate>;
@@ -805,6 +808,30 @@ type PaymentSnapshot = {
     verify?: Map<string, string | null>;
     cleared?: Map<string, { syncRevision: number; order: PrivateOrder }>;
 };
+
+// A conflict affects every order sharing the payment, even outside the selection.
+// Follow each link once, including orders that share a second payment.
+function includeSharedPaymentOrders(conflicts: Set<string>, { byOrder }: PaymentSnapshot) {
+    if (!conflicts.size || !byOrder || byOrder.size < 2) {
+        return;
+    }
+    const byPayment = new Map<string, string[]>();
+    for (const [orderId, paymentIds] of byOrder) {
+        for (const id of paymentIds) {
+            const orders = byPayment.get(id) ?? [];
+            orders.push(orderId);
+            byPayment.set(id, orders);
+        }
+    }
+    for (const orderId of conflicts) {
+        for (const id of byOrder.get(orderId) ?? []) {
+            for (const linked of byPayment.get(id) ?? []) {
+                conflicts.add(linked);
+            }
+            byPayment.delete(id);
+        }
+    }
+}
 
 // A deleted order has no row left to carry its sync revision. Keep deletions outside
 // the range of payment IDs that a full sync reads before clearing the store.
@@ -1718,10 +1745,12 @@ export class OrdersStore {
                 syncRevisions.set(id, syncRevision);
             }
         }
-        if (changed.length) {
-            await this.putAll(changed, { paymentTransaction: transaction, payments, syncRevisions });
+        includeSharedPaymentOrders(conflicts, snapshot);
+        const verified = changed.filter(order => !conflicts.has(order.id));
+        if (verified.length) {
+            await this.putAll(verified, { paymentTransaction: transaction, payments, syncRevisions });
             // Persist this PATCH, but do not publish a balance that still needs another payment verified.
-            for (const order of changed) {
+            for (const order of verified) {
                 if (this.needsPaymentRefresh(order.id)) {
                     conflicts.add(order.id);
                 }
@@ -1730,7 +1759,7 @@ export class OrdersStore {
         for (const [id, payment] of payments) {
             confirmed.set(id, payment);
         }
-        return { changed, conflicts, accepted, registered: new Set<string>() };
+        return { changed: verified, conflicts, accepted, registered: new Set<string>() };
     }
 
     private orderPayments(order: PrivateOrder) {

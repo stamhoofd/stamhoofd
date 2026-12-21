@@ -3192,6 +3192,34 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each([false, true])('verifies a shared same-second reversal for every order (conflict first: %s)', async (first) => {
+        const { manager, displayed, store, payment } = await usePaymentSelection(true);
+        const other = displayed.clone();
+        other.id = 'b';
+        other.number = 2;
+        await store.putAll([other]);
+        const snapshot = await manager.orders.paymentSnapshot([displayed], [payment.id]);
+        const paid = PrivatePayment.create({ ...payment, status: PaymentStatus.Succeeded, updatedAt: new Date(2000) });
+        snapshot.byOrder.set(other.id, [payment.id]);
+        const orders = first ? [other, displayed] : [displayed, other];
+        for (const order of orders) {
+            order.payments[0].updatedAt = paid.updatedAt;
+            order.updatePricePaid();
+        }
+        vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValue(other.clone());
+        await manager.orders.fetchById(other.id);
+        const verify = vi.spyOn(manager.orders.apiClient, 'getByIds').mockResolvedValue(orders);
+        const payments = new Map([[paid.id, paid]]);
+        const ids = orders.map(order => order.id);
+        await manager.orders.updatePayments(ids, payments, snapshot);
+        expect(verify).toHaveBeenCalledOnce();
+        expect(new Set(verify.mock.calls[0][0])).toEqual(new Set(ids));
+        expect(payments.get(payment.id)?.status).toBe(PaymentStatus.Created);
+        for (const id of ids) {
+            expect((await store.get(id))?.openBalance).toBe(100);
+        }
+    });
+
     it.each([true, false, 'newer reversal'])('updates a shared payment across orders when only one is selected (paid: %s)', async (pay) => {
         const { store, displayed, payment, request, paid, unpaid, selection } = await usePaymentSelection(true);
         displayed.payments[0].status = pay ? PaymentStatus.Created : PaymentStatus.Succeeded;

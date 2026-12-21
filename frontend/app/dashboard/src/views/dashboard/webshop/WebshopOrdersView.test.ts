@@ -6,16 +6,18 @@ import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/Tabl
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, mergeFilters, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { reactive } from 'vue';
 import { WebshopManager } from './WebshopManager';
+import { filterNeedsTickets } from './orderTicketFilters';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import WebshopOrdersView from './orders/WebshopOrdersView.vue';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
+import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 
 vi.mock('@stamhoofd/components/tables/classes/TableObjectFetcher', { spy: true });
 vi.mock('./orders/useOrdersObjectFetcher', { spy: true });
@@ -236,17 +238,44 @@ async function renderPaymentOrder() {
     return { manager, store, order, platform, preview, table, first, payment };
 }
 
-test('shows the cancelled group after another tab rejects the payment during a PATCH', async () => {
-    const { manager, order, preview, table, payment } = await renderPaymentOrder();
+async function groupByStatus() {
     await page.getByRole('button', { name: 'Weergave' }).click();
     await page.getByRole('combobox', { name: 'Groeperen op' }).selectOptions('status');
     await userEvent.keyboard('{Escape}');
     const heading = () => document.querySelector('[data-testid=table-list] h2 .label')?.textContent;
     await expect.poll(heading).toBe(OrderStatusHelper.getName(OrderStatus.Created));
+    return heading;
+}
+
+test.each(['download', 'local'])('removes the last unscanned row and group after a ticket scan (%s)', async (source) => {
+    const { manager, order, table } = await renderPaymentOrder();
+    const store = new WebshopTicketsStore({ database: manager.database });
+    const ticket = TicketPrivate.create({ orderId: order.id, secret: 'ticket', index: 1, total: 1 });
+    await store.putAll([ticket]);
+    const heading = await groupByStatus();
+    table.objectFetcher.requiredFilter = mergeFilters([table.objectFetcher.requiredFilter ?? null, { ticketScanStatus: { $in: ['none'] } }]);
+    table.reset(true, true);
+    await expect.poll(() => [table.totalFilteredCount, table.objects[0]?.tickets.length]).toEqual([1, 1]);
+    expect(filterNeedsTickets(table.filter)).toBe(true);
+    const scan = TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() });
+    if (source === 'download') {
+        const scanned = ticket.patch(scan);
+        await store.putAll([scanned]);
+        await manager.tickets.eventBus.sendEvent('fetched', [scanned]);
+    } else {
+        vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+        await manager.tickets.putPatch(scan);
+    }
+    await expect.poll(() => [table.totalFilteredCount, table.objects.length, heading()]).toEqual([0, 0, undefined]);
+});
+
+test.each([OrderStatus.Canceled, OrderStatus.Deleted])('updates the group after another tab changes the order during a PATCH (%s)', async (status) => {
+    const { manager, order, preview, table, payment } = await renderPaymentOrder();
+    const heading = await groupByStatus();
     const snapshot = await manager.orders.paymentSnapshot([order], [payment.id]);
     const second = new WebshopManager({} as SessionContext, preview);
     const fresh = order.clone();
-    fresh.status = OrderStatus.Canceled;
+    fresh.status = status;
     fresh.balanceItems[0].payments[0].payment.status = PaymentStatus.Failed;
     fresh.balanceItems[0].payments[0].payment.updatedAt = new Date(3000);
     vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(fresh);
@@ -254,8 +283,12 @@ test('shows the cancelled group after another tab rejects the payment during a P
         await second.orders.fetchById(order.id);
         const paid = PrivatePayment.create({ ...payment, status: PaymentStatus.Succeeded, updatedAt: new Date(2000) });
         await manager.orders.updatePayments([order.id], new Map([[paid.id, paid]]), snapshot);
-        await expect.poll(heading).toBe(OrderStatusHelper.getName(OrderStatus.Canceled));
-        expect(table.objects[0].status).toBe(OrderStatus.Canceled);
+        if (status === OrderStatus.Deleted) {
+            await expect.poll(() => [table.totalCount, table.objects.length, heading()]).toEqual([0, 0, undefined]);
+        } else {
+            await expect.poll(heading).toBe(OrderStatusHelper.getName(OrderStatus.Canceled));
+            expect(table.objects[0].status).toBe(OrderStatus.Canceled);
+        }
     } finally {
         second.database.close();
     }

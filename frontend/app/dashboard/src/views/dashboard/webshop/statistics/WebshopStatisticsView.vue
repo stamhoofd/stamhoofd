@@ -21,7 +21,7 @@
                         </span>
                     </p>
                     <p class="style-description-small" data-testid="statistics-orders-average">
-                        {{ statistics ? formatPrice(statistics.averagePrice) + ' / bestelling' : '-' }}
+                        {{ statistics ? $t('{price} / bestelling', { price: formatPrice(statistics.averagePrice) }) : '-' }}
                     </p>
                 </STInputBox>
 
@@ -31,7 +31,7 @@
                             {{ statistics?.totalTickets ?? '-' }}
                         </p>
                         <p class="style-description-small" data-testid="statistics-tickets-scanned">
-                            {{ statistics ? statistics.totalScannedTickets + ' gescand' : '-' }}
+                            {{ statistics ? $t('{count} gescand', { count: statistics.totalScannedTickets }) : '-' }}
                         </p>
                     </STInputBox>
                 </template>
@@ -42,7 +42,7 @@
                             {{ statistics?.totalVouchers ?? '-' }}
                         </p>
                         <p class="style-description-small" data-testid="statistics-vouchers-scanned">
-                            {{ statistics ? statistics.totalScannedVouchers + ' gescand' : '-' }}
+                            {{ statistics ? $t('{count} gescand', { count: statistics.totalScannedVouchers }) : '-' }}
                         </p>
                     </STInputBox>
                 </template>
@@ -50,7 +50,7 @@
 
             <div v-for="category of totalByCategory" :key="category.name" class="container">
                 <hr>
-                <h2>{{ totalByCategory.length > 1 ? category.name : 'Per productcombinatie' }}</h2>
+                <h2>{{ totalByCategory.length > 1 ? category.name : $t('Per productcombinatie') }}</h2>
 
                 <STList>
                     <STListItem v-for="(info, index) in category.products" :key="index" class="right-small" data-testid="statistics-product-row">
