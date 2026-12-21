@@ -61,6 +61,20 @@ export type BottomSheetTouchStart = BottomSheetTouchSample & {
  */
 export type BottomSheetAction = 'wait' | 'ignore' | 'scroll' | 'drag';
 
+/**
+ * The release animation as positions (`offset - stretch`) every `step` ms from `startTime` on, for the Web Animations
+ * API. The last position is where the sheet comes to rest.
+ */
+export type BottomSheetAnimationPath = {
+    /** Changes with every new animation, so a running one does not need to be started again. */
+    id: number;
+    startTime: number;
+    step: number;
+    positions: number[];
+    /** Height of the sheet the positions are relative to, e.g. for the opacity of the backdrop. */
+    sheetHeight: number;
+};
+
 export type BottomSheetRelease = {
     decision: 'close' | 'settle';
     /** True when the sheet took over the gesture. A click after a drag should be ignored. */
@@ -86,12 +100,15 @@ const upwardDistance = 3;
 const directionWindow = 40;
 /** The animation stops once it cannot move further than this from its target (px). */
 const restDistance = 0.5;
+/** Springs settle well within this (ms). A curve that does not, such as one with almost no damping, ends here at its target. */
+const maxAnimationTime = 5000;
 
 /**
  * Drag logic of a bottom sheet, without DOM access.
  *
  * The integration measures the sheet and its content when a touch starts, feeds every
- * touch sample, and writes the resulting transform once per animation frame.
+ * touch sample, and writes the resulting transform once per animation frame. After a release it can run the animation
+ * off the main thread with the positions of `animationPath`.
  *
  * During a touch, one coordinate follows the finger. Pulling down first scrolls the content
  * to its top and then moves the sheet down. Pulling up first moves the sheet back up, then
@@ -130,6 +147,7 @@ export class BottomSheetGesture {
     private closed = false;
     private samples: { time: number; y: number }[] = [];
     private animation: Animation | null = null;
+    private animationCount = 0;
 
     constructor(options: Partial<BottomSheetGestureOptions> = {}) {
         const spring = { ...(options.spring ?? defaultBottomSheetGestureOptions.spring) };
@@ -165,7 +183,17 @@ export class BottomSheetGesture {
 
     /** 0 when open, 1 when fully moved out. Useful for the backdrop opacity. */
     get progress() {
-        return Math.min(1, this.offset / this.sheetHeight);
+        return BottomSheetGesture.progressAt(this.position, this.sheetHeight);
+    }
+
+    /** `progress` of a sheet at `position` (`offset - stretch`). */
+    static progressAt(position: number, sheetHeight: number) {
+        return Math.min(1, Math.max(0, position) / sheetHeight);
+    }
+
+    /** Identifies the running animation; a new release gets a new id. Null when the sheet does not animate. */
+    get animationId() {
+        return this.phase === 'animate' && this.animation ? this.animationCount : null;
     }
 
     get isTouching() {
@@ -331,19 +359,60 @@ export class BottomSheetGesture {
         if (this.phase !== 'animate' || !animation) {
             return false;
         }
-        const seconds = Math.max(0, time - animation.startTime) / 1000;
-        const { displacement, bound } = springAt(animation.from - animation.target, animation.velocity, animation.spring, seconds);
-        const position = animation.target + displacement;
-        const closing = animation.target > 0;
-        if (bound < restDistance || (closing && position >= animation.target)) {
-            this.position = animation.target;
+        const { position, done } = this.positionAt(animation, time);
+        this.position = position;
+        if (done) {
             this.animation = null;
             this.phase = 'idle';
             return false;
         }
-        // An overshoot past the top gets the same resistance as pulling up.
-        this.position = position < 0 ? -rubberBand(-position, this.options.maxStretch) : position;
         return true;
+    }
+
+    /**
+     * The running animation sampled every `step` ms, so it can run off the main thread with the same curve as `frame`.
+     * Null when the sheet does not animate. Call `frame` with a time after its end to finish it.
+     */
+    animationPath(step: number): BottomSheetAnimationPath | null {
+        const animation = this.animation;
+        if (this.phase !== 'animate' || !animation) {
+            return null;
+        }
+        if (!(step > 0)) {
+            throw new RangeError('step must be positive');
+        }
+        const positions: number[] = [];
+        // Ends within `maxAnimationTime`
+        let done = false;
+        for (let index = 0; !done; index++) {
+            const sample = this.positionAt(animation, animation.startTime + index * step);
+            positions.push(sample.position);
+            done = sample.done;
+        }
+        return { id: this.animationCount, startTime: animation.startTime, step, positions, sheetHeight: this.sheetHeight };
+    }
+
+    /**
+     * Moves the start of the running animation to `time` when it started earlier, without a new id. When the release
+     * was handled late, the sheet then moves on from where it was drawn instead of jumping ahead.
+     */
+    startAnimationNoEarlierThan(time: number) {
+        if (this.phase === 'animate' && this.animation && time > this.animation.startTime) {
+            this.animation.startTime = time;
+        }
+    }
+
+    private positionAt(animation: Animation, time: number) {
+        const elapsed = Math.max(0, time - animation.startTime);
+        const seconds = elapsed / 1000;
+        const { displacement, bound } = springAt(animation.from - animation.target, animation.velocity, animation.spring, seconds);
+        const position = animation.target + displacement;
+        const closing = animation.target > 0;
+        if (bound < restDistance || (closing && position >= animation.target) || elapsed >= maxAnimationTime) {
+            return { position: animation.target, done: true };
+        }
+        // An overshoot past the top gets the same resistance as pulling up.
+        return { position: position < 0 ? -rubberBand(-position, this.options.maxStretch) : position, done: false };
     }
 
     /**
@@ -406,6 +475,7 @@ export class BottomSheetGesture {
             spring = { ...spring, dampingRatio: Math.max(1, spring.dampingRatio) };
         }
         this.animation = { startTime: time, from, target, velocity, spring };
+        this.animationCount++;
     }
 
     /** The finger moved back up at the end, from the lowest point of the last part of the movement. */

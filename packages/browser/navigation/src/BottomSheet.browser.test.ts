@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { cdp, page } from 'vitest/browser';
 import { createApp, defineComponent, h, nextTick, ref, type App, type Component, type PropType } from 'vue';
 
@@ -16,38 +16,42 @@ const sheetHeight = headerHeight + scrollerHeight;
 let app: App<Element> | null = null;
 let host: HTMLElement | null = null;
 
+/** How often the surface rendered. BottomSheet.vue moves it without rendering it again. */
+let surfaceRenders = 0;
+
 /** Stands in for STBottomSheet from @stamhoofd/ui, which depends on this package. Same contract, no styling. */
 const TestSurface = defineComponent({
     props: {
-        offset: { type: Number, default: 0 },
         viewport: { type: Object as PropType<{ height: number; top: number; bottom: number }>, required: true },
         label: { type: String, default: undefined },
     },
     emits: ['close'],
     setup(props, { emit, slots, expose }) {
         const surface = ref<HTMLElement | null>(null);
+        const backdrop = ref<HTMLElement | null>(null);
         const handle = ref<HTMLElement | null>(null);
-        expose({ surface, handle });
+        expose({ surface, backdrop, handle });
         // Like the surface in @stamhoofd/ui: the sheet stays where it is on the screen when the keyboard opens (iOS
         // scrolls the page down by viewport.top), and the content gets the part the keyboard covers as bottom padding.
-        return () => h('div', { 'data-testid': 'bottom-sheet', 'style': { position: 'fixed', left: '0', right: '0', top: `${props.viewport.top}px`, bottom: `${-props.viewport.top}px` } }, [
+        return () => (surfaceRenders++, h('div', { 'data-testid': 'bottom-sheet', 'style': { position: 'fixed', left: '0', right: '0', top: `${props.viewport.top}px`, bottom: `${-props.viewport.top}px` } }, [
             h('div', {
+                'ref': backdrop,
                 'data-testid': 'backdrop',
-                'style': { position: 'absolute', inset: '0', background: 'rgba(0, 0, 0, 0.25)', touchAction: 'none', opacity: String(Math.max(0, 1 - Math.max(0, props.offset) / sheetHeight)) },
+                'style': { position: 'absolute', inset: '0', background: 'rgba(0, 0, 0, 0.25)', touchAction: 'none' },
                 'onClick': () => emit('close'),
             }),
             h('div', {
                 'ref': surface,
                 'data-testid': 'surface',
                 'role': 'dialog',
-                'style': { position: 'absolute', left: '0', right: '0', bottom: '0', maxHeight: '100%', display: 'flex', flexDirection: 'column', background: 'white', transform: `translate3d(0, ${props.offset}px, 0)` },
+                'style': { position: 'absolute', left: '0', right: '0', bottom: '0', maxHeight: '100%', display: 'flex', flexDirection: 'column', background: 'white', willChange: 'transform' },
             }, [
                 // Scrolls when the sheet has less room than its content, like the surface in @stamhoofd/ui
                 h('div', { 'data-testid': 'content', 'style': { flex: '1 1 auto', minHeight: '0', overflowY: 'auto', paddingBottom: `${props.viewport.top + props.viewport.bottom}px` } }, slots.default?.()),
                 // Lies over the top of the content
                 h('div', { 'ref': handle, 'data-testid': 'handle', 'style': { position: 'absolute', top: '0', left: '0', right: '0', height: '20px', touchAction: 'none' } }),
             ]),
-        ]);
+        ]));
     },
 });
 
@@ -110,17 +114,8 @@ const RootView = defineComponent({
     setup: () => () => h('div', { 'data-testid': 'root-view', 'style': { height: '100vh' } }, 'Leden'),
 });
 
-// Trace events from the DevTools protocol. Vitest cannot remove CDP listeners, so they are added once.
-const traceEvents: { [key: string]: unknown }[] = [];
-let onTracingComplete: (() => void) | null = null;
-
 beforeAll(async () => {
-    const session = cdp();
-    await session.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
-    session.on('Tracing.dataCollected', (data: { value: { [key: string]: unknown }[] }) => {
-        traceEvents.push(...data.value);
-    });
-    session.on('Tracing.tracingComplete', () => onTracingComplete?.());
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
     // Like in the apps: presented modals get a history state, and only the topmost one has the focus
     HistoryManager.activate();
 });
@@ -239,13 +234,18 @@ function query(testId: string) {
     return document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 }
 
+/** Where the sheet is drawn, also halfway through an animation of the browser. */
 function getOffset() {
     const surface = query('surface');
     if (!surface) {
         return null;
     }
-    const match = /translate3d\(0px, ([\d.e-]+)px, 0px\)/.exec(surface.style.transform);
-    return match ? Number(match[1]) : null;
+    const transform = getComputedStyle(surface).transform;
+    if (transform === 'none') {
+        return 0;
+    }
+    const match = /^matrix\(1, 0, 0, 1, 0, ([\d.e-]+)\)$/.exec(transform);
+    return match ? Math.round(Number(match[1]) * 1000) / 1000 : null;
 }
 
 async function waitForOffset(expected: number, timeout = 2_000) {
@@ -342,6 +342,59 @@ function recordFrames() {
     return () => {
         cancelAnimationFrame(request);
         return frames;
+    };
+}
+
+/**
+ * Counts calls to the APIs that read the layout, which force the browser to lay out the page in the middle of a frame
+ * after a style change. `scrollTop` is left out: the sheet reads it before it writes anything in a frame.
+ */
+function spyOnLayoutReads() {
+    const reads: Record<string, number> = {};
+    const restores: (() => void)[] = [];
+    const targets: [object, string[]][] = [
+        [Element.prototype, ['getBoundingClientRect', 'getClientRects', 'clientTop', 'clientLeft', 'clientWidth', 'clientHeight', 'scrollWidth', 'scrollHeight']],
+        [HTMLElement.prototype, ['offsetTop', 'offsetLeft', 'offsetWidth', 'offsetHeight']],
+        [window, ['getComputedStyle']],
+    ];
+    for (const [target, names] of targets) {
+        for (const name of names) {
+            const descriptor = Object.getOwnPropertyDescriptor(target, name);
+            if (!descriptor) {
+                throw new Error(`Cannot spy on ${name}`);
+            }
+            const count = () => {
+                reads[name] = (reads[name] ?? 0) + 1;
+            };
+            const original = descriptor.value as ((...args: unknown[]) => unknown) | undefined;
+            const get = descriptor.get;
+            if (original) {
+                Object.defineProperty(target, name, {
+                    ...descriptor,
+                    value(this: unknown, ...args: unknown[]) {
+                        count();
+                        return original.apply(this, args);
+                    },
+                });
+            } else {
+                Object.defineProperty(target, name, {
+                    ...descriptor,
+                    get(this: unknown) {
+                        count();
+                        return get!.call(this);
+                    },
+                });
+            }
+            restores.push(() => Object.defineProperty(target, name, descriptor));
+        }
+    }
+    return {
+        restore() {
+            for (const restore of restores) {
+                restore();
+            }
+            return reads;
+        },
     };
 }
 
@@ -677,12 +730,12 @@ describe('BottomSheet', () => {
         expect(updates).toEqual(['300px']);
     });
 
-    test('only changes transform and opacity while dragging: no layout', async () => {
+    test('only changes transform and opacity while dragging, once per frame, without reading the layout', async () => {
         const stack = await mount();
         await presentSheet(stack);
         const scroller = query('scroller')!;
+        const surface = query('surface')!;
         const start = pointIn('scroller', 50);
-        const session = cdp();
 
         await touch('touchStart', start.x, start.y);
         // The first moves decide the direction; measure once the sheet follows the finger
@@ -690,42 +743,126 @@ describe('BottomSheet', () => {
             await touch('touchMove', start.x, start.y + step * 10);
             await nextFrame();
         }
-        traceEvents.length = 0;
-        await session.send('Tracing.start', {
-            traceConfig: { includedCategories: ['devtools.timeline', 'disabled-by-default-devtools.timeline'] },
-            transferMode: 'ReportEvents',
+        const renders = surfaceRenders;
+        const staticStyle = () => surface.style.cssText.replace(/transform: [^;]+;/, '');
+        const before = staticStyle();
+        const writes: string[][] = [];
+        let frameWrites: string[] = [];
+        const observer = new MutationObserver((records) => {
+            frameWrites.push(...records.map(record => `${(record.target as HTMLElement).dataset?.testid ?? record.target.nodeName} ${record.attributeName ?? record.type}`));
         });
+        observer.observe(query('bottom-sheet')!, { subtree: true, attributes: true, childList: true, characterData: true });
+        const reads = spyOnLayoutReads();
         let y = start.y + 30;
         for (let step = 0; step < 20; step++) {
             y += 8;
             await touch('touchMove', start.x, y);
             await nextFrame();
+            frameWrites.push(...observer.takeRecords().map(record => `${(record.target as HTMLElement).dataset?.testid ?? record.target.nodeName} ${record.attributeName ?? record.type}`));
+            writes.push(frameWrites);
+            frameWrites = [];
         }
-        const complete = new Promise<void>((resolve) => {
-            onTracingComplete = resolve;
-        });
-        await session.send('Tracing.end');
-        await complete;
-        const events = traceEvents.slice();
-        const count = (name: string) => events.filter(event => event.name === name && event.ph !== 'E').length;
-        const styleUpdates = events
-            .filter(event => event.name === 'UpdateLayoutTree' && event.ph !== 'B')
-            .map((event) => {
-                const args = event.args as { elementCount?: number; endData?: { elementCount?: number } } | undefined;
-                return args?.elementCount ?? args?.endData?.elementCount ?? 0;
-            });
+        const layoutReads = reads.restore();
+        observer.disconnect();
 
         expect(getOffset()).toBeGreaterThan(150);
         expect(scroller.scrollTop).toBe(0);
-        expect(count('FireAnimationFrame')).toBeGreaterThanOrEqual(20);
-        expect(count('Layout')).toBe(0);
-        // One style update per frame, for the transform of the sheet and the opacity of the backdrop only
-        expect(styleUpdates.length).toBeGreaterThan(0);
-        expect(styleUpdates.length).toBeLessThanOrEqual(count('FireAnimationFrame'));
-        expect(Math.max(...styleUpdates)).toBeLessThanOrEqual(2);
+        // Nothing reads the layout while the finger moves, so no frame forces a layout
+        expect(layoutReads).toEqual({});
+        // Only the style attributes of the sheet and the backdrop change, at most once per frame. The content can only
+        // get its scroll locked, when the browser started scrolling it natively before the sheet took over.
+        expect(new Set(writes.flat().filter(write => write !== 'scroller style'))).toEqual(new Set(['surface style', 'backdrop style']));
+        for (const frame of writes) {
+            expect(frame.filter(write => write === 'surface style').length).toBeLessThanOrEqual(1);
+            expect(frame.filter(write => write === 'backdrop style').length).toBeLessThanOrEqual(1);
+        }
+        // Of the sheet, only the transform changed
+        expect(staticStyle()).toBe(before);
+        // Writes the styles itself instead of rendering the surface again in every frame
+        expect(surfaceRenders).toBe(renders);
 
         await sleep(150);
         await touch('touchEnd', start.x, y);
+    });
+
+    test('springs back as one animation of the browser, without writing styles in every frame', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const surface = query('surface')!;
+        const backdrop = query('backdrop')!;
+        const start = pointIn('header', 30);
+
+        const y = await swipe(start, 80, 10);
+        await sleep(150);
+        const renders = surfaceRenders;
+        const animate = { surface: vi.spyOn(surface, 'animate'), backdrop: vi.spyOn(backdrop, 'animate') };
+        const writes: string[] = [];
+        const observer = new MutationObserver(records => writes.push(...records.map(record => (record.target as HTMLElement).dataset.testid!)));
+        observer.observe(surface, { attributes: true, attributeFilter: ['style'] });
+        observer.observe(backdrop, { attributes: true, attributeFilter: ['style'] });
+
+        await touch('touchEnd', start.x, y);
+        await waitForOffset(0);
+        await expect.poll(() => surface.getAnimations()).toHaveLength(0);
+        await nextFrame();
+        observer.disconnect();
+
+        // The browser animates the transform and the opacity of the backdrop off the main thread
+        expect(animate.surface).toHaveBeenCalledTimes(1);
+        expect(animate.backdrop).toHaveBeenCalledTimes(1);
+        // The inline style only gets where the sheet came to rest
+        expect(writes.filter(id => id === 'surface')).toHaveLength(1);
+        expect(writes.filter(id => id === 'backdrop')).toHaveLength(1);
+        expect(surface.style.transform).toBe('translate3d(0px, 0px, 0px)');
+        expect(backdrop.style.opacity).toBe('1');
+        expect(surfaceRenders).toBe(renders);
+    });
+
+    test('lets a finger catch the sheet where it is drawn while it springs back', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const surface = query('surface')!;
+        const start = pointIn('header', 30);
+
+        const y = await swipe(start, 100, 10);
+        await sleep(150);
+        await touch('touchEnd', start.x, y);
+        await nextFrame();
+        const drawn = getOffset()!;
+        expect(drawn).toBeGreaterThan(5);
+
+        await touch('touchStart', start.x, start.y);
+        // The animation stops and the inline style holds where the sheet was, moving up: no jump back down or past the top
+        expect(surface.getAnimations()).toHaveLength(0);
+        const caught = getOffset()!;
+        expect(caught).toBeLessThanOrEqual(drawn);
+        expect(caught).toBeGreaterThan(-20);
+
+        // The sheet follows the finger from there
+        await touch('touchMove', start.x, start.y + 30);
+        await nextFrame();
+        expect(getOffset()).toBeCloseTo(caught + 30 - 8, 0);
+
+        await sleep(150);
+        await touch('touchEnd', start.x, start.y + 30);
+        await waitForOffset(0);
+    });
+
+    test('closes from where it springs back on Escape, with one animation at a time', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const surface = query('surface')!;
+        const start = pointIn('header', 30);
+
+        const y = await swipe(start, 100, 10);
+        await sleep(150);
+        await touch('touchEnd', start.x, y);
+        const animate = vi.spyOn(surface, 'animate');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+
+        await expect.poll(() => animate.mock.calls.length).toBe(1);
+        expect(surface.getAnimations().length).toBeLessThanOrEqual(1);
+        await waitUntilClosed();
     });
 
     test.each([

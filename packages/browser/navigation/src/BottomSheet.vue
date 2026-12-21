@@ -3,7 +3,6 @@
         :is="surface"
         ref="sheet"
         class="bottom-sheet"
-        :offset="offset"
         :viewport="viewport"
         :inert="closing"
         @close="onBackdropClose"
@@ -51,8 +50,6 @@ const isFocused = useFocused();
 const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const animated = props.root.animated && !reducedMotion;
 
-/** Off screen until the sheet is measured for the enter animation. */
-const offset = ref(animated ? window.innerHeight : 0);
 const closing = ref(false);
 /** The view is asked whether it may close, e.g. with a dialog about unsaved changes. */
 let asking = false;
@@ -62,7 +59,13 @@ let viewportFrameRequest: number | null = null;
 
 const gesture = new BottomSheetGesture();
 let frameRequest: number | null = null;
+let openRequest: number | null = null;
 let closeAnimationDone: (() => void) | null = null;
+/** Keyframes every 1/120 s, so the animations stay smooth on displays up to 120 Hz. */
+const animationStep = 1000 / 120;
+/** Web Animations of the surface and the backdrop, for the animation of the gesture with this id. */
+let animations: Animation[] = [];
+let animationId: number | null = null;
 
 // State of the current touch. Everything here is measured when the touch starts, never while it moves.
 let touchId: number | null = null;
@@ -89,28 +92,114 @@ function getSurfaceElement() {
     return sheet.value?.surface ?? null;
 }
 
+function getBackdropElement() {
+    return sheet.value?.backdrop ?? null;
+}
+
+function transformAt(position: number) {
+    return `translate3d(0, ${position}px, 0)`;
+}
+
+/** The backdrop fades out while the sheet moves down. */
+function opacityAt(position: number, sheetHeight: number) {
+    return String(1 - BottomSheetGesture.progressAt(position, sheetHeight));
+}
+
+/** Writes the position of the gesture to the surface and the backdrop, without rendering the surface again. */
+function writePosition() {
+    const position = gesture.offset - gesture.stretch;
+    const surfaceElement = getSurfaceElement();
+    const backdrop = getBackdropElement();
+    if (surfaceElement) {
+        surfaceElement.style.transform = transformAt(position);
+    }
+    if (backdrop) {
+        backdrop.style.opacity = String(1 - gesture.progress);
+    }
+}
+
+/**
+ * Shows the state of the gesture: once per animation frame while a finger drags the sheet, and as a Web Animation while
+ * it springs back, opens or closes, so the browser runs it off the main thread at the rate of the display.
+ */
+function update() {
+    if (gesture.isAnimating) {
+        playAnimation();
+        return;
+    }
+    // The inline style takes over from a running animation, where a finger caught it or where it ended
+    writePosition();
+    cancelAnimations();
+    if (gesture.isTouching) {
+        requestFrame();
+        return;
+    }
+    if (closeAnimationDone && gesture.isClosed) {
+        closeAnimationDone();
+        closeAnimationDone = null;
+    }
+}
+
+function playAnimation() {
+    if (gesture.animationId === null || gesture.animationId === animationId) {
+        return;
+    }
+    // A release handled late, e.g. on a busy main thread, starts from where the sheet is drawn instead of jumping ahead
+    gesture.startAnimationNoEarlierThan(performance.now());
+    const path = gesture.animationPath(animationStep);
+    const surfaceElement = getSurfaceElement();
+    const backdrop = getBackdropElement();
+    if (!path || !surfaceElement) {
+        return;
+    }
+    const duration = (path.positions.length - 1) * path.step;
+    const options: KeyframeAnimationOptions = { duration: Math.max(1, duration), easing: 'linear', fill: 'both' };
+    const next = [surfaceElement.animate(path.positions.map(position => ({ transform: transformAt(position) })), options)];
+    if (backdrop) {
+        next.push(backdrop.animate(path.positions.map(position => ({ opacity: opacityAt(position, path.sheetHeight) })), options));
+    }
+    for (const animation of next) {
+        animation.startTime = path.startTime;
+    }
+    // The new animations cover the old ones from this frame on
+    cancelAnimations();
+    animations = next;
+    animationId = path.id;
+    next[0].onfinish = () => {
+        if (animationId !== path.id) {
+            return;
+        }
+        gesture.frame(path.startTime + duration);
+        update();
+    };
+}
+
+function cancelAnimations() {
+    for (const animation of animations) {
+        animation.onfinish = null;
+        animation.cancel();
+    }
+    animations = [];
+    animationId = null;
+}
+
 function requestFrame() {
     if (frameRequest === null) {
         frameRequest = requestAnimationFrame(renderFrame);
     }
 }
 
-/** The only place that writes to the DOM while the sheet moves: once per animation frame. */
-function renderFrame(time: number) {
+/** The only place that writes to the DOM while a finger moves the sheet: once per animation frame. */
+function renderFrame() {
     frameRequest = null;
-    const needsFrame = gesture.frame(time);
-    offset.value = gesture.offset - gesture.stretch;
-    if (ownsScroll && scroller && gesture.isTouching && scroller.scrollTop !== gesture.scrollTop) {
-        scroller.scrollTop = gesture.scrollTop;
-    }
-
-    if (needsFrame) {
-        requestFrame();
+    if (!gesture.isTouching) {
         return;
     }
-    if (closeAnimationDone && gesture.isClosed && !gesture.isTouching) {
-        closeAnimationDone();
-        closeAnimationDone = null;
+    // Read before anything is written in this frame, so the read does not force a style update
+    const scrollTop = ownsScroll && scroller ? scroller.scrollTop : null;
+    writePosition();
+    if (scroller && scrollTop !== null && scrollTop !== gesture.scrollTop) {
+        scroller.scrollTop = gesture.scrollTop;
     }
 }
 
@@ -182,13 +271,22 @@ onMounted(() => {
     if (!animated) {
         return;
     }
-    frameRequest = requestAnimationFrame((time) => {
-        frameRequest = null;
+    // Off screen until the next frame measures the sheet for the enter animation
+    const surfaceElement = getSurfaceElement();
+    const backdrop = getBackdropElement();
+    if (surfaceElement) {
+        surfaceElement.style.transform = transformAt(window.innerHeight);
+    }
+    if (backdrop) {
+        backdrop.style.opacity = '0';
+    }
+    openRequest = requestAnimationFrame((time) => {
+        openRequest = null;
         const height = getSurfaceElement()?.offsetHeight ?? 0;
         if (!closing.value && height > 0) {
             gesture.open(time, height);
         }
-        renderFrame(time);
+        update();
     });
 });
 
@@ -241,6 +339,7 @@ function onTouchStart(event: TouchEvent) {
     });
     touchId = touch.identifier;
     ownsScroll = false;
+    update();
 
     if (scroller) {
         // Once native scrolling started, the browser no longer lets us cancel the touch. When the content reaches its
@@ -320,6 +419,7 @@ function onPointerDown(event: PointerEvent) {
         scrollTop: 0,
         maxScrollTop: 0,
     });
+    update();
 }
 
 function onPointerMove(event: PointerEvent) {
@@ -342,7 +442,7 @@ function onPointerUp(event: PointerEvent) {
     }
     pointerId = null;
     const release = gesture.end({ x: event.clientX, y: event.clientY, time: event.timeStamp });
-    requestFrame();
+    update();
     if (release.decision === 'close') {
         closeAfterSwipe().catch(reportFailure);
     }
@@ -354,7 +454,7 @@ function onPointerCancel(event: PointerEvent) {
     }
     pointerId = null;
     gesture.cancel(event.timeStamp);
-    requestFrame();
+    update();
 }
 
 /** The sheet closes while a finger is still on it: forget the touch. */
@@ -374,7 +474,7 @@ function cancelTouch() {
 
 function endTouch() {
     cancelTouch();
-    requestFrame();
+    update();
 }
 
 /**
@@ -396,7 +496,7 @@ async function closeAfterSwipe() {
         await new Promise(resolve => requestAnimationFrame(resolve));
         if (!answered) {
             gesture.reopen(performance.now());
-            requestFrame();
+            update();
         }
         allowed = await question;
     } finally {
@@ -405,7 +505,7 @@ async function closeAfterSwipe() {
 
     if (!allowed) {
         gesture.reopen(performance.now());
-        requestFrame();
+        update();
         return;
     }
     if (gesture.isClosed) {
@@ -421,12 +521,12 @@ async function finishClose() {
     closing.value = true;
     component!.isDismissing.value = true;
     cancelTouch();
+    update();
     if (!gesture.isAnimating) {
         return;
     }
     await new Promise<void>((resolve) => {
         closeAnimationDone = resolve;
-        requestFrame();
     });
 }
 
@@ -497,6 +597,16 @@ onBeforeUnmount(() => {
         cancelAnimationFrame(frameRequest);
         frameRequest = null;
     }
+    if (openRequest !== null) {
+        cancelAnimationFrame(openRequest);
+        openRequest = null;
+    }
+    if (animations.length > 0) {
+        // Views unmount when their leave transition starts: keep the sheet where it is drawn until then
+        gesture.frame(performance.now());
+        writePosition();
+    }
+    cancelAnimations();
     closeAnimationDone?.();
     closeAnimationDone = null;
 });

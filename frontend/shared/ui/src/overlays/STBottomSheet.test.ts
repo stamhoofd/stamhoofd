@@ -134,6 +134,19 @@ test('fades the backdrop while the sheet moves down, and keeps it when pulled up
     expect(Number(backdrop.style.opacity)).toBe(1);
 });
 
+test('leaves the transform and the opacity alone without an offset, so BottomSheet.vue can move the sheet', async () => {
+    const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep' }, slots: { default: content(300) } });
+    const { surface, backdrop } = getParts(screen.container);
+    surface.style.transform = 'translate3d(0px, 50px, 0px)';
+    backdrop.style.opacity = '0.5';
+
+    await screen.rerender({ label: 'Filters' });
+
+    expect(surface.getAttribute('aria-label')).toBe('Filters');
+    expect(surface.style.transform).toBe('translate3d(0px, 50px, 0px)');
+    expect(backdrop.style.opacity).toBe('0.5');
+});
+
 test('fills the gap below the sheet when it is pulled up', async () => {
     const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', offset: -30 }, slots: { default: content(200) } });
     const { surface } = getParts(screen.container);

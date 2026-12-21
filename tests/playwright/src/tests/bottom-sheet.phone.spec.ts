@@ -366,11 +366,14 @@ async function nextFrame(page: Page) {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
 }
 
-/** How far the sheet is pushed down, from the transform the drag logic writes. */
+/** How far the sheet is pushed down, from its computed transform: the drag logic writes it, or the browser animates it. */
 async function getOffset(page: Page) {
-    const transform = await page.getByRole('dialog').evaluate(element => (element as HTMLElement).style.transform);
-    const match = /translate3d\(0px, ([\d.e-]+)px, 0px\)/.exec(transform);
-    return match ? Number(match[1]) : null;
+    const transform = await page.getByRole('dialog').evaluate(element => getComputedStyle(element).transform);
+    if (transform === 'none') {
+        return 0;
+    }
+    const match = /^matrix\(1, 0, 0, 1, 0, ([\d.e-]+)\)$/.exec(transform);
+    return match ? Math.round(Number(match[1]) * 1000) / 1000 : null;
 }
 
 async function waitForOffset(page: Page, expected: number) {
@@ -413,10 +416,11 @@ async function recordFrames(page: Page) {
             const sheet = document.querySelector<HTMLElement>('[role=dialog]');
             const content = sheet?.querySelector<HTMLElement>('.content');
             if (sheet && content) {
-                const match = /translate3d\(0px, ([\d.e-]+)px, 0px\)/.exec(sheet.style.transform);
+                const transform = getComputedStyle(sheet).transform;
+                const match = /^matrix\(1, 0, 0, 1, 0, ([\d.e-]+)\)$/.exec(transform);
                 frames.push({
                     top: sheet.getBoundingClientRect().top,
-                    offset: match ? Number(match[1]) : null,
+                    offset: transform === 'none' ? 0 : match ? Number(match[1]) : null,
                     scrollbars: content.scrollHeight > content.clientHeight || content.scrollWidth > content.clientWidth,
                 });
             }
