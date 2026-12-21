@@ -1,4 +1,4 @@
-import { ReactiveUrl, UrlHelper, useUrl } from '@stamhoofd/browser-navigation';
+import { formatSearchParams, ReactiveUrl, UrlHelper, useUrl } from '@stamhoofd/browser-navigation';
 import { decodeFilterFromUrl, encodeFilterForUrl } from '@stamhoofd/common-filters/StamhoofdFilterUrl';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
@@ -13,6 +13,12 @@ import type { UIFilter, UIFilterBuilders } from './UIFilter';
  * Name of the query parameter that holds the filter, e.g. `/leden/alle?filter=(city:($contains:Gent))`.
  */
 export const filterUrlParameter = 'filter';
+
+/**
+ * A longer filter, as written in the URL (percent-encoded), stays out of the URL: servers and CDNs can refuse a page
+ * with a very long URL. The view still uses the filter.
+ */
+export const maximumFilterUrlLength = 2000;
 
 /**
  * URLs that a view with a filter already keeps its filter in. A view that is shown or presented without a URL of
@@ -96,7 +102,11 @@ export function useUIFilterInUrl(selectedUIFilter: Ref<UIFilter | null>, builder
 
     function getUrlText(filter: StamhoofdFilter | null): string | null {
         const text = encodeFilterForUrl(normalize(filter));
-        return text === encodeFilterForUrl(getDefaultFilter()) ? null : text;
+        if (text === encodeFilterForUrl(getDefaultFilter())) {
+            return null;
+        }
+        const urlLength = formatSearchParams(new URLSearchParams([[filterUrlParameter, text]])).length - filterUrlParameter.length - 1;
+        return urlLength > maximumFilterUrlLength ? null : text;
     }
 
     function setUrl(text: string | null) {

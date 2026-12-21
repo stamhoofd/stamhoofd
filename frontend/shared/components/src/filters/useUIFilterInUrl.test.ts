@@ -11,7 +11,7 @@ import { NumberFilterBuilder } from './NumberUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
 import type { UIFilter } from './UIFilter';
 import { UnknownUIFilter } from './UnknownUIFilter';
-import { useUIFilterInUrl } from './useUIFilterInUrl';
+import { maximumFilterUrlLength, useUIFilterInUrl } from './useUIFilterInUrl';
 
 const cityBuilder = new StringFilterBuilder({ key: 'city', name: 'Gemeente' });
 const root = new GroupUIFilterBuilder({
@@ -240,5 +240,29 @@ describe('useUIFilterInUrl', () => {
         expect(rootFilter.filters).toHaveLength(1);
         expect((rootFilter.filters[0] as GroupUIFilter).mode).toBe(GroupUIFilterMode.Or);
         expect(rootFilter.build()).toEqual(filter);
+    });
+
+    test('leaves a filter that is too long for a URL out of the URL, but keeps using it', async () => {
+        openPage('/leden/alle');
+        const selected = setup();
+
+        // Each é is 6 characters in the URL (%C3%A9): the limit counts the URL, not the text
+        const short = root.fromFilter({ city: { $contains: 'é'.repeat(300) } });
+        selected.value = short;
+        await nextTick();
+        expect(writtenUrls).toHaveLength(1);
+        expect(writtenUrls[0].length - '/leden/alle?filter='.length).toBeLessThanOrEqual(maximumFilterUrlLength);
+
+        const long = root.fromFilter({ city: { $contains: 'é'.repeat(400) } });
+        selected.value = long;
+        await nextTick();
+        // The shorter filter that was in the URL is removed, so the URL does not show an older filter
+        expect(writtenUrls).toEqual([writtenUrls[0], '/leden/alle']);
+        expect(selected.value!.build()).toEqual({ city: { $contains: 'é'.repeat(400) } });
+
+        selected.value = short;
+        await nextTick();
+        expect(writtenUrls).toHaveLength(3);
+        expect(writtenUrls[2]).toBe(writtenUrls[0]);
     });
 });
