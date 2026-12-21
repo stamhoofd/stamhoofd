@@ -40,7 +40,7 @@ import { getUIFilterPill } from './UIFilterPillData';
 const props = defineProps<{
     /** The new filter group. */
     filter: GroupUIFilter;
-} & Pick<UIFilterSheetHandlers, 'saveHandler' | 'closeHandler'>>();
+} & Pick<UIFilterSheetHandlers, 'saveHandler'>>();
 
 const show = useShow();
 const navigationController = useNavigationController();

@@ -111,7 +111,7 @@ describe('useFilterListSheet', () => {
         await page.getByRole('option', { name: 'Leeftijdsgroep' }).click();
         await page.getByRole('option', { name: 'Kapoenen' }).click();
         await page.getByRole('option', { name: 'Welpen' }).click();
-        await page.getByRole('button', { name: 'Toepassen' }).click();
+        await page.getByRole('button', { name: 'Terug' }).click();
         await expect.element(page.getByRole('group', { name: 'Filters' }), { timeout: 10_000 }).toBeVisible();
         await expect.element(page.getByTestId('filter-pill')).toHaveTextContent(/Leeftijdsgroep\s*is\s*Kapoenen, Welpen/);
 
