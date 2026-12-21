@@ -94,6 +94,8 @@ export function useTableSelection<Value extends TableListable>(
     // A bulk read may reset the page before it can report a stale selection.
     // Only a new choice or query should detach that check from the current selection.
     let selectionRevision = 0;
+    // A sync can replace the entire page while the filter and exclusions stay the same.
+    let exclusionPage: (() => Promise<boolean>) | undefined;
     watch(() => props.tableObjectFetcher.staleSelectionGeneration, () => {
         if (!markedRowsAreSelected.value && (grouped.value || selectedInGroup.value)) {
             staleExclusions.value = true;
@@ -134,6 +136,7 @@ export function useTableSelection<Value extends TableListable>(
     // A Shift range can be applied before the new query's exclusion count starts.
     watch([() => props.tableObjectFetcher.filter, () => props.tableObjectFetcher.searchQuery], () => {
         selectionRevision++;
+        exclusionPage = undefined;
         if (!markedRowsAreSelected.value && markedRows.size && !lastExclusion.value) {
             marksOutsideFilter.value = null;
         }
@@ -164,7 +167,8 @@ export function useTableSelection<Value extends TableListable>(
 
         const table = props.tableObjectFetcher;
         const ids = [...markedRows.value.keys()];
-        if (table.totalFilteredCount === values.value.length) {
+        const checkExclusions = exclusionPage;
+        if (!checkExclusions && table.totalFilteredCount === values.value.length) {
             const loaded = new Set(values.value.map(row => row.id));
             const outside = new Set(ids.filter(id => !loaded.has(id)));
             excludedExplicitIds.value = outside;
@@ -215,6 +219,16 @@ export function useTableSelection<Value extends TableListable>(
             // The first page may arrive during the exclusion count. A scan can replace
             // one of its matches without changing the total.
             if (!outside) {
+                if (checkExclusions && checkExclusions !== table.selectionVersionCheck) {
+                    const current = await checkExclusions();
+                    if (signal.aborted || checkExclusions !== exclusionPage) {
+                        return;
+                    }
+                    if (!current) {
+                        staleExclusions.value = true;
+                        return;
+                    }
+                }
                 let validate = lastExclusion.value?.validate ?? originalPage ?? table.selectionVersionCheck;
                 // A debounced search also uses retryTimer before it starts loading.
                 const loading = () => table.fetchingData || (!!table.retryTimer && table.retryCount === 0 && !!table.nextRequest);
@@ -449,6 +463,8 @@ export function useTableSelection<Value extends TableListable>(
 
     let pendingMenu: AbortController | undefined;
     function setAllSelected(selected: boolean) {
+        resetRange();
+        exclusionPage = undefined;
         selectionRevision++;
         staleExclusions.value = false;
         resetMarkedCount();
@@ -685,7 +701,7 @@ export function useTableSelection<Value extends TableListable>(
             const startIndex = Math.min(s, e);
             const endIndex = Math.max(s, e);
 
-            // Revert all shiftstack items
+            // Only undo changes made by the previous range, keeping earlier individual choices.
             for (const index of shiftStack) {
                 const r = visibleRows.value.find(r => r.currentIndex === index);
                 if (r) {
@@ -701,12 +717,12 @@ export function useTableSelection<Value extends TableListable>(
             shiftStack = [];
             for (let i = startIndex; i <= endIndex; i++) {
                 const r = visibleRows.value.find(r => r.currentIndex === i);
-                if (r) {
+                if (r && getSelectionValue(r) !== shiftMode) {
                     setSelectionValue(r, shiftMode, true);
                     shiftStack.push(i);
-                } else {
+                } else if (!r) {
                     const v = values.value[i] ?? null;
-                    if (v) {
+                    if (v && isValueSelected(v) !== shiftMode) {
                         setInvisibleSelectionValue(v, shiftMode, true);
                         shiftStack.push(i);
                     }
@@ -1061,6 +1077,11 @@ export function useTableSelection<Value extends TableListable>(
         }
 
         const hasChoices = !markedRowsAreSelected.value || markedRows.size > 0;
+        if (!markedRows.size || markedRowsAreSelected.value) {
+            exclusionPage = undefined;
+        } else if (props.tableObjectFetcher.objectFetcher.preserveExplicitSelection === 'local') {
+            exclusionPage ??= props.tableObjectFetcher.selectionVersionCheck;
+        }
         selectedInGroup.value = hasChoices && (grouped.value || selectedInGroup.value || !!supportsGrouping?.value);
     }
 
