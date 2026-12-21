@@ -6,9 +6,11 @@
             selectable,
             hoverable,
             disabled,
+            pressable: pressed !== undefined,
             button: dynamicElementName === 'button'
         }, $attrs.class]"
         :type="dynamicElementName === 'button' ? 'button' : undefined"
+        :data-pressed="pressed ? '' : undefined"
         v-bind="$attrs"
         @click="onClick"
         @contextmenu="$emit('contextmenu', $event)"
@@ -47,12 +49,18 @@ const props = withDefaults(
         /** Changes the default article to a button when enabled and not disabled; explicit elementName values are preserved. */
         selectable?: boolean;
         disabled?: boolean;
+        /**
+         * For a row that is not selectable as a whole but tracks its own pressed state, such as with `usePressed`: shows
+         * the pressed state of a selectable row (a darker background that fades out) while true. Leave it out for other rows.
+         */
+        pressed?: boolean;
     }>(),
     // default values
     {
         elementName: 'article',
         selectable: false,
         disabled: false,
+        pressed: undefined,
     },
 );
 
@@ -351,7 +359,7 @@ button.st-list-item {
         opacity: 0.5;
     }
 
-    // A row that is not selectable as a whole, such as STCheckboxListItem, shows the click layer while data-pressed is set
+    // A row that is not selectable as a whole, such as STCheckboxListItem, shows the click layer while pressed is true
     &.selectable:not(.is-dragging),
     &.pressable {
         &:before {

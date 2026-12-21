@@ -110,7 +110,7 @@ While a finger, pen or mouse button is down, `STMenuItem` and `STCheckboxListIte
 this from pointer events: the checkbox of a menu row never gets `:active`, `STCheckboxListItem` skips the controls in its
 slots, and the components do not depend on the touch listener of an app that iOS Safari needs for `:active`. The state
 ends when the pointer lifts, or when the pointer or a scroll moves the row more than 10 px. A row that is not selectable
-as a whole gets the click layer of `STListItem` with the `pressable` class and `data-pressed`.
+as a whole passes the pressed state to the `pressed` prop of `STListItem`, which shows its click layer.
 
 ### Group headers
 

@@ -1,5 +1,5 @@
 <template>
-    <STListItem class="st-checkbox-list-item pressable" :disabled="disabled" :data-pressed="pressed ? '' : undefined" @pointerdown="onPointerdown">
+    <STListItem class="st-checkbox-list-item" :disabled="disabled" :pressed="pressed" @pointerdown="onPointerdown">
         <template #left>
             <!-- STCheckbox only reads the text of an enclosing label, so name it after the text of the label below -->
             <STCheckbox :id="inputId" ref="checkbox" v-model="model" :disabled="disabled" :pressed="pressed" :aria-label="description ? `${title} ${description}` : title" />

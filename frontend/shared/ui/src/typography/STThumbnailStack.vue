@@ -33,14 +33,5 @@ provideThumbnailStack({ size: computed(() => props.size) });
     &:empty {
         display: none;
     }
-
-    // A fallback icon stands apart, a square (image or initials) partly covers the square before it
-    > :slotted(.st-thumbnail + .st-thumbnail) {
-        margin-left: 2px;
-    }
-
-    > :slotted(.st-thumbnail:not([data-kind='icon']) + .st-thumbnail:not([data-kind='icon'])) {
-        margin-left: -1px;
-    }
 }
 </style>
