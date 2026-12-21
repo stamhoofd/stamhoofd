@@ -5,6 +5,7 @@
         :data-size="resolvedSize"
         :data-kind="kind"
         :data-variant="variant"
+        :data-fit="fit"
         :data-colored="hueAndSaturation ? '' : undefined"
         :data-stacked="stack ? '' : undefined"
         :style="colorStyle"
@@ -43,8 +44,10 @@ const props = defineProps<{
     color?: string | null;
     /** Icon from the Stamhoofd icon set, shown when there is no image and no initials. Gray without background at small and medium; on a colored square at large. */
     icon?: string;
-    /** Color of the square behind the initials or a large icon. Defaults to primary (or the hue of color). */
-    variant?: IconVariant | 'gray';
+    /** Color of the square behind the initials, a large icon or a contained image. Defaults to primary (or the hue of color). White adds a light shadow, like the legacy white avatars. */
+    variant?: IconVariant | 'gray' | 'white';
+    /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. */
+    fit?: 'cover' | 'contain';
     /** Icon in the bottom right corner, such as a status or a waiting list. Only shown at large size. */
     badge?: string;
     /** Color of the badge icon. Defaults to the color of the initials or icon. */
@@ -196,6 +199,19 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         --st-thumbnail-foreground: #{$color-dark};
     }
 
+    // Same as the white class of the legacy style-image-with-icon
+    &[data-variant='white'] {
+        --st-thumbnail-background: #{$color-background};
+        --st-thumbnail-foreground: #{$color-dark};
+        --st-thumbnail-shadow:
+            inset 1px 1px 0.5px 0px rgba(255, 255, 255, calc(1 - var(--is-dark-mode, 0) * 0.9)),
+            inset -1px -1px 0.5px 0px rgba(255, 255, 255, calc(1 - var(--is-dark-mode, 0) * 0.9)),
+            inset -5px -5px 20px 0px rgba(0, 0, 0, calc(0.01 - var(--is-dark-mode, 0) * 0.01)),
+            0 0px 0px 1px rgba(0, 0, 0, 0.03),
+            0 0px 10px 0 rgba(0, 0, 0, 0.03),
+            0px 10px 20px 5px rgba(0, 0, 0, 0.03);
+    }
+
     > .image {
         display: block;
         width: 100%;
@@ -205,9 +221,24 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     }
 
     &[data-kind='initials'],
-    &[data-kind='icon'][data-size='large'] {
+    &[data-kind='icon'][data-size='large'],
+    &[data-kind='image'][data-fit='contain'] {
         background: var(--st-thumbnail-background);
         color: var(--st-thumbnail-foreground);
+        box-shadow: var(--st-thumbnail-shadow, none);
+    }
+
+    &[data-fit='contain'] > .image {
+        width: calc(var(--st-thumbnail-size) * 2 / 3);
+        height: calc(var(--st-thumbnail-size) * 2 / 3);
+        border-radius: 0;
+        object-fit: contain;
+    }
+
+    // 24 px like the logos in the legacy avatars, also when --block-width makes the square smaller
+    &[data-fit='contain'][data-size='large'] > .image {
+        width: 24px;
+        height: 24px;
     }
 
     > .initials {

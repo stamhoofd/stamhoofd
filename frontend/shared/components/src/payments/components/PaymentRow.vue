@@ -1,13 +1,7 @@
 <template>
     <STListItem :selectable="true" :class="'right-stack ' +payment.theme" @click="navigate(Route)">
         <template #left>
-            <PaymentMethodIcon :method="payment.method" :type="payment.type" :boxed="true">
-                <template #aside>
-                    <span v-if="payment.type !== PaymentType.Payment && payment.method !== PaymentMethod.Unknown" :class="'icon tiny stroke primary ' + PaymentTypeHelper.getIcon(payment.type)" />
-                    <span v-if="payment.status === PaymentStatus.Failed" class="icon disabled tiny red stroke" />
-                    <span v-if="payment.status === PaymentStatus.Pending || payment.status === PaymentStatus.Created" class="icon hourglass tiny primary stroke" />
-                </template>
-            </PaymentMethodIcon>
+            <STThumbnail v-bind="getPaymentThumbnail(payment)" size="large" />
         </template>
 
         <p v-if="payment.type !== PaymentType.Payment && payment.method !== PaymentMethod.Unknown" class="style-title-prefix-list">
@@ -48,9 +42,10 @@
 <script setup lang="ts">
 import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import type { Payment } from '@stamhoofd/structures';
-import { PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, PaymentTypeHelper } from '@stamhoofd/structures';
+import { PaymentGeneral, PaymentMethod, PaymentType, PaymentTypeHelper } from '@stamhoofd/structures';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 
-import PaymentMethodIcon from './PaymentMethodIcon.vue';
+import { getPaymentThumbnail } from '../paymentIcons.ts';
 import { usePaymentViewLoaders } from '../paymentViewLoaders';
 
 const props = withDefaults(
