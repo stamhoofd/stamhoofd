@@ -210,6 +210,9 @@ test('shows a count in the bottom right corner instead of the badge icon, only a
     expect(large.container.querySelector('.badge')).toBeNull();
     // A ring of 2 px in the background color around the 16 px badge, like the aside of the legacy avatars
     expect(cornerRect.height).toBe(20);
+    const background = 'rgb(254, 253, 252)';
+    large.container.style.setProperty('--color-background', background);
+    expect(getComputedStyle(corner).backgroundColor).toBe(background);
     expect(cornerRect.left + cornerRect.width / 2).toBeCloseTo(thumbnail.right, 0);
     expect(cornerRect.top + cornerRect.height / 2).toBeCloseTo(thumbnail.bottom, 0);
 
