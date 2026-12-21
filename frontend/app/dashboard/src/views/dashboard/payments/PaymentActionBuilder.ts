@@ -54,14 +54,9 @@ export function usePaymentActions({ configurationId, methods, reload }: { config
 
 class PaymentSelectionAction extends InMemoryTableAction<PaymentGeneral> {
     override async getSelection(selection: TableActionSelection<PaymentGeneral>, options: FetchAllOptions<PaymentGeneral>) {
-        // The API receives the filter in the URL. Leave space for the table filters and sort.
-        const batchSize = 50;
         const items: PaymentGeneral[] = [];
         if (selection.markedRowsAreSelected === false) {
-            const query = selection.markedRows.size > batchSize && selection.filterWithoutSelection !== undefined
-                ? new LimitedFilteredRequest({ ...selection.filter, filter: selection.filterWithoutSelection })
-                : selection.filter;
-            const matches = await this.fetchAll(query, selection.fetcher, options);
+            const matches = await this.fetchAll(selection.filter, selection.fetcher, options);
             const seen = new Set<string>();
             for (const match of matches) {
                 if (!selection.markedRows.has(match.id) && !seen.has(match.id)) {
@@ -72,6 +67,7 @@ class PaymentSelectionAction extends InMemoryTableAction<PaymentGeneral> {
         }
 
         // Explicit marks survive searches. Only the server knows which marks still match a partial page.
+        const batchSize = 50;
         const ids = selection.markedRowsAreSelected ? [...selection.markedRows.keys()] : [];
         for (let start = 0; start < ids.length; start += batchSize) {
             const batch = ids.slice(start, start + batchSize);

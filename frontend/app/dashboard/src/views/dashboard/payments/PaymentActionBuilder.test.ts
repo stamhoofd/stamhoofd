@@ -369,19 +369,21 @@ test('keeps an inverse selection actionable when the only exclusion is outside t
     expect(selection.getSelectionValue(excluded)).toBe(false);
 });
 
-test('excludes hundreds of unmarked payments locally without an oversized URL', async () => {
+test('sends all 500 excluded payment IDs to the server for an inverse selection', async () => {
     const { actions, selection, table, fetch, match, markPaid } = usePaymentTable();
     table.totalFilteredCount = 600;
     selection.isAllSelected.value = true;
     const excluded = new VisibleRow<PaymentGeneral>();
     excluded.currentIndex = 0;
+    const ids: string[] = [];
     for (let i = 0; i < 500; i++) {
         excluded.value = PaymentGeneral.create({ method: PaymentMethod.Transfer, id: crypto.randomUUID() });
+        ids.push(excluded.value.id);
         selection.toggleRow(excluded, false);
     }
     fetch.mockResolvedValueOnce({ results: [excluded.value!, match] });
     await actions.find(item => item.name === $t('%1JQ'))!.handle(selection.buildSelectionObject());
-    expect.soft(encodeURIComponent(JSON.stringify(fetch.mock.calls[0][0].filter)).length).toBeLessThan(4000);
+    expect(fetch.mock.calls[0][0].filter).toEqual({ $not: { id: { $in: ids } } });
     expect(fetch.mock.calls[0][0].search).toBe('Peeters');
     expect(markPaid).toHaveBeenCalledExactlyOnceWith([match], true);
 });

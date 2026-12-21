@@ -69,6 +69,9 @@ describe('Endpoint.PostPaymentBreakdownEndpoint', () => {
     test('requires financial permissions even with an explicit payment ID', async () => {
         const organization = await new OrganizationFactory({}).create();
         const id = await createPayment(organization, 40_0000);
-        await expect(breakdown(organization, [id], PermissionLevel.Read)).rejects.toThrow();
+        await expect(breakdown(organization, [id], PermissionLevel.Read)).rejects.toMatchObject({
+            code: 'permission_denied',
+            statusCode: 403,
+        });
     });
 });
