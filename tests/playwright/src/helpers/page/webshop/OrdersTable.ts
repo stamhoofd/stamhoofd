@@ -156,11 +156,20 @@ export class OrdersTable extends TableHelper {
 
     async addChoiceFilter(filterName: string, choices: string[]) {
         await this.openFilterEditor(filterName);
-        // The compact filter sheet ticks values live
-        const items = this.page.locator('.positionable-sheet .st-menu-item');
+        // The filter sheet ticks values live, also the bottom sheet on a phone
+        const items = this.page.locator('.positionable-sheet').or(this.page.getByRole('dialog')).locator('.st-menu-item');
         for (const choice of choices) {
             await items.filter({ has: this.page.locator('.label').filter({ hasText: exactText(choice) }) }).click();
         }
+
+        // A tap next to the bottom sheet closes it
+        const backdrop = this.page.getByTestId('bottom-sheet-backdrop');
+        if (await backdrop.isVisible()) {
+            await backdrop.click({ position: { x: 20, y: 20 } });
+            await expect(this.page.getByRole('dialog')).toHaveCount(0);
+            return;
+        }
+
         // Escape goes back to the list of filters, a second Escape closes the sheet
         const sheet = this.page.locator('.positionable-sheet');
         await this.page.keyboard.press('Escape');
@@ -232,10 +241,14 @@ export class OrdersTable extends TableHelper {
 
     private async openFilterEditor(filterName: string) {
         await this.page.getByTestId('table').locator('button.button.text').filter({ hasText: exactText('Filter') }).click();
-        // Next to the filter pills the compact filter sheet opens, on small screens the filter editor with its list
-        const compactItem = this.page.getByRole('option', { name: filterName, exact: true });
-        const listItem = this.page.locator('h3.style-title-list').filter({ hasText: exactText(filterName) });
-        await compactItem.or(listItem).click();
+        const filter = this.page.getByRole('option', { name: filterName, exact: true });
+        // On a phone with active filters, the bottom sheet first shows them, with a button to add a filter
+        const addFilter = this.page.getByRole('dialog').getByRole('button', { name: 'Filter', exact: true });
+        await expect(filter.or(addFilter).first()).toBeVisible();
+        if (!await filter.isVisible()) {
+            await addFilter.click();
+        }
+        await filter.click();
     }
 
     private async chooseOperator(mode: string) {
@@ -251,7 +264,8 @@ export class OrdersTable extends TableHelper {
         const apply = this.page.getByRole('button', { name: 'Toepassen' });
         await apply.click();
 
-        // A popup closes with Escape, a full screen sheet (on a phone) shows the list of filters with its own button
+        // Toepassen closes the compact filter sheet. On a phone it goes back to the active filters in the bottom sheet,
+        // which these helpers do not close yet: the text, number and date filters are only added on a desktop.
         await this.page.waitForTimeout(500);
         if (await apply.isVisible()) {
             await apply.click();
