@@ -150,3 +150,63 @@ export const InListItem: Story = {
             </STList>`,
     }),
 };
+
+/** Looks like a filter pill and is as wide as the selected option. */
+export const Pill: Story = {
+    args: { variant: 'pill', size: 'small', modelValue: 'some', label: 'Tarief' },
+};
+
+export const PillDisabled: Story = {
+    args: { variant: 'pill', size: 'small', modelValue: 'some', label: 'Tarief', disabled: true },
+};
+
+/** A long option is cut off with an ellipsis when the pill does not fit. */
+export const PillLongText: Story = {
+    args: { variant: 'pill', size: 'small', modelValue: 'long', label: 'Tarief' },
+    render: args => ({
+        components: { STDropdown },
+        setup: () => ({ args, value: ref(args.modelValue) }),
+        template: `
+            <div style="width: 200px">
+                <STDropdown v-bind="args" v-model="value">
+                    <option value="long">Tarief voor het tweede en volgende kind uit hetzelfde gezin (€ 40)</option>
+                    <option value="short">Eerste kind (€ 50)</option>
+                </STDropdown>
+            </div>`,
+    }),
+};
+
+/** The pill variant below the title of a list row, like the filter pills of a questionnaire. */
+export const PillInListItem: Story = {
+    render: () => ({
+        components: { STDropdown, STFilterPill, STList, STListItem },
+        setup: () => ({ price: ref('first'), bus: ref('bus') }),
+        template: `
+            <STList>
+                <STListItem>
+                    <h3 class="style-title-list">Lid met een tarief</h3>
+                    <div style="padding-top: 6px">
+                        <STDropdown v-model="price" variant="pill" size="small" label="Tarief">
+                            <option value="first">Eerste kind (€ 50)</option>
+                            <option value="second">Tweede kind (€ 40)</option>
+                        </STDropdown>
+                    </div>
+                </STListItem>
+                <STListItem>
+                    <h3 class="style-title-list">Lid met een keuzemenu</h3>
+                    <div style="padding-top: 6px">
+                        <STDropdown v-model="bus" variant="pill" size="small" label="Bus">
+                            <option value="bus">Met de bus (€ 10)</option>
+                            <option value="self">Zelf brengen</option>
+                        </STDropdown>
+                    </div>
+                </STListItem>
+                <STListItem>
+                    <h3 class="style-title-list">Vragenlijst</h3>
+                    <div style="padding-top: 6px">
+                        <STFilterPill size="small" icon="group" name="Leeftijdsgroep" operator="is" value="Welpen" readonly />
+                    </div>
+                </STListItem>
+            </STList>`,
+    }),
+};
