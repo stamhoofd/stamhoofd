@@ -123,8 +123,10 @@ defineSlots<{
 }>();
 
 const $t = useTranslate();
+// “Heeft” · historische inschrijving · conditions. A filter group “Niet” has a name and conditions, but no operator.
+const isRelation = computed(() => !!props.conditions && !!props.operator && !!props.name);
 // A relation reads as a sentence with its operator: “Heeft historische inschrijving verwijderen”
-const sentenceName = computed(() => props.conditions && props.operator && props.name ? `${props.operator} ${props.name}` : props.name);
+const sentenceName = computed(() => isRelation.value ? `${props.operator} ${props.name}` : props.name);
 const removeLabel = computed(() => sentenceName.value ? $t('{filter} verwijderen', { filter: sentenceName.value }) : $t('Filter verwijderen'));
 
 const layout = inject(filterPillLayoutKey, null);
@@ -204,9 +206,6 @@ const columns = computed(() => {
     return columns.join(' ');
 });
 
-// “Heeft” · historische inschrijving · conditions. A filter group “Niet” has a name and conditions, but no operator.
-const isRelation = computed(() => !!props.conditions && !!props.operator && !!props.name);
-
 const fullName = computed(() => props.namePrefix ? `${props.namePrefix} › ${props.name}` : props.name);
 
 // The name of a single condition shortens first, so its value stays readable (“Inschrijvingsgroep is Juniors” becomes
@@ -242,6 +241,7 @@ const fullValue = computed(() => props.conditions ? conditionTokens.value.map(to
     --pill-height: 28px;
     --pill-padding: 8px;
     --pill-icon-size: 14px;
+    --pill-gap: 6px;
 
     display: inline-grid;
     box-sizing: border-box;
@@ -283,7 +283,7 @@ const fullValue = computed(() => props.conditions ? conditionTokens.value.map(to
 .segment {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--pill-gap);
     box-sizing: border-box;
     min-width: 0;
     margin: 0;
@@ -401,8 +401,9 @@ button.segment {
     max-width: none;
 }
 
-// The conditions are what matters in a relation pill, so at full width its name gives up width first: four times as fast,
-// down to 3em of text. A grid cannot shrink its columns at different rates, so this pill is a flex row.
+// The conditions are what matters in a relation pill, so at full width its name gives up width first: four times as fast
+// as the conditions, down to 3em of text. In a narrow pill the name keeps at most 30% of the pill, so the conditions and
+// the × keep room. A grid cannot shrink its columns at different rates, so this pill is a flex row.
 .st-filter-pill[data-width='full'][data-relation] {
     display: flex;
 
@@ -412,8 +413,8 @@ button.segment {
 
     > .name-segment {
         flex: 0 4 auto;
-        // The padding, the icon, the gap after it and 3em of text
-        min-width: calc(2 * var(--pill-padding) + var(--pill-icon-size) + 6px + 3em);
+        // The border, the padding, the icon, the gap after it and 3em of text. A name shorter than 3em gets some space after it.
+        min-width: min(calc(1px + 2 * var(--pill-padding) + var(--pill-icon-size) + var(--pill-gap) + 3em), 30%);
     }
 
     > .value-segment {

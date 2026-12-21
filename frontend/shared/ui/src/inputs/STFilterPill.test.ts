@@ -365,7 +365,7 @@ test('gives up the width of the name of a relation first on a phone, so its valu
     // “Juniors, Vlinders” is complete, the name of the relation is shortened to 3em
     expect(isTruncated(value)).toBe(false);
     expect(isTruncated(name)).toBe(true);
-    expect(name.getBoundingClientRect().width).toBeGreaterThanOrEqual(3 * 15 - 1);
+    expect(name.getBoundingClientRect().width).toBeGreaterThanOrEqual(3 * 15);
     expect(isTruncated(conditionName)).toBe(true);
     expect(container.querySelector('.remove-segment')!.getBoundingClientRect().width).toBe(40);
 });
@@ -378,11 +378,31 @@ test('drops the name of a condition before shortening its value when the name of
     for (const element of [container.querySelector<HTMLElement>('.name-segment .pill-icon')!, name, conditions, operator, value]) {
         expectInsidePill(element, pill);
     }
-    expect(name.getBoundingClientRect().width).toBeGreaterThanOrEqual(3 * 15 - 1);
+    // The name is as short as it gets: 30% of the pill within its 1 px borders
+    expect(isTruncated(name)).toBe(true);
+    expect(container.querySelector('.name-segment')!.getBoundingClientRect().width).toBeCloseTo(0.3 * (300 - 2), 1);
     // The values get all the width of the conditions except for the gray “is”
     expect(conditionName.getBoundingClientRect().width).toBe(0);
     expect(value.getBoundingClientRect().width).toBeCloseTo(conditions.getBoundingClientRect().width - operator.getBoundingClientRect().width, 1);
     expect(isTruncated(value)).toBe(true);
+    expect(getComputedStyle(value).textOverflow).toBe('ellipsis');
+});
+
+test.each([260, 200])('keeps the conditions and the × of a relation in a narrow pill of %i px', (width) => {
+    const { container, value } = renderRelation(width);
+    const pill = container.querySelector<HTMLElement>('.st-filter-pill')!;
+    const nameSegment = container.querySelector<HTMLElement>('.name-segment')!;
+    const valueSegment = container.querySelector<HTMLElement>('.value-segment')!;
+
+    for (const element of [container.querySelector<HTMLElement>('.name-segment .pill-icon')!, value, container.querySelector<HTMLElement>('.remove-segment')!]) {
+        expectInsidePill(element, pill);
+    }
+    // The name keeps at most 30% of the pill, the conditions get the rest
+    expect(nameSegment.getBoundingClientRect().width).toBeLessThanOrEqual(0.3 * width + 0.5);
+    expect(value.getBoundingClientRect().width).toBeGreaterThan(0);
+    if (width >= 260) {
+        expect(valueSegment.getBoundingClientRect().width).toBeGreaterThanOrEqual(nameSegment.getBoundingClientRect().width);
+    }
 });
 
 test('cuts off several conditions at the end as one text, so no condition disappears completely', () => {
