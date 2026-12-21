@@ -39,9 +39,12 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Group, Organization, PlatformMember, RegisterCheckout } from '@stamhoofd/structures';
 import { GroupType, RegisterItem } from '@stamhoofd/structures';
 import { computed } from 'vue';
-import { registerItemHasChoices, registerItemNeedsInput, useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
+import { registerItemNeedsInput } from '#members/checkout/registerItemInput.ts';
+import { useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
+import { loadFamilyIfNeeded } from '#members/hooks/useLoadFamily.ts';
 import { useAppContext } from '#context/appContext.ts';
 import { useContext } from '#hooks/useContext.ts';
+import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 
 const props = defineProps<{
     group: Group;
@@ -52,6 +55,7 @@ const props = defineProps<{
 
 const app = useAppContext();
 const context = useContext();
+const owner = useRequestOwner();
 
 // We do some caching here to prevent too many calculations on cart changes
 const inCartRegisterItem = computed(() => props.member.family.checkout.cart.getMemberAndGroup(props.member.id, props.group.id));
@@ -92,7 +96,7 @@ const checked = computed({
                 props.member.family.checkout.removeMemberAndGroup(props.member.id, props.group.waitingList.id);
             }
         } else {
-            select({ showChoices: false });
+            select({ showChoices: false }).catch(reportCaughtException('browser.components.register_item_checkbox_row'));
         }
     },
 });
@@ -101,20 +105,25 @@ const checked = computed({
  * Adds the member with the default choices, unless something needs to be filled in first.
  * With showChoices, the choices of the group are shown first (if there are any).
  */
-function select({ showChoices }: { showChoices: boolean }) {
+async function select({ showChoices }: { showChoices: boolean }) {
     const item = registerItem.value;
 
     if (app === 'registration') {
-        editRegisterItem().catch(reportCaughtException('browser.components.register_item_checkbox_row'));
+        await editRegisterItem();
         return;
     }
 
     // The records configuration of the group only applies to member data checks if the item is pending or in the cart
     props.member.family.pendingRegisterItems = [item];
 
-    if (registerItemNeedsInput(item, context.value) || (showChoices && registerItemHasChoices(item))) {
-        editRegisterItem().catch(reportCaughtException('browser.components.register_item_checkbox_row'));
+    if (registerItemNeedsInput(item, context.value) || (showChoices && item.hasChoices)) {
+        await editRegisterItem();
         return;
+    }
+
+    if (item.groupPrice.bundleDiscounts.size > 0) {
+        // Bundle discounts depend on the registrations of the whole family
+        await loadFamilyIfNeeded({ member: props.member, context: context.value, owner }, { shouldRetry: false });
     }
 
     props.member.family.pendingRegisterItems = [];
@@ -123,7 +132,7 @@ function select({ showChoices }: { showChoices: boolean }) {
 
 async function toggleRow() {
     if (checked.value) {
-        if (app !== 'registration' && registerItemHasChoices(registerItem.value)) {
+        if (app !== 'registration' && registerItem.value.hasChoices) {
             await editRegisterItem();
             return;
         }
@@ -137,7 +146,7 @@ async function toggleRow() {
         return;
     }
 
-    select({ showChoices: true });
+    await select({ showChoices: true });
 }
 
 async function editRegisterItem() {

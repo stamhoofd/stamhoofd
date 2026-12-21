@@ -168,12 +168,12 @@ test.describe('Group registrations @group-registration-member-data', () => {
         group.settings.registrationEndDate = daysFromNow(20);
         await group.save();
 
-        const member = await TestMembers.defaultMemberFromId({
-            id: 1,
+        const members = await Promise.all([1, 2].map(id => TestMembers.defaultMemberFromId({
+            id,
             organization,
             group: organizationContext.groups.bevers,
-        });
-        const memberName = `${member.details.firstName} ${member.details.lastName}`;
+        })));
+        const [memberName, otherMemberName] = members.map(m => `${m.details.firstName} ${m.details.lastName}`);
 
         await pages.groupOverview({ organization, group }).gotoRegistrations();
         await page.locator('button.button.icon.add:visible').first().click();
@@ -184,7 +184,16 @@ test.describe('Group registrations @group-registration-member-data', () => {
 
         await test.step('should add the member with the default price without opening a view', async () => {
             await expect(memberRow(searchView, memberName).locator('input[type="checkbox"]')).toBeChecked();
-            await expect(page.getByTestId('save-view')).toHaveCount(2);
+            await expect(page.locator('.register-item-view')).toHaveCount(0);
+        });
+
+        await test.step('should show the choices when clicking the row of a member', async () => {
+            await memberRow(searchView, otherMemberName).locator('h3').click();
+            const registerItemView = page.locator('.register-item-view');
+            await expect(registerItemView.getByText('Tweede kind')).toBeVisible();
+            await registerItemView.getByTestId('save-button').click();
+            await expect(registerItemView).toHaveCount(0);
+            await expect(memberRow(searchView, otherMemberName).locator('input[type="checkbox"]')).toBeChecked();
         });
 
         await searchView.getByTestId('save-button').click();
@@ -200,8 +209,8 @@ test.describe('Group registrations @group-registration-member-data', () => {
     });
 
     /**
-     * The questionnaire of a group is always filled in when registering, also when an admin registers
-     * several members of its own organization at once.
+     * The questionnaire of a group is filled in before the registrations are confirmed, also when an admin
+     * registers several members of its own organization at once.
      */
     test('blocks the cart until the questionnaire of the group is filled in', async ({ page, pages }) => {
         const sourceGroup = organizationContext.groups.bevers;
@@ -233,19 +242,66 @@ test.describe('Group registrations @group-registration-member-data', () => {
         const row = cartView.getByTestId('register-item-row').filter({ hasText: memberName });
 
         await test.step('should show the missing questionnaire on every member', async () => {
-            await expect(cartView.getByTestId('register-item-missing-data')).toHaveCount(2);
-            await expect(row.getByTestId('register-item-missing-data')).toContainText('Kampvragen');
+            await expect(cartView.getByTestId('register-item-row').locator('.error-box').filter({ hasText: 'Niet alle verplichte vragen' })).toHaveCount(2);
         });
 
         await test.step('should not confirm the registrations', async () => {
             await cartView.getByTestId('save-button').click();
-            await expect(cartView.locator('.error-box').filter({ hasText: 'Vul eerst de ontbrekende gegevens aan' })).toBeVisible();
+            await expect(cartView.locator('.error-box').filter({ hasText: 'Niet alle verplichte vragen' }).first()).toBeVisible();
             await expect(page.getByTestId('registration-checkout-succeeded')).toHaveCount(0);
         });
 
         await test.step('should ask the questionnaire when clicking the member', async () => {
-            await row.click();
-            await expect(lastView(page).getByText('Allergieën')).toBeVisible();
+            await row.locator('h3').click();
+            const registerItemView = page.locator('.register-item-view');
+            await expect(registerItemView.getByText('Allergieën')).toBeVisible();
+            await registerItemView.getByPlaceholder('Allergieën').fill('Noten');
+            await registerItemView.getByTestId('save-button').click();
+            await expect(registerItemView).toHaveCount(0);
+            await expect(row.locator('.error-box')).toHaveCount(0);
         });
+
+        await test.step('should confirm once every questionnaire is filled in', async () => {
+            const otherRow = cartView.getByTestId('register-item-row').filter({ hasNotText: memberName });
+            await otherRow.locator('button.trash').click();
+            await cartView.getByTestId('save-button').click();
+            await expect(page.getByTestId('registration-checkout-succeeded')).toBeVisible();
+        });
+    });
+
+    /**
+     * Ticking the checkbox picks the default choices, but the questionnaire of the group is still asked.
+     */
+    test('asks the questionnaire of the group when ticking a member', async ({ page, pages }) => {
+        const group = organizationContext.groups.welpen;
+        group.settings.recordCategories = [
+            RecordCategory.create({
+                name: TranslatedString.create('Kampvragen'),
+                records: [
+                    RecordSettings.create({
+                        name: TranslatedString.create('Allergieën'),
+                        type: RecordType.Text,
+                        required: true,
+                    }),
+                ],
+            }),
+        ];
+        await group.save();
+
+        const member = await TestMembers.defaultMemberFromId({ id: 1, organization, group: organizationContext.groups.bevers });
+        const memberName = `${member.details.firstName} ${member.details.lastName}`;
+
+        await pages.groupOverview({ organization, group }).gotoRegistrations();
+        await page.locator('button.button.icon.add:visible').first().click();
+        await page.getByRole('button', { name: 'Zoek bestaande leden' }).click();
+
+        const searchView = lastView(page);
+        await memberRow(searchView, memberName).locator('label.checkbox').click();
+
+        const registerItemView = page.locator('.register-item-view');
+        await expect(registerItemView.getByText('Allergieën')).toBeVisible();
+        await registerItemView.getByPlaceholder('Allergieën').fill('Noten');
+        await registerItemView.getByTestId('save-button').click();
+        await expect(memberRow(searchView, memberName).locator('input[type="checkbox"]')).toBeChecked();
     });
 });

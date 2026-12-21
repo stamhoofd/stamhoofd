@@ -80,7 +80,8 @@ import type { Group, Organization, PlatformMember, RegisterCheckout } from '@sta
 import { PlatformFamily } from '@stamhoofd/structures';
 import { computed, onMounted, ref } from 'vue';
 import { startCheckout } from '#members/checkout/startCheckout.ts';
-import { getRegisterItemMissingData, useCheckoutRegisterItem, useChooseGroupForMember, useGetDefaultItem } from '#members/checkout/useCheckoutRegisterItem.ts';
+import { getRegisterItemMissingData } from '#members/checkout/registerItemInput.ts';
+import { useCheckoutRegisterItem, useChooseGroupForMember, useGetDefaultItem } from '#members/checkout/useCheckoutRegisterItem.ts';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 import { useAddMember } from '#members/hooks/useAddMember.ts';

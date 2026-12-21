@@ -64,7 +64,7 @@
         </p>
 
         <template #right>
-            <STDropdown v-if="inlineChoice?.type === 'price'" :model-value="item.groupPrice.id" size="small" :label="$t('%62')" data-testid="register-item-price-choice" @click.stop @update:model-value="setPrice">
+            <STDropdown v-if="inlineChoice?.type === 'price'" :model-value="item.groupPrice.id" size="small" :label="$t('%62')" data-testid="register-item-price-choice" @click.stop @update:model-value="setPrice($event).catch(reportCaughtException('browser.components.register_item_row'))">
                 <option v-for="price in inlineChoice.prices" :key="price.id" :value="price.id" :disabled="isPriceDisabled(price)">
                     {{ getPriceLabel(price) }}
                 </option>
@@ -88,7 +88,12 @@ import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { useAppContext } from '#context/appContext.ts';
 import { useContext } from '#hooks/useContext.ts';
-import { getRegisterItemMissingData, useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
+import { getRegisterItemMissingData } from '#members/checkout/registerItemInput.ts';
+import { useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
+import { loadFamilyIfNeeded } from '#members/hooks/useLoadFamily.ts';
+import { useRequestOwner } from '#hooks/networking/useRequestOwner';
+import { reportCaughtException } from '#errors/reportCaughtException';
+import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
 import RegistrationGroupThumbnail from '#thumbnails/RegistrationGroupThumbnail.vue';
 
@@ -104,6 +109,7 @@ const props = withDefaults(
 
 const app = useAppContext();
 const context = useContext();
+const owner = useRequestOwner();
 const isAdmin = app === 'dashboard' || app === 'admin';
 
 // Members always complete their data before an item is added to the cart, admins can add members to the cart directly
@@ -112,45 +118,13 @@ const missingData = computed(() => isAdmin ? getRegisterItemMissingData(props.it
 // We do some caching here to prevent too many calculations on cart changes
 const canEdit = computed(() => props.item.showItemView || missingData.value.length > 0);
 
-type InlineChoice = { type: 'price'; prices: GroupPrice[] } | { type: 'option'; menu: GroupOptionMenu; options: GroupOption[] };
-
 /**
  * When there is only one thing to choose, admins can change it in the cart without opening the register item view.
  */
-const inlineChoice = computed((): InlineChoice | null => {
-    if (!isAdmin) {
-        return null;
-    }
-    const prices = props.item.getFilteredPrices();
-    const menus = props.item.getFilteredOptionMenus();
+const inlineChoice = computed(() => isAdmin ? props.item.getSingleChoice() : null);
 
-    if (prices.length > 1 && menus.length === 0) {
-        return { type: 'price', prices };
-    }
-
-    if (prices.length <= 1 && menus.length === 1 && !menus[0].multipleChoice) {
-        const menu = menus[0];
-        const options = props.item.getFilteredOptions(menu);
-        if (options.length > 1 && !options.some(o => o.allowAmount)) {
-            return { type: 'option', menu, options };
-        }
-    }
-    return null;
-});
-
-const description = computed(() => {
-    const choice = inlineChoice.value;
-    if (!choice) {
-        return props.item.description;
-    }
-
-    // The inline choice already shows the selected price or option
-    const selectedLine = choice.type === 'price'
-        ? props.item.groupPrice.name.toString()
-        : props.item.options.filter(o => o.optionMenu.id === choice.menu.id).map(o => o.optionMenu.name + ': ' + o.option.name)[0];
-
-    return props.item.description.split('\n').filter(line => line !== selectedLine).join('\n');
-});
+// The inline choice already shows the selected price or option
+const description = computed(() => props.item.getDescription({ excludeSingleChoice: !!inlineChoice.value }));
 
 const checkoutRegisterItem = useCheckoutRegisterItem();
 
@@ -180,13 +154,33 @@ function isPriceDisabled(price: GroupPrice) {
     return price.id !== props.item.groupPrice.id && price.isSoldOut(props.item) && !canChooseSoldOut();
 }
 
-function setPrice(id: string) {
+async function setPrice(id: string) {
     const price = inlineChoice.value?.type === 'price' ? inlineChoice.value.prices.find(p => p.id === id) : null;
     if (!price) {
         return;
     }
+    if (price.bundleDiscounts.size > 0) {
+        // Bundle discounts depend on the registrations of the whole family
+        await loadFamilyIfNeeded({ member: props.item.member, context: context.value, owner }, { shouldRetry: false });
+    }
     props.item.groupPrice = price;
+    afterChoiceChange();
+}
+
+function afterChoiceChange() {
     props.item.checkout.updatePrices();
+
+    // The previous choice might have caused the error (e.g. sold out)
+    props.item.cartError = null;
+    try {
+        props.item.validate();
+    } catch (e) {
+        if (isSimpleError(e) || isSimpleErrors(e)) {
+            props.item.cartError = e;
+            return;
+        }
+        throw e;
+    }
 }
 
 function getOptionLabel(option: GroupOption) {
@@ -219,7 +213,7 @@ function setOption(menu: GroupOptionMenu, id: string) {
             amount: 1,
         }),
     ];
-    props.item.checkout.updatePrices();
+    afterChoiceChange();
 }
 
 </script>
