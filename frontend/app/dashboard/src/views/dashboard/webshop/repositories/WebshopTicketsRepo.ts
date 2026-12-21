@@ -9,8 +9,9 @@ import { fetchAll } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts'
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { CountFilteredRequest, SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { CountResponse, LimitedFilteredRequest, PaginatedResponseDecoder, SortItemDirection, TicketPrivate, Version } from '@stamhoofd/structures';
+import { v4 as uuidv4 } from 'uuid';
 import type { WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
-import type { WebshopSettingsStore } from './WebshopSettingsStore';
+import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress } from './syncProgress';
 import { countSyncItems, getNewItemsFilter, SharedSync, SINGLE_FETCH_TIMEOUT_MS } from './syncProgress';
 import { SyncState } from './SyncState';
@@ -259,6 +260,13 @@ export class WebshopTicketsRepo {
     }
 }
 
+// Other tabs must see a new version in the same transaction as the scan or undo.
+function ticketWriteTransaction(db: IDBDatabase, store: WebshopStoreName) {
+    const transaction = db.transaction([store, WebshopSettingsStore.storeName], 'readwrite');
+    transaction.objectStore(WebshopSettingsStore.storeName).put(uuidv4(), WebshopSettingsKeys.TicketsChangeToken);
+    return transaction;
+}
+
 /**
  * Responsible for offline storage of webshop tickets.
  */
@@ -356,7 +364,7 @@ export class WebshopTicketsStore {
         const db = await this.database.get();
 
         return new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction([WebshopTicketsStore.storeName], 'readwrite');
+            const transaction = ticketWriteTransaction(db, WebshopTicketsStore.storeName);
 
             transaction.oncomplete = () => {
                 resolve();
@@ -401,7 +409,7 @@ export class WebshopTicketPatchesStore {
         const encode = (patch: AutoEncoderPatchType<TicketPrivate>) => JSON.stringify(patch.encode({ version: Version }));
 
         return new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction([WebshopTicketPatchesStore.storeName], 'readwrite');
+            const transaction = ticketWriteTransaction(db, WebshopTicketPatchesStore.storeName);
 
             transaction.oncomplete = () => {
                 resolve();
@@ -433,7 +441,7 @@ export class WebshopTicketPatchesStore {
         const db = await this.database.get();
 
         return new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction([WebshopTicketPatchesStore.storeName], 'readwrite');
+            const transaction = ticketWriteTransaction(db, WebshopTicketPatchesStore.storeName);
 
             transaction.oncomplete = () => {
                 resolve();
@@ -518,7 +526,7 @@ export class WebshopTicketPatchesStore {
         const db = await this.database.get();
 
         return new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction([WebshopTicketPatchesStore.storeName], 'readwrite');
+            const transaction = ticketWriteTransaction(db, WebshopTicketPatchesStore.storeName);
 
             transaction.oncomplete = () => {
                 resolve();

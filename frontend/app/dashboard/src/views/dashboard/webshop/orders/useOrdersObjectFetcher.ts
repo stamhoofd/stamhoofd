@@ -7,6 +7,7 @@ import { assertSort, getOrderSearchFilter, getSortFilter, LimitedFilteredRequest
 import { parsePhoneNumber } from 'libphonenumber-js/max';
 import { toRaw } from 'vue';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
+import { filterNeedsTickets } from '../orderTicketFilters';
 import type { OrderSortItem } from '../ordersIndexedDBSorters';
 import { getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
@@ -208,6 +209,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             // A selection made in a group can still be active on the first page in columns.
             const versionedColumns = listEnabled && !grouped && !options?.bulk && !data.pageFilter;
             let isCurrent: (() => Promise<boolean>) | undefined;
+            const checkTickets = !options?.bulk && (grouped || versionedColumns) && filterNeedsTickets(filter);
+            const ticketVersion = checkTickets ? await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken) : undefined;
             let bulk = resume?.bulk;
             if (grouped && options?.bulk) {
                 // A sync can move orders across the cursor in either direction. Freeze membership and order once per action.
@@ -312,6 +315,10 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 });
             }
 
+            if (checkTickets && isCurrent) {
+                const ordersCurrent = isCurrent;
+                isCurrent = async () => await ordersCurrent() && ticketVersion === await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken);
+            }
             return { results, next, isCurrent };
         },
         async fetchCount(data: CountFilteredRequest, options?: { signal?: AbortSignal }): Promise<number> {

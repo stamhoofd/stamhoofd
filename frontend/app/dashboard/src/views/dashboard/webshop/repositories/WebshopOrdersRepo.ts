@@ -1332,11 +1332,22 @@ export class OrdersStore {
         const overlap = !!snapshot && snapshot.revision < (revision ?? 0);
         const unsaved = this.pendingPayments(orders.map(order => order.id));
         const verify = snapshot?.verify;
-        if (!paymentTransaction) {
-            // One key lookup skips per-order checks for ordinary syncs with no local payment actions.
-            const tracked = IDBKeyRange.bound([key], [key, []]);
-            if (overlap || unsaved.size || (revision !== undefined && await requestResult(settings.getKey(tracked)))) {
-                await Promise.all(orders.map(order => this.reconcileStoredPayments(order, transaction, nextRevision, overlap, unsaved.get(order.id), snapshot)));
+        if (!paymentTransaction && orders.length) {
+            let candidates = orders;
+            if (!overlap && revision === undefined) {
+                candidates = orders.filter(order => unsaved.has(order.id));
+            } else if (!overlap) {
+                // Usually only a few orders have local payment changes. Bound the key read
+                // by the page size and fall back to individual checks if there are more.
+                const range = IDBKeyRange.bound([key], [key, []]);
+                const keys = await requestResult<[string, string][]>(settings.getAllKeys(range, orders.length + 1));
+                if (keys.length <= orders.length) {
+                    const tracked = new Set(keys.map(([, id]) => id));
+                    candidates = orders.filter(order => unsaved.has(order.id) || tracked.has(order.id));
+                }
+            }
+            if (candidates.length) {
+                await Promise.all(candidates.map(order => this.reconcileStoredPayments(order, transaction, nextRevision, overlap, unsaved.get(order.id), snapshot)));
             }
         }
         if (verify?.size) {

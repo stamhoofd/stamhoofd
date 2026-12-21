@@ -3,7 +3,7 @@ import { EncodeMedium, PatchableArray } from '@stamhoofd/common-encoding';
 import { Column } from '@stamhoofd/components/tables/classes/Column';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
-import { useTableSelection } from '@stamhoofd/components/tables/useTableSelection';
+import { useTableSelection, VisibleRow } from '@stamhoofd/components/tables/useTableSelection';
 import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
@@ -14,7 +14,7 @@ import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { StringCompare } from '@stamhoofd/utility';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { createApp, ref } from 'vue';
+import { createApp, reactive, ref } from 'vue';
 import { IndexBoxDecoder } from './IndexBox';
 import { getTicketOrder } from './tickets/getTicketOrder';
 import { WebshopManager } from './WebshopManager';
@@ -22,6 +22,7 @@ import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBS
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
+import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { OrdersStore, StalePaymentError } from './repositories/WebshopOrdersRepo';
 
 const { ASC, DESC } = SortItemDirection;
@@ -278,6 +279,65 @@ describe('Local webshop order sorting', () => {
         await store.putAll([order('new', OrderStatus.Created, 1)]);
         expect(await fetcher.fetchCount(new CountFilteredRequest({ filter }))).toBe(12);
         expect(await check?.()).toBe(false);
+    });
+
+    it.each(['download', 'local patches'])('blocks status changes when ticket scans swap two matches during a delayed exclusion count (%s)', async (source) => {
+        const { manager, store, fetcher, order } = useGroupedSelection();
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const tickets = new WebshopTicketsStore({ database: second.database });
+        const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
+        table.minimumLimit = 1;
+        onTestFinished(() => {
+            table.destroy();
+            second.database.close();
+        });
+        const orders = [1, 2, 3].map(i => order(String(i), OrderStatus.Created, i));
+        await store.putAll(orders);
+        const [first, other, last] = orders.map(item => TicketPrivate.create({
+            orderId: item.id, secret: 'ticket-' + item.id, index: 1, total: 1, scannedAt: item.id === '3' ? new Date() : null,
+        }));
+        await tickets.putAll([first, other, last]);
+        table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: DESC }];
+        table.baseFilter = { ticketScanStatus: { $in: ['none'] } };
+        table.reset();
+        table.currentEndIndex = 0;
+        await table.fetchIfNeeded();
+        await expect.poll(() => table.totalFilteredCount).toBe(2);
+        expect(table.objects.map(value => value.id)).toEqual(['2']);
+        const selection = createApp({}).runWithContext(() => useTableSelection(
+            { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
+        ));
+        selection.isAllSelected.value = true;
+        const row = new VisibleRow<PrivateOrderWithTickets>();
+        row.currentIndex = 0;
+        row.value = table.objects[0];
+        selection.toggleRow(row, false);
+        table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: ASC }];
+        table.reset();
+        await expect.poll(() => table.objects.map(value => value.id)).toEqual(['1']);
+        const count = fetcher.fetchCount.bind(fetcher);
+        const check = vi.fn(table.firstPageVersionCheck!);
+        vi.spyOn(table, 'firstPageVersionCheck', 'get').mockReturnValue(check);
+        const delayed = vi.spyOn(fetcher, 'fetchCount').mockImplementationOnce(async (request, options) => {
+            const changes = [first, last].map(ticket => TicketPrivate.patch({
+                id: ticket.id, secret: ticket.secret, scannedAt: ticket.scannedAt ? null : new Date(),
+            }));
+            if (source === 'download') {
+                await tickets.putAll([first.patch(changes[0]), last.patch(changes[1])]);
+            } else {
+                await new WebshopTicketPatchesStore({ database: second.database }).putAll(changes);
+            }
+            return count(request, options);
+        });
+        row.value = table.objects[0];
+        selection.toggleRow(row, false);
+        await expect.poll(() => check.mock.settledResults[0]?.type).toBe('fulfilled');
+        expect(delayed).toHaveBeenCalledTimes(2);
+        expect(await count(new CountFilteredRequest({ filter: table.filter }))).toBe(2);
+        const change = new InMemoryTableAction<PrivateOrderWithTickets>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
+        await change.handle(selection.buildSelectionObject());
+        expect(change.handler).not.toHaveBeenCalled();
+        expect(selection.hasSelection.value).toBe(false);
     });
 
     it('restarts grouped pagination when a move and an insertion mask a missing order', async () => {
@@ -680,6 +740,26 @@ describe('Local webshop order sorting', () => {
         expect(stored.payments[0].status).toBe(PaymentStatus.Succeeded);
         expect(stored.openBalance).toBe(0);
         expect(orderReads).toEqual([[displayed.id, 'readwrite']]);
+    });
+
+    it('skips individual revision reads for unrelated orders after a local payment', async () => {
+        const { manager, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
+        await paid.handle(selection(true));
+        const page = Array.from({ length: 100 }, (_, i) => {
+            const item = displayed.clone();
+            item.id = 'other-' + i;
+            item.number = i + 2;
+            item.payments[0].id = 'payment-' + i;
+            return item;
+        });
+        const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+        onTestFinished(() => reads.mockRestore());
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived(page);
+        });
+        await manager.orders.fetchAllUpdated();
+        expect(reads.mock.calls.filter(([key]) => Array.isArray(key) && String(key[1]).startsWith('other-'))).toHaveLength(0);
     });
 
     it.each([false, true])('avoids order reads and verification on consecutive sync pages without a local payment action (full sync: %s)', async (isFetchAll) => {
