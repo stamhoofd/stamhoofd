@@ -493,6 +493,7 @@ import BillingWarningBox from '../settings/packages/BillingWarningBox.vue';
 
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
 import { WebshopManager } from './WebshopManager';
+import { isSyncCancelled } from './repositories/syncProgress';
 
 const props = defineProps<{ preview: WebshopPreview }>();
 const context = useContext();
@@ -750,7 +751,11 @@ const $navigate = useNavigate();
 function reload() {
     loading.value = true;
 
+    const signal = webshopManager.value.syncSignal;
     webshopManager.value.loadWebshopIfNeeded().catch((e) => {
+        if (isSyncCancelled(signal, e)) {
+            return;
+        }
         reportBrowserException('browser.dashboard.webshop_overview', e);
         console.error(e);
         Toast.fromError(e).show();

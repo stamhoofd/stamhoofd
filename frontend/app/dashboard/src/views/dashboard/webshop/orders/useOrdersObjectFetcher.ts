@@ -1,6 +1,6 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { SimpleError, type SimpleErrors } from '@stamhoofd/common-errors';
 import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import type { CountFilteredRequest, PrivateOrder, PrivateOrderWithTickets, SortItem, SortList, StamhoofdFilter, TicketPrivate } from '@stamhoofd/structures';
@@ -12,7 +12,7 @@ import { filterNeedsTickets } from '../orderTicketFilters';
 import type { OrderSortItem } from '../ordersIndexedDBSorters';
 import { getFilterConjuncts, getIndexKeysOfFilter, getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
-import { isSyncCancelled, syncFailureKind } from '../repositories/syncProgress';
+import { isSyncAccessDenied, isSyncCancelled, syncFailureKind } from '../repositories/syncProgress';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
 
@@ -128,6 +128,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
     let externalRefresh: AbortSignal | undefined;
     let localReset = false;
     const syncReloads = new WeakSet<AbortSignal>();
+    const localPageRetries = new WeakSet<LimitedFilteredRequest>();
+    let accessDenied: SimpleError | SimpleErrors | undefined;
     const syncDelay = 5_000;
 
     function resetForTicketFilter(table: TableObjectFetcher<ObjectType>, downloaded = false) {
@@ -330,6 +332,11 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         },
         async syncBeforeReading(signal?: AbortSignal, reloadRows = false, allowCachedRead = false) {
             signal?.throwIfAborted();
+            // After a denial only a successful download can restore access, even if
+            // the next search starts while the connection is unavailable again.
+            if (accessDenied) {
+                return this.loadFromInternet(signal);
+            }
             // Group counts use their own signal. Keep them on the local page until
             // another search or a reset replaces the scan's load signal.
             const local = pendingSync?.localPage?.signal;
@@ -397,7 +404,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         },
         /** Returns whether the waiting row request must restart after a partial download. */
         async doLoadFromInternet(signals: ReadonlySet<AbortSignal | undefined>, background: boolean): Promise<boolean> {
-            if (Date.now() < this.nextInternetAttempt) {
+            if (!accessDenied && Date.now() < this.nextInternetAttempt) {
                 return false;
             }
             receivedUpdates = false;
@@ -423,6 +430,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             try {
                 await manager.syncAll();
                 lifetime.throwIfAborted();
+                accessDenied = undefined;
                 const reconnected = this.isOffline;
                 // A scan PATCH can fail independently of an otherwise successful download.
                 manager.tickets.trySavePatches().catch((error: unknown) => {
@@ -445,6 +453,21 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 return false;
             } catch (e) {
                 lifetime.throwIfAborted();
+                if (isSyncAccessDenied(e)) {
+                    const firstDenial = !accessDenied;
+                    accessDenied = e;
+                    total = undefined;
+                    this.isOffline = false;
+                    this.lastInternetLoad = 0;
+                    if (firstDenial && !destroyed && (background || hasLoadedRows)) {
+                        // Abort pending local reads and clear the displayed rows and counts.
+                        // The replacement query joins this rejection instead of using the cache.
+                        await manager.orders.eventBus.sendEvent('invalidated', []);
+                    }
+                }
+                if (accessDenied) {
+                    throw accessDenied;
+                }
                 const failure = syncFailureKind(e);
                 const networkError = failure === 'network';
                 if (networkError) {
@@ -502,7 +525,10 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 filters.push(searchFilter);
             }
 
-            if (!data.pageFilter) {
+            if (data.pageFilter && accessDenied) {
+                throw accessDenied;
+            }
+            if (!data.pageFilter && (accessDenied || !localPageRetries.delete(data))) {
                 const partialOrders = await this.syncBeforeReading(options?.signal, !options?.bulk, options?.allowCachedRead);
                 if (partialOrders && !options?.bulk && options?.signal) {
                     // A search or sort can retain counts from before this interrupted download.
@@ -572,7 +598,17 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             const revision = ticketRevision;
             const isPageCurrent = options?.bulk || (listEnabled && filterNeedsTickets(filter))
                 ? undefined
-                : () => revision === ticketRevision;
+                : () => {
+                        if (revision === ticketRevision) {
+                            return true;
+                        }
+                        // A slow local page can outlive the sync throttle. Retrying this
+                        // same request must not redownload the ticket that invalidated it.
+                        if (!data.pageFilter) {
+                            localPageRetries.add(data);
+                        }
+                        return false;
+                    };
             let bulk = resume?.bulk;
             if (listEnabled && !bulk && (indexFilter || !data.pageFilter)) {
                 await refreshBeforeFiltering(indexFilter, options?.signal);

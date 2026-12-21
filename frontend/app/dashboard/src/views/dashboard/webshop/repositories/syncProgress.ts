@@ -16,6 +16,14 @@ export function isSyncCancelled(signal: AbortSignal, error: unknown) {
     return signal.aborted || Request.isAbortError(error) || (error instanceof DOMException && error.name === 'AbortError');
 }
 
+export function isSyncAccessDenied(error: unknown): error is SimpleError | SimpleErrors {
+    if (error instanceof SimpleErrors) {
+        return error.errors.some(isSyncAccessDenied);
+    }
+    return error instanceof SimpleError && (error.statusCode === 401 || error.statusCode === 403
+        || error.code === 'permission_denied' || error.code === 'not_authenticated');
+}
+
 // A mixed response must never hide a permission error behind a temporary failure.
 export function syncFailureKind(error: unknown) {
     if (error instanceof SimpleErrors) {

@@ -77,7 +77,7 @@
 </template>
 
 <script lang="ts" setup>
-import { isSyncCancelled } from '../repositories/syncProgress';
+import { isSyncCancelled, syncFailureKind } from '../repositories/syncProgress';
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { formDisplayError } from '@stamhoofd/components/errors/useErrors';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
@@ -464,7 +464,7 @@ async function reload() {
         const { orders, tickets, settings } = props.webshopManager;
         const onSyncError = async (error: unknown, key: WebshopSettingsKeys.OrdersSyncCompleted | WebshopSettingsKeys.TicketsSyncCompleted) => {
             // Another tab can finish or clear the cache without updating this manager's sync state.
-            if (isSyncCancelled(signal, error) || !await settings.get<boolean>(key)) {
+            if (isSyncCancelled(signal, error) || syncFailureKind(error) === 'permanent' || !await settings.get<boolean>(key)) {
                 throw error;
             }
             signal.throwIfAborted();
