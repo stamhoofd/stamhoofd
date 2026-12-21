@@ -9,6 +9,9 @@ import {
 } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
+    DefaultAgeGroup,
+    File,
+    Image,
     MemberResponsibility,
     MemberResponsibilityRecordBase,
     PermissionRoleForResponsibility,
@@ -21,7 +24,8 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { SessionService } from '../../../services/SessionService.js';
 
-import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
+import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import { PatchableArray } from '@stamhoofd/common-encoding';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
@@ -281,6 +285,68 @@ describe('Endpoint.PatchPlatform', () => {
             // The platform row is shared by every test file
             const platform = await Platform.getForEditing();
             platform.language = null;
+            await platform.save();
+        }
+    });
+
+    test('Should save and remove the logo of a default age group', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(admin);
+
+        const logo = Image.create({
+            source: new File({
+                id: uuidv4(),
+                server: 'https://files.example.com',
+                path: 'welpen.png',
+                size: 1000,
+            }),
+        });
+        const defaultAgeGroup = DefaultAgeGroup.create({ names: ['Welpen'], logo });
+
+        try {
+            const defaultAgeGroups =
+                new PatchableArray() as PatchableArrayAutoEncoder<DefaultAgeGroup>;
+            defaultAgeGroups.addPut(defaultAgeGroup);
+            const response = await patchPlatform({
+                patch: PlatformStruct.patch({ config: PlatformConfig.patch({ defaultAgeGroups }) }),
+                organization,
+                token,
+            });
+
+            expect(
+                response.body.config.defaultAgeGroups.find((g) => g.id === defaultAgeGroup.id)?.logo
+                    ?.id,
+            ).toBe(logo.id);
+            const saved = (await Platform.getForEditing()).config.defaultAgeGroups.find(
+                (g) => g.id === defaultAgeGroup.id,
+            );
+            expect(saved?.logo?.id).toBe(logo.id);
+            expect(saved?.logo?.source.path).toBe('welpen.png');
+
+            const removeLogo = new PatchableArray() as PatchableArrayAutoEncoder<DefaultAgeGroup>;
+            removeLogo.addPatch(DefaultAgeGroup.patch({ id: defaultAgeGroup.id, logo: null }));
+            await patchPlatform({
+                patch: PlatformStruct.patch({
+                    config: PlatformConfig.patch({ defaultAgeGroups: removeLogo }),
+                }),
+                organization,
+                token,
+            });
+
+            const removed = (await Platform.getForEditing()).config.defaultAgeGroups.find(
+                (g) => g.id === defaultAgeGroup.id,
+            );
+            expect(removed).toBeDefined();
+            expect(removed?.logo).toBeNull();
+        } finally {
+            // The platform row is shared by every test file
+            const platform = await Platform.getForEditing();
+            platform.config.defaultAgeGroups = platform.config.defaultAgeGroups.filter(
+                (g) => g.id !== defaultAgeGroup.id,
+            );
             await platform.save();
         }
     });

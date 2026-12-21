@@ -1,6 +1,6 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { LimitedFilteredRequest, StamhoofdFilter } from '@stamhoofd/structures';
-import { DefaultAgeGroup, Event, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, MemberResponsibility, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, PropertyFilter, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { DefaultAgeGroup, Event, File, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, Image, MemberResponsibility, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, PropertyFilter, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
 import { Formatter } from '@stamhoofd/utility';
@@ -11,6 +11,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, reactive } from 'vue';
 import { openFilterSheet } from '../../../tests/helpers/openFilterSheet';
+import FilterOptionIcon from '../components/FilterOptionIcon.vue';
 import { DateFilterBuilder, DateUIFilter } from '../DateUIFilter';
 import { GroupUIFilter, GroupUIFilterBuilder } from '../GroupUIFilter';
 import type { MultipleChoiceUIFilter } from '../MultipleChoiceUIFilter';
@@ -632,6 +633,41 @@ describe('quick filters for members on the platform', () => {
         const read = readFilter(root, filter) as MultipleChoiceUIFilter;
         expect(read.builder).toBe(findBuilder(builders, $t('%7E'), MultipleChoiceFilterBuilder));
         expect(read.selectedOptions.map(o => o.value)).toEqual(['Active', 'Trial', 'Expiring']);
+    });
+});
+
+describe('default age group choices on the platform', () => {
+    const logo = Image.create({
+        source: new File({ id: 'logo', server: 'https://files.example.com', path: 'welpen.png', size: 1000 }),
+    });
+    const welpen = DefaultAgeGroup.create({ names: ['Welpen'], logo });
+    const jojos = DefaultAgeGroup.create({ names: ['Jojo\'s'] });
+    const responsibility = MemberResponsibility.create({ name: 'Takleiding', organizationBased: true, defaultAgeGroupIds: [welpen.id, jojos.id] });
+    const platform = Platform.create({
+        config: PlatformConfig.create({
+            defaultAgeGroups: [welpen, jojos],
+            responsibilities: [responsibility],
+        }),
+    });
+
+    function renderChoices(builder: MultipleChoiceFilterBuilder) {
+        return builder.multipleChoiceOptions.map(option => render(FilterOptionIcon, { props: { option } }).container);
+    }
+
+    test.each([
+        ['Standaard leeftijdsgroep', () => $t('%wI')],
+        ['Takleiding', () => responsibility.name],
+    ])('%s shows the logo of a default age group, and no thumbnail without one', (_, getName) => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const { builders } = getFilterBuilders({ platform, organization: null, app: 'admin' });
+        const builder = findBuilder(builders, getName(), MultipleChoiceFilterBuilder);
+
+        expect(builder.multipleChoiceOptions.map(o => o.name)).toEqual(['Welpen', 'Jojo\'s']);
+        const [withLogo, withoutLogo] = renderChoices(builder);
+
+        expect(withLogo.querySelector('.st-thumbnail img')?.getAttribute('src')).toBe('https://files.example.com/welpen.png');
+        expect(withoutLogo.querySelector('.st-thumbnail')).toBeNull();
+        expect(withoutLogo.querySelector('.st-icon')).toBeNull();
     });
 });
 

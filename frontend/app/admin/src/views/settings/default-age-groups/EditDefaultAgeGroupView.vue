@@ -25,6 +25,11 @@
             {{ $t('%9O') }}
         </p>
 
+        <ImageInput v-model="logo" :title="$t('%2D')" :resolutions="logoResolutions" :required="false" />
+        <p class="style-description-small">
+            {{ $t('Wordt getoond naast de naam van deze standaard leeftijdsgroep, bijvoorbeeld in filters. Upload bij voorkeur een vierkante afbeelding groter dan 200 x 200 pixels.') }}
+        </p>
+
         <hr>
         <h2>{{ $t('%9P') }}</h2>
         <p>{{ $t('%9Q') }}</p>
@@ -107,13 +112,14 @@ import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import AgeInput from '@stamhoofd/components/inputs/AgeInput.vue';
 import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
+import ImageInput from '@stamhoofd/components/inputs/ImageInput.vue';
 import NumberInputBox from '@stamhoofd/components/inputs/NumberInputBox.vue';
 import TagIdsInput from '@stamhoofd/components/inputs/TagIdsInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import InheritedRecordsConfigurationBox from '@stamhoofd/components/records/components/InheritedRecordsConfigurationBox.vue';
-import type { DefaultAgeGroup } from '@stamhoofd/structures';
-import { OrganizationRecordsConfiguration, PlatformMembershipTypeBehaviour } from '@stamhoofd/structures';
+import type { DefaultAgeGroup, Image } from '@stamhoofd/structures';
+import { OrganizationRecordsConfiguration, PlatformMembershipTypeBehaviour, ResolutionFit, ResolutionRequest } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
 
 const errors = useErrors();
@@ -211,6 +217,16 @@ const description = computed({
     get: () => patched.value.description,
     set: description => addPatch({ description }),
 });
+
+const logo = computed({
+    get: () => patched.value.logo,
+    set: (logo: Image | null) => addPatch({ logo }),
+});
+
+// Same resolution as the square photo of a group
+const logoResolutions = [
+    ResolutionRequest.create({ width: 250, height: 250, fit: ResolutionFit.Inside }),
+];
 
 const minAge = computed({
     get: () => patched.value.minAge,
