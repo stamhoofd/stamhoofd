@@ -422,14 +422,12 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 await manager.syncAll();
                 lifetime.throwIfAborted();
                 const reconnected = this.isOffline;
-                if (reconnected || this.lastInternetLoad === 0) {
-                    // A scan can still be queued after an offline session, even on a fresh page.
-                    manager.tickets.trySavePatches().catch((error: unknown) => {
-                        if (!isSyncCancelled(lifetime, error)) {
-                            reportCaughtException('browser.dashboard.use_orders_object_fetcher')(error);
-                        }
-                    });
-                }
+                // A scan PATCH can fail independently of an otherwise successful download.
+                manager.tickets.trySavePatches().catch((error: unknown) => {
+                    if (!isSyncCancelled(lifetime, error)) {
+                        reportCaughtException('browser.dashboard.use_orders_object_fetcher')(error);
+                    }
+                });
                 this.isOffline = false;
                 this.lastInternetLoad = Date.now();
                 throttle = true;

@@ -32,7 +32,7 @@ export class WebshopTicketsRepo {
     private readonly apiClient: WebshopTicketsApiClient;
     private readonly settingsStore: WebshopSettingsStore;
 
-    private isSavingPatches = false;
+    private readonly patchSync = new SharedSync();
 
     get isFetching() {
         return this.apiClient.isFetching;
@@ -274,32 +274,39 @@ export class WebshopTicketsRepo {
      * - Clear the offline patches that did not change while saving
      */
     async trySavePatches(): Promise<void> {
-        if (this.isSavingPatches) {
-            // Already working on it
-            return;
-        }
         const signal = this.getSyncSignal?.();
-        this.isSavingPatches = true;
         try {
-            while (!signal?.aborted) {
-                const patches = await this.patchesStore.getAll();
-                if (!patches.length || signal?.aborted) {
-                    return;
+            await this.patchSync.run(async () => {
+                signal?.throwIfAborted();
+                const save = () => this.savePendingPatches(signal);
+                // All tabs share one queue. Read it only after the previous writer has
+                // stored its receipt, otherwise a delayed scan could undo a correction.
+                if (navigator.locks) {
+                    await navigator.locks.request(this.database.databaseName + ':ticket-patches', { signal }, save);
+                } else {
+                    await save();
                 }
-                await this.database.withWriteConnection((db) => {
-                    if (!db) {
-                        throw new DOMException('Webshop closed', 'AbortError');
-                    }
-                    return this.patchAllTickets({ db, patches }, signal);
-                });
-            }
+            });
         } catch (error) {
             // Keep unsent scans for the next sync when offline or closing the webshop.
             if (!signal?.aborted && !Request.isNetworkError(error as Error)) {
                 throw error;
             }
-        } finally {
-            this.isSavingPatches = false;
+        }
+    }
+
+    private async savePendingPatches(signal?: AbortSignal) {
+        while (!signal?.aborted) {
+            const patches = await this.patchesStore.getAll();
+            if (!patches.length || signal?.aborted) {
+                return;
+            }
+            await this.database.withWriteConnection((db) => {
+                if (!db) {
+                    throw new DOMException('Webshop closed', 'AbortError');
+                }
+                return this.patchAllTickets({ db, patches }, signal);
+            });
         }
     }
 

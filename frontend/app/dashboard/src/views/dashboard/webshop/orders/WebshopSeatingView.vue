@@ -374,9 +374,13 @@ const auth = useAuth();
 const hasFullPermissions = computed(() => auth.canAccessWebshop(props.webshopManager.preview, PermissionLevel.Full));
 
 function reload() {
+    const signal = props.webshopManager.syncSignal;
     loading.value = true;
 
     props.webshopManager.loadWebshopIfNeeded().catch((e) => {
+        if (isSyncCancelled(signal, e)) {
+            return;
+        }
         reportBrowserException('browser.dashboard.webshop_seating_view', e);
         console.error(e);
         Toast.fromError(e).show();

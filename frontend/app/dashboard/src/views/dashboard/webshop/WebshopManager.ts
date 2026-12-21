@@ -16,6 +16,7 @@ import { OrdersStore, StalePaymentError, WebshopOrdersRepo } from './repositorie
 import { WebshopSettingsStore } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsRepo, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import type { SyncProgress } from './repositories/syncProgress';
+import { isSyncCancelled, withSyncRequest } from './repositories/syncProgress';
 
 const logger = logs.getLogger('@stamhoofd/dashboard');
 
@@ -170,6 +171,8 @@ export class WebshopManager {
     closeDatabase() {
         this.syncController.abort();
         this.syncController = new AbortController();
+        this.webshopPromise = null;
+        this.webshopFetchPromise = null;
         this.closeRequests();
         this.orders.close();
         this.database.close();
@@ -204,7 +207,9 @@ export class WebshopManager {
     }
 
     async loadWebshopFromDatabase(): Promise<PrivateWebshop | undefined> {
+        const signal = this.syncSignal;
         const webshop = await this.getFromDatabase();
+        signal.throwIfAborted();
 
         if (webshop) {
             // Clone data and keep references
@@ -224,7 +229,11 @@ export class WebshopManager {
      * Load the webshop without blocking.
      */
     backgroundReloadWebshop() {
+        const signal = this.syncSignal;
         this.loadWebshop(false).catch((e) => {
+            if (isSyncCancelled(signal, e)) {
+                return;
+            }
             void reportException({ error: e, boundary: 'browser.dashboard.webshop_reload', logger });
             console.error(e);
         });
@@ -256,10 +265,12 @@ export class WebshopManager {
             return this.webshopPromise;
         }
 
+        const signal = this.syncSignal;
         this.webshopPromise = (async () => {
             // Try to get it from the database, also init a background fetch if it is too long ago
             try {
                 const webshop = await this.loadWebshopFromDatabase();
+                signal.throwIfAborted();
                 if (webshop) {
                     if (this.webshop) {
                         this.webshop.set(webshop);
@@ -274,6 +285,7 @@ export class WebshopManager {
                     return webshop;
                 }
             } catch (e) {
+                signal.throwIfAborted();
                 // Possible no database support
                 console.error(e);
 
@@ -284,7 +296,9 @@ export class WebshopManager {
         })();
 
         return this.webshopPromise.finally(() => {
-            this.webshopPromise = null;
+            if (!signal.aborted) {
+                this.webshopPromise = null;
+            }
         });
     }
 
@@ -296,9 +310,15 @@ export class WebshopManager {
             return this.webshopFetchPromise;
         }
 
+        const signal = this.syncSignal;
         this.webshopFetchPromise = (async () => {
-            // Try to get it from the database, also init a background fetch if it is too long ago
-            const webshop = await this.fetchWebshop(shouldRetry);
+            const webshop = await this.webshopApiClient.fetch(shouldRetry, signal);
+            signal.throwIfAborted();
+            this.saveToDatabase(webshop).catch((error: unknown) => {
+                if (!isSyncCancelled(signal, error)) {
+                    console.error(error);
+                }
+            });
             // Clone data and keep references
             this.context.organization!.webshops.find(w => w.id === this.preview.id)?.deepSet(webshop);
             this.updatePreview(webshop);
@@ -308,6 +328,7 @@ export class WebshopManager {
         })();
 
         return this.webshopFetchPromise.then((webshop: PrivateWebshop) => {
+            signal.throwIfAborted();
             if (this.webshop) {
                 this.webshop.set(webshop);
             } else {
@@ -315,7 +336,9 @@ export class WebshopManager {
             }
             return webshop;
         }).finally(() => {
-            this.webshopFetchPromise = null;
+            if (!signal.aborted) {
+                this.webshopFetchPromise = null;
+            }
         });
     }
 
@@ -460,14 +483,6 @@ export class WebshopManager {
         }));
     }
 
-    private async fetchWebshop(shouldRetry = true) {
-        const webshop = await this.webshopApiClient.fetch(shouldRetry);
-
-        // Save async (could fail in some unsupported browsers)
-        this.saveToDatabase(webshop).catch(console.error);
-        return webshop;
-    }
-
     private async getFromDatabase(): Promise<PrivateWebshop | undefined> {
         const raw = await this.settings.get(this.webshopStoreName);
         if (raw === undefined) {
@@ -498,14 +513,15 @@ class WebshopApiClient {
         this.webshopId = webshopId;
     }
 
-    async fetch(shouldRetry = true): Promise<PrivateWebshop> {
-        const response = await this.context.authenticatedServer.request({
+    async fetch(shouldRetry: boolean, signal: AbortSignal): Promise<PrivateWebshop> {
+        const response = await withSyncRequest(signal, bag => this.context.authenticatedServer.request({
             method: 'GET',
             path: '/webshop/' + this.webshopId,
             decoder: PrivateWebshop as Decoder<PrivateWebshop>,
             shouldRetry,
             owner: this,
-        });
+            bag,
+        }));
 
         return response.data;
     }
