@@ -153,7 +153,9 @@ export function useTableSelection<Value extends TableListable>(
     watch(() => props.tableObjectFetcher.totalFilteredCount, (total) => {
         if (partialSelectionCount.value !== 'blocked') {
             partialSelectionCount.value = null;
-        } else if (pendingCheck && !pendingCheck.queryChanged && !pendingCheck.loadSignal.aborted && pendingCheck.total === null && total !== null) {
+        } else if (pendingCheck && !pendingCheck.queryChanged && pendingCheck.total === null && total !== null
+            && (!pendingCheck.loadSignal.aborted || pendingCheck.isCurrent)) {
+            // A sort replaces the request. finishExclusionCheck still validates the original page version.
             pendingCheck.total = total;
             void finishExclusionCheck(pendingCheck);
         }

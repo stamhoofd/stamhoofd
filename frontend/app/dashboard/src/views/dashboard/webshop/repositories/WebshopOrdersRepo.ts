@@ -379,12 +379,9 @@ export class WebshopOrdersRepo {
         }
     }
 
-    async getAllRaw({ skipStalePayments = false } = {}): Promise<any []> {
+    async getAllRaw(stalePayments?: Set<string>): Promise<any []> {
         try {
-            if (skipStalePayments) {
-                await this.refreshInvalidatedCandidates(null, undefined, { skipStalePayments });
-            }
-            return await this.store.getAllRaw({ skipStalePayments });
+            return await this.store.getAllRaw(stalePayments);
         } catch (e) {
             throw orderLoadingError(e);
         }
@@ -425,6 +422,12 @@ export class WebshopOrdersRepo {
     /** Reconcile the PATCH response and return the order IDs whose payments could not be verified. */
     async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
         const { changed, conflicts, accepted } = await this.store.updatePayments(ids, payments, snapshot);
+        // A failed reversal in another tab leaves a shared marker but no local payment revision.
+        for (const id of ids) {
+            if (!this.store.needsPaymentRefresh(id) && await this.store.paymentInvalidation(id)) {
+                conflicts.add(id);
+            }
+        }
         if (!conflicts.size) {
             if (changed.length) {
                 await this.eventBus.sendEvent('fetched', changed);
@@ -1618,7 +1621,7 @@ export class OrdersStore {
         });
     }
 
-    async getAllRaw({ skipStalePayments = false } = {}): Promise<any []> {
+    async getAllRaw(stalePayments?: Set<string>): Promise<any []> {
         const db = await this.database.get();
 
         const orders = await new Promise<StoredOrder[]>((resolve, reject) => {
@@ -1642,9 +1645,10 @@ export class OrdersStore {
                 await this.assertPaymentCurrent(order.value.id);
                 current.push(order);
             } catch (error) {
-                if (!skipStalePayments || !(error instanceof StalePaymentError)) {
+                if (!stalePayments || !(error instanceof StalePaymentError)) {
                     throw error;
                 }
+                stalePayments.add(order.value.id);
             }
         }
         return current;
