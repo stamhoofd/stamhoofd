@@ -569,7 +569,7 @@ describe('UIFilterPills', () => {
             await userEvent.keyboard('{Escape}');
 
             await expect.poll(() => document.querySelectorAll('.positionable-sheet').length).toBe(0);
-            expect(barPillTexts()).toEqual([['Leeftijd', '≥', '7'], ['of', 'Leeftijdsgroep is Givers']]);
+            expect(barPillTexts()).toEqual([['Leeftijd', '≥', '7'], ['Leeftijdsgroep is Givers']]);
             expect(filter.filters[1]).toBeInstanceOf(GroupUIFilter);
         });
 

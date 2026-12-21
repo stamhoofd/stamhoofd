@@ -95,6 +95,20 @@ test('wraps pills to the next line and keeps “Wissen” on the last line', () 
     expect(bar.bottom).toBe(last.bottom);
 });
 
+test('wraps the add button and “Wissen” together, so “Wissen” is never alone on a line', async () => {
+    for (let width = 300; width <= 700; width += 5) {
+        const screen = renderBar(3, width);
+        const { pills, add, clear, bar } = parts(screen);
+        const last = pills[pills.length - 1];
+
+        expect(center(clear), `width ${width}`).toBe(center(add));
+        expect(clear.right, `width ${width}`).toBe(bar.right);
+        // On the line of the last pill, or both on the next line with the add button at the start
+        expect(center(add) === center(last) || add.left - bar.left <= 10, `width ${width}`).toBe(true);
+        await screen.unmount();
+    }
+});
+
 test('read-only: shows only the pills, without + and Wissen', () => {
     const screen = render(() => h(STFilterPillBar, { readonly: true }, () => [
         h(STFilterPillBarSection, () => [

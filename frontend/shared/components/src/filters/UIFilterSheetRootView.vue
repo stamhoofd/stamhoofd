@@ -42,7 +42,7 @@ const props = withDefaults(defineProps<{
     title?: string;
     /**
      * For a relation or filter group inside the filter of a table: a chosen filter is one more condition that follows
-     * its en/of, and the filter group (en/of) is listed first.
+     * its en/of. Without advanced filters, the filter group (en/of) is the last item of the list, not under a title.
      */
     nested?: boolean;
     /** For a new relation that is not in the table yet: called with `filter` after every change to its filters. */
@@ -132,7 +132,7 @@ function toItem(filterBuilder: UIFilterBuilder, relation?: GroupUIFilterBuilder)
     };
 }
 
-/** The groups of the builder in their order, with the filter group (and/or) at the start of the advanced filters. */
+/** The groups of the builder in their order, with the filter group (and/or) at the end of the advanced filters, or at the end of the list. */
 const allSections = computed<FilterSheetSection[]>(() => {
     const sections: FilterSheetSection[] = builder.value.creatableBuilderGroups.map((group, index) => ({
         key: 'group-' + index,
@@ -148,15 +148,14 @@ const allSections = computed<FilterSheetSection[]>(() => {
         label: $t('Filtergroep (en/of)'),
         icon: 'category',
     };
-    if (props.nested) {
-        sections.unshift({ key: 'and-or', items: [andOrGroup] });
-        return sections;
-    }
     const advanced = sections.find(section => section.title === advancedTitle);
+    const lastSection = sections.at(-1);
     if (advanced) {
-        advanced.items.unshift(andOrGroup);
+        advanced.items.push(andOrGroup);
+    } else if (props.nested && lastSection && !lastSection.title) {
+        lastSection.items.push(andOrGroup);
     } else {
-        sections.push({ key: 'advanced', title: advancedTitle, items: [andOrGroup] });
+        sections.push({ key: 'advanced', title: props.nested ? undefined : advancedTitle, items: [andOrGroup] });
     }
     return sections;
 });

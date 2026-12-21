@@ -2,13 +2,15 @@
     <div class="st-filter-pill-bar" :data-readonly="readonly ? '' : undefined" :role="readonly ? undefined : 'group'" :aria-label="readonly ? undefined : label">
         <slot />
         <template v-if="!readonly">
-            <span class="add">
-                <STButton variant="icon" icon="plus" size="small" :label="addLabel" @click="emit('add', $event)" />
-            </span>
-            <span class="clear">
-                <STButton variant="text" @click="emit('clear', $event)">
-                    {{ clearLabel }}
-                </STButton>
+            <span class="actions">
+                <span class="add">
+                    <STButton variant="icon" icon="plus" size="small" :label="addLabel" @click="emit('add', $event)" />
+                </span>
+                <span class="clear">
+                    <STButton variant="text" @click="emit('clear', $event)">
+                        {{ clearLabel }}
+                    </STButton>
+                </span>
             </span>
         </template>
     </div>
@@ -45,6 +47,7 @@ const clearLabel = $t('%fE');
 
 <style lang="scss" scoped>
 // Pills wrap to the next line. The add button follows the last pill, “Wissen” sits at the end of the last line.
+// The two buttons wrap together, so “Wissen” never ends up alone on a line.
 .st-filter-pill-bar {
     --st-filter-pill-bar-gap: 6px;
     --st-filter-pill-bar-line-gap: 8px;
@@ -60,6 +63,13 @@ const clearLabel = $t('%fE');
     &[data-readonly] {
         column-gap: var(--st-filter-pill-bar-section-gap);
     }
+}
+
+// Fills the rest of the last line, so “Wissen” is at its end
+.actions {
+    display: flex;
+    flex: 1 0 auto;
+    align-items: center;
 }
 
 // The buttons are taller than a pill and have a 10 px touch area around them. The wrappers keep the line

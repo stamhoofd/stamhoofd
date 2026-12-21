@@ -122,17 +122,19 @@ function summarizeValues(names: string[], separator: string) {
 function getGroupPill(filter: GroupUIFilter): UIFilterPillData {
     const relation = filter.builder.isRelation;
     const connector = filter.mode === GroupUIFilterMode.And ? $t('%M1') : $t('%GT');
+    // A filter group shows its en/of as the operator from its second condition: with one condition it combines nothing.
+    // A filter group “Niet” only shows it in its popover, so the pill reads “Niet · conditions”.
+    const showsConnector = !relation && !filter.isInverted && filter.filters.length > 1;
     return {
         icon: filter.builder.icon,
-        // The operator comes first, so the lowercase name of the relation reads as a sentence. A filter group shows its en/of
-        // there; a filter group “Niet” only in its popover, so the pill reads “Niet · conditions”.
-        operator: relation ? getRelationOperator(filter) : (filter.isInverted ? undefined : connector),
+        // The operator comes first, so the lowercase name of the relation reads as a sentence
+        operator: relation ? getRelationOperator(filter) : (showsConnector ? connector : undefined),
         name: relation ? filter.builder.name : (filter.isInverted ? $t('Niet') : undefined),
         conditions: filter.filters.map(getCondition),
         connector,
         visuals: [],
         // The operator switches Heeft/Heeft geen or en/of, the name and the conditions open the conditions
-        interactive: ['operator', 'name', 'value'],
+        interactive: relation || showsConnector ? ['operator', 'name', 'value'] : ['name', 'value'],
     };
 }
 

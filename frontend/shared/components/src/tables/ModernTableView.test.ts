@@ -1,6 +1,6 @@
 import LongPressDirective from '#directives/LongPress.ts';
 import PromiseView from '#containers/PromiseView.vue';
-import { type CountFilteredRequest, isEmptyFilter, isEqualFilter, SortItemDirection } from '@stamhoofd/structures';
+import { type CountFilteredRequest, isEmptyFilter, isEqualFilter, SortItemDirection, type StamhoofdFilter } from '@stamhoofd/structures';
 import { AsyncTableAction, type TableAction, type TableActionSelection } from './classes/TableAction';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
@@ -23,7 +23,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-async function useTestTable(width: number, items: Item[], { routed = false, ios = false, grouped = false, withPrefix = true, extraColumns = [] as Column<Item, string>[], actions = [] as TableAction<Item>[], columnConfigurationId = crypto.randomUUID(), first = items[0] } = {}) {
+async function useTestTable(width: number, items: Item[], { routed = false, ios = false, grouped = false, withPrefix = true, extraColumns = [] as Column<Item, string>[], actions = [] as TableAction<Item>[], columnConfigurationId = crypto.randomUUID(), first = items[0] as Item | null, filter = defaultFilter as StamhoofdFilter, matchesFilter = (item: Item) => (item.type ?? 'test') === defaultFilter.type.$eq } = {}) {
     await page.viewport(width, 800);
     const deviceWidth = useDeviceWidth();
     await expect.poll(() => deviceWidth.value).toBe(width);
@@ -31,9 +31,9 @@ async function useTestTable(width: number, items: Item[], { routed = false, ios 
     const detail = defineComponent({ name: 'Detail' });
     const prefix = new Column<Item, string>({ name: 'Code', getValue: item => item.id, getStyle: () => 'success' });
     const name = new Column<Item, string>({ name: 'Naam', getValue: item => 'Item ' + item.id });
-    function matches({ search, filter }: Pick<CountFilteredRequest, 'search' | 'filter'>) {
-        const filtered = isEqualFilter(filter, defaultFilter);
-        return items.filter(item => (!search || item.id === search) && (!filtered || (item.type ?? 'test') === defaultFilter.type.$eq));
+    function matches({ search, filter: requestFilter }: Pick<CountFilteredRequest, 'search' | 'filter'>) {
+        const filtered = isEqualFilter(requestFilter, filter);
+        return items.filter(item => (!search || item.id === search) && (!filtered || matchesFilter(item)));
     }
 
     const tableObjectFetcher = reactive(new TableObjectFetcher<Item>({
@@ -56,7 +56,7 @@ async function useTestTable(width: number, items: Item[], { routed = false, ios 
             prefixColumn: withPrefix ? prefix : null,
             tableObjectFetcher,
             filterBuilders: [grouped ? new GroupUIFilterBuilder({ icon: 'category', builders: [typeFilter] }) : typeFilter],
-            defaultFilter,
+            defaultFilter: filter,
             ...(routed ? { route: { component: async () => detail, objectKey: 'item' } } : { onClick }),
         },
         global: {
@@ -71,7 +71,9 @@ async function useTestTable(width: number, items: Item[], { routed = false, ios 
     });
 
     const table = document.querySelector<HTMLElement>('.table-with-columns')!;
-    await expect.poll(() => table.querySelector('.table-row')?.textContent).toContain('Item ' + first.id);
+    if (first) {
+        await expect.poll(() => table.querySelector('.table-row')?.textContent).toContain('Item ' + first.id);
+    }
     function openActions(): { actions: TableAction<Item>[]; selection: TableActionSelection<Item> } {
         document.querySelector<HTMLButtonElement>('[data-testid="more-button"]')!.click();
         return present.mock.calls.at(-1)![0].components[0].properties;
@@ -228,7 +230,7 @@ test('opens the column selector at the header click and updates the rendered col
     expect(table.querySelector('.table-row .columns')?.textContent).toBe('Item A');
 });
 
-test('excludes nonmatching rows until the search and filter are cleared', async () => {
+test('without results, names the filters and clears only the filters, also when there is a search', async () => {
     const items = [{ id: 'A', type: 'test' }, { id: 'B', type: 'other' }];
     const { table, tableObjectFetcher } = await useTestTable(1200, items);
     expect(tableObjectFetcher.totalFilteredCount).toBe(1);
@@ -237,15 +239,38 @@ test('excludes nonmatching rows until the search and filter are cleared', async 
     const search = document.querySelector<HTMLInputElement>('input[type=search]')!;
     search.value = 'B';
     search.dispatchEvent(new Event('input'));
-    const reset = () => document.querySelector<HTMLButtonElement>('.info-box.with-button button');
-    await expect.poll(reset).not.toBeNull();
+    const message = () => document.querySelector<HTMLElement>('main > .info-box');
+    const clear = () => document.querySelector<HTMLButtonElement>('.info-box.with-button button');
+    await expect.poll(clear).not.toBeNull();
     expect(tableObjectFetcher.totalFilteredCount).toBe(0);
-    reset()!.click();
+    expect(message()!.textContent).toContain('Geen resultaten met deze filter');
+    expect(clear()!.textContent!.trim()).toBe('Filter wissen');
+    clear()!.click();
 
     await expect.poll(() => table.textContent).toContain('Item B');
-    expect(table.textContent).toContain('Item A');
-    expect(tableObjectFetcher.totalFilteredCount).toBe(2);
-    expect(search.value).toBe('');
+    expect(table.textContent).not.toContain('Item A');
+    expect(tableObjectFetcher.totalFilteredCount).toBe(1);
+    expect(search.value).toBe('B');
+    expect(isEmptyFilter(tableObjectFetcher.baseFilter)).toBe(true);
+
+    // Without filters, a search without results has nothing to clear here
+    search.value = 'C';
+    search.dispatchEvent(new Event('input'));
+    await expect.poll(() => tableObjectFetcher.totalFilteredCount).toBe(0);
+    await expect.poll(() => message()?.textContent?.trim()).toBe('Er zijn geen resultaten gevonden.');
+    expect(clear()).toBeNull();
+});
+
+test('names more than one filter in plural and clears them all', async () => {
+    const twoFilters = { $and: [{ type: { $eq: 'test' } }, { type: { $eq: 'other' } }] };
+    const { table, tableObjectFetcher } = await useTestTable(1200, [{ id: 'A' }], { grouped: true, filter: twoFilters, matchesFilter: () => false, first: null });
+    const clear = () => document.querySelector<HTMLButtonElement>('.info-box.with-button button');
+    await expect.poll(clear).not.toBeNull();
+    expect(document.querySelector('main > .info-box')!.textContent).toContain('Geen resultaten met deze filters');
+    expect(clear()!.textContent!.trim()).toBe('Filters wissen');
+
+    clear()!.click();
+    await expect.poll(() => table.textContent).toContain('Item A');
     expect(isEmptyFilter(tableObjectFetcher.baseFilter)).toBe(true);
 });
 

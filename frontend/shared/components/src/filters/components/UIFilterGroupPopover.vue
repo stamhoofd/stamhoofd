@@ -1,5 +1,5 @@
 <template>
-    <STConditionList v-model:mode="mode" variant="popover" @add="(event: MouseEvent) => presentAddFilter(group, event)">
+    <STConditionList v-model:mode="mode" variant="popover" :empty-hint="group.builder.isRelation ? undefined : $t('Voeg voorwaarden toe die je met en/of combineert')" @add="(event: MouseEvent) => presentAddFilter(group, event)">
         <UIFilterPill
             v-for="child of group.filters"
             :key="child.id"
