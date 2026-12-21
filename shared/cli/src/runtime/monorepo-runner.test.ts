@@ -382,16 +382,17 @@ describe('shared build orchestration', () => {
     });
 
     it.each([
-        ['lint', lint],
-        ['typecheck', typecheck],
+        ['lint', lint, ['run']],
+        // The root typecheck script leaves out the frontend packages, because it checks them at once
+        ['typecheck', typecheck, ['exec', 'turbo', 'run']],
     ] as const)(
         'forwards %s selectors to Turbo without changing check prerequisites',
-        async (script, check) => {
+        async (script, check, command) => {
             await check(context, ['@stamhoofd/mobile', './backend/shared/*']);
 
             expect(run).toHaveBeenCalledExactlyOnceWith(
                 'pnpm',
-                ['run', script, '--filter=@stamhoofd/mobile', '--filter=./backend/shared/*'],
+                [...command, script, '--filter=@stamhoofd/mobile', '--filter=./backend/shared/*'],
                 expect.objectContaining({ cwd: '/repo', verbosity: RunVerbosity.Output }),
             );
         },

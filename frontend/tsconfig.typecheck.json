@@ -1,0 +1,22 @@
+{
+    // Checks all frontend packages in one program. The apps import the source of the shared packages (and of each other),
+    // so a separate check per package compiles the same files again and again.
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "types": ["node", "pdfkit", "vitest/globals"]
+    },
+    "include": [
+        "./*.d.ts",
+        "./app/*/*.ts",
+        "./app/*/src/**/*.ts",
+        "./app/*/src/**/*.vue",
+        "./app/web-app/playwright/**/*.ts",
+        "./app/web-app/playwright/**/*.vue",
+        "./shared/*/**/*.ts",
+        "./shared/*/**/*.tsx",
+        "./shared/*/**/*.vue",
+        "./shared/ui/.storybook/*.ts"
+    ],
+    // These packages have no typecheck script.
+    "exclude": ["./app/calculator", "./shared/assets", "./shared/scss", "./shared/vite-config"]
+}

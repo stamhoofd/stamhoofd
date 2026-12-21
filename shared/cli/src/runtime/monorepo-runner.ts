@@ -284,7 +284,8 @@ export async function lint(
 
 export async function typecheck(context: CliContext, filters: string[] = []): Promise<void> {
     await runValidation(context, 'Typecheck', [
-        'run',
+        // The root script checks the whole frontend at once, a selection runs the scripts of the packages
+        ...(filters.length > 0 ? ['exec', 'turbo', 'run'] : ['run']),
         'typecheck',
         ...filters.map((filter) => `--filter=${filter}`),
         ...turboOutputArgs(context),

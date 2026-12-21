@@ -216,7 +216,11 @@
             "persistent": true,
         },
         "lint": {
-            "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/oxlint.config.mts"],
+            "inputs": [
+                "$TURBO_DEFAULT$",
+                "$TURBO_ROOT$/oxlint.config.mts",
+                "$TURBO_ROOT$/frontend/oxlint.config.mts",
+            ],
             "dependsOn": [
                 "build:types",
                 "check-inputs",
@@ -234,6 +238,18 @@
             "dependsOn": ["build:types", "check-inputs"],
             "cache": true,
             "outputs": [".cache/typecheck*.tsbuildinfo"],
+        },
+        // Checks all frontend packages at once. Mobile and webshop depend on all other frontend packages, so their
+        // check-inputs track the source of the whole frontend.
+        "//#typecheck:frontend": {
+            "dependsOn": [
+                "@stamhoofd/mobile#build:types",
+                "@stamhoofd/mobile#check-inputs",
+                "@stamhoofd/webshop#build:types",
+                "@stamhoofd/webshop#check-inputs",
+            ],
+            "inputs": ["frontend/tsconfig*.json"],
+            "outputs": ["frontend/.cache/typecheck.tsbuildinfo"],
         },
         "test": {
             "cache": false,
