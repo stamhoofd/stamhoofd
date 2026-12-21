@@ -718,7 +718,7 @@ function touchArea(element: Element) {
     return { ...area, width: area.right - area.left, height: area.bottom - area.top, corners };
 }
 
-test.each(['web', 'android'] as const)('gives the back arrow a touch area of at least 44 × 44 px on %s touch screens, without making the header higher', async (platform) => {
+test.each(['web', 'android'] as const)('gives the back arrow a touch area of at least 44 × 44 px on %s touch screens, within the header', async (platform) => {
     document.body.classList.toggle('web-android', platform === 'android');
     try {
         for (const prefix of ['search', 'field'] as const) {
@@ -728,6 +728,7 @@ test.each(['web', 'android'] as const)('gives the back arrow a touch area of at 
             const back = screen.getByRole('button', { name: 'Terug' }).element();
             const header = back.closest('.header')!.getBoundingClientRect();
 
+            expect(header.height).toBe(40);
             expect(touchArea(back).width).toBeLessThan(44);
 
             await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
@@ -745,7 +746,12 @@ test.each(['web', 'android'] as const)('gives the back arrow a touch area of at 
                 }
                 // The arrow itself is 24 px, one step larger than with a mouse: the padding around it is the touch area
                 expect(getComputedStyle(back).width).toBe('24px');
-                expect(back.closest('.header')!.getBoundingClientRect().height).toBe(40);
+                // The header grows downwards for the larger title, so its top stays right below the handle
+                const touchHeader = back.closest('.header')!.getBoundingClientRect();
+                expect(touchHeader.height).toBe(48);
+                expect(touchHeader.top).toBe(header.top);
+                expect(area.top).toBeGreaterThanOrEqual(touchHeader.top);
+                expect(area.bottom).toBeLessThanOrEqual(touchHeader.bottom);
             } finally {
                 await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
             }
@@ -762,19 +768,23 @@ test('shows a larger title and back arrow on touch screens', async () => {
     const title = screen.container.querySelector('.header > .title')!;
     expect(getComputedStyle(back).width).toBe('20px');
     expect(getComputedStyle(title).fontSize).toBe('14px');
+    expect(back.closest('.header')!.getBoundingClientRect().height).toBe(40);
 
     await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
     try {
         await expect.poll(() => getComputedStyle(back).width).toBe('24px');
         expect(back.getAttribute('data-size')).toBe('medium');
-        expect(getComputedStyle(title).fontSize).toBe('17px');
-        // Both stay centered in the 39 px above the border of the header
+        // Closer to the titles of the views on a phone, which are 26 or 28 px
+        expect(getComputedStyle(title).fontSize).toBe('20px');
+        expect(getComputedStyle(title).fontWeight).toBe('600');
+        // Both stay centered in the 47 px above the border of the header
         const header = back.closest('.header')!.getBoundingClientRect();
+        expect(header.height).toBe(48);
         const arrow = back.getBoundingClientRect();
         const arrowTop = arrow.top + parseFloat(getComputedStyle(back).paddingTop);
-        expect(arrowTop - header.top).toBeCloseTo(7.5, 0);
+        expect(arrowTop - header.top).toBeCloseTo(11.5, 0);
         const titleBox = title.getBoundingClientRect();
-        expect(titleBox.top + titleBox.height / 2 - header.top).toBeCloseTo(19.5, 0);
+        expect(titleBox.top + titleBox.height / 2 - header.top).toBeCloseTo(23.5, 0);
     } finally {
         await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
     }
