@@ -67,6 +67,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STIcon.vue`                      | Standalone `span.icon` glyphs, and colored status icons (`variant`)                                                                          |
 | `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                                                                 |
 | `typography/STThumbnail.vue`                 | New: image, initials or icon of a value or resource; `large` replaces `GroupAvatar`, `OrganizationAvatar`, `MemberIcon`, `IconContainer`     |
+| `typography/STCountBadge.vue`                | `style-bubble`: a count on a colored background; `small` in the corner of an `STThumbnail` (`count`)                                         |
 | `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                                                                  |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button`                                                |
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                                                               |

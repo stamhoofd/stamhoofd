@@ -10,7 +10,7 @@
         <STGrid>
             <STGridItem v-for="item in filteredBalanceItems" :key="item.id" element-name="label" :selectable="canSelect">
                 <template #left>
-                    <BalanceItemIcon v-if="!canSelect" :item="item" :is-payable="true" />
+                    <STThumbnail v-if="!canSelect" :icon="getBalanceItemTypeIcon(item.type)" variant="gray" size="large" :count="item.amount > 1 ? item.amount : null" />
                     <Checkbox v-else :model-value="isItemSelected(item)" @update:model-value="setItemSelected(item, $event)" />
                 </template>
 
@@ -67,10 +67,10 @@ import { usePositionableSheet } from '@stamhoofd/components/tables/usePositionab
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import STGrid from '@stamhoofd/components/layout/STGrid.vue';
 import STGridItem from '@stamhoofd/components/layout/STGridItem.vue';
-import BalanceItemIcon from '@stamhoofd/components/payments/BalanceItemIcon.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import BalanceItemTitleBox from '@stamhoofd/components/payments/BalanceItemTitleBox.vue';
 import PriceBreakdownBox from '@stamhoofd/components/views/PriceBreakdownBox.vue';
-import { BalanceItemStatus } from '@stamhoofd/structures';
+import { BalanceItemStatus, getBalanceItemTypeIcon } from '@stamhoofd/structures';
 import type { PriceBreakdown, BalanceItem } from '@stamhoofd/structures';
 import { computed, onActivated, onMounted, ref } from 'vue';
 import { useLoadPayableBalance } from '../../hooks/useLoadPayableBalance';

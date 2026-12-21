@@ -1,7 +1,7 @@
 <template>
     <STGridItem :selectable="canClick" class="price-grid" @click="clickHandler" v-on="canClick ? { contextmenu: showContextMenu } : {}">
         <template #left>
-            <BalanceItemIcon :item="item" :is-payable="isPayable" />
+            <STThumbnail :icon="getBalanceItemTypeIcon(item.type)" variant="gray" size="large" :count="item.amount > 1 ? item.amount : null" />
         </template>
 
         <BalanceItemTitleBox :item="item" :is-payable="isPayable" :exclude-vat="excludeVat" />
@@ -60,11 +60,11 @@ import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { ContextMenu, ContextMenuItem } from '#overlays/ContextMenu.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { GroupedBalanceItems } from '@stamhoofd/structures';
-import { BalanceItem, BalanceItemStatus, BalanceItemWithPayments } from '@stamhoofd/structures';
+import { BalanceItem, BalanceItemStatus, BalanceItemWithPayments, getBalanceItemTypeIcon } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
 import { computed } from 'vue';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
-import BalanceItemIcon from './BalanceItemIcon.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import BalanceItemTitleBox from './BalanceItemTitleBox.vue';
 
 const props = withDefaults(

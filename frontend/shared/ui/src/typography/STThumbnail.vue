@@ -13,15 +13,21 @@
         <!-- Decorative like an image: the letters are generated content, so they are not part of the text of a name or pill beside them -->
         <span v-else-if="kind === 'initials'" class="initials" aria-hidden="true" :data-initials="visibleInitials" :data-length="visibleInitials.length" />
         <STIcon v-else class="fallback-icon" :name="icon!" />
-        <span v-if="badge && resolvedSize === 'large'" class="badge">
-            <STIcon :name="badge" :variant="badgeVariant" size="small" />
-        </span>
+        <template v-if="resolvedSize === 'large'">
+            <span v-if="count !== undefined && count !== null" class="count">
+                <STCountBadge :count="count" size="small" />
+            </span>
+            <span v-else-if="badge" class="badge">
+                <STIcon :name="badge" :variant="badgeVariant" size="small" />
+            </span>
+        </template>
     </span>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { IconVariant } from './IconVariant.ts';
+import STCountBadge from './STCountBadge.vue';
 import STIcon from './STIcon.vue';
 import type { ThumbnailSize } from './useThumbnailStack.ts';
 import { useThumbnailStack } from './useThumbnailStack.ts';
@@ -43,6 +49,8 @@ const props = defineProps<{
     badge?: string;
     /** Color of the badge icon. Defaults to the color of the initials or icon. */
     badgeVariant?: IconVariant;
+    /** Number in the bottom right corner, such as the quantity of an item. Replaces the badge icon. Only shown at large size. */
+    count?: number | null;
     /** Small (14 px, in filter pills), medium (16 px, in lists of values, the default) or large (36 px, before the title of a list row like the legacy avatars). Inside an STThumbnailStack with a size, the size of the stack applies. */
     size?: ThumbnailSize;
 }>();
@@ -244,14 +252,13 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         color: inherit;
     }
 
-    > .badge {
+    > .badge,
+    > .count {
         position: absolute;
         right: 0;
         bottom: 0;
         display: flex;
-        border-radius: 50%;
         background: $color-background;
-        color: var(--st-thumbnail-foreground);
         transform-origin: bottom right;
         transform: scale(var(--st-thumbnail-badge-scale, 1)) translate(50%, 50%);
 
@@ -259,6 +266,17 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         @supports (transform: scale(calc(10px / 15px))) {
             --st-thumbnail-badge-scale: min(1, calc(var(--st-thumbnail-size) / 36px));
         }
+    }
+
+    > .badge {
+        border-radius: 50%;
+        color: var(--st-thumbnail-foreground);
+    }
+
+    // A ring in the background color around the count, like the aside of the legacy avatars
+    > .count {
+        padding: 2px;
+        border-radius: 40px;
     }
 
     // In a stack, a square that partly covers the square before it gets a ring in the background color

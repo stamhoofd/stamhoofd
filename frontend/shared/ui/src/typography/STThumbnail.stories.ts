@@ -25,7 +25,7 @@ const meta = {
                     'Maten (`size`):',
                     '',
                     '- `small` (14 px) in een filterpill en `medium` (16 px, standaard) in een lijst met waarden. Initialen tonen enkel de eerste letter; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven.',
-                    '- `large` (36 px) voor de titel van een rij, zoals de bestaande avatars (`GroupAvatar`, `OrganizationAvatar`, `MemberIcon`, `IconContainer`). Initialen tonen tot drie letters, een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
+                    '- `large` (36 px) voor de titel van een rij, zoals de bestaande avatars (`GroupAvatar`, `OrganizationAvatar`, `MemberIcon`, `IconContainer`). Initialen tonen tot drie letters, een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
                     '',
                     '`color` geeft het vierkant de tint van een resource (een hexkleur). De kleur afleiden uit een groep, vereniging of lid gebeurt in `@stamhoofd/components`. `variant` kiest een vaste kleur, zoals `gray` of `error` voor een icoon. Initialen en de badge zijn decoratief: de naam en de status staan in de tekst ernaast.',
                     '',
@@ -34,6 +34,7 @@ const meta = {
                     '```vue',
                     '<STThumbnail :src="group.squarePhotoUrl" :initials="initials.letters" :color="initials.color" size="small" />',
                     '<STThumbnail icon="email" variant="error" badge="add" size="large" />',
+                    '<STThumbnail icon="basket" variant="gray" :count="3" size="large" />',
                     '```',
                 ].join('\n'),
             },
@@ -110,7 +111,7 @@ export const Empty: Story = {
 };
 
 export const LargeVariants: Story = {
-    name: 'Large: variants and badges',
+    name: 'Large: variants, badges and counts',
     render: () => ({
         components: { STThumbnail },
         setup: () => ({ welpen, groupColor }),
@@ -126,6 +127,12 @@ export const LargeVariants: Story = {
                     <STThumbnail icon="key" badge="add" size="large" />
                     <STThumbnail icon="company" variant="gray" badge="success" badge-variant="success" size="large" />
                     <STThumbnail icon="logout" variant="error" badge="power" size="large" />
+                </div>
+                <div style="display: flex; gap: 20px; align-items: center">
+                    <STThumbnail icon="membership-filled" variant="gray" :count="3" size="large" />
+                    <STThumbnail icon="basket" variant="gray" :count="12" size="large" />
+                    <STThumbnail icon="gift" variant="gray" :count="1250" size="large" />
+                    <STThumbnail :src="welpen" :count="2" size="large" />
                 </div>
             </div>`,
     }),
@@ -237,8 +244,8 @@ export const LegacyComparison: Story = {
                     <figure><span class="icon small membership-filled" /></figure>
                     <aside><span class="style-bubble primary">3</span></aside>
                 </figure>
-                <STThumbnail icon="membership-filled" variant="gray" size="large" />
-                <span class="note">Geen badge met een aantal: blijft legacy tot er een STBadge is</span>
+                <STThumbnail icon="membership-filled" variant="gray" size="large" :count="3" />
+                <span class="note">-</span>
             </div>`,
     }),
 };

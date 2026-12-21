@@ -2,7 +2,7 @@
     <STGrid>
         <STGridItem v-for="item in sortedItems" :key="item.id" :selectable="canWrite" class="price-grid" @click="editBalanceItem(item.balanceItem)">
             <template #left>
-                <BalanceItemIcon :item="item.balanceItem" :is-payable="false" />
+                <STThumbnail :icon="getBalanceItemTypeIcon(item.balanceItem.type)" variant="gray" size="large" :count="item.balanceItem.amount > 1 ? item.balanceItem.amount : null" />
             </template>
 
             <BalanceItemTitleBox :item="item.balanceItem" :is-payable="false" :price="item.price" :payment-status="payment.status" />
@@ -31,9 +31,10 @@ import STGrid from '#layout/STGrid.vue';
 import STGridItem from '#layout/STGridItem.vue';
 import PriceBreakdownBox from '#views/PriceBreakdownBox.vue';
 import type { BalanceItem, PaymentGeneral } from '@stamhoofd/structures';
+import { getBalanceItemTypeIcon } from '@stamhoofd/structures';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { computed } from 'vue';
 
-import BalanceItemIcon from './BalanceItemIcon.vue';
 import BalanceItemTitleBox from './BalanceItemTitleBox.vue';
 import { sortBalanceItemPayments } from './sortBalanceItemPayments.ts';
 

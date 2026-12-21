@@ -1,7 +1,7 @@
 <template>
     <STListItem class="right-stack">
         <template #left>
-            <BalanceItemIcon :item="item.item" :is-payable="true" />
+            <STThumbnail :icon="getBalanceItemTypeIcon(item.item.type)" variant="gray" size="large" :count="item.item.amount > 1 ? item.item.amount : null" />
         </template>
 
         <BalanceItemTitleBox :item="item.item" :is-payable="true" :price="item.price" />
@@ -16,7 +16,8 @@
 
 <script setup lang="ts">
 import type { BalanceItemCartItem } from '@stamhoofd/structures';
-import BalanceItemIcon from '#payments/BalanceItemIcon.vue';
+import { getBalanceItemTypeIcon } from '@stamhoofd/structures';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import BalanceItemTitleBox from '#payments/BalanceItemTitleBox.vue';
 
 const props = withDefaults(
