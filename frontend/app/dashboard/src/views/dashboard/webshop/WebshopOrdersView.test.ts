@@ -1,9 +1,11 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
 import type { TableAction } from '@stamhoofd/components/tables/classes/TableAction';
+import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { Address, PaymentMethod, Platform, PrivateOrder, type PrivateOrderWithTickets, SortItemDirection, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, OrderData, OrderStatus, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -13,6 +15,7 @@ import WebshopOrdersView from './orders/WebshopOrdersView.vue';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 
+vi.mock('@stamhoofd/components/tables/classes/TableObjectFetcher', { spy: true });
 vi.mock('./orders/useOrdersObjectFetcher', { spy: true });
 vi.mock('@stamhoofd/components/containers/AsyncComponent', { spy: true });
 
@@ -108,6 +111,69 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
         await expect.element(grouping).toHaveValue('');
         expect(options()).not.toContain(field);
     }
+});
+
+test('removes an unverified payment from the unpaid list when conflict verification fails', async () => {
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('table-list-view');
+    const context = new SessionContext(null, platform);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    const preview = WebshopPreview.create({});
+    const manager = new WebshopManager(context, reactive(preview) as WebshopPreview);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    await page.viewport(1100, 800);
+    const payment = PrivatePayment.create({ method: PaymentMethod.PointOfSale, price: 100, createdAt: new Date(0), updatedAt: new Date(1000) });
+    const order = PrivateOrder.create({
+        webshopId: preview.id, number: 1, status: OrderStatus.Created,
+        data: OrderData.create({ administrationFee: 100 }),
+        balanceItems: [BalanceItemWithPrivatePayments.create({
+            payments: [BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment })],
+        })],
+    });
+    const key = manager.database.databaseName + ':payment-refresh:' + order.id;
+    onTestFinished(async () => {
+        await Storage.keyValue.removeItem(key);
+        await Storage.keyValue.removeItem(key + ':recovered');
+    });
+    const store = new OrdersStore({ database: manager.database });
+    await store.putAll([order]);
+    const props = { webshopManager: manager };
+    const present = vi.fn().mockResolvedValue(undefined);
+    render(WebshopOrdersView, {
+        props,
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                navigation_currentComponent: new ComponentWithProperties(WebshopOrdersView, props),
+                reactive_navigation_present: present,
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+    const first = () => document.querySelector<HTMLElement>('[data-testid=table-row]');
+    const table: ReturnType<typeof useTableObjectFetcher<PrivateOrderWithTickets>> = vi.mocked(useTableObjectFetcher).mock.results.at(-1)!.value;
+    table.setFilter({ amountToPay: { $gt: 0 } });
+    await expect.poll(() => first()?.textContent ?? '').toContain('#1');
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+
+    const snapshot = await manager.orders.paymentSnapshot([order], [payment.id]);
+    // A synchronization wrote a newer order while the payment was in flight.
+    await store.putAll([order.clone()], { snapshot: await store.paymentSnapshot() });
+    const paid = payment.clone();
+    paid.status = PaymentStatus.Succeeded;
+    const read = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Verification unavailable'));
+    const unresolved = await manager.orders.updatePayments([order.id], new Map([[payment.id, paid]]), snapshot);
+    expect([...unresolved]).toEqual([order.id]);
+    await expect.poll(first).toBeNull();
+    await expect.poll(() => table.errorState).toBeTruthy();
+    expect(read).toHaveBeenCalledWith(order.id);
+    expect(await store.paymentInvalidation(order.id)).toBeTruthy();
 });
 
 test('does not navigate to the first row when opening an unloaded selection from the menu after reversing the sort', async () => {

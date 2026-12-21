@@ -2458,12 +2458,16 @@ describe('Local webshop order sorting', () => {
             return order;
         });
         await store.putAll(orders);
+        await manager.orders.paymentSnapshot(orders, orders.map(order => order.payments[0].id));
+        const keys = vi.spyOn(IDBObjectStore.prototype, 'getAllKeys');
+        onTestFinished(() => keys.mockRestore());
         await store.invalidatePayments(ids, { baseRevision: 0, payments: new Map() });
         const reads = vi.spyOn(OrdersStore.prototype, 'paymentInvalidation');
         onTestFinished(() => reads.mockRestore());
         vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async id => orders.find(order => order.id === id)!.clone());
         await manager.orders.refreshInvalidatedCandidates(new Set(ids));
         expect(reads.mock.calls.length).toBeLessThanOrEqual(ids.length * 6);
+        expect(keys).not.toHaveBeenCalled();
     });
 
     it.each([OrderStatus.Canceled, OrderStatus.Deleted])('excludes a recovered %s order before freezing a grouped deletion by indexed status', async (status) => {

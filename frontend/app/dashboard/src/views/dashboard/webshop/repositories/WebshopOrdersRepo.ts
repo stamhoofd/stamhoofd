@@ -481,6 +481,9 @@ export class WebshopOrdersRepo {
         if (deleted.length) {
             await this.eventBus.sendEvent('deleted', deleted);
         }
+        if (unresolved.size && !fetched.length && !deleted.length) {
+            await this.eventBus.sendEvent('invalidated', []);
+        }
         return unresolved;
     }
 
@@ -1339,7 +1342,7 @@ export class OrdersStore {
             let candidates = orders;
             if (!overlap && revision === undefined) {
                 candidates = orders.filter(order => unsaved.has(order.id));
-            } else if (!overlap) {
+            } else if (!overlap && orders.length > 1) {
                 const range = IDBKeyRange.bound([key], [key, []]);
                 let tracked = snapshot?.trackedOrders;
                 // Starting a PATCH can add tracking keys without advancing the revision.
