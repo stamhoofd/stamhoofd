@@ -476,6 +476,46 @@ it('shares the status index scan for a simultaneous count and page', async () =>
     expect(count.ids).toBe(page.ids);
 });
 
+it.each([false, true])('waits for a partial download only when the offline cache is empty (written by another tab: %s)', async (before) => {
+    const { table, sync, setTicketFilter, fetcher, orders, order } = await useTicketOrders(false);
+    await orders.clear();
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('all', false);
+    table.currentEndIndex = 9;
+    await expect(table.fetchIfNeeded()).rejects.toMatchObject({ code: 'network_error' });
+    await expect.poll(() => table.totalCount).toBe(0);
+    if (before) {
+        await orders.putAll([order(1), order(2)]);
+    }
+
+    const download = pause();
+    sync.mockImplementationOnce(async () => {
+        await download.pending;
+        if (!before) {
+            await orders.putAll([order(1), order(2)]);
+        }
+        throw new SimpleError({ code: 'http_status_error', statusCode: 503, message: 'Tickets unavailable' });
+    });
+    table.setFilter(null);
+    fetcher.prepareOnlineRetry!();
+    table.delayFetchUntil = null;
+    const read = table.fetchIfNeeded().catch((error: unknown) => error);
+    try {
+        await expect.poll(() => sync.mock.calls.length).toBe(2);
+        if (before) {
+            await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+        } else {
+            expect.soft(fetcher.isWaitingForInternet).toBe(true);
+        }
+    } finally {
+        download.resume();
+    }
+    await expect(read).resolves.toBeUndefined();
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await expect.poll(() => table.totalCount).toBe(2);
+    expect(table.errorState).toBeNull();
+});
+
 it.each([
     { code: 'internal_error', grouped: true }, { code: 'SHUTDOWN', grouped: true },
     { code: 'internal_error', grouped: false }, { code: 'SHUTDOWN', grouped: false },

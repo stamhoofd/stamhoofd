@@ -1709,7 +1709,7 @@ describe('Local webshop order sorting', () => {
             await onResultsReceived(orders.slice(50));
         });
         await manager.orders.fetchAllUpdated();
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         function checkReads(source: string) {
             const absent = reads.mock.calls.filter(([key]) => key.startsWith(prefix + 'clean-'));
             if (mode === 'browser') {
