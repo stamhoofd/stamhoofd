@@ -119,6 +119,10 @@ export type StyledDescriptionChoice = {
      * Compact form of `text` for small spaces such as filter pills ("≥" instead of "is groter dan of gelijk aan").
      */
     short?: string;
+    /**
+     * Label in the operator menu of a pill, the same as in the view of the filter. Defaults to `text`.
+     */
+    label?: string;
     action: () => void;
     isSelected: () => boolean;
 };

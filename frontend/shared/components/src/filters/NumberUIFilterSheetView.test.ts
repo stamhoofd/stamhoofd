@@ -58,12 +58,12 @@ describe('NumberUIFilterSheetView', () => {
         await expect.element(field('Leeftijd'), { timeout: 5000 }).toHaveValue('');
         await expect.poll(() => document.activeElement).toBe(field('Leeftijd').element());
         expect(operators()).toEqual([
-            { label: 'Gelijk aan', checked: false },
-            { label: 'Niet gelijk aan', checked: false },
-            { label: 'Groter dan', checked: false },
-            { label: 'Groter dan of gelijk aan', checked: true },
-            { label: 'Kleiner dan', checked: false },
-            { label: 'Kleiner dan of gelijk aan', checked: false },
+            { label: 'Gelijk aan (=)', checked: false },
+            { label: 'Niet gelijk aan (≠)', checked: false },
+            { label: 'Groter dan (>)', checked: false },
+            { label: 'Groter dan of gelijk aan (≥)', checked: true },
+            { label: 'Kleiner dan (<)', checked: false },
+            { label: 'Kleiner dan of gelijk aan (≤)', checked: false },
         ]);
     });
 
@@ -109,12 +109,12 @@ describe('NumberUIFilterSheetView', () => {
         await userEvent.keyboard('7');
 
         await userEvent.keyboard('{ArrowDown}');
-        expect(selectedOperator()).toBe('Gelijk aan');
+        expect(selectedOperator()).toBe('Gelijk aan (=)');
         await userEvent.keyboard('{ArrowDown}{ArrowDown}');
-        expect(selectedOperator()).toBe('Groter dan');
+        expect(selectedOperator()).toBe('Groter dan (>)');
 
         await userEvent.keyboard('{Enter}');
-        expect(operators().find(operator => operator.checked)?.label).toBe('Groter dan');
+        expect(operators().find(operator => operator.checked)?.label).toBe('Groter dan (>)');
         expect(sheetIsOpen()).toBe(true);
 
         // Back to the field with arrow up from the first operator
@@ -134,7 +134,7 @@ describe('NumberUIFilterSheetView', () => {
         await choose('Leeftijd');
 
         await expect.element(field('Leeftijd')).toHaveValue('7');
-        expect(operators().find(operator => operator.checked)?.label).toBe('Kleiner dan');
+        expect(operators().find(operator => operator.checked)?.label).toBe('Kleiner dan (<)');
 
         await field('Leeftijd').fill('9');
         await userEvent.keyboard('{Enter}');
@@ -174,7 +174,7 @@ describe('NumberUIFilterSheetView', () => {
         const filter = readFilter(null);
         await openFilterSheet(filter);
         await choose('Openstaand bedrag');
-        expect(operators().find(operator => operator.checked)?.label).toBe('Groter dan');
+        expect(operators().find(operator => operator.checked)?.label).toBe('Groter dan (>)');
         await userEvent.keyboard('5,5{Enter}');
         await expect.poll(() => filter.build()).toEqual({ balance: { $gt: 5_5000 } });
 

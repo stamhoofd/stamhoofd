@@ -675,7 +675,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         // The field has the focus, with the most used operator of the filter checked
         const field = sheet.getByRole('textbox', { name: 'Leeftijd' });
         await expect(field).toBeFocused();
-        await expect(sheet.getByRole('option', { name: 'Groter dan of gelijk aan' })).toHaveAttribute('aria-checked', 'true');
+        await expect(sheet.getByRole('option', { name: 'Groter dan of gelijk aan (≥)' })).toHaveAttribute('aria-checked', 'true');
         await page.keyboard.type('7');
         await page.keyboard.press('Enter');
         await expect(sheet).toHaveCount(0);
@@ -692,9 +692,9 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         for (let i = 0; i < 5; i++) {
             await page.keyboard.press('ArrowDown');
         }
-        await expect(sheet.getByRole('option', { name: 'Kleiner dan', exact: true })).toHaveAttribute('aria-selected', 'true');
+        await expect(sheet.getByRole('option', { name: 'Kleiner dan (<)', exact: true })).toHaveAttribute('aria-selected', 'true');
         await page.keyboard.press('Enter');
-        await expect(sheet.getByRole('option', { name: 'Kleiner dan', exact: true })).toHaveAttribute('aria-checked', 'true');
+        await expect(sheet.getByRole('option', { name: 'Kleiner dan (<)', exact: true })).toHaveAttribute('aria-checked', 'true');
         await page.keyboard.press('Enter');
         await expect(sheet).toHaveCount(0);
 
@@ -705,7 +705,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         // The value of the pill opens the field with the current value and operator
         await pills.nth(0).getByRole('button', { name: '7', exact: true }).click();
         await expect(field).toHaveValue('7');
-        await expect(sheet.getByRole('option', { name: 'Kleiner dan', exact: true })).toHaveAttribute('aria-checked', 'true');
+        await expect(sheet.getByRole('option', { name: 'Kleiner dan (<)', exact: true })).toHaveAttribute('aria-checked', 'true');
         await field.fill('100');
         await page.keyboard.press('Enter');
         await expect(sheet).toHaveCount(0);
@@ -726,7 +726,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
 
         const field = sheet.getByRole('textbox', { name: 'Openstaand bedrag' });
         await expect(field).toBeFocused();
-        await expect(sheet.getByRole('option', { name: 'Groter dan', exact: true })).toHaveAttribute('aria-checked', 'true');
+        await expect(sheet.getByRole('option', { name: 'Groter dan (>)', exact: true })).toHaveAttribute('aria-checked', 'true');
         await page.keyboard.type('15');
         await expect(sheet.locator('.float-input')).toHaveText(/15\s*euro/);
         await page.keyboard.press('Enter');
@@ -758,7 +758,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         const day = sheet.getByRole('textbox', { name: 'Dag', exact: true });
         await expect(day).toBeFocused();
         await expect(page.locator('.date-selection-view')).toHaveCount(0);
-        await expect(sheet.getByRole('option', { name: 'Later dan' })).toHaveAttribute('aria-checked', 'true');
+        await expect(sheet.getByRole('option', { name: 'Na', exact: true })).toHaveAttribute('aria-checked', 'true');
 
         // The focus stays in the year after a complete date, so Enter applies
         await page.keyboard.type('01062020');
@@ -778,9 +778,9 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         for (let i = 0; i < 4; i++) {
             await page.keyboard.press('ArrowDown');
         }
-        await expect(sheet.getByRole('option', { name: 'Vroeger dan', exact: true })).toHaveAttribute('aria-selected', 'true');
+        await expect(sheet.getByRole('option', { name: 'Voor', exact: true })).toHaveAttribute('aria-selected', 'true');
         await page.keyboard.press('Enter');
-        await expect(sheet.getByRole('option', { name: 'Vroeger dan', exact: true })).toHaveAttribute('aria-checked', 'true');
+        await expect(sheet.getByRole('option', { name: 'Voor', exact: true })).toHaveAttribute('aria-checked', 'true');
         await page.keyboard.press('Enter');
         await expect(sheet).toHaveCount(0);
 

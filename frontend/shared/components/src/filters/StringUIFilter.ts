@@ -9,6 +9,22 @@ import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 
 export { StringFilterMode } from './StringFilterMode';
 
+export type StringFilterOperator = { mode: StringFilterMode; label: string; short: string };
+
+/**
+ * The operators of a text filter, in the order of its view and of the operator menu of its pill.
+ */
+export function getStringFilterOperators(): StringFilterOperator[] {
+    return [
+        { mode: StringFilterMode.Contains, label: $t('Bevat'), short: $t('%bb') },
+        { mode: StringFilterMode.NotContains, label: $t('Bevat niet'), short: $t('%bc') },
+        { mode: StringFilterMode.Equals, label: $t('Is gelijk aan'), short: $t('%1G1') },
+        { mode: StringFilterMode.NotEquals, label: $t('Is niet gelijk aan'), short: $t('%bT') },
+        { mode: StringFilterMode.Empty, label: $t('%bj'), short: $t('%bd') },
+        { mode: StringFilterMode.NotEmpty, label: $t('%bk'), short: $t('%be') },
+    ];
+}
+
 export class StringUIFilter extends UIFilter<StringFilterBuilder> {
     value = '';
     mode: StringFilterMode = StringFilterMode.Equals;
@@ -115,16 +131,14 @@ export class StringUIFilter extends UIFilter<StringFilterBuilder> {
     }
 
     get styledDescription() {
-        const choices: StyledDescriptionChoice[] = Object.values(StringFilterMode)
-            .map((mode) => {
-                return {
-                    id: mode,
-                    text: this.createCominationWord(mode),
-                    short: this.getShortCombinationWord(mode),
-                    action: () => this.mode = mode,
-                    isSelected: () => this.mode === mode,
-                };
-            });
+        const choices: StyledDescriptionChoice[] = getStringFilterOperators().map(({ mode, label, short }) => ({
+            id: mode,
+            text: this.createCominationWord(mode),
+            short,
+            label,
+            action: () => this.mode = mode,
+            isSelected: () => this.mode === mode,
+        }));
 
         if (this.ignoreValue) {
             return [
@@ -155,17 +169,6 @@ export class StringUIFilter extends UIFilter<StringFilterBuilder> {
                 style: '',
             },
         ];
-    }
-
-    getShortCombinationWord(mode: StringFilterMode): string {
-        switch (mode) {
-            case StringFilterMode.Contains: return $t('%bb');
-            case StringFilterMode.NotContains: return $t('%bc');
-            case StringFilterMode.Equals: return $t('%1G1');
-            case StringFilterMode.NotEquals: return $t('%bT');
-            case StringFilterMode.Empty: return $t('%bd');
-            case StringFilterMode.NotEmpty: return $t('%be');
-        }
     }
 
     private createCominationWord(mode: StringFilterMode) {

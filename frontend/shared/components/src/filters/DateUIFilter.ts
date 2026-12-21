@@ -18,6 +18,41 @@ function getEndOfDay(date: Date): Date {
     return Formatter.luxon(date).endOf('day').toJSDate();
 }
 
+export type DateFilterOperator = {
+    key: string;
+    mode: UIDateFilterMode;
+    /** Filters on an empty date, without a date to compare with. Only for a nullable builder. */
+    empty: boolean;
+    label: string;
+    short: string;
+};
+
+/**
+ * The operators of a date filter, in the order of its view and of the operator menu of its pill. A nullable builder
+ * also has “Is leeg” and “Is niet leeg”.
+ */
+export function getDateFilterOperators(nullable: boolean): DateFilterOperator[] {
+    return [
+        { key: UIDateFilterMode.Equals, mode: UIDateFilterMode.Equals, empty: false, label: $t('%Zoo'), short: $t('op') },
+        { key: UIDateFilterMode.NotEquals, mode: UIDateFilterMode.NotEquals, empty: false, label: $t('Niet op'), short: $t('niet op') },
+        { key: UIDateFilterMode.GreaterThan, mode: UIDateFilterMode.GreaterThan, empty: false, label: $t('Na'), short: $t('na') },
+        { key: UIDateFilterMode.LessThan, mode: UIDateFilterMode.LessThan, empty: false, label: $t('Voor'), short: $t('voor') },
+        ...(nullable
+            ? [
+                    { key: 'Empty', mode: UIDateFilterMode.Equals, empty: true, label: $t('%bj'), short: $t('%bd') },
+                    { key: 'NotEmpty', mode: UIDateFilterMode.NotEquals, empty: true, label: $t('%bk'), short: $t('%be') },
+                ]
+            : []),
+    ];
+}
+
+/**
+ * Whether the operator is a mode, with or without a date. `empty` is true for a nullable filter without a date.
+ */
+export function isDateFilterOperator(operator: DateFilterOperator, mode: UIDateFilterMode, empty: boolean): boolean {
+    return operator.mode === mode && operator.empty === empty;
+}
+
 export class DateUIFilter extends UIFilter<DateFilterBuilder> {
     value: Date | null = new Date();
     mode: UIDateFilterMode = UIDateFilterMode.Equals;
@@ -36,7 +71,7 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> {
         if (this.value === null && this.mode === UIDateFilterMode.NotEquals) {
             return { $not: { [this.builder.key]: { $eq: null } } };
         }
-        // After and before need a date (see setMode): the backend and the in-memory filter read a comparison with null differently
+        // After and before need a date (see setOperator): the backend and the in-memory filter read a comparison with null differently
         if (this.value === null) {
             return null;
         }
@@ -86,12 +121,12 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> {
         }
     }
 
-    setMode(mode: UIDateFilterMode) {
-        this.mode = mode;
-        // After and before need a date, also on a nullable builder
-        if (this.value === null && (mode === UIDateFilterMode.GreaterThan || mode === UIDateFilterMode.LessThan)) {
-            this.value = new Date();
-        }
+    /**
+     * Only “Is leeg” and “Is niet leeg” filter without a date: the other operators need one, also on a nullable builder.
+     */
+    setOperator(operator: DateFilterOperator) {
+        this.mode = operator.mode;
+        this.value = operator.empty ? null : (this.value ?? new Date());
     }
 
     getSheetComponent(handlers: UIFilterSheetHandlers): ComponentWithProperties {
@@ -110,30 +145,42 @@ export class DateUIFilter extends UIFilter<DateFilterBuilder> {
         }
     }
 
-    getShortCombinationWord(mode: UIDateFilterMode): string {
-        switch (mode) {
-            case UIDateFilterMode.GreaterThan: return $t('na');
-            case UIDateFilterMode.LessThan: return $t('voor');
-            case UIDateFilterMode.Equals: return $t('op');
-            case UIDateFilterMode.NotEquals: return $t('niet op');
-        }
-    }
-
     get combinationWord(): string {
         return this.getCombinationWord(this.mode);
     }
 
+    /**
+     * The operator of the filter among `getDateFilterOperators`. Without a date, a nullable filter is “Is leeg” or “Is niet leeg”.
+     */
+    isOperator(operator: DateFilterOperator): boolean {
+        return isDateFilterOperator(operator, this.mode, this.builder.nullable && this.value === null);
+    }
+
     get styledDescription() {
-        const choices: StyledDescriptionChoice[] = Object.values(UIDateFilterMode)
-            .map((mode) => {
-                return {
-                    id: mode,
-                    text: this.getCombinationWord(mode),
-                    short: this.getShortCombinationWord(mode),
-                    action: () => this.setMode(mode),
-                    isSelected: () => this.mode === mode,
-                };
-            });
+        const operators = getDateFilterOperators(this.builder.nullable);
+        const choices: StyledDescriptionChoice[] = operators.map(operator => ({
+            id: operator.key,
+            text: operator.empty ? operator.short : this.getCombinationWord(operator.mode),
+            short: operator.short,
+            label: operator.label,
+            action: () => this.setOperator(operator),
+            isSelected: () => this.isOperator(operator),
+        }));
+
+        const selected = operators.find(operator => this.isOperator(operator));
+        if (selected?.empty) {
+            return [
+                {
+                    text: this.builder.name,
+                    style: '',
+                },
+                {
+                    text: ' ' + selected.short,
+                    style: 'gray',
+                    choices,
+                },
+            ];
+        }
 
         return [
             {

@@ -5,7 +5,7 @@
                 <DateSelection v-model="value" :label="title" :placeholder="$t('%bM')" :required="false" :invalid="invalid" calendar="click" keep-focus />
             </STMenuField>
         </template>
-        <STMenuItem v-for="option of options" :key="option.key" :label="option.label" check="checkmark" :checked="mode === option.mode && empty === option.empty" @click="choose(option)" />
+        <STMenuItem v-for="option of options" :key="option.key" :label="option.label" check="checkmark" :checked="isDateFilterOperator(option, mode, empty)" @click="choose(option)" />
     </STMenu>
 </template>
 
@@ -17,8 +17,8 @@ import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { nextTick, ref, watch } from 'vue';
 import DateSelection from '../inputs/DateSelection.vue';
-import type { DateUIFilter } from './DateUIFilter';
-import { UIDateFilterMode } from './DateUIFilterTypes';
+import type { DateFilterOperator, DateUIFilter } from './DateUIFilter';
+import { getDateFilterOperators, isDateFilterOperator } from './DateUIFilter';
 import type { UIFilterSheetHandlers } from './UIFilter';
 
 const props = defineProps<{
@@ -36,24 +36,12 @@ watch(value, () => {
 });
 
 const mode = ref(props.filter.mode);
-// A nullable builder also filters on an empty date: “Gelijk aan” or “Niet gelijk aan” without a date
+// A nullable builder also filters on an empty date: “Is leeg” or “Is niet leeg”
 const empty = ref(props.filter.builder.nullable && !!props.deleteHandler && props.filter.value === null);
 
-type Option = { key: string; mode: UIDateFilterMode; empty: boolean; label: string };
-const options: Option[] = [
-    { key: 'equals', mode: UIDateFilterMode.Equals, empty: false, label: $t('Gelijk aan') },
-    { key: 'not-equals', mode: UIDateFilterMode.NotEquals, empty: false, label: $t('Niet gelijk aan') },
-    { key: 'greater-than', mode: UIDateFilterMode.GreaterThan, empty: false, label: $t('Later dan') },
-    { key: 'less-than', mode: UIDateFilterMode.LessThan, empty: false, label: $t('Vroeger dan') },
-    ...(props.filter.builder.nullable
-        ? [
-                { key: 'empty', mode: UIDateFilterMode.Equals, empty: true, label: $t('%bj') },
-                { key: 'not-empty', mode: UIDateFilterMode.NotEquals, empty: true, label: $t('%bk') },
-            ]
-        : []),
-];
+const options = getDateFilterOperators(props.filter.builder.nullable);
 
-function choose(option: Option) {
+function choose(option: DateFilterOperator) {
     mode.value = option.mode;
     empty.value = option.empty;
 }

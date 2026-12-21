@@ -54,10 +54,10 @@ describe('DateUIFilterSheetView', () => {
         await expect.element(page.getByRole('group', { name: 'Geboortedatum' })).toBeVisible();
         await expect.element(day()).toHaveValue('');
         expect(operators()).toEqual([
-            { label: 'Gelijk aan', checked: false },
-            { label: 'Niet gelijk aan', checked: false },
-            { label: 'Later dan', checked: true },
-            { label: 'Vroeger dan', checked: false },
+            { label: 'Op', checked: false },
+            { label: 'Niet op', checked: false },
+            { label: 'Na', checked: true },
+            { label: 'Voor', checked: false },
         ]);
         expect(calendar()).toBeNull();
     });
@@ -79,7 +79,7 @@ describe('DateUIFilterSheetView', () => {
         const filter = readFilter(null);
         await openFilterSheet(filter);
         await choose('Aangemaakt op');
-        expect(operators().find(operator => operator.checked)?.label).toBe('Vroeger dan');
+        expect(operators().find(operator => operator.checked)?.label).toBe('Voor');
 
         await userEvent.keyboard('14032016');
         await page.getByRole('button', { name: 'Toepassen' }).click();
@@ -95,12 +95,12 @@ describe('DateUIFilterSheetView', () => {
         await userEvent.keyboard('14032016');
 
         await userEvent.keyboard('{ArrowDown}');
-        expect(selectedOperator()).toBe('Gelijk aan');
+        expect(selectedOperator()).toBe('Op');
         await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
-        expect(selectedOperator()).toBe('Vroeger dan');
+        expect(selectedOperator()).toBe('Voor');
 
         await userEvent.keyboard('{Enter}');
-        expect(operators().find(operator => operator.checked)?.label).toBe('Vroeger dan');
+        expect(operators().find(operator => operator.checked)?.label).toBe('Voor');
         expect(sheetIsOpen()).toBe(true);
 
         // Back to the field with arrow up from the first operator
@@ -203,7 +203,7 @@ describe('DateUIFilterSheetView', () => {
         await choose('Geboortedatum');
 
         await expect.element(day()).toHaveValue('14');
-        expect(operators().find(operator => operator.checked)?.label).toBe('Vroeger dan');
+        expect(operators().find(operator => operator.checked)?.label).toBe('Voor');
 
         await userEvent.keyboard('{ArrowDown}{Enter}{ArrowUp}{Enter}');
 
@@ -247,10 +247,10 @@ describe('DateUIFilterSheetView', () => {
         await page.getByRole('option', { name: 'Factuurdatum', exact: true }).click();
 
         await expect.poll(() => operators(), { timeout: 15000 }).toEqual([
-            { label: 'Gelijk aan', checked: false },
-            { label: 'Niet gelijk aan', checked: false },
-            { label: 'Later dan', checked: false },
-            { label: 'Vroeger dan', checked: false },
+            { label: 'Op', checked: false },
+            { label: 'Niet op', checked: false },
+            { label: 'Na', checked: false },
+            { label: 'Voor', checked: false },
             { label: 'Is leeg', checked: true },
             { label: 'Is niet leeg', checked: false },
         ]);
@@ -292,7 +292,7 @@ describe('DateUIFilterSheetView', () => {
         await openFilterSheet(filter);
         await choose('Geboortedatum');
 
-        await page.getByRole('option', { name: 'Vroeger dan', exact: true }).click();
+        await page.getByRole('option', { name: 'Voor', exact: true }).click();
         await page.getByRole('button', { name: 'Toepassen' }).click();
 
         await expect.poll(() => filter.build()).toEqual({ $not: { birthDay: { $lt: startOf14March } } });

@@ -4,6 +4,8 @@ import { DateFilterBuilder, DateUIFilter, UIDateFilterMode } from './DateUIFilte
 import type { GroupUIFilter } from './GroupUIFilter';
 import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { StringFilterBuilder } from './StringUIFilter';
+import { getOperatorChoices } from './UIFilter';
+import { getUIFilterPill } from './UIFilterPillData';
 
 describe('DateUIFilter', () => {
     const builder = new DateFilterBuilder({
@@ -145,6 +147,32 @@ describe('DateUIFilter', () => {
             expect(filter.mode).toBe(mode);
             expect(filter.value).toBeInstanceOf(Date);
             expect(filter.build()).not.toBeNull();
+        });
+
+        test.each([
+            [UIDateFilterMode.Equals, 'Invoice date is leeg', 'is leeg'],
+            [UIDateFilterMode.NotEquals, 'Invoice date is niet leeg', 'is niet leeg'],
+        ])('%s without a date is the operator “Is leeg” or “Is niet leeg”, without a value', (mode, description, operator) => {
+            const filter = new DateUIFilter({ builder: nullableBuilder, value: null, mode });
+
+            expect(filter.description).toBe(description);
+            expect(getUIFilterPill(filter)).toMatchObject({ operator, value: undefined });
+        });
+
+        test('choosing “Is leeg” clears the date, and another operator fills it again', () => {
+            const filter = new DateUIFilter({ builder: nullableBuilder, value: new Date(), mode: UIDateFilterMode.GreaterThan });
+            const choice = (id: string) => getOperatorChoices(filter).find(c => c.id === id)!;
+
+            choice('Empty').action();
+            expect(filter.mode).toBe(UIDateFilterMode.Equals);
+            expect(filter.value).toBeNull();
+            expect(choice('Empty').isSelected()).toBe(true);
+            expect(choice(UIDateFilterMode.Equals).isSelected()).toBe(false);
+
+            choice(UIDateFilterMode.Equals).action();
+            expect(filter.value).toBeInstanceOf(Date);
+            expect(choice(UIDateFilterMode.Equals).isSelected()).toBe(true);
+            expect(choice('Empty').isSelected()).toBe(false);
         });
 
         test.each([

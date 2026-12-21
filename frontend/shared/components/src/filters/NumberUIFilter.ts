@@ -9,6 +9,23 @@ import type { StyledDescriptionChoice, UIFilterBuilder, UIFilterUnwrapper, UIFil
 import { UIFilter, unwrapFilterForBuilder } from './UIFilter';
 import { UINumberFilterMode } from './UINumberFilterMode.ts';
 
+export type NumberFilterOperator = { mode: UINumberFilterMode; label: string; short: string };
+
+/**
+ * The operators of a number filter, in the order of its view and of the operator menu of its pill. The label ends with
+ * the symbol the pill shows.
+ */
+export function getNumberFilterOperators(): NumberFilterOperator[] {
+    return [
+        { mode: UINumberFilterMode.Equals, label: $t('Gelijk aan'), short: '=' },
+        { mode: UINumberFilterMode.NotEquals, label: $t('Niet gelijk aan'), short: '≠' },
+        { mode: UINumberFilterMode.GreaterThan, label: $t('Groter dan'), short: '>' },
+        { mode: UINumberFilterMode.GreaterThanOrEqual, label: $t('Groter dan of gelijk aan'), short: '≥' },
+        { mode: UINumberFilterMode.LessThan, label: $t('Kleiner dan'), short: '<' },
+        { mode: UINumberFilterMode.LessThanOrEqual, label: $t('Kleiner dan of gelijk aan'), short: '≤' },
+    ].map(operator => ({ ...operator, label: `${operator.label} (${operator.short})` }));
+}
+
 export class NumberUIFilter extends UIFilter<NumberFilterBuilder> {
     value = 0;
     mode: UINumberFilterMode = UINumberFilterMode.Equals;
@@ -78,32 +95,19 @@ export class NumberUIFilter extends UIFilter<NumberFilterBuilder> {
         }
     }
 
-    getShortCombinationWord(mode: UINumberFilterMode): string {
-        switch (mode) {
-            case UINumberFilterMode.GreaterThan: return '>';
-            case UINumberFilterMode.GreaterThanOrEqual: return '≥';
-            case UINumberFilterMode.LessThan: return '<';
-            case UINumberFilterMode.LessThanOrEqual: return '≤';
-            case UINumberFilterMode.Equals: return '=';
-            case UINumberFilterMode.NotEquals: return '≠';
-        }
-    }
-
     get combinationWord(): string {
         return this.getCombinationWord(this.mode);
     }
 
     get styledDescription() {
-        const choices: StyledDescriptionChoice[] = Object.values(UINumberFilterMode)
-            .map((mode) => {
-                return {
-                    id: mode,
-                    text: this.getCombinationWord(mode),
-                    short: this.getShortCombinationWord(mode),
-                    action: () => this.mode = mode,
-                    isSelected: () => this.mode === mode,
-                };
-            });
+        const choices: StyledDescriptionChoice[] = getNumberFilterOperators().map(({ mode, label, short }) => ({
+            id: mode,
+            text: this.getCombinationWord(mode),
+            short,
+            label,
+            action: () => this.mode = mode,
+            isSelected: () => this.mode === mode,
+        }));
 
         return [
             {
