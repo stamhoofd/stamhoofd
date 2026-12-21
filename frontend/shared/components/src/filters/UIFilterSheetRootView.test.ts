@@ -53,9 +53,9 @@ const root = new GroupUIFilterBuilder({
     builderGroups: [
         { builders: [ageGroups, age] },
         { title: 'Contactgegevens', builders: [name, email] },
-        { title: 'Geavanceerd', builders: [registration] },
-        // Like the questionnaires of the orders table, a group after the advanced filters
+        // Like the questionnaires of the orders table, a group before the advanced filters
         { title: 'Vragenlijsten', builders: [allergies] },
+        { title: 'Geavanceerd', builders: [registration] },
     ],
 });
 
@@ -84,11 +84,27 @@ describe('UIFilterSheetRootView', () => {
         expect(sections()).toEqual([
             { title: undefined, items: ['Leeftijdsgroep', 'Leeftijd'] },
             { title: 'Contactgegevens', items: ['Naam', 'E-mailadres'] },
-            { title: 'Geavanceerd', items: ['Huidige inschrijving', 'Filtergroep (en/of)'] },
             { title: 'Vragenlijsten', items: ['Allergieën'] },
+            { title: 'Geavanceerd', items: ['Huidige inschrijving', 'Filtergroep (en/of)'] },
         ]);
         expect(document.querySelector('.st-menu-item .item-icon .st-icon.group')).not.toBeNull();
         expect(document.querySelectorAll('.st-menu-item .arrow')).toHaveLength(7);
+    });
+
+    test('adds the filter group to the advanced filters, not to a questionnaire with the same title before them', async () => {
+        const builder = new GroupUIFilterBuilder({
+            icon: 'category',
+            builderGroups: [
+                { title: 'Geavanceerd', builders: [allergies] },
+                { title: 'Geavanceerd', builders: [registration] },
+            ],
+        });
+        await open(reactive<object>(builder.create()) as GroupUIFilter);
+
+        expect(sections()).toEqual([
+            { title: 'Geavanceerd', items: ['Allergieën'] },
+            { title: 'Geavanceerd', items: ['Huidige inschrijving', 'Filtergroep (en/of)'] },
+        ]);
     });
 
     test('focuses the search field', async () => {

@@ -738,12 +738,12 @@ describe('questionnaires in the member filters', () => {
         }));
     }
 
-    test('are groups after the advanced filters, those of the platform first, instead of a relation Vragenlijsten', () => {
+    test('are groups just before the advanced filters, those of the platform first, instead of a relation Vragenlijsten', () => {
         const { root } = setup();
         const groups = root.creatableBuilderGroups;
-        const advanced = groups.findIndex(group => group.title === $t('%HQ'));
 
-        expect(groups.slice(advanced + 1).map(group => ({ title: group.title, names: group.builders.map(b => b.name) }))).toEqual([
+        expect(groups.at(-1)?.title).toBe($t('%HQ'));
+        expect(groups.slice(-3, -1).map(group => ({ title: group.title, names: group.builders.map(b => b.name) }))).toEqual([
             { title: 'Medische fiche', names: ['Medische fiche → Allergieën', 'Medische fiche → Huisarts → Naam'] },
             { title: 'Privacy', names: ['Privacy → Foto’s'] },
         ]);
@@ -764,10 +764,35 @@ describe('questionnaires in the member filters', () => {
         const { root } = setup();
         await openFilterSheet(reactive<object>(root.create()) as GroupUIFilter);
 
-        expect(sections().slice(-2)).toEqual([
+        expect(sections().slice(-3, -1)).toEqual([
             { title: 'Medische fiche', items: [['Allergieën', null], ['Huisarts → Naam', null]] },
             { title: 'Privacy', items: [['Foto’s', null]] },
         ]);
+    });
+
+    test('the first list of filters ends with the advanced filters, and those end with the filter group', async () => {
+        const { root } = setup();
+        await openFilterSheet(reactive<object>(root.create()) as GroupUIFilter);
+
+        const advanced = sections().at(-1);
+        expect(advanced?.title).toBe($t('%HQ'));
+        expect(advanced?.items.at(-1)).toEqual([$t('Filtergroep (en/of)'), null]);
+    });
+
+    test('are groups just before the advanced filters in the conditions of member data', () => {
+        TestUtils.setEnvironment('userMode', 'organization');
+        const [root] = createBuilders({
+            platform: createPlatform(),
+            organization: Organization.create({ name: 'Scouts Gent' }),
+            app: 'dashboard',
+            useBuilders: () => useMemberWithRegistrationsBlobFilterBuilders()(OrganizationRecordsConfiguration.create({ recordCategories: [medical, privacy] })),
+        });
+        if (!(root instanceof GroupUIFilterBuilder)) {
+            throw new Error('Expected a filter group');
+        }
+
+        // Geavanceerd only has filters that can't be created here, so the sheet adds its own Geavanceerd at the end
+        expect(root.builderGroups.slice(-3).map(group => group.title)).toEqual(['Medische fiche', 'Privacy', $t('%HQ')]);
     });
 
     test('“allerg” finds Allergieën in the first list of filters, with its questionnaire below it', async () => {
