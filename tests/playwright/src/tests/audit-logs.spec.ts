@@ -146,7 +146,7 @@ test.describe('Audit log type filter @audit', () => {
         await WorkerData.resetDatabase();
     });
 
-    test('combines types from different categories with or', async ({ page }) => {
+    test('combines categories with or in one filter, and adds a filter next to it with and', async ({ page }) => {
         await loginAs(page, user);
         await page.goto(WorkerData.urls.dashboard + '/beheerders/' + organization.uri + '/audit-logs');
 
@@ -157,32 +157,43 @@ test.describe('Audit log type filter @audit', () => {
 
         await main.locator('button').filter({ hasText: /^\s*Filter\s*$/ }).click();
         const sheet = page.locator('.positionable-sheet');
+        const pills = sheet.getByTestId('filter-pill');
         const addFilter = () => sheet.getByRole('group', { name: 'Filters' }).getByRole('button', { name: 'Filter', exact: true }).click();
         await addFilter();
 
-        // Categories that never appear in the log of an organization outside a platform are left out
+        // Categories that never appear in the log of an organization outside a platform are left out, as a filter and in Categorie
         await expect(sheet.getByRole('option', { name: 'Leden', exact: true })).toBeVisible();
         await expect(sheet.getByRole('option', { name: 'Aansluitingen', exact: true })).toHaveCount(0);
-        await expect(sheet.getByRole('option', { name: 'Lokale groepen', exact: true })).toHaveCount(0);
+        await sheet.getByRole('option', { name: 'Categorie', exact: true }).click();
+        const categories = sheet.getByRole('listbox', { name: 'Categorie' });
+        await expect(categories.getByRole('option', { name: 'Leden' })).toBeVisible();
+        await expect(categories.getByRole('option', { name: 'Aansluitingen' })).toHaveCount(0);
+        await expect(categories.getByRole('option', { name: 'Lokale groepen' })).toHaveCount(0);
 
-        await sheet.getByRole('option', { name: 'Leden', exact: true }).click();
-        await sheet.getByRole('option', { name: 'Selecteer alles' }).click();
+        // Several categories in one filter show the logs of any of them
+        await categories.getByRole('option', { name: 'Leden' }).click();
+        await categories.getByRole('option', { name: 'Webshops en bestellingen' }).click();
         await sheet.getByRole('button', { name: 'Toepassen' }).click();
-
-        await addFilter();
-        await sheet.getByRole('option', { name: 'Webshops en bestellingen', exact: true }).click();
-        await sheet.getByRole('option', { name: 'Nieuwe bestellingen' }).click();
-        await sheet.getByRole('button', { name: 'Toepassen' }).click();
-
-        // The categories are combined with “of”, in one filter group pill
-        await expect(sheet.getByTestId('filter-pill')).toHaveCount(1);
-        await page.keyboard.press('Escape');
-        await expect(sheet).toHaveCount(0);
+        await expect(pills).toHaveText([/Categorie\s*is\s*Leden, Webshops en bestellingen/]);
 
         await expect(main.getByText(memberAdded, { exact: true })).toBeVisible();
         await expect(main.getByText(memberEdited, { exact: true })).toBeVisible();
         await expect(main.getByText(orderAdded, { exact: true })).toBeVisible();
-        await expect(main.getByText(webshopEdited, { exact: true })).toHaveCount(0);
+        await expect(main.getByText(webshopEdited, { exact: true })).toBeVisible();
         await expect(main.getByText(memberRegistered, { exact: true })).toHaveCount(0);
+
+        // + Filter adds a filter next to it, which narrows the logs
+        await addFilter();
+        await sheet.getByRole('option', { name: 'Webshops en bestellingen', exact: true }).click();
+        await sheet.getByRole('option', { name: 'Nieuwe bestellingen' }).click();
+        await sheet.getByRole('button', { name: 'Toepassen' }).click();
+        await expect(pills).toHaveCount(2);
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+
+        await expect(main.getByText(orderAdded, { exact: true })).toBeVisible();
+        await expect(main.getByText(memberAdded, { exact: true })).toHaveCount(0);
+        await expect(main.getByText(memberEdited, { exact: true })).toHaveCount(0);
+        await expect(main.getByText(webshopEdited, { exact: true })).toHaveCount(0);
     });
 });

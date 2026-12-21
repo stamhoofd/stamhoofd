@@ -136,11 +136,6 @@ export type UIFilterSheetHandlers = {
      * editor calls this instead of closing the sheet, to go back to the list of active filters or of the group.
      */
     appliedHandler?: (() => Promise<void>) | null;
-    /**
-     * Only for a new filter group: called when its view closes, to merge it into the filters it was added to when it
-     * combines its conditions the same way (`cleanUpFilterInGroup`).
-     */
-    closeHandler?: (() => void) | null;
 };
 
 export abstract class UIFilter<Builder extends BaseUIFilterBuilder = BaseUIFilterBuilder> {

@@ -4,7 +4,7 @@ import type { FilterPillSegment } from '@stamhoofd/ui/inputs/FilterPill.ts';
 import { shallowRef, toRaw } from 'vue';
 import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { GroupUIFilter } from '../GroupUIFilter';
-import { cleanUpFilterInGroup, createFilterEditHandlers } from '../GroupUIFilterEditing';
+import { createFilterEditHandlers, removeFilterIfEmpty } from '../GroupUIFilterEditing';
 import type { UIFilter } from '../UIFilter';
 import { hasOperatorChoice } from '../UIFilter';
 import { UnknownUIFilter } from '../UnknownUIFilter';
@@ -70,10 +70,10 @@ export function useEditFilterInGroup() {
         await presentForPill(filter, segment, event, AsyncComponent(() => import('./UIFilterGroupPopover.vue'), { filter, closeHandler }), groupPopoverWidth);
     }
 
-    /** The choice between “en” and “of” of a filter group. `changeHandler` is called after a choice. */
-    async function presentModeSheet(filter: GroupUIFilter, event: MouseEvent, changeHandler: (() => void) | null = null) {
+    /** The choice between “en” and “of” of a filter group. */
+    async function presentModeSheet(filter: GroupUIFilter, event: MouseEvent) {
         await presentForPill(filter, 'operator', event, new ComponentWithProperties(NavigationController, {
-            root: AsyncComponent(() => import('../FilterGroupModeSheetView.vue'), { filter, changeHandler }),
+            root: AsyncComponent(() => import('../FilterGroupModeSheetView.vue'), { filter }),
         }), filterSheetWidth);
     }
 
@@ -91,10 +91,10 @@ export function useEditFilterInGroup() {
                 return;
             }
             if (segment === 'operator') {
-                await presentModeSheet(filter, event, () => cleanUpFilterInGroup(group, filter));
+                await presentModeSheet(filter, event);
                 return;
             }
-            await presentGroupPopover(filter, segment, event, () => cleanUpFilterInGroup(group, filter));
+            await presentGroupPopover(filter, segment, event, () => removeFilterIfEmpty(group, filter));
             return;
         }
 

@@ -155,6 +155,24 @@ describe('PropertyFilterInput', () => {
         await expect.element(checkbox('Enkel voor sommige leden')).toBeChecked();
     });
 
+    test('keeps a filter group with one condition once its popover closes, and adds a condition next to it', async () => {
+        const welpen = { groupId: { $in: ['welpen'] } };
+        const model = await renderInput(new PropertyFilter({ $and: [adult, { $or: [kapoenen, welpen] }] }, {}));
+        expect(pills()).toEqual(['Leeftijd ≥ 18', 'of Leeftijdsgroep is Kapoenen of Leeftijdsgroep is Welpen']);
+
+        await page.getByRole('button', { name: 'Leeftijdsgroep is Kapoenen of Leeftijdsgroep is Welpen' }).click();
+        await page.getByTestId('condition-pill').nth(3).getByRole('button', { name: 'Leeftijdsgroep verwijderen' }).click();
+        await userEvent.keyboard('{Escape}');
+        await expect.poll(pills).toEqual(['Leeftijd ≥ 18', 'of Leeftijdsgroep is Kapoenen']);
+
+        await addCondition(0, 'Leeftijdsgroep');
+        await page.getByRole('option', { name: 'Givers' }).click();
+        await closeSheet();
+
+        await expect.poll(pills).toEqual(['Leeftijd ≥ 18', 'of Leeftijdsgroep is Kapoenen', 'Leeftijdsgroep is Givers']);
+        expect(model.value?.enabledWhen).toEqual({ $and: [adult, kapoenen, { groupId: { $in: ['givers'] } }] });
+    });
+
     test('edits a condition in the compact filter sheet when its pill is clicked', async () => {
         const model = await renderInput(new PropertyFilter(adult, {}));
 

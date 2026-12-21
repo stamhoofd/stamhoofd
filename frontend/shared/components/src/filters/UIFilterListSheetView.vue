@@ -38,7 +38,7 @@ import UIFilterPill from './components/UIFilterPill.vue';
 import { useEditFilterInGroup } from './components/useEditFilterInGroup';
 import { useRootFilterPills } from './components/useRootFilterPills';
 import { GroupUIFilter } from './GroupUIFilter';
-import { cleanUpFiltersInGroup, removeFilterFromGroup, replaceFilterInGroup } from './GroupUIFilterEditing';
+import { removeFilterFromGroup, replaceFilterInGroup } from './GroupUIFilterEditing';
 import type { UIFilter, UIFilterSheetHandlers } from './UIFilter';
 import { getUIFilterPill } from './UIFilterPillData';
 import { UnknownUIFilter } from './UnknownUIFilter';
@@ -81,7 +81,7 @@ async function edit(filter: UIFilter, segment: FilterPillSegment, event: MouseEv
     // change the table right away.
     if (isOrGroup.value) {
         if (segment === 'operator') {
-            await presentModeSheet(props.filter, event, () => cleanUpFiltersInGroup(props.filter));
+            await presentModeSheet(props.filter, event);
             return;
         }
         await presentGroupPopover(props.filter, segment, event);

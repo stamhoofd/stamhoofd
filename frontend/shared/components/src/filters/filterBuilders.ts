@@ -5,13 +5,13 @@ import type { AuditLogTypeContext } from '#audit-logs/auditLogTypeCategories.ts'
 import { AuditLogTypeCategory, auditLogTypeOrder, getAuditLogTypeCategory, getAuditLogTypeCategoryName, getAuditLogTypeFilterName } from '#audit-logs/auditLogTypeCategories.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import type { AppType, EventNotificationType, Group, LoadedPermissions, Organization, Platform, WrapperFilter } from '@stamhoofd/structures';
-import { AuditLogType, BalanceItemRelationType, BalanceItemStatus, DocumentStatus, DocumentStatusHelper, EventNotificationStatus, EventNotificationStatusHelper, FilterWrapperMarker, Gender, getApplicableBalanceItemRelationTypes, getApplicableBalanceItemTypes, getBalanceItemRelationTypeName, getBalanceItemStatusName, getBalanceItemTypeName, getEventTypes, GroupType } from '@stamhoofd/structures';
+import { AuditLogType, BalanceItemRelationType, BalanceItemStatus, DocumentStatus, DocumentStatusHelper, EventNotificationStatus, EventNotificationStatusHelper, FilterWrapperMarker, Gender, getApplicableBalanceItemRelationTypes, getApplicableBalanceItemTypes, getBalanceItemRelationTypeName, getBalanceItemStatusName, getBalanceItemTypeName, getEventTypes, GroupType, unwrapFilter, wrapFilter } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { MaybeRefOrGetter } from 'vue';
 import { computed, toValue } from 'vue';
 import { DateFilterBuilder } from './DateUIFilter';
 import { getFilterBuildersForRecordCategories } from './filter-builders/record-categories';
-import { GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
+import { GroupUIFilterBuilder } from './GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
 import { NumberFilterFormat } from './NumberFilterFormat';
 import { NumberFilterBuilder } from './NumberUIFilter';
@@ -800,32 +800,69 @@ export function getAuditLogUIFilterBuilders(context: AuditLogFilterContext) {
         return index === -1 ? auditLogTypeOrder.length : index;
     };
 
-    const all: UIFilterBuilder<UIFilter>[] = Object.values(AuditLogTypeCategory).map((category) => {
-        const types = Object.values(AuditLogType)
+    const categories: AuditLogFilterCategory[] = Object.values(AuditLogTypeCategory).map(category => ({
+        category,
+        name: getAuditLogTypeCategoryName(category, context),
+        types: Object.values(AuditLogType)
             .filter(type => getAuditLogTypeCategory(type, context) === category && !unavailable.has(type))
-            .sort((a, b) => getOrderIndex(a) - getOrderIndex(b));
+            .sort((a, b) => getOrderIndex(a) - getOrderIndex(b)),
+    })).filter(category => category.types.length > 0);
 
-        return new MultipleChoiceFilterBuilder({
-            name: getAuditLogTypeCategoryName(category, context),
-            icon: 'label',
-            options: types.map(type => new MultipleChoiceUIFilterOption(getAuditLogTypeFilterName(type, context), type)),
-            wrapper: {
-                type: {
-                    $in: FilterWrapperMarker,
-                },
+    // One filter per category to choose separate types, such as only deleted members
+    const typeFilters: UIFilterBuilder<UIFilter>[] = categories.map(({ name, types }) => new MultipleChoiceFilterBuilder({
+        name,
+        icon: 'label',
+        options: types.map(type => new MultipleChoiceUIFilterOption(getAuditLogTypeFilterName(type, context), type)),
+        wrapper: {
+            type: {
+                $in: FilterWrapperMarker,
             },
-            multipleChoiceConfiguration: {
-                showOptionSelectAll: types.length > 1,
-            },
-        });
-    }).filter(builder => builder.multipleChoiceOptions.length > 0);
+        },
+        multipleChoiceConfiguration: {
+            showOptionSelectAll: types.length > 1,
+        },
+    }));
 
+    // Categorie is used most, so it comes first. The filters on separate types come in a group after it.
     const root = new GroupUIFilterBuilder({
         icon: 'category',
-        builders: all,
-        defaultMode: GroupUIFilterMode.Or,
+        builderGroups: [
+            { builders: [getAuditLogCategoryFilterBuilder(categories)] },
+            { title: $t('Types per categorie'), builders: typeFilters },
+        ],
     });
     return [root, ...root.builders];
+}
+
+type AuditLogFilterCategory = { category: AuditLogTypeCategory; name: string; types: AuditLogType[] };
+
+/**
+ * The categories of the audit log as one choice filter: choosing several categories shows the logs of any of them,
+ * like other choice filters. It filters on the types of the chosen categories, and reads a filter on exactly the
+ * types of some categories back as those categories.
+ */
+function getAuditLogCategoryFilterBuilder(categories: AuditLogFilterCategory[]) {
+    const wrapper: WrapperFilter = { type: { $in: FilterWrapperMarker } };
+    return new MultipleChoiceFilterBuilder({
+        name: $t('%M2'),
+        icon: 'label',
+        options: categories.map(({ name, category }) => new MultipleChoiceUIFilterOption(name, category)),
+        wrapFilter: (chosen) => {
+            const chosenCategories = Array.isArray(chosen) ? chosen : [chosen];
+            return wrapFilter(categories.filter(c => chosenCategories.includes(c.category)).flatMap(c => c.types), wrapper);
+        },
+        unwrapFilter: (filter) => {
+            const result = unwrapFilter(filter, wrapper);
+            if (!result.match || result.leftOver || !Array.isArray(result.markerValue)) {
+                return null;
+            }
+            const types = new Set(result.markerValue);
+            const chosen = categories.filter(c => c.types.some(type => types.has(type)));
+            const isWholeCategories = chosen.every(c => c.types.every(type => types.has(type)))
+                && chosen.reduce((count, c) => count + c.types.length, 0) === types.size;
+            return chosen.length && isWholeCategories ? chosen.map(c => c.category) : null;
+        },
+    });
 }
 
 export function getDocumentsUIFilterBuilders() {
