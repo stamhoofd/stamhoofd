@@ -397,7 +397,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         const allowCachedRead = this.objectFetcher.isOffline && !validateCount && this.totalCount !== 0;
         const recoverCount = () => {
             // A failed page has its own retry. Only restart for the count if the page succeeds.
-            if (validateCount && !signal.aborted && !this.errorState && !this.retryTimer) {
+            if ((validateCount || this.isFirstPageCurrent) && !signal.aborted && !this.errorState && !this.retryTimer) {
                 if (pagePending) {
                     countFailed = true;
                 } else {
@@ -408,7 +408,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         const fetchCount = async (request: CountFilteredRequest) => {
             const count = await this.objectFetcher.fetchCount(request, { signal, allowCachedRead });
             // The first page may already be visible when a slower count reads a newer snapshot.
-            if (!signal.aborted && validateCount && this.isFirstPageCurrent && !await this.isFirstPageCurrent()) {
+            if (!signal.aborted && this.isFirstPageCurrent && !await this.isFirstPageCurrent()) {
                 recoverCount();
                 return null;
             }

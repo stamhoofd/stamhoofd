@@ -13,8 +13,9 @@ import { v4 as uuidv4 } from 'uuid';
 import type { WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress } from './syncProgress';
-import { countSyncItems, getNewItemsFilter, SharedSync, SINGLE_FETCH_TIMEOUT_MS, withSyncRequest } from './syncProgress';
+import { countSyncItems, finishPageDownload, getNewItemsFilter, SharedSync, SINGLE_FETCH_TIMEOUT_MS, withSyncRequest } from './syncProgress';
 import { SyncState } from './SyncState';
+import { withTicketPatchLock } from './withTicketPatchLock';
 
 type ScanConfirmation = { db: IDBDatabase; patches: AutoEncoderPatchType<TicketPrivate>[] };
 
@@ -141,13 +142,9 @@ export class WebshopTicketsRepo {
             }
         };
 
-        try {
-            signal?.throwIfAborted();
-            await this.apiClient.getAllUpdated({ isFetchAll: false, onResultsReceived, onProgress, signal });
-        } finally {
-            // A failed next page must not leave the previous page's write or fetched event outside this sync.
-            await stored;
-        }
+        signal?.throwIfAborted();
+        const download = this.apiClient.getAllUpdated({ isFetchAll: false, onResultsReceived, onProgress, signal });
+        await finishPageDownload(download, () => stored);
 
         if (lastTicket) {
             signal?.throwIfAborted();
@@ -278,14 +275,12 @@ export class WebshopTicketsRepo {
         try {
             await this.patchSync.run(async () => {
                 signal?.throwIfAborted();
-                const save = () => this.savePendingPatches(signal);
-                // All tabs share one queue. Read it only after the previous writer has
-                // stored its receipt, otherwise a delayed scan could undo a correction.
-                if (navigator.locks) {
-                    await navigator.locks.request(this.database.databaseName + ':ticket-patches', { signal }, save);
-                } else {
-                    await save();
+                // Avoid opening a lock database on every background sync of an empty queue.
+                if (!navigator.locks && !(await this.patchesStore.getAll()).length) {
+                    return;
                 }
+                // Read the queue again under the lock, after the previous writer stored its receipt.
+                await withTicketPatchLock(this.database.databaseName + ':ticket-patches', signal, () => this.savePendingPatches(signal));
             });
         } catch (error) {
             // Keep unsent scans for the next sync when offline or closing the webshop.

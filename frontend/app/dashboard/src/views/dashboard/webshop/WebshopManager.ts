@@ -16,7 +16,7 @@ import { OrdersStore, StalePaymentError, WebshopOrdersRepo } from './repositorie
 import { WebshopSettingsStore } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsRepo, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import type { SyncProgress } from './repositories/syncProgress';
-import { isSyncAccessDenied, isSyncCancelled, syncFailureKind, withSyncRequest } from './repositories/syncProgress';
+import { isSyncCancelled, waitForSync, withSyncRequest } from './repositories/syncProgress';
 
 const logger = logs.getLogger('@stamhoofd/dashboard');
 
@@ -119,21 +119,10 @@ export class WebshopManager {
             }
         };
 
-        this.syncPromise = (async () => {
-            const results = await Promise.allSettled([
-                run(sync.tickets, onProgress => this.tickets.fetchAllUpdated({ onProgress, signal })),
-                run(sync.orders, onProgress => this.orders.fetchAllUpdated({ onProgress, signal })),
-            ]);
-            const failures = results.filter(result => result.status === 'rejected');
-            if (failures.length) {
-                // Both downloads must allow offline access before the list can use cached orders.
-                const failure = failures.find(result => isSyncAccessDenied(result.reason))
-                    ?? failures.find(result => syncFailureKind(result.reason) === 'permanent')
-                    ?? failures.find(result => syncFailureKind(result.reason) === 'temporary')
-                    ?? failures[0];
-                throw failure.reason;
-            }
-        })().finally(() => {
+        this.syncPromise = waitForSync(
+            run(sync.tickets, onProgress => this.tickets.fetchAllUpdated({ onProgress, signal })),
+            run(sync.orders, onProgress => this.orders.fetchAllUpdated({ onProgress, signal })),
+        ).finally(() => {
             this.syncPromise = null;
             this.syncState = null;
         });

@@ -16,7 +16,7 @@ import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, get
 import type { UnsavedPaymentUpdate, WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress } from './syncProgress';
-import { countSyncItems, getNewItemsFilter, isSyncCancelled, SharedSync, SINGLE_FETCH_TIMEOUT_MS, withSyncRequest } from './syncProgress';
+import { countSyncItems, finishPageDownload, getNewItemsFilter, isSyncCancelled, SharedSync, SINGLE_FETCH_TIMEOUT_MS, withSyncRequest } from './syncProgress';
 import { SyncState } from './SyncState';
 import { v4 as uuidv4 } from 'uuid';
 import type { WebshopTicketsRepo } from './WebshopTicketsRepo';
@@ -159,13 +159,9 @@ export class WebshopOrdersRepo {
             }
         };
 
-        try {
-            signal?.throwIfAborted();
-            await this.apiClient.getAllUpdated({ isFetchAll, onResultsReceived, onProgress, signal });
-        } finally {
-            // Even if downloading the next page fails, readers need the last committed page and its change token.
-            await stored;
-        }
+        signal?.throwIfAborted();
+        const download = this.apiClient.getAllUpdated({ isFetchAll, onResultsReceived, onProgress, signal });
+        await finishPageDownload(download, () => stored);
 
         if (lastPageDate) {
             signal?.throwIfAborted();

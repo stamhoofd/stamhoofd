@@ -647,8 +647,8 @@ export class Request<T> {
                         err = json;
                     }
                 } catch (e) {
-                    // A proxy can return an empty or malformed JSON body during an outage.
-                    if (response.status >= 500 && response.status < 600) {
+                    // A proxy may return malformed JSON. Keep access denials distinct from outages.
+                    if (response.status === 401 || response.status === 403 || (response.status >= 500 && response.status < 600)) {
                         return await this.retryOrThrowServerError(
                             response,
                             new SimpleError({

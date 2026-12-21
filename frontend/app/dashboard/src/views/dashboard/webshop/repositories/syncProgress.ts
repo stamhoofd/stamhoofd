@@ -45,6 +45,24 @@ export function syncFailureKind(error: unknown) {
     return 'permanent';
 }
 
+/** Offline fallback is safe only when every failed operation allows it. */
+export async function waitForSync(...operations: Promise<void>[]) {
+    const results = await Promise.allSettled(operations);
+    const failures = results.filter(result => result.status === 'rejected');
+    if (failures.length) {
+        const failure = failures.find(result => isSyncAccessDenied(result.reason))
+            ?? failures.find(result => syncFailureKind(result.reason) === 'permanent')
+            ?? failures.find(result => syncFailureKind(result.reason) === 'temporary')
+            ?? failures[0];
+        throw failure.reason;
+    }
+}
+
+/** The last write is known only after the download stops delivering pages, even on failure. */
+export function finishPageDownload(download: Promise<void>, lastWrite: () => Promise<void>) {
+    return waitForSync(download.then(lastWrite, lastWrite), download);
+}
+
 // Progress counts can outlive the last page, so keep the abort listener until each request settles.
 export async function withSyncRequest<T>(signal: AbortSignal | undefined, request: (bag?: RequestBag) => Promise<T>): Promise<T> {
     if (!signal) {
