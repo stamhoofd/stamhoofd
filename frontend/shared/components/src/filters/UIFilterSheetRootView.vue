@@ -33,7 +33,7 @@ import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from './GroupU
 import { combinesWithOr, createFilterEditHandlers, oppositeMode, wrapFilterInRelation } from './GroupUIFilterEditing';
 import type { UIFilter, UIFilterBuilder, UIFilterSheetHandlers } from './UIFilter';
 import { filterNamePrefixSeparator } from './UIFilter';
-import { matchesFilterSearch, normalizeFilterSearch } from './UIFilterSearch';
+import { matchesFilterSearch, matchesFilterSearchAtWordStart, normalizeFilterSearch } from './UIFilterSearch';
 
 const props = withDefaults(defineProps<{
     /** The root filter of a table, or a relation or filter group. A chosen filter is added to it, or edited when it already has one. */
@@ -175,8 +175,10 @@ const sections = computed<FilterSheetSection[]>(() => {
     if (!search.value) {
         return allSections.value;
     }
-    // The title of a group finds all its filters, such as the address filters for “adres”
-    const matches = (item: FilterSheetItem, groupTitle: string | undefined) => matchesFilterSearch(search.value, [item.label, groupTitle, ...(item.builder.keywords ?? [])]);
+    // The title of a group finds all its filters, such as the address filters for “adres”. Only from the start of a
+    // word and from three characters, so a short search like “ge” does not show whole groups.
+    const matchesGroupTitle = (groupTitle: string | undefined) => search.value.length >= 3 && groupTitle !== undefined && matchesFilterSearchAtWordStart(search.value, groupTitle);
+    const matches = (item: FilterSheetItem, groupTitle: string | undefined) => matchesGroupTitle(groupTitle) || matchesFilterSearch(search.value, [item.label, ...(item.builder.keywords ?? [])]);
     const results: FilterSheetSection[] = [
         { key: 'results', items: allSections.value.flatMap(section => section.items.filter(item => matches(item, section.title))) },
         ...relations.value.map(relation => ({
