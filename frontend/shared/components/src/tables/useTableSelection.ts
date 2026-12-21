@@ -208,7 +208,12 @@ export function useTableSelection<Value extends TableListable>(
                 return;
             }
             const selection = buildSelectionObject(marked, false);
+            const validate = props.tableObjectFetcher.firstPageVersionCheck;
             const remaining = await selection.fetcher.fetchCount(selection.filter, { signal: controller.signal });
+            // A scan can replace an excluded order without changing the filtered total.
+            if (controller.signal.aborted || loadSignal.aborted || (validate && !await validate())) {
+                return;
+            }
             if (!controller.signal.aborted && !loadSignal.aborted && partialSelectionCount.value === null) {
                 partialSelectionCount.value = remaining;
             }

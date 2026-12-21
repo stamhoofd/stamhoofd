@@ -309,6 +309,27 @@ export class WebshopManager {
         });
     }
 
+    // The row and count requests of one page can both encounter the same failed payment.
+    private readonly paymentReads = new WeakMap<AbortSignal, Map<string, ReturnType<WebshopOrdersRepo['fetchAndNotify']>>>();
+
+    private recoverPayment(id: string, marker?: string, signal?: AbortSignal) {
+        if (!signal || !marker) {
+            return this.orders.fetchAndNotify(id, marker);
+        }
+        let reads = this.paymentReads.get(signal);
+        if (!reads) {
+            reads = new Map();
+            this.paymentReads.set(signal, reads);
+        }
+        const key = JSON.stringify([id, marker]);
+        let request = reads.get(key);
+        if (!request) {
+            request = this.orders.fetchAndNotify(id, marker).finally(() => reads.delete(key));
+            reads.set(key, request);
+        }
+        return request;
+    }
+
     /**
      * Stream the orders of the local database, with their tickets attached.
      *
@@ -335,7 +356,7 @@ export class WebshopManager {
                 }
                 remainingRefreshes--;
                 lastRefresh = error.orderId;
-                const fresh = await this.orders.fetchAndNotify(error.orderId, error.invalidation).catch((e) => {
+                const fresh = await this.recoverPayment(error.orderId, error.invalidation, options.signal).catch((e) => {
                     void reportException({ error: e, boundary: 'browser.dashboard.webshop_orders_repo', logger });
                 });
                 // A mutable index can move the refreshed row across the cursor. Only

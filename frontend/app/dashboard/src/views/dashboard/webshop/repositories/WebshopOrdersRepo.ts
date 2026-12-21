@@ -431,6 +431,8 @@ export class WebshopOrdersRepo {
         if (!conflicts.size) {
             if (changed.length) {
                 await this.eventBus.sendEvent('fetched', changed);
+            } else if (ids.some(id => this.store.needsPaymentRefresh(id))) {
+                await this.eventBus.sendEvent('invalidated', []);
             }
             return new Set<string>();
         }
@@ -557,6 +559,7 @@ type SortEntry = { value: IDBValidKey; id: string };
 type OrderCandidates = { ids: Set<string>; exact: boolean; isCurrent: () => Promise<boolean> };
 type StoredOrder = { value: { id: string }; syncRevision?: unknown };
 type PaymentSnapshot = {
+    trackedOrders?: Set<string>;
     revision: number;
     unsaved: Map<string, UnsavedPaymentUpdate>;
     invalidations: Map<string, string>;
@@ -1337,14 +1340,18 @@ export class OrdersStore {
             if (!overlap && revision === undefined) {
                 candidates = orders.filter(order => unsaved.has(order.id));
             } else if (!overlap) {
-                // Usually only a few orders have local payment changes. Bound the key read
-                // by the page size and fall back to individual checks if there are more.
                 const range = IDBKeyRange.bound([key], [key, []]);
-                const keys = await requestResult<[string, string][]>(settings.getAllKeys(range, orders.length + 1));
-                if (keys.length <= orders.length) {
-                    const tracked = new Set(keys.map(([, id]) => id));
-                    candidates = orders.filter(order => unsaved.has(order.id) || tracked.has(order.id));
+                let tracked = snapshot?.trackedOrders;
+                // Starting a PATCH can add tracking keys without advancing the revision.
+                // Keys are retained even after deleting an order or clearing the order store.
+                if (!tracked || await requestResult(settings.count(range)) !== tracked.size) {
+                    const keys = await requestResult<[string, string][]>(settings.getAllKeys(range));
+                    tracked = new Set(keys.map(([, id]) => id));
+                    if (snapshot) {
+                        snapshot.trackedOrders = tracked;
+                    }
                 }
+                candidates = orders.filter(order => unsaved.has(order.id) || tracked.has(order.id));
             }
             if (candidates.length) {
                 await Promise.all(candidates.map(order => this.reconcileStoredPayments(order, transaction, nextRevision, overlap, unsaved.get(order.id), snapshot)));
@@ -1680,6 +1687,7 @@ export class OrdersStore {
             const key = WebshopSettingsKeys.OrdersPaymentRevision;
             const settings = transaction.objectStore(WebshopSettingsStore.storeName);
             const keys = await requestResult<[string, string][]>(settings.getAllKeys(IDBKeyRange.bound([key], [key, []])));
+            snapshot.trackedOrders = new Set(keys.map(([, id]) => id));
             const revision = await requestResult<number | undefined>(settings.get(key));
             const cleared: NonNullable<PaymentSnapshot['cleared']> = new Map();
             if ((revision ?? 0) > snapshot.revision) {

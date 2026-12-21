@@ -281,7 +281,7 @@ describe('Local webshop order sorting', () => {
         expect(await check?.()).toBe(false);
     });
 
-    it.each(['download', 'local patches'])('blocks status changes when ticket scans swap two matches during a delayed exclusion count (%s)', async (source) => {
+    it.each(['download', 'local patches', 'after filter change'])('blocks status changes when ticket scans swap two matches during a delayed exclusion count (%s)', async (source) => {
         const { manager, store, fetcher, order } = useGroupedSelection();
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const tickets = new WebshopTicketsStore({ database: second.database });
@@ -298,27 +298,48 @@ describe('Local webshop order sorting', () => {
         }));
         await tickets.putAll([first, other, last]);
         table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: DESC }];
-        table.baseFilter = { ticketScanStatus: { $in: ['none'] } };
-        table.reset();
-        table.currentEndIndex = 0;
-        await table.fetchIfNeeded();
-        await expect.poll(() => table.totalFilteredCount).toBe(2);
-        expect(table.objects.map(value => value.id)).toEqual(['2']);
+        const filtered = source === 'after filter change';
+        const filter = { ticketScanStatus: { $in: ['none'] } };
+        if (filtered) {
+            table.objects = orders;
+            table.totalFilteredCount = orders.length;
+        } else {
+            table.baseFilter = filter;
+            table.reset();
+            table.currentEndIndex = 0;
+            await table.fetchIfNeeded();
+            await expect.poll(() => table.totalFilteredCount).toBe(2);
+            expect(table.objects.map(value => value.id)).toEqual(['2']);
+        }
         const selection = createApp({}).runWithContext(() => useTableSelection(
             { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
         ));
         selection.isAllSelected.value = true;
         const row = new VisibleRow<PrivateOrderWithTickets>();
         row.currentIndex = 0;
-        row.value = table.objects[0];
-        selection.toggleRow(row, false);
-        table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: ASC }];
-        table.reset();
-        await expect.poll(() => table.objects.map(value => value.id)).toEqual(['1']);
+        if (filtered) {
+            for (const item of orders.slice(0, 2)) {
+                row.value = item;
+                selection.toggleRow(row, false);
+            }
+        } else {
+            row.value = table.objects[0];
+            selection.toggleRow(row, false);
+            table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: ASC }];
+            table.reset();
+            await expect.poll(() => table.objects.map(value => value.id)).toEqual(['1']);
+        }
         const count = fetcher.fetchCount.bind(fetcher);
         const check = vi.fn(table.firstPageVersionCheck!);
-        vi.spyOn(table, 'firstPageVersionCheck', 'get').mockReturnValue(check);
-        const delayed = vi.spyOn(fetcher, 'fetchCount').mockImplementationOnce(async (request, options) => {
+        if (!filtered) {
+            vi.spyOn(table, 'firstPageVersionCheck', 'get').mockReturnValue(check);
+        }
+        let swapped = false;
+        const delayed = vi.spyOn(fetcher, 'fetchCount').mockImplementation(async (request, options) => {
+            if (swapped || (filtered && !JSON.stringify(request.filter)?.includes('$not'))) {
+                return count(request, options);
+            }
+            swapped = true;
             const changes = [first, last].map(ticket => TicketPrivate.patch({
                 id: ticket.id, secret: ticket.secret, scannedAt: ticket.scannedAt ? null : new Date(),
             }));
@@ -329,10 +350,17 @@ describe('Local webshop order sorting', () => {
             }
             return count(request, options);
         });
-        row.value = table.objects[0];
-        selection.toggleRow(row, false);
-        await expect.poll(() => check.mock.settledResults[0]?.type).toBe('fulfilled');
-        expect(delayed).toHaveBeenCalledTimes(2);
+        if (filtered) {
+            table.currentEndIndex = 0;
+            table.setFilter(filter);
+            await expect.poll(() => table.objects.map(value => value.id)).toEqual(['2']);
+            await expect.poll(() => swapped && delayed.mock.settledResults.at(-1)?.type).toBe('fulfilled');
+        } else {
+            row.value = table.objects[0];
+            selection.toggleRow(row, false);
+            await expect.poll(() => check.mock.settledResults[0]?.type).toBe('fulfilled');
+            expect(delayed).toHaveBeenCalledTimes(2);
+        }
         expect(await count(new CountFilteredRequest({ filter: table.filter }))).toBe(2);
         const change = new InMemoryTableAction<PrivateOrderWithTickets>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
         await change.handle(selection.buildSelectionObject());
@@ -452,7 +480,7 @@ describe('Local webshop order sorting', () => {
         return { request, paid, unpaid, builder };
     }
 
-    it('refreshes the unpaid list after payment so the next grouped row can be opened', async () => {
+    it.each([false, true])('refreshes the unpaid list after payment so the next grouped row can be opened (failed writes: %s)', async (failed) => {
         const { manager, store, fetcher, displayed, payment, request, paid } = await usePaymentSelection(true);
         const other = PrivateOrderWithTickets.create({
             id: 'b', number: 2, webshopId: displayed.webshopId, status: OrderStatus.Created,
@@ -464,6 +492,7 @@ describe('Local webshop order sorting', () => {
             { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
         ));
         const updated: string[] = [];
+        manager.orders.eventBus.addListener(table, 'invalidated', () => table.reset(true, true));
         manager.orders.eventBus.addListener(table, 'fetched', (orders) => {
             updated.push(...orders.map(item => item.id));
             table.reset(true, true);
@@ -481,8 +510,18 @@ describe('Local webshop order sorting', () => {
         table.currentEndIndex = 1;
         await table.fetchIfNeeded();
         expect(table.objects.map(item => item.id)).toEqual(['a', 'b']);
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById');
+        if (failed) {
+            const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+            onTestFinished(() => write.mockRestore());
+            const fresh = displayed.clone();
+            fresh.payments[0].status = PaymentStatus.Succeeded;
+            fresh.updatePricePaid();
+            verify.mockResolvedValue(fresh);
+        }
         request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
         await paid.handle(selection.buildSelectionObject([table.objects[0]], true));
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['b']);
         await expect.poll(() => table.fetchingData).toBe(false);
 
         const opened: string[] = [];
@@ -495,6 +534,7 @@ describe('Local webshop order sorting', () => {
         await open.handle(selection.buildSelectionObject([table.objects[0]], true));
         expect(opened).toEqual(['b']);
         expect(updated).toEqual(['a']);
+        expect(verify).toHaveBeenCalledTimes(failed ? 1 : 0);
         expect(table.objects.map(item => item.id)).toEqual(['b']);
         expect(table.totalFilteredCount).toBe(1);
         expect(table.totalCount).toBe(2);
@@ -742,7 +782,7 @@ describe('Local webshop order sorting', () => {
         expect(orderReads).toEqual([[displayed.id, 'readwrite']]);
     });
 
-    it('skips individual revision reads for unrelated orders after a local payment', async () => {
+    it.each([1, 101])('skips individual revision reads for unrelated orders after %i local payments', async (size) => {
         const { manager, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
         request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
         await paid.handle(selection(true));
@@ -753,13 +793,29 @@ describe('Local webshop order sorting', () => {
             item.payments[0].id = 'payment-' + i;
             return item;
         });
+        if (size > 1) {
+            const tracked = page.map((item, index) => {
+                const earlier = item.clone();
+                earlier.id = 'earlier-' + index;
+                return earlier;
+            });
+            await manager.orders.paymentSnapshot(tracked, tracked.map(item => item.payments[0].id));
+        }
+        const keys = vi.spyOn(IDBObjectStore.prototype, 'getAllKeys');
+        onTestFinished(() => keys.mockRestore());
         const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
         onTestFinished(() => reads.mockRestore());
         vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
             await onResultsReceived(page);
+            await onResultsReceived(page.map(item => {
+                const next = item.clone();
+                next.id += '-next';
+                return next;
+            }));
         });
         await manager.orders.fetchAllUpdated();
-        expect(reads.mock.calls.filter(([key]) => Array.isArray(key) && String(key[1]).startsWith('other-'))).toHaveLength(0);
+        expect(reads.mock.calls.filter(([key]) => Array.isArray(key) && typeof key[1] === 'string' && key[1].startsWith('other-'))).toHaveLength(0);
+        expect(keys).toHaveBeenCalledOnce();
     });
 
     it.each([false, true])('avoids order reads and verification on consecutive sync pages without a local payment action (full sync: %s)', async (isFetchAll) => {

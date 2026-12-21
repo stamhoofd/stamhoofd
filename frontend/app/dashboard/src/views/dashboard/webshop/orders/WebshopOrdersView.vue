@@ -654,6 +654,7 @@ function onNewTicketPatches(patches: AutoEncoderPatchType<TicketPrivate>[]) {
 function created() {
     const ordersEventBus = props.webshopManager.orders.eventBus;
     ordersEventBus.addListener(requestOwner, 'fetched', onNewOrders.bind(requestOwner));
+    ordersEventBus.addListener(requestOwner, 'invalidated', () => tableObjectFetcher.reset(true, true));
     ordersEventBus.addListener(requestOwner, 'deleted', onDeleteOrders.bind(requestOwner));
 
     props.webshopManager.tickets.eventBus.addListener(requestOwner, 'fetched', onNewTickets.bind(requestOwner));
