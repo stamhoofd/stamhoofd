@@ -1,5 +1,6 @@
 import { Formatter } from '@stamhoofd/utility';
 import {
+    JudicialRecordReviewAction,
     JudicialRecordReviewDecision,
     JudicialRecordReviewedBy,
 } from '../members/JudicialRecordReview.js';
@@ -150,7 +151,7 @@ export class JudicialRecordHelper {
         }
     }
 
-    static getReviewDecisionName(status: JudicialRecordReviewDecision): string {
+    static getReviewDecisionName(status: JudicialRecordReviewAction): string {
         switch (status) {
             case JudicialRecordReviewDecision.UnderReview:
                 return $t(`In beoordeling`);
@@ -158,6 +159,8 @@ export class JudicialRecordHelper {
                 return $t(`%aCX`);
             case JudicialRecordReviewDecision.TemporarilyRejected:
                 return $t(`Nieuw uittreksel nodig`);
+            case JudicialRecordReviewAction.NotAdmitted:
+                return $t('Niet toegelaten');
         }
     }
 

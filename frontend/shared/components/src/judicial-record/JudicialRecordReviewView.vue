@@ -17,6 +17,26 @@
                     {{ $t('%aEW', { date: Formatter.dateTime(deliveredAt) }) }}
                 </p>
 
+                <STList>
+                    <STListItem :selectable="true" element-name="button" class="left-center" data-testid="judicial-record-member" @click="showMember">
+                        <template #left>
+                            <!-- Members have no profile picture yet -->
+                            <STThumbnail size="large" :initials="member.patchedMember.details.getShortCode(2)" :color="ColorHelper.getColorForId(member.id)" icon="user" />
+                        </template>
+
+                        <h3 class="style-title-list">
+                            {{ member.patchedMember.name }}
+                        </h3>
+                        <p v-if="member.patchedMember.details.birthDay" class="style-description-small">
+                            {{ $t('Geboren op {date}', { date: Formatter.date(member.patchedMember.details.birthDay, true) }) }}
+                        </p>
+
+                        <template #right>
+                            <STIcon name="arrow-right-small" />
+                        </template>
+                    </STListItem>
+                </STList>
+
                 <STErrorsDefault :error-box="errors.errorBox" />
 
                 <!-- Already decided: the document is gone, what is left is who decided what, and when -->
@@ -111,14 +131,17 @@
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
-import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
+import { ColorHelper } from '../ColorHelper';
+import { useMemberViewLoaders } from '../members/memberViewLoaders';
 import { AsyncComponent } from '../containers/AsyncComponent';
 import { useBackForward } from '../hooks/useBackForward';
 import { checkJudicialRecord } from '@stamhoofd/judicial-record-check';
 import { useDecryptedItem } from '@stamhoofd/frontend-security-keys/useDecryptedItem.ts';
 import { useSecurityKeyUnlock } from '@stamhoofd/frontend-security-keys/useSecurityKeyUnlock.ts';
 import type { EncryptedItemKeys, JudicialRecordCheckReport, JudicialRecordReviewView, PlatformMember } from '@stamhoofd/structures';
-import { JUDICIAL_RECORD_MAX_COMMENT_LENGTH, JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT, JudicialRecordHelper, JudicialRecordReviewDecision, judicialRecordReviewOutcomes } from '@stamhoofd/structures';
+import { JUDICIAL_RECORD_MAX_COMMENT_LENGTH, JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT, JudicialRecordHelper, JudicialRecordReviewAction, JudicialRecordReviewDecision, judicialRecordReviewOutcomes } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
@@ -162,6 +185,7 @@ const errors = useErrors();
 const fetchDocument = useJudicialRecordDocument();
 const fetchReviewView = useJudicialRecordReviewView();
 const submitReview = useSubmitJudicialRecordReview();
+const memberViewLoaders = useMemberViewLoaders();
 
 const memberName = props.member.patchedMember.firstName;
 
@@ -190,23 +214,27 @@ const viewerFailed = ref(false);
 const loadFailed = ref(false);
 
 /** The colour and badge of each outcome, so they read apart before they are read at all. */
-function getOutcomeAppearance(outcome: JudicialRecordReviewDecision): { color: 'success' | 'secondary' | 'gray'; badge: string } {
+function getOutcomeAppearance(outcome: JudicialRecordReviewAction): { color: 'success' | 'secondary' | 'error' | 'gray'; badge: string } {
     switch (outcome) {
         case JudicialRecordReviewDecision.Ok:
             return { color: 'success', badge: 'success' };
         case JudicialRecordReviewDecision.TemporarilyRejected:
-            return { color: 'secondary', badge: 'clock' };
+            return { color: 'secondary', badge: 'error' };
+        case JudicialRecordReviewAction.NotAdmitted:
+            return { color: 'error', badge: 'canceled' };
         case JudicialRecordReviewDecision.UnderReview:
             return { color: 'gray', badge: 'clock' };
     }
 }
 
-function getOutcomeDescription(outcome: JudicialRecordReviewDecision): string {
+function getOutcomeDescription(outcome: JudicialRecordReviewAction): string {
     switch (outcome) {
         case JudicialRecordReviewDecision.Ok:
-            return $t('%aBo');
+            return $t('{member} mag werken met minderjarigen.', { member: memberName });
         case JudicialRecordReviewDecision.TemporarilyRejected:
-            return $t('%aDz');
+            return $t('Geef opmerkingen en vraag het lid een nieuw uittreksel te uploaden.');
+        case JudicialRecordReviewAction.NotAdmitted:
+            return $t('Contacteer {member} en de betrokkenen om afspraken te maken.', { member: memberName });
         case JudicialRecordReviewDecision.UnderReview:
             return '';
     }
@@ -384,12 +412,22 @@ function getCommentPrompt(): { description: string; placeholder: string; missing
     };
 }
 
-/**
- * The decision is the click, not a separate save: the outcome that rests on a comment asks for it in a sheet
- * first, the one that carries none only confirms.
- */
-async function decide(outcome: JudicialRecordReviewDecision) {
+async function decide(outcome: JudicialRecordReviewAction) {
     if (saving.value || documentMissing.value || loadFailed.value || decided.value) {
+        return;
+    }
+
+    if (outcome === JudicialRecordReviewAction.NotAdmitted) {
+        await present({
+            components: [
+                AsyncComponent(() => import('./JudicialRecordNotAdmittedView.vue'), {
+                    member: props.member,
+                    removeHandler: () => sendReview(outcome, null),
+                    removedHandler: continueAfterDecision,
+                }),
+            ],
+            modalDisplayStyle: 'popup',
+        });
         return;
     }
 
@@ -439,32 +477,50 @@ async function decide(outcome: JudicialRecordReviewDecision) {
     });
 }
 
-async function submit(outcome: JudicialRecordReviewDecision, comment: string | null) {
+async function sendReview(outcome: JudicialRecordReviewAction, comment: string | null) {
+    const blob = await submitReview(props.member.id, outcome, comment);
+    props.member.family.insertFromBlob(blob);
+}
+
+async function submit(outcome: JudicialRecordReviewAction, comment: string | null) {
     saving.value = true;
     errors.errorBox = null;
 
     try {
-        const blob = await submitReview(props.member.id, outcome, comment);
-
-        props.member.family.insertFromBlob(blob);
-
-        if (props.savedHandler) {
-            await props.savedHandler(navigate);
-            return;
-        }
-
-        // Opened from a list: on to the next extract, which is what the reviewer came to work through
-        if (hasNext.value) {
-            await goForward();
-            return;
-        }
-
-        await navigate.pop({ force: true });
+        await sendReview(outcome, comment);
+        await continueAfterDecision();
     } catch (error) {
         errors.errorBox = new ErrorBox(error);
         throw error;
     } finally {
         saving.value = false;
     }
+}
+
+/** Opens the member on top of the review, so the reviewer comes back to the extract when they close it. */
+async function showMember() {
+    await present({
+        components: [
+            new ComponentWithProperties(NavigationController, {
+                root: AsyncComponent(memberViewLoaders.member, { member: props.member }),
+            }),
+        ],
+        modalDisplayStyle: 'popup',
+    });
+}
+
+async function continueAfterDecision() {
+    if (props.savedHandler) {
+        await props.savedHandler(navigate);
+        return;
+    }
+
+    // Opened from a list: on to the next extract, which is what the reviewer came to work through
+    if (hasNext.value) {
+        await goForward();
+        return;
+    }
+
+    await navigate.pop({ force: true });
 }
 </script>
