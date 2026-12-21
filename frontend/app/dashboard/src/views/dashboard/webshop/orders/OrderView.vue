@@ -337,6 +337,7 @@ import { usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import EmailAddress from '@stamhoofd/components/email/EmailAddress.vue';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
+import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
@@ -586,7 +587,7 @@ async function onOrdersDeleted(orders: PrivateOrder[]): Promise<void> {
     }
 }
 
-const owner = {};
+const owner = useRequestOwner();
 
 function created() {
     props.webshopManager.tickets.eventBus.addListener(owner, 'fetched', tickets => onNewTickets(tickets));
@@ -601,9 +602,17 @@ function created() {
     // reversingPaymentId references the payment of the order that is being refunded)
     GlobalEventBus.addListener(owner, 'paymentPatch', async (payment) => {
         if (payment && payment.id && order.value.payments.find(p => p.id === payment.id as string || p.id === payment.reversingPaymentId as string)) {
-            // Reload tickets and order
-            await downloadNewOrders();
-            downloadNewTickets();
+            const signal = props.webshopManager.syncSignal;
+            try {
+                await downloadNewOrders();
+                if (!signal.aborted) {
+                    downloadNewTickets();
+                }
+            } catch (error) {
+                if (!isSyncCancelled(signal, error)) {
+                    throw error;
+                }
+            }
         }
         return Promise.resolve();
     });

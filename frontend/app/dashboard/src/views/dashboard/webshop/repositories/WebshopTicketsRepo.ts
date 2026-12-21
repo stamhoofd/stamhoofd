@@ -83,6 +83,7 @@ export class WebshopTicketsRepo {
         if (patches) {
             // An undo made while saving still needs to be sent. Publish only after removing confirmed patches.
             await this.patchesStore.deleteIfUnchanged(patches);
+            signal?.throwIfAborted();
         }
         // Publish each commit immediately. An unrelated scan may supersede it during verification.
         if (accepted.length) {
@@ -208,8 +209,15 @@ export class WebshopTicketsRepo {
         }
 
         // First save the patch in the local database
+        const signal = this.getSyncSignal?.();
         await this.patchesStore.putAll(patches);
+        if (signal?.aborted) {
+            return;
+        }
         await this.patchesEventBus.sendEvent('patched', patches);
+        if (signal?.aborted) {
+            return;
+        }
 
         // Try to save all remaining patches to the server (once)
         // Don't wait
@@ -255,25 +263,24 @@ export class WebshopTicketsRepo {
             // Already working on it
             return;
         }
+        const signal = this.getSyncSignal?.();
         this.isSavingPatches = true;
-
-        const patches = await this.patchesStore.getAll();
-
-        if (patches.length > 0) {
-            try {
-                await this.patchAllTickets(patches);
-                this.isSavingPatches = false;
-                return this.trySavePatches();
-            } catch (e: any) {
-                if (Request.isNetworkError(e as Error)) {
-                    // failed.
-                } else {
-                    this.isSavingPatches = false;
-                    throw e;
+        try {
+            while (!signal?.aborted) {
+                const patches = await this.patchesStore.getAll();
+                if (!patches.length || signal?.aborted) {
+                    return;
                 }
+                await this.patchAllTickets(patches, signal);
             }
+        } catch (error) {
+            // Keep unsent scans for the next sync when offline or closing the webshop.
+            if (!signal?.aborted && !Request.isNetworkError(error as Error)) {
+                throw error;
+            }
+        } finally {
+            this.isSavingPatches = false;
         }
-        this.isSavingPatches = false;
     }
 
     async streamAll(callback: (ticket: TicketPrivate) => void): Promise<void> {
@@ -287,14 +294,16 @@ export class WebshopTicketsRepo {
     /**
      * Patch all tickets in the backend and store them in the database.
      */
-    private async patchAllTickets(patches: AutoEncoderPatchType<TicketPrivate>[]) {
+    private async patchAllTickets(patches: AutoEncoderPatchType<TicketPrivate>[], signal?: AbortSignal) {
         const revision = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision) ?? 0;
+        signal?.throwIfAborted();
         let patched: TicketPrivate[];
         try {
             patched = await this.apiClient.patchAll(patches);
         } catch (e) {
             if (isSimpleErrors(e)) {
                 for (const error of e.errors) {
+                    signal?.throwIfAborted();
                     if (error.hasCode('ticket_not_found')) {
                         const id = error.field;
 
@@ -315,7 +324,8 @@ export class WebshopTicketsRepo {
             throw e;
         }
 
-        await this.storeDownloaded(patched, revision, { patches });
+        signal?.throwIfAborted();
+        await this.storeDownloaded(patched, revision, { patches, signal });
     }
 }
 
@@ -484,8 +494,8 @@ export class WebshopTicketsStore {
                                 } else {
                                     conflicts?.set(ticket.secret, encoded);
                                 }
-                            } else if (confirmingPatch) {
-                                // Removing the local patch reveals the newer value from the other tab.
+                            } else {
+                                // Other tabs commit to IndexedDB without notifying this tab's listeners.
                                 accepted.push(stored);
                             }
                         };

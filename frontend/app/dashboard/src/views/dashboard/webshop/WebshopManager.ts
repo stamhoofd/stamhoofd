@@ -90,7 +90,7 @@ export class WebshopManager {
         this.settings = settingsStore;
         this.webshopApiClient = new WebshopApiClient({ context, webshopId });
         this.tickets = new WebshopTicketsRepo({ database, context, settingsStore, webshopId, getSyncSignal: () => this.syncSignal });
-        this.orders = new WebshopOrdersRepo({ database, context, settingsStore, webshopId, tickets: this.tickets });
+        this.orders = new WebshopOrdersRepo({ database, context, settingsStore, webshopId, tickets: this.tickets, getSyncSignal: () => this.syncSignal });
     }
 
     /**
@@ -421,20 +421,24 @@ export class WebshopManager {
      * Load the seating plan with patched tickets. A failed payment refresh only hides that reservation.
      */
     async getAllOrdersWithPatchedTickets(onCached?: (orders: PrivateOrderWithTickets[]) => void): Promise<PrivateOrderWithTickets[]> {
+        const signal = this.syncSignal;
         const stale = new Set<string>();
-        const cached = await this.readSeatingOrders(stale);
+        const cached = await this.readSeatingOrders(stale, signal);
+        signal.throwIfAborted();
         if (!stale.size) {
             return cached;
         }
         onCached?.(cached);
-        await this.orders.refreshInvalidatedCandidates(stale, undefined, { skipStalePayments: true });
-        return this.readSeatingOrders(new Set());
+        await this.orders.refreshInvalidatedCandidates(stale, signal, { skipStalePayments: true });
+        return this.readSeatingOrders(new Set(), signal);
     }
 
-    private async readSeatingOrders(stale: Set<string>) {
-        const allOrders = await this.orders.getAllRaw(stale);
-
+    private async readSeatingOrders(stale: Set<string>, signal: AbortSignal) {
+        signal.throwIfAborted();
+        const allOrders = await this.orders.getAllRaw(stale, signal);
+        signal.throwIfAborted();
         const db = await this.database.get();
+        signal.throwIfAborted();
         const openTransaction = db.transaction([WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');
         const decoder = new IndexBoxDecoder(PrivateOrderWithTickets as Decoder<PrivateOrderWithTickets>);
 
@@ -450,6 +454,7 @@ export class WebshopManager {
             }
 
             order.tickets = await this.tickets.getForOrder(order.id, true, openTransaction);
+            signal.throwIfAborted();
             return order;
         }));
     }

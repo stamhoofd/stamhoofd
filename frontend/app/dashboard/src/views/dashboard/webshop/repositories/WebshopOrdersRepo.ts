@@ -90,7 +90,10 @@ export class WebshopOrdersRepo {
         return this.apiClient.state.hasCompletedSync;
     }
 
-    constructor({ database, context, settingsStore, webshopId, tickets }: { database: WebshopDatabase; context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string; tickets: WebshopTicketsRepo }) {
+    private readonly getSyncSignal: () => AbortSignal;
+
+    constructor({ database, context, settingsStore, webshopId, tickets, getSyncSignal }: { database: WebshopDatabase; context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string; tickets: WebshopTicketsRepo; getSyncSignal: () => AbortSignal }) {
+        this.getSyncSignal = getSyncSignal;
         this.apiClient = new WebshopOrdersApiClient({ context, settingsStore, webshopId });
         this.store = new OrdersStore({ database });
         this.tickets = tickets;
@@ -111,7 +114,7 @@ export class WebshopOrdersRepo {
      * @param onProgress called while a sync of more than one page of new orders is running
      * @returns true if the backend returned updated orders
      */
-    async fetchAllUpdated({ isFetchAll, onProgress, signal }: { isFetchAll?: boolean; onProgress?: ProgressListener; signal?: AbortSignal } = {}): Promise<void> {
+    async fetchAllUpdated({ isFetchAll, onProgress, signal = this.getSyncSignal() }: { isFetchAll?: boolean; onProgress?: ProgressListener; signal?: AbortSignal } = {}): Promise<void> {
         if (isFetchAll) {
             // A full fetch clears the stored orders, so it can't join a running incremental sync
             await this.sync.waitUntilIdle();
@@ -511,10 +514,11 @@ export class WebshopOrdersRepo {
         }
     }
 
-    async getAllRaw(stalePayments?: Set<string>): Promise<any []> {
+    async getAllRaw(stalePayments?: Set<string>, signal?: AbortSignal): Promise<any []> {
         try {
-            return await this.store.getAllRaw(stalePayments);
+            return await this.store.getAllRaw(stalePayments, signal);
         } catch (e) {
+            signal?.throwIfAborted();
             throw orderLoadingError(e);
         }
     }
@@ -688,14 +692,14 @@ export class WebshopOrdersRepo {
 
     private async paymentMarkers(ids: ReadonlySet<string> | null, signal?: AbortSignal) {
         signal?.throwIfAborted();
-        await this.store.acceptRecoveredPayments();
+        await this.store.acceptRecoveredPayments(signal);
         signal?.throwIfAborted();
         const candidates = ids ?? await this.store.paymentMarkerIds(signal);
         const markers = new Map<string, string | null>();
         const pendingTokens = this.store.pendingPaymentTokens();
         for (const id of candidates) {
             signal?.throwIfAborted();
-            const marker = await this.store.paymentInvalidation(id, pendingTokens);
+            const marker = await this.store.paymentInvalidation(id, pendingTokens, undefined, signal);
             if (marker || this.store.needsPaymentRefresh(id)) {
                 markers.set(id, marker);
             }
@@ -1442,8 +1446,8 @@ export class OrdersStore {
         return (await this.readOrder(id))?.order;
     }
 
-    async assertPaymentCurrent(id: string, markers = this.paymentMarkerIndex(), transaction?: IDBTransaction) {
-        const marker = markers.markerIds?.has(id) === false ? null : await this.paymentInvalidation(id, markers.pendingTokens, transaction);
+    async assertPaymentCurrent(id: string, markers = this.paymentMarkerIndex(), transaction?: IDBTransaction, signal?: AbortSignal) {
+        const marker = markers.markerIds?.has(id) === false ? null : await this.paymentInvalidation(id, markers.pendingTokens, transaction, signal);
         if (marker || this.needsPaymentRefresh(id)) {
             throw new StalePaymentError(id, marker ?? undefined);
         }
@@ -1632,11 +1636,11 @@ export class OrdersStore {
         return requestResult<string | undefined>(tx.objectStore(WebshopSettingsStore.storeName).get(recoveryKey(id)));
     }
 
-    async paymentInvalidation(id: string, pending = this.pendingPaymentTokens(), transaction?: IDBTransaction | 'storage-only') {
+    async paymentInvalidation(id: string, pending = this.pendingPaymentTokens(), transaction?: IDBTransaction | 'storage-only', signal?: AbortSignal) {
         try {
             const key = this.paymentInvalidationKey(id);
             let marker = await this.readPaymentMarker(key);
-            if (marker && transaction !== 'storage-only' && await this.recoveredMarker(id, transaction).catch(() => undefined) === marker) {
+            if (marker && !signal?.aborted && transaction !== 'storage-only' && await this.recoveredMarker(id, transaction).catch(() => undefined) === marker) {
                 marker = null;
             }
             const tokens = pending.get(key);
@@ -1742,9 +1746,10 @@ export class OrdersStore {
     }
 
     /** Check acknowledgements before opening the read transaction so it includes the recovered data. */
-    async acceptRecoveredPayments() {
+    async acceptRecoveredPayments(signal?: AbortSignal) {
         for (const id of this.database.unsavedPayments.keys()) {
-            await this.acceptRecoveredPayment(id);
+            signal?.throwIfAborted();
+            await this.acceptRecoveredPayment(id, signal);
         }
     }
 
@@ -1754,7 +1759,7 @@ export class OrdersStore {
         return last?.includes(':') ? Number(last.split(':')[0]) || 0 : 0;
     }
 
-    async acceptRecoveredPayment(id: string) {
+    async acceptRecoveredPayment(id: string, signal?: AbortSignal) {
         const pending = this.database.unsavedPayments.get(id);
         if (!pending?.token) {
             return false;
@@ -1766,6 +1771,9 @@ export class OrdersStore {
             const published = key + suffix;
             recovered = OrdersStore.recoveredPayments.get(published) ?? await Storage.keyValue.getItem(published + ':recovered');
             if (!suffix && !recovered?.split(',').includes(pending.token)) {
+                if (signal?.aborted) {
+                    return false;
+                }
                 const receipt = await this.recoveredMarker(id);
                 if (receipt?.split(',').includes(pending.token)) {
                     recovered = receipt;
@@ -2298,7 +2306,7 @@ export class OrdersStore {
                     reject(new Error('Invalid stored order'));
                     return;
                 }
-                this.assertPaymentCurrent(value.value.id, markers, transaction).then(() => transform(value)).then(async (decodedResult) => {
+                this.assertPaymentCurrent(value.value.id, markers, transaction, signal).then(() => transform(value)).then(async (decodedResult) => {
                     lastId = value.value.id;
                     if (compiledFilter && !compiledFilter(decodedResult)) {
                         totalIterationCount += 1;
@@ -2428,9 +2436,11 @@ export class OrdersStore {
         });
     }
 
-    async getAllRaw(stalePayments?: Set<string>): Promise<any []> {
-        await this.acceptRecoveredPayments();
+    async getAllRaw(stalePayments?: Set<string>, signal?: AbortSignal): Promise<any []> {
+        await this.acceptRecoveredPayments(signal);
+        signal?.throwIfAborted();
         const db = await this.database.get();
+        signal?.throwIfAborted();
 
         const orders = await new Promise<StoredOrder[]>((resolve, reject) => {
             const transaction = db.transaction([OrdersStore.storeName], 'readonly');
@@ -2451,7 +2461,8 @@ export class OrdersStore {
         const current: StoredOrder[] = [];
         for (const order of orders) {
             try {
-                await this.assertPaymentCurrent(order.value.id, markers);
+                signal?.throwIfAborted();
+                await this.assertPaymentCurrent(order.value.id, markers, undefined, signal);
                 current.push(order);
             } catch (error) {
                 if (!stalePayments || !(error instanceof StalePaymentError)) {
