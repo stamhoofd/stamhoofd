@@ -8,6 +8,7 @@ import { WebshopManager } from './WebshopManager';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
+import { getTicketOrder } from './tickets/getTicketOrder';
 import { useTicketOrders, pause } from './webshopOrderTestHelpers';
 
 it.each(['orders', 'tickets'])('handles a cancelled %s write while the second page is pending', async (part) => {
@@ -511,4 +512,70 @@ it.each(['snapshot', 'page', 'notification'])('stops order sync during a payment
     request.mockResolvedValue({ data: { results: [order(1)], next: null } });
     await expect(manager.orders.fetchAllUpdated()).rejects.toMatchObject({ name: 'AbortError' });
     expect(open).not.toHaveBeenCalled();
+});
+
+it.each(['scanner', 'stream'])('keeps IndexedDB closed during a local payment check in the %s', async (step) => {
+    const { manager } = await useTicketOrders();
+    const id = '1';
+    const key = manager.database.databaseName + ':payment-refresh:' + id;
+    if (step === 'stream') {
+        manager.database.setUnsavedPayments(id, { baseRevision: 0, token: crypto.randomUUID(), payments: new Map() });
+    }
+    const signal = manager.syncSignal;
+    const get = Storage.keyValue.getItem.bind(Storage.keyValue);
+    const marker = vi.spyOn(Storage.keyValue, 'getItem').mockImplementation(async (name) => {
+        if (name === (step === 'scanner' ? key : key + ':recovered')) {
+            manager.closeDatabase();
+            return null;
+        }
+        return get(name);
+    });
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => {
+        marker.mockRestore();
+        open.mockRestore();
+        manager.database.setUnsavedPayments(id, null);
+    });
+    const read = step === 'scanner'
+        ? getTicketOrder(manager.orders, id, vi.fn(), signal)
+        : manager.streamOrdersWithPatchedTickets({ callback: vi.fn(), signal });
+    expect.soft(await read.catch((error: unknown) => error)).toMatchObject({ name: 'AbortError' });
+    expect(open).not.toHaveBeenCalled();
+});
+
+it.each(['failed open', 'cancelled upgrade'])('preserves an offline scan after a %s', async (step) => {
+    const { manager, ticket, scan } = await useTicketOrders();
+    await scan(ticket, 'patched');
+    const database = manager.database;
+    const version = (await database.get()).version;
+    database.close();
+    const original = window.indexedDB.open.bind(window.indexedDB);
+    const open = vi.spyOn(window.indexedDB, 'open').mockImplementationOnce(name => original(name, step === 'failed open' ? version - 1 : version + 1));
+    const remove = vi.spyOn(window.indexedDB, 'deleteDatabase');
+    onTestFinished(() => {
+        open.mockRestore();
+        remove.mockRestore();
+    });
+    const result = database.get().catch((error: unknown) => error);
+    if (step === 'cancelled upgrade') {
+        database.close();
+        expect(await result).toMatchObject({ name: 'AbortError' });
+    } else {
+        expect.soft(await result).toMatchObject({ code: 'not_supported', human: $t('%PU') });
+    }
+    expect.soft(remove).not.toHaveBeenCalled();
+    // Opening without a version waits for the previous request and exposes the surviving data.
+    const current = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = original(database.databaseName);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    });
+    try {
+        expect.soft(current.version).toBe(version);
+        const transaction = current.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
+        const pending = new WebshopTicketPatchesStore({ database });
+        expect((await pending.get(ticket.secret, transaction))?.scannedAt).toBeTruthy();
+    } finally {
+        current.close();
+    }
 });

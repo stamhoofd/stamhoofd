@@ -207,6 +207,29 @@ it('shows cached rows while clearing an empty offline search with the list flag 
     }
 });
 
+it.each([false, true])('refreshes column totals when another tab adds an order during reconnect (list enabled: %s)', async (enabled) => {
+    const { table, manager, order, sync } = await useTicketOrders(enabled);
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await expect.poll(() => table.totalCount).toBe(2);
+
+    // A write from another tab changes the database without a local fetched event.
+    const store = new OrdersStore({ database: manager.database });
+    sync.mockImplementationOnce(async () => {
+        await store.putAll([order(3)]);
+    });
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    await expect.poll(() => table.totalCount).toBe(3);
+    expect(sync).toHaveBeenCalledTimes(2);
+});
+
 it.each(['search', 'ticket filter'])('recounts all orders when a %s change reconnects after an offline start', async (change) => {
     const { table, grouping, order, receiveOrders, sync, fetcher } = await useTicketOrders();
     sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));

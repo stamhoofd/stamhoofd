@@ -476,3 +476,27 @@ it.each(['request', 'write'])('does not resend a confirmed scan after closing du
     await manager.tickets.trySavePatches();
     expect(request).toHaveBeenCalledOnce();
 });
+
+it.each(['scanner', 'detail'])('reads a scan consistently across a concurrent confirmation in the %s', async (step) => {
+    const { manager, ticket, scan } = await useTicketOrders();
+    await scan(ticket, 'patched');
+    const db = await manager.database.get();
+    const patches = await new WebshopTicketPatchesStore({ database: manager.database }).getAll();
+    const confirmed = (await manager.tickets.get(ticket.secret))!;
+    const store = new WebshopTicketsStore({ database: manager.database });
+    const transaction = db.transaction.bind(db);
+    let write: Promise<TicketPrivate[]> | undefined;
+    const start = vi.spyOn(db, 'transaction').mockImplementationOnce((...args) => {
+        const read = transaction(...args);
+        // Queue the confirmation immediately after the ticket read, before any separate patch read.
+        write = store.putAll([confirmed], { confirmation: { db, patches } });
+        return read;
+    });
+    onTestFinished(() => start.mockRestore());
+    const read = step === 'scanner'
+        ? await manager.tickets.get(ticket.secret)
+        : (await manager.tickets.getForOrder(ticket.orderId))[0];
+    expect(write).toBeDefined();
+    await write;
+    expect(read?.scannedAt).toEqual(confirmed.scannedAt);
+});
