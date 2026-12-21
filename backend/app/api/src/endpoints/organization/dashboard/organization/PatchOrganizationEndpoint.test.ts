@@ -285,21 +285,80 @@ describe('Endpoint.PatchOrganization', () => {
         });
     });
 
-    describe('Impersonation feature flag', () => {
+    describe('Feature flags', () => {
         const patchFeatureFlags = async (
             organization: Organization,
             token: Token,
-            featureFlags: string[],
+            featureFlags: string[] | AutoEncoderPatchType<OrganizationPrivateMetaData>,
         ) => {
             return await patchOrganization({
                 patch: OrganizationStruct.patch({
                     id: organization.id,
-                    privateMeta: OrganizationPrivateMetaData.patch({ featureFlags }),
+                    privateMeta: Array.isArray(featureFlags)
+                        ? OrganizationPrivateMetaData.patch({ featureFlags })
+                        : featureFlags,
                 }),
                 organization,
                 token,
             });
         };
+
+        const add = OrganizationPrivateMetaData.patch({});
+        add.featureFlags.addPut('table-list-view');
+        const remove = OrganizationPrivateMetaData.patch({});
+        remove.featureFlags.addDelete('table-list-view');
+
+        test.each([
+            { action: 'enable', initial: [], flags: ['table-list-view'] },
+            { action: 'disable', initial: ['table-list-view'], flags: [] },
+            { action: 'add', initial: [], flags: add },
+            { action: 'remove', initial: ['table-list-view'], flags: remove },
+        ])('An organization admin cannot $action table-list-view', async ({ initial, flags }) => {
+            const organization = await new OrganizationFactory({}).create();
+            organization.privateMeta.featureFlags = initial;
+            await organization.save();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            await expect(patchFeatureFlags(organization, token, flags)).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
+            await organization.refresh();
+            expect(organization.privateMeta.featureFlags).toEqual(initial);
+        });
+
+        test('Stamhoofd staff with read access cannot enable table-list-view', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                isStamhoofd: true,
+                permissions: Permissions.create({ level: PermissionLevel.Read }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            await patchFeatureFlags(organization, token, add);
+            await organization.refresh();
+            expect(organization.privateMeta.featureFlags).not.toContain('table-list-view');
+        });
+
+        test('A Stamhoofd organization admin can enable and disable table-list-view', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                isStamhoofd: true,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+
+            const enabled = await patchFeatureFlags(organization, token, ['table-list-view']);
+            expect(enabled.body.privateMeta?.featureFlags).toEqual(['table-list-view']);
+
+            const disabled = await patchFeatureFlags(organization, token, remove);
+            expect(disabled.body.privateMeta?.featureFlags).toEqual([]);
+        });
 
         test('An organization admin cannot enable impersonation', async () => {
             const organization = await new OrganizationFactory({}).create();
@@ -317,9 +376,9 @@ describe('Endpoint.PatchOrganization', () => {
             expect(updated?.privateMeta.featureFlags).not.toContain('impersonation');
         });
 
-        test('An organization admin can change other feature flags while impersonation stays enabled', async () => {
+        test('An organization admin can change other feature flags while restricted flags stay enabled', async () => {
             const organization = await new OrganizationFactory({}).create();
-            organization.privateMeta.featureFlags = ['impersonation'];
+            organization.privateMeta.featureFlags = ['impersonation', 'table-list-view'];
             await organization.save();
 
             const user = await new UserFactory({
@@ -330,10 +389,12 @@ describe('Endpoint.PatchOrganization', () => {
 
             const response = await patchFeatureFlags(organization, token, [
                 'impersonation',
+                'table-list-view',
                 'other-flag',
             ]);
             expect(response.body.privateMeta?.featureFlags).toEqual([
                 'impersonation',
+                'table-list-view',
                 'other-flag',
             ]);
         });

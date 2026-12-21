@@ -118,15 +118,6 @@
                 </h3>
             </STListItem>
 
-            <STCheckboxListItem
-                v-if="!platform.config.featureFlags.includes('table-list-view')"
-                data-testid="table-list-view-checkbox"
-                :title="$t('%aGA')"
-                :description="$t('%aFo')"
-                :model-value="getFeatureFlag('table-list-view')"
-                @update:model-value="setFeatureFlag('table-list-view', $event)"
-            />
-
             <STListItem v-if="!!STAMHOOFD.domains.webshop" :selectable="true" element-name="label" data-testid="webshop-orders-excel-export-ui-checkbox">
                 <template #left>
                     <Checkbox :model-value="getFeatureFlag('webshop-orders-excel-export-ui')" @update:model-value="setFeatureFlag('webshop-orders-excel-export-ui', !!$event)" />
@@ -211,6 +202,15 @@
             </h2>
 
             <STList>
+                <STCheckboxListItem
+                    v-if="!platform.config.featureFlags.includes('table-list-view')"
+                    data-testid="table-list-view-checkbox"
+                    :title="$t('%aGA')"
+                    :description="$t('%aFo')"
+                    :model-value="getFeatureFlag('table-list-view')"
+                    @update:model-value="setFeatureFlag('table-list-view', $event)"
+                />
+
                 <STListItem :selectable="true" element-name="label">
                     <template #left>
                         <Checkbox v-model="invoicesEnabled" />

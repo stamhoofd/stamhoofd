@@ -426,6 +426,8 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         await adminPage.getByText('Experimenten', { exact: true }).first().click();
 
         const labsView = adminPage.locator('div.popup.focused').last().getByTestId('save-view');
+        await expect(labsView).toBeVisible();
+        await expect(labsView.getByTestId('table-list-view-checkbox')).toHaveCount(0);
         await labsView.getByTestId('webshop-orders-excel-export-ui-checkbox').getByTestId('checkbox').click();
         await labsView.getByTestId('save-button').click();
         await expect(adminPage.getByTestId('save-view')).toHaveCount(0);
@@ -461,7 +463,7 @@ test.describe('Webshop order list @table-list-view', () => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
     });
 
-    test('enables list view in Experiments and switches back to the existing columns', async ({ page }) => {
+    test('a Stamhoofd admin enables list view in Experiments and switches back to the existing columns', async ({ page }) => {
         test.slow();
         const organization = await createWebshopOrganization('OrderList');
         const { webshop } = await TestWebshops.create({
@@ -472,7 +474,12 @@ test.describe('Webshop order list @table-list-view', () => {
         });
         await new OrderFactory({ webshop, firstName: 'Bob', lastName: 'Peeters' }).create();
         await new OrderFactory({ webshop, firstName: 'Jane', lastName: 'Janssens' }).create();
-        await loginAs({ page, user: await createAdmin(organization) });
+        const admin = await new UserFactory({
+            organization,
+            isStamhoofd: true,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        await loginAs({ page, user: admin });
         await openWebshopOrders(page, organization, webshop.meta.name);
         await expect(page.getByTestId('table-head')).toBeVisible();
         await expect(page.getByTestId('table-list')).toHaveCount(0);
