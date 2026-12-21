@@ -306,7 +306,9 @@ test.describe('Payment breakdown (organization mode) @payment-breakdown', () => 
         const table = new TableHelper(page);
         await table.waitForFirstRow();
         await table.toggleSelectAllRows();
+        const request = page.waitForRequest(req => new URL(req.url()).pathname.endsWith('/payments/breakdown'));
         await table.clickAction('Statistieken');
+        expect((await request).method()).toBe('POST');
 
         const breakdownView = page.getByTestId('save-view').last();
         await expect(breakdownView.getByText(/€\s*90\b/).first()).toBeVisible();

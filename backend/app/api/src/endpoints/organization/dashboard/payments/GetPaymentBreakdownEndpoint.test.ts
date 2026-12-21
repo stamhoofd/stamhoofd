@@ -54,6 +54,7 @@ import { exportSlice } from '../../../../../tests/helpers/ExportSlice.js';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import { GetPaymentEndpoint } from '../../shared/GetPaymentEndpoint.js';
 import { GetPaymentBreakdownEndpoint } from './GetPaymentBreakdownEndpoint.js';
+import { PostPaymentBreakdownEndpoint } from './PostPaymentBreakdownEndpoint.js';
 import { SessionService } from '../../../../services/SessionService.js';
 
 /**
@@ -280,6 +281,41 @@ describe('Endpoint.GetPaymentBreakdownEndpoint', () => {
     };
 
     describe('The three ways a selection is split up', () => {
+        test('accepts a selection of 1001 payment IDs in the request body', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await createFinanceUser(organization);
+            const item = await createRegistrationItem(organization, {
+                price: 40_00,
+                groupId: 'group-a',
+                groupName: 'Kapoenen',
+                priceName: 'Standaardtarief',
+            });
+            const payment = await createPayment(organization, {
+                items: [[item, 40_00]],
+                method: PaymentMethod.PointOfSale,
+            });
+            const token = await SessionService.createSession(user);
+            const ids = Array.from({ length: 1_000 }, () => crypto.randomUUID());
+            const request = Request.post({
+                path: '/payments/breakdown',
+                host: organization.getApiHost(),
+                headers: { authorization: 'Bearer ' + token.accessToken },
+                body: new BreakdownRequest({
+                    filter: { $or: [{ id: { $in: ids } }, { id: { $in: [payment.id] } }] },
+                    search: null,
+                    path: [],
+                    narrowFilter: null,
+                }),
+            });
+            const response = await testServer.test<PaymentBreakdown>(
+                new PostPaymentBreakdownEndpoint(),
+                request,
+            );
+            expect(response.status).toBe(200);
+            expect(response.body.paymentCount).toBe(1);
+            expect(response.body.price).toBe(40_00);
+        });
+
         test('per account, per category and per article', async () => {
             const organization = await new OrganizationFactory({}).create();
             const user = await createFinanceUser(organization);

@@ -61,7 +61,7 @@ export function useTableSelection<Value extends TableListable>(
     const markedRowsAreSelected = ref(true);
 
     const matchingSelection = computed(() => {
-        if (!props.tableObjectFetcher.objectFetcher.preserveExplicitSelection) {
+        if (props.tableObjectFetcher.objectFetcher.preserveExplicitSelection !== 'server') {
             return null;
         }
         const total = props.tableObjectFetcher.totalFilteredCount;
@@ -149,7 +149,7 @@ export function useTableSelection<Value extends TableListable>(
                 if (props.tableObjectFetcher.totalFilteredCount === props.tableObjectFetcher.objects.length) {
                     const map = new Set(props.tableObjectFetcher.objects.map(i => i.id));
                     // Little optimization where we remove all marked rows that are not in the current rows - as this won't make sense
-                    if (customMarkedRowsSelected || !props.tableObjectFetcher.objectFetcher.preserveExplicitSelection) {
+                    if (customMarkedRowsSelected || props.tableObjectFetcher.objectFetcher.preserveExplicitSelection !== 'server') {
                         customMarkedRows = customMarkedRows.filter(r => map.has(r.id));
                     }
                     forceFilter = false;
@@ -168,7 +168,7 @@ export function useTableSelection<Value extends TableListable>(
                 customMarkedRowsSelected = true;
             }
 
-            const idFilter = getSelectionIdFilter(customMarkedRows, props.tableObjectFetcher.objectFetcher.preserveExplicitSelection);
+            const idFilter = getSelectionIdFilter(customMarkedRows, !!props.tableObjectFetcher.objectFetcher.preserveExplicitSelection);
             const filter = customMarkedRowsSelected
                 ? (forceFilter ? mergeFilters([idFilter, props.tableObjectFetcher.filter]) : idFilter)
                 : mergeFilters([props.tableObjectFetcher.filter, customMarkedRows.length ? { $not: idFilter } : null]);

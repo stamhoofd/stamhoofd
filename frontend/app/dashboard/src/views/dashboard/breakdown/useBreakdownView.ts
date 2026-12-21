@@ -55,6 +55,7 @@ export function useBreakdownView<T extends PaymentBreakdown | BalanceItemBreakdo
      * The url of the endpoint that breaks these objects down, e.g. '/payments/breakdown'.
      */
     endpoint: string;
+    method?: 'GET' | 'POST';
     decoder: Decoder<T>;
     exportType: ExcelExportType;
     /**
@@ -163,16 +164,16 @@ export function useBreakdownView<T extends PaymentBreakdown | BalanceItemBreakdo
         errors.errorBox = null;
 
         try {
+            const request = new BreakdownRequest({
+                filter: props.filter,
+                search: props.search,
+                path: props.path,
+                narrowFilter: props.narrowFilter,
+            });
             const response = await context.value.authenticatedServer.request({
-                method: 'GET',
+                ...(options.method === 'POST' ? { method: 'POST' as const, body: request } : { method: 'GET' as const, query: request }),
                 path: options.endpoint,
                 decoder: options.decoder,
-                query: new BreakdownRequest({
-                    filter: props.filter,
-                    search: props.search,
-                    path: props.path,
-                    narrowFilter: props.narrowFilter,
-                }),
                 shouldRetry: false,
                 owner,
                 // Reading every object of a large selection takes a while

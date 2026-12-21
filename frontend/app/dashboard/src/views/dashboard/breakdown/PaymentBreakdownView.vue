@@ -165,6 +165,7 @@ const props = withDefaults(
 const loaders = useBreakdownViewLoaders();
 const { breakdown, loading, exporting, errors, canExport, canExportWithoutBreakdown, amountMessage, startExport, openTable, tabs, tab, visibleGroups, hasClosedGroups, openGroup } = useBreakdownView<PaymentBreakdown>(props, {
     endpoint: '/payments/breakdown',
+    method: 'POST',
     decoder: PaymentBreakdown as Decoder<PaymentBreakdown>,
     exportType: ExcelExportType.Payments,
     exportSortKey: 'paidAt',

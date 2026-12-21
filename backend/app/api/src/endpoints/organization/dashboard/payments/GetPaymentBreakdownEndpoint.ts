@@ -74,6 +74,10 @@ export class GetPaymentBreakdownEndpoint extends Endpoint<Params, Query, Body, R
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        return GetPaymentBreakdownEndpoint.breakdown(request.query);
+    }
+
+    static async breakdown(query: BreakdownRequest) {
         await Context.setOrganizationScope();
         const { user } = await Context.authenticate();
 
@@ -87,13 +91,13 @@ export class GetPaymentBreakdownEndpoint extends Endpoint<Params, Query, Body, R
             throw Context.auth.error();
         }
 
-        const builder = new PaymentBreakdownBuilder(request.query.path);
+        const builder = new PaymentBreakdownBuilder(query.path);
         const stripeAccounts = new StripeAccountCache();
 
         await streamForBreakdown<PaymentGeneral>({
             userId: user.id,
-            filter: request.query.readFilter,
-            search: request.query.search,
+            filter: query.readFilter,
+            search: query.search,
             count: async (countRequest) => {
                 return await (await GetPaymentsEndpoint.buildQuery(countRequest)).count();
             },
@@ -112,6 +116,6 @@ export class GetPaymentBreakdownEndpoint extends Endpoint<Params, Query, Body, R
             },
         });
 
-        return new Response(builder.build(request.query.filter));
+        return new Response(builder.build(query.filter));
     }
 }

@@ -1,6 +1,7 @@
 import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { getPaymentsObjectFetcher } from '@stamhoofd/components/fetchers/usePaymentsObjectFetcher.ts';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import { useTableSelection, VisibleRow } from '@stamhoofd/components/tables/useTableSelection';
@@ -206,6 +207,30 @@ test('opens refund only for selected payments in the search', async () => {
     expect(present).toHaveBeenCalledOnce();
     const view = await present.mock.calls[0][0].components[0].properties.promise();
     expect(view.properties.payments).toEqual([match]);
+});
+
+test.each([PaymentMethod.Transfer, PaymentMethod.Bancontact])('rejects a selection with only ineligible payments (%s) before confirmation', async (method) => {
+    const request = vi.fn();
+    const app = createApp({});
+    app.provide('$context', { authenticatedServer: { request } });
+    const mark = app.runWithContext(() => useMarkPaymentsPaid());
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(false);
+    const error = vi.spyOn(Toast, 'error');
+    const show = vi.spyOn(Toast.prototype, 'show').mockImplementation(function (this: Toast) {
+        return this;
+    });
+    onTestFinished(() => {
+        confirm.mockRestore();
+        error.mockRestore();
+        show.mockRestore();
+    });
+    const online = method === PaymentMethod.Bancontact;
+    const payment = PaymentGeneral.create({ method, price: online ? 12_5000 : 0, status: PaymentStatus.Created });
+    expect(await mark([payment])).toBe(false);
+    expect(error).toHaveBeenCalledExactlyOnceWith(online ? $t('%MX') : $t('Je kan de betaalstatus van een betaling van nul euro niet wijzigen.'));
+    expect(show).toHaveBeenCalledOnce();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
 });
 
 test.each([true, false])('submits exactly the non-zero manual payments in a mixed selection (paid: %s)', async (paid) => {
