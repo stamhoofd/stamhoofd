@@ -29,6 +29,7 @@ import { bottomSheetSurfaceKey, type BottomSheetSurface, type BottomSheetSurface
 import { getKeyboardViewport, getOverlaidKeyboardHeight, getVirtualKeyboard, type KeyboardViewport } from './KeyboardViewport.js';
 import { type ComponentWithProperties, useCurrentComponent } from './ComponentWithProperties';
 import ComponentWithPropertiesInstance from './ComponentWithPropertiesInstance.js';
+import { navigationSizeAnimatorKey, type NavigationSizeAnimator } from './NavigationSizeAnimator.js';
 import type { PopOptions } from './PopOptions';
 import { useFocused, usePop } from './utils/navigationHooks';
 import { reportNavigationException } from './utils/reportNavigationException.js';
@@ -87,6 +88,79 @@ provide('reactive_navigation_pop', async (options?: PopOptions) => {
 
 provide('reactive_navigation_can_pop', false);
 provide('reactive_navigation_can_dismiss', true);
+
+/** Height changes of the views take as long and follow the same curve as in a sheet on desktop. */
+const sizeAnimationDuration = 250;
+const sizeAnimationEasing = 'cubic-bezier(0.4, 0, 0.2, 1)';
+
+/**
+ * Animates height changes of the navigation controller in the sheet (a push, a pop, or content that loads) by moving the
+ * sheet instead of animating its height, which would lay out the page in every frame. The sheet sits at the bottom of
+ * the screen, so this looks the same. Taller: the controller gets its new height at once, and the sheet slides up from
+ * where its top was. Shorter: the sheet slides down with its old height, and gets the new height when it arrives. In
+ * between only the `translate` of the surface changes, as a Web Animation that the browser runs off the main thread. The
+ * gestures move the sheet with `transform`, which adds to it.
+ */
+const sizeAnimator: NavigationSizeAnimator = {
+    animate({ element, to, apply, done }) {
+        const surfaceElement = getSurfaceElement();
+        if (!surfaceElement || !surfaceElement.contains(element)) {
+            return null;
+        }
+        const fromHeight = element.offsetHeight;
+        const fromSheetHeight = surfaceElement.offsetHeight;
+        apply(to);
+        // The sheet can be shorter than its content, e.g. at its maximum height
+        const toSheetHeight = surfaceElement.offsetHeight;
+        const distance = toSheetHeight - fromSheetHeight;
+        if (Math.abs(distance) < 0.5) {
+            done();
+            return () => {};
+        }
+        const sheetHeightWhileAnimating = Math.max(fromSheetHeight, toSheetHeight);
+        // What the sheet adds to the height of the controller, e.g. padding. Measured at the shorter end, where the
+        // maximum height of the sheet does not cut it off.
+        const extraHeight = distance > 0 ? fromSheetHeight - fromHeight : toSheetHeight - to.height;
+        if (distance < 0) {
+            apply({ width: to.width, height: fromHeight });
+        }
+        const animation = surfaceElement.animate(
+            distance > 0
+                ? [{ translate: `0 ${distance}px` }, { translate: '0 0' }]
+                : [{ translate: '0 0' }, { translate: `0 ${-distance}px` }],
+            { duration: sizeAnimationDuration, easing: sizeAnimationEasing, fill: 'forwards' },
+        );
+        let running = true;
+        animation.onfinish = () => {
+            if (!running) {
+                return;
+            }
+            running = false;
+            if (distance < 0) {
+                // In the same frame as the end of the animation, so the sheet does not move
+                apply(to);
+            }
+            animation.cancel();
+            done();
+        };
+        return () => {
+            if (!running) {
+                return;
+            }
+            running = false;
+            // The sheet gets the height it is drawn with, so it stays where it is
+            const visibleSheetHeight = sheetHeightWhileAnimating - translateYOf(surfaceElement);
+            apply({ width: to.width, height: visibleSheetHeight - extraHeight });
+            animation.cancel();
+        };
+    },
+};
+provide(navigationSizeAnimatorKey, sizeAnimator);
+
+function translateYOf(element: HTMLElement) {
+    const [, y] = getComputedStyle(element).translate.split(' ');
+    return y ? Number.parseFloat(y) || 0 : 0;
+}
 
 function getSurfaceElement() {
     return sheet.value?.surface ?? null;
@@ -612,8 +686,8 @@ defineExpose({
 </script>
 
 <style lang="scss" scoped>
-// The look of the sheet comes from the surface component. This only stacks it like other modals and animates
-// height changes of the views inside it, as in a sheet on desktop.
+// The look of the sheet comes from the surface component. This only stacks it like other modals. Height changes of the
+// views inside it are animated by sizeAnimator.
 .bottom-sheet {
     z-index: 10000;
 
@@ -624,14 +698,18 @@ defineExpose({
     }
 
     :deep(.navigation-controller) {
-        transition:
-            height 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-            width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
         // During a push or pop the views slide sideways and the leaving view keeps its height while the controller
         // animates to the new one. Without clipping they overflow into the scrolling content of the sheet, which then
         // shows scrollbars and can change its scroll position halfway through the animation.
         overflow: hidden;
         overflow: clip;
+    }
+
+    // Navigation controllers inside the views of the sheet animate their size like in a sheet on desktop
+    :deep(.navigation-controller .navigation-controller) {
+        transition:
+            height 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+            width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     }
 }
 </style>

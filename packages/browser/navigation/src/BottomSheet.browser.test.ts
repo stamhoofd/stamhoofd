@@ -6,7 +6,7 @@ import { bottomSheetSurfaceKey } from './BottomSheetSurface.js';
 import { ComponentWithProperties } from './ComponentWithProperties.js';
 import { HistoryManager } from './HistoryManager.js';
 import ModalStackComponent from './ModalStackComponent.vue';
-import { useDismiss, usePop, useShow } from './utils/navigationHooks.js';
+import { useContentState, useDismiss, usePop, useShow } from './utils/navigationHooks.js';
 
 const phone = { width: 390, height: 700 };
 const headerHeight = 60;
@@ -70,6 +70,23 @@ const DetailView = defineComponent({
     },
 });
 
+/** Shows its content when the test calls it: a view that loads, like an async component. */
+let showLoadedContent: (() => void) | null = null;
+
+/** Has no content until showLoadedContent: only a short placeholder, which the sheet must not shrink to. */
+const LoadingDetailView = defineComponent({
+    setup() {
+        const setHasContent = useContentState();
+        const loaded = ref(false);
+        setHasContent(false);
+        showLoadedContent = () => {
+            loaded.value = true;
+            setHasContent(true);
+        };
+        return () => h('div', { 'data-testid': 'detail-view', 'style': { height: loaded.value ? `${detailHeight.tall}px` : '50px', background: 'white' } }, 'Detail');
+    },
+});
+
 const SheetView = defineComponent({
     props: {
         allowClose: { type: Boolean, default: true },
@@ -88,6 +105,7 @@ const SheetView = defineComponent({
             'style': { background: 'white' },
             'onDismissWithoutAnimation': () => dismiss({ animated: false }),
             'onShowDetail': (event: CustomEvent<number>) => show(new ComponentWithProperties(DetailView, { height: event.detail })),
+            'onShowLoadingDetail': () => show(new ComponentWithProperties(LoadingDetailView)),
         }, [
             h('div', { 'data-testid': 'header', 'style': { height: `${headerHeight}px` } }, 'Leeftijdsgroep'),
             h('div', { 'data-testid': 'scroller', 'style': { height: `${scrollerHeight}px`, overflowY: 'auto', overscrollBehavior: 'contain' } }, [
@@ -132,6 +150,7 @@ afterEach(async () => {
     restoreVirtualKeyboard?.();
     restoreVirtualKeyboard = null;
     confirmations = [];
+    showLoadedContent = null;
     app?.unmount();
     host?.remove();
     app = null;
@@ -405,6 +424,14 @@ function spyOnLayoutReads() {
 function expectMonotonic(values: number[], direction: 1 | -1) {
     for (let i = 1; i < values.length; i++) {
         expect((values[i] - values[i - 1]) * direction, `frame ${i} of ${values.map(v => v.toFixed(1)).join(', ')}`).toBeGreaterThanOrEqual(-0.5);
+    }
+}
+
+/** The top of the sheet never moves faster than `max` px per ms between two frames, so it does not jump. */
+function expectNoJumpsOfTop(frames: FrameSample[], max: number) {
+    for (let i = 1; i < frames.length; i++) {
+        const speed = Math.abs(frames[i].top - frames[i - 1].top) / Math.max(1, frames[i].time - frames[i - 1].time);
+        expect(speed, `frame ${i} of ${frames.map(frame => frame.top.toFixed(1)).join(', ')}`).toBeLessThanOrEqual(max);
     }
 }
 
@@ -951,6 +978,143 @@ describe('BottomSheet', () => {
         expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
         expect(frames.every(frame => frame.scrollTop === 0 && frame.offset === 0)).toBe(true);
         expectMonotonic(frames.map(frame => frame.top), -direction as 1 | -1);
+    });
+
+    test.each([
+        ['a shorter view', detailHeight.short],
+        ['a taller view', detailHeight.tall],
+    ])('moves to the height of %s as one animation of the browser, without reading the layout or writing styles in between', async (_, height) => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const surface = query('surface')!;
+        const controller = surface.querySelector<HTMLElement>('.navigation-controller')!;
+        const animate = vi.spyOn(surface, 'animate');
+
+        query('sheet-view')!.dispatchEvent(new CustomEvent('show-detail', { detail: height }));
+        await expect.poll(() => animate.mock.results.length).toBe(1);
+        const animation = animate.mock.results[0].value as Animation;
+        const observer = new MutationObserver(() => undefined);
+        observer.observe(surface, { attributes: true });
+        observer.observe(controller, { attributes: true });
+        let frames = 0;
+        const writes: string[] = [];
+        const reads: Record<string, number> = {};
+        // Everything that happens before a frame in which the animation still runs, happened while it ran
+        for (;;) {
+            const spy = spyOnLayoutReads();
+            await nextFrame();
+            const frameReads = spy.restore();
+            const frameWrites = observer.takeRecords().map(record => `${(record.target as HTMLElement).dataset.testid ?? 'controller'} ${record.attributeName}`);
+            if (animation.playState !== 'running') {
+                break;
+            }
+            frames++;
+            writes.push(...frameWrites);
+            for (const [name, count] of Object.entries(frameReads)) {
+                reads[name] = (reads[name] ?? 0) + count;
+            }
+        }
+        observer.disconnect();
+
+        // At least one frame was measured while the animation ran; headless browsers draw few frames
+        expect(frames).toBeGreaterThan(0);
+        expect(reads).toEqual({});
+        expect(writes).toEqual([]);
+        // Only the translate of the sheet moves, from where its top was to where it ends
+        const keyframes = animate.mock.calls[0][0] as Keyframe[];
+        expect(keyframes.map(keyframe => keyframe.translate)).toEqual(height > sheetHeight
+            ? [`0 ${height - sheetHeight}px`, '0 0']
+            : ['0 0', `0 ${sheetHeight - height}px`]);
+
+        await expect.poll(() => controller.style.height).toBe('');
+        expect(animate).toHaveBeenCalledTimes(1);
+        expect(surface.getAnimations()).toEqual([]);
+        expect(surface.getBoundingClientRect().height).toBe(height);
+        expect(surface.getBoundingClientRect().bottom).toBe(phone.height);
+    });
+
+    test.each([
+        ['a shorter view', detailHeight.short],
+        ['a taller view', detailHeight.tall],
+        ['a view taller than the sheet can get', phone.height + 200],
+    ])('stays where it is drawn when a pop interrupts the height animation of a push to %s', async (_, height) => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const surface = query('surface')!;
+        const controller = surface.querySelector<HTMLElement>('.navigation-controller')!;
+        const animate = vi.spyOn(surface, 'animate');
+
+        const stop = recordFrames();
+        query('sheet-view')!.dispatchEvent(new CustomEvent('show-detail', { detail: height }));
+        await expect.poll(() => animate.mock.results.length).toBe(1);
+        await sleep(100);
+        const topBefore = surface.getBoundingClientRect().top;
+        const heightBefore = controller.style.height;
+        query('detail-view')!.dispatchEvent(new CustomEvent('pop-detail'));
+        // The pop freezes the height that is drawn before the next frame, so the sheet is still where it was
+        for (let i = 0; i < 100 && controller.style.height === heightBefore; i++) {
+            await Promise.resolve();
+        }
+        expect(controller.style.height).not.toBe(heightBefore);
+        expect(Math.abs(surface.getBoundingClientRect().top - topBefore)).toBeLessThan(1);
+        await expect.poll(() => query('detail-view')).toBeNull();
+        await expect.poll(() => surface.getAnimations()).toEqual([]);
+        await nextFrame();
+        const frames = stop();
+
+        expect(surface.getBoundingClientRect().height).toBe(sheetHeight);
+        expect(frames.every(frame => frame.offset === 0)).toBe(true);
+        // The height animates by at most 260px in 250ms, at most about 2.5 px per ms on this curve
+        expectNoJumpsOfTop(frames, 4);
+    });
+
+    test('pushes and pops a view of the same height without animating the sheet', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const surface = query('surface')!;
+        const controller = surface.querySelector<HTMLElement>('.navigation-controller')!;
+        const animate = vi.spyOn(surface, 'animate');
+        const errors: unknown[] = [];
+        const onError = (event: ErrorEvent) => errors.push(event.error);
+        window.addEventListener('error', onError);
+
+        query('sheet-view')!.dispatchEvent(new CustomEvent('show-detail', { detail: sheetHeight }));
+        await expect.poll(() => query('sheet-view')).toBeNull();
+        await expect.poll(() => controller.style.height).toBe('');
+        expect(surface.getBoundingClientRect().height).toBe(sheetHeight);
+
+        query('detail-view')!.dispatchEvent(new CustomEvent('pop-detail'));
+        await expect.poll(() => query('detail-view')).toBeNull();
+        await expect.poll(() => controller.style.height).toBe('');
+        window.removeEventListener('error', onError);
+
+        expect(errors).toEqual([]);
+        expect(animate).not.toHaveBeenCalled();
+        expect(surface.getBoundingClientRect().height).toBe(sheetHeight);
+    });
+
+    test('keeps its height while a pushed view loads, and moves up to its content when it arrives', async () => {
+        const stack = await mount();
+        await presentSheet(stack);
+        const surface = query('surface')!;
+        const controller = surface.querySelector<HTMLElement>('.navigation-controller')!;
+
+        const stop = recordFrames();
+        query('sheet-view')!.dispatchEvent(new CustomEvent('show-loading-detail'));
+        await expect.poll(() => query('detail-view')).not.toBeNull();
+        // The content arrives while the view slides in
+        await sleep(150);
+        showLoadedContent!();
+        await expect.poll(() => query('sheet-view')).toBeNull();
+        await expect.poll(() => controller.style.height).toBe('');
+        await nextFrame();
+        const frames = stop();
+
+        expect(surface.getBoundingClientRect().height).toBe(detailHeight.tall);
+        expect(Math.min(...frames.map(frame => frame.height))).toBeGreaterThanOrEqual(sheetHeight);
+        expect(frames.every(frame => frame.offset === 0)).toBe(true);
+        expectMonotonic(frames.map(frame => frame.top), -1);
+        expectNoJumpsOfTop(frames, 4);
     });
 
     test('springs back from a stretch at the end of the content without a jump', async () => {

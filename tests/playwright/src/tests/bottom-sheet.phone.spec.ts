@@ -3,7 +3,7 @@ import { setup, test } from '../test-fixtures/base.js';
 setup();
 
 // other imports
-import type { Locator, Page, TestInfo } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { WorkerData } from '../helpers/index.js';
 
@@ -206,7 +206,7 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         expect((await field.boundingBox())!.y).toBeGreaterThanOrEqual(100);
     });
 
-    test('pushes and pops a view without scrollbars or jumps', async ({ page }, testInfo) => {
+    test('pushes and pops a view without scrollbars or jumps', async ({ page }) => {
         // NavigationController does not animate with reduced motion, and this test is about the animation
         expect(await prefersReducedMotion(page)).toBe(false);
         const sheet = page.getByRole('dialog');
@@ -220,7 +220,7 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         const heightAfterPush = await controllerHeight(page);
         // The views have different heights, so the height of the sheet has to animate between them
         expect(heightAfterPush).toBeLessThan(heightBefore - 50);
-        expectHeightAnimation(recording, heightBefore, heightAfterPush, testInfo);
+        expectHeightAnimation(recording, heightBefore, heightAfterPush);
         // The sheet gets shorter: its top only moves down
         expectMonotonic(recording.frames.map(frame => frame.top), 1);
 
@@ -230,7 +230,7 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
         recording = await stopRecording(page);
         await expect(sheet.getByRole('checkbox', { name: 'Kapoenen' })).toBeVisible();
         expect(await controllerHeight(page)).toBe(heightBefore);
-        expectHeightAnimation(recording, heightAfterPush, heightBefore, testInfo);
+        expectHeightAnimation(recording, heightAfterPush, heightBefore);
         expectMonotonic(recording.frames.map(frame => frame.top), -1);
     });
 
@@ -378,18 +378,19 @@ async function waitForOffset(page: Page, expected: number) {
 }
 
 type FrameSample = { top: number; offset: number | null; scrollbars: boolean };
-type Recording = { frames: FrameSample[]; transitions: string[]; heights: string[]; transition: string };
+type SheetAnimation = { properties: string[]; duration: unknown };
+type Recording = { frames: FrameSample[]; animations: SheetAnimation[]; heights: string[]; transition: string };
 type RecordingWindow = Window & { recording?: Recording; stopRecording?: () => Recording };
 
 /**
  * Measures the sheet in every animation frame in the page, until stopRecording. Headless WebKit on CI only runs a few
- * frames per second, so it also records the size transitions of the navigation controller: those show that the
- * animation ran, however many frames were measured.
+ * frames per second, so it also records the animations the sheet starts: those show that the animation ran, however
+ * many frames were measured.
  */
 async function recordFrames(page: Page) {
     await page.evaluate(() => {
         const frames: FrameSample[] = [];
-        const transitions: string[] = [];
+        const animations: SheetAnimation[] = [];
         // The heights NavigationController sets on itself: the old height, the new one, then none once it is done
         const heights: string[] = [];
         const controller = document.querySelector<HTMLElement>('[role=dialog] .navigation-controller')!;
@@ -400,14 +401,16 @@ async function recordFrames(page: Page) {
             }
         });
         observer.observe(controller, { attributes: true, attributeFilter: ['style'] });
-        (window as RecordingWindow).recording = { frames, transitions, heights, transition };
-        const onTransition = (event: TransitionEvent) => {
-            if (event.target instanceof HTMLElement && event.target.classList.contains('navigation-controller')) {
-                transitions.push(`${event.type}:${event.propertyName}`);
-            }
+        (window as RecordingWindow).recording = { frames, animations, heights, transition };
+        const dialog = document.querySelector<HTMLElement>('[role=dialog]')!;
+        dialog.animate = function (keyframes, options) {
+            const list = (Array.isArray(keyframes) ? keyframes : [keyframes ?? {}]) as Record<string, unknown>[];
+            animations.push({
+                properties: [...new Set(list.flatMap(keyframe => Object.keys(keyframe)))].filter(key => !['offset', 'easing', 'composite'].includes(key)),
+                duration: typeof options === 'object' ? options.duration : options,
+            });
+            return HTMLElement.prototype.animate.call(this, keyframes, options);
         };
-        document.addEventListener('transitionrun', onTransition, true);
-        document.addEventListener('transitionend', onTransition, true);
         let request = 0;
         const sample = () => {
             const sheet = document.querySelector<HTMLElement>('[role=dialog]');
@@ -427,9 +430,8 @@ async function recordFrames(page: Page) {
         (window as RecordingWindow).stopRecording = () => {
             cancelAnimationFrame(request);
             observer.disconnect();
-            document.removeEventListener('transitionrun', onTransition, true);
-            document.removeEventListener('transitionend', onTransition, true);
-            return { frames, transitions, heights, transition };
+            delete (dialog as Partial<HTMLElement>).animate;
+            return { frames, animations, heights, transition };
         };
     });
 }
@@ -459,26 +461,19 @@ async function waitForNavigationAnimation(page: Page) {
     await expect.poll(state, { timeout: 15_000 }).toEqual({ classes: [''], height: '' });
 }
 
-/** Frames rendered during the animation that are needed to see the height transition run. */
-const framesToSeeTransition = 6;
-
 /**
- * The navigation controller animated its height from `from` to `to`: it fixed its old height, set the new one while its
- * height has a transition, and let go again at the end. Every measured frame has no scrollbars and no offset.
- * When the page rendered enough frames, the transition events must also be there.
+ * The sheet animated the height of the navigation controller from `from` to `to`: the controller fixed its old height,
+ * set the new one, and let go again at the end. In between, the sheet moved with one animation of its `translate`,
+ * which the browser runs off the main thread, instead of a transition of the height. Every measured frame has no
+ * scrollbars and no offset of a gesture.
  */
-function expectHeightAnimation(recording: Recording, from: number, to: number, testInfo: TestInfo) {
-    const { frames, transitions, heights, transition } = recording;
-    // A height transition with a duration that is not zero
-    expect(transition).toMatch(/(^|, )height (?!0s)[\d.]+m?s/);
+function expectHeightAnimation(recording: Recording, from: number, to: number) {
+    const { frames, animations, heights, transition } = recording;
+    expect(transition).not.toMatch(/height/);
+    expect(animations).toEqual([{ properties: ['translate'], duration: 250 }]);
     expect(heights).toEqual([`${from}px`, `${to}px`, '']);
     expect(frames.filter(frame => frame.scrollbars)).toEqual([]);
     expect(frames.every(frame => frame.offset === 0)).toBe(true);
-    if (frames.length >= framesToSeeTransition) {
-        expect(transitions).toEqual(expect.arrayContaining(['transitionrun:height', 'transitionend:height']));
-    } else {
-        testInfo.annotations.push({ type: 'slow rendering', description: `${frames.length} frames during the animation, too few to see the height transition` });
-    }
 }
 
 async function stopRecording(page: Page) {

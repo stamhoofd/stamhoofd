@@ -26,6 +26,7 @@ import { computed, defineComponent, unref, type PropType } from 'vue';
 import { ComponentWithProperties, type ComponentWithPropertiesType } from './ComponentWithProperties';
 import FramedComponent from './FramedComponent.vue';
 import { HistoryManager } from './HistoryManager';
+import { navigationSizeAnimatorKey, type NavigationSizeAnimator } from './NavigationSizeAnimator.js';
 import { type PopOptions } from './PopOptions';
 import { type PushOptions } from './PushOptions';
 import { reportNavigationException } from './utils/reportNavigationException.js';
@@ -57,6 +58,10 @@ const NavigationController = defineComponent({
         navigation_currentComponent: {
             default: null,
         },
+        // Animates our size changes instead of the CSS transition, e.g. in a bottom sheet
+        [navigationSizeAnimatorKey]: {
+            default: null,
+        },
     },
     provide() {
         let extra = {};
@@ -75,6 +80,8 @@ const NavigationController = defineComponent({
             reactive_navigationController: this,
             reactive_navigation_show: this.push,
             reactive_navigation_pop: computed(() => this.components.length > 1 ? this.pop : unref(this.reactive_navigation_pop)),
+            // Only for the controller directly inside the container that provides it
+            [navigationSizeAnimatorKey]: null,
             ...extra,
             ...(this.customProvide ?? {}),
         };
@@ -145,6 +152,12 @@ const NavigationController = defineComponent({
             // How often settleSize animated on to a changed size since the last freeze. Limits the
             // animations for content that keeps changing size.
             settleAttempts: 0,
+
+            // Stops the running animation of the size animator where it is drawn
+            stopSizeAnimator: null as (() => void) | null,
+
+            // settleSize was called while the size animator ran: settle once it is done
+            settleAfterSizeAnimator: false,
         };
     },
     computed: {
@@ -288,7 +301,7 @@ const NavigationController = defineComponent({
             // busy device, so this does not unfreeze it halfway and make the size jump.
             setTimeout(() => {
                 // Loading views and newer animations still own their freeze.
-                if (token === this.contentAnimationToken && this.hasContent() && !this.animatingContent && this.isSizeFrozen()) {
+                if (token === this.contentAnimationToken && this.hasContent() && !this.animatingContent && !this.stopSizeAnimator && this.isSizeFrozen()) {
                     console.error('Navigation controller size still frozen!', this);
                     this.unfreezeSize();
                 }
@@ -343,6 +356,11 @@ const NavigationController = defineComponent({
             if (!this.isSizeFrozen()) {
                 return;
             }
+            if (this.stopSizeAnimator) {
+                // The visible size is not the frozen size until the size animator is done
+                this.settleAfterSizeAnimator = true;
+                return;
+            }
             const el = this.$el as HTMLElement;
             const { width, height } = this.measureNaturalSize();
             if (this.settleAttempts >= 3 || (Math.abs(width - el.offsetWidth) <= 1 && Math.abs(height - el.offsetHeight) <= 1)) {
@@ -375,6 +393,57 @@ const NavigationController = defineComponent({
             this.animatingContent = false;
             this.contentTransitionCleanup?.();
             this.contentTransitionCleanup = null;
+            this.stopSizeAnimation();
+        },
+        /**
+         * Animates to the given size with the size animator of the container, if it has one. Returns false when it did
+         * not: the caller then sets the size itself, which the CSS transition animates.
+         */
+        animateSizeWithAnimator(width: number, height: number, done: () => void) {
+            const animator = this[navigationSizeAnimatorKey] as NavigationSizeAnimator | null;
+            if (!animator) {
+                return false;
+            }
+            this.stopSizeAnimation();
+            // The animator can call done before it returns, when the height of the container does not change
+            let finished = false;
+            let stop: (() => void) | null = null;
+            stop = animator.animate({
+                element: this.$el as HTMLElement,
+                to: { width, height },
+                apply: size => this.growSize(size.width, size.height),
+                done: () => {
+                    finished = true;
+                    if (stop && this.stopSizeAnimator === stop) {
+                        this.stopSizeAnimator = null;
+                    }
+                    done();
+                    if (this.settleAfterSizeAnimator) {
+                        this.settleAfterSizeAnimator = false;
+                        // Same conditions as afterEnter
+                        if (this.hasContent() && !this.animatingContent) {
+                            this.settleSize();
+                        }
+                    }
+                },
+            });
+            if (!stop) {
+                return false;
+            }
+            if (!finished) {
+                this.stopSizeAnimator = stop;
+            }
+            return true;
+        },
+        /**
+         * Stops the size animator where it is drawn, which freezes the size that is visible. The caller animates on from
+         * there, or a new navigation does, and settles the size itself.
+         */
+        stopSizeAnimation() {
+            const stop = this.stopSizeAnimator;
+            this.stopSizeAnimator = null;
+            this.settleAfterSizeAnimator = false;
+            stop?.();
         },
         /**
          * Called by a (descendant) component to signal whether it currently renders content.
@@ -463,7 +532,7 @@ const NavigationController = defineComponent({
                     return;
                 }
 
-                this.waitForSizeTransition(token, () => {
+                const complete = () => {
                     if (token !== this.contentAnimationToken) {
                         console.info('Animation interrupted, not unfreezing size');
                         return;
@@ -472,10 +541,15 @@ const NavigationController = defineComponent({
                     if (this.hasContent()) {
                         this.settleSize();
                     }
-                });
+                };
 
+                // Continues from the size that is visible now
+                this.stopSizeAnimation();
                 const { width, height } = this.measureNaturalSize();
-                this.growSize(width, height);
+                if (!this.animateSizeWithAnimator(width, height, complete)) {
+                    this.waitForSizeTransition(token, complete);
+                    this.growSize(width, height);
+                }
             });
         },
         waitForSizeTransition(token: number, complete: () => void) {
@@ -906,7 +980,11 @@ const NavigationController = defineComponent({
                 // First group all the reads before making layout changes
 
                 // The leaving view is positioned absolutely, so this is the size of the entering view
-                const size = this.hasContent() ? this.measureNaturalSize() : null;
+                let size: { width: number; height: number } | null = null;
+                if (this.hasContent()) {
+                    this.stopSizeAnimation();
+                    size = this.measureNaturalSize();
+                }
 
                 const internal = this.getInternalScrollElement(element);
                 let nextInternal = this.nextInternalScrollPosition;
@@ -941,7 +1019,8 @@ const NavigationController = defineComponent({
                 // async component that is still loading), we keep the previous (frozen) size
                 // instead of collapsing to the height of the empty placeholder. The size will be
                 // animated to the real height once the content arrives (see setContentState).
-                if (size) {
+                // afterEnter settles the size, or the size animator once it is done
+                if (size && !this.animateSizeWithAnimator(size.width, size.height, () => {})) {
                     this.growSize(size.width, size.height);
                 }
 
