@@ -33,14 +33,16 @@ export function getRegisterItemMissingData(item: RegisterItem, context: SessionC
         return [];
     }
     const member = item.member;
+    const checkPermissions = context.user ? { user: context.user, level: PermissionLevel.Write } : undefined;
     const scope = {
         scopeGroups: [item.group],
-        // Same as MemberGeneralStep: only a national register number that the current user is allowed to fill in
-        checkPermissions: context.user ? { user: context.user, level: PermissionLevel.Write } : undefined,
+        // Only a national register number that the current user is allowed to fill in for the organization of the activity
+        checkPermissions,
     };
 
-    // With tax certificates, the national register numbers are asked in the tax certificate step, which admins can save without them
-    const taxCertificates = member.isPropertyEnabled('taxCertificates', scope);
+    // With tax certificates, the national register numbers are asked in the tax certificate step, which admins can save without them.
+    // Not scoped to the activity, the same as MemberGeneralStep and EditMemberGeneralBox, which skip the national register number then.
+    const taxCertificates = member.isPropertyEnabled('taxCertificates', { checkPermissions });
     const missing = member.getMissingRequiredProperties(scope)
         .filter(p => !(taxCertificates && (p.property === 'nationalRegisterNumber' || p.property === 'parents.nationalRegisterNumber')))
         .map(p => p.name);
