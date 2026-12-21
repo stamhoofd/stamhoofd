@@ -7,6 +7,8 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
+import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilterTypes';
+import { decodeFilterFromUrl, encodeFilterForUrl } from '@stamhoofd/common-filters/StamhoofdFilterUrl';
 import type { Group, Organization, User } from '@stamhoofd/models';
 import { GroupFactory, MemberFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, RegistrationFactory, RegistrationPeriod, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -119,9 +121,14 @@ test.describe('The filters of an admin with limited rights @filter-limited-admin
             await page.keyboard.press('Escape');
             await expect(page.locator('.positionable-sheet')).toHaveCount(0, { timeout: 500 });
         }).toPass();
-        await expect(page).toHaveURL(new RegExp(seeded.givers.id));
-        // A relation filter keeps the name of each value, for its pill
-        await page.goto(page.url().replace(seeded.givers.id, seeded.kapoenen.id).replace('Givers', 'Kapoenen'));
+        await expect(page).toHaveURL(/[?&]filter=/);
+        const url = new URL(page.url());
+        // A relation filter keeps the name of each value, for its pill. Rison quotes an id that starts with a digit, so
+        // the group changes in the decoded filter, not in the text of the URL.
+        const filter = JSON.stringify(decodeFilterFromUrl(url.searchParams.get('filter')!));
+        expect(filter).toContain(seeded.givers.id);
+        url.searchParams.set('filter', encodeFilterForUrl(JSON.parse(filter.replaceAll(seeded.givers.id, seeded.kapoenen.id).replaceAll('Givers', 'Kapoenen')) as StamhoofdFilter));
+        await page.goto(url.toString());
 
         const errorBox = page.locator('main > .error-box');
         await expect(errorBox).toContainText('Je hebt geen toegang tot leden uit Kapoenen');
