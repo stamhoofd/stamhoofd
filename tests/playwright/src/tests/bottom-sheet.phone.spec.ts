@@ -207,9 +207,6 @@ test.describe('Bottom sheet on a phone @bottom-sheet', () => {
     });
 
     test('pushes and pops a view without scrollbars or jumps', async ({ page }, testInfo) => {
-        // In WebKit on Linux (CI) the height of the sheet sometimes jumps to the new view without a transition, although
-        // the page renders and NavigationController sets both heights: STA-1796 (https://linear.app/stamhoofd/issue/STA-1796)
-        test.fixme(testInfo.project.name === 'phone-webkit', 'Height does not always animate in WebKit on Linux (STA-1796)');
         // NavigationController does not animate with reduced motion, and this test is about the animation
         expect(await prefersReducedMotion(page)).toBe(false);
         const sheet = page.getByRole('dialog');
