@@ -105,6 +105,13 @@ and is no extra tab stop. On touch screens its rows are at least 44 px high. Lik
 its gray background after an arrow key, typing on a hardware keyboard or a mouse hover. A touch hides it again, while Enter
 still chooses the selected row. After Enter, the next view of the sheet shows its selected row right away.
 
+While a finger, pen or mouse button is down, `STMenuItem` and `STCheckboxListItem` show the pressed state of a selectable
+`STListItem` (a darker background that fades out) and shrink their checkbox, like `.checkbox:active`. `usePressed` drives
+this from pointer events: the checkbox of a menu row never gets `:active`, `STCheckboxListItem` skips the controls in its
+slots, and the components do not depend on the touch listener of an app that iOS Safari needs for `:active`. The state
+ends when the pointer lifts, or when the pointer or a scroll moves the row more than 10 px. A row that is not selectable
+as a whole gets the click layer of `STListItem` with the `pressable` class and `data-pressed`.
+
 ### Group headers
 
 Import `STTableGroupHeader` from `@stamhoofd/ui/layout/STTableGroupHeader.vue`. Replace a custom heading button,

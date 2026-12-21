@@ -351,6 +351,33 @@ button.st-list-item {
         opacity: 0.5;
     }
 
+    // A row that is not selectable as a whole, such as STCheckboxListItem, shows the click layer while data-pressed is set
+    &.selectable:not(.is-dragging),
+    &.pressable {
+        &:before {
+            // This is the click layer
+            content: '';
+            position: absolute;
+            top: -2px;
+            left: calc(-1 * var(--added-st-horizontal-padding, 0px));
+            right: calc(-1 * var(--added-st-horizontal-padding, 0px));
+            bottom: -2px;
+            background: var(--color-current-background-shade-darker, #{$color-background-shade-darker});
+            z-index: -1;
+            opacity: 0;
+            pointer-events: none;
+            border-radius: min($border-radius, var(--added-st-horizontal-padding, 0px));
+
+            // Slow fade out
+            transition: opacity 0.4s 0.1s;
+        }
+    }
+
+    &.pressable[data-pressed]:before {
+        opacity: 1;
+        transition: none;
+    }
+
     &.selectable:not(.is-dragging) {
         touch-action: manipulation;
         user-select: none;
@@ -373,24 +400,6 @@ button.st-list-item {
             border-radius: min($border-radius, var(--added-st-horizontal-padding, 0px));
 
             transition: opacity 0.1s;
-        }
-
-        &:before {
-            // This is the click layer
-            content: '';
-            position: absolute;
-            top: -2px;
-            left: calc(-1 * var(--added-st-horizontal-padding, 0px));
-            right: calc(-1 * var(--added-st-horizontal-padding, 0px));
-            bottom: -2px;
-            background: var(--color-current-background-shade-darker, #{$color-background-shade-darker});
-            z-index: -1;
-            opacity: 0;
-            pointer-events: none;
-            border-radius: min($border-radius, var(--added-st-horizontal-padding, 0px));
-
-            // Slow fade out
-            transition: opacity 0.4s 0.1s;
         }
 
         @media (pointer: fine) {

@@ -9,12 +9,14 @@
         :aria-disabled="disabled || undefined"
         :data-active="active && menu?.showsActive.value ? '' : undefined"
         :data-disabled="disabled ? '' : undefined"
+        :data-pressed="pressed ? '' : undefined"
         @mousedown.prevent
+        @pointerdown="onPointerdown"
         @pointermove="onHover"
         @click="onClick"
     >
         <span v-if="check === 'checkbox'" class="checkbox" inert>
-            <STCheckbox :model-value="checked" :disabled="disabled" size="small" />
+            <STCheckbox :model-value="checked" :disabled="disabled" :pressed="pressed" size="small" />
         </span>
         <span v-if="icon" class="item-icon">
             <STIcon :name="icon" size="small" />
@@ -39,6 +41,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, useId, useTemplateRef, watch } from 'vue';
+import { usePressed } from '../hooks/usePressed.ts';
 import STCheckbox from '../inputs/STCheckbox.vue';
 import STIcon from '../typography/STIcon.vue';
 import { useMenu } from './useMenu.ts';
@@ -83,6 +86,8 @@ const id = useId();
 const element = useTemplateRef('element');
 const menu = useMenu();
 const active = computed(() => menu?.activeId.value === id);
+// Also on touch screens, where the selected item has no background
+const { pressed, onPointerdown } = usePressed(() => !props.disabled);
 
 const labelParts = computed(() => props.highlightRange !== undefined ? splitRange(props.label, props.highlightRange) : splitHighlight(props.label, props.highlight));
 
@@ -184,6 +189,26 @@ onBeforeUnmount(() => {
     user-select: none;
     touch-action: manipulation;
     -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+    position: relative;
+    isolation: isolate;
+
+    // The pressed state, like the click layer of a selectable STListItem: it shows at once and fades out
+    &::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        background: $color-background-shade-darker;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.4s 0.1s;
+    }
+
+    &[data-pressed]::before {
+        opacity: 1;
+        transition: none;
+    }
 
     // A comfortable touch target on touch screens. The horizontal padding stays, so the labels line up with the header.
     @media (pointer: coarse) {

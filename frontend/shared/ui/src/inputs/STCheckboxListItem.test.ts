@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { h, ref } from 'vue';
+import { h, nextTick, ref } from 'vue';
 import STCheckboxListItem from './STCheckboxListItem.vue';
 
 // Native clicks: Playwright pointer actions hang while another test file resizes the viewport
@@ -94,4 +94,47 @@ test('always shows the footer, below the content that only shows while checked',
     await expect.element(screen.getByTestId('content')).toBeVisible();
     const content = screen.getByTestId('content').element().getBoundingClientRect();
     expect(screen.getByTestId('footer').element().getBoundingClientRect().top).toBeGreaterThanOrEqual(content.bottom);
+});
+
+function pointer(target: Element, type: string) {
+    target.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', bubbles: true, isPrimary: true }));
+}
+
+const pressed = ['1', 'matrix(0.8, 0, 0, 0.8, 0, 0)'];
+const released = ['0', 'none'];
+
+/** The opacity of the click layer of the row and the transform of the checkbox, once their transitions have finished. */
+async function pressedStyles(screen: ReturnType<typeof render>) {
+    await nextTick();
+    const row = screen.container.querySelector('.st-checkbox-list-item')!;
+    const box = row.querySelector('.checkbox > div > div:first-child')!;
+    const read = () => [getComputedStyle(row, '::before').opacity, getComputedStyle(box).transform];
+    // Reading the styles starts the transitions
+    read();
+    document.getAnimations().forEach(animation => animation.finish());
+    return read();
+}
+
+test.each(['pointerup', 'pointercancel'])('shows a pressed row and checkbox while a finger is on the text or checkbox, until %s', async (end) => {
+    const { screen } = renderItem();
+    expect(await pressedStyles(screen)).toEqual(released);
+
+    for (const target of [screen.container.querySelector('label.text')!, screen.getByRole('checkbox').element()]) {
+        pointer(target, 'pointerdown');
+        expect(await pressedStyles(screen)).toEqual(pressed);
+
+        pointer(target, end);
+        expect(await pressedStyles(screen)).toEqual(released);
+    }
+});
+
+test('shows no pressed state for the controls in its slots, or when disabled', async () => {
+    const { screen } = renderItem({}, true);
+    pointer(screen.getByRole('combobox', { name: 'Voor wie' }).element(), 'pointerdown');
+    pointer(screen.getByTestId('content').element(), 'pointerdown');
+    expect(await pressedStyles(screen)).toEqual(released);
+
+    const disabled = renderItem({ disabled: true });
+    pointer(disabled.screen.container.querySelector('label.text')!, 'pointerdown');
+    expect(await pressedStyles(disabled.screen)).toEqual(released);
 });
