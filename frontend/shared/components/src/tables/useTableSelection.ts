@@ -391,6 +391,7 @@ export function useTableSelection<Value extends TableListable>(
             fetcher,
             getLoadedRows,
             getFilteredCount,
+            isPageCurrent,
             invalidateQuery,
             cachedAllValues: canUseCache ? props.tableObjectFetcher.objects : undefined,
             markedRows: new Map(),

@@ -418,6 +418,43 @@ test.each([false, true, 'first page'])('refreshes the first page when an export 
     await expectDetailNavigation(present, stored);
 });
 
+test.each([false, true])('removes a group scanned in another tab during export (explicit selection: %s)', async (explicit) => {
+    const items = [{ id: 'A', status: 'New' }, { id: 'B', status: 'Completed' }];
+    const { extra, present, tableObjectFetcher: table } = await useTable(true, { enabled: true, items });
+    table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
+    table.objectFetcher.getSortValue = (item, key) => key === 'groupIndex' ? item.status : item.id;
+    table.objectFetcher.requiredFilter = { ticketScanStatus: { $in: ['none'] } };
+    let scanned = false;
+    table.objectFetcher.fetchCount = async () => scanned ? 1 : 2;
+    table.objectFetcher.fetch = async (request, options) => {
+        if (!options?.bulk) {
+            const version = scanned;
+            return { results: scanned ? [items[0]] : items, isCurrent: async () => version === scanned };
+        }
+        if (!request.pageFilter) {
+            return { results: [items[0]], next: new LimitedFilteredRequest({ limit: 1, pageFilter: { id: 'A' } }) };
+        }
+        scanned = true;
+        return { results: [{ ...items[1], name: 'Scanned' }] };
+    };
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    const completed = page.getByRole('heading', { name: 'Group Completed' });
+    await expect.element(completed).toBeVisible();
+    if (explicit) {
+        const rows = document.querySelectorAll<HTMLInputElement>('[data-testid=table-row] input');
+        rows[0].click();
+        rows[1].click();
+    }
+    document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!.click();
+    const { selection } = present.mock.calls.at(-1)![0].components[0].properties;
+    const handler = vi.fn();
+    await new InMemoryTableAction<Item>({ handler }).handle(selection);
+    expect(handler.mock.calls[0][0].map((item: Item) => item.id)).toEqual(['A', 'B']);
+    await expect.element(completed).not.toBeInTheDocument();
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['A']);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+});
+
 test('keeps headings unique while a grouped export waits for its second page', async () => {
     const items = ['A', 'B', 'C', 'D'].map(id => ({ id, status: id === 'D' ? 'Completed' : 'New' }));
     const { extra, present, tableObjectFetcher: table } = await useTable(true, { enabled: true, items });

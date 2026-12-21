@@ -345,13 +345,19 @@ export class WebshopOrdersRepo {
     /**
      * Patch all orders on the server and store the patched orders in the offline database.
      */
-    async putPatches(patches: PatchableArrayAutoEncoder<PrivateOrder>) {
+    async putPatches(patches: PatchableArrayAutoEncoder<PrivateOrder>, onRefreshFailure?: () => void) {
         const orderIds = new Set(patches.getPatches().map(patch => patch.id));
         const payments = await this.store.paymentSnapshot({ orderIds });
         const patched = await this.apiClient.putPatches(patches);
         try {
             return await this.storePatchedOrders(patched, payments);
         } catch (error) {
+            if (onRefreshFailure) {
+                // The server accepted the edit. Keep unverified data out of the editor and the list.
+                reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
+                onRefreshFailure();
+                return [];
+            }
             if (!patches.getPuts().length) {
                 throw error;
             }

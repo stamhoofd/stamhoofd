@@ -268,16 +268,17 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                             break;
                         }
                     }
-                    // The entire first page can be excluded, leaving no selected rows to compare.
-                    if (!membershipChanged && selection.markedRows.size && selection.isPageCurrent) {
-                        membershipChanged = !await selection.isPageCurrent();
-                    }
                     if (!selection.markedRows.size && total !== null && total !== undefined) {
                         membershipChanged ||= total !== fetched.length;
                     }
                 }
                 if (total === loaded.length) {
                     membershipChanged ||= fetched.some(item => !live.has(item.id));
+                }
+                // A scan can change filter membership without changing the frozen IDs or their order.
+                if (selection.isPageCurrent && !await selection.isPageCurrent()) {
+                    membershipChanged = true;
+                    refreshed = false;
                 }
                 for (const row of selection.getLoadedRows?.() ?? []) {
                     live.set(row.id, row);
