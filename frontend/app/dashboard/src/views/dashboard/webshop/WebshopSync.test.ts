@@ -12,6 +12,29 @@ import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/W
 import { getTicketOrder } from './tickets/getTicketOrder';
 import { useTicketOrders, pause } from './webshopOrderTestHelpers';
 
+it.each([true, false])('prioritizes access denial across verification batches (denial first: %s)', async (deniedFirst) => {
+    const { manager, order, request } = await useTicketOrders();
+    const rows = Array.from({ length: 26 }, (_, index) => order(index + 1));
+    for (const row of rows) {
+        const key = manager.database.databaseName + ':payment-refresh:' + row.id;
+        await Storage.keyValue.setItem(key, crypto.randomUUID());
+        onTestFinished(async () => {
+            await Storage.keyValue.removeItem(key);
+            await Storage.keyValue.removeItem(key + ':recovered');
+        });
+    }
+    request.mockImplementation(async ({ path }: { path: string }) => ({
+        data: path.endsWith('/count') ? { count: rows.length } : { results: rows, next: null },
+    }));
+    const denied = new SimpleError({ code: 'permission_denied', statusCode: 403, message: 'Access denied' });
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    const many = vi.spyOn(manager.orders.apiClient, 'getByIds').mockRejectedValue(deniedFirst ? denied : offline);
+    const one = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(deniedFirst ? offline : denied);
+    await expect(manager.orders.fetchAllUpdated()).rejects.toBe(denied);
+    expect(many.mock.calls[0][0]).toHaveLength(25);
+    expect(one).toHaveBeenCalledOnce();
+});
+
 it.each(['orders', 'tickets'])('handles a cancelled %s write while the second page is pending', async (part) => {
     const { manager, sync, request, order, ticket } = await useTicketOrders();
     const storage = pause();

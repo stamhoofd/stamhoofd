@@ -8,6 +8,7 @@ import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableA
 import { useTableViewPreferences } from '@stamhoofd/components/tables/hooks/useTableViewPreferences';
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
 import { VisibleRow } from '@stamhoofd/components/tables/useTableSelection';
+import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
 import { Address, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, PaymentMethod, PrivateOrder, SortItemDirection, TicketPrivate, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
 import type { MockInstance } from 'vitest';
@@ -16,13 +17,121 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, reactive } from 'vue';
 import { WebshopManager } from './WebshopManager';
-import { createPrivateOrderIndexBox, orderIndexesInMemoryFilterCompilers } from './ordersIndexedDBSorters';
+import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
+import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
+import { createPrivateOrderIndexBox, OrderIndexedDBIndex, orderIndexesInMemoryFilterCompilers } from './ordersIndexedDBSorters';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { useTicketOrders, useTicketTable, pause } from './webshopOrderTestHelpers';
 
 vi.mock('@stamhoofd/components/tables/hooks/useTableViewPreferences', { spy: true });
+
+it.each(['denied', 'empty'])('remembers lost webshop access after reopening offline (%s)', async (mode) => {
+    const { preview } = await useTicketOrders();
+    const denied = new SimpleError({ code: 'permission_denied', statusCode: 403, message: 'Access denied' });
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    const userId = crypto.randomUUID();
+    const open = (id: string, failure?: SimpleError) => {
+        const request = vi.fn(async ({ path }: { path: string }) => {
+            if (failure) {
+                throw failure;
+            }
+            return { data: { results: path === '/webshops' ? [preview] : [], next: null } };
+        });
+        const context = { user: { id }, authenticatedServer: { request } } as unknown as SessionContext;
+        const manager = new WebshopManager(context, preview);
+        const sync = vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+        vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+        vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+        const filter = OrderRequiredFilterHelper.getDefault(preview.id);
+        const fetcher = useOrdersObjectFetcher(manager, { requiredFilter: filter }, () => true);
+        const read = () => fetcher.fetchCount(new CountFilteredRequest({ filter }));
+        const close = () => manager.closeDatabase();
+        onTestFinished(close);
+        return { request, read, sync, close };
+    };
+    const first = open(userId);
+    if (mode === 'denied') {
+        first.sync.mockRejectedValueOnce(denied);
+    } else {
+        first.request.mockResolvedValueOnce({ data: { results: [], next: null } });
+    }
+    await expect(first.read()).rejects.toMatchObject({ code: denied.code });
+    if (mode === 'empty') {
+        expect(first.request).toHaveBeenCalledWith(expect.objectContaining({
+            path: '/webshops',
+            query: expect.objectContaining({ filter: { id: preview.id }, limit: 1 }),
+        }));
+    }
+    first.close();
+
+    const reopened = open(userId, offline);
+    reopened.sync.mockRejectedValue(offline);
+    await expect(reopened.read()).rejects.toMatchObject({ code: denied.code });
+    reopened.close();
+
+    const other = open(crypto.randomUUID());
+    await expect(other.read()).resolves.toBe(2);
+    other.close();
+    const stillDenied = open(userId, offline);
+    stillDenied.sync.mockRejectedValue(offline);
+    await expect(stillDenied.read()).rejects.toMatchObject({ code: denied.code });
+    stillDenied.close();
+
+    const restored = open(userId);
+    await expect(restored.read()).resolves.toBe(2);
+    restored.close();
+    const cached = open(userId, offline);
+    cached.sync.mockRejectedValue(offline);
+    await expect(cached.read()).resolves.toBe(2);
+});
+
+it('retries an early failed total for a single page in columns after switching back', async () => {
+    const { table, fetcher, grouping } = await useTicketOrders();
+    const delayed = pause();
+    const fetch = fetcher.fetch.bind(fetcher);
+    vi.spyOn(fetcher, 'fetch').mockImplementationOnce(async (...args) => {
+        await delayed.pending;
+        return fetch(...args);
+    });
+    const failed = new Error('Failed to count');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => log.mockRestore());
+    const count = fetcher.fetchCount.bind(fetcher);
+    let fail = true;
+    vi.spyOn(fetcher, 'fetchCount').mockImplementation(async (...args) => {
+        if (!args[0].search && fail) {
+            fail = false;
+            throw failed;
+        }
+        return count(...args);
+    });
+    const sort = [{ key: 'number', order: SortItemDirection.ASC }];
+    table.setSort(sort, grouping);
+    table.setSort(sort);
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => log.mock.calls.some(args => args[0] === failed)).toBe(true);
+    delayed.resume();
+    await expect.poll(() => [table.objects.length, table.totalFilteredCount, table.totalCount]).toEqual([2, 2, 2]);
+});
+
+it('reuses the sorted filtered IDs for the next column page on a reactive manager', async () => {
+    const { manager } = await useTicketOrders();
+    const orders = reactive(manager).orders;
+    const { ids } = await orders.getCandidateIds({ status: { $eq: OrderStatus.Created } });
+    const sort = { key: OrderIndexedDBIndex.Number, order: SortItemDirection.ASC } as const;
+    expect(await orders.sortIds(ids, sort, null)).toEqual(['1', '2']);
+    const read = vi.spyOn(IDBObjectStore.prototype, 'get');
+    try {
+        expect(await orders.sortIds(ids, sort, [1, '1'])).toEqual(['2']);
+        expect(read.mock.calls.filter(([key]) => ids.has(String(key)))).toEqual([]);
+    } finally {
+        read.mockRestore();
+    }
+});
 
 it('waits for all ticket pages without restarting the initial filtered load', async () => {
     const { table, counts, ticket, other, sync, fetcher, setTicketFilter, scan, receiveOrders, order } = await useTicketTable();
