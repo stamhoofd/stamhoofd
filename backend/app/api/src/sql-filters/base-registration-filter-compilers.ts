@@ -49,6 +49,11 @@ async function checkGroupIdFilterAccess(filter: StamhoofdFilter, permissionLevel
     return;
 }
 
+export const groupPriceId = SQL.cast(
+    SQL.jsonUnquotedValue(SQL.column('groupPrice'), '$.value.id'),
+    'CHAR(255) CHARACTER SET utf8mb4',
+);
+
 export const baseRegistrationFilterCompilers: SQLFilterDefinitions = new Map([
     ...baseSQLFilterCompilers,
     [
@@ -94,8 +99,8 @@ export const baseRegistrationFilterCompilers: SQLFilterDefinitions = new Map([
                 [
                     'id',
                     createColumnFilter({
-                        expression: SQL.jsonExtract(SQL.column('groupPrice'), '$.value.id'),
-                        type: SQLValueType.JSONString,
+                        expression: groupPriceId,
+                        type: SQLValueType.String,
                         nullable: false,
                     }),
                 ],

@@ -41,6 +41,22 @@ type ResponseBody = PaginatedResponse<RegistrationsBlob, LimitedFilteredRequest>
 
 const sorters: SQLSortDefinitions<RegistrationSortData> = registrationSorters;
 
+function requiresSingleGroup(filter: StamhoofdFilter): boolean {
+    if (Array.isArray(filter)) {
+        return filter.some(requiresSingleGroup);
+    }
+    if (!filter || typeof filter !== 'object') {
+        return false;
+    }
+    if (
+        'groupId' in filter &&
+        StamhoofdFilterAccessHelper.getGroupIdsFromFilter(filter.groupId).length === 1
+    ) {
+        return true;
+    }
+    return '$and' in filter && Array.isArray(filter.$and) && filter.$and.some(requiresSingleGroup);
+}
+
 export class GetRegistrationsEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     queryDecoder = LimitedFilteredRequest as Decoder<LimitedFilteredRequest>;
 
@@ -284,7 +300,28 @@ export class GetRegistrationsEndpoint extends Endpoint<Params, Query, Body, Resp
                 query.where(await compileToSQLFilter(q.pageFilter, filterCompilers));
             }
 
+            if (
+                q.sort.some((item) => item.key === 'groupPrice.id') &&
+                !requiresSingleGroup(q.filter)
+            ) {
+                throw new SimpleError({
+                    code: 'invalid_sort',
+                    message: 'Grouping by price requires a single group',
+                    statusCode: 400,
+                });
+            }
+
             q.sort = assertSort(q.sort, [{ key: 'id' }]);
+            // MySQL 8.4 substitutes the first matching functional index even when
+            // the row order needs the other one. Keep all other plans available.
+            const [group, row] = q.sort;
+            if (group.key === 'groupPrice.id' && row?.key === 'registeredAt') {
+                query.ignoreIndex(
+                    group.order === row.order
+                        ? 'registrations_group_price_date_reverse'
+                        : 'registrations_group_price_date',
+                );
+            }
             await applySQLSorter(query, q.sort, sorters);
             query.limit(q.limit);
         }

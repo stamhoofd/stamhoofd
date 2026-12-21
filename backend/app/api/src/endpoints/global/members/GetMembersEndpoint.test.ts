@@ -3054,6 +3054,60 @@ describe('Endpoint.GetMembersEndpoint', () => {
             return ids;
         }
 
+        test.each([SortItemDirection.ASC, SortItemDirection.DESC])(
+            'Paginates tracked birth years %s with ascending names and tied ids',
+            async (order) => {
+                const organization = await new OrganizationFactory({ period }).create();
+                const user = await new UserFactory({
+                    organization,
+                    permissions: Permissions.create({ level: PermissionLevel.Full }),
+                }).create();
+                const token = await SessionService.createSession(user);
+                const group = await new GroupFactory({ organization, period }).create();
+                const january = new Date('2014-12-31T23:00:00Z');
+                async function add(
+                    firstName: string,
+                    birthDay: Date | null,
+                    trackingYear: number | null,
+                ) {
+                    const member = await new MemberFactory({
+                        details: MemberDetails.create({
+                            firstName,
+                            lastName: 'Test',
+                            birthDay,
+                            trackingYear,
+                        }),
+                    }).create();
+                    await new RegistrationFactory({ member, group }).create();
+                    return member.id;
+                }
+
+                const zero = await add('B', january, 0);
+                const unknown = await add('C', null, null);
+                const missing = await add('D', null, 0);
+                const tracked = await add('E', january, 2014);
+                const first = await add('A', null, 2015);
+                const tied = await add('B', january, null);
+                const ties = [zero, tied].sort();
+                const ids = await fetchAllPages({
+                    host: organization.getApiHost(),
+                    token,
+                    sort: [
+                        { key: 'birthYear', order },
+                        { key: 'firstName', order: SortItemDirection.ASC },
+                        { key: 'lastName', order: SortItemDirection.ASC },
+                    ],
+                    limit: 1,
+                });
+
+                expect(ids).toEqual(
+                    order === SortItemDirection.ASC
+                        ? [unknown, missing, tracked, first, ...ties]
+                        : [first, ...ties.reverse(), tracked, unknown, missing],
+                );
+            },
+        );
+
         describe('lastRegisteredAt', () => {
             // Deliberately not in chronological order, so a passing test cannot be explained by insertion order
             const january = new Date(Date.UTC(2023, 0, 10, 8, 30, 0));

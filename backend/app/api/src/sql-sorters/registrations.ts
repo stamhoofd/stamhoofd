@@ -18,6 +18,8 @@ import {
     registrationToPayExpression,
 } from '../helpers/outstandingBalanceJoin.js';
 import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
+import { groupPriceId } from '../sql-filters/base-registration-filter-compilers.js';
+import { trackedBirthYear } from '../sql-filters/members.js';
 import { groupJoin, memberJoin, organizationJoin } from '../sql-filters/registrations.js';
 import { Context, ContextInstance } from '../helpers/Context.js';
 
@@ -93,6 +95,13 @@ export const registrationSorters: SQLSortDefinitions<RegistrationSortData> = new
                     direction,
                 });
             },
+        },
+    ],
+    [
+        'groupPrice.id',
+        {
+            getValue: ({ registration }) => registration.groupPrice.id,
+            toSQL: (direction) => new SQLOrderBy({ column: groupPriceId, direction }),
         },
     ],
     [
@@ -204,7 +213,7 @@ export const registrationSorters: SQLSortDefinitions<RegistrationSortData> = new
         'member.memberNumber',
         createMemberColumnSorter({
             columnName: 'memberNumber',
-            getValue: (member) => member.details.memberNumber ?? '',
+            getValue: (member) => member.details.memberNumber,
         }),
     ],
     [
@@ -237,6 +246,14 @@ export const registrationSorters: SQLSortDefinitions<RegistrationSortData> = new
             },
             join: memberJoin,
             select: [SQL.column(Member.table, 'lastName')],
+        },
+    ],
+    [
+        'member.birthYear',
+        {
+            getValue: ({ registration }) => registration.member.details.trackedBirthYear,
+            toSQL: (direction) => new SQLOrderBy({ column: trackedBirthYear, direction }),
+            join: memberJoin,
         },
     ],
     [

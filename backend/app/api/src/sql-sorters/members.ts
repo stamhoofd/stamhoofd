@@ -7,7 +7,7 @@ import type {
 import { SQL, SQLIfNull, SQLOrderBy } from '@stamhoofd/node-sql';
 import { Formatter } from '@stamhoofd/utility';
 import { memberCachedBalanceJoinForOrganization } from '../helpers/outstandingBalanceJoin.js';
-import { throwIfNoFinancialReadAccess } from '../sql-filters/members.js';
+import { throwIfNoFinancialReadAccess, trackedBirthYear } from '../sql-filters/members.js';
 
 export const memberSorters = (
     organizationId: string | null = null,
@@ -77,6 +77,13 @@ export const memberSorters = (
                         direction,
                     });
                 },
+            },
+        ],
+        [
+            'birthYear',
+            {
+                getValue: (member) => member.details.trackedBirthYear,
+                toSQL: (direction) => new SQLOrderBy({ column: trackedBirthYear, direction }),
             },
         ],
         [

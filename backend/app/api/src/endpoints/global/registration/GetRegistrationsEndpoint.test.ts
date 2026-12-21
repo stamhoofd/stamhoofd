@@ -1,17 +1,13 @@
 import { Request } from '@stamhoofd/node-endpoints';
-import type {
-    Group,
-    Organization,
-    Registration,
-    RegistrationPeriod,
-    Token,
-} from '@stamhoofd/models';
+import type { Group, Registration, RegistrationPeriod, Token } from '@stamhoofd/models';
 import {
     CachedBalance,
     EventFactory,
     GroupFactory,
+    Member,
     MemberFactory,
     MemberResponsibilityRecordFactory,
+    Organization,
     OrganizationFactory,
     OrganizationRegistrationPeriodFactory,
     Platform,
@@ -1704,6 +1700,148 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
 
             return ids;
         }
+
+        test.each([SortItemDirection.ASC, SortItemDirection.DESC])(
+            'Paginates registrations by tracked birth year %s',
+            async (order) => {
+                const { host, token, group, registrations } = await setupEventRegistrations([
+                    'A',
+                    'B',
+                    'C',
+                    'D',
+                ]);
+                const [unknown, tracked, zero, tied] = registrations;
+                for (const registration of registrations) {
+                    const member = (await Member.getByID(registration.memberId))!;
+                    member.details.birthDay =
+                        registration === unknown ? null : new Date('2014-12-31T23:00:00Z');
+                    member.details.trackingYear = registration === tracked ? 2014 : 0;
+                    await member.save();
+                    registration.registeredAt = new Date('2025-01-01T10:00:00Z');
+                    await registration.save();
+                }
+
+                const ids = await fetchAllPages({
+                    host,
+                    token,
+                    groupId: group.id,
+                    sort: [
+                        { key: 'member.birthYear', order },
+                        { key: 'registeredAt', order: SortItemDirection.DESC },
+                    ],
+                    limit: 1,
+                });
+                const ascending = [unknown.id, tracked.id, ...[zero.id, tied.id].sort()];
+                expect(ids).toEqual(
+                    order === SortItemDirection.ASC ? ascending : ascending.reverse(),
+                );
+            },
+        );
+
+        test.each([SortItemDirection.ASC, SortItemDirection.DESC])(
+            'Paginates prices %s by registration price id with the newest registrations first',
+            async (order) => {
+                const { host, token, group, registrations } = await setupEventRegistrations([
+                    'A',
+                    'B',
+                    'A',
+                    'A',
+                ]);
+                const [old, other, recent, tied] = registrations;
+                for (const registration of registrations) {
+                    registration.registeredAt = new Date(
+                        registration === old ? '2024-01-01T10:00:00Z' : '2025-01-01T10:00:00Z',
+                    );
+                    registration.groupPrice = registration.groupPrice.patch({
+                        name: new TranslatedString('Same name'),
+                    });
+                    await registration.save();
+                }
+                const ids = await fetchAllPages({
+                    host,
+                    token,
+                    groupId: group.id,
+                    sort: [
+                        { key: 'groupPrice.id', order },
+                        { key: 'registeredAt', order: SortItemDirection.DESC },
+                    ],
+                    limit: 1,
+                });
+                const ties = [recent.id, tied.id].sort();
+                const a = [...(order === SortItemDirection.ASC ? ties : ties.reverse()), old.id];
+                const aFirst =
+                    old.groupPrice.id < other.groupPrice.id === (order === SortItemDirection.ASC);
+                expect(ids).toEqual(aFirst ? [...a, other.id] : [other.id, ...a]);
+            },
+        );
+
+        test.each([SortItemDirection.ASC, SortItemDirection.DESC])(
+            'Paginates missing member numbers inside a price %s',
+            async (order) => {
+                const { host, token, group, registrations } = await setupEventRegistrations([
+                    'A',
+                    'A',
+                    'A',
+                ]);
+                const ids = await fetchAllPages({
+                    host,
+                    token,
+                    groupId: group.id,
+                    sort: [
+                        { key: 'groupPrice.id', order },
+                        { key: 'member.memberNumber', order },
+                    ],
+                    limit: 1,
+                });
+                const expected = registrations.map((registration) => registration.id).sort();
+                expect(ids).toEqual(
+                    order === SortItemDirection.ASC ? expected : expected.reverse(),
+                );
+            },
+        );
+
+        test('Requires a single group in either order of the mandatory filters', async () => {
+            const { host, token, group } = await setupEventRegistrations(['A']);
+            const other = await new GroupFactory({
+                organization: (await Organization.getByID(group.organizationId))!,
+                period,
+            }).create();
+            const one = { groupId: group.id };
+            const multiple = { groupId: { $in: [group.id, other.id] } };
+            const fetch = (filter: StamhoofdFilter) =>
+                testServer.test(
+                    endpoint,
+                    Request.get({
+                        path: baseUrl,
+                        host,
+                        query: new LimitedFilteredRequest({
+                            filter,
+                            sort: [{ key: 'groupPrice.id', order: SortItemDirection.ASC }],
+                            limit: 10,
+                        }),
+                        headers: { authorization: 'Bearer ' + token.accessToken },
+                    }),
+                );
+            await expect(fetch(multiple)).rejects.toThrow(STExpect.errorWithCode('invalid_sort'));
+            expect((await fetch({ $and: [one, multiple] })).status).toBe(200);
+            expect((await fetch({ $and: [multiple, one] })).status).toBe(200);
+        });
+
+        test('Rejects grouping by price without a single required group', async () => {
+            const { host, token } = await setupEventRegistrations(['A']);
+            const request = Request.get({
+                path: baseUrl,
+                host,
+                query: new LimitedFilteredRequest({
+                    sort: [{ key: 'groupPrice.id', order: SortItemDirection.ASC }],
+                    limit: 10,
+                }),
+                headers: { authorization: 'Bearer ' + token.accessToken },
+            });
+            await expect(testServer.test(endpoint, request)).rejects.toThrow(
+                STExpect.errorWithCode('invalid_sort'),
+            );
+        });
 
         test('Registrations are sorted by group price ascending across all pages', async () => {
             // Deliberately not in alphabetical order, so a passing test cannot be explained by insertion order
