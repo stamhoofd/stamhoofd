@@ -5,7 +5,7 @@ import TableDisplayButton from '#tables/TableDisplayButton.vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { GenericBalance, Group, GroupOption, GroupOptionMenu, judicialRecordFeatureFlag, MemberDetails, MemberResponsibility, MemberResponsibilityRecord, MemberWithRegistrationsBlob, Permissions, Platform, PlatformFamily, PlatformMember, PlatformRegistration, RecordCategory, RecordCheckboxAnswer, RecordSettings, RecordType, RegisterItemOption, SortItemDirection, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { GenericBalance, Group, GroupOption, GroupOptionMenu, GroupPrice, judicialRecordFeatureFlag, MemberDetails, MemberResponsibility, MemberResponsibilityRecord, MemberWithRegistrationsBlob, Permissions, Platform, PlatformFamily, PlatformMember, PlatformRegistration, RecordCategory, RecordCheckboxAnswer, RecordSettings, RecordType, RegisterItemOption, SortItemDirection, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import STTableRowFooter from '@stamhoofd/ui/layout/STTableRowFooter.vue';
 import STTableRowTitle from '@stamhoofd/ui/layout/STTableRowTitle.vue';
@@ -54,6 +54,43 @@ function createRows() {
     };
     return { member, registration, settings };
 }
+
+test('uses the tracked year and the corresponding filter on both lists', () => {
+    const { member, registration, settings } = createRows();
+    const members = getMemberColumns(settings).find(c => c.id === 'birthYear')!.group!;
+    const registrations = getRegistrationColumns(settings).find(c => c.id === 'member.birthYear')!.group!;
+    member.member.details.birthDay = new Date('2014-12-31T23:00:00Z');
+    member.member.details.trackingYear = 0;
+    expect(members.getKey(member)).toBe(2015);
+    expect(registrations.getKey(registration)).toBe(2015);
+    member.member.details.trackingYear = 2013;
+    expect(members.getFilter(members.getKey(member))).toEqual({ birthYear: 2013 });
+    expect(registrations.getFilter(registrations.getKey(registration))).toEqual({ 'member.birthYear': 2013 });
+    member.member.details.trackingYear = null;
+    member.member.details.birthDay = null;
+    expect(members.getName(members.getKey(member))).toBe('Onbekend');
+    expect(registrations.getFilter(registrations.getKey(registration))).toEqual({ 'member.birthYear': null });
+});
+
+test('only groups prices for registrations limited to one group, including historical prices', () => {
+    const { registration, settings } = createRows();
+    const group = registration.group;
+    const scoped = { ...settings, group, groups: [group] };
+    expect(getMemberColumns(scoped).some(c => c.id === 'groupPrice' && c.group)).toBe(false);
+    for (const options of [settings, { ...settings, groups: [group] }, { ...scoped, hasCustomFilter: true }]) {
+        expect(getRegistrationColumns(options).find(c => c.id === 'groupPrice')!.group).toBeUndefined();
+    }
+    const column = getRegistrationColumns(scoped).find(c => c.id === 'groupPrice')!;
+    const price = column.group!;
+    registration.groupPrice = GroupPrice.create({ name: new TranslatedString('Oud tarief') });
+    const key = price.getKey(registration);
+    expect(price.sortKey).toBe('groupPrice.id');
+    expect(price.getFilter(key)).toEqual({ groupPrice: { id: registration.groupPrice.id } });
+    expect(price.getName(key)).toBe('Oud tarief');
+    expect(column.compare!(key, registration.groupPrice.patch({ name: new TranslatedString('Nieuw') }))).toBe(0);
+    expect(column.compare!(key, GroupPrice.create({ name: registration.groupPrice.name }))).not.toBe(0);
+    expect(column.compare!(GroupPrice.create({ id: 'A' }), GroupPrice.create({ id: 'a' }))).toBe(0);
+});
 
 test('keeps the name when changing visible member fields and uses the column formatters', async () => {
     const { member, settings } = createRows();

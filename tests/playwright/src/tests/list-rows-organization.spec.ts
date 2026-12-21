@@ -9,7 +9,7 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { User } from '@stamhoofd/models';
 import { GroupFactory, MemberFactory, MemberResponsibilityRecordFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, Platform, PlatformResponsibilityFactory, RegistrationFactory, RegistrationPeriod, UserFactory } from '@stamhoofd/models';
-import { appToUri, GroupCategory, GroupCategorySettings, judicialRecordFeatureFlag, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { appToUri, GroupCategory, GroupCategorySettings, GroupPrice, judicialRecordFeatureFlag, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { WorkerData } from '../helpers/index.js';
@@ -52,13 +52,13 @@ async function seedMember() {
     const member = await new MemberFactory({
         organization, firstName: 'Nora', lastName: 'Peeters', birthDay: { year: 1992, month: 3, day: 10 },
     }).create();
-    await new RegistrationFactory({ member, group }).create();
+    const registration = await new RegistrationFactory({ member, group }).create();
     await new MemberResponsibilityRecordFactory({
         member, responsibility, organizationId: organization.id, startDate: new Date(2024, 0, 1),
     }).create();
 
     const user = await new UserFactory({ organization, permissions: Permissions.create({ level: PermissionLevel.Full }) }).create();
-    return { organization, user };
+    return { organization, user, group, other, member, registration };
 }
 
 function field(page: Page, name: string) {
@@ -126,6 +126,52 @@ for (const mobile of [false, true]) {
             platform.config.featureFlags = platform.config.featureFlags.filter(flag => flag !== 'table-list-view' && flag !== judicialRecordFeatureFlag);
             await platform.save();
             await WorkerData.resetDatabase();
+        });
+
+        test('groups members by year and only the selected group registrations by price @member-grouping', async ({ page }) => {
+            test.slow();
+            const { organization, user, group, other, member, registration } = await seedMember();
+            member.details.trackingYear = 1994;
+            await member.save();
+            await new RegistrationFactory({ member, group: other }).create();
+
+            const standard = GroupPrice.create({ id: 'a', name: new TranslatedString('Standaard') });
+            const reduced = GroupPrice.create({ id: 'b', name: new TranslatedString('Verminderd') });
+            group.settings.prices = [standard, reduced];
+            await group.save();
+            registration.groupPrice = reduced;
+            await registration.save();
+            const second = await new MemberFactory({
+                organization, firstName: 'Lies', lastName: 'Vos', birthDay: { year: 1993, month: 1, day: 1 },
+            }).create();
+            await new RegistrationFactory({ member: second, group, groupPrice: standard }).create();
+
+            await loginAs(page, user);
+            const url = `${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/leden`;
+            await page.goto(url + '/allemaal');
+            await enableList(page, 'Nora Peeters');
+            const grouping = page.getByRole('combobox', { name: 'Groeperen op' });
+            const headers = page.getByTestId('table-list').getByRole('heading', { level: 2 });
+            await openDisplay(page, mobile);
+            await expect(grouping.getByRole('option', { name: 'Tarief' })).toHaveCount(0);
+            await grouping.selectOption('birthYear');
+            await closeDisplay(page, mobile);
+            await expect(headers).toHaveText(['1993', '1994']);
+
+            await page.goto(url + '/leiding/inschrijvingen');
+            await openDisplay(page, mobile);
+            await grouping.selectOption('member.birthYear');
+            await closeDisplay(page, mobile);
+            await expect(headers).toHaveText(['1993', '1994']);
+            await openDisplay(page, mobile);
+            await grouping.selectOption('groupPrice');
+            await closeDisplay(page, mobile);
+            await expect(headers).toHaveText(['Standaard', 'Verminderd']);
+            await openDisplay(page, mobile);
+            await page.getByRole('combobox', { name: 'Volgorde groepen' }).selectOption('DESC');
+            await closeDisplay(page, mobile);
+            await expect(headers).toHaveText(['Verminderd', 'Standaard']);
+            await expect(page.getByTestId('table-list').getByTestId('table-row')).toContainText(['Nora Peeters', 'Lies Vos']);
         });
 
         for (const table of ['members', 'registrations']) {

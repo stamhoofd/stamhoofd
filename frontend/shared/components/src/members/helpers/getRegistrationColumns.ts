@@ -1,17 +1,17 @@
 import { Column } from '#tables/classes/Column.ts';
 import { getJudicialRecordStatusStyle } from '#members/helpers/getJudicialRecordStatusStyle.ts';
 import type { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
-import type { AppType, Group, GroupCategoryTree, Organization, Platform, PlatformRegistration, RecordAnswer } from '@stamhoofd/structures';
+import type { AppType, Group, GroupCategoryTree, GroupPrice, Organization, Platform, PlatformRegistration, RecordAnswer } from '@stamhoofd/structures';
 import type { Language } from '@stamhoofd/types/Language';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { ContinuousMembershipStatus, getGroupTypeName, GroupType, JudicialRecordHelper, JudicialRecordStatus, LanguageHelper, MembershipStatus, RecordCheckboxAnswer } from '@stamhoofd/structures';
 import { Formatter, Sorter } from '@stamhoofd/utility';
-import { formatContinuousMembership, OptionMenuColumn } from './getMemberColumns';
+import { birthYearColumn, formatContinuousMembership, OptionMenuColumn } from './getMemberColumns';
 
 type ObjectType = PlatformRegistration;
 
-export function getRegistrationColumns({ platform, organization, dateRange, group, groups, filterPeriodId, auth, category, app, waitingList, financialRead }: { platform: Platform; organization: Organization | null; dateRange?: { start: Date; end: Date } | null; group?: Group | null; groups: Group[]; filterPeriodId: string; periodId?: string | null; auth: ContextPermissions; category?: GroupCategoryTree | null; app: AppType | 'auto'; waitingList: boolean | null; financialRead: boolean }) {
+export function getRegistrationColumns({ platform, organization, dateRange, group, groups, filterPeriodId, auth, category, app, waitingList, financialRead, hasCustomFilter }: { platform: Platform; organization: Organization | null; dateRange?: { start: Date; end: Date } | null; group?: Group | null; groups: Group[]; filterPeriodId: string; periodId?: string | null; auth: ContextPermissions; category?: GroupCategoryTree | null; app: AppType | 'auto'; waitingList: boolean | null; financialRead: boolean; hasCustomFilter?: boolean }) {
     const isPlatform = STAMHOOFD.userMode === 'platform';
     const showLanguage = organization ? organization.language === null : platform.language === null;
 
@@ -53,6 +53,7 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
             recommendedWidth: 170,
             enabled: false,
         }),
+        birthYearColumn<ObjectType>('member.birthYear', registration => registration.member.member.details.trackedBirthYear),
         new Column<ObjectType, number | null>({
             id: 'member.age',
             name: $t('%9S'),
@@ -198,17 +199,30 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
         }),
     ];
 
-    // do not show if only 1 price
-    if (!group || !(group && group.settings.prices.length < 2)) {
-        allColumns.push(new Column<ObjectType, string>({
-            id: 'groupPrice',
-            allowSorting: true,
-            name: $t('%62'),
-            getValue: registration => registration.groupPrice.name.toString(),
-            minimumWidth: 100,
-            recommendedWidth: 300,
-            enabled: !!group,
+    // A custom filter replaces the required group filter. Historical registrations
+    // can still have different prices when only one price is configured today.
+    const priceColumn = {
+        id: 'groupPrice',
+        name: $t('%62'),
+        getValue: (registration: ObjectType) => registration.groupPrice,
+        format: (price: GroupPrice) => price.name.toString(),
+        minimumWidth: 100,
+        recommendedWidth: 300,
+        enabled: !!group && group.settings.prices.length > 1,
+    };
+    if (group && !hasCustomFilter) {
+        const ids = new Intl.Collator('en', { sensitivity: 'base' });
+        allColumns.push(new Column<ObjectType, GroupPrice>({
+            ...priceColumn,
+            compare: (a, b) => ids.compare(a.id, b.id),
+            group: {
+                sortKey: 'groupPrice.id',
+                getName: price => (group.settings.prices.find(p => p.id === price.id) ?? price).name.toString() || $t('Onbekend'),
+                getFilter: price => ({ groupPrice: { id: price.id } }),
+            },
         }));
+    } else {
+        allColumns.push(new Column<ObjectType, GroupPrice>(priceColumn));
     }
 
     if (group) {
