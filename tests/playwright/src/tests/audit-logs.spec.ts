@@ -206,9 +206,12 @@ test.describe('Audit log of the administration portal @audit', () => {
     let admin: User;
     let organization: Organization;
 
-    const platformLog = 'Audit log of the platform';
-    const organizationLog = 'Audit log of Scouts Zoekbaar';
-    const otherOrganizationLog = 'Audit log of Chiro Anders';
+    // The e2e database keeps audit logs between runs, so the texts of a run are unique
+    const runId = randomUUID().slice(0, 8);
+    const organizationName = 'Scouts Zoekbaar ' + runId;
+    const platformLog = 'Audit log of the platform ' + runId;
+    const organizationLog = 'Audit log of ' + organizationName;
+    const otherOrganizationLog = 'Audit log of Chiro Anders ' + runId;
 
     async function loginAsPlatformAdmin(page: Page) {
         const token = await SessionService.createSession(admin);
@@ -223,8 +226,8 @@ test.describe('Audit log of the administration portal @audit', () => {
     test.beforeAll(async () => {
         TestUtils.setPermanentEnvironment('userMode', 'platform');
         TestUtils.setPermanentEnvironment('singleOrganization', undefined);
-        organization = await new OrganizationFactory({ name: 'Scouts Zoekbaar' }).create();
-        const otherOrganization = await new OrganizationFactory({ name: 'Chiro Anders' }).create();
+        organization = await new OrganizationFactory({ name: organizationName }).create();
+        const otherOrganization = await new OrganizationFactory({ name: 'Chiro Anders ' + runId }).create();
         admin = await new UserFactory({
             globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
         }).create();
@@ -269,14 +272,14 @@ test.describe('Audit log of the administration portal @audit', () => {
         const sheet = page.locator('.positionable-sheet');
         await main.getByRole('button', { name: 'Filter', exact: true }).click();
         await sheet.getByRole('option', { name: /^(Vereniging|Groep)$/ }).click();
-        await sheet.getByRole('combobox').last().fill('Zoekbaar');
-        await sheet.getByRole('option', { name: 'Scouts Zoekbaar' }).click();
+        await sheet.getByRole('combobox').last().fill('Zoekbaar ' + runId);
+        await sheet.getByRole('option', { name: organizationName }).click();
         await expect(async () => {
             await page.keyboard.press('Escape');
             await expect(sheet).toHaveCount(0, { timeout: 500 });
         }).toPass();
 
-        await expect(pills).toHaveText([/is\s*Scouts Zoekbaar/]);
+        await expect(pills).toHaveText([new RegExp('is\\s*' + organizationName)]);
         await expect(main.getByText(organizationLog, { exact: true })).toBeVisible();
         await expect(main.getByText(platformLog, { exact: true })).toHaveCount(0);
         await expect(main.getByText(otherOrganizationLog, { exact: true })).toHaveCount(0);
