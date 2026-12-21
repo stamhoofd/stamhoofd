@@ -37,7 +37,7 @@ test('loads both seating orders and only refreshes the marked payment', async ()
 
 test('keeps an unaffected reservation and its scan when another payment cannot be refreshed', async () => {
     const { manager } = await setupOrders();
-    const ticket = TicketPrivate.create({ orderId: 'b', secret: 'ticket-b', index: 1, total: 1, scannedAt: new Date() });
+    const ticket = TicketPrivate.create({ orderId: 'b', secret: 'ticket-b', index: 1, total: 1, scannedAt: new Date(1_750_000_000_000) });
     await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
     vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Offline'));
     vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementation(async ({ onResultsReceived }) => {

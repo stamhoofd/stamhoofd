@@ -483,8 +483,9 @@ test('checks newly loaded column rows once delayed exclusions confirm the remain
     let release!: () => void;
     const delayed = new Promise<void>(resolve => release = resolve);
     const checking = vi.fn();
+    let delayExclusions = false;
     table.objectFetcher.fetchCount = async (request) => {
-        if (request.filter && '$not' in request.filter) {
+        if (delayExclusions && request.filter && typeof request.filter === 'object' && '$not' in request.filter) {
             checking();
             await delayed;
         }
@@ -501,6 +502,7 @@ test('checks newly loaded column rows once delayed exclusions confirm the remain
     await expect.poll(() => table.totalFilteredCount).toBe(120);
     await expect.element(cell('0')).toBeVisible();
     expect(table.objects.length).toBeLessThan(120);
+    delayExclusions = true;
     cell('0').element().dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
     await expect.poll(() => checking.mock.calls.length).toBe(1);
     viewport.scrollTop = viewport.scrollHeight;
