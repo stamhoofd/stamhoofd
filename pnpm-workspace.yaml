@@ -46,7 +46,7 @@ allowBuilds:
     '@sentry/cli@3.8.2': false
     protobufjs@7.6.6: false
     '@parcel/watcher@2.6.0': true
-    argon2@0.45.2: true
+    argon2@0.45.3: true
     better-sqlite3@12.11.1: true
     core-js@3.51.0: false
     esbuild@0.25.12 || 0.28.2: true
