@@ -75,7 +75,7 @@ onMounted(() => {
                     dismissSheet = undefined;
                     open.value = false;
                 });
-                return () => [slots.default(), h(MenuClose)];
+                return () => h('div', { class: styles.bottomMenu }, [slots.default(), h(MenuClose)]);
             },
         });
         onCleanup(() => {
@@ -261,6 +261,13 @@ function dismiss(event: MouseEvent) {
 </style>
 
 <style module lang="scss">
+.bottomMenu {
+    display: flex;
+    flex-direction: column;
+    max-height: var(--st-bottom-sheet-content-max-height);
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
 .menuClose {
     flex: none;
     align-self: flex-end;

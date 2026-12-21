@@ -87,6 +87,7 @@ async function present(options: PushOptions) {
     if (requestedStyle === 'bottom-sheet' && bottomSheetSurface && getWidth() <= 800) {
         showInStack(new ComponentWithProperties(BottomSheet, {
             label: options.bottomSheetLabel,
+            opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
             root: wrapWithNavigationController(component), // Animates height changes of the views inside it
         }), component, options);
         return;

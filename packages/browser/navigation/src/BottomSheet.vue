@@ -23,7 +23,7 @@
 </template>
 
 <script setup lang="ts">
-import { inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, provide, ref, shallowRef, useTemplateRef } from 'vue';
+import { inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, onUnmounted, provide, ref, shallowRef, useTemplateRef } from 'vue';
 
 import { BottomSheetGesture } from './BottomSheetGesture.js';
 import { bottomSheetSurfaceKey, type BottomSheetSurface, type BottomSheetSurfaceInstance } from './BottomSheetSurface.js';
@@ -40,6 +40,8 @@ const props = defineProps<{
     /** The presented view, wrapped in a NavigationController so it animates height changes. */
     root: ComponentWithProperties;
     label?: string | undefined;
+    /** Focused control before the modal stack makes the page inert. */
+    opener?: HTMLElement | null;
 }>();
 
 const surface = inject(bottomSheetSurfaceKey, null) as BottomSheetSurface | null;
@@ -405,12 +407,24 @@ function listenToViewport(listen: boolean) {
     NativeKeyboard.events[method]('change', onViewportChange);
 }
 
-onMounted(() => {
-    // Keep focus chosen by the view, e.g. a search field. Otherwise focus the dialog itself.
+function keepFocusInside() {
     const element = getSurfaceElement();
-    if (element && !element.contains(document.activeElement)) {
+    const active = document.activeElement;
+    // An overlay outside the modal stack (e.g. a toast) can still receive Tab.
+    if (isFocused.value && !closing.value && element && !element.contains(active) && !active?.closest(':modal')) {
         element.focus({ preventScroll: true });
     }
+}
+
+onUnmounted(() => {
+    const opener = props.opener;
+    if (opener?.isConnected && document.activeElement === document.body) {
+        opener.focus({ preventScroll: true });
+    }
+});
+
+onMounted(() => {
+    keepFocusInside();
     listenToViewport(true);
     if (!animated) {
         return;
@@ -724,14 +738,18 @@ function onKey(event: KeyboardEvent) {
 
 onActivated(() => {
     document.addEventListener('keydown', onKey);
+    document.addEventListener('focusin', keepFocusInside);
 });
 
-onDeactivated(() => {
+function stopListening() {
     document.removeEventListener('keydown', onKey);
-});
+    document.removeEventListener('focusin', keepFocusInside);
+}
+
+onDeactivated(stopListening);
 
 onBeforeUnmount(() => {
-    document.removeEventListener('keydown', onKey);
+    stopListening();
     listenToViewport(false);
     if (viewportFrameRequest !== null) {
         cancelAnimationFrame(viewportFrameRequest);
