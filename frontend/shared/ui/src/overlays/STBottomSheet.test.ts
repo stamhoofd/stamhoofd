@@ -4,14 +4,15 @@ import { render } from 'vitest-browser-vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { defineComponent, h, provide, ref } from 'vue';
 import STInheritComponent from '../containers/STInheritComponent.vue';
+import STView from '../layout/STView.vue';
 import STBottomSheet from './STBottomSheet.vue';
 
 const viewport = { width: 390, height: 844 };
 const handleBand = 20;
 const spaceTop = 40;
 const original = { width: window.innerWidth, height: window.innerHeight };
-// The parts of .st-view in @stamhoofd/scss that matter here: a full height without the sheet, main scrolls and pads the
-// bottom safe area or the keyboard at its end
+// The parts of .st-view in @stamhoofd/scss that matter here, which STView gets from there: a full height without the
+// sheet, main scrolls and pads the bottom safe area or the keyboard at its end
 const viewStyle = '.st-view { display: flex; flex-direction: column; contain: strict; height: calc(var(--vh, 1vh) * 100); } .st-view > main { min-height: 0; overflow-y: auto; padding-bottom: max(var(--st-safe-area-bottom, 0px), var(--keyboard-height, 0px)); }';
 
 function addViewStyle() {
@@ -205,9 +206,7 @@ test('exposes the moving surface and the handle for the drag logic', () => {
 
 test('sizes a view inside it to its content, up to the room the sheet has', async () => {
     addViewStyle();
-    const view = (height: number) => () => h('div', { class: 'st-view' }, [
-        h('main', [h('div', { style: { height: `${height}px` } })]),
-    ]);
+    const view = (height: number) => () => h(STView, null, () => h('div', { style: { height: `${height}px` } }));
     const short = render(STBottomSheet, { slots: { default: view(150) } });
     expect(short.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(150);
     await short.unmount();
@@ -216,11 +215,16 @@ test('sizes a view inside it to its content, up to the room the sheet has', asyn
     const surface = getParts(long.container).surface.getBoundingClientRect();
     expect(surface.top).toBe(spaceTop);
     expect(long.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(viewport.height - spaceTop);
+    await long.unmount();
+
+    // Outside a sheet, a view keeps the full height
+    const alone = render(view(150));
+    expect(alone.container.querySelector<HTMLElement>('.st-view')!.getBoundingClientRect().height).toBe(viewport.height);
 });
 
 test('stays in place when the virtual keyboard opens: a view inside it pads the keyboard like a safe area', async () => {
     addViewStyle();
-    const view = () => h('div', { class: 'st-view' }, [h('main', [h('div', { style: { height: '3000px' } }), h('div', { 'data-testid': 'last', 'style': { height: '20px' } })])]);
+    const view = () => h(STView, null, () => [h('div', { style: { height: '3000px' } }), h('div', { 'data-testid': 'last', 'style': { height: '20px' } })]);
     const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 0, bottom: 0 } }, slots: { default: view } });
     screen.container.style.setProperty('--st-safe-area-bottom', '34px');
     const { surface, scroller } = getParts(screen.container);
@@ -258,7 +262,7 @@ test('stays in place on the screen when iOS scrolls the page up to show a field'
 
 test('uses the screen height it gets, not --vh, which leaves out the keyboard in browsers without dvh', () => {
     addViewStyle();
-    const view = () => h('div', { class: 'st-view' }, [h('main', [h('div', { style: { height: '3000px' } })])]);
+    const view = () => h(STView, null, () => [h('div', { style: { height: '3000px' } })]);
     const screen = render(STBottomSheet, { props: { viewport: { height: viewport.height, top: 0, bottom: 300 } }, slots: { default: view } });
     // ViewportHelper sets --vh from visualViewport.height when the browser has no dvh
     screen.container.style.setProperty('--vh', `${(viewport.height - 300) / 100}px`);
@@ -277,7 +281,7 @@ test('gives its content the keyboard the app reports in --keyboard-height', () =
 
 test('grows a sheet shorter than the screen by the keyboard, so its last element lies above the keyboard', async () => {
     addViewStyle();
-    const view = () => h('div', { class: 'st-view' }, [h('main', [h('div', { style: { height: '280px' } }), h('div', { 'data-testid': 'last', 'style': { height: '20px' } })])]);
+    const view = () => h(STView, null, () => [h('div', { style: { height: '280px' } }), h('div', { 'data-testid': 'last', 'style': { height: '20px' } })]);
     const screen = render(STBottomSheet, { props: { label: 'Leeftijdsgroep', viewport: { height: viewport.height, top: 0, bottom: 0 } }, slots: { default: view } });
     const { surface } = getParts(screen.container);
     expect(surface.getBoundingClientRect().height).toBe(300);
@@ -316,4 +320,31 @@ test('does not pass the top bar of the app on to its content, like a popup', asy
 
     expect(screen.container.querySelector('[data-testid="top-bar"]')).toBeNull();
     expect(screen.container.querySelector('[data-testid="other"]')).not.toBeNull();
+});
+
+test('sizes only the outermost view to its content, not a view inside it', () => {
+    addViewStyle();
+    const screen = render(STBottomSheet, { slots: { default: () => h(STView, null, () => h(STView, null, () => h('div', { style: { height: '150px' } }))) } });
+    const [outer, inner] = screen.container.querySelectorAll<HTMLElement>('.st-view');
+
+    // The inner view keeps the full height of a view (--vh is the room the sheet has), instead of the 150px of its content
+    expect(inner.getBoundingClientRect().height).toBe(viewport.height - spaceTop);
+    expect(outer.getBoundingClientRect().height).toBe(viewport.height - spaceTop);
+});
+
+test('starts the title of a view without navigation buttons right below the handle, and lets taps through the empty bar', () => {
+    const view = () => h(STView, { title: 'Filters' }, () => h('div', { style: { height: '150px' } }));
+    const inSheet = render(STBottomSheet, { slots: { default: view } });
+    const main = inSheet.container.querySelector<HTMLElement>('main')!;
+    main.style.setProperty('--current-view-safe-area-top', '20px');
+
+    expect(resolveLength(main, '--st-navigation-bar-correction')).toBe('20px');
+    expect(getComputedStyle(inSheet.container.querySelector('.st-navigation-bar-background')!).pointerEvents).toBe('none');
+
+    // Outside a sheet, main leaves room for the bar
+    const alone = render(view);
+    const aloneMain = alone.container.querySelector<HTMLElement>('main')!;
+    aloneMain.style.setProperty('--current-view-safe-area-top', '20px');
+    expect(resolveLength(aloneMain, '--st-navigation-bar-correction')).not.toBe('20px');
+    expect(getComputedStyle(alone.container.querySelector('.st-navigation-bar-background')!).pointerEvents).toBe('auto');
 });

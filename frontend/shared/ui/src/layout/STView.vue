@@ -1,5 +1,5 @@
 <template>
-    <div class="st-view" :class="{ 'full-width': width === 'full' }">
+    <div class="st-view" :class="{ 'full-width': width === 'full' }" :style="bottomSheetStyle">
         <STNavigationBar :title="title" :disable-pop="disablePop" :disable-dismiss="disableDismiss">
             <template v-if="$slots['navigation-left']" #left>
                 <slot name="navigation-left" />
@@ -31,6 +31,7 @@
 import STNavigationBar from '../navigation/STNavigationBar.vue';
 import STToolbar from '../navigation/STToolbar.vue';
 import STTitle from '../typography/STTitle.vue';
+import { provideBottomSheet, useBottomSheet, useBottomSheetViewStyle } from '../overlays/useBottomSheet.ts';
 
 withDefaults(defineProps<{
     /** Shown in the navigation bar (and the browser tab) and as the h1 of the view. */
@@ -48,6 +49,12 @@ withDefaults(defineProps<{
     disablePop: false,
     disableDismiss: false,
 });
+
+const bottomSheetStyle = useBottomSheetViewStyle();
+if (useBottomSheet()) {
+    // Views inside this view keep their own size
+    provideBottomSheet({ sizeView: false });
+}
 
 defineSlots<{
     'default'(): any;

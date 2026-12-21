@@ -19,6 +19,7 @@
 
 <script setup lang="ts">
 import STSheetHandle from './STSheetHandle.vue';
+import { provideBottomSheet } from './useBottomSheet.ts';
 import { useElementSize } from '#hooks/useElementSize.ts';
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import type { Ref } from 'vue';
@@ -53,7 +54,8 @@ defineSlots<{
      * the safe area of a screen, so its navigation bar continues below the handle. The content also pads the bottom
      * itself, with `max(var(--st-safe-area-bottom), var(--keyboard-height))` like views do. A sheet shorter than the
      * screen grows by that padding when the keyboard opens, so its last field can still scroll above the keyboard; a
-     * sheet at its full height does not move.
+     * sheet at its full height does not move. Through `useBottomSheet()`, the outermost `STView` is as high as its
+     * content and its `STNavigationBar` adjusts to the handle.
      */
     default(): any;
 }>();
@@ -75,6 +77,8 @@ provide('reactive_components', computed(() => {
     components.set('tabbar-replacement', null);
     return components;
 }));
+
+provideBottomSheet({ sizeView: true });
 
 // Measured by a ResizeObserver when the sheet changes size, not when the offset changes
 const { height } = useElementSize(surface);
@@ -213,26 +217,6 @@ defineExpose({
             --bottom-padding: 0px;
             // Views size themselves with --vh: they get the height the sheet has room for
             --vh: calc(var(--st-bottom-sheet-content-max-height) / 100);
-
-            // A view in the sheet is as high as its content, up to the room the sheet has, like in a sheet on
-            // desktop (.modal-dynamic-size in @stamhoofd/scss). Its main element scrolls.
-            :deep(.st-view:not(.st-view .st-view)) {
-                height: auto;
-                min-height: 0;
-                max-height: calc(var(--vh) * 100);
-                contain: content;
-            }
-
-            // A navigation bar without buttons only shows the title once the view scrolls, so the title of the view
-            // starts right below the handle instead of below an empty bar. The background of that bar then lies over
-            // the title, so it lets taps through to buttons next to the title.
-            :deep(.st-navigation-bar-container.collapsed + main) {
-                --st-navigation-bar-correction: var(--current-view-safe-area-top, 0px);
-            }
-
-            :deep(.st-navigation-bar-container.collapsed > .st-navigation-bar-background) {
-                pointer-events: none;
-            }
         }
     }
 }

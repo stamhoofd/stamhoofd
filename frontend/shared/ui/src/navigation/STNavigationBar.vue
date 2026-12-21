@@ -1,5 +1,5 @@
 <template>
-    <header class="st-navigation-bar-container" :class="{collapsed: collaped, negative: !!($slots.default && isValidVnodes($slots.default())), scrolled, 'safe-area-only': safeAreaOnly}">
+    <header class="st-navigation-bar-container" :class="{collapsed: collaped, negative: !!($slots.default && isValidVnodes($slots.default())), scrolled, 'safe-area-only': safeAreaOnly}" :data-bottom-sheet="bottomSheet ? '' : undefined">
         <div v-if="!hasLeft && !hasRight && !popup && !safeAreaOnly" class="st-navigation-bar-background" :class="{ scrolled, large }" :style="{height: heightPx}">
             <div ref="inherited-header" class="inherited-header">
                 <STInheritComponent name="tabbar-replacement" />
@@ -45,6 +45,7 @@ import { useElementSize } from '#hooks/useElementSize.ts';
 import { useParentElement } from '#hooks/useParentElement.ts';
 import STInheritComponent from '../containers/STInheritComponent.vue';
 import STBackButton from './STBackButton.vue';
+import { useBottomSheet } from '../overlays/useBottomSheet.ts';
 
 const slots = useSlots();
 const popup = usePopup();
@@ -90,6 +91,7 @@ const canPop = useCanPop();
 const dismiss = useDismiss();
 const pop = usePop();
 const isAndroid = useIsAndroid();
+const bottomSheet = useBottomSheet();
 const isDevelopment = import.meta.env.DEV;
 
 const hasLeft = computed(() => {
@@ -279,6 +281,19 @@ onDeactivated(() => {
     &+ main {
         > h1:first-child, > *:first-child > h1:first-child {
             transition: opacity 0.4s;
+        }
+    }
+
+    // In an STBottomSheet, a bar without buttons only shows the title once the view scrolls, so the title of the view
+    // starts right below the handle instead of below an empty bar. The background of the bar then lies over the title,
+    // so it lets taps through to buttons next to the title.
+    &.collapsed[data-bottom-sheet] {
+        & + main {
+            --st-navigation-bar-correction: var(--current-view-safe-area-top, 0px);
+        }
+
+        > .st-navigation-bar-background {
+            pointer-events: none;
         }
     }
 
@@ -556,7 +571,7 @@ onDeactivated(() => {
         }
     }
 
-    // Other helper styles (need to revalidate)
+    // Other helper styles (need to revalidate). For legacy .input markup in the bar: remove once these bars use STInput.
     .input {
         width: 220px;
         display: inline-block;
