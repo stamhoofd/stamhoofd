@@ -2,6 +2,7 @@ import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, User } from '@stamhoofd/models';
 import { AuditLog, OrganizationFactory, Token, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { LimitedFilteredRequest, Permissions, SortItemDirection } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
@@ -16,9 +17,9 @@ describe('Endpoint.GetAuditLogs', () => {
         TestUtils.setEnvironment('userMode', 'platform');
     });
 
-    async function createLog(organization: Organization) {
+    async function createLog(organization: Organization | null) {
         const log = new AuditLog();
-        log.organizationId = organization.id;
+        log.organizationId = organization?.id ?? null;
         log.description = 'Test';
         log.ip = ip;
         await log.save();
@@ -26,7 +27,7 @@ describe('Endpoint.GetAuditLogs', () => {
     }
 
     async function getLogs(
-        organization: Organization,
+        organization: Organization | null,
         user: User,
         query: LimitedFilteredRequest,
         token: { accessToken: string } | null = null,
@@ -34,7 +35,8 @@ describe('Endpoint.GetAuditLogs', () => {
         token = token ?? (await SessionService.createSession(user));
         const request = Request.get({
             path: '/audit-logs',
-            host: organization.getApiHost(),
+            // Without an organization: the platform audit log of the administration portal
+            host: organization?.getApiHost() ?? '',
             query,
             headers: {
                 authorization: 'Bearer ' + token.accessToken,
@@ -158,5 +160,175 @@ describe('Endpoint.GetAuditLogs', () => {
                 }),
             ),
         ).rejects.toThrow(STExpect.errorWithCode('invalid_sort'));
+    });
+
+    describe('Filter on organization', () => {
+        async function createLogs() {
+            const organization = await new OrganizationFactory({}).create();
+            const otherOrganization = await new OrganizationFactory({}).create();
+            const logs = {
+                organization: await createLog(organization),
+                otherOrganization: await createLog(otherOrganization),
+                platform: await createLog(null),
+            };
+            return {
+                organization,
+                otherOrganization,
+                logs,
+                ids: Object.values(logs).map((log) => log.id),
+            };
+        }
+
+        async function getLogIds(
+            organization: Organization | null,
+            user: User,
+            filter: StamhoofdFilter,
+            ids: string[],
+        ) {
+            const response = await getLogs(
+                organization,
+                user,
+                new LimitedFilteredRequest({
+                    filter: { $and: [{ id: { $in: ids } }, filter] },
+                    limit: 10,
+                }),
+            );
+            return response.body.results.map((log) => log.id).sort();
+        }
+
+        test('A platform admin sees the logs of all organizations without a filter on organization', async () => {
+            const { logs, ids } = await createLogs();
+            const admin = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            expect(await getLogIds(null, admin, {}, ids)).toEqual([...ids].sort());
+            expect(
+                await getLogIds(
+                    null,
+                    admin,
+                    { organizationId: { $: '$rel', name: 'Platform', value: null } },
+                    ids,
+                ),
+            ).toEqual([logs.platform.id]);
+        });
+
+        test('A platform admin filters on organizations', async () => {
+            const { organization, otherOrganization, logs, ids } = await createLogs();
+            const admin = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            expect(
+                await getLogIds(
+                    null,
+                    admin,
+                    {
+                        organizationId: {
+                            $: '$rel',
+                            name: organization.name,
+                            value: organization.id,
+                        },
+                    },
+                    ids,
+                ),
+            ).toEqual([logs.organization.id]);
+            expect(
+                await getLogIds(
+                    null,
+                    admin,
+                    {
+                        organizationId: {
+                            $in: [
+                                {
+                                    $: '$rel',
+                                    name: otherOrganization.name,
+                                    value: otherOrganization.id,
+                                },
+                                { $: '$rel', name: 'Platform', value: null },
+                            ],
+                        },
+                    },
+                    ids,
+                ),
+            ).toEqual([logs.otherOrganization.id, logs.platform.id].sort());
+            expect(
+                await getLogIds(
+                    null,
+                    admin,
+                    {
+                        $not: {
+                            organizationId: {
+                                $: '$rel',
+                                name: organization.name,
+                                value: organization.id,
+                            },
+                        },
+                    },
+                    ids,
+                ),
+            ).toEqual([logs.otherOrganization.id, logs.platform.id].sort());
+        });
+
+        test('An organization admin does not see the logs of another organization or the platform with a filter on organization', async () => {
+            const { organization, otherOrganization, logs, ids } = await createLogs();
+            const admin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            expect(await getLogIds(organization, admin, {}, ids)).toEqual([logs.organization.id]);
+            expect(
+                await getLogIds(
+                    organization,
+                    admin,
+                    {
+                        organizationId: {
+                            $: '$rel',
+                            name: otherOrganization.name,
+                            value: otherOrganization.id,
+                        },
+                    },
+                    ids,
+                ),
+            ).toEqual([]);
+            expect(await getLogIds(organization, admin, { organizationId: null }, ids)).toEqual([]);
+            expect(
+                await getLogIds(
+                    organization,
+                    admin,
+                    { $or: [{ organizationId: otherOrganization.id }, { organizationId: null }] },
+                    ids,
+                ),
+            ).toEqual([]);
+        });
+
+        test('Only a platform admin with full access can list logs outside an organization', async () => {
+            const { organization, ids } = await createLogs();
+            const organizationAdmin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const platformAdminWithoutFullAccess = await new UserFactory({
+                globalPermissions: Permissions.create({ level: PermissionLevel.Write }),
+            }).create();
+
+            for (const user of [organizationAdmin, platformAdminWithoutFullAccess]) {
+                await expect(
+                    getLogIds(
+                        null,
+                        user,
+                        {
+                            organizationId: {
+                                $: '$rel',
+                                name: organization.name,
+                                value: organization.id,
+                            },
+                        },
+                        ids,
+                    ),
+                ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+            }
+        });
     });
 });

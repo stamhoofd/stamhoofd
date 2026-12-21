@@ -27,10 +27,13 @@ import STMenu from '@stamhoofd/ui/overlays/STMenu.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import STMenuSearch from '@stamhoofd/ui/overlays/STMenuSearch.vue';
 import STMenuSection from '@stamhoofd/ui/overlays/STMenuSection.vue';
+import { isEqualFilter } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref, toRaw } from 'vue';
 import { GroupUIFilter, GroupUIFilterBuilder, GroupUIFilterMode } from './GroupUIFilter';
 import { combinesWithOr, createFilterEditHandlers, oppositeMode, wrapFilterInRelation } from './GroupUIFilterEditing';
+import type { MultipleChoiceUIFilter, MultipleChoiceUIFilterOption } from './MultipleChoiceUIFilter';
+import { MultipleChoiceFilterBuilder } from './MultipleChoiceUIFilter';
 import type { UIFilter, UIFilterBuilder, UIFilterSheetHandlers } from './UIFilter';
 import { filterNamePrefixSeparator } from './UIFilter';
 import type { FilterSearchMatch } from './UIFilterSearch';
@@ -87,6 +90,8 @@ type FilterSheetItem = {
     leftOutOfLabel?: string;
     /** While searching: where the search matched the label, or null when it matched a keyword or the title of its group. */
     match?: FilterSearchMatch | null;
+    /** A search result for one option of a choice filter (see searchOptions): choosing it adds a filter on that option. */
+    option?: MultipleChoiceUIFilterOption;
 };
 
 type FilterSheetSection = {
@@ -205,8 +210,31 @@ const sections = computed<FilterSheetSection[]>(() => {
     // titles, so a label without the title of its group shows that title below it, like “Medische fiche” below “Allergieën”.
     const withMatch = (item: FilterSheetItem): FilterSheetItem => ({ ...item, match: findFilterSearchMatch(search.value, item.label), description: item.description ?? item.leftOutOfLabel });
     const matches = (item: FilterSheetItem, groupTitle: string | undefined) => !!item.match || matchesGroupTitle(groupTitle) || matchesFilterSearch(search.value, item.builder.keywords ?? []);
+    // The options of a choice filter that lists them in search results, under the name of that filter. Its name finds
+    // all of them, like the title of a group.
+    const optionSections = allSections.value
+        .flatMap(section => section.items)
+        .flatMap((item): FilterSheetSection[] => {
+            const choiceBuilder = item.builder;
+            if (!(choiceBuilder instanceof MultipleChoiceFilterBuilder) || !choiceBuilder.searchOptions) {
+                return [];
+            }
+            const matchesName = matchesGroupTitle(item.label);
+            const items = choiceBuilder.multipleChoiceOptions
+                .map((option, index): FilterSheetItem => ({
+                    key: item.key + '-option-' + index,
+                    builder: choiceBuilder,
+                    option,
+                    label: option.name,
+                    icon: option.icon ?? item.icon,
+                    match: findFilterSearchMatch(search.value, option.name),
+                }))
+                .filter(option => !!option.match || matchesName);
+            return [{ key: 'options-' + item.key, title: item.label, items }];
+        });
     const results: FilterSheetSection[] = [
         { key: 'results', items: allSections.value.flatMap(section => section.items.map(withMatch).filter(item => matches(item, section.title))) },
+        ...optionSections,
         ...relations.value.map(relation => ({
             key: 'relation-' + keyOf(relation),
             title: Formatter.capitalizeFirstLetter(relation.name),
@@ -262,7 +290,33 @@ function create(item: FilterSheetItem): UIFilter {
     return filter;
 }
 
+/**
+ * Adds the option of a search result to the filter on its choice filter, or to a new one, and shows the options of that
+ * filter with it ticked, to tick more.
+ */
+async function chooseOption(item: FilterSheetItem, option: MultipleChoiceUIFilterOption) {
+    const found = findExistingFilter(item);
+    // A filter with “is not” leaves its options out, so the option gets a filter of its own
+    const existing = found && !found.isInverted ? found : undefined;
+    const filter = (existing ?? item.builder.create()) as MultipleChoiceUIFilter;
+    const handlers = createHandlers(item, existing);
+    const sheet = filter.getSheetComponent(handlers);
+    if (!sheet) {
+        return;
+    }
+    provideBackFromEditor(sheet);
+    if (!filter.selectedOptions.some(o => isEqualFilter(o.value, option.value))) {
+        filter.selectedOptions = [...filter.selectedOptions, option];
+        handlers.saveHandler(filter);
+    }
+    await show({ components: [sheet] });
+}
+
 async function choose(item: FilterSheetItem) {
+    if (item.option) {
+        await chooseOption(item, item.option);
+        return;
+    }
     if (item.key !== andOrGroupKey && isFilterList(item.builder)) {
         await show({
             components: [

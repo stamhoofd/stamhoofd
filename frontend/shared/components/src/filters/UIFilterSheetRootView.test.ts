@@ -1219,3 +1219,60 @@ describe('UIFilterSheetRootView with groups as values', () => {
         await expect.poll(() => filter.build()).toEqual({ groupId: { $: '$rel', name: 'Jong Givers', value: 'jong-givers' } });
     });
 });
+
+describe('UIFilterSheetRootView with the options of a choice filter in search results', () => {
+    const typeOptions = (types: [string, string][]) => types.map(([name, value]) => new MultipleChoiceUIFilterOption(name, value));
+    const payments = new MultipleChoiceFilterBuilder({
+        name: 'Betalingen en openstaande bedragen',
+        icon: 'flag',
+        options: typeOptions([['Nieuwe betalingen', 'PaymentAdded'], ['Verwijderde betalingen', 'PaymentDeleted'], ['Nieuwe openstaande bedragen', 'BalanceItemAdded']]),
+        wrapper: { type: { $in: FilterWrapperMarker } },
+        searchOptions: true,
+    });
+    const members = new MultipleChoiceFilterBuilder({
+        name: 'Leden',
+        icon: 'flag',
+        options: typeOptions([['Nieuwe leden', 'MemberAdded'], ['Verwijderde leden', 'MemberDeleted']]),
+        wrapper: { type: { $in: FilterWrapperMarker } },
+        searchOptions: true,
+    });
+    const typesRoot = new GroupUIFilterBuilder({
+        icon: 'category',
+        builderGroups: [{ title: 'Types per categorie', builders: [payments, members] }],
+    });
+
+    test('finds the options by their name, or all options by the name of their filter', async () => {
+        await open(reactive<object>(typesRoot.create()) as GroupUIFilter);
+
+        await userEvent.keyboard('verwijderd');
+        expect(sections()).toEqual([
+            { title: 'Betalingen en openstaande bedragen', items: ['Verwijderde betalingen'] },
+            { title: 'Leden', items: ['Verwijderde leden'] },
+        ]);
+
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('betaling');
+        expect(sections()).toEqual([
+            { title: undefined, items: ['Betalingen en openstaande bedragen'] },
+            { title: 'Betalingen en openstaande bedragen', items: ['Nieuwe betalingen', 'Verwijderde betalingen', 'Nieuwe openstaande bedragen'] },
+        ]);
+    });
+
+    test('adds a found option as a filter straight away, and adds the next one to the same filter', async () => {
+        const filter = reactive<object>(typesRoot.create()) as GroupUIFilter;
+        await open(filter);
+
+        await userEvent.keyboard('verwijderde leden');
+        await page.getByRole('option', { name: 'Verwijderde leden' }).click();
+
+        await expect.poll(() => filter.build()).toEqual({ type: { $in: ['MemberDeleted'] } });
+        await expect.element(page.getByRole('heading', { name: 'Leden' }), { timeout: 5000 }).toBeVisible();
+        await expect.element(page.getByRole('option', { name: 'Verwijderde leden' })).toHaveAttribute('aria-checked', 'true');
+
+        await page.getByRole('button', { name: 'Terug' }).click();
+        await page.getByRole('combobox', { name: 'Filter op…' }).fill('nieuwe leden');
+        await page.getByRole('option', { name: 'Nieuwe leden' }).click();
+
+        await expect.poll(() => filter.build()).toEqual({ type: { $in: ['MemberDeleted', 'MemberAdded'] } });
+        expect(filter.filters).toHaveLength(1);
+    });
+});

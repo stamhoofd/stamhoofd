@@ -56,14 +56,14 @@ import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import DateSelection from '#inputs/DateSelection.vue';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
-import type { AuditLog } from '@stamhoofd/structures';
+import type { AuditLog, StamhoofdFilter } from '@stamhoofd/structures';
 import { mergeFilters } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, onActivated, ref, watch } from 'vue';
 import { useErrors } from '../errors/useErrors';
 import { useAuditLogsObjectFetcher } from '#fetchers/useAuditLogsObjectFetcher.ts';
-import { useAuditLogUIFilterBuilders } from '../filters/filterBuilders';
+import { getPlatformAuditLogDefaultFilter, useAuditLogUIFilterBuilders } from '../filters/filterBuilders';
 import type { UIFilter } from '../filters/UIFilter';
 import { useUIFilterInUrl } from '../filters/useUIFilterInUrl';
 
@@ -84,18 +84,30 @@ const props = withDefaults(
         customRenderers: undefined,
     });
 
+const organization = useOrganization();
 const filterBuilders = useAuditLogUIFilterBuilders();
-const selectedUIFilter = ref(null) as Ref<null | UIFilter>;
+// The audit log of the admin panel starts with the logs of the platform itself, in a filter that can be removed
+const isPlatformLog = !props.objectIds && !organization.value;
+const selectedUIFilter = ref(isPlatformLog ? filterBuilders[0].fromFilter(getPlatformAuditLogDefaultFilter()) : null) as Ref<null | UIFilter>;
 // Before useUIFilterInUrl: a filter from the URL is not the default filter of the list
 const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 useUIFilterInUrl(selectedUIFilter, filterBuilders);
 const startDate = ref(null) as Ref<Date | null>;
 const endDate = ref(null) as Ref<Date | null>;
 const errors = useErrors();
-const organization = useOrganization();
+
+function getRequiredFilter(): StamhoofdFilter | null {
+    if (props.objectIds) {
+        return { objectId: { $in: props.objectIds } };
+    }
+    if (organization.value) {
+        return { organizationId: organization.value.id };
+    }
+    return null;
+}
 
 const objectFetcher = useAuditLogsObjectFetcher({
-    requiredFilter: props.objectIds ? { objectId: { $in: props.objectIds } } : { organizationId: organization.value?.id ?? null },
+    requiredFilter: getRequiredFilter(),
 });
 
 const fetcher = useInfiniteObjectFetcher<ObjectType>(objectFetcher);
