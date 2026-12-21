@@ -1,4 +1,5 @@
 import { SimpleError } from '@stamhoofd/common-errors';
+import type { GraphViewConfiguration } from '@stamhoofd/components/views/GraphViewConfiguration.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
@@ -6,6 +7,7 @@ import { OrderData, Platform, PrivateOrder, PrivateWebshop, TicketPrivate, Websh
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
+import { defineComponent, type PropType } from 'vue';
 import { WebshopManager } from '../WebshopManager';
 import { OrdersStore, StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
@@ -254,4 +256,46 @@ test('closing during the statistics payment check stops the offline warning', as
     expect.soft(stream).toHaveBeenCalledWith(expect.objectContaining({ signal }));
     expect.soft(check).toHaveBeenCalledWith(signal);
     expect(toasts).toHaveLength(0);
+});
+
+test('loads revenue, order and scan graphs from the same webshop session', async () => {
+    const context = new SessionContext(null, Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    preview.meta.ticketType = WebshopTicketType.SingleTicket;
+    const manager = new WebshopManager(context, preview);
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    const order = PrivateOrder.create({ id: 'a', number: 1, webshopId: preview.id, data: OrderData.create({ administrationFee: 1_0000 }) });
+    const ticket = TicketPrivate.create({ orderId: order.id, secret: 'ticket', index: 1, total: 1, scannedAt: new Date() });
+    await new OrdersStore({ database: manager.database }).putAll([order]);
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const scans = vi.spyOn(manager.tickets, 'streamAll');
+    let graphs: GraphViewConfiguration[][] = [];
+    const GraphView = defineComponent({
+        props: { configurations: { type: Array as PropType<GraphViewConfiguration[][]>, required: true } },
+        setup(props) {
+            graphs = props.configurations;
+            return () => null;
+        },
+    });
+    render(WebshopStatisticsView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true, GraphView },
+        },
+    });
+    await expect.poll(() => graphs.flat().length).toBe(3);
+    scans.mockClear();
+    const totals = await Promise.all(graphs.flat().map(async (graph) => {
+        const result = await graph.load(graph.options![0]);
+        return result.data[0].values.reduce((sum, value) => sum + value, 0);
+    }));
+    expect(totals).toEqual([order.data.totalPrice, 1, 1]);
+    expect(scans).toHaveBeenCalledExactlyOnceWith(expect.any(Function), manager.syncSignal);
 });

@@ -590,17 +590,24 @@ it.each(['failed open', 'cancelled upgrade', 'successful upgrade'])('preserves a
     }
 });
 
-it('skips the ticket refresh after closing during a confirmed order write', async () => {
-    const { manager, order } = await useTicketOrders();
+it.each(['request', 'write'])('skips the ticket refresh after closing during a confirmed order %s', async (phase) => {
+    const { manager, order, orders } = await useTicketOrders();
     const confirmed = order(1, OrderStatus.Prepared);
     const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
     patches.addPatch(PrivateOrder.patch({ id: confirmed.id, status: confirmed.status }));
-    vi.spyOn(manager.orders.apiClient, 'putPatches').mockResolvedValueOnce([confirmed]);
+    vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+        if (phase === 'request') {
+            manager.closeDatabase();
+        }
+        return [confirmed];
+    });
     const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
     const put = OrdersStore.prototype.putAll;
     const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockImplementationOnce(async function (this: OrdersStore, ...args) {
         await put.apply(this, args);
-        manager.closeDatabase();
+        if (phase === 'write') {
+            manager.closeDatabase();
+        }
     });
     const open = vi.spyOn(window.indexedDB, 'open');
     onTestFinished(() => {
@@ -610,4 +617,46 @@ it('skips the ticket refresh after closing during a confirmed order write', asyn
     await expect(manager.orders.putPatches(patches)).resolves.toMatchObject([{ id: confirmed.id, status: confirmed.status }]);
     expect(download).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
+    open.mockRestore();
+    expect((await orders.get(confirmed.id))?.status).toBe(confirmed.status);
+});
+
+it.each(['request', 'verification'])('keeps the recovery marker when closing during an order PATCH %s', async (phase) => {
+    const { manager, order, orders } = await useTicketOrders();
+    const confirmed = order(1, OrderStatus.Prepared);
+    const signal = manager.syncSignal;
+    const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+    patches.addPatch(PrivateOrder.patch({ id: confirmed.id, status: confirmed.status }));
+    vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+        if (phase === 'request') {
+            manager.closeDatabase();
+        }
+        return [confirmed];
+    });
+    const read = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+        manager.closeDatabase();
+        return confirmed.clone();
+    });
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValueOnce(new Error('Write failed'));
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(async () => {
+        open.mockRestore();
+        write.mockRestore();
+        const key = manager.database.databaseName + ':payment-refresh:' + confirmed.id;
+        await Storage.keyValue.removeItem(key);
+        await Storage.keyValue.removeItem(key + ':recovered');
+        for (const token of Storage.keyValue.keysWithPrefix?.(key + ':pending:') ?? []) {
+            await Storage.keyValue.removeItem(token);
+        }
+        manager.database.setUnsavedPayments(confirmed.id, null);
+    });
+    await expect(manager.orders.putPatches(patches)).resolves.toMatchObject([{ id: confirmed.id }]);
+    if (phase === 'request') {
+        expect(read).not.toHaveBeenCalled();
+    } else {
+        expect(read).toHaveBeenCalledExactlyOnceWith(confirmed.id, signal);
+    }
+    expect(open).not.toHaveBeenCalled();
+    expect(await orders.paymentInvalidation(confirmed.id, undefined, 'storage-only')).toBeTruthy();
 });

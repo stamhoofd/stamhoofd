@@ -209,7 +209,7 @@ test('the order detail keeps a pending local scan when an older download arrives
     expect(order.tickets[0].scannedAt).toEqual(scannedAt);
 });
 
-test('the seating plan highlights a newly downloaded scan without reopening', async () => {
+test.each([false, true])('the seating plan highlights a newly downloaded scan without reopening (ticket first: %s)', async (ticketFirst) => {
     const { manager, preview, global } = setup();
     const plan = SeatingPlan.create({});
     const product = Product.create({ type: ProductType.Ticket, seatingPlanId: plan.id });
@@ -220,8 +220,9 @@ test('the seating plan highlights a newly downloaded scan without reopening', as
     const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: preview.id });
     order.data.cart.items = [item];
     const ticket = TicketPrivate.create({ secret: 'seat', itemId: item.id, orderId: order.id, index: 1, total: 1, seat });
-    order.tickets = [ticket.clone()];
-    vi.spyOn(manager, 'getAllOrdersWithPatchedTickets').mockResolvedValue([order]);
+    order.tickets = ticketFirst ? [] : [ticket.clone()];
+    vi.mocked(manager.tickets.getForOrder).mockRestore();
+    vi.spyOn(manager, 'getAllOrdersWithPatchedTickets').mockResolvedValue(ticketFirst ? [] : [order]);
     vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
     vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
     const save = vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
@@ -241,9 +242,16 @@ test('the seating plan highlights a newly downloaded scan without reopening', as
     });
     await expect.poll(() => save.mock.calls.length).toBe(1);
     const highlighted = () => view.container.querySelector('[data-testid=scanned]')?.textContent;
-    await expect.poll(highlighted).toBe('');
+    if (!ticketFirst) {
+        await expect.poll(highlighted).toBe('');
+    }
     ticket.scannedAt = new Date();
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
     await manager.tickets.eventBus.sendEvent('fetched', [ticket]);
+    if (ticketFirst) {
+        await manager.orders.eventBus.sendEvent('fetched', [order]);
+        await manager.tickets.fetchAllUpdated();
+    }
     await expect.poll(highlighted).toBe('1');
     await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: null }));
     await expect.poll(highlighted).toBe('');
