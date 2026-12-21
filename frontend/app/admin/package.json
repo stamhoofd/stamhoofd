@@ -8,7 +8,8 @@
         "dist"
     ],
     "scripts": {
-        "lint": "oxlint . --quiet --type-aware --threads 2 --config ../../oxlint.config.mts && eslint --quiet",
+        "lint": "eslint --quiet",
+        "lint:types": "oxlint . --quiet --type-aware --threads 2 --config ../../oxlint.config.mts",
         "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
     },
     "dependencies": {

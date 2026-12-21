@@ -15,7 +15,8 @@
         "#*": "./src/*.ts"
     },
     "scripts": {
-        "lint": "oxlint . --quiet --type-aware --threads 2 --config ../../oxlint.config.mts && eslint --quiet",
+        "lint": "eslint --quiet",
+        "lint:types": "oxlint . --quiet --type-aware --threads 2 --config ../../oxlint.config.mts",
         "test": "vitest run",
         "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
     },

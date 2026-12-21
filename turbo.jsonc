@@ -216,11 +216,7 @@
             "persistent": true,
         },
         "lint": {
-            "inputs": [
-                "$TURBO_DEFAULT$",
-                "$TURBO_ROOT$/oxlint.config.mts",
-                "$TURBO_ROOT$/frontend/oxlint.config.mts",
-            ],
+            "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/oxlint.config.mts"],
             "dependsOn": [
                 "build:types",
                 "check-inputs",
@@ -230,6 +226,12 @@
             "cache": true,
             "outputs": [],
             "env": ["NODE_ENV"],
+        },
+        // Type-aware rules of packages that use ESLint for the other rules. Runs after lint, because both can fix the same file.
+        "lint:types": {
+            "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/frontend/oxlint.config.mts"],
+            "dependsOn": ["lint"],
+            "outputs": [],
         },
         "check-inputs": {
             "dependsOn": ["^check-inputs"],
@@ -247,6 +249,9 @@
                 "@stamhoofd/mobile#check-inputs",
                 "@stamhoofd/webshop#build:types",
                 "@stamhoofd/webshop#check-inputs",
+                // These packages may not use the app globals of vue.d.ts, which the check of the whole frontend includes.
+                "@stamhoofd/ui#typecheck",
+                "@stamhoofd/web-environment#typecheck",
             ],
             "inputs": ["frontend/tsconfig*.json"],
             "outputs": ["frontend/.cache/typecheck.tsbuildinfo"],

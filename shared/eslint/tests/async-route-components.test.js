@@ -186,6 +186,10 @@ new RuleTester({
             import { defineRoute } from '@stamhoofd/browser-navigation';
             defineRoute({ component: (): ComponentWithProperties => buildView() });
         `,
+        `
+            import { defineRoute } from '@stamhoofd/browser-navigation';
+            defineRoute({ component: (): ComponentWithProperties | null => buildView() });
+        `,
     ],
     invalid: [
         'component: () => buildView()',

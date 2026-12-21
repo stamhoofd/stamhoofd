@@ -140,7 +140,8 @@ function isComponentWithProperties(node) {
 function returnsComponentWithProperties(sourceCode, functionNode) {
     const returnType = functionNode.returnType?.typeAnnotation;
     if (returnType) {
-        return returnType.type === 'TSTypeReference' && isComponentWithProperties(returnType.typeName);
+        const types = returnType.type === 'TSUnionType' ? returnType.types : [returnType];
+        return types.some(type => type.type === 'TSTypeReference' && isComponentWithProperties(type.typeName));
     }
 
     const isNewComponent = (node) => {
@@ -286,7 +287,7 @@ export default {
         fixable: 'code',
         schema: [],
         messages: {
-            asyncComponent: 'Route components must be async functions or synchronous functions returning ComponentWithProperties.',
+            asyncComponent: 'Route components must be async functions or synchronous functions returning ComponentWithProperties. Add the return type ComponentWithProperties if the function calls another function to create it.',
         },
     },
     create(context) {

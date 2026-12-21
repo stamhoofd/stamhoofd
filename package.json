@@ -18,7 +18,7 @@
         "clear:shared": "pnpm run clear:global:shared && pnpm run clear:backend:shared",
         "dns": "export SERVER_IP=127.0.0.1 && cd .development && source loadenv.sh && coredns",
         "frontend:types": "wait-on shared/locales/dist-types/index.d.ts && pnpm --dir frontend/app/dashboard run typecheck",
-        "lint": "pnpm exec turbo run lint --continue=always",
+        "lint": "pnpm exec turbo run lint lint:types --continue=always",
         "stam": "node --use-system-ca .development/stam.mjs",
         "build:stam-devops": "cd devops && pnpm run build:cli --force",
         "test:playwright": "pnpm run build:shared && pnpm --dir backend/app/api run build:playwright:pre && pnpm --dir tests/playwright run test",

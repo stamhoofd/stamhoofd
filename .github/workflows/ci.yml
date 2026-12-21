@@ -537,6 +537,8 @@ jobs:
                   path: .turbo/runs/*.json
                   include-hidden-files: true
                   retention-days: 7
+            - name: Check formatting
+              run: pnpm stam check format
             - name: Remove shared Turbo tasks
               if: ${{ !cancelled() && steps.turbo-cache.outputs.cache-primary-key != '' }}
               run: cd .turbo/cache && xargs rm -f < "$RUNNER_TEMP/shared-turbo-tasks"
@@ -546,8 +548,6 @@ jobs:
               with:
                   path: .turbo/cache
                   key: ${{ steps.turbo-cache.outputs.cache-primary-key }}
-            - name: Check formatting
-              run: pnpm stam check format
 
     job_test_components_vitest:
         name: 'Components Browser Tests'

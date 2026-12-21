@@ -25,6 +25,7 @@ import noMultilineT from './rules/no-multiline-t.js';
 import noPackageSelfImport from './rules/no-package-self-import.js';
 import noTRouteUrl from './rules/no-t-route-url.js';
 import preferDefineRoute from './rules/prefer-define-route.js';
+import requireGlobalRegexp from './rules/require-global-regexp.js';
 import standalonePackageImports from './rules/standalone-package-imports.js';
 import { eslintOwnership } from './ownership.js';
 
@@ -38,6 +39,7 @@ const rules = {
     'no-package-self-import': noPackageSelfImport,
     'no-t-route-url': noTRouteUrl,
     'prefer-define-route': preferDefineRoute,
+    'require-global-regexp': requireGlobalRegexp,
     'standalone-package-imports': standalonePackageImports,
 };
 const stamhoofdPlugin = {
@@ -278,6 +280,11 @@ export default {
         // Oxlint runs them instead: see frontend/oxlint.config.mts.
         frontend: [
             ...frontendTypeChecked,
+            {
+                rules: {
+                    'stamhoofd/require-global-regexp': 'error',
+                },
+            },
             {
                 // Comments that disable a type-aware rule are still used by Oxlint, so fixes should not remove them.
                 linterOptions: {

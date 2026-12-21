@@ -62,6 +62,17 @@ describe('check cache configuration', () => {
             expect(missing).toEqual([]);
         });
 
+        it('checks packages that may not use the app globals separately', () => {
+            const { dependsOn } = readJson('turbo.jsonc').tasks['//#typecheck:frontend'];
+            const globals = fileURLToPath(new URL('frontend/vue.d.ts', root));
+            const withoutGlobals = typecheckedFrontendPackages
+                .filter((name) => !readProjectFiles(`${name}/tsconfig.json`).includes(globals))
+                .map((name) => `${readJson(`${name}/package.json`).name}#typecheck`);
+
+            expect(withoutGlobals).toContain('@stamhoofd/ui#typecheck');
+            expect(dependsOn).toEqual(expect.arrayContaining(withoutGlobals));
+        });
+
         it('runs again when any frontend package changes', () => {
             const { dependsOn } = readJson('turbo.jsonc').tasks['//#typecheck:frontend'];
             const directories = new Map(
@@ -116,8 +127,9 @@ describe('check cache configuration', () => {
             expect(scripts.typecheck).toBe(
                 'vue-tsc --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo',
             );
-            expect(scripts.lint).toBe(
-                'oxlint . --quiet --type-aware --threads 2 --config ../../oxlint.config.mts && eslint --quiet',
+            expect(scripts.lint).toBe('eslint --quiet');
+            expect(scripts['lint:types']).toBe(
+                'oxlint . --quiet --type-aware --threads 2 --config ../../oxlint.config.mts',
             );
             expect(scripts.build).toBeUndefined();
             expect(scripts['build:types']).toBeUndefined();
@@ -170,11 +182,7 @@ describe('check cache configuration', () => {
         const { tasks, globalDependencies } = readJson('turbo.jsonc');
 
         expect(tasks.lint).toEqual({
-            inputs: [
-                '$TURBO_DEFAULT$',
-                '$TURBO_ROOT$/oxlint.config.mts',
-                '$TURBO_ROOT$/frontend/oxlint.config.mts',
-            ],
+            inputs: ['$TURBO_DEFAULT$', '$TURBO_ROOT$/oxlint.config.mts'],
             dependsOn: [
                 'build:types',
                 'check-inputs',
@@ -193,7 +201,7 @@ describe('check cache configuration', () => {
             ]),
         );
         expect(readJson('package.json').scripts.lint).toBe(
-            'pnpm exec turbo run lint --continue=always',
+            'pnpm exec turbo run lint lint:types --continue=always',
         );
     });
 
@@ -202,7 +210,7 @@ describe('check cache configuration', () => {
             "pnpm exec turbo run typecheck typecheck:frontend --filter='!./frontend/**'",
         );
         expect(readJson('package.json').scripts.lint).toBe(
-            'pnpm exec turbo run lint --continue=always',
+            'pnpm exec turbo run lint lint:types --continue=always',
         );
     });
 });
