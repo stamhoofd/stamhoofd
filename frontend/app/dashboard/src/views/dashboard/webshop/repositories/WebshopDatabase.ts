@@ -9,7 +9,7 @@ type ObjectStoreInitFunction = (options: { oldVersion: number; database: IDBData
 export type UnsavedPaymentUpdate = {
     /** Revision observed before the PATCH, for comparing same-second payments across tabs. */
     baseRevision: number;
-    /** Only an acknowledgement of this exact failed write can clear it in a different tab. */
+    /** Published failure token, including the recovery round shared with other tabs. */
     token?: string;
     payments: ReadonlyMap<string, PrivatePayment>;
 };

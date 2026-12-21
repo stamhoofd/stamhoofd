@@ -9,7 +9,7 @@ import { toRaw } from 'vue';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { filterNeedsTickets } from '../orderTicketFilters';
 import type { OrderSortItem } from '../ordersIndexedDBSorters';
-import { getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
+import { getFilterConjuncts, getIndexKeysOfFilter, getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
@@ -215,6 +215,15 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             if (grouped && options?.bulk) {
                 // A sync can move orders across the cursor in either direction. Freeze membership and order once per action.
                 if (!bulk) {
+                    if (indexFilter) {
+                        // Only the ID selection is stable. A recovered status can bring an order into the filter.
+                        const selectionFilter = mergeFilters(getFilterConjuncts(indexFilter).filter((part) => {
+                            const keys = getIndexKeysOfFilter(part);
+                            return keys?.size === 1 && keys.has('id');
+                        }));
+                        const selected = selectionFilter ? (await manager.orders.getCandidateIds(selectionFilter)).ids : null;
+                        await manager.orders.refreshInvalidatedCandidates(selected, options.signal);
+                    }
                     const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter) : null;
                     let ids = candidates?.ids ?? null;
                     if (!coversFilter || candidates?.exact === false) {
@@ -229,12 +238,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                             signal: options.signal,
                         });
                         ids = matches;
-                    } else {
-                        // Recovery can change both group order and membership before we freeze this action.
-                        await manager.orders.refreshInvalidatedCandidates(ids, options.signal);
-                        if (indexFilter) {
-                            ids = (await manager.orders.getCandidateIds(indexFilter)).ids;
-                        }
+                    } else if (!indexFilter) {
+                        await manager.orders.refreshInvalidatedCandidates(null, options.signal);
                     }
                     const page = await manager.orders.sortGroupedIds(ids, grouped, null);
                     bulk = { ids: page.ids, idOffset: 0 };

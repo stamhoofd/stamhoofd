@@ -1201,13 +1201,20 @@ export class OrdersStore {
         }
     }
 
+    // A round advances only after the previous one was acknowledged. Legacy markers are plain UUIDs.
+    private recoveryRound(marker: string | null) {
+        const last = marker?.split(',').at(-1);
+        return last?.includes(':') ? Number(last.split(':')[0]) || 0 : 0;
+    }
+
     async acceptRecoveredPayment(id: string) {
         const pending = this.database.unsavedPayments.get(id);
         if (!pending?.token) {
             return false;
         }
         const recovered = await Storage.keyValue.getItem(this.paymentInvalidationKey(id) + ':recovered');
-        if (!recovered?.split(',').includes(pending.token) || this.database.unsavedPayments.get(id) !== pending) {
+        const later = this.recoveryRound(recovered) > this.recoveryRound(pending.token);
+        if ((!later && !recovered?.split(',').includes(pending.token)) || this.database.unsavedPayments.get(id) !== pending) {
             return false;
         }
         this.database.setUnsavedPayments(id, null);
@@ -1216,13 +1223,16 @@ export class OrdersStore {
 
     async invalidatePayments(ids: string[], update: UnsavedPaymentUpdate) {
         await Promise.all(ids.map(async (id) => {
-            const token = uuidv4();
-            this.database.setUnsavedPayments(id, { ...update, token });
+            const pending: UnsavedPaymentUpdate = { ...update, token: undefined };
+            this.database.setUnsavedPayments(id, pending);
             try {
-                // The next verification also covers unresolved writes from other tabs.
-                // Keep their UUIDs until that exact set of failures has been acknowledged.
+                const key = this.paymentInvalidationKey(id);
                 const previous = await this.paymentInvalidation(id);
-                await Storage.keyValue.setItem(this.paymentInvalidationKey(id), previous ? previous + ',' + token : token);
+                const round = this.recoveryRound(previous) || this.recoveryRound(await Storage.keyValue.getItem(key + ':recovered')) + 1;
+                // Concurrent failures share a round but still need their own acknowledgement.
+                const token = round + ':' + uuidv4();
+                await Storage.keyValue.setItem(key, previous ? previous + ',' + token : token);
+                pending.token = token;
             } catch (error) {
                 // Storage may be full. Keep the in-memory marker and let the view refresh.
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(error);

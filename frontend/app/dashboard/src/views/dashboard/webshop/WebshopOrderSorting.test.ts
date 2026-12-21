@@ -11,7 +11,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, mergeFilters, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { StringCompare } from '@stamhoofd/utility';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApp, reactive, ref } from 'vue';
@@ -2190,20 +2190,39 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each(['scan', 'seating', 'list', 'export'])('accepts the recovered payment offline after another tab verified it (%s)', async (view) => {
+    it.each(['scan', 'seating', 'list', 'export', 'two recoveries'])('accepts the recovered payment offline after another tab verified it (%s)', async (view) => {
         const { manager, displayed, store, fetcher } = await usePaymentSelection(true);
         await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
         const second = new WebshopManager({} as SessionContext, manager.preview);
         try {
-            vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+            const pending = new Map(second.database.unsavedPayments);
+            pending.clear();
+            vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(pending);
+            vi.spyOn(second.database, 'setUnsavedPayments').mockImplementation((id, update) => {
+                if (update) {
+                    pending.set(id, update);
+                } else {
+                    pending.delete(id);
+                }
+            });
             vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
             await second.orders.fetchById(displayed.id);
+            if (view === 'two recoveries') {
+                const latest = displayed.clone();
+                latest.payments[0].status = PaymentStatus.Succeeded;
+                latest.updatePricePaid();
+                await new OrdersStore({ database: second.database }).invalidatePayments([displayed.id], { baseRevision: 1, payments: new Map() });
+                vi.mocked(second.orders.apiClient.getById).mockResolvedValueOnce(latest);
+                await second.orders.fetchById(displayed.id);
+            }
         } finally {
             second.database.close();
         }
         expect(store.needsPaymentRefresh(displayed.id)).toBe(true);
         const offline = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Offline'));
-        if (view === 'scan') {
+        if (view === 'two recoveries') {
+            expect((await manager.orders.get(displayed.id))?.openBalance).toBe(0);
+        } else if (view === 'scan') {
             expect((await manager.orders.get(displayed.id))?.id).toBe(displayed.id);
         } else if (view === 'list' || view === 'export') {
             const sort = fetcher.extendSort!([{ key: 'status', order: ASC }, { key: 'number', order: ASC }]);
@@ -2540,7 +2559,7 @@ describe('Local webshop order sorting', () => {
             expect(displayed.openBalance).toBe(0);
 
             const marker = await Storage.keyValue.getItem(key);
-            expect(marker).toMatch(/^[a-f0-9-]{36}$/i);
+            expect(marker).toMatch(/^1:[a-f0-9-]{36}$/i);
             if (action.startsWith('order patch')) {
                 const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
                 patches.addPatch(PrivateOrder.patch({ id: displayed.id, status: OrderStatus.Prepared }));
@@ -2728,6 +2747,40 @@ describe('Local webshop order sorting', () => {
         expect(keys).not.toHaveBeenCalled();
         const lookups = revisions.mock.calls.filter(([key]) => Array.isArray(key) && key[0] === WebshopSettingsKeys.OrdersPaymentRevision);
         expect(lookups).toHaveLength(ids.length);
+    });
+
+    it.each(['explicit', 'inverse', 'additional filter'])('recovers a newly matching order before applying a grouped export status filter (%s)', async (mode) => {
+        const { manager, store, displayed, selection, fetcher } = await usePaymentSelection(true);
+        const other = displayed.clone();
+        other.id = 'b';
+        other.number = 2;
+        await store.putAll([other]);
+        const key = manager.database.databaseName + ':payment-refresh:' + other.id;
+        await Storage.keyValue.setItem(key, crypto.randomUUID());
+        onTestFinished(() => Storage.keyValue.removeItem(key));
+        const completed = displayed.clone();
+        completed.status = OrderStatus.Completed;
+        const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+        patches.addPatch(PrivateOrder.patch({ id: displayed.id, status: completed.status }));
+        vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+        vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+            abortNextOrderWrite();
+            return [completed.clone()];
+        });
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValueOnce(new Error('Verification offline'));
+        await expect(manager.orders.putPatches(patches)).rejects.toThrow();
+        expect(await store.paymentInvalidation(displayed.id)).toBeTruthy();
+        verify.mockClear().mockResolvedValueOnce(completed.clone());
+        const filter = mergeFilters([
+            mode === 'inverse' ? { $not: { id: { $in: [other.id] } } } : { id: { $in: [displayed.id] } },
+            { status: { $in: [OrderStatus.Completed] } },
+            mode === 'additional filter' ? { amountToPay: { $gt: 0 } } : null,
+        ]);
+        const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
+        const exported = await action.fetchAll(new LimitedFilteredRequest({ sort: selection(true).filter.sort, limit: 1, filter }), fetcher);
+        expect(exported.map(order => order.id)).toEqual([displayed.id]);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(await store.paymentInvalidation(other.id)).toBeTruthy();
     });
 
     it.each([OrderStatus.Canceled, OrderStatus.Deleted])('excludes a recovered %s order before freezing a grouped deletion by indexed status', async (status) => {
