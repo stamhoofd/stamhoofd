@@ -44,7 +44,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 - **No styling of other components.** A component never styles another component through its class
   (`:deep(.st-…)`, `:slotted(.st-…)`, `> .st-…`): it passes props or uses a documented slot or context, such as
   `useThumbnailStack()` or `useBottomSheet()`. `src/conventions.test.ts` fails when a component uses the class of
-  another component anywhere in its styles, or `:deep`/`:slotted` with an `st-` class. Its short allowlist lists the
+  another component anywhere in its styles, or `:deep`, `:slotted` or `:global` with an `st-` class. Its short allowlist lists the
   exceptions and why. Rules for legacy markup classes such as `.button` and `.input` are tracked in STA-1905.
 - **No barrel file.** Import each component from its own path:
   `import STView from '@stamhoofd/ui/layout/STView.vue'`.
