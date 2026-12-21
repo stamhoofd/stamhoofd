@@ -506,6 +506,11 @@ async function reload() {
                 }
             } });
 
+        if (syncError && await orders.hasUnresolvedPayments()) {
+            Toast.fromError(formDisplayError(syncError)).show();
+            return;
+        }
+
         if (props.webshopManager.preview.meta.ticketType !== WebshopTicketType.None) {
             // Store the updated tickets locally first: the graphs read the local database only, so
             // streaming network results here (which are not stored) makes both totals diverge.

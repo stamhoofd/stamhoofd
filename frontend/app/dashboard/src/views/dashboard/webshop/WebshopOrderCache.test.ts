@@ -49,9 +49,9 @@ test('shows valid seats with scans before two delayed payment checks finish', as
     await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
     let release!: () => void;
     const delayed = new Promise<void>(resolve => release = resolve);
-    const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async (id) => {
+    const refresh = vi.spyOn(manager.orders.apiClient, 'getByIds').mockImplementation(async () => {
         await delayed;
-        return id === 'a' ? orders[0].clone() : third.clone();
+        return [third.clone(), orders[0].clone()];
     });
     const show = vi.fn();
     const loading = manager.getAllOrdersWithPatchedTickets(show);
@@ -65,7 +65,8 @@ test('shows valid seats with scans before two delayed payment checks finish', as
         await loading;
     }
     expect((await loading).map(row => row.id).sort()).toEqual(['a', 'b', 'c']);
-    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(refresh.mock.calls[0][0].slice().sort()).toEqual(['a', 'c']);
 });
 
 test('keeps an unaffected reservation and its scan when another payment cannot be refreshed', async () => {

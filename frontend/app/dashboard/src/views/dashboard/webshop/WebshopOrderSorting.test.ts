@@ -1898,7 +1898,7 @@ describe('Local webshop order sorting', () => {
         onTestFinished(() => write.mockRestore());
     }
 
-    it.each(['all', 'selected', 'excluded', 'extra filter'])('avoids creating an order twice when storage and verification fail after a successful creation and exports it before sync (%s)', async (mode) => {
+    it.each(['all', 'selected', 'excluded', 'extra filter', 'list', 'count'])('avoids creating an order twice when storage and verification fail after a successful creation and exports it before sync (%s)', async (mode) => {
         const { manager, displayed, selection, fetcher } = await usePaymentSelection(true);
         const draft = displayed.clone();
         draft.id = crypto.randomUUID();
@@ -1925,6 +1925,16 @@ describe('Local webshop order sorting', () => {
         expect(read).toHaveBeenCalledExactlyOnceWith(draft.id);
         expect(invalidated).toHaveBeenCalledOnce();
         read.mockClear().mockResolvedValueOnce(created.clone());
+        if (mode === 'list' || mode === 'count') {
+            if (mode === 'count') {
+                expect(await fetcher.fetchCount(new CountFilteredRequest({}))).toBe(2);
+            } else {
+                const page = await fetcher.fetch(new LimitedFilteredRequest({ sort: selection(true).filter.sort, limit: 10 }));
+                expect(page.results.map(order => order.id)).toEqual([displayed.id, created.id]);
+            }
+            expect(read).toHaveBeenCalledExactlyOnceWith(created.id);
+            return;
+        }
         let filter: StamhoofdFilter = null;
         if (mode === 'selected') {
             filter = { id: { $in: [created.id] } };
@@ -2546,7 +2556,7 @@ describe('Local webshop order sorting', () => {
         await store.putAll(orders);
         const marked = ['b', 'd'];
         await store.invalidatePayments(marked, { baseRevision: 0, payments: new Map() });
-        const refresh = vi.spyOn(second.orders.apiClient, 'getById').mockImplementation(async (id) => {
+        const refresh = vi.spyOn(second.orders.apiClient, 'getByIds').mockImplementation(async ids => ids.map((id) => {
             const fresh = orders.find(order => order.id === id)!.clone();
             if (deleted) {
                 fresh.status = OrderStatus.Deleted;
@@ -2555,7 +2565,7 @@ describe('Local webshop order sorting', () => {
             fresh.payments[0].status = PaymentStatus.Succeeded;
             fresh.updatePricePaid();
             return fresh;
-        });
+        }));
         try {
             const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
             const pages: string[][] = [];
@@ -2568,7 +2578,8 @@ describe('Local webshop order sorting', () => {
             });
             expect(pages).toEqual(filtered || deleted ? [['a', 'c', 'e']] : [['a', 'b', 'c', 'd'], ['e']]);
             expect(items.map(order => order.openBalance)).toEqual(filtered || deleted ? [100, 100, 100] : [100, 0, 100, 0, 100]);
-            expect(refresh.mock.calls.map(([id]) => id).sort()).toEqual(marked);
+            expect(refresh).toHaveBeenCalledOnce();
+            expect(refresh.mock.calls[0][0].slice().sort()).toEqual(marked);
         } finally {
             second.database.close();
             for (const id of marked) {
@@ -2761,7 +2772,31 @@ describe('Local webshop order sorting', () => {
         expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
     });
 
-    it('reads recovery markers linearly when resuming a filtered export in the same tab', async () => {
+    it('verifies multiple payment conflicts together when an order sync cleared the rows', async () => {
+        const { manager, displayed } = await usePaymentSelection(true);
+        const orders = Array.from({ length: 25 }, (_, i) => {
+            const order = displayed.clone();
+            order.id = 'cleared-' + i;
+            order.number = i + 2;
+            order.payments[0].id = 'payment-' + i;
+            return order;
+        });
+        const ids = orders.map(order => order.id);
+        const payments = new Map(orders.map(order => [order.payments[0].id, order.payments[0]]));
+        const snapshot = await manager.orders.paymentSnapshot(orders, [...payments.keys()]);
+        const single = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async id => orders.find(order => order.id === id)!.clone());
+        const batch = vi.spyOn(manager.orders.apiClient, 'getByIds').mockResolvedValueOnce(orders.map(order => order.clone()));
+        const published = vi.fn();
+        manager.orders.eventBus.addListener(published, 'fetched', published);
+        onTestFinished(() => manager.orders.eventBus.removeListener(published));
+        expect(await manager.orders.updatePayments(ids, payments, snapshot)).toEqual(new Set());
+        expect(single).not.toHaveBeenCalled();
+        expect(batch).toHaveBeenCalledOnce();
+        expect(published).toHaveBeenCalledOnce();
+        expect(published.mock.calls[0][0]).toHaveLength(ids.length);
+    });
+
+    it.each(['filtered export', 'list and count', 'before payment'])('reads recovery markers linearly in the same tab (%s)', async (mode) => {
         const { manager, store, displayed, selection, fetcher } = await usePaymentSelection(true);
         const orders = Array.from({ length: 24 }, (_, i) => {
             const order = displayed.clone();
@@ -2783,17 +2818,43 @@ describe('Local webshop order sorting', () => {
         const reads = vi.spyOn(Storage.keyValue, 'getItem');
         onTestFinished(() => reads.mockRestore());
         const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async id => orders.find(order => order.id === id)!.clone());
-        const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
-        const exported = await action.fetchAll(new LimitedFilteredRequest({
+        const batch = vi.spyOn(manager.orders.apiClient, 'getByIds').mockResolvedValue(orders.map(order => order.clone()));
+        const published = vi.fn();
+        manager.orders.eventBus.addListener(published, 'fetched', published);
+        onTestFinished(() => manager.orders.eventBus.removeListener(published));
+        const request = new LimitedFilteredRequest({
             limit: 30, sort: selection(true).filter.sort, filter: { amountToPay: { $gt: 0 } },
-        }), fetcher);
-        expect(exported.map(order => order.id).sort()).toEqual([displayed.id, ...ids].sort());
-        expect(refresh).toHaveBeenCalledTimes(ids.length);
+        });
+        if (mode === 'list and count') {
+            const signal = new AbortController().signal;
+            const [page, total] = await Promise.all([
+                fetcher.fetch(request, { signal }),
+                fetcher.fetchCount(new CountFilteredRequest({ filter: request.filter }), { signal }),
+            ]);
+            expect(total).toBe(ids.length + 1);
+            expect(page.results.map(order => order.id).sort()).toEqual([displayed.id, ...ids].sort());
+        } else if (mode === 'before payment') {
+            const selected = orders.map((order) => {
+                const stale = order.clone();
+                stale.balanceItems = [];
+                return stale;
+            });
+            await manager.orders.refreshUnsavedPayments(selected);
+            expect(selected.map(order => order.openBalance)).toEqual(orders.map(order => order.openBalance));
+        } else {
+            const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
+            const exported = await action.fetchAll(request, fetcher);
+            expect(exported.map(order => order.id).sort()).toEqual([displayed.id, ...ids].sort());
+        }
+        expect(refresh).not.toHaveBeenCalled();
+        expect(batch).toHaveBeenCalledOnce();
+        expect(published).toHaveBeenCalledOnce();
+        expect(published.mock.calls[0][0]).toHaveLength(ids.length);
         const acknowledgements = reads.mock.calls.filter(([key]) => key.endsWith(':recovered'));
         expect(acknowledgements.length).toBeLessThanOrEqual(8 * ids.length);
     });
 
-    it('reads only the target payment marker for each individual order recovery', async () => {
+    it('reads only the target payment markers for a recovery batch', async () => {
         const { manager, store, displayed } = await usePaymentSelection(true);
         const ids = Array.from({ length: 20 }, (_, i) => 'pending-' + i);
         const orders = ids.map((id, i) => {
@@ -2812,8 +2873,9 @@ describe('Local webshop order sorting', () => {
         await store.invalidatePayments(ids, { baseRevision: 0, payments: new Map() });
         const reads = vi.spyOn(OrdersStore.prototype, 'paymentInvalidation');
         onTestFinished(() => reads.mockRestore());
-        vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async id => orders.find(order => order.id === id)!.clone());
+        const verify = vi.spyOn(manager.orders.apiClient, 'getByIds').mockResolvedValueOnce(orders.map(order => order.clone()));
         await manager.orders.refreshInvalidatedCandidates(new Set(ids));
+        expect(verify).toHaveBeenCalledOnce();
         expect(reads.mock.calls.length).toBeLessThanOrEqual(ids.length * 6);
         expect(keys).not.toHaveBeenCalled();
         const lookups = revisions.mock.calls.filter(([key]) => Array.isArray(key) && key[0] === WebshopSettingsKeys.OrdersPaymentRevision);

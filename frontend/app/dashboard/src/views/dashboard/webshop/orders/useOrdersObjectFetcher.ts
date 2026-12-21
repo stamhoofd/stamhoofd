@@ -221,7 +221,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             const checkTickets = !options?.bulk && (grouped || versionedColumns) && filterNeedsTickets(filter);
             const ticketVersion = checkTickets ? await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken) : undefined;
             let bulk = resume?.bulk;
-            if (listEnabled && !bulk && (indexFilter || (grouped && options?.bulk))) {
+            if (listEnabled && !bulk && (indexFilter || (grouped && !data.pageFilter))) {
                 await refreshBeforeFiltering(indexFilter, options?.signal);
             }
             if (grouped && options?.bulk) {
@@ -333,10 +333,6 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             await this.syncBeforeReading();
 
-            if (!data.search && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter)) {
-                return await manager.orders.countAll();
-            }
-
             let count = 0;
 
             const filters = [data.filter];
@@ -348,8 +344,11 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             const filter = mergeFilters(filters, '$and');
             const { indexFilter, coversFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id));
-            if (indexFilter && featureEnabled('table-list-view')) {
+            if (featureEnabled('table-list-view')) {
                 await refreshBeforeFiltering(indexFilter, options?.signal);
+            }
+            if (!data.search && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter)) {
+                return await manager.orders.countAll();
             }
             const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter) : null;
 

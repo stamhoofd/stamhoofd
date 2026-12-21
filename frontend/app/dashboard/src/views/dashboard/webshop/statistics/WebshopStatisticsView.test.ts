@@ -43,7 +43,7 @@ test('recovers the remaining payment before publishing statistics after an empty
     expect(manager.database.unsavedPayments.has('b')).toBe(false);
 });
 
-test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing order', 'missing order after completed sync', 'incomplete tickets', 'completed in another tab', 'tickets completed in another tab', 'tickets cleared in another tab', 'payment recovered in another tab', 'newer failed payment'])('only publishes complete offline statistics (%s)', async (scenario) => {
+test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing order', 'missing order after completed sync', 'missing order before first page', 'incomplete tickets', 'completed in another tab', 'tickets completed in another tab', 'tickets cleared in another tab', 'payment recovered in another tab', 'newer failed payment'])('only publishes complete offline statistics (%s)', async (scenario) => {
     const context = new SessionContext(null, Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
@@ -65,8 +65,12 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
     const completedElsewhere = scenario === 'completed in another tab';
     const ticketsCompletedElsewhere = scenario === 'tickets completed in another tab';
     const ticketsCleared = scenario === 'tickets cleared in another tab';
+    const beforePage = scenario === 'missing order before first page';
     if (missing) {
-        if (scenario === 'missing order after completed sync') {
+        if (beforePage) {
+            await store.putAll([orders[0]]);
+        }
+        if (beforePage || scenario === 'missing order after completed sync') {
             await manager.orders.apiClient.state.setCompleted();
             await manager.settings.set(WebshopSettingsKeys.TicketsSyncCompleted, true);
         }
@@ -119,7 +123,7 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
     const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
     const ticketError = new SimpleError({ code: 'loading_failed', message: 'Failed to read tickets', human: 'Tickets niet beschikbaar' });
     vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
-    if (missing) {
+    if (missing && !beforePage) {
         vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
             await onResultsReceived(orders);
         });
@@ -148,7 +152,9 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
     if (missing) {
         await expect.poll(() => toasts.length).toBe(1);
         expect((await store.get('a'))?.id).toBe('a');
-        expect(manager.orders.hasCompletedSync).toBe(false);
+        if (!beforePage) {
+            expect(manager.orders.hasCompletedSync).toBe(false);
+        }
     } else {
         await expect.poll(() => stream.mock.calls.length).toBe(1);
     }
@@ -163,7 +169,7 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
     await expect.element(page.getByTestId('statistics-tickets-count')).toHaveTextContent(complete ? '1' : '-');
     await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent(complete ? '1 gescand' : '-');
     expect(toasts).toHaveLength(1);
-    expect(refresh).toHaveBeenCalledTimes(missing ? 1 : 0);
+    expect(refresh).toHaveBeenCalledTimes(missing && !beforePage ? 1 : 0);
     if (recovered || newer) {
         expect(manager.database.unsavedPayments.has('b')).toBe(newer);
     }
