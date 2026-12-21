@@ -11,6 +11,8 @@
         :aria-busy="loading ? 'true' : undefined"
         :aria-label="label || undefined"
         :data-size="size"
+        :data-touch-area="touchAreaStyle ? '' : undefined"
+        :style="touchAreaStyle"
         @click="onClick"
     >
         <template v-if="variant !== 'icon'">
@@ -52,6 +54,14 @@ const props = withDefaults(defineProps<{
     type?: 'button' | 'submit' | 'reset';
     /** Renders a link instead of a button. */
     href?: string;
+    /**
+     * Icon buttons on touch screens: grows the touch area to at least 44 × 44 px around the icon, without moving the icon
+     * or changing the layout. Each side grows evenly, up to the room set for that side in pixels; the opposite side then
+     * grows the rest. For example `{ top: 9, left: 10 }` for a button 9 px below an edge that taps must not cross, such as
+     * the top of a header below the handle of a bottom sheet. The Android hit animation stays centered on the icon.
+     * Assumes the plain icon button, whose size is the size of its icon.
+     */
+    touchArea?: { top?: number; right?: number; bottom?: number; left?: number };
 }>(), {
     variant: 'secondary',
     size: 'medium',
@@ -102,6 +112,33 @@ const iconSize = computed(() => {
         return 'large';
     }
     return 'medium';
+});
+
+/** The minimum touch area on touch screens. */
+const minimumTouchSize = 44;
+
+/** How much the touch area grows on both sides of one axis, given the room on each side. */
+function grow(size: number, start: number | undefined, end: number | undefined) {
+    const needed = Math.max(0, minimumTouchSize - size);
+    const after = Math.min(needed - Math.min(needed / 2, start ?? Infinity), end ?? Infinity);
+    const before = Math.min(needed - after, start ?? Infinity);
+    return [before, after];
+}
+
+const touchAreaStyle = computed(() => {
+    if (!props.touchArea || props.variant !== 'icon') {
+        return undefined;
+    }
+    // The size of the icon, from icons.scss
+    const size = props.size === 'small' ? 20 : 24;
+    const [top, bottom] = grow(size, props.touchArea.top, props.touchArea.bottom);
+    const [left, right] = grow(size, props.touchArea.left, props.touchArea.right);
+    return {
+        '--st-button-touch-top': `${top}px`,
+        '--st-button-touch-right': `${right}px`,
+        '--st-button-touch-bottom': `${bottom}px`,
+        '--st-button-touch-left': `${left}px`,
+    };
 });
 
 function onClick(event: MouseEvent) {
@@ -168,6 +205,31 @@ function onClick(event: MouseEvent) {
     > :not(.st-button-spinner),
     &.icon::before {
         opacity: 0;
+    }
+}
+
+// The padding is the touch area and the negative margins keep the layout. ::after is the 10 px breakout of an icon button,
+// or the hit animation on Android: it takes no taps, so the touch area stays within the room of each side.
+.button.st-button[data-touch-area] {
+    @media (pointer: coarse) {
+        box-sizing: content-box;
+        padding: var(--st-button-touch-top) var(--st-button-touch-right) var(--st-button-touch-bottom) var(--st-button-touch-left);
+        margin: calc(-1 * var(--st-button-touch-top)) calc(-1 * var(--st-button-touch-right)) calc(-1 * var(--st-button-touch-bottom)) calc(-1 * var(--st-button-touch-left));
+
+        // Android centers the hit animation with left and top 50% !important: in the middle of the icon instead of the padding
+        --st-button-icon-x: calc(var(--st-button-touch-left) + (100% - var(--st-button-touch-left) - var(--st-button-touch-right)) / 2);
+        --st-button-icon-y: calc(var(--st-button-touch-top) + (100% - var(--st-button-touch-top) - var(--st-button-touch-bottom)) / 2);
+
+        &::after {
+            left: var(--st-button-icon-x) !important;
+            top: var(--st-button-icon-y) !important;
+            pointer-events: none;
+        }
+
+        > .st-button-spinner {
+            left: var(--st-button-icon-x);
+            top: var(--st-button-icon-y);
+        }
     }
 }
 

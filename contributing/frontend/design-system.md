@@ -152,7 +152,9 @@ them, so views look the same after migrating.
 - **The parent decides the spacing.** A component has no outer margin. Layout components space their children,
   for example with `gap`.
 - **A component owns its styling.** Style it through its own class and the tokens. Do not style it through its
-  context (`main > h1`, `.st-view .button`), and do not style the inside of another component.
+  context (`main > h1`, `.st-view .button`). A component never alters the styling of another component, not even
+  through its class (`> .st-button`, `:deep(.st-filter-pill)`): it uses the component and passes props, such as
+  `touchArea` on `STButton`. Add a prop when the component has none for it yet.
 - **Platform differences through hooks.** Use the hooks of `@stamhoofd/web-environment` (`useIsAndroid()`,
   `useIsPhone()`) and `useTranslate()` instead of global properties or body classes.
 - **Accessible by default.** Use semantic elements, give every input and icon-only button a label, support the

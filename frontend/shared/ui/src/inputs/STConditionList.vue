@@ -206,14 +206,6 @@ function rows(): Row[] {
             > .mode {
                 justify-self: stretch;
             }
-
-            > :deep(.st-filter-pill) {
-                max-width: 100%;
-            }
-
-            > :deep(.st-filter-pill[data-width='full']) {
-                justify-self: stretch;
-            }
         }
     }
 }

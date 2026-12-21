@@ -1,7 +1,8 @@
 <template>
     <div class="st-menu" :data-width="width" @keydown="onKeydown" @pointerdown.capture="onPointerdown">
-        <header v-if="title" class="header" :data-plain="!showBack && !icon ? '' : undefined">
-            <STButton v-if="showBack" variant="icon" icon="arrow-back" size="small" :label="backLabel" @click="pop()" />
+        <header v-if="title" class="header" :data-plain="!showBack && !icon ? '' : undefined" :data-back="showBack ? '' : undefined">
+            <!-- A touch area from the top left corner of the header, that never reaches above it, where a bottom sheet has its handle. The arrow is centered in the 40 px header, 9.5 px below its top. -->
+            <STButton v-if="showBack" variant="icon" icon="arrow-back" size="small" :label="backLabel" :touch-area="{ top: 9, left: 10 }" @click="pop()" />
             <span v-else-if="icon" class="header-icon">
                 <STIcon :name="icon" size="small" />
             </span>
@@ -592,34 +593,10 @@ function onKeydown(event: KeyboardEvent) {
             padding-left: 15px;
         }
 
-        // On touch screens, the back arrow gets a touch area of 44 × 44 px from the top left corner of the header,
-        // a few pixels into the row below. It never reaches above the header, where a bottom sheet has its handle.
-        // The padding is that touch area and the margins keep the 20 px arrow in place. ::after no longer reaches past
-        // the button, so Android can draw its hit animation around the arrow.
+        // On touch screens, the touch area of the back arrow reaches into the start of the title. The title stays
+        // above the Android hit animation of the arrow, and lets taps through to the arrow.
         @media (pointer: coarse) {
-            > .st-button {
-                align-self: flex-start;
-                box-sizing: content-box;
-                padding: 10px 14px 14px 10px;
-                margin: 0 -14px 0 -10px;
-
-                // The 10 px breakout of an icon button would reach above the header
-                &::after {
-                    inset: 0;
-                }
-            }
-
-            // Android centers its hit animation with left and top 50% !important: here, on the arrow. The padding is
-            // the touch area, so the circle takes no taps, also not above the header.
-            body.web-android & > .st-button::after,
-            body.native-android & > .st-button::after {
-                left: 20px !important;
-                top: 20px !important;
-                pointer-events: none;
-            }
-
-            // Above the hit animation, while taps still reach the touch area of the arrow below it
-            > .st-button + .title {
+            &[data-back] > .title {
                 position: relative;
                 pointer-events: none;
             }

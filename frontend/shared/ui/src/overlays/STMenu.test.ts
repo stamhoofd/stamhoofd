@@ -719,7 +719,7 @@ function touchArea(element: Element) {
 }
 
 test.each(['web', 'android'] as const)('gives the back arrow a touch area of at least 44 × 44 px on %s touch screens, without making the header higher', async (platform) => {
-    document.body.classList.add(`web-${platform}`);
+    document.body.classList.toggle('web-android', platform === 'android');
     try {
         for (const prefix of ['search', 'field'] as const) {
             const { screen } = await renderSubMenu(prefix);
@@ -750,7 +750,7 @@ test.each(['web', 'android'] as const)('gives the back arrow a touch area of at 
             await screen.unmount();
         }
     } finally {
-        document.body.classList.remove(`web-${platform}`);
+        document.body.classList.remove('web-android');
     }
 });
 
