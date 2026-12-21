@@ -25,6 +25,15 @@ export enum JudicialRecordReviewDecision {
     TemporarilyRejected = 'TemporarilyRejected',
 }
 
+/** NotAdmitted is a review instruction only. It must never be stored on a member. */
+export const JudicialRecordReviewAction = {
+    ...JudicialRecordReviewDecision,
+    NotAdmitted: 'NotAdmitted',
+} as const;
+
+export type JudicialRecordReviewAction =
+    (typeof JudicialRecordReviewAction)[keyof typeof JudicialRecordReviewAction];
+
 /**
  * How much a reviewer may write down.
  *

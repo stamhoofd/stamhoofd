@@ -8,7 +8,7 @@ import {
     Organization,
     Platform,
 } from '@stamhoofd/models';
-import type { Platform as PlatformStruct } from '@stamhoofd/structures';
+import type { JudicialRecordForMember, Platform as PlatformStruct } from '@stamhoofd/structures';
 import {
     hasJudicialRecordFeature,
     JUDICIAL_RECORD_MAX_COMMENT_LENGTH,
@@ -16,6 +16,7 @@ import {
     JudicialRecordFile,
     JudicialRecordFileRemovedReason,
     JudicialRecordHelper,
+    JudicialRecordReviewAction,
     JudicialRecordReviewDecision,
     JudicialRecordReviewDetails,
     JudicialRecordStatus,
@@ -35,7 +36,7 @@ export interface JudicialRecordReviewRequestWithReviewer {
     /** The member whose current record is being decided. */
     member: Member;
 
-    outcome: JudicialRecordReviewDecision;
+    outcome: JudicialRecordReviewAction;
 
     /** The reason for a rejection for now. */
     comment: string | null;
@@ -110,7 +111,7 @@ export class JudicialRecordService {
     }
 
     /**
-     * Records a reviewer's decision on the member's current record and gets rid of the document.
+     * Reviews the current extract. NotAdmitted removes the entire record without storing the decision.
      *
      * The document is removed before the decision is written: a record that still says `UnderReview` while its
      * object is already gone is a review that has to be redone, and a decision that is final while the document
@@ -125,6 +126,21 @@ export class JudicialRecordService {
                 field: 'reviewDecision',
                 statusCode: 400,
             });
+        }
+
+        const record = await this.getCurrentRecord(request.member);
+
+        if (record.reviewDecision !== JudicialRecordReviewDecision.UnderReview) {
+            throw new SimpleError({
+                code: 'judicial_record_already_reviewed',
+                message: 'This judicial record was already reviewed',
+                human: $t('%aDe'),
+                statusCode: 409,
+            });
+        }
+
+        if (request.outcome === JudicialRecordReviewAction.NotAdmitted) {
+            return this.removeIfNoLongerRequired(request.member);
         }
 
         const comment = request.comment?.trim() ?? '';
@@ -158,17 +174,6 @@ export class JudicialRecordService {
             comment.length > 0 &&
             JUDICIAL_RECORD_OUTCOMES_NEEDING_COMMENT.includes(request.outcome);
 
-        const record = await this.getCurrentRecord(request.member);
-
-        if (record.reviewDecision !== JudicialRecordReviewDecision.UnderReview) {
-            throw new SimpleError({
-                code: 'judicial_record_already_reviewed',
-                message: 'This judicial record was already reviewed',
-                human: $t('%aDe'),
-                statusCode: 409,
-            });
-        }
-
         const reference = record.file?.reference ?? null;
 
         // The reviewer has to have been able to read what they decide on
@@ -200,6 +205,25 @@ export class JudicialRecordService {
         });
 
         await record.save();
+    }
+
+    /** Re-evaluate the member without the extract before removing it and all review data. */
+    private static async removeIfNoLongerRequired(member: Member): Promise<void> {
+        const { status } = await this.getStatus(member, null);
+
+        if (status !== JudicialRecordStatus.NotRequired) {
+            throw new SimpleError({
+                code: 'judicial_record_still_required',
+                message: 'The member still holds a responsibility that requires a judicial record',
+                human: $t(
+                    `{name} heeft nog een functie waarvoor een uittreksel vereist is. Pas eerst de functies van {name} aan of schrijf {name} uit, en verwijder het uittreksel daarna.`,
+                    { name: member.details.firstName },
+                ),
+                statusCode: 409,
+            });
+        }
+
+        await this.removeCurrentRecord(member.id);
     }
 
     /**
@@ -248,30 +272,10 @@ export class JudicialRecordService {
 
         this.assertFeatureEnabled(platform, organizations);
 
-        const minimumAges = await getJudicialRecordMinimumAges();
         const stored =
             (await JudicialRecord.select().where('memberId', member.id).fetch())[0] ?? null;
 
-        const { status, description } = JudicialRecordHelper.getForMember({
-            firstName: member.details.firstName,
-            birthDay: member.details.birthDay,
-            responsibilities: records.map((record) => ({
-                startDate: record.startDate,
-                endDate: record.endDate,
-                minimumAge: minimumAges.get(record.responsibilityId) ?? null,
-            })),
-            record:
-                stored === null
-                    ? null
-                    : {
-                          reviewDecision: stored.reviewDecision,
-                          identityMatches: stored.identityHash === member.identityHash,
-                          // A new delivery replaces the row, so the row is as old as the extract on it
-                          deliveredAt: stored.createdAt,
-                          reviewedAt: stored.reviewedAt,
-                          hasDocument: (stored.file?.reference ?? null) !== null,
-                      },
-        });
+        const { status, description } = await this.getStatus(member, stored, records);
 
         if (status === JudicialRecordStatus.NotRequired) {
             throw new SimpleError({
@@ -302,6 +306,38 @@ export class JudicialRecordService {
                 statusCode: 400,
             });
         }
+    }
+
+    /** The status `stored` gives the member today, or the one they would have without a record when it is null. */
+    private static async getStatus(
+        member: Member,
+        stored: JudicialRecord | null,
+        records?: MemberResponsibilityRecord[],
+    ): Promise<JudicialRecordForMember> {
+        const responsibilityRecords =
+            records ?? (await MemberResponsibilityRecord.where({ memberId: member.id }));
+        const minimumAges = await getJudicialRecordMinimumAges();
+
+        return JudicialRecordHelper.getForMember({
+            firstName: member.details.firstName,
+            birthDay: member.details.birthDay,
+            responsibilities: responsibilityRecords.map((record) => ({
+                startDate: record.startDate,
+                endDate: record.endDate,
+                minimumAge: minimumAges.get(record.responsibilityId) ?? null,
+            })),
+            record:
+                stored === null
+                    ? null
+                    : {
+                          reviewDecision: stored.reviewDecision,
+                          identityMatches: stored.identityHash === member.identityHash,
+                          // A new delivery replaces the row, so the row is as old as the extract on it
+                          deliveredAt: stored.createdAt,
+                          reviewedAt: stored.reviewedAt,
+                          hasDocument: (stored.file?.reference ?? null) !== null,
+                      },
+        });
     }
 
     /**

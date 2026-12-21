@@ -8,19 +8,15 @@ import {
 } from '@stamhoofd/common-encoding';
 
 import {
+    JudicialRecordReviewAction,
     JudicialRecordReviewDetails,
     JudicialRecordReviewDecision,
 } from '../members/JudicialRecordReview.js';
 
-/**
- * The outcome a reviewer recorded for a delivered extract.
- *
- * `UnderReview` is refused by the endpoint rather than left out of the decoder: the three outcomes are one enum
- * on the wire, and a second one holding two of them would have to be kept in step with it forever.
- */
+/** The submitted action may remove the record without persisting a decision. */
 export class JudicialRecordReviewRequest extends AutoEncoder {
-    @field({ decoder: new EnumDecoder(JudicialRecordReviewDecision) })
-    reviewDecision: JudicialRecordReviewDecision;
+    @field({ decoder: new EnumDecoder(JudicialRecordReviewAction) })
+    reviewDecision: JudicialRecordReviewAction;
 
     /** The reason for a rejection for now. */
     @field({ decoder: StringDecoder, nullable: true })

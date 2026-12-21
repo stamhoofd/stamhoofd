@@ -14,7 +14,7 @@ type Body = JudicialRecordReviewRequest;
 type ResponseBody = MembersBlob;
 
 /**
- * Recording a reviewer's decision on a member's delivered extract.
+ * Reviewing a member's delivered extract. The service decides what is retained.
  *
  * Answers with the member rather than with the decision, because the status the rest of the application reads
  * is derived from the record together with the member's responsibilities and age - so a client that patched

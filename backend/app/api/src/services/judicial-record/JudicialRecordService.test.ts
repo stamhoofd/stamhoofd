@@ -17,6 +17,7 @@ import {
     JudicialRecordCheckStatus,
     JudicialRecordFile,
     JudicialRecordFileRemovedReason,
+    JudicialRecordReviewAction,
     JudicialRecordReviewDecision,
     JudicialRecordStatus,
     judicialRecordChecksInOrder,
@@ -695,5 +696,155 @@ describe('JudicialRecordService.review', () => {
             JudicialRecordReviewDecision.UnderReview,
         );
         expect(objects.has(delivered.file!.reference!)).toBe(true);
+    });
+});
+
+describe('JudicialRecordService.review with NotAdmitted', () => {
+    function notAdmit(member: Member) {
+        return JudicialRecordService.review({
+            member,
+            outcome: JudicialRecordReviewAction.NotAdmitted,
+            comment: null,
+            reviewer: {
+                id: 'user-1',
+                name: 'Reviewer',
+                email: 'reviewer@example.com',
+                organizationId: null,
+            },
+        });
+    }
+
+    const objects = useFakeBucket();
+
+    let organization: Organization;
+    let responsibility: MemberResponsibility;
+    let originalResponsibilities: MemberResponsibility[];
+    let originalFeatureFlags: string[];
+
+    beforeAll(async () => {
+        organization = await new OrganizationFactory({}).create();
+
+        const platform = await Platform.getForEditing();
+        originalResponsibilities = platform.config.responsibilities;
+        originalFeatureFlags = platform.config.featureFlags;
+
+        platform.config.featureFlags = [...originalFeatureFlags, judicialRecordFeatureFlag];
+        await platform.save();
+        await Platform.clearCache();
+
+        responsibility = await new PlatformResponsibilityFactory({
+            name: 'Removal needed',
+            judicialRecordMinimumAge: 18,
+        }).create();
+        await Platform.clearCache();
+    });
+
+    afterAll(async () => {
+        const platform = await Platform.getForEditing();
+        platform.config.responsibilities = originalResponsibilities;
+        platform.config.featureFlags = originalFeatureFlags;
+        await platform.save();
+        await Platform.clearCache();
+    });
+
+    /** A member with an extract waiting for a reviewer, delivered while a responsibility asked for one. */
+    async function deliverForReview() {
+        const member = await new MemberFactory({
+            organization,
+            birthDay: { year: 1990, month: 1, day: 1 },
+        }).create();
+
+        const responsibilityRecord = await new MemberResponsibilityRecordFactory({
+            member,
+            organizationId: organization.id,
+            responsibility,
+            startDate: new Date(2020, 0, 1),
+        }).create();
+
+        checkJudicialRecordMock.mockReset();
+        assertChainNotRevokedMock.mockReset();
+        assertChainNotRevokedMock.mockResolvedValue(undefined);
+        checkJudicialRecordMock.mockResolvedValue({
+            report: report({ [JudicialRecordCheck.EmptyRecord]: JudicialRecordCheckStatus.Failed }),
+            certificatePath: CERTIFICATE_PATH,
+        });
+
+        await JudicialRecordService.deliver(member, PDF);
+
+        return { member, responsibilityRecord, record: (await currentRecord(member))! };
+    }
+
+    test('refuses while a responsibility still asks for an extract, and keeps the record', async () => {
+        const { member, record } = await deliverForReview();
+
+        const error = await notAdmit(member).then(
+            () => null,
+            (error: unknown) => error,
+        );
+
+        expect(isSimpleError(error) && error.code).toBe('judicial_record_still_required');
+        expect(isSimpleError(error) && error.statusCode).toBe(409);
+        expect((await currentRecord(member))?.reviewDecision).toBe(
+            JudicialRecordReviewDecision.UnderReview,
+        );
+        expect(objects.has(record.file!.reference!)).toBe(true);
+    });
+
+    test('removes the record and the document once no responsibility asks for an extract', async () => {
+        const { member, responsibilityRecord, record } = await deliverForReview();
+        const reference = record.file!.reference!;
+
+        await expect(notAdmit(member)).rejects.toMatchObject({
+            code: 'judicial_record_still_required',
+        });
+        responsibilityRecord.endDate = new Date(Date.now() - 1000);
+        await responsibilityRecord.save();
+
+        await notAdmit(member);
+
+        // Nothing about the decision is kept
+        expect(await currentRecord(member)).toBeNull();
+        expect(objects.has(reference)).toBe(false);
+    });
+
+    test('refuses an extract that was already decided', async () => {
+        const { member, responsibilityRecord } = await deliverForReview();
+
+        await JudicialRecordService.review({
+            member,
+            outcome: JudicialRecordReviewDecision.Ok,
+            comment: null,
+            reviewer: {
+                id: 'user-1',
+                name: 'Reviewer',
+                email: 'reviewer@example.com',
+                organizationId: null,
+            },
+        });
+
+        responsibilityRecord.endDate = new Date(Date.now() - 1000);
+        await responsibilityRecord.save();
+
+        const error = await notAdmit(member).then(
+            () => null,
+            (error: unknown) => error,
+        );
+
+        expect(isSimpleError(error) && error.code).toBe('judicial_record_already_reviewed');
+        expect((await currentRecord(member))?.reviewDecision).toBe(JudicialRecordReviewDecision.Ok);
+    });
+
+    test('refuses a member who delivered nothing', async () => {
+        const member = await new MemberFactory({
+            organization,
+            birthDay: { year: 1990, month: 1, day: 1 },
+        }).create();
+
+        const error = await notAdmit(member).then(
+            () => null,
+            (error: unknown) => error,
+        );
+
+        expect(isSimpleError(error) && error.code).toBe('judicial_record_not_found');
     });
 });
