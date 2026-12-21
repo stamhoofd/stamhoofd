@@ -266,12 +266,38 @@ async function choose(item: FilterSheetItem) {
     const existing = findExistingFilter(item);
     const filter = existing ?? create(item);
     const handlers = createHandlers(item, existing);
+    if (!handlers.appliedHandler && filter instanceof GroupUIFilter && filter.builder.isRelation) {
+        handlers.appliedHandler = showConditionsOfRelation(filter, handlers.saveHandler);
+    }
     const sheet = filter.getSheetComponent(handlers);
     if (!sheet) {
         return;
     }
     provideBackFromEditor(sheet);
     await show({ components: [sheet] });
+}
+
+/**
+ * In the filters of a table, a new relation shows its conditions once it has one, like a new filter group: the filters
+ * of the relation and the editor of its first condition are replaced, and Back goes to the filters of the table.
+ */
+function showConditionsOfRelation(relation: GroupUIFilter, saveHandler: UIFilterSheetHandlers['saveHandler']) {
+    const navigation = navigationController.value;
+    const depth = navigation.components.length;
+    return async () => {
+        await navigation.push({
+            components: [
+                AsyncComponent(() => import('./UIFilterGroupSheetView.vue'), {
+                    filter: relation,
+                    title: Formatter.capitalizeFirstLetter(relation.builder.name),
+                    saveHandler,
+                }),
+            ],
+            replace: navigation.components.length - depth,
+            reverse: true,
+            force: true,
+        });
+    };
 }
 
 /**

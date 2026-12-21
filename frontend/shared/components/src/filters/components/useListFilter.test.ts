@@ -43,7 +43,7 @@ async function renderList(width: number, initialFilter: StamhoofdFilter | null =
         setup() {
             const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter, ...(defaultFilter !== undefined ? { defaultFilter: () => defaultFilter } : {}) });
             return () => h('div', [
-                h(STFilterButton, { active: filterButtonActive.value, onClick: editFilter }),
+                h(STFilterButton, { ref: 'filterButton', active: filterButtonActive.value, onClick: editFilter }),
                 h(ListFilterPills, { filter: pillsFilter.value, onAdd: editFilter }),
                 h(InfiniteObjectFetcherEnd, { fetcher: fetcher as any, emptyMessage: 'Geen activiteiten gevonden', filterCount: activeFilterCount.value, unknownFilter: hasUnknownFilter.value, onClearFilter: clearFilter }),
             ]);
@@ -123,6 +123,17 @@ describe('useListFilter', () => {
         expect(page.getByTestId('filter-pill').elements()).toHaveLength(2);
         await page.getByRole('button', { name: 'Filters wissen' }).click();
         await expect.element(page.getByText('Geen activiteiten gevonden')).toBeVisible();
+    });
+
+    test('gives the focus to the filter button when the empty state clears the filters with the keyboard', async () => {
+        await renderList(1000, { groupId: { $in: ['welpen'] } }, { defaultFilter: null });
+        const clear = page.getByRole('button', { name: 'Filter wissen' });
+        await expect.element(clear).toBeVisible();
+        (clear.element() as HTMLElement).focus();
+
+        await userEvent.keyboard('{Enter}');
+        await expect.element(page.getByText('Geen activiteiten gevonden')).toBeVisible();
+        await expect.element(filterButton()).toHaveFocus();
     });
 
     test('an error with a filter it does not know offers to clear the filter instead of trying again', async () => {

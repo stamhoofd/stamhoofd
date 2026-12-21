@@ -269,9 +269,12 @@ test('names more than one filter in plural and clears them all', async () => {
     expect(document.querySelector('main > .info-box')!.textContent).toContain('Geen resultaten met deze filters');
     expect(clear()!.textContent!.trim()).toBe('Filters wissen');
 
+    // The button that had the focus is gone, so the focus goes to the filter button instead of the page
+    clear()!.focus();
     clear()!.click();
     await expect.poll(() => table.textContent).toContain('Item A');
     expect(isEmptyFilter(tableObjectFetcher.baseFilter)).toBe(true);
+    await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('Filter');
 });
 
 test('an error with a filter it does not know offers to clear the filters instead of trying again', async () => {

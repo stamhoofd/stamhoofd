@@ -774,7 +774,7 @@ test('ticks the selected value with a space after a search query, unless a value
     expect(clicks).toEqual(['Kapoenen', 'Kapoenen']);
 });
 
-describe('a space typed while the server searches, before a value is selected', () => {
+describe('a space or Enter typed while the server searches, before a value is selected', () => {
     const values = ['Kapoenen', 'Welpen', 'Jong Givers'];
 
     /** Like a relation filter: a new query empties the list until the results of the server are there. */
@@ -851,6 +851,41 @@ describe('a space typed while the server searches, before a value is selected', 
 
         await respond();
         expect(query.value).toBe('');
+        expect(clicks).toEqual([]);
+    });
+
+    test('chooses the first result with an Enter typed before it is there', async () => {
+        const { clicks, query, respond } = await renderServerSearch();
+
+        await type('kap');
+        expect(await press('Enter')).toBe(true);
+        expect(clicks).toEqual([]);
+
+        await respond();
+        expect(clicks).toEqual(['Kapoenen']);
+        expect(query.value).toBe('kap');
+    });
+
+    test('forgets an Enter when typing goes on, Escape clears the query or nothing matches', async () => {
+        const { clicks, query, respond } = await renderServerSearch();
+
+        await type('kap');
+        await press('Enter');
+        await type('kapx');
+        await respond();
+
+        await type('kap');
+        await press('Enter');
+        await press('Escape');
+        await respond();
+        expect(query.value).toBe('');
+
+        await type('xyz');
+        await press('Enter');
+        await respond();
+        // The Enter is not kept for the next results
+        await type('kap');
+        await respond();
         expect(clicks).toEqual([]);
     });
 });

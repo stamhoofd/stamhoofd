@@ -1,7 +1,7 @@
 <template>
     <STMenu :title="title" width="wide">
         <template #list-prefix>
-            <STConditionList ref="conditions" v-model:mode="mode" :label="title" :empty-hint="$t('Voeg voorwaarden toe die je met en/of combineert')" @add="add">
+            <STConditionList ref="conditions" v-model:mode="mode" :label="title" :empty-hint="group.builder.isRelation ? undefined : $t('Voeg voorwaarden toe die je met en/of combineert')" @add="add">
                 <UIFilterPill
                     v-for="child of group.filters"
                     :key="child.id"
@@ -33,19 +33,22 @@ import type { UIFilter, UIFilterSheetHandlers } from './UIFilter';
 import { getUIFilterPill } from './UIFilterPillData';
 
 /**
- * A new filter group (en/of) in the compact filter sheet: its conditions as pills, the en/of choice from the second
+ * A new filter group (en/of) or relation in the compact filter sheet: its conditions as pills, the en/of choice from the second
  * condition, and + Filter. + Filter opens the filters in a second sheet on top of the group, like in the popover of a
  * group pill. In the bottom sheet of a phone, it slides to the filters and comes back here once a filter is added.
  * Every change saves the group, and a group without conditions is not saved.
  */
-const props = defineProps<{
-    /** The new filter group. */
+const props = withDefaults(defineProps<{
+    /** The new filter group or relation. */
     filter: GroupUIFilter;
-} & Pick<UIFilterSheetHandlers, 'saveHandler'>>();
+    /** “Filtergroep” by default, the name of a relation. */
+    title?: string;
+} & Pick<UIFilterSheetHandlers, 'saveHandler'>>(), {
+    title: () => $t('Filtergroep'),
+});
 
 const show = useShow();
 const navigationController = useNavigationController();
-const title = $t('Filtergroep');
 const conditions = useTemplateRef('conditions');
 
 const group = reactive<object>(props.filter) as GroupUIFilter;
@@ -92,7 +95,7 @@ async function add(event: MouseEvent) {
     };
     await show({
         components: [
-            AsyncComponent(() => import('./UIFilterSheetRootView.vue'), { filter: group, title, nested: true, appliedHandler: backToGroup }),
+            AsyncComponent(() => import('./UIFilterSheetRootView.vue'), { filter: group, title: props.title, nested: true, appliedHandler: backToGroup }),
         ],
     });
 }

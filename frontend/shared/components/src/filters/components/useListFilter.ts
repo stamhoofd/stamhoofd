@@ -4,8 +4,8 @@ import { usePositionableSheet } from '#tables/usePositionableSheet.ts';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { isEmptyFilter, isEqualFilter } from '@stamhoofd/structures';
-import type { MaybeRefOrGetter, Ref } from 'vue';
-import { computed, toValue } from 'vue';
+import type { ComponentPublicInstance, MaybeRefOrGetter, Ref } from 'vue';
+import { computed, nextTick, toValue, useTemplateRef } from 'vue';
 import { containsUnknownFilter, GroupUIFilter } from '../GroupUIFilter';
 import type { UIFilter, UIFilterBuilders } from '../UIFilter';
 import { UnknownUIFilter } from '../UnknownUIFilter';
@@ -24,6 +24,8 @@ import { filterBottomSheetWidth, useFilterListSheet } from './useFilterListSheet
  *
  * `defaultFilter` is the filter a list starts with (a permission or recommended filter): an empty list with that filter
  * shows its normal empty message, not that a filter is active. It is the filter of `selectedUIFilter` at setup by default.
+ *
+ * The view gives its filter button `ref="filterButton"`: it gets the focus when the button that cleared the filters is gone.
  */
 export function useListFilter(options: {
     filterBuilders: MaybeRefOrGetter<UIFilterBuilders | null | undefined>;
@@ -34,6 +36,7 @@ export function useListFilter(options: {
     const { presentFilterList } = useFilterListSheet();
     const { presentPositionableSheet } = usePositionableSheet();
     const { selectedUIFilter } = options;
+    const filterButton = useTemplateRef<ComponentPublicInstance>('filterButton');
     const initialFilter = selectedUIFilter.value?.build() ?? null;
     const defaultFilter = options.defaultFilter ?? (() => initialFilter);
 
@@ -98,6 +101,13 @@ export function useListFilter(options: {
 
     function clearFilter() {
         selectedUIFilter.value = null;
+        // “Filters wissen” disappears with the filters, and the focus would fall back to the page
+        nextTick(() => {
+            const button = filterButton.value?.$el as unknown;
+            if (button instanceof HTMLElement && (!document.activeElement || document.activeElement === document.body)) {
+                button.focus({ preventScroll: true });
+            }
+        }).catch(console.error);
     }
 
     return { canFilter, pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter };

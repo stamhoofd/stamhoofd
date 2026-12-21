@@ -7,7 +7,7 @@
                 </form>
             </div>
             <div>
-                <STFilterButton :active="filterButtonActive" @click="editFilter" />
+                <STFilterButton ref="filterButton" :active="filterButtonActive" @click="editFilter" />
             </div>
         </div>
         <ListFilterPills :filter="pillsFilter" @add="editFilter" />

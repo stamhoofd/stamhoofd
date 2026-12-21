@@ -325,30 +325,30 @@ function isTypingInText(target: EventTarget | null): target is HTMLInputElement 
 }
 
 /**
- * A space typed while the server still searches for the query, so no item is selected yet. Once the results are there,
- * it ticks the selected item or becomes text, by the same rule as a space typed after the results.
+ * A space or Enter typed while the server still searches for the query, so no item is selected yet. Once the results
+ * are there, Enter chooses the selected item, and a space ticks it or becomes text, by the same rule as after the results.
  */
-let pendingSpace: { input: HTMLInputElement | HTMLTextAreaElement; query: string } | null = null;
+let pendingKey: { key: ' ' | 'Enter'; input: HTMLInputElement | HTMLTextAreaElement; query: string } | null = null;
 
 function typeSpace(input: HTMLInputElement | HTMLTextAreaElement) {
     input.setRangeText(' ', input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length, 'end');
     input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-/** Typing on before the results are there: the space was text. */
-function typePendingSpace() {
-    if (!pendingSpace) {
+/** Typing on before the results are there: a space was text, an Enter is forgotten. */
+function typePendingKey() {
+    if (!pendingKey) {
         return;
     }
-    const { input, query } = pendingSpace;
-    pendingSpace = null;
-    if (input.value === query) {
+    const { key, input, query } = pendingKey;
+    pendingKey = null;
+    if (key === ' ' && input.value === query) {
         typeSpace(input);
     }
 }
 
-function resolvePendingSpace() {
-    if (!pendingSpace) {
+function resolvePendingKey() {
+    if (!pendingKey) {
         return;
     }
     const available = getItems();
@@ -357,26 +357,33 @@ function resolvePendingSpace() {
     if (!active && props.loading) {
         return;
     }
-    const { input, query } = pendingSpace;
+    const { key, input, query } = pendingKey;
     if (input.value !== query) {
         // The query changed in the meantime, e.g. Escape cleared it
-        pendingSpace = null;
+        pendingKey = null;
+        return;
+    }
+    if (key === 'Enter') {
+        pendingKey = null;
+        if (active) {
+            choose(active);
+        }
         return;
     }
     if (active && !spaceIsText(active, available, query)) {
-        pendingSpace = null;
+        pendingKey = null;
         active.activate();
         return;
     }
-    typePendingSpace();
+    typePendingKey();
 }
 
 // The items of the results register once they mounted
 watch([activeId, () => props.loading], () => {
-    nextTick(resolvePendingSpace).catch(console.error);
+    nextTick(resolvePendingKey).catch(console.error);
 });
 onDeactivated(() => {
-    pendingSpace = null;
+    pendingKey = null;
 });
 
 /** The search or input field above the list has text that Backspace can delete. */
@@ -414,7 +421,7 @@ function onKeydown(event: KeyboardEvent) {
     }
 
     if (isPrintable(event) || event.key === ' ' || event.key === 'Backspace' || event.key === 'Delete') {
-        typePendingSpace();
+        typePendingKey();
     }
 
     if (goesBack(event)) {
@@ -474,6 +481,11 @@ function onKeydown(event: KeyboardEvent) {
             break;
         }
         case 'Enter': {
+            if (!active && props.loading && isTypingInText(event.target)) {
+                event.preventDefault();
+                pendingKey = { key: 'Enter', input: event.target, query: event.target.value };
+                break;
+            }
             if (!active) {
                 return;
             }
@@ -485,7 +497,7 @@ function onKeydown(event: KeyboardEvent) {
             const typing = isTypingInText(event.target);
             if (typing && !active && props.loading) {
                 event.preventDefault();
-                pendingSpace = { input: event.target, query: event.target.value };
+                pendingKey = { key: ' ', input: event.target, query: event.target.value };
                 break;
             }
             if (!active || (typing && spaceIsText(active, available, (event.target as HTMLInputElement | HTMLTextAreaElement).value))) {
