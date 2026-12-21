@@ -207,6 +207,7 @@
 
 <script lang="ts" setup>
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
+import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { defineRoutes, useNavigate } from '@stamhoofd/browser-navigation';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
@@ -271,7 +272,7 @@ defineRoutes([
     {
         url: Routes.RegistrationGroups,
         present: 'popup',
-        component: () => {
+        component: (): ComponentWithProperties => {
             return buildEditGroupsView(period.value);
         },
     },

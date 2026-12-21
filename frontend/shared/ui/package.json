@@ -16,7 +16,7 @@
         "#*": "./src/*.ts"
     },
     "scripts": {
-        "lint": "eslint --quiet",
+        "lint": "oxlint . --quiet --type-aware --threads 2 --config ../../oxlint.config.mts && eslint --quiet",
         "test": "vitest run",
         "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo",
         "build:storybook": "storybook build --output-dir storybook-static"

@@ -12,7 +12,7 @@
         "dist"
     ],
     "scripts": {
-        "lint": "eslint --quiet",
+        "lint": "oxlint . --quiet --type-aware --threads 2 --config ../../oxlint.config.mts && eslint --quiet",
         "test": "pnpm run typecheck",
         "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
     },

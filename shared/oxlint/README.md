@@ -1,6 +1,7 @@
 # Shared Oxlint configuration
 
 Each package uses one source linter/formatter pair: ESLint, or Oxlint and Oxfmt.
+The frontend is the exception: see [Type-aware rules in the frontend](#type-aware-rules-in-the-frontend).
 The authoritative Oxc package allowlist is
 [`shared/eslint/src/ownership.js`](../eslint/src/ownership.js). Unlisted packages
 retain ESLint, including Vue/Nuxt packages and Vue integration tests. Non-code
@@ -36,6 +37,18 @@ The renderer remains entirely on ESLint because the pinned type-aware backend
 reports an async `Promise.finally` callback differently from typescript-eslint.
 `shared/object-differ` also retains ESLint: tsgolint rejects its test setup files
 outside `rootDir`. Neither check is disabled or bypassed to force migration.
+
+## Type-aware rules in the frontend
+
+Frontend packages keep ESLint, but Oxlint runs the type-aware rules
+([`frontend/oxlint.config.mts`](../../frontend/oxlint.config.mts)). In ESLint every
+package loads the types of the whole frontend again, which took most of the lint time.
+
+Oxlint cannot run type-aware rules in `.vue` files yet, so rules such as
+`no-floating-promises` and `no-misused-promises` only run in `.ts` files. Keep the
+existing `eslint-disable` comments for these rules in Vue files. `docs` and
+`packages/browser/navigation` still run all rules in ESLint
+(`configs.frontendTypeChecked`).
 
 ## Migrating another package
 

@@ -4,7 +4,7 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "lint": "eslint --quiet",
+        "lint": "oxlint . --quiet --type-aware --threads 2 --config ../../oxlint.config.mts && eslint --quiet",
         "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
     },
     "dependencies": {

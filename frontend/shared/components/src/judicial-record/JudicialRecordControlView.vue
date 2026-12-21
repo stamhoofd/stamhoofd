@@ -481,6 +481,7 @@ function closeAction(): Action {
 }
 
 /** The buttons of the step, the preferred one last so it ends up on the right */
+// eslint-disable-next-line vue/return-in-computed-property -- TypeScript checks that the switch handles every case
 const actions = computed((): Action[] => {
     if (delivered.value) {
         return [];
@@ -522,7 +523,8 @@ const actions = computed((): Action[] => {
  * Until the backend has the document, leaving loses it and the member has to find and pick it again.
  * Not worth asking about a document that cannot be sent from here anyway.
  */
-const isUnsent = computed(() => {
+// eslint-disable-next-line vue/return-in-computed-property -- TypeScript checks that the switch handles every case
+const isUnsent = computed((): boolean => {
     if (file === null || delivered.value) {
         return false;
     }
