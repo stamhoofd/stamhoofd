@@ -46,7 +46,8 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
     // Without explicit choices the export follows the filter, including orders that
     // start matching while the user is choosing columns.
     private async getFilteredExport(selection: TableActionSelection<PrivateOrderWithTickets>, options: FetchAllOptions<PrivateOrderWithTickets>) {
-        const { orders, tickets, syncSignal } = this.builder.webshopManager;
+        const { webshopManager } = this.builder;
+        const { orders, tickets, syncSignal } = webshopManager;
         const readVersion = () => Promise.all([orders.getChangeToken(), tickets.getChangeToken(true)]);
         let [orderToken, ticketToken] = await readVersion();
         const current = selection.isPageCurrent && await selection.isPageCurrent();
@@ -56,7 +57,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
             for (let attempt = 0; attempt <= 2; attempt++) {
                 syncSignal.throwIfAborted();
                 const [nextOrders, nextTickets] = await readVersion();
-                syncSignal.throwIfAborted();
+                await webshopManager.assertCachedOrderAccess(syncSignal);
                 const changed = orderToken !== nextOrders || ticketToken !== nextTickets;
                 if (items && !changed) {
                     return items;
@@ -107,11 +108,8 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         if (checkMembership && result.items.length) {
             selection.rememberSelection?.(result.items.map(order => order.id));
         }
-        // Detail views may hold tickets from before the action captured its change token.
-        if (!result.wereItemsFetched && result.items.length) {
-            syncSignal.throwIfAborted();
-            await tickets.refreshOrders(result.items, db, syncSignal);
-        }
+        // A cached detail can predate both tokens, including the cart referenced by its tickets.
+        let cached = !result.wereItemsFetched;
         // The live table array can outlast the dialog and retain every later scan through the refresher.
         let orders = result.items === selection.cachedAllValues ? result.items.slice() : result.items;
         const refresh: RefreshTickets = async () => {
@@ -119,9 +117,9 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
             for (let attempt = 0; attempt <= 2; attempt++) {
                 syncSignal.throwIfAborted();
                 const [current, currentOrders] = await readVersion();
-                syncSignal.throwIfAborted();
-                const reload = currentOrders !== orderVersion;
-                const changed = reload || current !== version ? orders : changedOrders(orders);
+                await webshopManager.assertCachedOrderAccess(syncSignal);
+                const orderChanged = currentOrders !== orderVersion;
+                const changed = cached || orderChanged || current !== version ? orders : changedOrders(orders);
                 if (!changed.length) {
                     // The dialog can retry an export with the original selection.
                     return matches ? orders.filter(matches) : orders;
@@ -130,7 +128,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                     break;
                 }
                 const next = tickets.captureLocalVersion(db);
-                if (reload || (matches && current !== version)) {
+                if (orderChanged || (matches && current !== version)) {
                     if (checkMembership && selection.onStaleSelection) {
                         // Removing scanned orders is safe. A later action must not inherit new matches.
                         const original = new Set(orders.map(order => order.id));
@@ -152,7 +150,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                     }
                     selection.invalidateQuery?.(true);
                 }
-                if (reload) {
+                if (orderChanged || (cached && this.allowAutoSelectAll)) {
                     // A replacement ticket can refer to a new cart item. Keep the original IDs and order.
                     const refreshed: PrivateOrderWithTickets[] = [];
                     await webshopManager.streamOrdersWithPatchedTickets({
@@ -170,6 +168,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                     await tickets.refreshOrders(changed, db, syncSignal);
                 }
                 changedOrders = next;
+                cached = false;
                 version = current;
                 orderVersion = currentOrders;
             }

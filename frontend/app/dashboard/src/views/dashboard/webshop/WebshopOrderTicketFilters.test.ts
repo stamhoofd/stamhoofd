@@ -12,7 +12,7 @@ import type { SelectableWorkbook } from '@stamhoofd/frontend-excel-export/Select
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { Address, CartItem, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, ProductType, SortItemDirection, TicketPrivate, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, CartItem, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, ProductType, SortItemDirection, TicketPrivate, UserWithMembers, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
 import { MailchimpSettings } from '@stamhoofd/structures/mailchimp/MailchimpSettings.js';
 import type { MockInstance } from 'vitest';
 import { expect, it, onTestFinished, vi } from 'vitest';
@@ -593,6 +593,41 @@ it('keeps the ticket refresh callback off the live column array', async () => {
     expect(exported.mock.calls[0][0].map(item => item.id)).toEqual(['1', '2']);
 });
 
+it.each([false, true])('stops Excel when another tab loses access during column selection (explicit: %s)', async (explicit) => {
+    const { preview, table, selection, setTicketFilter } = await useTicketTable();
+    setTicketFilter('none', false);
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.length).toBe(2);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    if (explicit) {
+        selection.isAllSelected.value = true;
+    }
+    const selected = (await selection.buildMenuSelection())!.selection;
+    const context = { user: UserWithMembers.create({ email: 'manager@example.com' }), organization: Organization.create({}) } as SessionContext;
+    const manager = new WebshopManager(context, preview);
+    manager.webshop = PrivateWebshop.create({ id: preview.id });
+    const second = new WebshopManager(context, preview);
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
+    const present = vi.fn();
+    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
+    const rows = vi.spyOn(SheetJsWriterAdapter.prototype, 'addRow');
+    const close = vi.spyOn(SheetJsWriterAdapter.prototype, 'close').mockResolvedValue();
+    onTestFinished(() => {
+        rows.mockRestore();
+        close.mockRestore();
+        second.closeDatabase();
+        manager.closeDatabase();
+    });
+    await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
+    const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
+    const dialog: ComponentWithProperties = await root.properties.promise();
+    const workbook: SelectableWorkbook = dialog.properties.workbook;
+    await second.rememberOrderDenial(second.syncSignal);
+    await expect(dialog.properties.localExporter(workbook.getFilter())).rejects.toMatchObject({ code: 'permission_denied' });
+    expect(rows).not.toHaveBeenCalled();
+});
+
 it.each(['before', 'during', 'unchanged', 'order in columns', 'order in collapsed group'])('exports the current automatic ticket filter after a swap (%s)', async (timing) => {
     const { manager, table, selection, ticket, other, setTicketFilter, grouping, order } = await useTicketTable(true, OrderStatus.Prepared);
     manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
@@ -799,7 +834,53 @@ it.each([
     expect(next.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
 });
 
-it('exports the current product and price when another tab replaces a hidden ticket item', async () => {
+it.each([false, true])('validates exclusions after a ticket filter settles and then syncs (swap: %s)', async (swap) => {
+    const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
+    const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    await orders.putAll([order(3), order(4)]);
+    await tickets.putAll([replacement, TicketPrivate.create({ orderId: '4', secret: 'ticket-4', index: 1, total: 1 })]);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(4);
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PrivateOrderWithTickets>();
+    excluded.currentIndex = 0;
+    excluded.value = table.objects[0];
+    selection.toggleRow(excluded, false);
+    table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect((await selection.buildMenuSelection())!.selection.markedRowsAreSelected).toBe(false);
+    expect(selection.getExpectedSelectionLength()).toBe(2);
+
+    const version = table.selectionVersionCheck;
+    const changes = [ticket.clone(), replacement.clone()];
+    if (swap) {
+        changes[0].scannedAt = new Date();
+        changes[1].scannedAt = null;
+        await tickets.putAll(changes);
+    }
+    await manager.tickets.eventBus.sendEvent('fetched', changes);
+    await expect.poll(() => table.selectionVersionCheck).not.toBe(version);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    const menu = (await selection.buildMenuSelection())!;
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
+    });
+    const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    await builder.getStatusActions()[0].handle(menu.selection);
+    expect(markAs.mock.calls.map(([items]) => items.map(item => item.id).sort())).toEqual(swap ? [] : [['1', '4']]);
+    if (swap) {
+        expect(menu.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+    }
+});
+
+it.each([false, true])('exports the current product and price when another tab replaces a hidden ticket item (before detail export: %s)', async (before) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
     function ticketOrder(name: string, unitPrice: number) {
@@ -821,7 +902,13 @@ it('exports the current product and price when another tab replaces a hidden tic
     await expect.poll(() => table.visibleCount).toBe(0);
     await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
     selection.isAllSelected.value = true;
-    const selected = (await selection.buildMenuSelection())!.selection;
+    const menu = (await selection.buildMenuSelection())!;
+    const selected = before ? menu.singleSelection! : menu.selection;
+    if (before) {
+        selected.fetcher = {} as typeof selected.fetcher;
+        selected.filter = new LimitedFilteredRequest({ filter: { id: original.id }, limit: 2 });
+        selected.explicitGroupSelection = false;
+    }
     selected.isRowCollapsed = row => row.status === OrderStatus.Created;
     const platform = Platform.create({});
     platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
@@ -834,6 +921,21 @@ it('exports the current product and price when another tab replaces a hidden tic
         rows.mockRestore();
         close.mockRestore();
     });
+    async function replaceItem() {
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        onTestFinished(() => second.closeDatabase());
+        const replacement = ticketOrder('Avond', 250_000);
+        await new OrdersStore({ database: second.database }).putAll([replacement]);
+        const removed = ticket.clone();
+        removed.deletedAt = new Date();
+        await new WebshopTicketsStore({ database: second.database }).putAll([
+            removed,
+            TicketPrivate.create({ orderId: '1', itemId: replacement.data.cart.items[0].id, secret: 'new-ticket', index: 1, total: 1 }),
+        ]);
+    }
+    if (before) {
+        await replaceItem();
+    }
     await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
     const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
     const dialog: ComponentWithProperties = await root.properties.promise();
@@ -842,16 +944,9 @@ it('exports the current product and price when another tab replaces a hidden tic
     for (const column of workbook.sheets.find(sheet => sheet.id === 'tickets')!.columns) {
         column.enabled = column.id === 'product' || column.id === 'price';
     }
-    const second = new WebshopManager({} as SessionContext, manager.preview);
-    onTestFinished(() => second.closeDatabase());
-    const replacement = ticketOrder('Avond', 250_000);
-    await new OrdersStore({ database: second.database }).putAll([replacement]);
-    const removed = ticket.clone();
-    removed.deletedAt = new Date();
-    await new WebshopTicketsStore({ database: second.database }).putAll([
-        removed,
-        TicketPrivate.create({ orderId: '1', itemId: replacement.data.cart.items[0].id, secret: 'new-ticket', index: 1, total: 1 }),
-    ]);
+    if (!before) {
+        await replaceItem();
+    }
     await dialog.properties.localExporter(workbook.getFilter());
     expect(close).toHaveBeenCalledOnce();
     expect(rows.mock.calls.slice(2).map(([, cells]) => cells.map(cell => cell.value))).toEqual([['Avond', 25]]);

@@ -283,7 +283,8 @@ export function useTableSelection<Value extends TableListable>(
                     }
                     return;
                 }
-                if (snapshot && !signal.aborted) {
+                // A filter change clears the old page. Keep the newly validated membership across later syncs.
+                if (!signal.aborted && (snapshot || (validate && markedRows.size && table.objectFetcher.preserveExplicitSelection === 'local'))) {
                     exclusionPage = validate;
                 }
             }
