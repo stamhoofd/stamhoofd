@@ -256,9 +256,10 @@ test.each([
             });
         } else {
             const stream = manager.orders.stream.bind(manager.orders);
-            vi.spyOn(manager.orders, 'stream').mockImplementationOnce(async options => {
-                await stream(options);
+            vi.spyOn(manager.orders, 'stream').mockImplementationOnce(async (options) => {
+                const count = await stream(options);
                 await revokeInAnotherTab();
+                return count;
             });
         }
     } else if (stored) {
