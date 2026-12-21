@@ -1,5 +1,5 @@
 <template>
-    <dialog v-if="variant !== 'bottom-sheet'" ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu', 'fit-content': height === 'content' }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
+    <dialog v-if="variant !== 'bottom-sheet'" ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu', 'fit-content': height === 'content' }" :aria-label="title" :autofocus="fullScreenMenu" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
         <template v-if="variant === 'menu'">
             <slot />
             <MenuClose />
@@ -22,13 +22,13 @@
 <script setup lang="ts">
 import { ComponentWithProperties, useDismiss, usePresent } from '@stamhoofd/browser-navigation';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
-import { defineComponent, h, nextTick, onBeforeUnmount, onMounted, onUnmounted, useCssModule, useTemplateRef, watch, watchPostEffect } from 'vue';
+import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, onUnmounted, useCssModule, useTemplateRef, watch, watchPostEffect } from 'vue';
 import STButton from '#actions/STButton.vue';
 import STTitle from '#typography/STTitle.vue';
 
 const props = defineProps<{
     title: string;
-    /** A menu supplies its own header. Its close button is visible on keyboard focus. */
+    /** A menu supplies its own header. Full-screen phone menus keep the close button visible. */
     variant?: 'default' | 'menu' | 'bottom-sheet';
     closeLabel: string;
     /** Align the sheet below the trailing edge of this element on desktop. */
@@ -43,13 +43,14 @@ const slots = defineSlots<{
 }>();
 
 const phone = useIsPhone();
+const fullScreenMenu = computed(() => phone && props.variant === 'menu' && props.height !== 'content');
 const open = defineModel<boolean>('open', { required: true });
 const dialog = useTemplateRef('dialog');
 
 let dismissSheet: ReturnType<typeof useDismiss> | undefined;
 const styles = useCssModule();
 const MenuClose = () => h(STButton, {
-    class: styles.menuClose,
+    class: [styles.menuClose, !fullScreenMenu.value && styles.keyboardOnly],
     variant: 'icon',
     icon: 'close',
     label: props.closeLabel,
@@ -273,7 +274,7 @@ function dismiss(event: MouseEvent) {
     align-self: flex-end;
     margin: 0 8px calc(8px + var(--safe-bottom, var(--st-safe-area-bottom, 0px)));
 
-    &:not(:focus-visible) {
+    &.keyboardOnly:not(:focus-visible) {
         position: absolute;
         clip-path: inset(50%);
     }
