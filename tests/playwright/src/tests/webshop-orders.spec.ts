@@ -744,7 +744,7 @@ function registerWebshopOrderTests() {
         await adminContext.close();
     });
 
-    test('Sorting the orders on a column keeps loading pages while scrolling', async ({ browser }) => {
+    test('Sorting the orders on a column keeps loading pages while scrolling @extra', async ({ browser }) => {
         // Sorting is done by the local order database: it walks an IndexedDB index (the sorters in
         // ordersIndexedDBSorters) and builds a filter for the next page out of the last order of the
         // current page. That filter is run by the in-memory filter compilers, so a column that has a

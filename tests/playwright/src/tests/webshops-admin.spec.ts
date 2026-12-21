@@ -129,12 +129,12 @@ test.describe('Webshops admin', () => {
 
         await page.locator('h1.larger').filter({ hasText: archivedWebshopName }).waitFor({ timeout: 10000 });
 
-        // For an archived webshop, 'Bestellingen beheren' must point to /verkoop/archief
+        // For an archived webshop, 'Bestellingen beheren' must point to /webshops/archief
         // (not to the specific webshop id, which would throw "Webshop not found").
         const ordersLink = page.getByRole('link', { name: 'Bestellingen beheren' });
         await ordersLink.waitFor({ timeout: 5000 });
         const href = await ordersLink.getAttribute('href');
-        expect(href).toMatch(/\/verkoop\/archief\//);
+        expect(href).toMatch(/\/webshops\/archief\//);
 
         // The 'Webshop openen' link must NOT be present for archived webshops
         await expect(page.getByRole('link', { name: 'Webshop openen' })).toHaveCount(0);

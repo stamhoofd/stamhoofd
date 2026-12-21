@@ -955,7 +955,9 @@ pnpm stam test e2e --clear
 ```
 
 Use `--workers <number>` to override Playwright's default worker count for a run.
-Use `--extra` to include tests tagged `@extra`.
+Use `--extra` to include tests tagged `@extra`, or `--extra --grep @extra` to run only those. Every other run skips them, also in CI. Use the tag for slow tests that mostly overlap with cheaper tests, or whose failure has little impact. In phone tests (`*.phone.spec.ts`), `@extra-chromium` and `@extra-webkit` skip the test in that browser only.
+
+CI runs only the `@extra` tests once a week on `main` and reports failures in Slack (see `schedule` in [ci.yml](../../.github/workflows/ci.yml)). Start such a run by hand with `gh workflow run ci.yml --ref <branch>`.
 
 Database names and successful migration messages are hidden by default, locally and in CI. Pass `--verbose` to show them. Migration failures always show the error and captured migration output. `--quiet` keeps the existing reduced-output mode; it cannot be combined with `--verbose`. Test progress and results remain visible by default.
 

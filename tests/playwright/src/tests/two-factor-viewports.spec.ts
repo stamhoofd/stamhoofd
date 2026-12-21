@@ -170,7 +170,7 @@ for (const viewport of viewports) {
             });
         });
 
-        test('an invited admin enrolls after choosing a password', async ({ browser }) => {
+        test('an invited admin enrolls after choosing a password' + (viewport.name === 'desktop' ? ' @extra' : ''), async ({ browser }) => {
             await withTwoFactorRequired(organization, async () => {
                 const invited = await new UserFactory({
                     organization,

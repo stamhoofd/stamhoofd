@@ -165,7 +165,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
         expect(added.dateRange?.endDate.getTime()).toBe(endDate.getTime());
     });
 
-    test('Participant details per ticket are only offered with several tickets', async ({ page }) => {
+    test('Participant details per ticket are only offered with several tickets @extra', async ({ page }) => {
         const organization = await createOrganization();
         // One ticket per order: the details of the order are those of the participant
         const { webshop: one } = await TestWebshops.create({
@@ -187,7 +187,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
         await expect(page.getByTestId('participant-mode-item')).toBeVisible();
     });
 
-    test('Participant details per ticket do not depend on which ticket is listed first', async ({ page }) => {
+    test('Participant details per ticket do not depend on which ticket is listed first @extra', async ({ page }) => {
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
@@ -274,7 +274,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
         await expect(preview.getByTestId('bulk-product-row')).toHaveCount(2);
     });
 
-    test('Without room next to the settings, the preview opens from the navigation bar', async ({ page }) => {
+    test('Without room next to the settings, the preview opens from the navigation bar @extra', async ({ page }) => {
         // The width of a phone: the view moves its other buttons to the toolbar at the bottom
         await page.setViewportSize({ width: 390, height: 844 });
         const organization = await createOrganization();
@@ -295,7 +295,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
         await expect(page.frameLocator('.webshop-full-preview-view iframe').getByTestId('bulk-product-row')).toHaveCount(2, { timeout: 20000 });
     });
 
-    test('A form keeps showing the settings it already used', async ({ page }) => {
+    test('A form keeps showing the settings it already used @extra', async ({ page }) => {
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
@@ -351,7 +351,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
         await expect(page.getByTestId('order-mode-single')).toHaveCount(0);
     });
 
-    test('The preview keeps the changes after opening the cart', async ({ page }) => {
+    test('The preview keeps the changes after opening the cart @extra', async ({ page }) => {
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
@@ -379,7 +379,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
         await expect(preview.getByTestId('bulk-product-row')).toHaveCount(0);
     });
 
-    test('The preview drops the extra pieces when switching to one at a time', async ({ page }) => {
+    test('The preview drops the extra pieces when switching to one at a time @extra', async ({ page }) => {
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
@@ -425,7 +425,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
         await expect(form.getByTestId('save-button')).toBeVisible();
     });
 
-    test('A saved cart with units of the bulk mode is combined again when the webshop switches to a cart', async ({ page }) => {
+    test('A saved cart with units of the bulk mode is combined again when the webshop switches to a cart @extra', async ({ page }) => {
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,

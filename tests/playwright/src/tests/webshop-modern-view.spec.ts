@@ -499,7 +499,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         expect(orders[0].data.cart.items[0].seats).toHaveLength(1);
     });
 
-    test('Shows the products next to the content in the split layout', async ({ page }) => {
+    test('Shows the products next to the content in the split layout @extra', async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
@@ -527,7 +527,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(page.getByRole('heading', { level: 2, name: 'Artikelen' })).toHaveCount(0);
     });
 
-    test('Shows the product form next to the description in the split layout', async ({ page }) => {
+    test('Shows the product form next to the description in the split layout @extra', async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
@@ -554,7 +554,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(page.getByRole('heading', { level: 2, name: 'Koop hier je ticket' })).toHaveCount(0);
     });
 
-    test('Keeps the order button below the description in the stacked layout', async ({ page }) => {
+    test('Keeps the order button below the description in the stacked layout @extra', async ({ page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
@@ -574,7 +574,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(page.locator('.preview-panel-column')).toBeHidden();
     });
 
-    test('Points to the order button of one product below a long description', async ({ page }) => {
+    test('Points to the order button of one product below a long description @extra', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
@@ -602,7 +602,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(hint).toBeHidden();
     });
 
-    test('Points to the button of the form on the page until it is on the screen', async ({ page }) => {
+    test('Points to the button of the form on the page until it is on the screen @extra', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
@@ -675,7 +675,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(hint).toBeHidden();
     });
 
-    test('Does not point to the products when they are on the screen', async ({ page }) => {
+    test('Does not point to the products when they are on the screen @extra', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
@@ -696,7 +696,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(page.getByTestId('order-hint-button')).toBeHidden();
     });
 
-    test('Points to the form on the page with the text of its order button', async ({ page }) => {
+    test('Points to the form on the page with the text of its order button @extra', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
@@ -725,7 +725,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(hint).toBeHidden();
     });
 
-    test('Does not point to a form on the page that can not be ordered', async ({ page }) => {
+    test('Does not point to a form on the page that can not be ordered @extra', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
@@ -783,7 +783,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(hint).toHaveCount(0);
     });
 
-    test('Does not point to the order button before the webshop opens', async ({ page }) => {
+    test('Does not point to the order button before the webshop opens @extra', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
@@ -806,7 +806,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(page.getByTestId('order-hint-button')).toHaveCount(0);
     });
 
-    test('Shows the product form below the description when the product has no description or photo', async ({ page }) => {
+    test('Shows the product form below the description when the product has no description or photo @extra', async ({ page }) => {
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
@@ -828,7 +828,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(view.getByTestId('cart-item-view').getByRole('heading', { level: 2, name: 'Product 1' })).toHaveCount(0);
     });
 
-    test('Shows an order button when the single product has a photo', async ({ page }) => {
+    test('Shows an order button when the single product has a photo @extra', async ({ page }) => {
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
@@ -848,7 +848,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(page.getByTestId('cart-item-view')).toHaveCount(0);
     });
 
-    test('Shows the full tag of a ticket that can be ordered later in the product grid', async ({ page }) => {
+    test('Shows the full tag of a ticket that can be ordered later in the product grid @extra', async ({ page }) => {
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,

@@ -419,7 +419,7 @@ test.describe('Tax dependent parents (organization mode) @tax-dependent', () => 
         await expect(views).toHaveCount(before, { timeout: 15_000 });
     }
 
-    test('the tax certificate setting sits right before the national register number', async ({ page }) => {
+    test('the tax certificate setting sits right before the national register number @extra', async ({ page }) => {
         test.setTimeout(150_000);
         const scenario = await seedScenario({ taxCertificates: false, nationalRegisterNumbers: { mother: null, father: null } });
         await loginAs({ page, user: scenario.user });
@@ -434,7 +434,7 @@ test.describe('Tax dependent parents (organization mode) @tax-dependent', () => 
         expect(order.indexOf('records-property-taxCertificates')).toBe(order.indexOf('records-property-nationalRegisterNumber') - 1);
     });
 
-    test('the tax certificate setting stands on its own, without the national register number', async ({ page }) => {
+    test('the tax certificate setting stands on its own, without the national register number @extra', async ({ page }) => {
         test.setTimeout(150_000);
         const scenario = await seedScenario({ taxCertificates: true, nationalRegisterNumbers: { mother: null, father: null } });
         await loginAs({ page, user: scenario.user });
@@ -450,7 +450,7 @@ test.describe('Tax dependent parents (organization mode) @tax-dependent', () => 
         await expect(settingRow(settings, 'taxCertificates').getByTestId('checkbox')).toBeChecked();
     });
 
-    test('turning off the parents leaves the tax dependent setting alone', async ({ page }) => {
+    test('turning off the parents leaves the tax dependent setting alone @extra', async ({ page }) => {
         test.setTimeout(150_000);
         const scenario = await seedScenario({ taxCertificates: true, nationalRegisterNumbers: { mother: null, father: null } });
         await loginAs({ page, user: scenario.user });
@@ -778,7 +778,7 @@ test.describe('Tax dependent parents (organization mode) @tax-dependent', () => 
         await expect(debtorNrnInput(editView, scenario.names.mother)).toBeVisible();
     });
 
-    test('opting the member out of a national register number drops the debtor question', async ({ page }) => {
+    test('opting the member out of a national register number drops the debtor question @extra', async ({ page }) => {
         test.setTimeout(150_000);
         const scenario = await seedScenario({ taxCertificates: true, nationalRegisterNumbers: { mother: null, father: null } });
         await loginAs({ page, user: scenario.user });
@@ -828,7 +828,7 @@ test.describe('Tax dependent parents (organization mode) @tax-dependent', () => 
         await expect(debtorRadio(siblingEdit, scenario.names.father)).not.toBeChecked();
     });
 
-    test('each child can have a different debtor', async ({ page }) => {
+    test('each child can have a different debtor @extra', async ({ page }) => {
         test.setTimeout(150_000);
         const scenario = await seedScenario({ taxCertificates: true, nationalRegisterNumbers: { mother: null, father: null } });
         await loginAs({ page, user: scenario.user });
@@ -855,7 +855,7 @@ test.describe('Tax dependent parents (organization mode) @tax-dependent', () => 
     // Two debtors only make sense with fiscal co-parenting
     // ------------------------------------------------------------------
 
-    test('ticking co-parenting makes both parents debtor and asks the second number too', async ({ page }) => {
+    test('ticking co-parenting makes both parents debtor and asks the second number too @extra', async ({ page }) => {
         test.setTimeout(150_000);
         const scenario = await seedScenario({
             taxCertificates: true,
@@ -883,7 +883,7 @@ test.describe('Tax dependent parents (organization mode) @tax-dependent', () => 
         expect(await readTaxDependent(scenario.memberA.id, scenario.motherId)).toBe(true);
     });
 
-    test('unticking co-parenting keeps a single debtor', async ({ page }) => {
+    test('unticking co-parenting keeps a single debtor @extra', async ({ page }) => {
         test.setTimeout(150_000);
         const scenario = await seedScenario({
             taxCertificates: true,
@@ -908,7 +908,7 @@ test.describe('Tax dependent parents (organization mode) @tax-dependent', () => 
         expect(await readTaxDependent(scenario.memberA.id, scenario.motherId)).toBe(true);
     });
 
-    test('a third parent cannot become a debtor as well', async ({ page }) => {
+    test('a third parent cannot become a debtor as well @extra', async ({ page }) => {
         test.setTimeout(150_000);
         const scenario = await seedScenario({
             taxCertificates: true,
@@ -1038,7 +1038,7 @@ test.describe('Tax dependent parents (organization mode) @tax-dependent', () => 
             await expect(debtorRow(step!, scenario.names.mother)).toBeVisible();
         });
 
-        test('asks nothing when the member is too old for a fiscal certificate', async ({ page }) => {
+        test('asks nothing when the member is too old for a fiscal certificate @extra', async ({ page }) => {
             test.setTimeout(150_000);
             const scenario = await seedScenario({
                 taxCertificates: true,
@@ -1051,7 +1051,7 @@ test.describe('Tax dependent parents (organization mode) @tax-dependent', () => 
             expect(await walkToTaxCertificateStep({ page })).toBeNull();
         });
 
-        test('asks nothing when the organization did not enable the setting', async ({ page }) => {
+        test('asks nothing when the organization did not enable the setting @extra', async ({ page }) => {
             test.setTimeout(150_000);
             const scenario = await seedScenario({
                 taxCertificates: false,

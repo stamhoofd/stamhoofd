@@ -864,7 +864,7 @@ test.describe('Settings email templates', () => {
         });
     });
 
-    test('does not warn when the template has no translations', async ({ page, pages }) => {
+    test('does not warn when the template has no translations @extra', async ({ page, pages }) => {
         const group = await new GroupFactory({ organization }).create();
         const organizationPeriod = await organization.getPeriod();
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
@@ -1015,7 +1015,7 @@ test.describe('Settings email templates', () => {
         });
     });
 
-    test('removing the default language makes the remaining translation the new default', async ({ page, pages }) => {
+    test('removing the default language makes the remaining translation the new default @extra', async ({ page, pages }) => {
         const group = await new GroupFactory({ organization }).create();
         const organizationPeriod = await organization.getPeriod();
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
@@ -1080,7 +1080,7 @@ test.describe('Settings email templates', () => {
         });
     });
 
-    test('removing the last language keeps the content as default text', async ({ page, pages }) => {
+    test('removing the last language keeps the content as default text @extra', async ({ page, pages }) => {
         const group = await new GroupFactory({ organization }).create();
         const organizationPeriod = await organization.getPeriod();
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
@@ -1133,7 +1133,7 @@ test.describe('Settings email templates', () => {
         });
     });
 
-    test('an added language that was not changed is removed again when switching away', async ({ page, pages }) => {
+    test('an added language that was not changed is removed again when switching away @extra', async ({ page, pages }) => {
         const group = await new GroupFactory({ organization }).create();
         const organizationPeriod = await organization.getPeriod();
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
@@ -1191,7 +1191,7 @@ test.describe('Settings email templates', () => {
         }
     });
 
-    test('hides the translation UI by default', async ({ page, pages }) => {
+    test('hides the translation UI by default @extra', async ({ page, pages }) => {
         const group = await new GroupFactory({ organization }).create();
         const organizationPeriod = await organization.getPeriod();
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
@@ -1222,7 +1222,7 @@ test.describe('Settings email templates', () => {
         await expect(popup.getByTestId('email-language-button')).toHaveCount(0);
     });
 
-    test('shows the translation UI when the email-translations flag is enabled', async ({ page, pages }) => {
+    test('shows the translation UI when the email-translations flag is enabled @extra', async ({ page, pages }) => {
         const group = await new GroupFactory({ organization }).create();
         const organizationPeriod = await organization.getPeriod();
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
@@ -1258,7 +1258,7 @@ test.describe('Settings email templates', () => {
         }
     });
 
-    test('shows the translation UI when translations already exist', async ({ page, pages }) => {
+    test('shows the translation UI when translations already exist @extra', async ({ page, pages }) => {
         const group = await new GroupFactory({ organization }).create();
         const organizationPeriod = await organization.getPeriod();
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);

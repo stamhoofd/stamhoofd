@@ -211,7 +211,7 @@ test.describe('Webshops offline', () => {
         });
     });
 
-    test('Should not show download progress for a small first download', async ({ browser, storageState }) => {
+    test('Should not show download progress for a small first download @extra', async ({ browser, storageState }) => {
         const testWebshop = await createTicketWebshop('Kleine download');
         const order = await new OrderFactory({ webshop: testWebshop }).create();
         await new TicketFactory({ order }).create();
@@ -335,7 +335,7 @@ test.describe('Webshops offline', () => {
         });
     });
 
-    test('Should not show download progress when only re-fetching recently downloaded tickets', async ({ browser, storageState }) => {
+    test('Should not show download progress when only re-fetching recently downloaded tickets @extra', async ({ browser, storageState }) => {
         const testWebshop = await createTicketWebshop('Opnieuw ophalen');
         test.setTimeout(120_000);
 
@@ -390,7 +390,7 @@ test.describe('Webshops offline', () => {
         releaseNextPages();
     });
 
-    test('Should show one increasing download progress for orders and tickets', async ({ browser, storageState }) => {
+    test('Should show one increasing download progress for orders and tickets @extra', async ({ browser, storageState }) => {
         const testWebshop = await createTicketWebshop('Stijgende voortgang');
         test.setTimeout(120_000);
 
@@ -454,7 +454,7 @@ test.describe('Webshops offline', () => {
         expect(shownPercentages).toEqual([...shownPercentages].sort((a, b) => a - b));
     });
 
-    test('Should show the progress of a download that started outside the ticket scanner', async ({ browser, storageState }) => {
+    test('Should show the progress of a download that started outside the ticket scanner @extra', async ({ browser, storageState }) => {
         const testWebshop = await createTicketWebshop('Gedeelde download');
         const order = await new OrderFactory({ webshop: testWebshop }).create();
         const updatedAt = new Date();

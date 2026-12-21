@@ -168,7 +168,7 @@ for (const mobile of [false, true]) {
             TestUtils.setPermanentEnvironment('userMode', 'organization');
         });
 
-        test('shows the payment method icon only while its list field is enabled', async ({ page }) => {
+        test('shows the payment method icon only while its list field is enabled @extra', async ({ page }) => {
             test.slow();
             const organization = await createOrganization(mobile ? 'PaymentsListPhone' : 'PaymentsList');
             const group = await new GroupFactory({ organization, name: new TranslatedString('Kapoenen'), price: 40_0000 }).create();

@@ -101,6 +101,9 @@ const viewports = [
 ];
 
 for (const viewport of viewports) {
+    // The same logic runs on desktop, so on mobile only the passkey test runs by default
+    const extraOnMobile = viewport.name === 'mobile' ? ' @extra' : '';
+
     test.describe(`Confirming the identity in the two-factor settings on ${viewport.name} @two-factor-reauth-${viewport.name}`, () => {
         test.use(viewport.use);
 
@@ -166,7 +169,7 @@ for (const viewport of viewports) {
             expect(await UserSession.getByID(staleSessionId)).toBeUndefined();
         });
 
-        test('an authenticator app confirms the identity before a passkey is added', async ({ page }) => {
+        test('an authenticator app confirms the identity before a passkey is added' + extraOnMobile, async ({ page }) => {
             await installVirtualAuthenticator(page);
 
             const user = await new UserFactory({
@@ -197,7 +200,7 @@ for (const viewport of viewports) {
             expect(await UserSession.getByID(staleSessionId)).toBeUndefined();
         });
 
-        test('a near-expiring token is renewed before reauthentication and its session is ended', async ({ page }) => {
+        test('a near-expiring token is renewed before reauthentication and its session is ended' + extraOnMobile, async ({ page }) => {
             await installVirtualAuthenticator(page);
 
             const user = await new UserFactory({
@@ -239,7 +242,7 @@ for (const viewport of viewports) {
             expect(await UserSession.getByID(staleSessionId)).toBeUndefined();
         });
 
-        test('deleting the account asks to confirm the identity first', async ({ page }) => {
+        test('deleting the account asks to confirm the identity first' + extraOnMobile, async ({ page }) => {
             const user = await new UserFactory({
                 email: randomEmail('mfa-reauth-delete-' + viewport.name),
                 password: PASSWORD,

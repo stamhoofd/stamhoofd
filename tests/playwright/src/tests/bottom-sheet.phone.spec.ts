@@ -16,7 +16,7 @@ import { WorkerData } from '../helpers/index.js';
  * Playwright has no touch gestures, so the tests dispatch touch events. They do not scroll the page natively like a
  * real finger does: the content is scrolled with scrollTop before a gesture starts.
  */
-test.describe('Bottom sheet on a phone @bottom-sheet', () => {
+test.describe('Bottom sheet on a phone @bottom-sheet @extra-chromium', () => {
     test.beforeEach(async ({ page }) => {
         await page.addInitScript(installKeyboard);
         await page.goto(WorkerData.urls.dashboard + '/playwright/bottom-sheet.html');
