@@ -311,6 +311,9 @@ test('does not navigate to the first row when opening an unloaded selection from
             stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
         },
     });
+    // Keep the first page small while exercising the real sort and a pending next page.
+    const table: ReturnType<typeof useTableObjectFetcher<PrivateOrderWithTickets>> = vi.mocked(useTableObjectFetcher).mock.results.at(-1)!.value;
+    table.limit = 20;
     const first = () => document.querySelector<HTMLElement>('[data-testid=table-row]');
     await expect.poll(() => first()?.textContent ?? '').toContain('#120');
     first()!.querySelector('button')!.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));

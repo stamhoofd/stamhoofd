@@ -437,11 +437,11 @@ export function useTableSelection<Value extends TableListable>(
             for (const index of shiftStack) {
                 const r = visibleRows.value.find(r => r.currentIndex === index);
                 if (r) {
-                    setSelectionValue(r, !shiftMode);
+                    setSelectionValue(r, !shiftMode, true);
                 } else {
                     const v = values.value[index] ?? null;
                     if (v) {
-                        setInvisibleSelectionValue(v, !shiftMode);
+                        setInvisibleSelectionValue(v, !shiftMode, true);
                     }
                 }
             }
@@ -450,15 +450,18 @@ export function useTableSelection<Value extends TableListable>(
             for (let i = startIndex; i <= endIndex; i++) {
                 const r = visibleRows.value.find(r => r.currentIndex === i);
                 if (r) {
-                    setSelectionValue(r, shiftMode);
+                    setSelectionValue(r, shiftMode, true);
                     shiftStack.push(i);
                 } else {
                     const v = values.value[i] ?? null;
                     if (v) {
-                        setInvisibleSelectionValue(v, shiftMode);
+                        setInvisibleSelectionValue(v, shiftMode, true);
                         shiftStack.push(i);
                     }
                 }
+            }
+            if (!shiftMode && !markedRowsAreSelected.value && shiftStack.length) {
+                checkDeselection();
             }
             return;
         }
@@ -611,12 +614,12 @@ export function useTableSelection<Value extends TableListable>(
         return isValueSelected(value);
     }
 
-    function setSelectionValue(row: VisibleRow<Value>, selected: boolean) {
+    function setSelectionValue(row: VisibleRow<Value>, selected: boolean, range = false) {
         const value = row.value;
         if (!value) {
             return;
         }
-        setInvisibleSelectionValue(value, selected);
+        setInvisibleSelectionValue(value, selected, range);
         row.cachedSelectionValue = selected;
     }
 
@@ -697,7 +700,21 @@ export function useTableSelection<Value extends TableListable>(
         }
     }
 
-    function setInvisibleSelectionValue(value: Value, selected: boolean) {
+    function checkDeselection() {
+        // Only a manual deselection can restore automatic select-all. A filter may just hide the selection.
+        const total = props.tableObjectFetcher.totalFilteredCount;
+        if ((grouped.value || selectedInGroup.value) && (total === null || markedRows.size >= total)) {
+            if (matchingMarkedRows.value?.length === total) {
+                isAllSelected.value = false;
+                return;
+            }
+            if (!matchingMarkedRows.value && values.value.every(row => markedRows.value.has(row.id))) {
+                void checkLastExclusion(total);
+            }
+        }
+    }
+
+    function setInvisibleSelectionValue(value: Value, selected: boolean, range = false) {
         if (partialSelectionCount.value === 'blocked' && (!pendingCheck || pendingCheck.queryChanged || !markedRows.value.has(value.id))) {
             // Start a fresh explicit selection instead of reviving an unconfirmed inverse selection.
             isAllSelected.value = false;
@@ -711,16 +728,8 @@ export function useTableSelection<Value extends TableListable>(
         } else {
             if (!markedRowsAreSelected.value) {
                 markedRows.set(value.id, value);
-                // Only a manual deselection can restore automatic select-all. A filter may just hide the selection.
-                const total = props.tableObjectFetcher.totalFilteredCount;
-                if ((grouped.value || selectedInGroup.value) && (total === null || markedRows.size >= total)) {
-                    if (matchingMarkedRows.value?.length === total) {
-                        isAllSelected.value = false;
-                        return;
-                    }
-                    if (!matchingMarkedRows.value && values.value.every(row => markedRows.value.has(row.id))) {
-                        void checkLastExclusion(total);
-                    }
+                if (!range) {
+                    checkDeselection();
                 }
             } else {
                 markedRows.delete(value.id);

@@ -2749,7 +2749,7 @@ describe('Local webshop order sorting', () => {
         expect(lookups).toHaveLength(ids.length);
     });
 
-    it.each(['explicit', 'inverse', 'additional filter'])('recovers a newly matching order before applying a grouped export status filter (%s)', async (mode) => {
+    it.each(['explicit', 'inverse', 'additional filter', 'list', 'count', 'selection'])('recovers a newly matching order before applying a grouped status filter (%s)', async (mode) => {
         const { manager, store, displayed, selection, fetcher } = await usePaymentSelection(true);
         const other = displayed.clone();
         other.id = 'b';
@@ -2777,8 +2777,20 @@ describe('Local webshop order sorting', () => {
             mode === 'additional filter' ? { amountToPay: { $gt: 0 } } : null,
         ]);
         const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
-        const exported = await action.fetchAll(new LimitedFilteredRequest({ sort: selection(true).filter.sort, limit: 1, filter }), fetcher);
-        expect(exported.map(order => order.id)).toEqual([displayed.id]);
+        const request = new LimitedFilteredRequest({ sort: selection(true).filter.sort, limit: 1, filter });
+        if (mode === 'count') {
+            expect(await fetcher.fetchCount(new CountFilteredRequest({ filter }))).toBe(1);
+        } else if (mode === 'list') {
+            const page = await fetcher.fetch(request);
+            expect(page.results.map(order => order.id)).toEqual([displayed.id]);
+            expect(page.results[0].status).toBe(OrderStatus.Completed);
+        } else if (mode === 'selection') {
+            const { items } = await action.getSelection({ ...selection(true), filter: request }, {});
+            expect(items.map(order => order.status)).toEqual([OrderStatus.Completed]);
+        } else {
+            const exported = await action.fetchAll(request, fetcher);
+            expect(exported.map(order => order.id)).toEqual([displayed.id]);
+        }
         expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
         expect(await store.paymentInvalidation(other.id)).toBeTruthy();
     });

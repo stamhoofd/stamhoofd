@@ -3,10 +3,15 @@ export interface KeyValueContainer {
     setItem(key: string, value: string): Promise<void>;
     getItem(key: string): Promise<string | null>;
     removeItem(key: string): Promise<void>;
+    keysWithPrefix?(prefix: string): string[];
 }
 
 /** Browser localStorage adapter; operations run synchronously before returning a resolved promise. */
 export class LocalStorage implements KeyValueContainer {
+    keysWithPrefix(prefix: string) {
+        return Object.keys(localStorage).filter(key => key.startsWith(prefix));
+    }
+
     setItem(key: string, value: string) {
         localStorage.setItem(key, value);
         return Promise.resolve();

@@ -932,6 +932,45 @@ async function mountSortedOrders(search = '', getRevision = () => 0, selectionMo
     return { fetcher, grouping, selection, find, orders, stored, actions: table.actions, present: table.present };
 }
 
+test('Shift deselection checks the loaded range once with exclusions outside the filter', async () => {
+    const size = 300;
+    const { fetcher, selection, items } = await mountList(size);
+    setGroupedSort(fetcher);
+    selection.isAllSelected.value = true;
+    const row = (index: number) => {
+        const value = new VisibleRow<Item>();
+        value.currentIndex = index;
+        value.value = fetcher.objects[index];
+        return value;
+    };
+    fetcher.objects = items.slice(size, 2 * size + 1);
+    for (let i = 0; i <= size; i++) {
+        selection.toggleRow(row(i), false);
+    }
+    let reads = 0;
+    const stored = [...items.slice(0, 2 * size + 1), { id: 'remaining' }];
+    fetcher.objectFetcher.fetchCount = async request => stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
+    fetcher.objectFetcher.fetch = async request => ({
+        results: stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)),
+    });
+    fetcher.baseFilter = { id: { $in: items.slice(0, size).map(item => item.id).concat('remaining') } };
+    fetcher.objects = items.slice(0, size).map(item => ({
+        get id() {
+            reads++;
+            return item.id;
+        },
+    }));
+    fetcher.totalFilteredCount = size + 1;
+    selection.toggleRow(row(0), false);
+    const clicked = selection.onClickRow(row(size - 1), new MouseEvent('click', { shiftKey: true }));
+    expect(reads).toBeLessThan(10 * size);
+    await clicked;
+    await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
+    const remaining = selection.buildSelectionObject();
+    expect(remaining.markedRows.size).toBe(2 * size + 1);
+    expect(stored.filter(compileToInMemoryFilter(remaining.filter.filter, privateOrderWithTicketsFilterCompilers))).toEqual([{ id: 'remaining' }]);
+});
+
 test('reuses confirmed Shift selections across pages until the order version or filter changes', async () => {
     let revision = 0;
     const { fetcher, selection, orders } = await mountSortedOrders('Peeters', () => revision, 'select');

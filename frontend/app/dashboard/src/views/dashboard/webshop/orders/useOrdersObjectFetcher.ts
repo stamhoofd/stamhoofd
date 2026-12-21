@@ -78,6 +78,15 @@ function getSortIndexKey(order: PrivateOrderWithTickets, sortItem: SortItem & { 
 }
 
 export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Partial<ObjectFetcher<ObjectType>>, featureEnabled = useFeatureFlag()): ObjectFetcher<ObjectType> & { reset: () => void; isWaitingForInternet: boolean } {
+    // A verified change can bring an order into a status filter. Only the ID selection is stable.
+    async function refreshBeforeFiltering(indexFilter: StamhoofdFilter, signal?: AbortSignal) {
+        const selection = mergeFilters(getFilterConjuncts(indexFilter).filter((part) => {
+            const keys = getIndexKeysOfFilter(part);
+            return keys?.size === 1 && keys.has('id');
+        }));
+        await manager.orders.refreshBeforeFiltering(selection, signal);
+    }
+
     const objectFetcher = {
         isOffline: false,
         internetPromise: null as Promise<void> | null,
@@ -212,18 +221,12 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             const checkTickets = !options?.bulk && (grouped || versionedColumns) && filterNeedsTickets(filter);
             const ticketVersion = checkTickets ? await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken) : undefined;
             let bulk = resume?.bulk;
+            if (indexFilter && listEnabled && !bulk) {
+                await refreshBeforeFiltering(indexFilter, options?.signal);
+            }
             if (grouped && options?.bulk) {
                 // A sync can move orders across the cursor in either direction. Freeze membership and order once per action.
                 if (!bulk) {
-                    if (indexFilter) {
-                        // Only the ID selection is stable. A recovered status can bring an order into the filter.
-                        const selectionFilter = mergeFilters(getFilterConjuncts(indexFilter).filter((part) => {
-                            const keys = getIndexKeysOfFilter(part);
-                            return keys?.size === 1 && keys.has('id');
-                        }));
-                        const selected = selectionFilter ? (await manager.orders.getCandidateIds(selectionFilter)).ids : null;
-                        await manager.orders.refreshInvalidatedCandidates(selected, options.signal);
-                    }
                     const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter) : null;
                     let ids = candidates?.ids ?? null;
                     if (!coversFilter || candidates?.exact === false) {
@@ -347,6 +350,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
             const filter = mergeFilters(filters, '$and');
             const { indexFilter, coversFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id));
+            if (indexFilter && featureEnabled('table-list-view')) {
+                await refreshBeforeFiltering(indexFilter, options?.signal);
+            }
             const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter) : null;
 
             if (candidates && candidates.exact && coversFilter) {

@@ -544,6 +544,38 @@ export class WebshopOrdersRepo {
         return await this.store.acceptRecoveredPayment(id);
     }
 
+    // The row and count requests of one page can both encounter the same failed payment.
+    private readonly paymentReads = new WeakMap<AbortSignal, Map<string, ReturnType<WebshopOrdersRepo['fetchAndNotify']>>>();
+
+    recoverPayment(id: string, marker?: string | null, signal?: AbortSignal) {
+        if (!signal || !marker) {
+            return this.fetchAndNotify(id, marker);
+        }
+        let reads = this.paymentReads.get(signal);
+        if (!reads) {
+            reads = new Map();
+            this.paymentReads.set(signal, reads);
+        }
+        const key = JSON.stringify([id, marker]);
+        let request = reads.get(key);
+        if (!request) {
+            request = this.fetchAndNotify(id, marker).finally(() => reads.delete(key));
+            reads.set(key, request);
+        }
+        return request;
+    }
+
+    async refreshBeforeFiltering(selection: StamhoofdFilter | null, signal?: AbortSignal) {
+        signal?.throwIfAborted();
+        const marked = this.store.paymentMarkerIds();
+        if (marked?.size === 0) {
+            return;
+        }
+        const selected = selection ? (await this.getCandidateIds(selection)).ids : null;
+        const ids = marked && selected ? new Set([...marked].filter(id => selected.has(id))) : marked ?? selected;
+        await this.refreshInvalidatedCandidates(ids, signal);
+    }
+
     async refreshInvalidatedCandidates(ids: ReadonlySet<string> | null, signal?: AbortSignal, { skipStalePayments = false } = {}) {
         signal?.throwIfAborted();
         await this.store.acceptRecoveredPayments();
@@ -553,7 +585,7 @@ export class WebshopOrdersRepo {
             signal?.throwIfAborted();
             const marker = await this.store.paymentInvalidation(id);
             if (marker || this.store.needsPaymentRefresh(id)) {
-                const fresh = await this.fetchAndNotify(id, marker).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+                const fresh = await this.recoverPayment(id, marker, signal).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
                 if (!fresh && !skipStalePayments) {
                     throw new StalePaymentError(id, marker ?? undefined);
                 }
@@ -1165,6 +1197,22 @@ export class OrdersStore {
 
     private paymentInvalidationKey(id: string) {
         return `${this.database.databaseName}:payment-refresh:${id}`;
+    }
+
+    /** Native storage without key enumeration falls back to checking the selected order IDs. */
+    paymentMarkerIds() {
+        const prefix = this.paymentInvalidationKey('');
+        const keys = Storage.keyValue.keysWithPrefix?.(prefix);
+        if (!keys) {
+            return null;
+        }
+        const ids = new Set(this.database.unsavedPayments.keys());
+        for (const key of keys) {
+            if (!key.endsWith(':recovered')) {
+                ids.add(key.slice(prefix.length));
+            }
+        }
+        return ids;
     }
 
     async paymentInvalidation(id: string) {
