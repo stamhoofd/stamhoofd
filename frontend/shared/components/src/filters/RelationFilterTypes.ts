@@ -5,6 +5,8 @@ import type { FilterOptionVisual } from './FilterOptionVisual';
 
 export type RelationFilterOption<T extends string | number | Date | null | boolean> = {
     name: string;
+    /** Shorter name in the list of values while an option of the sub filter is chosen, such as without the period. The pill keeps `name`. */
+    listName?: string;
     description?: string;
     value: T;
     /** How many results the option has, when the fetcher already knows it. */

@@ -26,6 +26,21 @@ function createRelationFetcher() {
 }
 
 describe('RelationFetcher', () => {
+    test('orders the loaded objects with compare, and adds the shorter name for the list', () => {
+        const relationFetcher = new RelationFetcher<Item, string>({
+            fetcher: {} as ObjectFetcher<Item>,
+            getName: item => `${item.name} (2025-2026)`,
+            getListName: item => item.name,
+            getValue: item => item.id,
+            compare: (a, b) => (a.id === 'welpen' ? 0 : 1) - (b.id === 'welpen' ? 0 : 1),
+        });
+
+        expect(relationFetcher.resultsToOptions(items).map(({ name, listName }) => ({ name, listName }))).toEqual([
+            { name: 'Welpen (2025-2026)', listName: 'Welpen' },
+            { name: 'Kapoenen (2025-2026)', listName: 'Kapoenen' },
+        ]);
+    });
+
     test('adds the image of an object to its option, and no image when the object has none', () => {
         const options = createRelationFetcher().resultsToOptions(items);
 

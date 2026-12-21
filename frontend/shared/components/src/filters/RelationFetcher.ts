@@ -63,6 +63,8 @@ export class RelationFetcherSubFilter implements RelationFetcherSubFilterContrac
 export class RelationFetcher<OBJECT extends { id: string }, T extends string | number | Date | null | boolean> implements RelationFetcherContract<OBJECT, T> {
     readonly fetcher: ObjectFetcher<OBJECT>;
     private readonly getName: (object: OBJECT) => string;
+    private readonly getListName?: (object: OBJECT) => string;
+    private readonly compare?: (a: OBJECT, b: OBJECT) => number;
     private readonly getDescription?: (object: OBJECT) => string;
     private readonly getValue: (object: OBJECT) => T;
     private readonly getImage?: (object: OBJECT) => Image | null;
@@ -73,9 +75,11 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     private readonly sort?: SortList;
     readonly subFilter?: RelationFetcherSubFilter;
 
-    constructor({ fetcher, getName, getDescription, getValue, getImage, getInitials, getCount, filter, limit, sort, subFilter }: {
+    constructor({ fetcher, getName, getListName, getDescription, getValue, getImage, getInitials, getCount, filter, limit, sort, compare, subFilter }: {
         fetcher: ObjectFetcher<OBJECT>;
         getName: (object: OBJECT) => string;
+        /** Name in the list while an option of the sub filter is chosen, when that option already says part of the name. */
+        getListName?: (object: OBJECT) => string;
         getValue: (object: OBJECT) => T;
         getDescription?: (object: OBJECT) => string;
         /** Small image shown before the name of an option. */
@@ -87,10 +91,14 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
         filter?: StamhoofdFilter;
         limit?: number;
         sort?: SortList;
+        /** Orders the loaded values in the list, after the server sorted them with `sort`. */
+        compare?: (a: OBJECT, b: OBJECT) => number;
         subFilter?: RelationFetcherSubFilter;
     }) {
         this.fetcher = fetcher;
         this.getName = getName;
+        this.getListName = getListName;
+        this.compare = compare;
         this.getDescription = getDescription;
         this.getValue = getValue;
         this.getImage = getImage;
@@ -115,8 +123,12 @@ export class RelationFetcher<OBJECT extends { id: string }, T extends string | n
     }
 
     resultsToOptions(results: OBJECT[]): RelationFilterOption<T>[] {
-        return results.map((object) => {
+        const sorted = this.compare ? [...results].sort(this.compare) : results;
+        return sorted.map((object) => {
             const option: RelationFilterOption<T> = { name: this.getName(object), value: this.getValue(object) };
+            if (this.getListName) {
+                option.listName = this.getListName(object);
+            }
             if (this.getDescription) {
                 option.description = this.getDescription(object);
             }
