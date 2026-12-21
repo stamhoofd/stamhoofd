@@ -11,7 +11,7 @@ import type { SelectableWorkbook } from '@stamhoofd/frontend-excel-export/Select
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { Address, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, SortItemDirection, TicketPrivate, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, CartItem, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, SortItemDirection, TicketPrivate, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
 import { MailchimpSettings } from '@stamhoofd/structures/mailchimp/MailchimpSettings.js';
 import type { MockInstance } from 'vitest';
 import { expect, it, onTestFinished, vi } from 'vitest';
@@ -506,6 +506,78 @@ it.each(['before', 'during', 'unchanged', 'order in columns', 'order in collapse
     expect(rows.mock.calls.slice(2).map(([, values]) => values[0].value)).toEqual([expected.secret]);
     await expect.poll(() => table.objects.map(item => item.id)).toEqual(collapsed ? [] : [expected.orderId]);
     await expect.poll(() => table.totalFilteredCount).toBe(1);
+});
+
+it.each([false, true])('keeps the selected sheets and protects the next status action when a variant leaves the ticket filter (exclude: %s)', async (exclude) => {
+    const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
+    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
+    const variant = order(1);
+    const plain = order(4);
+    const product = Product.create({ name: 'Menu', prices: [ProductPrice.create({ name: 'Groot' }), ProductPrice.create({ name: 'Klein' })] });
+    variant.data.cart.items = [CartItem.create({ product, productPrice: product.prices[0] })];
+    const drink = Product.create({ name: 'Water' });
+    plain.data.cart.items = [CartItem.create({ product: drink, productPrice: drink.prices[0] })];
+    await orders.putAll([variant, order(3), plain]);
+    const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
+    const remaining = TicketPrivate.create({ orderId: '4', secret: 'ticket-4', index: 1, total: 1 });
+    await new WebshopTicketsStore({ database: manager.database }).putAll([replacement, remaining]);
+    table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    selection.isAllSelected.value = true;
+    if (exclude) {
+        const excluded = new VisibleRow<PrivateOrderWithTickets>();
+        excluded.currentIndex = 0;
+        excluded.value = table.objects[0];
+        selection.toggleRow(excluded, false);
+    }
+    const selected = (await selection.buildMenuSelection())!.selection;
+    selected.isRowCollapsed = row => row.status === OrderStatus.Created;
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
+    const present = vi.fn();
+    const context = { organization: Organization.create({}) } as SessionContext;
+    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
+    const rows = vi.spyOn(SheetJsWriterAdapter.prototype, 'addRow');
+    const close = vi.spyOn(SheetJsWriterAdapter.prototype, 'close').mockResolvedValue();
+    onTestFinished(() => {
+        rows.mockRestore();
+        close.mockRestore();
+    });
+    await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
+    const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
+    const dialog: ComponentWithProperties = await root.properties.promise();
+    const workbook: SelectableWorkbook = dialog.properties.workbook;
+    workbook.disableAll();
+    workbook.sheets.find(sheet => sheet.id === 'tickets')!.columns.find(column => column.id === 'secret')!.enabled = true;
+    if (!exclude) {
+        workbook.sheets.find(sheet => sheet.id === 'products')!.columns.find(column => column.id === 'product')!.enabled = true;
+    }
+    const second = new WebshopManager({} as SessionContext, manager.preview);
+    onTestFinished(() => second.closeDatabase());
+    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+    await second.tickets.putPatches([
+        TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }),
+        TicketPrivate.patch({ id: replacement.id, secret: replacement.secret, scannedAt: null }),
+    ]);
+    await dialog.properties.localExporter(workbook.getFilter());
+    expect(close).toHaveBeenCalledOnce();
+    const values = rows.mock.calls.map(([, cells]) => cells[0].value);
+    expect(values.filter(value => String(value).startsWith('ticket-')).sort()).toEqual(exclude ? ['ticket-4'] : ['ticket-2', 'ticket-4']);
+    if (!exclude) {
+        expect(values).toContain('Water');
+        expect(values).not.toContain('Menu');
+    }
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    const next = (await selection.buildMenuSelection())!;
+    const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    await builder.getStatusActions()[0].handle(next.selection);
+    expect(markAs).not.toHaveBeenCalled();
+    expect(next.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
 });
 
 it('keeps the column page when retained exclusions are fetched in a different order', async () => {

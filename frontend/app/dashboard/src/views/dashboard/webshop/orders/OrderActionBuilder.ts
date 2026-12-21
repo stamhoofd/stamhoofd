@@ -119,6 +119,23 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                 }
                 const next = tickets.captureLocalVersion(db);
                 if (matches && current !== external) {
+                    if (selection.markedRowsAreSelected === false && selection.onStaleSelection) {
+                        // Removing scanned orders is safe. A later action must not inherit new matches.
+                        const original = new Set(orders.map(order => order.id));
+                        let retained = 0;
+                        const count = await selection.fetcher.fetchCount(selection.filter, {
+                            signal: syncSignal,
+                            onMatch: (id) => {
+                                if (original.has(id)) {
+                                    retained++;
+                                }
+                            },
+                        });
+                        syncSignal.throwIfAborted();
+                        if (retained !== count) {
+                            selection.onStaleSelection();
+                        }
+                    }
                     selection.invalidateQuery?.(true);
                 }
                 await tickets.refreshOrders(changed, db, syncSignal);
@@ -519,18 +536,19 @@ export class OrderActionBuilder {
         const { getSelectableWorkbook } = await import('./excel/getSelectableWorkbook');
         await assertAccess();
 
-        if (!manualFeatureFlag('webshop-orders-excel-export-ui', this.organizationManager.$context, this.platform)) {
+        const chooseColumns = manualFeatureFlag('webshop-orders-excel-export-ui', this.organizationManager.$context, this.platform);
+        const { workbook, sheets } = getSelectableWorkbook(webshop, orders, organization, { includeTickets: chooseColumns });
+        if (!chooseColumns) {
             // Export immediately with all columns and sheets, without the settings UI
             // (same behaviour as before the settings UI existed, so without the tickets sheet)
             const { exportOrdersToExcel } = await import('./excel/exportOrdersToExcel');
-            const workbook = getSelectableWorkbook(webshop, orders, organization, { includeTickets: false });
 
             // Keep the file as it was before the categories existed: only the header row
             for (const sheet of workbook.sheets) {
                 sheet.withCategoryRow = false;
             }
 
-            await exportOrdersToExcel({ webshop, orders: await currentOrders(), organization, filter: workbook.getFilter() });
+            await exportOrdersToExcel({ webshop, orders: await currentOrders(), sheets, filter: workbook.getFilter() });
             return;
         }
 
@@ -538,11 +556,11 @@ export class OrderActionBuilder {
             components: [
                 new ComponentWithProperties(NavigationController, {
                     root: AsyncComponent(() => import('@stamhoofd/components/export/ExcelExportView.vue'), {
-                        workbook: getSelectableWorkbook(webshop, orders, organization),
+                        workbook,
                         configurationId: 'webshop-orders-' + webshop.id,
                         localExporter: async (workbookFilter: ExcelWorkbookFilter) => {
                             const { exportOrdersToExcel } = await import('./excel/exportOrdersToExcel');
-                            await exportOrdersToExcel({ webshop, orders: await currentOrders(), organization, filter: workbookFilter });
+                            await exportOrdersToExcel({ webshop, orders: await currentOrders(), sheets, filter: workbookFilter });
                         },
                     }),
                 }),

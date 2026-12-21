@@ -1,7 +1,8 @@
 import { XlsxColumnFilterer, XlsxTransformer } from '@stamhoofd/excel-writer/core';
-import type { ExcelWorkbookFilter, Organization, PrivateOrderWithTickets, Webshop } from '@stamhoofd/structures';
+import type { ExcelWorkbookFilter, PrivateOrderWithTickets, Webshop } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { SheetJsWriterAdapter } from '../../../../../classes/SheetJsWriterAdapter';
+import type { getOrdersSelectableXlsxTransformerSheets } from './getOrdersSelectableXlsxTransformerSheets';
 import { getOrdersXlsxTransformerSheets } from './getOrdersXlsxTransformerSheets';
 
 /**
@@ -9,14 +10,14 @@ import { getOrdersXlsxTransformerSheets } from './getOrdersXlsxTransformerSheets
  * Which sheets and columns are included is determined by the passed workbook filter
  * (built with the workbook of `getSelectableWorkbook`).
  */
-export async function exportOrdersToExcel({ webshop, orders, organization, filter, assertAccess }: {
+export async function exportOrdersToExcel({ webshop, orders, sheets, filter }: {
     webshop: Webshop;
     orders: PrivateOrderWithTickets[];
-    organization: Organization;
+    sheets: ReturnType<typeof getOrdersSelectableXlsxTransformerSheets>;
     filter: ExcelWorkbookFilter;
     assertAccess: () => Promise<void>;
 }): Promise<void> {
-    const transformerSheets = getOrdersXlsxTransformerSheets(webshop, orders, organization);
+    const transformerSheets = getOrdersXlsxTransformerSheets(sheets);
     const concreteTransformerSheets = new XlsxColumnFilterer(transformerSheets).filterColumns(filter);
 
     const writer = new SheetJsWriterAdapter({
