@@ -391,7 +391,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(rows).toHaveText([/An Peeters/]);
     });
 
-    test('builds a filter group with three conditions with “of” in the compact filter sheet, without closing it', async ({ page }) => {
+    test('builds a filter group with three conditions with “of” in the compact filter sheet, without closing it @extra', async ({ page }) => {
         test.setTimeout(120_000);
         await page.setViewportSize({ width: 1280, height: 900 });
         await openAllMembers(page, await seed());
@@ -459,7 +459,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(page.getByTestId('filter-pill')).toHaveText([/Gemeente bevat Antwerpen of Straatnaam bevat Dorpstraat of Leeftijd ≥ 7/]);
     });
 
-    test('a choice inside a filter group applies on every tick, and Escape or back closes the filters with it', async ({ page }) => {
+    test('a choice inside a filter group applies on every tick, and Escape or back closes the filters with it @extra', async ({ page }) => {
         test.setTimeout(90_000);
         await page.setViewportSize({ width: 1280, height: 900 });
         const seeded = await seed();
@@ -639,7 +639,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(count).toHaveText('1 van 4');
     });
 
-    test('adds a filter with only the keyboard, going back after choosing the wrong filter', async ({ page }) => {
+    test('adds a filter with only the keyboard, going back after choosing the wrong filter @extra', async ({ page }) => {
         test.setTimeout(90_000);
         await page.setViewportSize({ width: 1280, height: 900 });
         await openAllMembers(page, await seed());
@@ -687,7 +687,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(count).toHaveText('3 van 4');
     });
 
-    test('ticks a value with a space after its search query, and goes back out with one Escape per step', async ({ page }) => {
+    test('ticks a value with a space after its search query, and goes back out with one Escape per step @extra', async ({ page }) => {
         test.setTimeout(90_000);
         await page.setViewportSize({ width: 1280, height: 900 });
         const seeded = await seed();
@@ -744,7 +744,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(page.getByTestId('filter-pill')).toHaveText([/Leeftijdsgroep\s*is\s*Kapoenen/]);
     });
 
-    test('adds a number filter with the field above its operators, and changes the operator with the keyboard', async ({ page }) => {
+    test('adds a number filter with the field above its operators, and changes the operator with the keyboard @extra', async ({ page }) => {
         test.setTimeout(90_000);
         await page.setViewportSize({ width: 1280, height: 900 });
         await openAllMembers(page, await seed());
@@ -796,7 +796,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(count).toHaveText('4');
     });
 
-    test('adds an amount filter with the price field, and shows the amount as a price in its pill', async ({ page }) => {
+    test('adds an amount filter with the price field, and shows the amount as a price in its pill @extra', async ({ page }) => {
         test.setTimeout(90_000);
         await page.setViewportSize({ width: 1280, height: 900 });
         await openAllMembers(page, await seed());
@@ -820,7 +820,7 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(page.locator('.title-suffix')).toHaveText('0 van 4');
     });
 
-    test('adds a date filter by typing the date, and changes the operator with the keyboard', async ({ page }) => {
+    test('adds a date filter by typing the date, and changes the operator with the keyboard @extra', async ({ page }) => {
         test.setTimeout(90_000);
         await page.setViewportSize({ width: 1280, height: 900 });
         const seeded = await seed();

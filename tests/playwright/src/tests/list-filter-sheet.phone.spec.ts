@@ -24,7 +24,7 @@ async function closeBottomSheet(page: Page) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
-test.describe('Filters of the events in a bottom sheet on a phone @filter-pills', () => {
+test.describe('Filters of the events in a bottom sheet on a phone @filter-pills @extra-chromium', () => {
     test.afterEach(async () => {
         await WorkerData.resetDatabase();
     });
@@ -91,7 +91,7 @@ test.describe('Filters of the events in a bottom sheet on a phone @filter-pills'
     });
 });
 
-test.describe('Filters of the audit log in a bottom sheet on a phone @filter-pills @audit', () => {
+test.describe('Filters of the audit log in a bottom sheet on a phone @filter-pills @audit @extra-chromium', () => {
     test.afterEach(async () => {
         await WorkerData.resetDatabase();
     });

@@ -106,7 +106,7 @@ async function enableList(page: Page, name: string) {
 }
 
 for (const mobile of [false, true]) {
-    test.describe(`Table list rows on ${mobile ? 'mobile' : 'desktop'} @member-organization-list-rows`, () => {
+    test.describe(`Table list rows on ${mobile ? 'mobile' : 'desktop'} @member-organization-list-rows${mobile ? ' @extra' : ''}`, () => {
         if (mobile) {
             const { viewport, userAgent, isMobile, hasTouch } = devices['iPhone 13'];
             test.use({ viewport, userAgent, isMobile, hasTouch });

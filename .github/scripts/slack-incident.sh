@@ -4,7 +4,7 @@
 #
 #   report-failure "<Job Label>"  -> if an incident is open, reply in its thread;
 #                                    otherwise post a new root message and open one.
-#   report-recovery               -> if an incident is open, post a ✅ reply, add a
+#   report-recovery ["<Label>"]   -> if an incident is open, post a ✅ reply, add a
 #                                    ✅ reaction to the root message, and close it.
 #
 # Incident state lives in a small JSON object in DigitalOcean Spaces so it survives
@@ -144,7 +144,7 @@ case "$mode" in
             else
                 thread="$(printf '%s' "$state" | jq -r '.thread_ts')"
                 msg_first="$(printf '%s' "${COMMIT_MSG:-}" | head -n1)"
-                text=":white_check_mark: *main is green again* on ${COMMIT_REF} — \`${msg_first}\`"
+                text=":white_check_mark: *${2:-main} is green again* on ${COMMIT_REF} — \`${msg_first}\`"
                 slack_post_message "$text" "$thread" >/dev/null
                 slack_add_reaction "$thread" "white_check_mark"
                 state_write "$(printf '%s' "$state" | jq '.open=false')"
@@ -155,7 +155,7 @@ case "$mode" in
         fi
         ;;
     *)
-        echo "Usage: slack-incident.sh report-failure <label> | report-recovery" >&2
+        echo "Usage: slack-incident.sh report-failure <label> | report-recovery [label]" >&2
         exit 2
         ;;
 esac

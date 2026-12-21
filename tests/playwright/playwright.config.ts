@@ -5,14 +5,25 @@ import { getWorkerCount } from './src/setup/helpers/WorkerCount.js';
 const phoneTests = /\.phone\.spec\.[jt]s$/;
 
 /**
+ * Skips tests tagged @extra unless explicitly requested via PLAYWRIGHT_INCLUDE_EXTRA env var.
+ * Tests tagged @extra-<browser> are only skipped in that browser, and still run in the other one.
+ */
+function skipExtra(browser?: 'chromium' | 'webkit') {
+    if (process.env.PLAYWRIGHT_INCLUDE_EXTRA) {
+        return undefined;
+    }
+    const extra = /@extra(?!-)/;
+    return browser ? [extra, new RegExp(`@extra-${browser}`)] : extra;
+}
+
+/**
  * See https://playwright.dev/docs/test-configuration.
  */
 export default defineConfig({
     globalSetup: './src/setup/global-setup.js',
     globalTeardown: './src/setup/global-teardown.js',
     testDir: './src/tests',
-    /* Exclude tests tagged @extra unless explicitly requested via PLAYWRIGHT_INCLUDE_EXTRA env var */
-    grepInvert: process.env.PLAYWRIGHT_INCLUDE_EXTRA ? undefined : /@extra/,
+    grepInvert: skipExtra(),
     /* Run tests in files in parallel */
     fullyParallel: true, // Keeping this false decreases the difference between CI and local running
     /* Fail the build on CI if you accidentally left test.only in the source code. */
@@ -71,6 +82,7 @@ export default defineConfig({
         {
             name: 'phone-webkit',
             testMatch: phoneTests,
+            grepInvert: skipExtra('webkit'),
             use: {
                 ...devices['iPhone 15'],
                 // The Chromium flags above are unknown to WebKit
@@ -82,6 +94,7 @@ export default defineConfig({
         {
             name: 'phone-chromium',
             testMatch: phoneTests,
+            grepInvert: skipExtra('chromium'),
             use: {
                 ...devices['Pixel 7'],
                 channel: 'chromium',

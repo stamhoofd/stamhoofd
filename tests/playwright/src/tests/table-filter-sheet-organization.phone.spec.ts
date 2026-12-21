@@ -92,7 +92,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await page.getByTestId('context-menu-item-title').filter({ hasText: 'Alle leden (alle werkjaren)' }).click();
     }
 
-    test('drags the display menu by touch without moving it when scrolling the fields', async ({ page, browserName }) => {
+    test('drags the display menu by touch without moving it when scrolling the fields @extra-webkit', async ({ page, browserName }) => {
         test.setTimeout(90_000);
         const platform = await Platform.getForEditing();
         const flags = platform.config.featureFlags;
@@ -233,7 +233,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         }
     });
 
-    test('opens the filter list without active filters, and adds, edits and removes filters in the bottom sheet', async ({ page }) => {
+    test('opens the filter list without active filters, and adds, edits and removes filters in the bottom sheet @extra-chromium', async ({ page }) => {
         test.setTimeout(90_000);
         await openAllMembers(page, await seed());
 
@@ -347,7 +347,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(sheet.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
     });
 
-    test('shows the choices of a filter as large touch targets, without a highlighted row', async ({ page }) => {
+    test('shows the choices of a filter as large touch targets, without a highlighted row @extra', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await openAllMembers(page, await seed());
 
@@ -372,7 +372,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(sheet.locator('.st-menu-item[data-active]')).toHaveCount(0);
     });
 
-    test('names the waiting lists after their group, with the initials of the group', async ({ page }) => {
+    test('names the waiting lists after their group, with the initials of the group @extra', async ({ page }) => {
         await openAllMembers(page, await seed());
 
         const sheet = page.getByRole('dialog');
@@ -384,7 +384,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(option.locator('.initials')).toHaveAttribute('data-initials', 'K');
     });
 
-    test('builds a filter group (en/of) in the bottom sheet: back from a condition comes back to the group, back from the group to the filters', async ({ page }) => {
+    test('builds a filter group (en/of) in the bottom sheet: back from a condition comes back to the group, back from the group to the filters @extra', async ({ page }) => {
         test.setTimeout(90_000);
         await openAllMembers(page, await seed());
 

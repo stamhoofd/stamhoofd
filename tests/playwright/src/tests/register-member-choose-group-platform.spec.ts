@@ -269,7 +269,7 @@ test.describe('Register member - choose group', () => {
         await expect(page.getByTestId('group-button')).toHaveCount(0);
     });
 
-    test('opens on the activities tab when all groups of the organization are closed', async ({
+    test('opens on the activities tab when all groups of the organization are closed @extra', async ({
         page,
         pages,
     }) => {
@@ -316,7 +316,7 @@ test.describe('Register member - choose group', () => {
         expect(eventsRequests()).toBe(1);
     });
 
-    test('falls back to the groups tab when the activities cannot be loaded', async ({
+    test('falls back to the groups tab when the activities cannot be loaded @extra', async ({
         page,
         pages,
     }) => {
@@ -364,7 +364,7 @@ test.describe('Register member - choose group', () => {
         await expect(page.getByTestId('group-button')).toHaveCount(0);
     });
 
-    test('keeps the tab the user picks while checking for activities', async ({
+    test('keeps the tab the user picks while checking for activities @extra', async ({
         page,
         pages,
     }) => {

@@ -487,7 +487,7 @@ test.describe('Routing on page load @routing', () => {
                 await loginAs({ user, page });
             });
 
-            test('/platform/instellingen should show permissions error page', async ({ page }) => {
+            test('/platform/instellingen should show permissions error page @extra', async ({ page }) => {
                 await testRoute({
                     page,
                     user,
@@ -517,7 +517,7 @@ test.describe('Routing on page load @routing', () => {
                 });
             });
 
-            test('/leden/<uri>', async ({ page }) => {
+            test('/leden/<uri> @extra', async ({ page }) => {
                 await testRoute({
                     page,
                     user,
@@ -532,7 +532,7 @@ test.describe('Routing on page load @routing', () => {
                 });
             });
 
-            test('/leden/<uri>/activiteiten/<year>/<name>/<id>', async ({ page }) => {
+            test('/leden/<uri>/activiteiten/<year>/<name>/<id> @extra', async ({ page }) => {
                 const scopedOrganization = await new OrganizationFactory({}).create();
                 const event = await new EventFactory({ organization: scopedOrganization }).create();
 
@@ -550,7 +550,7 @@ test.describe('Routing on page load @routing', () => {
                 });
             });
 
-            test('/leden/activiteiten/<year>/<name>/<id>', async ({ page }) => {
+            test('/leden/activiteiten/<year>/<name>/<id> @extra', async ({ page }) => {
                 const event = await new EventFactory({}).create();
 
                 await testRoute({
@@ -567,7 +567,7 @@ test.describe('Routing on page load @routing', () => {
                 });
             });
 
-            test('/leden/start', async ({ page }) => {
+            test('/leden/start @extra', async ({ page }) => {
                 await testRoute({
                     page,
                     user,
@@ -582,7 +582,7 @@ test.describe('Routing on page load @routing', () => {
                 });
             });
 
-            test('/ show organization selection', async ({ page }) => {
+            test('/ show organization selection @extra', async ({ page }) => {
                 await testRoute({
                     page,
                     user,

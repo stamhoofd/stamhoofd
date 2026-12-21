@@ -17,6 +17,11 @@ on:
     pull_request:
         branches: [main]
         types: [opened, synchronize, reopened, labeled, stacked]
+    # Weekly run of only the Playwright tests tagged @extra, which every other run skips.
+    # Start one by hand with: gh workflow run ci.yml --ref <branch>
+    schedule:
+        - cron: '23 3 * * 1'
+    workflow_dispatch:
 
 # Group PR runs by ref; unique groups preserve every non-PR run, including pending runs.
 concurrency:
@@ -26,9 +31,11 @@ concurrency:
 jobs:
     job_setup:
         runs-on: ubuntu-latest
+        # The private repository also has this workflow: only run the schedule in the public one.
         if: >-
-            github.event.action != 'labeled' ||
-            github.event.label.name == 'ci: force run' || github.event.label.name == 'ci: force run all'
+            (github.event_name != 'schedule' || github.repository == 'stamhoofd/stamhoofd') &&
+            (github.event.action != 'labeled' ||
+            github.event.label.name == 'ci: force run' || github.event.label.name == 'ci: force run all')
         permissions:
             contents: read
             actions: read
@@ -45,6 +52,7 @@ jobs:
             - name: Determine stack position
               id: stack
               env:
+                  EXTRA_ONLY: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
                   STACK_BASE_REF: ${{ github.event.pull_request.stack.base.ref }}
                   STACK_POSITION: ${{ github.event.pull_request.stack.position }}
                   STACK_SIZE: ${{ github.event.pull_request.stack.size }}
@@ -53,6 +61,13 @@ jobs:
                   FORCE_RUN_ALL: >-
                       ${{ contains(github.event.pull_request.labels.*.name, 'ci: force run all') }}
               run: |
+                  if [ "$EXTRA_ONLY" = "true" ]; then
+                    echo "Only running the Playwright tests tagged @extra"
+                    echo "extra_only=true" >> "$GITHUB_OUTPUT"
+                    echo "run=true" >> "$GITHUB_OUTPUT"
+                    exit 0
+                  fi
+
                   if [ "$FORCE_RUN_ALL" = "true" ]; then
                     echo "full=true" >> "$GITHUB_OUTPUT"
                   fi
@@ -84,7 +99,7 @@ jobs:
                   fi
 
             - name: Determine changed packages
-              if: steps.stack.outputs.run == 'true' && steps.stack.outputs.full != 'true' && !github.event.pull_request.stack
+              if: steps.stack.outputs.run == 'true' && steps.stack.outputs.full != 'true' && steps.stack.outputs.extra_only != 'true' && !github.event.pull_request.stack
               uses: AurorNZ/paths-filter@7c547bdd24124b0d69e07c96b62fd7fec5ced19a # v3.0.1
               id: changed
               with:
@@ -247,8 +262,9 @@ jobs:
             changed_backend_shared: ${{ steps.stack.outputs.full == 'true' || steps.changed.outputs.ci == 'true' || steps.changed_stack.outputs.ci == 'true' || steps.changed.outputs.backend_shared == 'true' || steps.changed_stack.outputs.backend_shared == 'true' || steps.prev.outputs.backend_shared == 'true' }}
             changed_shared: ${{ steps.stack.outputs.full == 'true' || steps.changed.outputs.ci == 'true' || steps.changed_stack.outputs.ci == 'true' || steps.changed.outputs.shared == 'true' || steps.changed_stack.outputs.shared == 'true' || steps.prev.outputs.shared == 'true' }}
             changed_frontend: ${{ steps.stack.outputs.full == 'true' || steps.changed.outputs.ci == 'true' || steps.changed_stack.outputs.ci == 'true' || steps.changed.outputs.frontend == 'true' || steps.changed_stack.outputs.frontend == 'true' || steps.prev.outputs.frontend == 'true' }}
-            rerun_playwright: ${{ steps.stack.outputs.full == 'true' || steps.changed.outputs.ci == 'true' || steps.changed_stack.outputs.ci == 'true' || steps.changed.outputs.playwright == 'true' || steps.changed_stack.outputs.playwright == 'true' || steps.prev.outputs.playwright == 'true' }}
+            rerun_playwright: ${{ steps.stack.outputs.full == 'true' || steps.stack.outputs.extra_only == 'true' || steps.changed.outputs.ci == 'true' || steps.changed_stack.outputs.ci == 'true' || steps.changed.outputs.playwright == 'true' || steps.changed_stack.outputs.playwright == 'true' || steps.prev.outputs.playwright == 'true' }}
             in_stack_range: ${{ steps.stack.outputs.run }}
+            extra_only: ${{ steps.stack.outputs.extra_only }}
 
     # Build all shared TypeScript packages exactly once and share the compiled output
     # (dist, dist-types, and .cache build metadata) with every downstream job via an
@@ -418,7 +434,7 @@ jobs:
         name: 'API boot and shutdown'
         runs-on: ubuntu-latest
         needs: [job_setup, job_build_shared]
-        if: needs.job_setup.outputs.in_stack_range == 'true'
+        if: needs.job_setup.outputs.in_stack_range == 'true' && needs.job_setup.outputs.extra_only != 'true'
         services:
             mysql:
                 image: mysql:8.4@sha256:0744ee5ef89ce6ccfa13de3e579fe6b9e27f93dd70da9c06d2c908b1b193fb8d
@@ -469,7 +485,7 @@ jobs:
         name: 'Typecheck'
         runs-on: ubuntu-latest
         needs: [job_setup, job_build_shared]
-        if: needs.job_setup.outputs.in_stack_range == 'true'
+        if: needs.job_setup.outputs.in_stack_range == 'true' && needs.job_setup.outputs.extra_only != 'true'
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
@@ -506,7 +522,7 @@ jobs:
         name: 'Lint'
         runs-on: ubuntu-latest
         needs: [job_setup, job_build_shared]
-        if: needs.job_setup.outputs.in_stack_range == 'true'
+        if: needs.job_setup.outputs.in_stack_range == 'true' && needs.job_setup.outputs.extra_only != 'true'
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
@@ -730,7 +746,7 @@ jobs:
             - name: Wait for MySQL
               run: node shared/cli/bin/ci-mysql.mjs wait
             - name: Run Playwright tests
-              run: pnpm --dir tests/playwright run test --shard ${{ matrix.shard }}/4
+              run: pnpm --dir tests/playwright run ${{ needs.job_setup.outputs.extra_only == 'true' && 'test:extra' || 'test' }} --shard ${{ matrix.shard }}/4
             - name: Restore runner DNS
               if: always()
               run: |
@@ -842,7 +858,7 @@ jobs:
                     || echo "Could not post PR comment (read-only token on fork PR?)"
 
     # ---------------------------------------------------------------------------
-    # Slack incident notifications (pushes to main only).
+    # Slack incident notifications (pushes to main only, see notify_extra for the weekly run).
     #
     # One "incident" thread at a time, stored in Spaces. The first failing job in
     # the chain posts a root message and opens the incident; every later failure
@@ -1155,3 +1171,29 @@ jobs:
                   spaces-bucket: stamhoofd-ci-traces
                   spaces-region: ams3
                   state-key: incidents/${{ github.ref_name }}.json
+
+    # The weekly run has its own incident thread: a green push does not run the @extra tests,
+    # so it must not resolve their failure.
+    notify_extra:
+        name: 'Notify · Playwright @extra tests'
+        runs-on: ubuntu-latest
+        needs: [job_setup, job_build_shared, job_test_playwright]
+        if: >-
+            !cancelled() && github.event_name == 'schedule' &&
+            (contains(needs.*.result, 'failure') || needs.job_test_playwright.result == 'success')
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: ./.github/actions/slack-notify
+              with:
+                  mode: ${{ contains(needs.*.result, 'failure') && 'report-failure' || 'report-recovery' }}
+                  job-label: 'Weekly Playwright @extra tests'
+                  trace-links-key: traces/${{ github.run_id }}/${{ github.run_attempt }}/slack-links.txt
+                  slack-token: ${{ secrets.SLACK_BOT_TOKEN }}
+                  slack-channel: ${{ secrets.SLACK_CHANNEL_ID }}
+                  spaces-key: ${{ secrets.SPACES_CI_KEY }}
+                  spaces-secret: ${{ secrets.SPACES_CI_SECRET }}
+                  spaces-bucket: stamhoofd-ci-traces
+                  spaces-region: ams3
+                  state-key: incidents/extra-${{ github.ref_name }}.json

@@ -181,7 +181,7 @@ test.describe('Registration', () => {
             ];
 
             inactiveNumberScenarios.forEach((scenario) => {
-                test(`Inactive number with status ${scenario.status}`, async ({
+                test(`Inactive number with status ${scenario.status}${scenario.status === UitpasSocialTariffStatus.None ? ' @extra' : ''}`, async ({
                     page,
                     pages,
                 }) => {
@@ -275,7 +275,7 @@ test.describe('Registration', () => {
             ];
 
             invalidNumberScenarios.forEach((scenario) => {
-                test(`Should show error if number ${scenario.title}`, async ({
+                test(`Should show error if number ${scenario.title}${scenario.title === 'is invalid' ? ' @extra' : ''}`, async ({
                     page,
                     pages,
                 }) => {
