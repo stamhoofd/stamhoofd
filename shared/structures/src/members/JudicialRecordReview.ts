@@ -47,9 +47,10 @@ export const JUDICIAL_RECORD_MAX_COMMENT_LENGTH = 1000;
  *
  * `UnderReview` is not among them: it is the absence of a decision, so a reviewer cannot choose it.
  */
-export const judicialRecordReviewOutcomes: readonly JudicialRecordReviewDecision[] = [
+export const judicialRecordReviewOutcomes: readonly JudicialRecordReviewAction[] = [
     JudicialRecordReviewDecision.Ok,
     JudicialRecordReviewDecision.TemporarilyRejected,
+    JudicialRecordReviewAction.NotAdmitted,
 ];
 
 /**

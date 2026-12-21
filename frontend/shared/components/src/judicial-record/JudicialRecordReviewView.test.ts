@@ -1,9 +1,10 @@
-import { JudicialRecordCheck, JudicialRecordCheckReport, JudicialRecordCheckResult, JudicialRecordCheckStatus, JudicialRecordReviewDetails, JudicialRecordReviewDecision, JudicialRecordReviewView as JudicialRecordReviewViewStruct, MemberDetails, MemberJudicialRecord, MemberWithRegistrationsBlob, MembersBlob, Organization, Platform, PlatformFamily, PlatformMember } from '@stamhoofd/structures';
+import { JudicialRecordCheck, JudicialRecordCheckReport, JudicialRecordCheckResult, JudicialRecordCheckStatus, JudicialRecordReviewDetails, JudicialRecordReviewAction, JudicialRecordReviewDecision, JudicialRecordReviewView as JudicialRecordReviewViewStruct, MemberDetails, MemberJudicialRecord, MemberWithRegistrationsBlob, MembersBlob, Organization, Platform, PlatformFamily, PlatformMember } from '@stamhoofd/structures';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { render } from 'vitest-browser-vue';
 import { reactive } from 'vue';
+import { memberViewLoadersKey } from '../members/memberViewLoaders';
 import JudicialRecordReviewView from './JudicialRecordReviewView.vue';
 
 /**
@@ -33,6 +34,13 @@ vi.mock('@stamhoofd/frontend-pdf-viewer/PdfViewer.vue', () => ({
 }));
 
 const DELIVERED_AT = new Date(2026, 0, 15, 10, 30);
+
+const MemberView = { name: 'MemberView', template: '<div />' };
+const memberViewLoaders = {
+    details: () => Promise.resolve({ default: MemberView }),
+    member: () => Promise.resolve({ default: MemberView }),
+    messages: () => Promise.resolve({ default: MemberView }),
+};
 const DOCUMENT = new Uint8Array([1, 2, 3, 4]);
 
 function createReport(statuses: Partial<Record<JudicialRecordCheck, JudicialRecordCheckStatus>>): JudicialRecordCheckReport {
@@ -152,6 +160,7 @@ function renderView({ member = createMember(), reviewView = waiting(), document 
                 reactive_navigation_present: present,
                 reactive_navigation_show: show,
                 reactive_navigation_push: vi.fn().mockResolvedValue(undefined),
+                [memberViewLoadersKey]: memberViewLoaders,
             },
             config: {
                 globalProperties: {
@@ -175,7 +184,7 @@ function byTestId(testId: string) {
     return document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
 }
 
-function outcomeButton(outcome: JudicialRecordReviewDecision) {
+function outcomeButton(outcome: JudicialRecordReviewAction) {
     return byTestId('judicial-record-outcome-' + outcome);
 }
 
@@ -184,7 +193,7 @@ async function waitForDecision() {
     await expect.poll(() => outcomeButton(JudicialRecordReviewDecision.Ok)).not.toBeNull();
 }
 
-function pick(outcome: JudicialRecordReviewDecision) {
+function pick(outcome: JudicialRecordReviewAction) {
     outcomeButton(outcome)!.click();
 }
 
@@ -216,7 +225,7 @@ test('offers the outcomes a reviewer can give, and nothing else', async () => {
     renderView();
     await waitForDecision();
 
-    for (const outcome of [JudicialRecordReviewDecision.Ok, JudicialRecordReviewDecision.TemporarilyRejected]) {
+    for (const outcome of [JudicialRecordReviewDecision.Ok, JudicialRecordReviewDecision.TemporarilyRejected, JudicialRecordReviewAction.NotAdmitted]) {
         expect(outcomeButton(outcome), outcome).not.toBeNull();
     }
 
@@ -420,4 +429,54 @@ test('still lets the reviewer decide when the automatic check crashed, which is 
     await expect.element(view.getByText('automatische controle niet uitvoeren', { exact: false })).toBeVisible();
 
     expect(outcomeButton(JudicialRecordReviewDecision.Ok)).not.toBeNull();
+});
+
+test('explains what not admitting means before anything is removed', async () => {
+    const member = createMember();
+    const { request, present } = renderView({ member });
+    await waitForDecision();
+
+    pick(JudicialRecordReviewAction.NotAdmitted);
+
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    const shown = await present.mock.calls[0][0].components[0].properties.promise();
+    expect(shown.properties.member).toBe(member);
+    expect(request.mock.calls.some(([options]) => options.method === 'DELETE' || options.method === 'POST')).toBe(false);
+});
+
+test('removes the extract once the reviewer confirms, and moves on like a decision does', async () => {
+    const { request, present, dismiss } = renderView();
+    await waitForDecision();
+
+    pick(JudicialRecordReviewAction.NotAdmitted);
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+
+    const shown = await present.mock.calls[0][0].components[0].properties.promise();
+    const properties = shown.properties as { removeHandler: () => Promise<void>; removedHandler: () => Promise<void> };
+
+    await properties.removeHandler();
+    expect(request.mock.calls.find(([options]) => options.method === 'POST')?.[0]).toMatchObject({
+        path: expect.stringMatching(/\/judicial-record\/review$/),
+        body: { reviewDecision: 'NotAdmitted', comment: null },
+    });
+    expect(dismiss).not.toHaveBeenCalled();
+
+    await properties.removedHandler();
+    expect(dismiss).toHaveBeenCalled();
+});
+
+test('shows who the extract belongs to, and opens the member from there', async () => {
+    const member = createMember();
+    const { present } = renderView({ member });
+
+    const row = byTestId('judicial-record-member')!;
+    expect(row.textContent).toContain('Simon Backx');
+    expect(row.textContent).toContain('Geboren op 5 april 1990');
+
+    row.click();
+
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    const root = present.mock.calls[0][0].components[0].properties.root;
+    const shown = await root.properties.promise();
+    expect(shown.properties.member).toBe(member);
 });
