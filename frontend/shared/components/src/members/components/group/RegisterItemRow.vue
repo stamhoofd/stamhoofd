@@ -27,7 +27,7 @@
             </h3>
         </template>
 
-        <p v-if="item.description" class="style-description-small pre-wrap" v-text="item.description" />
+        <p v-if="description" class="style-description-small pre-wrap" v-text="description" />
 
         <template v-if="item.totalPrice !== 0">
             <footer>
@@ -45,6 +45,15 @@
             </footer>
         </template>
 
+        <p v-if="missingData.length" class="error-box small" data-testid="register-item-missing-data">
+            {{ $t('Ontbrekende gegevens: {fields}', {fields: Formatter.joinLast(missingData, ', ', ' ' + $t('%M1') + ' ')}) }}
+
+            <span class="button text">
+                <span>{{ $t('Aanvullen') }}</span>
+                <span class="icon arrow-right-small" />
+            </span>
+        </p>
+
         <p v-if="item.cartError" class="error-box small">
             {{ item.cartError.getHuman() }}
 
@@ -55,6 +64,16 @@
         </p>
 
         <template #right>
+            <STDropdown v-if="inlineChoice?.type === 'price'" :model-value="item.groupPrice.id" size="small" :label="$t('%62')" data-testid="register-item-price-choice" @click.stop @update:model-value="setPrice">
+                <option v-for="price in inlineChoice.prices" :key="price.id" :value="price.id" :disabled="isPriceDisabled(price)">
+                    {{ getPriceLabel(price) }}
+                </option>
+            </STDropdown>
+            <STDropdown v-else-if="inlineChoice?.type === 'option'" :model-value="getSelectedOptionId(inlineChoice.menu)" size="small" :label="inlineChoice.menu.name" data-testid="register-item-option-choice" @click.stop @update:model-value="setOption(inlineChoice.menu, $event)">
+                <option v-for="option in inlineChoice.options" :key="option.id" :value="option.id" :disabled="isOptionDisabled(option)">
+                    {{ getOptionLabel(option) }}
+                </option>
+            </STDropdown>
             <button class="button icon trash gray" type="button" @click.stop="deleteMe()" />
             <button v-if="canEdit" class="button icon edit gray" type="button" />
         </template>
@@ -62,10 +81,14 @@
 </template>
 
 <script setup lang="ts">
-import type { RegisterItem } from '@stamhoofd/structures';
-import { GroupType } from '@stamhoofd/structures';
+import type { GroupOption, GroupOptionMenu, GroupPrice, RegisterItem } from '@stamhoofd/structures';
+import { GroupType, RegisterItemOption } from '@stamhoofd/structures';
+import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
+import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
-import { useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
+import { useAppContext } from '#context/appContext.ts';
+import { useContext } from '#hooks/useContext.ts';
+import { getRegisterItemMissingData, useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
 import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
 import RegistrationGroupThumbnail from '#thumbnails/RegistrationGroupThumbnail.vue';
 
@@ -79,8 +102,55 @@ const props = withDefaults(
     },
 );
 
+const app = useAppContext();
+const context = useContext();
+const isAdmin = app === 'dashboard' || app === 'admin';
+
+// Members always complete their data before an item is added to the cart, admins can add members to the cart directly
+const missingData = computed(() => isAdmin ? getRegisterItemMissingData(props.item, context.value) : []);
+
 // We do some caching here to prevent too many calculations on cart changes
-const canEdit = computed(() => props.item.showItemView);
+const canEdit = computed(() => props.item.showItemView || missingData.value.length > 0);
+
+type InlineChoice = { type: 'price'; prices: GroupPrice[] } | { type: 'option'; menu: GroupOptionMenu; options: GroupOption[] };
+
+/**
+ * When there is only one thing to choose, admins can change it in the cart without opening the register item view.
+ */
+const inlineChoice = computed((): InlineChoice | null => {
+    if (!isAdmin) {
+        return null;
+    }
+    const prices = props.item.getFilteredPrices();
+    const menus = props.item.getFilteredOptionMenus();
+
+    if (prices.length > 1 && menus.length === 0) {
+        return { type: 'price', prices };
+    }
+
+    if (prices.length <= 1 && menus.length === 1 && !menus[0].multipleChoice) {
+        const menu = menus[0];
+        const options = props.item.getFilteredOptions(menu);
+        if (options.length > 1 && !options.some(o => o.allowAmount)) {
+            return { type: 'option', menu, options };
+        }
+    }
+    return null;
+});
+
+const description = computed(() => {
+    const choice = inlineChoice.value;
+    if (!choice) {
+        return props.item.description;
+    }
+
+    // The inline choice already shows the selected price or option
+    const selectedLine = choice.type === 'price'
+        ? props.item.groupPrice.name.toString()
+        : props.item.options.filter(o => o.optionMenu.id === choice.menu.id).map(o => o.optionMenu.name + ': ' + o.option.name)[0];
+
+    return props.item.description.split('\n').filter(line => line !== selectedLine).join('\n');
+});
 
 const checkoutRegisterItem = useCheckoutRegisterItem();
 
@@ -94,6 +164,62 @@ async function editMe() {
         startCheckoutFlow: false,
         displayOptions: { action: 'present', modalDisplayStyle: 'popup' },
     });
+}
+
+function canChooseSoldOut() {
+    return props.item.checkout.isAdminFromSameOrganization;
+}
+
+function getPriceLabel(price: GroupPrice) {
+    const amount = price.price.forMember(props.item.member);
+    const name = price.name.toString() || $t('%CL');
+    return amount ? `${name} (${Formatter.price(amount)})` : name;
+}
+
+function isPriceDisabled(price: GroupPrice) {
+    return price.id !== props.item.groupPrice.id && price.isSoldOut(props.item) && !canChooseSoldOut();
+}
+
+function setPrice(id: string) {
+    const price = inlineChoice.value?.type === 'price' ? inlineChoice.value.prices.find(p => p.id === id) : null;
+    if (!price) {
+        return;
+    }
+    props.item.groupPrice = price;
+    props.item.checkout.updatePrices();
+}
+
+function getOptionLabel(option: GroupOption) {
+    const amount = option.price.forMember(props.item.member);
+    const name = option.name || $t('%CL');
+    return amount ? `${name} (${Formatter.price(amount)})` : name;
+}
+
+function isOptionDisabled(option: GroupOption) {
+    return option.id !== getSelectedOptionId(inlineChoice.value?.type === 'option' ? inlineChoice.value.menu : null) && option.isSoldOut(props.item) && !canChooseSoldOut();
+}
+
+function getSelectedOptionId(menu: GroupOptionMenu | null) {
+    if (!menu) {
+        return null;
+    }
+    return props.item.options.find(o => o.optionMenu.id === menu.id)?.option.id ?? null;
+}
+
+function setOption(menu: GroupOptionMenu, id: string) {
+    const option = props.item.getFilteredOptions(menu).find(o => o.id === id);
+    if (!option) {
+        return;
+    }
+    props.item.options = [
+        ...props.item.options.filter(o => o.optionMenu.id !== menu.id),
+        RegisterItemOption.create({
+            optionMenu: menu,
+            option,
+            amount: 1,
+        }),
+    ];
+    props.item.checkout.updatePrices();
 }
 
 </script>

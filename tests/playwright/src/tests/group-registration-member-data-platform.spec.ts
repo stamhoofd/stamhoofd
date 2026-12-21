@@ -1,0 +1,251 @@
+// test should always be imported first
+import { setup, test } from '../test-fixtures/platform.js';
+setup();
+
+// other imports
+import { expect } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import type { Organization } from '@stamhoofd/models';
+import {
+    EventFactory,
+    GroupFactory,
+    OrganizationFactory,
+    OrganizationRegistrationPeriodFactory,
+    RegistrationPeriodFactory,
+} from '@stamhoofd/models';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import {
+    EventMeta,
+    GroupPrice,
+    GroupType,
+    Permissions,
+    PropertyFilter,
+    RecordCategory,
+    RecordSettings,
+    RecordType,
+    ReduceablePrice,
+    TranslatedString,
+} from '@stamhoofd/structures';
+import { DashboardTab, TableHelper, TestMembers, TestOrganizations, WorkerData } from '../helpers/index.js';
+import type { YouthOrganization1Context } from '../helpers/index.js';
+
+function daysFromNow(days: number) {
+    const date = new Date();
+    date.setDate(date.getDate() + days);
+    date.setHours(10, 0, 0, 0);
+    return date;
+}
+
+function memberRow(view: Locator, name: string) {
+    return view.locator('.st-list-item:visible').filter({ hasText: name });
+}
+
+function lastView(page: Page) {
+    return page.getByTestId('save-view').last();
+}
+
+test.describe('Group registrations @group-registration-member-data', () => {
+    let organizationContext: YouthOrganization1Context;
+    let organization: Organization;
+
+    test.beforeEach(async () => {
+        organization = await new OrganizationFactory({}).create();
+        organizationContext = await TestOrganizations.youthOrganization1(organization);
+
+        // No optional member data, so only the data that is required for the activity is asked
+        organization.meta.recordsConfiguration.financialSupport = false;
+        organization.meta.recordsConfiguration.uitpasNumber = null;
+        await organization.save();
+
+        await WorkerData.configureUser
+            .setOrganizationPermissions(
+                Permissions.create({
+                    level: PermissionLevel.Full,
+                }),
+                organization,
+            )
+            .save();
+    });
+
+    test.afterEach(async () => {
+        await WorkerData.databaseHelper.clearRegistrations();
+        await WorkerData.databaseHelper.clearMembers();
+    });
+
+    /**
+     * A local group registers its members for an activity of another organization. The activity requires
+     * emergency contacts, so the admin has to fill them in, just like a member that registers itself.
+     */
+    test('asks the data that the activity requires when registering an existing member', async ({ page, pages }) => {
+        const runId = `${WorkerData.id}-${Date.now()}`;
+
+        const nationalOrganization = await new OrganizationFactory({
+            name: `National organization ${runId}`,
+        }).create();
+        const nationalPeriod = await new RegistrationPeriodFactory({
+            startDate: daysFromNow(-180),
+            endDate: daysFromNow(180),
+            organization: nationalOrganization,
+        }).create();
+        nationalOrganization.periodId = nationalPeriod.id;
+        await nationalOrganization.save();
+        await new OrganizationRegistrationPeriodFactory({
+            period: nationalPeriod,
+            organization: nationalOrganization,
+        }).create();
+
+        const group = await new GroupFactory({
+            organization: nationalOrganization,
+            period: nationalPeriod,
+            type: GroupType.EventRegistration,
+            price: 0,
+        }).create();
+        group.settings.name = TranslatedString.create(`National activity ${runId}`);
+        group.settings.allowRegistrationsByOrganization = true;
+        group.settings.registrationStartDate = null;
+        group.settings.registrationEndDate = daysFromNow(20);
+        group.settings.recordsConfiguration.emergencyContacts = new PropertyFilter(null, {});
+        await group.save();
+
+        const event = await new EventFactory({
+            name: `National activity ${runId}`,
+            group,
+            startDate: daysFromNow(30),
+            endDate: daysFromNow(31),
+            meta: EventMeta.create({ visible: true }),
+        }).create();
+
+        // Activities require a platform membership by default, the test member has none
+        group.settings.requirePlatformMembershipOn = null;
+        await group.save();
+
+        const member = await TestMembers.defaultMemberFromId({
+            id: 1,
+            organization,
+            group: organizationContext.groups.bevers,
+        });
+        member.details.emergencyContacts = [];
+        await member.save();
+        const memberName = `${member.details.firstName} ${member.details.lastName}`;
+
+        expect(await pages.dashboard.openOrganizationDashboard({ organizationUri: organization.uri })).toBe('dashboard');
+        await pages.dashboard.openTab(DashboardTab.Events);
+        await page.locator('#settings-view .st-list-item:visible h3 span').filter({ hasText: event.name }).click();
+        await page.locator('.st-list-item:visible h2').filter({ hasText: 'Handmatig leden inschrijven' }).click();
+        await page.getByRole('button', { name: 'Zoek bestaande leden' }).click();
+
+        const searchView = lastView(page);
+
+        await memberRow(searchView, memberName).locator('label.checkbox').click();
+
+        await test.step('should open the registration flow instead of adding the member directly', async () => {
+            const registerItemView = page.locator('.register-item-view');
+            await expect(registerItemView).toBeVisible();
+            await registerItemView.getByTestId('save-button').click();
+        });
+
+        await test.step('should ask the emergency contacts that the activity requires', async () => {
+            await expect(page.locator('h1[will-mark-reviewed]:visible').filter({ hasText: /^Noodcontactpersonen$/ })).toBeVisible();
+        });
+    });
+
+    /**
+     * Admins that register members of their own organization pick the default price with the checkbox,
+     * and can change the price in the cart when it is the only choice.
+     */
+    test('selects the default price with the checkbox and lets admins change it in the cart', async ({ page, pages }) => {
+        const group = organizationContext.groups.welpen;
+        group.settings.prices = [
+            GroupPrice.create({
+                name: TranslatedString.create('Eerste kind'),
+                price: ReduceablePrice.create({ price: 50_0000 }),
+            }),
+            GroupPrice.create({
+                name: TranslatedString.create('Tweede kind'),
+                price: ReduceablePrice.create({ price: 40_0000 }),
+            }),
+        ];
+        group.settings.registrationEndDate = daysFromNow(20);
+        await group.save();
+
+        const member = await TestMembers.defaultMemberFromId({
+            id: 1,
+            organization,
+            group: organizationContext.groups.bevers,
+        });
+        const memberName = `${member.details.firstName} ${member.details.lastName}`;
+
+        await pages.groupOverview({ organization, group }).gotoRegistrations();
+        await page.locator('button.button.icon.add:visible').first().click();
+        await page.getByRole('button', { name: 'Zoek bestaande leden' }).click();
+
+        const searchView = lastView(page);
+        await memberRow(searchView, memberName).locator('label.checkbox').click();
+
+        await test.step('should add the member with the default price without opening a view', async () => {
+            await expect(memberRow(searchView, memberName).locator('input[type="checkbox"]')).toBeChecked();
+            await expect(page.getByTestId('save-view')).toHaveCount(2);
+        });
+
+        await searchView.getByTestId('save-button').click();
+
+        await test.step('should show the price choice in the cart', async () => {
+            const cartView = lastView(page);
+            const row = cartView.getByTestId('register-item-row').filter({ hasText: memberName });
+            await expect(row.getByTestId('register-item-price')).toHaveText('€ 50');
+
+            await row.getByTestId('register-item-price-choice').selectOption({ label: 'Tweede kind (€ 40)' });
+            await expect(row.getByTestId('register-item-price')).toHaveText('€ 40');
+        });
+    });
+
+    /**
+     * The questionnaire of a group is always filled in when registering, also when an admin registers
+     * several members of its own organization at once.
+     */
+    test('blocks the cart until the questionnaire of the group is filled in', async ({ page, pages }) => {
+        const sourceGroup = organizationContext.groups.bevers;
+        const group = organizationContext.groups.welpen;
+        group.settings.recordCategories = [
+            RecordCategory.create({
+                name: TranslatedString.create('Kampvragen'),
+                records: [
+                    RecordSettings.create({
+                        name: TranslatedString.create('Allergieën'),
+                        type: RecordType.Text,
+                        required: true,
+                    }),
+                ],
+            }),
+        ];
+        await group.save();
+
+        const members = await Promise.all([1, 2].map(id => TestMembers.defaultMemberFromId({ id, organization, group: sourceGroup })));
+        const memberName = `${members[0].details.firstName} ${members[0].details.lastName}`;
+
+        await pages.groupOverview({ organization, group: sourceGroup }).gotoRegistrations();
+        const table = new TableHelper(page);
+        await table.waitForFirstRow();
+        await table.toggleSelectAllRows();
+        await table.clickActions(['Inschrijven voor', 'Takken', group.settings.name.toString()]);
+
+        const cartView = lastView(page);
+        const row = cartView.getByTestId('register-item-row').filter({ hasText: memberName });
+
+        await test.step('should show the missing questionnaire on every member', async () => {
+            await expect(cartView.getByTestId('register-item-missing-data')).toHaveCount(2);
+            await expect(row.getByTestId('register-item-missing-data')).toContainText('Kampvragen');
+        });
+
+        await test.step('should not confirm the registrations', async () => {
+            await cartView.getByTestId('save-button').click();
+            await expect(cartView.locator('.error-box').filter({ hasText: 'Vul eerst de ontbrekende gegevens aan' })).toBeVisible();
+            await expect(page.getByTestId('registration-checkout-succeeded')).toHaveCount(0);
+        });
+
+        await test.step('should ask the questionnaire when clicking the member', async () => {
+            await row.click();
+            await expect(lastView(page).getByText('Allergieën')).toBeVisible();
+        });
+    });
+});

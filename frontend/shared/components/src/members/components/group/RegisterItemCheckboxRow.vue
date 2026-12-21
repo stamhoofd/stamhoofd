@@ -39,8 +39,9 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Group, Organization, PlatformMember, RegisterCheckout } from '@stamhoofd/structures';
 import { GroupType, RegisterItem } from '@stamhoofd/structures';
 import { computed } from 'vue';
-import { useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
+import { registerItemHasChoices, registerItemNeedsInput, useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
 import { useAppContext } from '#context/appContext.ts';
+import { useContext } from '#hooks/useContext.ts';
 
 const props = defineProps<{
     group: Group;
@@ -50,6 +51,7 @@ const props = defineProps<{
 }>();
 
 const app = useAppContext();
+const context = useContext();
 
 // We do some caching here to prevent too many calculations on cart changes
 const inCartRegisterItem = computed(() => props.member.family.checkout.cart.getMemberAndGroup(props.member.id, props.group.id));
@@ -90,18 +92,42 @@ const checked = computed({
                 props.member.family.checkout.removeMemberAndGroup(props.member.id, props.group.waitingList.id);
             }
         } else {
-            const item = registerItem.value;
-            if (app === 'registration' || item.validationError) {
-                editRegisterItem().catch(reportCaughtException('browser.components.register_item_checkbox_row'));
-                return;
-            }
-            props.checkout.add(item);
+            select({ showChoices: false });
         }
     },
 });
 
+/**
+ * Adds the member with the default choices, unless something needs to be filled in first.
+ * With showChoices, the choices of the group are shown first (if there are any).
+ */
+function select({ showChoices }: { showChoices: boolean }) {
+    const item = registerItem.value;
+
+    if (app === 'registration') {
+        editRegisterItem().catch(reportCaughtException('browser.components.register_item_checkbox_row'));
+        return;
+    }
+
+    // The records configuration of the group only applies to member data checks if the item is pending or in the cart
+    props.member.family.pendingRegisterItems = [item];
+
+    if (registerItemNeedsInput(item, context.value) || (showChoices && registerItemHasChoices(item))) {
+        editRegisterItem().catch(reportCaughtException('browser.components.register_item_checkbox_row'));
+        return;
+    }
+
+    props.member.family.pendingRegisterItems = [];
+    props.checkout.add(item);
+}
+
 async function toggleRow() {
     if (checked.value) {
+        if (app !== 'registration' && registerItemHasChoices(registerItem.value)) {
+            await editRegisterItem();
+            return;
+        }
+
         // Deselect
         checked.value = false;
         return;
@@ -111,7 +137,7 @@ async function toggleRow() {
         return;
     }
 
-    checked.value = true;
+    select({ showChoices: true });
 }
 
 async function editRegisterItem() {

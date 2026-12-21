@@ -80,7 +80,9 @@ import type { Group, Organization, PlatformMember, RegisterCheckout } from '@sta
 import { PlatformFamily } from '@stamhoofd/structures';
 import { computed, onMounted, ref } from 'vue';
 import { startCheckout } from '#members/checkout/startCheckout.ts';
-import { useCheckoutRegisterItem, useChooseGroupForMember, useGetDefaultItem } from '#members/checkout/useCheckoutRegisterItem.ts';
+import { getRegisterItemMissingData, useCheckoutRegisterItem, useChooseGroupForMember, useGetDefaultItem } from '#members/checkout/useCheckoutRegisterItem.ts';
+import { SimpleError } from '@stamhoofd/common-errors';
+import { Formatter } from '@stamhoofd/utility';
 import { useAddMember } from '#members/hooks/useAddMember.ts';
 import { useEditMember } from '#members/hooks/useEditMember.ts';
 import { useContext } from '#hooks/useContext.ts';
@@ -234,6 +236,21 @@ async function goToCheckout() {
             saving.value = false;
             return; // Errors, don't continue
         }
+
+        const incompleteMembers = props.checkout.cart.items
+            .filter(item => getRegisterItemMissingData(item, context.value).length > 0)
+            .map(item => item.member.patchedMember.name);
+
+        if (incompleteMembers.length > 0) {
+            throw new SimpleError({
+                code: 'missing_member_data',
+                message: 'Missing member data',
+                human: $t('Vul eerst de ontbrekende gegevens aan van {members}. Klik op een lid om de gegevens aan te vullen.', {
+                    members: Formatter.joinLast(incompleteMembers, ', ', ' ' + $t('%M1') + ' '),
+                }),
+            });
+        }
+
         await startCheckout({
             admin: true,
             checkout: props.checkout,

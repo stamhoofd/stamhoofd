@@ -63,6 +63,62 @@ export async function loadGroupOrganization(context: SessionContext, organizatio
 // Flow 6: Add a new member
 // -> MemberStepView(EditMemberGeneralBox) -> followed by flow 4
 
+/**
+ * Member data steps that still need input before the member can be registered for this item.
+ *
+ * Admins that register members of their own organization skip these steps. Everyone else (members, and admins that
+ * register their members for an activity of another organization) has to fill in the same data as a member would.
+ *
+ * The item needs to be in the cart or in `pendingRegisterItems`, so the records configuration of its group is taken into account.
+ */
+export function getMissingMemberDataSteps(item: RegisterItem, context: SessionContext): EditMemberStep[] {
+    if (item.member.family.checkout.isAdminFromSameOrganization) {
+        return [];
+    }
+    const manager = new MemberStepManager(context, item.member, [], () => {});
+    return getAllMemberSteps(item.member, item, { outdatedTime: null }).filter(step => step.isEnabled(manager));
+}
+
+/**
+ * Names of the member data and questionnaires that are still missing for this item.
+ * The item needs to be in the cart or in `pendingRegisterItems`.
+ */
+export function getRegisterItemMissingData(item: RegisterItem, context: SessionContext): string[] {
+    const manager = new MemberStepManager(context, item.member, [], () => {});
+    const names = getMissingMemberDataSteps(item, context).map(step => step.getName(manager));
+
+    for (const category of item.group.settings.recordCategories) {
+        if (category.isEnabled(item) && !category.isComplete(item)) {
+            names.push(category.name.toString());
+        }
+    }
+    return names;
+}
+
+/**
+ * Whether the register item view needs to be shown before the item can be added to the cart:
+ * to fix a validation error, to answer the questionnaires of the group, or to fill in missing member data.
+ */
+export function registerItemNeedsInput(item: RegisterItem, context: SessionContext): boolean {
+    if (item.validationError) {
+        return true;
+    }
+
+    // The questionnaires of a group are always shown when registering
+    if (item.group.settings.recordCategories.some(category => category.isEnabled(item))) {
+        return true;
+    }
+
+    return getMissingMemberDataSteps(item, context).length > 0;
+}
+
+/**
+ * Whether there is something to choose when registering for this item (a price or an option).
+ */
+export function registerItemHasChoices(item: RegisterItem): boolean {
+    return item.getFilteredPrices().length > 1 || item.getFilteredOptionMenus().length > 0;
+}
+
 // ----------------------------
 // --------- Flow 1 -----------
 
