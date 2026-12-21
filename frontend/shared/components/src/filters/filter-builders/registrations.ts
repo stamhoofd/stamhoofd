@@ -18,8 +18,9 @@ import { useOrganizationsRelationFetcher } from '../relation-fetchers/organizati
 
 /**
  * showCount: set to false when the table can return fewer rows than the number of members of a group.
+ * defaultPeriodId: without a periodId, the period the activities start with, such as the period of the table.
  */
-export type RegistrationFilterBuilderFactoryOptions = { periodId?: string; showCount?: boolean };
+export type RegistrationFilterBuilderFactoryOptions = { periodId?: string; defaultPeriodId?: string; showCount?: boolean };
 export type RegistrationFilterBuilderFactory = (options?: RegistrationFilterBuilderFactoryOptions) => ComputedRef<UIFilterBuilderGroup[]>;
 
 export function useAdvancedRegistrationsUIFilterBuilders() {
@@ -37,7 +38,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
     const registrationPeriodsRelationFetcher = useRegistrationPeriodsRelationFetcher();
     const organization = useOrganization();
 
-    const getRegistrationFilters: RegistrationFilterBuilderFactory = ({ periodId, showCount = true }: RegistrationFilterBuilderFactoryOptions = {}) => computed(() => {
+    const getRegistrationFilters: RegistrationFilterBuilderFactory = ({ periodId, defaultPeriodId, showCount = true }: RegistrationFilterBuilderFactoryOptions = {}) => computed(() => {
         const platform = $platform.value;
         const user = $user.value;
         const hasPlatformPermissions = (STAMHOOFD.userMode === 'platform' || app === 'admin') && !!user?.permissions?.forPlatform(platform, user?.email ?? null);
@@ -167,7 +168,7 @@ export function useAdvancedRegistrationsUIFilterBuilders() {
             }));
         }
 
-        const events = eventGroupsRelationFetcher({ periodId, showCount, onlyReadable: true });
+        const events = eventGroupsRelationFetcher({ periodId, defaultPeriodId, showCount, onlyReadable: true });
         groupFilters.push(new RelationFilterBuilder({
             name: $t('%1IR'),
             icon: 'event',

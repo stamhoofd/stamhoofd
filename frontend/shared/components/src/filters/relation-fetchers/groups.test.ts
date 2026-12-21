@@ -185,10 +185,43 @@ describe('canFilterOnGroup', () => {
         expect(canFilterOnGroup({ group: waitingList, organization, auth, getPeriod })).toBe(true);
     });
 
-    test('leaves it to the server for a group of another organization or of a period whose categories are not loaded', () => {
+    test('leaves it to the server without an organization or for a group of a period whose categories are not loaded', () => {
         const { organization, auth, getPeriod, kapoenen, canFilter } = setup();
         expect(canFilterOnGroup({ group: kapoenen, organization: null, auth, getPeriod })).toBe(true);
-        expect(canFilter(Group.create({ organizationId: 'other', periodId: organization.period.period.id, type: GroupType.Membership }))).toBe(true);
         expect(canFilter(Group.create({ organizationId: organization.id, periodId: 'previous', type: GroupType.Membership }))).toBe(true);
+    });
+
+    describe('a group of another organization, such as of a national activity', () => {
+        function createNationalActivityGroup() {
+            const { organization } = setup();
+            return Group.create({ organizationId: 'other', periodId: organization.period.period.id, type: GroupType.EventRegistration });
+        }
+
+        function canFilterWith(permissions: UserPermissions, group: Group) {
+            const { organization, getPeriod } = setup();
+            const auth = new ContextPermissions(UserWithMembers.create({ email: 'admin@example.com', permissions }), organization, Platform.create({}));
+            return canFilterOnGroup({ group, organization, auth, getPeriod });
+        }
+
+        test('is not offered without a platform role or permissions in that organization, also not with full access, as the server refuses it', () => {
+            const { canFilter, organization } = setup();
+            const group = createNationalActivityGroup();
+            expect(canFilter(group)).toBe(false);
+            expect(canFilterWith(UserPermissions.create({ organizationPermissions: new Map([[organization.id, Permissions.create({ level: PermissionLevel.Full })]]) }), group)).toBe(false);
+        });
+
+        test('is offered when it lets every organization register members, as the server accepts that filter', () => {
+            const { canFilter } = setup();
+            const group = createNationalActivityGroup();
+            group.settings.allowRegistrationsByOrganization = true;
+            expect(canFilter(group)).toBe(true);
+        });
+
+        test('is left to the server for an admin with a platform role or permissions in that organization', () => {
+            const group = createNationalActivityGroup();
+            const limited = Permissions.create({ level: PermissionLevel.None });
+            expect(canFilterWith(UserPermissions.create({ globalPermissions: limited }), group)).toBe(true);
+            expect(canFilterWith(UserPermissions.create({ organizationPermissions: new Map([['other', limited]]) }), group)).toBe(true);
+        });
     });
 });

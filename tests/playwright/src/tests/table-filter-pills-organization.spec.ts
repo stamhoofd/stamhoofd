@@ -282,10 +282,10 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await sheet.getByRole('option', { name: 'Activiteit', exact: true }).click();
         await expect(sheet.getByRole('heading', { name: 'Activiteit' })).toBeVisible();
 
-        // Each row shows the date of its event below the name, without Toepassen
-        const [first, second] = weekends.map(({ startDate, endDate }) => sheet.getByRole('option', { name: `Weekend ${Formatter.dateRange(startDate, endDate)}` }));
-        await expect(first.locator('.description')).toHaveText(Formatter.dateRange(weekends[0].startDate, weekends[0].endDate));
-        await expect(second.locator('.description')).toHaveText(Formatter.dateRange(weekends[1].startDate, weekends[1].endDate));
+        // Each row shows the short date range of its event below the name, without Toepassen
+        const [first, second] = weekends.map(({ startDate, endDate }) => sheet.getByRole('option', { name: `Weekend ${Formatter.dateRangeShort(startDate, endDate)}` }));
+        await expect(first.locator('.description')).toHaveText(Formatter.dateRangeShort(weekends[0].startDate, weekends[0].endDate));
+        await expect(second.locator('.description')).toHaveText(Formatter.dateRangeShort(weekends[1].startDate, weekends[1].endDate));
         await expect(second.locator('.count')).toHaveText('2');
         await expect(sheet.getByRole('button', { name: 'Toepassen' })).toHaveCount(0);
 

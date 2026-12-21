@@ -139,15 +139,21 @@ export function withoutWaitingListPrefix(name: string) {
  * Whether an admin can filter registrations on a group. The server refuses that filter for a group the admin cannot
  * read, unless the group lets every admin see its registrations: the same groups the members menu shows.
  *
- * Only the server knows the permissions for some groups, so these stay choosable: a group of another organization, a
- * group in a category of a period that is not loaded (yet), and a waiting list of an activity (loaded without its
- * activity, which can give access to it).
+ * A group of another organization, such as the group of a national activity, needs permissions in that organization
+ * or a platform role. Without either, the server refuses it.
+ *
+ * Only the server knows the permissions for some groups, so these stay choosable: a group of another organization for
+ * an admin with a platform role or permissions in that organization, a group in a category of a period that is not
+ * loaded (yet), and a waiting list of an activity (loaded without its activity, which can give access to it).
  *
  * @param getPeriod The period of the organization with this id, or null when it is not loaded.
  */
 export function canFilterOnGroup({ group, organization, auth, getPeriod }: { group: Group; organization: Organization | null; auth: ContextPermissions; getPeriod: (periodId: string) => OrganizationRegistrationPeriod | null }): boolean {
-    if (!organization || group.organizationId !== organization.id || group.settings.implicitlyAllowViewRegistrations) {
+    if (!organization || group.settings.implicitlyAllowViewRegistrations) {
         return true;
+    }
+    if (group.organizationId !== organization.id) {
+        return auth.platformPermissions !== null || !!auth.userPermissions?.organizationPermissions.has(group.organizationId);
     }
     if (group.type !== GroupType.Membership && group.type !== GroupType.WaitingList) {
         return auth.canAccessGroup(group, PermissionLevel.Read, organization);

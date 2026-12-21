@@ -1,4 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { Formatter } from './Formatter.js';
+
+const dutchMessages = JSON.parse(
+    readFileSync(new URL('../../locales/src/nl.json', import.meta.url), 'utf8'),
+) as Record<string, string>;
 
 describe('Formatter.price', () => {
     // Prices are stored as integers up to 4 digits after the decimal point (1 euro = 10000),
@@ -47,5 +52,65 @@ describe('Formatter.integer and Formatter.percentage', () => {
     test('format with Belgian separators', () => {
         expect(Formatter.integer(-1234567)).toBe('- 1.234.567');
         expect(Formatter.percentage(1250)).toBe('12,5%');
+    });
+});
+
+describe('Formatter.dateRangeShort', () => {
+    beforeEach(() => {
+        // A new text is its own key until the release replaces it with an id
+        vi.stubGlobal('$t', (key: string) => dutchMessages[key] ?? key);
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    /** A time in Brussels, so the days do not depend on where the test runs */
+    const brussels = (iso: string) => new Date(`${iso}+01:00`);
+
+    test('a single day, without a time', () => {
+        expect(
+            Formatter.dateRangeShort(
+                brussels('2026-11-11T10:00:00'),
+                brussels('2026-11-11T17:00:00'),
+            ),
+        ).toBe('11 nov 2026');
+    });
+
+    test('days of the same month only repeat the day', () => {
+        expect(
+            Formatter.dateRangeShort(
+                brussels('2026-11-11T19:00:00'),
+                brussels('2026-11-17T12:00:00'),
+            ),
+        ).toBe('11 - 17 nov 2026');
+    });
+
+    test('days of different months show the year once', () => {
+        expect(
+            Formatter.dateRangeShort(
+                brussels('2026-11-25T00:00:00'),
+                brussels('2026-12-03T23:59:00'),
+            ),
+        ).toBe('25 nov - 3 dec 2026');
+    });
+
+    test('days of different years show both years', () => {
+        expect(
+            Formatter.dateRangeShort(
+                brussels('2026-12-31T14:00:00'),
+                brussels('2027-01-05T10:00:00'),
+            ),
+        ).toBe('31 dec 2026 - 5 jan 2027');
+    });
+
+    test('uses the days in Brussels, also around midnight', () => {
+        // 23:30 UTC on 31 December is already 1 January in Brussels
+        expect(
+            Formatter.dateRangeShort(
+                new Date('2026-12-31T23:30:00Z'),
+                new Date('2027-01-01T20:00:00Z'),
+            ),
+        ).toBe('1 jan 2027');
     });
 });

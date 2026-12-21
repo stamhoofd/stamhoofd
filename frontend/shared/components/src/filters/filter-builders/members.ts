@@ -798,7 +798,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
                 name: $t('%BU'),
                 icon: 'links',
                 description: $t('%aFn'),
-                builderGroups: getRegistrationFilters({ showCount: scope.type === 'all' }).value,
+                builderGroups: getRegistrationFilters({ defaultPeriodId: filterPeriodId, showCount: scope.type === 'all' }).value,
                 wrapper: registrationWrapper,
             }),
         );

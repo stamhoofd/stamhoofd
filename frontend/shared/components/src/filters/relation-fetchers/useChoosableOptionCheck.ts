@@ -11,7 +11,8 @@ import type { RelationFetcher } from '../RelationFetcher';
  *
  * The check starts right away and the returned function is reactive: it returns true until the check finished, and
  * stays true when the check fails. Without an organization, or with full access to it, the admin can choose every
- * group (`canFilterOnGroup`), so there is no check.
+ * group of the organization (`canFilterOnGroup`), so there is no check. An activity list can then still open without
+ * choices, when it only has national activities that the admin cannot filter on.
  */
 export function useChoosableOptionCheck() {
     const auth = useAuth();
