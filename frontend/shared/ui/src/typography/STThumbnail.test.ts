@@ -37,8 +37,9 @@ test('shows a gray, decorative icon without an image', () => {
 
 test.each([
     ['small', 14, 3],
-    ['medium', 16, 4],
-    [undefined, 16, 4],
+    // Like the group avatars in the sidebar
+    ['medium', 20, 5],
+    [undefined, 20, 5],
 ] as const)('size %s is %i px with rounded corners', (size, pixels, radius) => {
     const { container } = render(STThumbnail, { props: { src: welpen, size } });
     const thumbnail = container.querySelector('.st-thumbnail')!;
@@ -277,7 +278,7 @@ test('shows a contained image at 24 px with a margin in the color of its variant
 test('a contained image is two thirds of a medium thumbnail', () => {
     const { container } = render(STThumbnail, { props: { src: paymentLogo, fit: 'contain', size: 'medium' } });
 
-    expect(container.querySelector('img')!.getBoundingClientRect().width).toBeCloseTo(16 * 2 / 3, 1);
+    expect(container.querySelector('img')!.getBoundingClientRect().width).toBeCloseTo(20 * 2 / 3, 1);
 });
 
 test('the white variant has a white square with a light shadow, like the legacy white avatars', () => {

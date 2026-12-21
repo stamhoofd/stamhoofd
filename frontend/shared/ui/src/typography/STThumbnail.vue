@@ -71,7 +71,7 @@ const props = defineProps<{
     badgeSize?: 'small' | 'medium';
     /** Number in the bottom right corner, such as the quantity of an item. Replaces the badge icon. Only shown at large size. */
     count?: number | null;
-    /** Small (14 px, in filter pills), medium (16 px, in lists of values, the default) or large (36 px, before the title of a list row like the legacy avatars). Inside an STThumbnailStack with a size, the size of the stack applies. */
+    /** Small (14 px, in filter pills), medium (20 px, in lists of values, the default, like the group avatars in the sidebar) or large (36 px, before the title of a list row like the legacy avatars). Inside an STThumbnailStack with a size, the size of the stack applies. */
     size?: ThumbnailSize;
 }>();
 
@@ -155,7 +155,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
 }
 
 .st-thumbnail {
-    --st-thumbnail-size: 16px;
+    --st-thumbnail-size: 20px;
     --st-thumbnail-background: #{$color-primary-light};
     --st-thumbnail-foreground: #{$color-primary-dark};
 
@@ -167,7 +167,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     box-sizing: border-box;
     width: var(--st-thumbnail-size);
     height: var(--st-thumbnail-size);
-    border-radius: 4px;
+    border-radius: 5px;
     vertical-align: middle;
     user-select: none;
 
@@ -284,14 +284,15 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         font-size: 9px;
     }
 
-    // Two letters fit in the square with a small margin. Not at large size, which keeps the font of the legacy avatars.
+    // Two letters fit in the square with a small margin, like the group avatars in the sidebar. Not at large size, which
+    // keeps the font of the legacy avatars.
     &:not([data-size='large']) > .initials[data-length='2'] {
         font-size: 8px;
-        letter-spacing: -0.2px;
     }
 
     &[data-size='small'] > .initials[data-length='2'] {
         font-size: 7px;
+        letter-spacing: -0.2px;
     }
 
     // Same font sizes as GroupAvatar (one or two letters) and OrganizationAvatar (three letters)

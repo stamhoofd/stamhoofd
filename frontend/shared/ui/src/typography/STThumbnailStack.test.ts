@@ -28,7 +28,7 @@ test('uses its size over the size of a thumbnail, and medium by default', () => 
     expect(rects(small.container).map(rect => rect.width)).toEqual([14, 14]);
 
     const medium = renderStack([{ src: kapoenen }, { icon: 'group' }]);
-    expect(rects(medium.container).map(rect => rect.width)).toEqual([16, 16]);
+    expect(rects(medium.container).map(rect => rect.width)).toEqual([20, 20]);
 });
 
 test('lets an image partly cover the image before it, with a ring in the background color', () => {

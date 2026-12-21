@@ -10,6 +10,7 @@
         :data-active="active && menu?.showsActive.value ? '' : undefined"
         :data-disabled="disabled ? '' : undefined"
         :data-pressed="pressed ? '' : undefined"
+        :data-large-image="$slots.right ? '' : undefined"
         @mousedown.prevent
         @pointerdown="onPointerdown"
         @pointermove="onHover"
@@ -31,7 +32,8 @@
             </span>
             <span v-if="description" class="description">{{ description }}</span>
         </span>
-        <span v-if="count !== undefined" class="count">{{ count }}</span>
+        <!-- A count next to a large image would compete with it -->
+        <span v-if="count !== undefined && !$slots.right" class="count">{{ count }}</span>
         <span v-if="$slots.right" class="right">
             <slot name="right" />
         </span>
@@ -66,7 +68,7 @@ const props = defineProps<{
     /** checkbox: a checkbox on the left, to choose several items. checkmark: a checkmark on the right when checked, to choose one item. */
     check?: 'checkbox' | 'checkmark';
     checked?: boolean;
-    /** Number on the right, e.g. how many results the item has. */
+    /** Number on the right, e.g. how many results the item has. Not shown with content in the right slot. */
     count?: number;
     /** An arrow on the right: the item opens another view. */
     arrow?: boolean;
@@ -83,7 +85,7 @@ const emit = defineEmits<{
 defineSlots<{
     /** Before the label, after the checkbox: an STThumbnail or a colored STIcon of a value. */
     left?(): any;
-    /** After the count, before a checkmark or arrow: a large STThumbnail of an image that is too small to read at the left, such as the cover photo of an activity. */
+    /** Before a checkmark or arrow: a large STThumbnail of an image that is too small to read at the left, such as the cover photo of an activity. The row gets more padding around it and shows no count. */
     right?(): any;
 }>();
 
@@ -215,12 +217,24 @@ onBeforeUnmount(() => {
         transition: none;
     }
 
-    // A comfortable touch target on touch screens. The horizontal padding stays, so the labels line up with the header.
+    // A comfortable touch target on touch screens, at least as roomy as with a mouse at the larger font size. The
+    // horizontal padding stays, so the labels line up with the header.
     @media (pointer: coarse) {
         gap: 12px;
         min-height: 44px;
+        padding-top: 9px;
+        padding-bottom: 9px;
+    }
+
+    // Room around a large image, so it does not touch the edges of the row and its pressed background
+    &[data-large-image] {
         padding-top: 6px;
         padding-bottom: 6px;
+
+        @media (pointer: coarse) {
+            padding-top: 12px;
+            padding-bottom: 12px;
+        }
     }
 
     &[data-active] {

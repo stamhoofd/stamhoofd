@@ -16,6 +16,6 @@ const props = defineProps<{
     size?: 'small' | 'medium' | 'large';
 }>();
 
-const imageSize = computed(() => props.size === 'large' ? 36 : 16);
+const imageSize = computed(() => props.size === 'large' ? 36 : (props.size === 'small' ? 14 : 20));
 const src = computed(() => props.option.src ?? props.option.image?.getPathForSize(imageSize.value, imageSize.value) ?? null);
 </script>

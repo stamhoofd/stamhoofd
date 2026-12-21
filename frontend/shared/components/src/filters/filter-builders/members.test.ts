@@ -278,12 +278,12 @@ describe('quick filters for a table with a part of the members of an organizatio
         return getFilterBuilders({ platform, organization, app: 'dashboard', scope }).builders;
     }
 
-    test('a table with every member shows Wachtlijst and the number of members per group', () => {
+    test('a table with every member shows Wachtlijst and the number of members per group, but not per activity', () => {
         const builders = setup({ type: 'all' });
         expect(builders.slice(1, 4).map(b => b.name)).toEqual([$t('%wH'), $t('%1IQ'), $t('%1IR')]);
         expect(getCountOption(findBuilder(builders, $t('%wH'), RelationFilterBuilder), GroupType.Membership).count).toBe(12);
         expect(getCountOption(findBuilder(builders, $t('%1IQ'), RelationFilterBuilder), GroupType.WaitingList).count).toBe(12);
-        expect(getCountOption(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBe(12);
+        expect(getCountOption(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBeUndefined();
     });
 
     test('shows the cover photo of an activity large on the right, and an activity without one without image', () => {
@@ -355,13 +355,13 @@ describe('quick filters for a table with a part of the members of an organizatio
     test.each([
         { label: 'every member', scope: { type: 'all' } as MemberTableScope, count: 12 },
         { label: 'a part of the members', scope: { type: 'limited', periodId: null } as MemberTableScope, count: undefined },
-    ])('the registration relation filters in a table with $label show count $count', ({ scope, count }) => {
+    ])('the registration relation filters in a table with $label show count $count, except for activities', ({ scope, count }) => {
         const builders = setup(scope);
         for (const name of ['%c0', '%BU']) {
             const registration = findBuilder(builders, $t(name), GroupUIFilterBuilder);
             expect(getCountOption(findBuilder(registration.builders, $t('%14Z'), RelationFilterBuilder), GroupType.Membership).count).toBe(count);
             expect(getCountOption(findBuilder(registration.builders, $t('%1IQ'), RelationFilterBuilder), GroupType.WaitingList).count).toBe(count);
-            expect(getCountOption(findBuilder(registration.builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBe(count);
+            expect(getCountOption(findBuilder(registration.builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBeUndefined();
         }
     });
 });

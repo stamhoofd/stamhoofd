@@ -23,7 +23,7 @@ const meta = {
                     '- `icon`: het grijze icoon van bv. een filter. Een waarde met een eigen icoon of afbeelding gaat in `#left` (een [STThumbnail](/docs/typography-stthumbnail--docs) of een gekleurde [STIcon](/docs/typography-sticon--docs)).',
                     '- `check="checkbox"`: meerdere keuzes. `check="checkmark"`: één keuze, met een vinkje rechts.',
                     '- `description`: een kleinere grijze regel onder de tekst, bv. de datum van een activiteit. Lange tekst loopt door op de volgende regel, net als de tekst erboven.',
-                    '- `#right`: een grote [STThumbnail](/docs/typography-stthumbnail--docs) (`size="large"`) rechts, na het aantal, voor een afbeelding die links te klein is om te lezen, zoals de omslagfoto van een activiteit.',
+                    '- `#right`: een grote [STThumbnail](/docs/typography-stthumbnail--docs) (`size="large"`) rechts, voor een afbeelding die links te klein is om te lezen, zoals de omslagfoto van een activiteit.',
                     '- `highlight` markeert de zoekopdracht in de tekst. `highlightRange` markeert precies één deel, bv. waar een zoekopdracht met eigen regels de tekst vond.',
                     '- De grijze selectie volgt de muis en het toetsenbord; STMenu beheert ze.',
                 ].join('\n'),
@@ -75,7 +75,7 @@ export const LongLabel: Story = {
 };
 
 export const WithDescription: Story = {
-    args: { label: 'Weekend', description: 'vr 14 – zo 16 maart 2025', check: 'checkbox', checked: true },
+    args: { label: 'Weekend', description: '14 - 16 mrt 2025', check: 'checkbox', checked: true },
 };
 
 export const DescriptionWithImageAndCount: Story = {
@@ -103,15 +103,15 @@ export const LargeImageOnTheRight: Story = {
                     <STThumbnail :src="weekendCover" size="large" />
                 </template>
             </STMenuItem>
-            <STMenuItem label="Kamp" description="ma 21 – do 31 juli 2025" check="checkbox" :count="64" />`,
+            <STMenuItem label="Kamp" description="21 - 31 jul 2025" check="checkbox" />`,
     }),
-    args: { label: 'Weekend', description: 'vr 14 – zo 16 maart 2025', check: 'checkbox', checked: true, count: 24 },
+    args: { label: 'Weekend', description: '14 - 16 mrt 2025', check: 'checkbox', checked: true },
 };
 
 export const LongDescription: Story = {
     args: {
         label: 'Groot kamp voor alle takken samen in de Ardennen',
-        description: 'ma 21 juli – do 31 juli 2025 · Scouts en Gidsen Sint-Jan Berchmans',
+        description: '21 - 31 jul 2025 · Scouts en Gidsen Sint-Jan Berchmans',
         check: 'checkbox',
         count: 1280,
     },
@@ -130,7 +130,7 @@ export const States: Story = {
                 </template>
             </STMenuItem>
             <STMenuItem label="Welpen" check="checkbox" :count="31" />
-            <STMenuItem label="Weekend" description="vr 14 – zo 16 maart 2025" check="checkbox" checked />
+            <STMenuItem label="Weekend" description="14 - 16 mrt 2025" check="checkbox" checked />
             <STMenuItem label="Groter dan" check="checkmark" checked />
             <STMenuItem label="Kleiner dan" check="checkmark" />
             <STMenuItem label="Wachtlijst" icon="hourglass" arrow disabled />`,
