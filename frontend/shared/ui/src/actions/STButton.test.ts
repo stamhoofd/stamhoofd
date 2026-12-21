@@ -5,7 +5,7 @@ import 'virtual:vite-svg-2-webfont.css';
 import { expect, test, vi } from 'vitest';
 import { cdp } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h } from 'vue';
+import { h, ref } from 'vue';
 import { loadLegacyStylesLast } from '../../tests/legacyStyles.ts';
 import STButton from './STButton.vue';
 
@@ -250,4 +250,122 @@ test('keeps the loading spinner centered on the icon with an uneven touch area',
         // The icon is 20 px, 10 px from the left and 9 px from the top of the touch area
         expect([spinner.left + spinner.width / 2 - area.left, spinner.top + spinner.height / 2 - area.top]).toEqual([20, 19]);
     });
+});
+
+test('without availableAt the button is the root element', () => {
+    const button = ref<InstanceType<typeof STButton> | null>(null);
+    const { container } = render({
+        render: () => h('div', [h(STButton, { ref: button, class: 'from-parent' }, () => 'Opslaan')]),
+    });
+    const element = container.querySelector('button')!;
+
+    expect(element.parentElement!.classList.contains('progress-outline')).toBe(false);
+    // Parents focus the button and style it through the root element of the component
+    expect(button.value!.$el).toBe(element);
+    expect(element.classList.contains('from-parent')).toBe(true);
+});
+
+test('availableAt disables the button until that time, with an outline that fills up', async () => {
+    const onClick = vi.fn();
+    const { container } = render(STButton, {
+        props: { variant: 'destructive', availableAt: Date.now() + 300, onClick },
+        attrs: { 'data-testid': 'remove' },
+        slots: { default: 'Verwijderen' },
+    });
+    const button = container.querySelector('button')!;
+
+    expect(container.firstElementChild?.classList.contains('progress-outline')).toBe(true);
+    expect(button.dataset.testid).toBe('remove');
+    expect(button.disabled).toBe(true);
+    expect(container.querySelector('.progress-outline-svg')).not.toBeNull();
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
+
+    await expect.poll(() => button.disabled).toBe(false);
+    await expect.poll(() => container.querySelector('.progress-outline-svg')).toBeNull();
+    button.click();
+    expect(onClick).toHaveBeenCalledOnce();
+});
+
+test('a disabled button stays disabled after availableAt', async () => {
+    const { container } = render(STButton, { props: { availableAt: Date.now() + 150, disabled: true }, slots: { default: 'Verwijderen' } });
+
+    await expect.poll(() => container.querySelector('.progress-outline-svg')).toBeNull();
+    expect(container.querySelector('button')!.disabled).toBe(true);
+});
+
+test('a link has no href before availableAt', async () => {
+    const { container } = render(STButton, { props: { href: 'https://www.stamhoofd.be', availableAt: Date.now() + 200 }, slots: { default: 'Website' } });
+    const link = container.querySelector('a')!;
+
+    expect(link.hasAttribute('href')).toBe(false);
+    expect(link.getAttribute('aria-disabled')).toBe('true');
+    await expect.poll(() => link.getAttribute('href')).toBe('https://www.stamhoofd.be');
+});
+
+test('a wait below 100 ms disables the button without an outline', async () => {
+    const onClick = vi.fn();
+    const { container } = render(STButton, { props: { availableAt: Date.now() + 80, onClick }, slots: { default: 'Verwijderen' } });
+    const button = container.querySelector('button')!;
+
+    expect(container.querySelector('.progress-outline')).toBeNull();
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
+
+    await expect.poll(() => button.disabled).toBe(false);
+    expect(container.querySelector('.progress-outline')).toBeNull();
+});
+
+test('availableAt in the past leaves the button enabled without an outline', () => {
+    const { container } = render(STButton, { props: { availableAt: Date.now() - 1000 }, slots: { default: 'Verwijderen' } });
+
+    expect(container.querySelector('button')!.disabled).toBe(false);
+    expect(container.querySelector('.progress-outline')).toBeNull();
+});
+
+test('a later availableAt disables the button again and restarts the outline', async () => {
+    const { container, rerender } = render(STButton, { props: { availableAt: Date.now() + 150 }, slots: { default: 'Verwijderen' } });
+
+    await expect.poll(() => container.querySelector('button')!.disabled).toBe(false);
+    await rerender({ availableAt: Date.now() + 5000 });
+
+    expect(container.querySelector('button')!.disabled).toBe(true);
+    await expect.poll(() => container.querySelector('.progress-outline-svg')).not.toBeNull();
+});
+
+test('buttons with the same availableAt become available together', async () => {
+    const availableAt = Date.now() + 300;
+    const { container } = render({
+        render: () => h('div', [
+            h(STButton, { availableAt }, () => 'Verwijderen'),
+            h(STButton, { availableAt }, () => 'Alles verwijderen'),
+        ]),
+    });
+    const [first, second] = [...container.querySelectorAll('button')];
+
+    expect(first.disabled && second.disabled).toBe(true);
+    await expect.poll(() => first.disabled).toBe(false);
+    expect(Date.now()).toBeGreaterThanOrEqual(availableAt);
+    await expect.poll(() => second.disabled).toBe(false);
+});
+
+test.each(['column', 'row'] as const)('a waiting button fills its outline in a %s of buttons', (direction) => {
+    // Without the Transition stub of the test utils, so the outline is positioned as in the apps
+    const { container } = render({
+        render: () => h('div', { style: `display: flex; flex-direction: ${direction}; width: 300px` }, [
+            h(STButton, { variant: 'destructive', availableAt: Date.now() + 5000 }, () => 'Verwijderen'),
+            h(STButton, {}, () => 'Annuleren'),
+        ]),
+    }, { global: { stubs: { transition: false } } });
+    const outline = container.querySelector('.progress-outline')!.getBoundingClientRect();
+    const button = container.querySelector('button')!.getBoundingClientRect();
+
+    expect(button.width).toBe(outline.width);
+    expect(button.height).toBe(outline.height);
+    if (direction === 'column') {
+        expect(outline.width).toBe(300);
+    } else {
+        expect(outline.width).toBeLessThan(300);
+    }
 });

@@ -10,7 +10,7 @@ const meta = {
         layout: 'padded',
         docs: {
             description: {
-                component: 'Een rand rond een element die volloopt van 0 tot 100 en dan verdwijnt. Verplaatst uit `ProgressOutline` van `@stamhoofd/components`. De rand neemt de tekstkleur van de ouder over, en `radius` is de afronding van de rand zelf: 13 px rond een knop.',
+                component: 'Een rand rond een element die volloopt van 0 tot 100 en dan verdwijnt. Verplaatst uit `ProgressOutline` van `@stamhoofd/components`. Voor de wachttijd op een knop heb je deze component niet nodig: geef [STButton](/docs/actions-stbutton--docs) een `availableAt`. De rand neemt de tekstkleur van de ouder over, en `radius` is de afronding van de rand zelf: 13 px rond een knop.',
             },
         },
     },
