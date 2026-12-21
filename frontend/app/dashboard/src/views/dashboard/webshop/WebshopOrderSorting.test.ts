@@ -1844,6 +1844,8 @@ describe('Local webshop order sorting', () => {
             }
             return paid.clone();
         });
+        const invalidated = vi.fn();
+        manager.orders.eventBus.addListener(invalidated, 'invalidated', invalidated);
         const fetched = vi.fn();
         manager.orders.eventBus.addListener(fetched, 'fetched', fetched);
         try {
@@ -1863,8 +1865,10 @@ describe('Local webshop order sorting', () => {
                 expect(fetched).not.toHaveBeenCalled();
                 expect(await store.paymentInvalidation(id)).toBe(marker);
             }
+            expect(invalidated).toHaveBeenCalledTimes(change === 'update b' ? 0 : 1);
             expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
         } finally {
+            manager.orders.eventBus.removeListener(invalidated);
             manager.orders.eventBus.removeListener(fetched);
             second.database.close();
             await Storage.keyValue.removeItem(key);
@@ -2036,6 +2040,51 @@ describe('Local webshop order sorting', () => {
         } finally {
             second.database.close();
         }
+    });
+
+    it('acknowledges only the recovered payment token when storage is full', async () => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        const key = manager.database.databaseName + ':payment-refresh:' + displayed.id;
+        await Storage.keyValue.setItem(key, crypto.randomUUID());
+        const write = vi.spyOn(Storage.keyValue, 'setItem').mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'));
+        onTestFinished(() => write.mockRestore());
+        const read = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+        await manager.orders.fetchById(displayed.id);
+        expect(await store.paymentInvalidation(displayed.id)).toBeFalsy();
+        expect((await manager.orders.get(displayed.id))?.id).toBe(displayed.id);
+        expect(read).toHaveBeenCalledOnce();
+        const replacement = crypto.randomUUID();
+        await Storage.keyValue.setItem(key, replacement);
+        expect(await store.paymentInvalidation(displayed.id)).toBe(replacement);
+        await expect(manager.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+    });
+
+    it('keeps a failed verification in memory when an older sync page arrives and storage is full', async () => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        const fetched = vi.fn();
+        manager.orders.eventBus.addListener(fetched, 'fetched', fetched);
+        onTestFinished(() => manager.orders.eventBus.removeListener(fetched));
+        const payment = displayed.payments[0].clone();
+        payment.status = PaymentStatus.Succeeded;
+        const snapshot = await manager.orders.paymentSnapshot([displayed], [payment.id]);
+        await store.putAll([displayed.clone()], { snapshot: await store.paymentSnapshot() });
+        const read = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValueOnce(new Error('Verification unavailable'));
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            const write = vi.spyOn(Storage.keyValue, 'setItem').mockRejectedValueOnce(new DOMException('Full', 'QuotaExceededError'));
+            onTestFinished(() => write.mockRestore());
+            const unresolved = await manager.orders.updatePayments([displayed.id], new Map([[payment.id, payment]]), snapshot);
+            expect([...unresolved]).toEqual([displayed.id]);
+            expect(store.needsPaymentRefresh(displayed.id)).toBe(true);
+            expect(await store.paymentInvalidation(displayed.id)).toBeFalsy();
+            await onResultsReceived([displayed.clone()]);
+        });
+        await manager.orders.fetchAllUpdated();
+        expect(fetched).not.toHaveBeenCalled();
+        await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        read.mockResolvedValueOnce(displayed.clone());
+        await manager.orders.fetchById(displayed.id);
+        expect(store.needsPaymentRefresh(displayed.id)).toBe(false);
+        expect(fetched).toHaveBeenCalledOnce();
     });
 
     it('keeps a replacement marker published during cleanup of a recovered payment', async () => {

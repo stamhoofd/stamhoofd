@@ -313,21 +313,29 @@ export class WebshopOrdersRepo {
             console.error(e);
         }
 
-        if (verify.size) {
-            const accepted = new Map(patched.map(order => [order.id, order]));
+        const accepted = verify.size ? new Map(patched.map(order => [order.id, order])) : undefined;
+        if (accepted) {
             await this.verifyOrders(verify, accepted);
-            // While one order was being verified, another may have changed in a different tab.
-            await this.store.refreshSyncEvents(accepted, payments);
-            patched = patched.map((order) => {
-                const current = accepted.get(order.id);
-                if (!current) {
-                    throw new StalePaymentError(order.id);
-                }
-                return current;
-            });
         }
-        // A verification GET can overlap a failed payment write for any order in the batch.
-        await Promise.all(patched.map(order => this.store.assertPaymentCurrent(order.id)));
+        try {
+            if (accepted) {
+                // While one order was being verified, another may have changed in a different tab.
+                await this.store.refreshSyncEvents(accepted, payments);
+                patched = patched.map((order) => {
+                    const current = accepted.get(order.id);
+                    if (!current) {
+                        throw new StalePaymentError(order.id);
+                    }
+                    return current;
+                });
+            }
+            // A verification GET can overlap a failed payment write for any order in the batch.
+            await Promise.all(patched.map(order => this.store.assertPaymentCurrent(order.id)));
+        } catch (error) {
+            // The PATCH was committed, but its results are no longer safe to publish.
+            await this.eventBus.sendEvent('invalidated', []);
+            throw error;
+        }
         this.eventBus.sendEvent('fetched', patched).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
         return patched;
     }
@@ -1100,6 +1108,10 @@ export class OrdersStore {
         }
     }
 
+    // If local storage is full, other stores in this tab can still recognize the
+    // exact token recovered by a committed IndexedDB write.
+    private static readonly recoveredPayments = new Map<string, string>();
+
     private paymentInvalidationKey(id: string) {
         return `${this.database.databaseName}:payment-refresh:${id}`;
     }
@@ -1107,13 +1119,23 @@ export class OrdersStore {
     async paymentInvalidation(id: string) {
         const key = this.paymentInvalidationKey(id);
         const marker = await Storage.keyValue.getItem(key);
+        if (marker && OrdersStore.recoveredPayments.get(key) === marker) {
+            return null;
+        }
+        OrdersStore.recoveredPayments.delete(key);
         return marker && await Storage.keyValue.getItem(key + ':recovered') === marker ? null : marker;
     }
 
     private async clearPaymentInvalidation(id: string, invalidation: string) {
         if (await this.paymentInvalidation(id) === invalidation) {
             // Storage has no compare-and-delete. Acknowledge only this token, never erase a newer one.
-            await Storage.keyValue.setItem(this.paymentInvalidationKey(id) + ':recovered', invalidation);
+            const key = this.paymentInvalidationKey(id);
+            try {
+                await Storage.keyValue.setItem(key + ':recovered', invalidation);
+            } catch (error) {
+                OrdersStore.recoveredPayments.set(key, invalidation);
+                reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
+            }
         }
     }
 
@@ -1414,7 +1436,11 @@ export class OrdersStore {
                     snapshot.revision = nextRevision;
                 }
                 for (const order of confirmed) {
-                    if (unsaved.has(order.id) && unsaved.get(order.id) === this.database.unsavedPayments.get(order.id)) {
+                    const pending = unsaved.get(order.id);
+                    // An empty update records a failed verification. There is no payment
+                    // to reconcile, so only a request started after that failure can clear it.
+                    if (pending && (pending.payments.size || snapshot?.unsaved.get(order.id) === pending)
+                        && pending === this.database.unsavedPayments.get(order.id)) {
                         this.database.setUnsavedPayments(order.id, null);
                     }
                 }
