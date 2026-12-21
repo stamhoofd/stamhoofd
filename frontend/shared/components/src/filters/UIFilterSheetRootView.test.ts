@@ -695,6 +695,8 @@ describe('UIFilterSheetRootView', () => {
 
     test('insets and rounds the highlighted row like a context menu', async () => {
         await open(readFilter(null));
+        // The selected row only gets its background after a key
+        await userEvent.keyboard('{ArrowDown}');
 
         await expect.poll(() => document.querySelector('.st-menu-item[data-active]')).not.toBeNull();
         const row = document.querySelector('.st-menu-item[data-active]')!;
@@ -738,6 +740,18 @@ describe('UIFilterSheetRootView with the keyboard', () => {
         expect(sheet()).not.toBeNull();
         await userEvent.keyboard('{Escape}');
         await expect.poll(() => sheet()).toBeNull();
+    });
+
+    test('shows the selected row of the next view right away after Enter, like :focus-visible', async () => {
+        await open(readFilter(null));
+
+        await userEvent.keyboard('leef{Enter}');
+        const list = page.getByRole('listbox', { name: 'Leeftijdsgroep' });
+        await expect.element(list, { timeout: 5000 }).toBeVisible();
+        const label = (selector: string) => list.element().querySelector(`${selector} .label`)?.textContent ?? null;
+
+        await expect.poll(() => label('[aria-selected=true]')).not.toBeNull();
+        expect(label('.st-menu-item[data-active]')).toBe(label('[aria-selected=true]'));
     });
 
     test('goes back with Backspace in the empty field of a filter, and only deletes text while the field has text', async () => {

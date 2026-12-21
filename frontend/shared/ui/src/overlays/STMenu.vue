@@ -1,5 +1,5 @@
 <template>
-    <div class="st-menu" :data-width="width" @keydown="onKeydown">
+    <div class="st-menu" :data-width="width" @keydown="onKeydown" @pointerdown.capture="onPointerdown">
         <header v-if="title" class="header" :data-plain="!showBack && !icon ? '' : undefined">
             <STButton v-if="showBack" variant="icon" icon="arrow-back" size="small" :label="backLabel" @click="pop()" />
             <span v-else-if="icon" class="header-icon">
@@ -54,7 +54,7 @@ import STButton from '../actions/STButton.vue';
 import STSpinner from '../feedback/STSpinner.vue';
 import STIcon from '../typography/STIcon.vue';
 import type { MenuFieldRegistration, MenuItemRegistration, MenuSearchRegistration } from './useMenu.ts';
-import { provideMenu } from './useMenu.ts';
+import { provideMenu, useSelectionVisibility } from './useMenu.ts';
 
 const props = defineProps<{
     /** Shown in a small header. With a view to go back to, the header starts with a back arrow. */
@@ -165,6 +165,26 @@ const search = shallowRef<MenuSearchRegistration | null>(null);
 const hasSearch = computed(() => !!search.value);
 const activeId = ref<string | null>(null);
 
+/**
+ * Like `:focus-visible`: the selected item only gets a background once the arrow keys, typing on a hardware keyboard or
+ * the mouse moved the selection. Until then, and after a touch, no row looks selected, while Enter still chooses it.
+ */
+const showsActive = useSelectionVisibility();
+// A finger or pen. Typing in a text field then comes from an on-screen keyboard, which has no arrow keys.
+let usesTouch = matchMedia('(pointer: coarse)').matches;
+
+function onPointerdown(event: PointerEvent) {
+    usesTouch = event.pointerType !== 'mouse';
+    if (usesTouch) {
+        showsActive.value = false;
+    }
+}
+
+function showsSelectionAfter(event: KeyboardEvent) {
+    const inText = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || (event.target instanceof HTMLElement && event.target.isContentEditable);
+    return !usesTouch || !inText || event.key === 'ArrowDown' || event.key === 'ArrowUp';
+}
+
 /** The enabled items in the order they appear. */
 function getItems() {
     return items
@@ -219,6 +239,7 @@ function keepSelectionValid() {
 provideMenu({
     listId,
     activeId,
+    showsActive,
     registerItem: (item) => {
         items.push(item);
         itemCount.value = items.length;
@@ -253,6 +274,10 @@ provideMenu({
         };
     },
     select,
+    hover: (id) => {
+        select(id);
+        showsActive.value = true;
+    },
     choose: (id) => {
         const item = items.find(item => item.id === id);
         if (item) {
@@ -440,6 +465,9 @@ function onKeydown(event: KeyboardEvent) {
 
     if (!isFromMenu(event.target)) {
         return;
+    }
+    if (showsSelectionAfter(event)) {
+        showsActive.value = true;
     }
     const available = getItems();
 

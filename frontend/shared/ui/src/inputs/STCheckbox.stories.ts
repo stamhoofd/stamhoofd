@@ -41,7 +41,7 @@ export const States: Story = {
     }),
 };
 
-/** 16 px instead of 18 px, for compact rows such as menus. */
+/** 16 px instead of 18 px, for compact rows such as menus. On touch screens, the boxes are 20 px and 22 px. */
 export const Small: Story = {
     render: () => ({
         components: { STCheckbox },

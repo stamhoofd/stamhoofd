@@ -347,6 +347,31 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(sheet.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
     });
 
+    test('shows the choices of a filter as large touch targets, without a highlighted row', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openAllMembers(page, await seed());
+
+        const sheet = page.getByRole('dialog');
+        await page.locator('.input-with-buttons button:has(.icon.filter)').tap();
+        await sheet.getByRole('option', { name: 'Leeftijdsgroep', exact: true }).tap();
+
+        const options = sheet.getByRole('listbox', { name: 'Leeftijdsgroep' }).getByRole('option');
+        await expect(options.filter({ hasText: 'Kapoenen' })).toBeVisible();
+        // The keyboard highlight only shows after a key, like :focus-visible
+        await expect(sheet.locator('.st-menu-item[data-active]')).toHaveCount(0);
+        const heights = await options.evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height));
+        expect(heights.length).toBeGreaterThan(1);
+        for (const height of heights) {
+            expect(height).toBeGreaterThanOrEqual(44);
+        }
+
+        // A tap ticks the row without highlighting it
+        const kapoenen = options.filter({ hasText: 'Kapoenen' });
+        await kapoenen.tap();
+        await expect(kapoenen).toHaveAttribute('aria-checked', 'true');
+        await expect(sheet.locator('.st-menu-item[data-active]')).toHaveCount(0);
+    });
+
     test('names the waiting lists after their group, with the initials of the group', async ({ page }) => {
         await openAllMembers(page, await seed());
 

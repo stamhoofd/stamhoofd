@@ -183,18 +183,39 @@ function handleClick(e: MouseEvent) {
         pointer-events: none;
     }
 
-    // The 18 px size comes from @stamhoofd/scss/components/checkbox.scss
-    .checkbox[data-size='small'] {
+    // The 18 px size and 5 px radius come from @stamhoofd/scss/components/checkbox.scss
+    .checkbox {
         > input {
-            width: 16px;
-            height: 16px;
+            width: var(--st-checkbox-size, 18px);
+            height: var(--st-checkbox-size, 18px);
         }
 
         > div > div:first-child {
-            width: 16px;
-            height: 16px;
-            flex-basis: 16px;
-            border-radius: 4px;
+            width: var(--st-checkbox-size, 18px);
+            height: var(--st-checkbox-size, 18px);
+            flex-basis: var(--st-checkbox-size, 18px);
+            border-radius: var(--st-checkbox-radius, 5px);
+        }
+
+        &[data-size='small'] {
+            --st-checkbox-size: 16px;
+            --st-checkbox-radius: 4px;
+        }
+
+        // Larger on touch screens, so the state is easy to see and hit under a finger
+        @media (pointer: coarse) {
+            --st-checkbox-size: 22px;
+            --st-checkbox-radius: 6px;
+
+            &[data-size='small'] {
+                --st-checkbox-size: 20px;
+                --st-checkbox-radius: 5px;
+            }
+
+            > div > div:first-child > svg {
+                width: 12px;
+                height: auto;
+            }
         }
     }
 </style>

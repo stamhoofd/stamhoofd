@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, nextTick, ref } from 'vue';
 import STCheckbox from './STCheckbox.vue';
@@ -277,6 +277,19 @@ test.each([['medium', 18], ['small', 16]] as const)('renders a %s box and click 
     const box = screen.container.querySelector('label > div > div:first-child')!.getBoundingClientRect();
     const input = screen.getByRole('checkbox', { name: 'Kapoenen' }).element().getBoundingClientRect();
     expect([box.width, box.height, input.width, input.height]).toEqual([pixels, pixels, pixels, pixels]);
+});
+
+test.each([['medium', 22], ['small', 20]] as const)('renders a larger %s box and click area of %i px on touch screens', async (size, pixels) => {
+    await import('@stamhoofd/scss/components/checkbox.scss');
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        const screen = render(STCheckbox, { props: { size, ariaLabel: 'Kapoenen' } });
+        const box = screen.container.querySelector('label > div > div:first-child')!.getBoundingClientRect();
+        const input = screen.getByRole('checkbox', { name: 'Kapoenen' }).element().getBoundingClientRect();
+        expect([box.width, box.height, input.width, input.height]).toEqual([pixels, pixels, pixels, pixels]);
+    } finally {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
 });
 
 test('sets the id on the input so a label elsewhere toggles it', async () => {
