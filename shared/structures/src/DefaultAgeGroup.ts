@@ -7,6 +7,7 @@ import {
 } from '@stamhoofd/common-encoding';
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
+import { Image } from './files/Image.js';
 import { OrganizationRecordsConfiguration } from './members/OrganizationRecordsConfiguration.js';
 
 export class DefaultAgeGroup extends AutoEncoder {
@@ -39,6 +40,13 @@ export class DefaultAgeGroup extends AutoEncoder {
      */
     @field({ decoder: new ArrayDecoder(StringDecoder), nullable: true, version: 358 })
     organizationTagIds: string[] | null = null;
+
+    /**
+     * Shown next to the name, such as in filters, and by groups of this default age group without a square photo of
+     * their own. Without one, no thumbnail is shown at all.
+     */
+    @field({ decoder: Image, nullable: true, ...NextVersion })
+    squarePhoto: Image | null = null;
 
     get name() {
         return Formatter.joinLast(this.names, ', ', ' ' + $t('%GT') + ' ');

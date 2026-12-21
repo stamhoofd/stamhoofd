@@ -23,6 +23,8 @@ import { GroupType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import { useOrganization } from './hooks/useOrganization.ts';
+import { usePlatform } from './hooks/usePlatform.ts';
+import { getGroupSquarePhoto } from './thumbnails/groupSquarePhoto.ts';
 import IconContainer from './icons/IconContainer.vue';
 
 const props = withDefaults(defineProps<{
@@ -78,13 +80,15 @@ setInterval(() => {
     t.value += 1;
 }, 1000);
 
-const logoSrc = computed(() => props.group.settings.squarePhoto?.getPathForSize(24, 24));
+const platform = usePlatform();
+const squarePhoto = computed(() => getGroupSquarePhoto(props.group, platform.value));
+const logoSrc = computed(() => squarePhoto.value?.getPathForSize(24, 24));
 
 const logoSrcSet = computed(() => {
-    if (!props.group.settings.squarePhoto) {
+    const photo = squarePhoto.value;
+    if (!photo) {
         return undefined;
     }
-    const photo = props.group.settings.squarePhoto;
     return photo.getPathForSize(24, 24) + ' 1x, ' + photo.getPathForSize(24 * 2, 24 * 2) + ' 2x, ' + photo.getPathForSize(24 * 3, 24 * 3) + ' 3x';
 });
 </script>

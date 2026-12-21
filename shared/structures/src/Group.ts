@@ -379,10 +379,6 @@ export class Group extends AutoEncoder {
         return false;
     }
 
-    get squareImage() {
-        return this.settings.squarePhoto ?? this.settings.coverPhoto;
-    }
-
     get dateRange() {
         if (this.type === GroupType.EventRegistration) {
             return Formatter.dateRange(this.settings.startDate, this.settings.endDate);

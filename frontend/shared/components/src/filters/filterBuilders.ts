@@ -638,7 +638,7 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
             allowCreation: platform.config.defaultAgeGroups.length > 0,
             options: [
                 new MultipleChoiceUIFilterOption($t('%cA'), null),
-                ...platform.config.defaultAgeGroups.filter(defaultAgeGroup => defaultAgeGroup.isEnabledForTags(allTags)).map(g => new MultipleChoiceUIFilterOption(g.name, g.id)),
+                ...platform.config.defaultAgeGroups.filter(defaultAgeGroup => defaultAgeGroup.isEnabledForTags(allTags)).map(g => new MultipleChoiceUIFilterOption(g.name, g.id, { image: g.squarePhoto })),
             ],
             wrapper: {
                 defaultAgeGroupIds: {

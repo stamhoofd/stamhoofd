@@ -9,6 +9,8 @@
 <script setup lang="ts">
 import ImageComponent from '#views/ImageComponent.vue';
 import OrganizationAvatar from '#context/OrganizationAvatar.vue';
+import { usePlatform } from '#hooks/usePlatform.ts';
+import { getGroupIconImage } from '#thumbnails/groupSquarePhoto.ts';
 import type { Group, Organization } from '@stamhoofd/structures';
 import { computed } from 'vue';
 
@@ -21,5 +23,6 @@ const props = withDefaults(
     },
 );
 
-const image = computed(() => props.group.settings.squarePhoto ?? props.group.settings.coverPhoto);
+const platform = usePlatform();
+const image = computed(() => getGroupIconImage(props.group, platform.value));
 </script>

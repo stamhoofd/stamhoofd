@@ -201,7 +201,7 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
                     name: $t('%wI'),
                     icon: 'group',
                     options: [
-                        ...$platform.value.config.defaultAgeGroups.filter(defaultAgeGroup => organization.value !== null ? defaultAgeGroup.isEnabledForTags(allTags) : true).map(g => new MultipleChoiceUIFilterOption(g.name, g.id)),
+                        ...$platform.value.config.defaultAgeGroups.filter(defaultAgeGroup => organization.value !== null ? defaultAgeGroup.isEnabledForTags(allTags) : true).map(g => new MultipleChoiceUIFilterOption(g.name, g.id, { image: g.squarePhoto })),
                         new MultipleChoiceUIFilterOption($t('%1FW'), null),
                     ],
                     wrapper: {

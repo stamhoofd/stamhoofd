@@ -1,6 +1,6 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { DefaultAgeGroup, EventNotificationType, FilterWrapperMarker, Group, GroupOptionMenu, GroupPrice, GroupSettings, MemberResponsibility, Organization, OrganizationRecordsConfiguration, OrganizationTag, Permissions, Platform, PlatformConfig, PlatformEventType, PlatformMembershipType, PrivateWebshop, RecordCategory, RecordSettings, RecordType, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { DefaultAgeGroup, EventNotificationType, File, FilterWrapperMarker, Group, GroupOptionMenu, GroupPrice, GroupSettings, Image, MemberResponsibility, Organization, OrganizationRecordsConfiguration, OrganizationTag, Permissions, Platform, PlatformConfig, PlatformEventType, PlatformMembershipType, PrivateWebshop, RecordCategory, RecordSettings, RecordType, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { describe, expect, test } from 'vitest';
@@ -21,6 +21,7 @@ import { useGetUserAccountUIFilterBuilders } from './filter-builders/user-accoun
 import { useGetWebshopUIFilterBuilders } from './filter-builders/webshops';
 import { getAuditLogUIFilterBuilders, getCachedOutstandingBalanceUIFilterBuilders, getCustomerUIFilterBuilder, getDiscountCodesUIFilterBuilders, getDocumentsUIFilterBuilders, getOrganizationCompanyFilterBuilders, getOrganizationUIFilterBuildersForTags, useAdminEmailFilterBuilders, useBalanceItemsUIFilterBuilders, useEmailFilterBuilders, useEmailRecipientsFilterBuilders, useEventNotificationBackendFilterBuilders, useEventNotificationInMemoryFilterBuilders, useEventUIFilterBuilders, useRegisterItemFilterBuilders } from './filterBuilders';
 import { GroupUIFilter, GroupUIFilterBuilder } from './GroupUIFilter';
+import { MultipleChoiceFilterBuilder } from './MultipleChoiceUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
 import { SimpleNumberFilterBuilder } from './SimpleNumberUIFilter';
 import { StringUIFilter } from './StringUIFilter';
@@ -45,13 +46,18 @@ const recordCategories = [
     }),
 ];
 
+const defaultAgeGroupSquarePhoto = Image.create({
+    source: new File({ id: 'kapoenen-photo', server: 'https://files.example.com', path: 'kapoenen.png', size: 1000 }),
+});
+const defaultAgeGroupWithPhoto = DefaultAgeGroup.create({ names: ['Kapoenen'], squarePhoto: defaultAgeGroupSquarePhoto });
+const defaultAgeGroupWithoutPhoto = DefaultAgeGroup.create({ names: ['Welpen'] });
+
 function createPlatform() {
-    const defaultAgeGroup = DefaultAgeGroup.create({ names: ['Kapoenen'] });
     return Platform.create({
         config: PlatformConfig.create({
-            defaultAgeGroups: [defaultAgeGroup],
+            defaultAgeGroups: [defaultAgeGroupWithPhoto, defaultAgeGroupWithoutPhoto],
             responsibilities: [
-                MemberResponsibility.create({ name: 'Groepsleiding', organizationBased: true, defaultAgeGroupIds: [defaultAgeGroup.id] }),
+                MemberResponsibility.create({ name: 'Groepsleiding', organizationBased: true, defaultAgeGroupIds: [defaultAgeGroupWithPhoto.id, defaultAgeGroupWithoutPhoto.id] }),
             ],
             membershipTypes: [PlatformMembershipType.create({ name: 'Lidmaatschap' })],
             tags: [OrganizationTag.create({ name: 'Regio Gent' })],
@@ -197,6 +203,29 @@ describe('user account filters', () => {
         expect(iconOf($t('%aAB'))).toBe('star');
         expect(iconOf($t('%a9n'))).toBe('privacy');
         expect(iconOf($t('%a9l'))).toBe('privacy');
+    });
+});
+
+describe('default age group choices', () => {
+    test('show the square photo of a default age group, and nothing without one', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const builders = flatten(getAllTableBuilders(null)).filter((b): b is MultipleChoiceFilterBuilder => b instanceof MultipleChoiceFilterBuilder);
+
+        const isDefaultAgeGroup = (value: unknown) => value === defaultAgeGroupWithPhoto.id || value === defaultAgeGroupWithoutPhoto.id;
+        // Members (age group and responsibility quick filters, responsibilities), registrations, registrations with member and events
+        expect(builders.filter(b => b.multipleChoiceOptions.some(o => isDefaultAgeGroup(o.value))).length).toBeGreaterThanOrEqual(6);
+
+        const choices = builders.flatMap(b => b.multipleChoiceOptions.filter(o => isDefaultAgeGroup(o.value)));
+
+        for (const choice of choices) {
+            if (choice.value === defaultAgeGroupWithPhoto.id) {
+                expect(choice.image?.id).toBe(defaultAgeGroupSquarePhoto.id);
+            } else {
+                expect(choice.image ?? null).toBeNull();
+            }
+            expect(choice.icon).toBeUndefined();
+            expect(choice.initials).toBeUndefined();
+        }
     });
 });
 

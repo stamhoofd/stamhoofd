@@ -1,5 +1,9 @@
 <template>
     <STListItem v-long-press="() => showContextMenu()" :selectable="true" class="right-stack" @contextmenu.prevent="showContextMenu">
+        <template v-if="group.squarePhoto" #left>
+            <STThumbnail size="large" :src="group.squarePhoto.getPathForSize(36, 36)" />
+        </template>
+
         <h2 class="style-title-list">
             {{ group.name }}
         </h2>
@@ -29,6 +33,7 @@
 
 <script lang="ts" setup>
 import type { DefaultAgeGroup } from '@stamhoofd/structures';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { Formatter } from '@stamhoofd/utility';
 
 defineProps<{
