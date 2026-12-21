@@ -127,7 +127,7 @@ it('reuses the sorted filtered IDs for the next column page on a reactive manage
     const read = vi.spyOn(IDBObjectStore.prototype, 'get');
     try {
         expect(await orders.sortIds(ids, sort, [1, '1'])).toEqual(['2']);
-        expect(read.mock.calls.filter(([key]) => ids.has(String(key)))).toEqual([]);
+        expect(read.mock.calls.filter(([key]) => typeof key === 'string' && ids.has(key))).toEqual([]);
     } finally {
         read.mockRestore();
     }
@@ -1437,8 +1437,9 @@ it.each([false, true, 'expired', 'reactive'] as const)('refreshes ticket filters
         }
         return { data: { results: [item], next: new LimitedFilteredRequest({ limit: 1, pageFilter: { id: item.orderId } }) } };
     });
-    const owner = partial === 'reactive' ? reactive(manager) : manager;
-    const download = owner.tickets.fetchAllUpdated();
+    const download = partial === 'reactive'
+        ? reactive(manager).tickets.fetchAllUpdated()
+        : manager.tickets.fetchAllUpdated();
     if (partial === true) {
         await expect(download).rejects.toThrow('Third page offline');
     } else {
