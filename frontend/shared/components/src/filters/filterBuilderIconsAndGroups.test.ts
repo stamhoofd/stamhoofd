@@ -22,6 +22,7 @@ import { useGetWebshopUIFilterBuilders } from './filter-builders/webshops';
 import { getAuditLogUIFilterBuilders, getCachedOutstandingBalanceUIFilterBuilders, getCustomerUIFilterBuilder, getDiscountCodesUIFilterBuilders, getDocumentsUIFilterBuilders, getOrganizationCompanyFilterBuilders, getOrganizationUIFilterBuildersForTags, useAdminEmailFilterBuilders, useBalanceItemsUIFilterBuilders, useEmailFilterBuilders, useEmailRecipientsFilterBuilders, useEventNotificationBackendFilterBuilders, useEventNotificationInMemoryFilterBuilders, useEventUIFilterBuilders, useRegisterItemFilterBuilders } from './filterBuilders';
 import { GroupUIFilter, GroupUIFilterBuilder } from './GroupUIFilter';
 import { NumberFilterBuilder } from './NumberUIFilter';
+import { SimpleNumberFilterBuilder } from './SimpleNumberUIFilter';
 import { StringUIFilter } from './StringUIFilter';
 import { UINumberFilterMode } from './UINumberFilterMode';
 import { UnknownUIFilter } from './UnknownUIFilter';
@@ -247,5 +248,27 @@ describe('register item filters', () => {
     test('a new age filter starts on greater than or equal, like the age filter of members', () => {
         const ageBuilder = useRegisterItemFilterBuilders()(createGroup()).find(b => b instanceof NumberFilterBuilder && b.key === 'age') as NumberFilterBuilder;
         expect(ageBuilder.create().mode).toBe(UINumberFilterMode.GreaterThanOrEqual);
+    });
+});
+
+describe('event filters', () => {
+    test('the age filter finds the activities that are open for that age, also without age limits, and says so', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const ageBuilder = flatten(getAllTableBuilders(null)).find(b => b instanceof SimpleNumberFilterBuilder && b.name === 'Leeftijd') as SimpleNumberFilterBuilder | undefined;
+        if (!ageBuilder) {
+            throw new Error('The events table has no age filter');
+        }
+
+        expect(ageBuilder.description).toBe('Activiteiten voor deze leeftijd');
+
+        const filter = ageBuilder.create();
+        filter.value = 12;
+        expect(filter.styledDescription.map(part => part.text.trim())).toEqual(['Leeftijd', 'past bij', '12']);
+        expect(filter.build()).toEqual({
+            $and: [
+                { $or: [{ minAge: { $lte: 12 } }] },
+                { $or: [{ maxAge: null }, { maxAge: { $gte: 12 } }] },
+            ],
+        });
     });
 });

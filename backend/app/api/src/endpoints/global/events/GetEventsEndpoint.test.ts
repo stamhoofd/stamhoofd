@@ -148,6 +148,69 @@ describe('Endpoint.GetEventsEndpoint', () => {
         });
     });
 
+    describe('Age filter', () => {
+        test('Returns the events that are open for the age, including events without a minimum or maximum age', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const createEvent = (minAge: number | null, maxAge: number | null) =>
+                new EventFactory({
+                    organization,
+                    meta: EventMeta.create({ minAge, maxAge }),
+                }).create();
+
+            const withoutLimits = await createEvent(null, null);
+            const withoutMinimum = await createEvent(null, 14);
+            const withoutMaximum = await createEvent(10, null);
+            const fromThisAge = await createEvent(12, 16);
+            const untilThisAge = await createEvent(8, 12);
+            const tooOld = await createEvent(6, 11);
+            const tooYoung = await createEvent(13, 18);
+            const tooYoungWithoutMaximum = await createEvent(13, null);
+            const tooOldWithoutMinimum = await createEvent(null, 11);
+
+            const user = await new UserFactory({}).create();
+            const token = await SessionService.createSession(user);
+
+            const allIds = [
+                withoutLimits,
+                withoutMinimum,
+                withoutMaximum,
+                fromThisAge,
+                untilThisAge,
+                tooOld,
+                tooYoung,
+                tooYoungWithoutMaximum,
+                tooOldWithoutMinimum,
+            ].map((e) => e.id);
+
+            // The filter that the Leeftijd filter of the events table builds
+            const request = Request.get({
+                path: baseUrl,
+                host: organization.getApiHost(),
+                query: new LimitedFilteredRequest({
+                    filter: {
+                        id: { $in: allIds },
+                        $and: [
+                            { $or: [{ minAge: { $lte: 12 } }] },
+                            { $or: [{ maxAge: null }, { maxAge: { $gte: 12 } }] },
+                        ],
+                    },
+                    limit: 100,
+                }),
+                headers: { authorization: 'Bearer ' + token.accessToken },
+            });
+
+            const response = await testServer.test(endpoint, request);
+            expect(response.status).toBe(200);
+            expect(response.body.results.map((e) => e.id)).toIncludeSameMembers([
+                withoutLimits.id,
+                withoutMinimum.id,
+                withoutMaximum.id,
+                fromThisAge.id,
+                untilThisAge.id,
+            ]);
+        });
+    });
+
     describe('Platform context', () => {
         test('A user without permissions does not receive the hidden events of an organization', async () => {
             const organization = await new OrganizationFactory({}).create();

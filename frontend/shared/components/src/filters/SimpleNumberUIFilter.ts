@@ -34,7 +34,7 @@ export class SimpleNumberUIFilter extends UIFilter<SimpleNumberFilterBuilder> {
                 style: '',
             },
             {
-                text: ' ' + $t('%1G1') + ' ',
+                text: ' ' + this.builder.operator + ' ',
                 style: 'gray',
             }, {
                 text: this.valueToText,
@@ -56,20 +56,33 @@ export class SimpleNumberUIFilter extends UIFilter<SimpleNumberFilterBuilder> {
     }
 }
 
+/**
+ * A filter on one value with one fixed operator, such as the activities that are open for an age. The wrapper decides
+ * what the value means, so the filter has no operators to choose from.
+ */
 export class SimpleNumberFilterBuilder implements UIFilterBuilder<SimpleNumberUIFilter> {
     name = '';
     wrapper: WrapperFilter;
     icon?: string;
+    description?: string;
+
+    /**
+     * What the wrapper does with the value, lowercase, such as “past bij”. The pill shows it between the name and the
+     * value, and the view of the filter shows it as its only operator.
+     */
+    operator: string;
 
     floatingPoint = false;
     type = NumberFilterFormat.Number;
     defaultValue = 0;
 
-    constructor(data: { name: string; icon?: string; type?: NumberFilterFormat; wrapper: WrapperFilter; defaultValue?: number }) {
+    constructor(data: { name: string; operator: string; description?: string; icon?: string; type?: NumberFilterFormat; wrapper: WrapperFilter; defaultValue?: number }) {
         if (data.defaultValue !== undefined) {
             this.defaultValue = data.defaultValue;
         }
         this.name = data.name;
+        this.operator = data.operator;
+        this.description = data.description;
         this.wrapper = data.wrapper;
         this.icon = data.icon;
         if (data.type !== undefined) {

@@ -18,7 +18,7 @@ import { UINumberFilterMode } from './UINumberFilterMode';
 const age = new NumberFilterBuilder({ key: 'age', name: 'Leeftijd', icon: 'history', defaultMode: UINumberFilterMode.GreaterThanOrEqual });
 const balance = new NumberFilterBuilder({ key: 'balance', name: 'Openstaand bedrag', icon: 'card', type: NumberFilterFormat.Currency });
 const startTime = new NumberFilterBuilder({ key: 'startTime', name: 'Startuur', icon: 'clock', type: NumberFilterFormat.TimeMinutes });
-const groupAge = new SimpleNumberFilterBuilder({ name: 'Leeftijd van de groep', icon: 'history', wrapper: { minAge: { $lte: FilterWrapperMarker } } });
+const groupAge = new SimpleNumberFilterBuilder({ name: 'Leeftijd van de groep', operator: 'past bij', icon: 'history', wrapper: { minAge: { $lte: FilterWrapperMarker } } });
 const registration = new GroupUIFilterBuilder({
     name: 'huidige inschrijving',
     icon: 'links',
@@ -230,15 +230,27 @@ describe('NumberUIFilterSheetView', () => {
         }
     });
 
-    test('edits a filter on one value without operators', async () => {
+    test('shows the one operator of a filter on one value checked below the field, and applies it', async () => {
         const filter = readFilter(null);
         await openFilterSheet(filter);
         await choose('Leeftijd van de groep');
 
-        expect(operators()).toEqual([]);
+        expect(operators()).toEqual([{ label: 'Past bij', checked: true }]);
         await userEvent.keyboard('7{Enter}');
 
         await expect.poll(() => filter.build()).toEqual({ minAge: { $lte: 7 } });
+    });
+
+    test('applies a filter on one value with a click on its checked operator', async () => {
+        const filter = readFilter(null);
+        await openFilterSheet(filter);
+        await choose('Leeftijd van de groep');
+
+        await userEvent.keyboard('12');
+        await page.getByRole('option', { name: 'Past bij' }).click();
+
+        await expect.poll(() => filter.build()).toEqual({ minAge: { $lte: 12 } });
+        await expect.poll(sheetIsOpen).toBe(false);
     });
 
     test('adds a number filter found inside a relation wrapped in that relation', async () => {
