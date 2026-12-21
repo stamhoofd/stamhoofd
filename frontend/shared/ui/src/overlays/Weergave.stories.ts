@@ -271,11 +271,15 @@ export const Smartphone: Story = {
             await expect(canvas.getAllByRole('button', { name: /^Open / })).toHaveLength(orders.length);
         }
         const trigger = canvas.getByRole('button', { name: 'Weergave' });
+        const close = async () => {
+            await userEvent.click(canvas.getByTestId('bottom-sheet-backdrop'));
+            // The stack hides the leaving dialog before it removes its backdrop.
+            await waitFor(() => expect(canvas.queryByRole('dialog', { hidden: true })).toBeNull());
+            await expect(trigger).toHaveFocus();
+        };
         await userEvent.click(trigger);
         await expect(canvas.getByRole('combobox', { name: 'Sorteren op' })).not.toHaveFocus();
-        await userEvent.click(canvas.getByTestId('bottom-sheet-backdrop'));
-        await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull());
-        await expect(trigger).toHaveFocus();
+        await close();
         for (const visible of [true, false]) {
             await userEvent.click(trigger);
             const sheet = within(canvas.getByRole('dialog', { name: 'Weergave' }));
@@ -284,9 +288,7 @@ export const Smartphone: Story = {
             const method = within(sheet.getByRole('listbox')).getByRole('option', { name: 'Methode' });
             await expect(method).toHaveAttribute('aria-checked', String(visible));
             await userEvent.click(method);
-            await userEvent.click(canvas.getByTestId('bottom-sheet-backdrop'));
-            await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull());
-            await expect(trigger).toHaveFocus();
+            await close();
             await expect(first.queryByText('Afhalen') !== null).toBe(!visible);
         }
     },
