@@ -21,7 +21,7 @@
                 </STList>
             </div>
 
-            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" :filter-count="activeFilterCount" @clear-filter="clearFilter" />
+            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%KD`)" :filter-count="activeFilterCount" :unknown-filter="hasUnknownFilter" @clear-filter="clearFilter" />
         </main>
     </div>
 </template>
@@ -67,7 +67,7 @@ const filterBuilders = useEventUIFilterBuilders({ platform: platform.value, orga
 let recommendedFilter = filterBuilders.value[0].fromFilter(memberManager.family.getRecommendedEventsFilter());
 const selectedUIFilter = ref(recommendedFilter) as Ref<null | UIFilter>;
 // Before useUIFilterInUrl: a filter from the URL is not the default filter of the list
-const { pillsFilter, activeFilterCount, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter, defaultFilter: () => recommendedFilter?.build() ?? null });
+const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter, defaultFilter: () => recommendedFilter?.build() ?? null });
 useUIFilterInUrl(selectedUIFilter, filterBuilders, { defaultFilter: () => recommendedFilter?.build() ?? null });
 
 function updateRecommendedFilter() {

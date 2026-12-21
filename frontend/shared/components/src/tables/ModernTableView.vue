@@ -518,7 +518,10 @@ const totalFilteredCount = computed(() => {
 });
 const totalItemsCount = computed(() => props.tableObjectFetcher.totalCount);
 
-/** The number of filters the user chose, as in the pills: a search is not a filter. */
+/**
+ * The number of filters the user chose, as in the pills: a search is not a filter. Not `activeFilterCount` of
+ * useListFilter: a table also names its default filter when it has no results.
+ */
 const activeFilterCount = computed(() => {
     const filter = selectedUIFilter.value;
     if (!filter || isEmptyFilter(filter.build())) {

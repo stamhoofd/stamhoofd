@@ -24,7 +24,7 @@
             <STList v-if="fetcher.objects.length">
                 <RegisterItemCheckboxRow v-for="member in fetcher.objects" :key="member.id" :member="member" :group="group" :group-organization="groupOrganization" :checkout="props.checkout" />
             </STList>
-            <InfiniteObjectFetcherEnd :empty-message="$t('%eI')" :fetcher="fetcher" :filter-count="activeFilterCount" @clear-filter="clearFilter" />
+            <InfiniteObjectFetcherEnd :empty-message="$t('%eI')" :fetcher="fetcher" :filter-count="activeFilterCount" :unknown-filter="hasUnknownFilter" @clear-filter="clearFilter" />
         </SaveView>
     </ExternalOrganizationContainer>
 </template>
@@ -81,7 +81,7 @@ const auth = useAuth();
 
 const { filterBuilders, loading } = useAdvancedMemberWithRegistrationsBlobUIFilterBuilders();
 const selectedUIFilter = ref(filterBuilders.value[0].fromFilter(props.group.getRecommendedFilter(auth.hasSomePlatformAccess() || STAMHOOFD.userMode === 'organization' ? (contextOrganization.value ?? null) : null))) as Ref<null | UIFilter>;
-const { pillsFilter, activeFilterCount, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter, defaultFilter: () => null });
+const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter, defaultFilter: () => null });
 
 function extendSort(list: SortList): SortList {
     return assertSort(list, [

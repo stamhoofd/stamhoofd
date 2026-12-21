@@ -45,7 +45,7 @@
                 </STList>
             </div>
 
-            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%1Ia`)" :filter-count="activeFilterCount" @clear-filter="clearFilter" />
+            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%1Ia`)" :filter-count="activeFilterCount" :unknown-filter="hasUnknownFilter" @clear-filter="clearFilter" />
         </main>
     </div>
 </template>
@@ -187,7 +187,7 @@ const yearLabels = tabItems.map((y) => {
 const filterBuilders = useDocumentTemplateUIFilterBuilders();
 const selectedUIFilter = ref(filterBuilders[0].fromFilter(notDeletedDocumentTemplatesFilter)) as Ref<null | UIFilter>;
 // Before useUIFilterInUrl: a filter from the URL is not the default filter of the list
-const { pillsFilter, activeFilterCount, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
+const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 useUIFilterInUrl(selectedUIFilter, filterBuilders);
 
 watchEffect(() => {

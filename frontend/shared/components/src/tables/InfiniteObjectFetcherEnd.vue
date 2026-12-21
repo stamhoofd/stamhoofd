@@ -1,6 +1,16 @@
 <template>
     <div ref="el" class="infinite-object-fetcher-end">
-        <template v-if="!fetcher.hasMoreObjects && fetcher.objects.length === 0">
+        <p v-if="errorMessage" class="error-box with-button">
+            {{ errorMessage }}
+
+            <button v-if="unknownFilter" class="button text" type="button" @click="emit('clearFilter')">
+                {{ filterCount === 1 ? $t('Filter wissen') : $t('Filters wissen') }}
+            </button>
+            <button v-else class="button text" type="button" @click="fetcher.reset()">
+                {{ $t('%Y9') }}
+            </button>
+        </p>
+        <template v-else-if="!fetcher.hasMoreObjects && fetcher.objects.length === 0">
             <slot name="empty">
                 <p v-if="filterCount > 0" class="info-box with-button">
                     {{ filterCount === 1 ? $t('Geen resultaten met deze filter') : $t('Geen resultaten met deze filters') }}
@@ -15,14 +25,15 @@
             </slot>
         </template>
 
-        <div v-if="fetcher.hasMoreObjects" class="spinner-container center">
+        <div v-if="fetcher.hasMoreObjects && !errorMessage" class="spinner-container center">
             <Spinner />
         </div>
     </div>
 </template>
 
 <script setup lang="ts" generic="ObjectType extends {id: string}">
-import { onMounted, onUnmounted, ref } from 'vue';
+import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import Spinner from '../Spinner.vue';
 import type { InfiniteObjectFetcher } from '#tables/classes/InfiniteObjectFetcher.ts';
 
@@ -31,15 +42,30 @@ const props = withDefaults(defineProps<{
     emptyMessage?: string;
     /** `activeFilterCount` of useListFilter: above 0, the empty state says a filter is active instead of `emptyMessage`, and offers to clear the filters. */
     filterCount?: number;
+    /** `hasUnknownFilter` of useListFilter: the server refuses the filter, so an error offers to clear the filters instead of trying again. */
+    unknownFilter?: boolean;
 }>(), {
     emptyMessage: $t('%1XB'),
     filterCount: 0,
+    unknownFilter: false,
 });
 
 const emit = defineEmits<{
-    /** “Filter wissen” or “Filters wissen” was clicked. */
+    /** “Filter wissen” or “Filters wissen” was clicked, in the empty state or the error. */
     clearFilter: [];
 }>();
+
+/** The fetcher stops after an error that is not a network error, until it is reset. */
+const errorMessage = computed(() => {
+    const error = props.fetcher.errorState;
+    if (!error) {
+        return null;
+    }
+    if (isSimpleError(error) || isSimpleErrors(error)) {
+        return error.getHuman();
+    }
+    return new SimpleError({ code: 'unknown_error', message: error.message }).getHuman();
+});
 
 const el = ref<HTMLElement | null>(null);
 

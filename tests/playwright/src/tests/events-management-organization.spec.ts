@@ -275,7 +275,7 @@ test.describe('Events management', () => {
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
 
-        // Without results, the empty state says a filter is active and clears the filters
+        // Without results, the empty state says a filter is active and clears the filter
         await main.getByTestId('search-input').fill('no event has this name');
         await expect(main.getByText(/Geen resultaten met deze filter(?!s)/)).toBeVisible();
         await main.getByRole('button', { name: 'Filter wissen' }).click();

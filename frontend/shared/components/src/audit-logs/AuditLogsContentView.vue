@@ -44,7 +44,7 @@
                 </STList>
             </div>
 
-            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%ZR`)" :filter-count="activeFilterCount" @clear-filter="clearFilter" />
+            <InfiniteObjectFetcherEnd :fetcher="fetcher" :empty-message="$t(`%ZR`)" :filter-count="activeFilterCount" :unknown-filter="hasUnknownFilter" @clear-filter="clearFilter" />
         </main>
     </div>
 </template>
@@ -87,7 +87,7 @@ const props = withDefaults(
 const filterBuilders = useAuditLogUIFilterBuilders();
 const selectedUIFilter = ref(null) as Ref<null | UIFilter>;
 // Before useUIFilterInUrl: a filter from the URL is not the default filter of the list
-const { pillsFilter, activeFilterCount, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
+const { pillsFilter, activeFilterCount, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders, selectedUIFilter });
 useUIFilterInUrl(selectedUIFilter, filterBuilders);
 const startDate = ref(null) as Ref<Date | null>;
 const endDate = ref(null) as Ref<Date | null>;
