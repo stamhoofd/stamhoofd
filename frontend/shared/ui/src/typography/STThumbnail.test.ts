@@ -197,3 +197,31 @@ test('shows a decorative badge in the bottom right corner, only at large size', 
     const medium = render(STThumbnail, { props: { initials: 'JG', badge: 'clock' } });
     expect(medium.container.querySelector('.badge')).toBeNull();
 });
+
+test('shows a count in the bottom right corner instead of the badge icon, only at large size', () => {
+    const large = render(STThumbnail, { props: { icon: 'membership-filled', variant: 'gray', badge: 'clock', count: 3, size: 'large' } });
+    const thumbnail = large.container.querySelector('.st-thumbnail')!.getBoundingClientRect();
+    const corner = large.container.querySelector('.count')!;
+    const cornerRect = corner.getBoundingClientRect();
+    const count = corner.querySelector('.st-count-badge')!;
+
+    expect(count.textContent).toBe('3');
+    expect(count.getAttribute('data-size')).toBe('small');
+    expect(large.container.querySelector('.badge')).toBeNull();
+    // A ring of 2 px in the background color around the 16 px badge, like the aside of the legacy avatars
+    expect(cornerRect.height).toBe(20);
+    expect(cornerRect.left + cornerRect.width / 2).toBeCloseTo(thumbnail.right, 0);
+    expect(cornerRect.top + cornerRect.height / 2).toBeCloseTo(thumbnail.bottom, 0);
+
+    large.container.style.setProperty('--block-width', '18px');
+    expect(corner.getBoundingClientRect().height).toBeCloseTo(cornerRect.height / 2, 0);
+
+    const medium = render(STThumbnail, { props: { icon: 'membership-filled', count: 3 } });
+    expect(medium.container.querySelector('.st-count-badge')).toBeNull();
+});
+
+test('shows no count when it is null', () => {
+    const { container } = render(STThumbnail, { props: { icon: 'membership-filled', count: null, size: 'large' } });
+
+    expect(container.querySelector('.st-count-badge')).toBeNull();
+});
