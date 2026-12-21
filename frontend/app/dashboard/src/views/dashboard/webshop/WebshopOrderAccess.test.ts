@@ -69,6 +69,25 @@ test('keeps a denial received before closing during a pending order download', a
     await expect(reopened.fetchCount(new CountFilteredRequest({ filter }))).rejects.toMatchObject({ code: 'permission_denied' });
 });
 
+test('a late successful access check cannot clear a newer denial from another tab', async () => {
+    const { manager, second, request, revokeInAnotherTab } = await openShop();
+    await revokeInAnotherTab();
+    const delayed = pause();
+    const started = pause();
+    request.mockImplementationOnce(async () => {
+        started.resume();
+        await delayed.pending;
+        return { data: { results: [manager.preview], next: null } };
+    });
+    const check = manager.checkOrderAccess();
+    await started.pending;
+    await second.rememberOrderDenial(second.syncSignal);
+    delayed.resume();
+    await expect(check).rejects.toMatchObject({ code: 'permission_denied' });
+    request.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    await expect(manager.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+});
+
 test.each(['page', 'export'])('refuses the next %s after another tab lost access during the sync delay', async (mode) => {
     const { manager, request, filter, revokeInAnotherTab } = await openShop();
     await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({ id: 'b', number: 2, webshopId: manager.preview.id })]);

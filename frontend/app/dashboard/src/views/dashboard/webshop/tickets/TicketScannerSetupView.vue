@@ -147,7 +147,7 @@ function created() {
 
         if (isSupported) {
             // Start downloading before the scanner opens, so tickets are available sooner
-            await manager.syncAll();
+            await manager.syncAll({ verifyOrderAccess: true });
         }
     }).catch(error => handleSyncError(signal, error));
 }

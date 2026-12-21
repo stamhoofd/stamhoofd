@@ -330,6 +330,26 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         getSortValue(order: ObjectType, key: string) {
             return ordersIndexedDBSorters.get(key)?.getValue(order);
         },
+        async denyAccess(error: SimpleError | SimpleErrors, background = false) {
+            const firstDenial = !accessDenied;
+            accessDenied = error;
+            total = undefined;
+            this.isOffline = false;
+            this.lastInternetLoad = 0;
+            if (firstDenial && !destroyed && (background || hasLoadedRows)) {
+                await manager.orders.eventBus.sendEvent('invalidated', []);
+            }
+        },
+        async assertCachedAccess(lifetime: AbortSignal) {
+            try {
+                await manager.assertCachedOrderAccess(lifetime);
+            } catch (error) {
+                if (isSyncAccessDenied(error)) {
+                    await this.denyAccess(error);
+                }
+                throw error;
+            }
+        },
         async syncBeforeReading(signal?: AbortSignal, reloadRows = false, allowCachedRead = false) {
             signal?.throwIfAborted();
             // After a denial only a successful download can restore access, even if
@@ -412,18 +432,6 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             // Orders are committed per page, but 'fetched' is only sent after the final page.
             const lifetime = manager.syncSignal;
             const ordersBeforeSync = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
-            const denyAccess = async (error: SimpleError | SimpleErrors) => {
-                const firstDenial = !accessDenied;
-                accessDenied = error;
-                total = undefined;
-                this.isOffline = false;
-                this.lastInternetLoad = 0;
-                if (firstDenial && !destroyed && (background || hasLoadedRows)) {
-                    // The replacement query joins this request instead of using the cache.
-                    await manager.orders.eventBus.sendEvent('invalidated', []);
-                }
-            };
-
             lifetime.throwIfAborted();
             // Counts and rows can join while the token is being read. A caller without
             // a signal still needs the sync even if the original caller cancelled.
@@ -441,7 +449,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             try {
                 await manager.syncAll({
                     verifyOrderAccess: true,
-                    onStoredDenial: () => denyAccess(manager.orderAccessError()),
+                    onStoredDenial: () => this.denyAccess(manager.orderAccessError(), background),
                 });
                 lifetime.throwIfAborted();
                 accessDenied = undefined;
@@ -468,7 +476,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             } catch (e) {
                 lifetime.throwIfAborted();
                 if (isSyncAccessDenied(e)) {
-                    await denyAccess(e);
+                    await this.denyAccess(e, background);
                 }
                 if (accessDenied) {
                     throw accessDenied;
@@ -521,6 +529,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
         async fetch(data: LimitedFilteredRequest, options?: Parameters<ObjectFetcher<ObjectType>['fetch']>[1]) {
             data = toRaw(data);
+            const lifetime = manager.syncSignal;
             console.log('Orders(IndexedDb).fetch', data);
             const results: PrivateOrderWithTickets[] = [];
             const filters = [data.filter];
@@ -545,6 +554,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 pendingSync.signals.add(options?.signal);
                 await pendingSync.promise;
             }
+            options?.signal?.throwIfAborted();
+            // The sync throttle and continuation cursors only skip network requests.
+            await this.assertCachedAccess(lifetime);
             options?.signal?.throwIfAborted();
 
             // validate sort
@@ -671,6 +683,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 });
             }
 
+            await this.assertCachedAccess(lifetime);
             // create next request
             const lastItem = results[results.length - 1];
             let next: LimitedFilteredRequest | undefined = undefined;
@@ -730,6 +743,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             data = toRaw(data);
             console.log('Orders(IndexedDb).fetchCount', data);
 
+            const lifetime = manager.syncSignal;
             const signal = options?.signal;
             const countTotal = !data.search && data.filter !== null && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter);
             if (countTotal && signal) {
@@ -742,6 +756,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     waitingForTotal.delete(signal);
                 }
             }
+            signal?.throwIfAborted();
+            await this.assertCachedAccess(lifetime);
             signal?.throwIfAborted();
 
             const listEnabled = featureEnabled('table-list-view');

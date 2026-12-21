@@ -57,6 +57,27 @@ export class WebshopSettingsStore {
         });
     }
 
+    /** A slow access check must not remove a more recent denial written by another tab. */
+    async clearDenialIfUnchanged(key: `orderAccessDenied:${string}`, expected: string | boolean) {
+        const db = await this.database.get();
+        return new Promise<boolean>((resolve, reject) => {
+            const transaction = db.transaction([WebshopSettingsStore.storeName], 'readwrite');
+            const store = transaction.objectStore(WebshopSettingsStore.storeName);
+            const request = store.get(key);
+            let allowed = false;
+            request.onsuccess = () => {
+                if (request.result === expected) {
+                    store.delete(key);
+                    allowed = true;
+                } else {
+                    allowed = !request.result;
+                }
+            };
+            transaction.oncomplete = () => resolve(allowed);
+            transaction.onabort = () => reject(transaction.error);
+        });
+    }
+
     async get<T = any>(key: WebshopSettingsKey): Promise<T | undefined> {
         const db = await this.database.get();
 

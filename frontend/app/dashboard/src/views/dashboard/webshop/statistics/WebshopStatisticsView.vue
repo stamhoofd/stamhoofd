@@ -466,10 +466,6 @@ async function reload() {
         const { orders, tickets, settings } = props.webshopManager;
         const onSyncError = async (error: unknown, key: WebshopSettingsKeys.OrdersSyncCompleted | WebshopSettingsKeys.TicketsSyncCompleted) => {
             signal.throwIfAborted();
-            if (isSyncAccessDenied(error)) {
-                await props.webshopManager.rememberOrderDenial(signal);
-                throw error;
-            }
             // Another tab can finish or clear the cache without updating this manager's sync state.
             if (isSyncCancelled(signal, error) || syncFailureKind(error) === 'permanent' || !await settings.get<boolean>(key)) {
                 throw error;
@@ -614,6 +610,14 @@ async function reload() {
         }
     } catch (error) {
         if (!isSyncCancelled(signal, error)) {
+            if (isSyncAccessDenied(error)) {
+                statistics.value = undefined;
+                ticketStatistics.value = undefined;
+                await props.webshopManager.rememberOrderDenial(signal);
+                if (signal.aborted) {
+                    return;
+                }
+            }
             reportBrowserException('browser.dashboard.webshop_statistics_view', error);
             Toast.fromError(formDisplayError(error)).show();
         }

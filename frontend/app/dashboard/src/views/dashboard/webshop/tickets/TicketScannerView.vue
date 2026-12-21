@@ -237,7 +237,7 @@ function toggleFlash() {
 async function updateTickets() {
     const signal = props.webshopManager.syncSignal;
     try {
-        await props.webshopManager.syncAll();
+        await props.webshopManager.syncAll({ verifyOrderAccess: true });
         signal.throwIfAborted();
 
         hadNetworkError.value = false;
@@ -469,6 +469,7 @@ async function checkTicket(result: string) {
 
     const signal = props.webshopManager.syncSignal;
     try {
+        await props.webshopManager.assertCachedOrderAccess(signal);
         const ticket = await getTicket(secret, signal);
         signal.throwIfAborted();
         if (ticket === 'notDownloaded') {
@@ -482,7 +483,7 @@ async function checkTicket(result: string) {
 
         if (ticket !== 'invalid') {
             const order = await getTicketOrder(props.webshopManager.orders, ticket.orderId, fetchIfOnline, signal);
-            signal.throwIfAborted();
+            await props.webshopManager.assertCachedOrderAccess(signal);
             if (!order && mightMissTickets.value) {
                 notYetDownloadedTicket();
             } else if (!order) {

@@ -123,10 +123,31 @@ export class WebshopManager {
         signal.throwIfAborted();
         if (this.orderAccessKey) {
             try {
-                await this.settings.set(this.orderAccessKey, true);
+                await this.settings.set(this.orderAccessKey, crypto.randomUUID());
             } catch (error) {
                 void reportException({ error, boundary: 'browser.dashboard.webshop_order_access', logger });
             }
+        }
+    }
+
+    async assertCachedOrderAccess(signal: AbortSignal) {
+        signal.throwIfAborted();
+        if (this.orderAccessKey && await this.settings.get<string | boolean>(this.orderAccessKey)) {
+            throw this.orderAccessError();
+        }
+        signal.throwIfAborted();
+    }
+
+    // Record a refusal as soon as its request finishes. Other downloads may still be
+    // running when the user closes this webshop.
+    private async trackOrderAccess(request: Promise<void>, signal: AbortSignal) {
+        try {
+            await request;
+        } catch (error) {
+            if (isSyncAccessDenied(error) && !signal.aborted) {
+                await this.rememberOrderDenial(signal);
+            }
+            throw error;
         }
     }
 
@@ -134,7 +155,7 @@ export class WebshopManager {
     async checkOrderAccess({ sync = false, onStoredDenial }: { sync?: boolean; onStoredDenial?: () => Promise<void> } = {}) {
         const signal = this.syncSignal;
         const key = this.orderAccessKey;
-        const denied = key && await this.settings.get<boolean>(key);
+        const denied = key && await this.settings.get<string | boolean>(key);
         signal.throwIfAborted();
         if (denied && onStoredDenial) {
             // Clear previously displayed rows before waiting on a potentially slow connection.
@@ -142,15 +163,15 @@ export class WebshopManager {
             signal.throwIfAborted();
         }
         try {
+            const access = this.trackOrderAccess(this.verifyOrderAccess(), signal);
             if (sync) {
-                await waitForSync(this.verifyOrderAccess(), this.downloadUpdates());
+                await waitForSync(access, this.downloadUpdates());
             } else {
-                await this.verifyOrderAccess();
+                await access;
             }
         } catch (error) {
             signal.throwIfAborted();
             if (isSyncAccessDenied(error)) {
-                await this.rememberOrderDenial(signal);
                 throw error;
             }
             if (denied) {
@@ -160,11 +181,16 @@ export class WebshopManager {
             if (sync || isSyncCancelled(signal, error) || syncFailureKind(error) === 'permanent') {
                 throw error;
             }
-            return;
+            return this.assertCachedOrderAccess(signal);
         }
         signal.throwIfAborted();
         if (key && denied) {
-            await this.settings.set(key, false);
+            if (!await this.settings.clearDenialIfUnchanged(key, denied)) {
+                throw this.orderAccessError();
+            }
+            signal.throwIfAborted();
+        } else {
+            await this.assertCachedOrderAccess(signal);
         }
     }
 
@@ -182,9 +208,9 @@ export class WebshopManager {
 
         const run = async (part: SyncPart, fetch: (onProgress: (progress: SyncProgress | null) => void) => Promise<void>) => {
             try {
-                await fetch((progress) => {
+                await this.trackOrderAccess(fetch((progress) => {
                     part.progress = progress;
-                });
+                }), signal);
             } finally {
                 part.isRunning = false;
             }
