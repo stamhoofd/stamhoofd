@@ -397,10 +397,10 @@ export class TableObjectFetcher<O extends { id: string }> {
         const allowCachedRead = this.objectFetcher.isOffline && !validateCount && this.totalCount !== 0;
         const recoverCount = () => {
             // A failed page has its own retry. Only restart for the count if the page succeeds.
-            if ((validateCount || this.isFirstPageCurrent) && !signal.aborted && !this.errorState && !this.retryTimer) {
+            if (!signal.aborted && !this.errorState && !this.retryTimer) {
                 if (pagePending) {
                     countFailed = true;
-                } else {
+                } else if (validateCount || this.isFirstPageCurrent) {
                     this.recoverGroupedPages();
                 }
             }
@@ -507,7 +507,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                 }
 
                 pagePending = false;
-                if (!stillCurrent || countFailed) {
+                if (!stillCurrent || (countFailed && (validateCount || validate))) {
                     this.recoverGroupedPages();
                     return;
                 }

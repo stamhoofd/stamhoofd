@@ -16,7 +16,7 @@ import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, get
 import type { UnsavedPaymentUpdate, WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress } from './syncProgress';
-import { countSyncItems, finishPageDownload, getNewItemsFilter, isSyncCancelled, SharedSync, SINGLE_FETCH_TIMEOUT_MS, withSyncRequest } from './syncProgress';
+import { countSyncItems, finishPageDownload, getNewItemsFilter, isSyncCancelled, SharedSync, SINGLE_FETCH_TIMEOUT_MS, throwSyncFailures, withSyncRequest } from './syncProgress';
 import { SyncState } from './SyncState';
 import { v4 as uuidv4 } from 'uuid';
 import type { WebshopTicketsRepo } from './WebshopTicketsRepo';
@@ -261,9 +261,7 @@ export class WebshopOrdersRepo {
                 failures.push(error);
             }
         }
-        if (failures.length) {
-            throw failures[0];
-        }
+        throwSyncFailures(failures);
     }
 
     private async verifyBatch(pending: Set<string>, markers: ReadonlyMap<string, string | null>, verified: Map<string, PrivateOrder>, signal?: AbortSignal, recovering = false) {
@@ -1223,7 +1221,7 @@ export class OrdersStore {
         const sortKey = sortItem.key + ' ' + direction;
         let entries: SortEntry[];
 
-        if (this.lastSorted && this.lastSorted.ids === ids && this.lastSorted.sortKey === sortKey && this.lastSorted.token === token) {
+        if (this.lastSorted && toRaw(this.lastSorted.ids) === toRaw(ids) && this.lastSorted.sortKey === sortKey && this.lastSorted.token === token) {
             entries = this.lastSorted.entries;
         } else {
             const [values] = await this.getIndexValuesForIds([sortItem.key], ids, token, new Set([signal]));

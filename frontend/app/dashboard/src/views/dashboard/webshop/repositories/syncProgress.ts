@@ -48,13 +48,16 @@ export function syncFailureKind(error: unknown) {
 /** Offline fallback is safe only when every failed operation allows it. */
 export async function waitForSync(...operations: Promise<void>[]) {
     const results = await Promise.allSettled(operations);
-    const failures = results.filter(result => result.status === 'rejected');
+    throwSyncFailures(results.filter(result => result.status === 'rejected').map(result => result.reason as unknown));
+}
+
+export function throwSyncFailures(failures: unknown[]) {
     if (failures.length) {
-        const failure = failures.find(result => isSyncAccessDenied(result.reason))
-            ?? failures.find(result => syncFailureKind(result.reason) === 'permanent')
-            ?? failures.find(result => syncFailureKind(result.reason) === 'temporary')
+        const failure = failures.find(isSyncAccessDenied)
+            ?? failures.find(error => syncFailureKind(error) === 'permanent')
+            ?? failures.find(error => syncFailureKind(error) === 'temporary')
             ?? failures[0];
-        throw failure.reason;
+        throw failure;
     }
 }
 

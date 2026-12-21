@@ -23,7 +23,7 @@ export enum WebshopSettingsKeys {
     OrdersPaymentRevision = 'ordersPaymentRevision',
 }
 
-type WebshopSettingsKey = `${WebshopSettingsKeys}`;
+type WebshopSettingsKey = `${WebshopSettingsKeys}` | `orderAccessDenied:${string}`;
 
 /**
  * Offline storage for webshop settings.

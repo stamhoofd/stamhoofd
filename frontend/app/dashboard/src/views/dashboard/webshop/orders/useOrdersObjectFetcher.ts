@@ -411,7 +411,14 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             receivedOrders = false;
             // Orders are committed per page, but 'fetched' is only sent after the final page.
             const lifetime = manager.syncSignal;
-            const ordersBeforeSync = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
+            const key = manager.orderAccessKey;
+            const [ordersBeforeSync, denied] = await Promise.all([
+                manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken),
+                key ? manager.settings.get<boolean>(key) : false,
+            ]);
+            if (denied) {
+                accessDenied ??= manager.orderAccessError();
+            }
 
             lifetime.throwIfAborted();
             // Counts and rows can join while the token is being read. A caller without
@@ -428,8 +435,12 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             // Only a failed foreground load needs an immediate manual retry.
             let throttle = background;
             try {
-                await manager.syncAll();
+                await manager.syncAll({ verifyOrderAccess: true });
                 lifetime.throwIfAborted();
+                if (key && denied) {
+                    await manager.settings.set(key, false);
+                    lifetime.throwIfAborted();
+                }
                 accessDenied = undefined;
                 const reconnected = this.isOffline;
                 // A scan PATCH can fail independently of an otherwise successful download.
@@ -459,6 +470,10 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     total = undefined;
                     this.isOffline = false;
                     this.lastInternetLoad = 0;
+                    if (key && !denied) {
+                        await manager.settings.set(key, true).catch(reportCaughtException('browser.dashboard.use_orders_object_fetcher'));
+                        lifetime.throwIfAborted();
+                    }
                     if (firstDenial && !destroyed && (background || hasLoadedRows)) {
                         // Abort pending local reads and clear the displayed rows and counts.
                         // The replacement query joins this rejection instead of using the cache.

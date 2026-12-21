@@ -1,13 +1,13 @@
 import { logs } from '@opentelemetry/api';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
-import { EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
-import { reportException } from '@stamhoofd/common-errors';
+import { ArrayDecoder, EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { SortItem, StamhoofdFilter, WebshopPreview } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { PrivateOrderWithTickets, PrivateWebshop, Version } from '@stamhoofd/structures';
+import { LimitedFilteredRequest, PaginatedResponseDecoder, PrivateOrderWithTickets, PrivateWebshop, Version, WebshopWithOrganization } from '@stamhoofd/structures';
 import { IndexBoxDecoder } from './IndexBox';
 import { filterNeedsTickets } from './orderTicketFilters';
 import type { OrderIndexedDBIndex } from './ordersIndexedDBSorters';
@@ -50,6 +50,7 @@ export class WebshopManager {
 
     private readonly context: SessionContext;
     private readonly webshopApiClient: WebshopApiClient;
+    readonly orderAccessKey: `orderAccessDenied:${string}` | undefined;
     readonly database: WebshopDatabase;
 
     // repos
@@ -82,6 +83,7 @@ export class WebshopManager {
     constructor(context: SessionContext, preview: WebshopPreview) {
         this.context = context;
         this.preview = preview;
+        this.orderAccessKey = context.user ? `orderAccessDenied:${context.user.id}` : undefined;
 
         const webshopId = preview.id;
         const database = new WebshopDatabase({ webshopId });
@@ -97,7 +99,28 @@ export class WebshopManager {
     /**
      * Download all updated tickets and orders, or join the running download.
      */
-    syncAll(): Promise<void> {
+    syncAll({ verifyOrderAccess = false } = {}): Promise<void> {
+        const download = this.downloadUpdates();
+        return verifyOrderAccess ? waitForSync(this.verifyOrderAccess(), download) : download;
+    }
+
+    orderAccessError() {
+        return new SimpleError({
+            code: 'permission_denied',
+            statusCode: 403,
+            message: 'Cannot read orders for this webshop',
+            human: $t('Je hebt geen toegang tot de bestellingen van deze webshop.'),
+        });
+    }
+
+    /** Order and ticket queries silently filter out webshops the user can no longer read. */
+    async verifyOrderAccess() {
+        if (!this.orderAccessKey || !await this.webshopApiClient.canRead(this.syncSignal)) {
+            throw this.orderAccessError();
+        }
+    }
+
+    private downloadUpdates(): Promise<void> {
         if (this.syncPromise) {
             return this.syncPromise;
         }
@@ -505,6 +528,19 @@ class WebshopApiClient {
     constructor({ context, webshopId }: { context: SessionContext; webshopId: string }) {
         this.context = context;
         this.webshopId = webshopId;
+    }
+
+    async canRead(signal: AbortSignal) {
+        const response = await withSyncRequest(signal, bag => this.context.authenticatedServer.request({
+            method: 'GET',
+            path: '/webshops',
+            query: new LimitedFilteredRequest({ filter: { id: this.webshopId }, limit: 1 }),
+            decoder: new PaginatedResponseDecoder(new ArrayDecoder(WebshopWithOrganization as Decoder<WebshopWithOrganization>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
+            shouldRetry: false,
+            owner: this,
+            bag,
+        }));
+        return response.data.results.some(item => item.id === this.webshopId);
     }
 
     async fetch(shouldRetry: boolean, signal: AbortSignal): Promise<PrivateWebshop> {
