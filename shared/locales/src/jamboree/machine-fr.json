@@ -2039,6 +2039,10 @@
     "original": "Enkel het huidige scoutsjaar",
     "translation": "Uniquement l’année scoute en cours"
   },
+  "%aGv": {
+    "original": "Wijzigingen die niet bij één eenheid horen",
+    "translation": "Modifications qui ne sont pas liées à une seule unité"
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw eenheid moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "Un administrateur principal de votre unité doit d'abord ajouter un expéditeur que vous pourrez utiliser pour envoyer un message."

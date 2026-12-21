@@ -126,9 +126,7 @@ export class GetRegistrationsEndpoint extends Endpoint<Params, Query, Body, Resp
                 if (!(await filterableRecordIds).has(recordId)) {
                     throw Context.auth.error({
                         message: 'No permissions to filter on record ' + recordId,
-                        human: $t(
-                            'Je kan enkel filteren op de antwoorden van de vragenlijsten van een groep die je kan bekijken',
-                        ),
+                        human: $t('%aGu'),
                     });
                 }
             },

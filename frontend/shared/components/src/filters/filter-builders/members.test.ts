@@ -696,7 +696,7 @@ describe('conditions of member data', () => {
     test('Geboortedatum does not offer Geboortejaar, but still reads a stored condition on it', () => {
         const [root] = getMemberFilterBuildersForInheritedRecords('birthDay');
 
-        expect(creatableNames(root)).not.toContain($t('Geboortejaar'));
+        expect(creatableNames(root)).not.toContain($t('%aGw'));
         expect(readFilter(root as GroupUIFilterBuilder, { birthYear: 2015 })).toBeInstanceOf(NumberUIFilter);
     });
 
@@ -712,7 +712,7 @@ describe('conditions of member data', () => {
     test('other member data still offers Geboortedatum, Geboortejaar, Leeftijd and Gender', () => {
         const names = creatableNames(getMemberFilterBuildersForInheritedRecords('address')[0]);
 
-        expect(names).toEqual(expect.arrayContaining([$t('%17w'), $t('Geboortejaar'), $t('%9S'), $t('%1d')]));
+        expect(names).toEqual(expect.arrayContaining([$t('%17w'), $t('%aGw'), $t('%9S'), $t('%1d')]));
     });
 
     test('Naam has the same structure as in the members table', () => {
@@ -747,17 +747,17 @@ describe('Persoonsgegevens filters of members', () => {
     test('list Geboortejaar between Geboortedatum and Leeftijd', () => {
         const { names } = setup({ organization: Organization.create({ name: 'Scouts Gent' }), platform: createPlatformWithBirthDay() });
 
-        expect(names).toEqual(expect.arrayContaining([$t('%17w'), $t('Geboortejaar'), $t('%9S')]));
-        expect(names.indexOf($t('Geboortejaar'))).toBe(names.indexOf($t('%17w')) + 1);
-        expect(names.indexOf($t('%9S'))).toBe(names.indexOf($t('Geboortejaar')) + 1);
+        expect(names).toEqual(expect.arrayContaining([$t('%17w'), $t('%aGw'), $t('%9S')]));
+        expect(names.indexOf($t('%aGw'))).toBe(names.indexOf($t('%17w')) + 1);
+        expect(names.indexOf($t('%9S'))).toBe(names.indexOf($t('%aGw')) + 1);
     });
 
     test('Geboortejaar starts on equals and filters on the birth year', () => {
         const { root } = setup({ organization: Organization.create({ name: 'Scouts Gent' }), platform: createPlatformWithBirthDay() });
-        const builder = findBuilder(root.builders, $t('Geboortejaar'), NumberFilterBuilder);
+        const builder = findBuilder(root.builders, $t('%aGw'), NumberFilterBuilder);
 
         expect(builder.icon).toBe('calendar');
-        expect(builder.description).toBe($t('Volgjaar indien ingesteld'));
+        expect(builder.description).toBe($t('%aGx'));
         expect(builder.keywords).toEqual([$t('%7w')]);
         const filter = builder.create();
         expect(filter.mode).toBe(UINumberFilterMode.Equals);

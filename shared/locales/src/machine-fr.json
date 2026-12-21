@@ -25515,6 +25515,26 @@
     "original": "Filtergroep",
     "translation": "Groupe de filtres"
   },
+  "%aGt": {
+    "original": "Wordt getoond naast de naam van deze standaard leeftijdsgroep, bijvoorbeeld in filters, en bij groepen van deze standaard leeftijdsgroep zonder eigen foto. Upload bij voorkeur een foto groter dan 200 x 200 pixels.",
+    "translation": "Cette photo s’affiche à côté du nom de ce groupe d’âge par défaut, par exemple dans les filtres, ainsi que pour les groupes de ce groupe d’âge par défaut qui n’ont pas leur propre photo. Importez de préférence une photo de plus de 200 x 200 pixels."
+  },
+  "%aGu": {
+    "original": "Je kan enkel filteren op de antwoorden van de vragenlijsten van een groep die je kan bekijken",
+    "translation": "Vous ne pouvez filtrer les réponses aux formulaires personnalisés que pour les groupes que vous pouvez consulter"
+  },
+  "%aGv": {
+    "original": "Wijzigingen die niet bij één vereniging horen",
+    "translation": "Modifications qui ne sont pas liées à une seule association"
+  },
+  "%aGw": {
+    "original": "Geboortejaar",
+    "translation": "Année de naissance"
+  },
+  "%aGx": {
+    "original": "Volgjaar indien ingesteld",
+    "translation": "Année de suivi si définie"
+  },
   "%aH": {
     "original": "Schuine tekst",
     "translation": "Texte en italique"

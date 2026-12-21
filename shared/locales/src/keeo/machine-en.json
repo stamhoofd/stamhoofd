@@ -2023,6 +2023,10 @@
     "original": "Enkel het huidige scoutsjaar",
     "translation": "Current scouting year only"
   },
+  "%aGv": {
+    "original": "Wijzigingen die niet bij één eenheid horen",
+    "translation": "Changes that aren't specific to a single unit"
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw eenheid moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "A main administrator of your unit must first add a sender that you can use before you can send a message."

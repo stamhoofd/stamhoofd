@@ -259,9 +259,9 @@ export function useRegisterItemFilterBuilders() {
                 },
             }),
             new NumberFilterBuilder({
-                name: $t('Geboortejaar'),
+                name: $t('%aGw'),
                 icon: 'calendar',
-                description: $t('Volgjaar indien ingesteld'),
+                description: $t('%aGx'),
                 keywords: [$t('%7w')],
                 key: 'birthYear',
                 wrapper: {
@@ -876,7 +876,7 @@ export function getAuditLogUIFilterBuilders(context: AuditLogFilterContext) {
             defaultOptions: [{
                 name: $t('%Zk7'),
                 value: null,
-                description: $t('Wijzigingen die niet bij één vereniging horen'),
+                description: $t('%aGv'),
             }],
         }));
     }

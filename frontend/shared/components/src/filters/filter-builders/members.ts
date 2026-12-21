@@ -1402,9 +1402,9 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
         }));
 
         all.push(new NumberFilterBuilder({
-            name: $t('Geboortejaar'),
+            name: $t('%aGw'),
             icon: 'calendar',
-            description: $t('Volgjaar indien ingesteld'),
+            description: $t('%aGx'),
             keywords: [$t('%7w')],
             key: 'birthYear',
             allowCreation: options.withoutProperty !== 'birthDay',

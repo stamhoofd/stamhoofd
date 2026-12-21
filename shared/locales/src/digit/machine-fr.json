@@ -1815,6 +1815,10 @@
     "original": "Groep van de inschrijving",
     "translation": "Groupe d'inscription"
   },
+  "%aGv": {
+    "original": "Wijzigingen die niet bij één groep horen",
+    "translation": "Modifications qui ne sont pas liées à un seul groupe"
+  },
   "%ad": {
     "original": "Een hoofdbeheerder van jouw groep moet eerst een afzender toevoegen die je kan gebruiken voor je een bericht kan versturen.",
     "translation": "Un administrateur principal de votre groupe doit d'abord ajouter un expéditeur que vous pouvez utiliser avant d'envoyer un message."

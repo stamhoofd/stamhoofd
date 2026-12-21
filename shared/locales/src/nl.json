@@ -7956,5 +7956,10 @@
   "%aGn": "Kleiner dan of gelijk aan",
   "%aGo": "Oplopend",
   "%aGp": "Bestellers kunnen deze vraag leeg laten.",
-  "%aGs": "Filtergroep"
+  "%aGs": "Filtergroep",
+  "%aGt": "Wordt getoond naast de naam van deze standaard leeftijdsgroep, bijvoorbeeld in filters, en bij groepen van deze standaard leeftijdsgroep zonder eigen foto. Upload bij voorkeur een foto groter dan 200 x 200 pixels.",
+  "%aGu": "Je kan enkel filteren op de antwoorden van de vragenlijsten van een groep die je kan bekijken",
+  "%aGv": "Wijzigingen die niet bij één vereniging horen",
+  "%aGw": "Geboortejaar",
+  "%aGx": "Volgjaar indien ingesteld"
 }

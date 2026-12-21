@@ -27,7 +27,7 @@
 
         <ImageInput v-model="squarePhoto" :title="$t('%Ls')" :resolutions="squarePhotoResolutions" :required="false" />
         <p class="style-description-small">
-            {{ $t('Wordt getoond naast de naam van deze standaard leeftijdsgroep, bijvoorbeeld in filters, en bij groepen van deze standaard leeftijdsgroep zonder eigen foto. Upload bij voorkeur een foto groter dan 200 x 200 pixels.') }}
+            {{ $t('%aGt') }}
         </p>
 
         <hr>
