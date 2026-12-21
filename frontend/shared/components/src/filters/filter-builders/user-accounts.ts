@@ -29,14 +29,14 @@ export function useGetUserAccountUIFilterBuilders() {
 
             simpleBooleanFilterFactory({
                 name: $t('%a9n'),
-                icon: 'user-admin-layer-1',
+                icon: 'privacy',
                 optionNames,
                 filterIfTrue: { hasOrganizationPermissions: true },
             }),
 
             simpleBooleanFilterFactory({
                 name: $t('%a9l'),
-                icon: 'user-admin-layer-1',
+                icon: 'privacy',
                 optionNames,
                 filterIfTrue: { hasPlatformPermissions: true },
             }),
@@ -46,7 +46,7 @@ export function useGetUserAccountUIFilterBuilders() {
             builders.push(
                 simpleBooleanFilterFactory({
                     name: $t('%aAB'),
-                    icon: 'user-admin-layer-1',
+                    icon: 'star',
                     optionNames,
                     filterIfTrue: { hasPlatformResponsibilities: true },
                 }),
