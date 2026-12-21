@@ -570,12 +570,6 @@ export class OrderActionBuilder {
             return;
         }
 
-        try {
-            await this.markAs(orders, OrderStatus.Deleted);
-            await this.webshopManager.orders.deleteFromDatabase(orders);
-        } catch (e) {
-            Toast.fromError(e).show();
-            return;
-        }
+        await this.markAs(orders, OrderStatus.Deleted);
     }
 }

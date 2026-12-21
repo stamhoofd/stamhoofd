@@ -616,7 +616,7 @@ function onDeleteOrders(_orders: PrivateOrder[]) {
     if (objectFetcher.isWaitingForInternet) {
         return;
     }
-    tableObjectFetcher.reset();
+    tableObjectFetcher.reset(true, true);
 }
 
 function onNewTickets(tickets: TicketPrivate[]) {

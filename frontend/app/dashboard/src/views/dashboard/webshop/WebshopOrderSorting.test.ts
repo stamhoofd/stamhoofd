@@ -2178,6 +2178,28 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each(['scan', 'seating'])('accepts the recovered payment offline after another tab verified it (%s)', async (view) => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        try {
+            vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+            vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+            await second.orders.fetchById(displayed.id);
+        } finally {
+            second.database.close();
+        }
+        expect(store.needsPaymentRefresh(displayed.id)).toBe(true);
+        const offline = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Offline'));
+        if (view === 'scan') {
+            expect((await manager.orders.get(displayed.id))?.id).toBe(displayed.id);
+        } else {
+            expect((await manager.getAllOrdersWithPatchedTickets()).map(order => order.id)).toEqual([displayed.id]);
+        }
+        expect(offline).not.toHaveBeenCalled();
+        expect(store.needsPaymentRefresh(displayed.id)).toBe(false);
+    });
+
     it('acknowledges only the recovered payment token when storage is full', async () => {
         const { manager, store, displayed } = await usePaymentSelection(true);
         const key = manager.database.databaseName + ':payment-refresh:' + displayed.id;

@@ -1,5 +1,6 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
+import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import type { TableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
@@ -11,6 +12,7 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { reactive } from 'vue';
 import { WebshopManager } from './WebshopManager';
+import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import WebshopOrdersView from './orders/WebshopOrdersView.vue';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
@@ -111,6 +113,67 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
         await expect.element(grouping).toHaveValue('');
         expect(options()).not.toContain(field);
     }
+});
+
+test.each([false, true])('deletes the searched order once and recounts the remaining orders (list: %s)', async (list) => {
+    const platform = Platform.create({});
+    if (list) {
+        platform.config.featureFlags.push('table-list-view');
+    }
+    const context = new SessionContext(null, platform);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
+    const preview = WebshopPreview.create({});
+    const manager = new WebshopManager(context, reactive(preview) as WebshopPreview);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    await page.viewport(1100, 800);
+    const orders = [1, 2].map(number => PrivateOrder.create({
+        id: crypto.randomUUID(), webshopId: preview.id, number, status: OrderStatus.Created,
+    }));
+    orders[0].data.customer.firstName = 'Louise';
+    const store = new OrdersStore({ database: manager.database });
+    await store.putAll(orders);
+    const props = { webshopManager: manager };
+    const present = vi.fn().mockResolvedValue(undefined);
+    render(WebshopOrdersView, {
+        props,
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                navigation_currentComponent: new ComponentWithProperties(WebshopOrdersView, props),
+                reactive_navigation_present: present,
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+    const table: ReturnType<typeof useTableObjectFetcher<PrivateOrderWithTickets>> = vi.mocked(useTableObjectFetcher).mock.results.at(-1)!.value;
+    await expect.poll(() => table.objects.length).toBe(2);
+    await page.getByRole('searchbox').fill('Louise');
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual([orders[0].id]);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    await expect.poll(() => table.totalCount).toBe(2);
+    const deleted = vi.fn();
+    manager.orders.eventBus.addListener(deleted, 'deleted', deleted);
+    onTestFinished(() => manager.orders.eventBus.removeListener(deleted));
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    onTestFinished(() => confirm.mockRestore());
+    vi.spyOn(manager, 'backgroundReloadWebshop').mockImplementation(() => {});
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const removed = orders[0].clone();
+    removed.status = OrderStatus.Deleted;
+    const submit = vi.spyOn(manager.orders.apiClient, 'putPatches').mockResolvedValueOnce([removed]);
+    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
+    await builder.deleteOrders([orders[0]]);
+    expect(submit).toHaveBeenCalledOnce();
+    expect.soft(deleted).toHaveBeenCalledOnce();
+    expect(await store.get(removed.id)).toBeUndefined();
+    await expect.poll(() => table.objects.length).toBe(0);
+    await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([1, 0]);
 });
 
 test.each(['payment', 'sync', 'quota'])('removes an unverified payment from the unpaid list (%s)', async (source) => {

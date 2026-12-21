@@ -206,7 +206,13 @@ export class WebshopOrdersRepo {
         for (const order of orders) {
             accepted.set(order.id, order);
         }
-        await this.verifyOrders(verify, accepted);
+        try {
+            await this.verifyOrders(verify, accepted);
+        } catch (error) {
+            // A new order awaiting verification can be missing from an otherwise complete cache.
+            await this.apiClient.state.setIncomplete();
+            throw error;
+        }
     }
 
     private async verifyOrders(verify: Map<string, string | null>, verified: Map<string, PrivateOrder>) {
@@ -376,7 +382,6 @@ export class WebshopOrdersRepo {
         sortItem?: SortItem & { key: OrderIndexedDBIndex | 'id' };
         after?: IDBValidKey | null;
     }): Promise<number> {
-        await this.store.acceptRecoveredPayments();
         const decoder = new IndexBoxDecoder(PrivateOrder as Decoder<PrivateOrder>);
 
         return await this.streamRaw({
@@ -410,6 +415,9 @@ export class WebshopOrdersRepo {
     },
     ): Promise<number> {
         try {
+            if (!options.openTransaction) {
+                await this.store.acceptRecoveredPayments();
+            }
             return await this.store.streamRaw<T>(options);
         } catch (e) {
             if (e instanceof CallbackError || e instanceof CompilerFilterError || options.signal?.aborted) {
@@ -1017,6 +1025,7 @@ export class OrdersStore {
     }
 
     async get(id: string): Promise<PrivateOrder | undefined> {
+        await this.acceptRecoveredPayment(id);
         await this.assertPaymentCurrent(id);
         return (await this.readOrder(id))?.order;
     }
@@ -1173,16 +1182,21 @@ export class OrdersStore {
         return this.database.unsavedPayments.has(id);
     }
 
-    /** Check shared acknowledgements before opening the readonly stream, which can run offline. */
+    /** Check acknowledgements before opening the read transaction so it includes the recovered data. */
     async acceptRecoveredPayments() {
-        for (const [id, pending] of this.database.unsavedPayments) {
-            if (!pending.token) {
-                continue;
-            }
-            const recovered = await Storage.keyValue.getItem(this.paymentInvalidationKey(id) + ':recovered');
-            if (recovered === pending.token && this.database.unsavedPayments.get(id) === pending) {
-                this.database.setUnsavedPayments(id, null);
-            }
+        for (const id of this.database.unsavedPayments.keys()) {
+            await this.acceptRecoveredPayment(id);
+        }
+    }
+
+    private async acceptRecoveredPayment(id: string) {
+        const pending = this.database.unsavedPayments.get(id);
+        if (!pending?.token) {
+            return;
+        }
+        const recovered = await Storage.keyValue.getItem(this.paymentInvalidationKey(id) + ':recovered');
+        if (recovered === pending.token && this.database.unsavedPayments.get(id) === pending) {
+            this.database.setUnsavedPayments(id, null);
         }
     }
 
@@ -1731,6 +1745,7 @@ export class OrdersStore {
     }
 
     async getAllRaw(stalePayments?: Set<string>): Promise<any []> {
+        await this.acceptRecoveredPayments();
         const db = await this.database.get();
 
         const orders = await new Promise<StoredOrder[]>((resolve, reject) => {

@@ -43,7 +43,7 @@ test('recovers the remaining payment before publishing statistics after an empty
     expect(manager.database.unsavedPayments.has('b')).toBe(false);
 });
 
-test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing order', 'incomplete tickets', 'completed in another tab', 'tickets completed in another tab', 'tickets cleared in another tab', 'payment recovered in another tab', 'newer failed payment'])('only publishes complete offline statistics (%s)', async (scenario) => {
+test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing order', 'missing order after completed sync', 'incomplete tickets', 'completed in another tab', 'tickets completed in another tab', 'tickets cleared in another tab', 'payment recovered in another tab', 'newer failed payment'])('only publishes complete offline statistics (%s)', async (scenario) => {
     const context = new SessionContext(null, Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
@@ -61,11 +61,15 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
     const orders = ['a', 'b'].map((id, i) => PrivateOrder.create({
         id, number: i + 1, webshopId: preview.id, data: OrderData.create({ administrationFee: (i + 1) * 1_0000 }),
     }));
-    const missing = scenario === 'missing order';
+    const missing = scenario.startsWith('missing order');
     const completedElsewhere = scenario === 'completed in another tab';
     const ticketsCompletedElsewhere = scenario === 'tickets completed in another tab';
     const ticketsCleared = scenario === 'tickets cleared in another tab';
     if (missing) {
+        if (scenario === 'missing order after completed sync') {
+            await manager.orders.apiClient.state.setCompleted();
+            await manager.settings.set(WebshopSettingsKeys.TicketsSyncCompleted, true);
+        }
         await Storage.keyValue.setItem(manager.database.databaseName + ':payment-refresh:b', crypto.randomUUID());
     } else if (completedElsewhere || ticketsCompletedElsewhere || ticketsCleared) {
         const second = new WebshopManager(context, preview);
