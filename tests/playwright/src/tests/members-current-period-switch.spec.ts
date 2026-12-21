@@ -251,6 +251,41 @@ test.describe('Switching the current period from the members menu @members-perio
         await expect(visibleRows.filter({ hasText: names.currentPeriod })).toHaveCount(0);
     });
 
+    test('Huidige inschrijving in the registrations of a group of another period filters on the groups of that period', async ({ page }) => {
+        test.setTimeout(90_000);
+        const scenario = await seedScenario('current-registration');
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await openMembersMenu({ page, scenario });
+
+        await page.getByTestId('members-menu').locator('.footer button').first().click();
+        await page.getByTestId('context-menu-item-title').filter({ hasText: scenario.otherPeriodName }).click();
+        const menu = page.getByTestId('members-menu').filter({ visible: true }).last();
+        await menu.getByRole('button', { name: 'Andere tak' }).click();
+        await page.locator('.st-list-item', { hasText: 'Ingeschreven leden' }).first().click();
+
+        const rows = page.getByTestId('table').locator('[data-testid="table-row"]:visible');
+        await expect(rows).toHaveText([new RegExp(scenario.names.otherPeriod)]);
+
+        await page.locator('.input-with-buttons').getByRole('button', { name: 'Filter' }).click();
+        const sheet = page.locator('.positionable-sheet');
+        await sheet.getByRole('option', { name: /Bijhorend lid/ }).click();
+        const currentRegistration = sheet.getByRole('option', { name: /Huidige inschrijving/ });
+        await expect(currentRegistration).toContainText('Enkel het geselecteerde werkjaar');
+        await currentRegistration.click();
+        await sheet.getByRole('option', { name: 'Inschrijvingsgroep', exact: true }).click();
+        // Only the groups of the period of the table are offered
+        await expect(sheet.getByRole('option', { name: /Andere tak/ })).toBeVisible();
+        await expect(sheet.getByRole('option', { name: /Huidige tak/ })).toHaveCount(0);
+        await sheet.getByRole('option', { name: /Andere tak/ }).click();
+        await expect(async () => {
+            await page.keyboard.press('Escape');
+            await expect(sheet).toHaveCount(0, { timeout: 500 });
+        }).toPass();
+
+        await expect(page.getByTestId('filter-pill')).toContainText('huidige inschrijving');
+        await expect(rows).toHaveText([new RegExp(scenario.names.otherPeriod)]);
+    });
+
     test('on mobile it stays on the menu without opening an overview', async ({ page }) => {
         test.setTimeout(90_000);
         const scenario = await seedScenario('mobile');

@@ -347,6 +347,79 @@ describe('quick filters for a table with a part of the members of an organizatio
     });
 });
 
+describe('Huidige inschrijving relation filter', () => {
+    const platform = createPlatform();
+    const organization = Organization.create({ name: 'Scouts Gent' });
+    const currentPeriodId = organization.period.period.id;
+
+    function getCurrentRegistration({ scope, userMode = 'organization' }: { scope: MemberTableScope; userMode?: 'organization' | 'platform' }) {
+        TestUtils.setEnvironment('userMode', userMode);
+        const { root, builders } = userMode === 'platform'
+            ? getFilterBuilders({ platform, organization: null, app: 'admin', scope })
+            : getFilterBuilders({ platform, organization, app: 'dashboard', scope });
+        return { root, builders, currentRegistration: findBuilder(builders, $t('%c0'), GroupUIFilterBuilder) };
+    }
+
+    function buildAgeGroupFilter(currentRegistration: GroupUIFilterBuilder) {
+        const relationFilter = currentRegistration.create();
+        const groupFilter = findBuilder(currentRegistration.builders, $t('%14Z'), RelationFilterBuilder).create();
+        groupFilter.values = [{ name: 'Welpen', value: 'group-1' }];
+        relationFilter.filters = [groupFilter];
+        return relationFilter.build()!;
+    }
+
+    test('in a table of a past period, filters on and lists the groups of that period and reads back', () => {
+        const { root, currentRegistration } = getCurrentRegistration({ scope: { type: 'registered', periodId: 'past-period' } });
+
+        expect(findBuilder(currentRegistration.builders, $t('%14Z'), RelationFilterBuilder).relationFetcher.filter).toHaveProperty('periodId', 'past-period');
+        expect(findBuilder(currentRegistration.builders, $t('%1IQ'), RelationFilterBuilder).relationFetcher.filter).toHaveProperty('periodId', 'past-period');
+        expect(findBuilder(currentRegistration.builders, $t('%1IR'), RelationFilterBuilder).relationFetcher.filter).toEqual({ group: { $elemMatch: { periodId: 'past-period' } } });
+
+        const filter = buildAgeGroupFilter(currentRegistration);
+        expect(filter).toEqual({
+            registrations: {
+                $elemMatch: {
+                    $and: [
+                        { groupId: { $: '$rel', name: 'Welpen', value: 'group-1', type: GroupType.Membership } },
+                        { periodId: 'past-period' },
+                    ],
+                },
+            },
+        });
+        expect(readFilter(root, filter).builder).toBe(currentRegistration);
+        expect(currentRegistration.description).toBe($t('Enkel het geselecteerde werkjaar'));
+    });
+
+    test.each([
+        { label: 'every member', scope: { type: 'all' } as MemberTableScope },
+        { label: 'an activity, which has no period', scope: { type: 'limited', periodId: null } as MemberTableScope },
+        { label: 'the current period', scope: { type: 'registered', periodId: currentPeriodId } as MemberTableScope },
+    ])('in a table with $label, uses the current period', ({ scope }) => {
+        const { currentRegistration } = getCurrentRegistration({ scope });
+        expect(findBuilder(currentRegistration.builders, $t('%14Z'), RelationFilterBuilder).relationFetcher.filter).toHaveProperty('periodId', currentPeriodId);
+        expect(buildAgeGroupFilter(currentRegistration)).toHaveProperty('registrations.$elemMatch.$and.1', { periodId: currentPeriodId });
+        expect(currentRegistration.description).toBe($t('Enkel het huidige werkjaar'));
+    });
+
+    test('in a table of the current period of an organization on the platform, which differs from the platform period, says the current year', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        expect(currentPeriodId).not.toBe(platform.period.id);
+        const { builders } = getFilterBuilders({ platform, organization, app: 'dashboard', scope: { type: 'registered', periodId: currentPeriodId } });
+        const currentRegistration = findBuilder(builders, $t('%c0'), GroupUIFilterBuilder);
+        expect(currentRegistration.wrapper).toHaveProperty('registrations.$elemMatch.$and.1', { periodId: currentPeriodId });
+        expect(currentRegistration.description).toBe($t('Enkel het huidige werkjaar'));
+    });
+
+    test('in a platform table of a past period, filters on that period', () => {
+        const { currentRegistration } = getCurrentRegistration({ scope: { type: 'limited', periodId: 'past-period' }, userMode: 'platform' });
+        const relationFilter = currentRegistration.create();
+        const ageGroupFilter = findBuilder(currentRegistration.builders, $t('%wI'), MultipleChoiceFilterBuilder).create();
+        ageGroupFilter.selectedOptions = [ageGroupFilter.builder.multipleChoiceOptions[0]];
+        relationFilter.filters = [ageGroupFilter];
+        expect(relationFilter.build()).toHaveProperty('registrations.$elemMatch.$and.1', { periodId: 'past-period' });
+    });
+});
+
 describe('getMemberTableScope', () => {
     const empty = { customFilter: null, group: null, category: null, periodId: null, hasOrganization: true };
 

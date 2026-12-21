@@ -81,5 +81,9 @@ describe('member filters in the registrations table', () => {
         expect(findRelationBuilder(builders, '%wH').relationFetcher.filter).toHaveProperty('periodId', 'past-period');
         expect(findRelationBuilder(builders, '%1IQ').relationFetcher.filter).toHaveProperty('periodId', 'past-period');
         expect(findRelationBuilder(builders, '%1IR').relationFetcher.filter).toEqual({ group: { $elemMatch: { periodId: 'past-period' } } });
+
+        const currentRegistration = findGroupBuilder(builders, '%c0');
+        expect(findRelationBuilder(currentRegistration.builders, '%14Z').relationFetcher.filter).toHaveProperty('periodId', 'past-period');
+        expect(currentRegistration.wrapper).toHaveProperty('registrations.$elemMatch.$and.1', { periodId: 'past-period' });
     });
 });
