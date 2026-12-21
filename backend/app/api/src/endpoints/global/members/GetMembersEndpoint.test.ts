@@ -63,6 +63,7 @@ import { GetMembersEndpoint } from './GetMembersEndpoint.js';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { initPlatformRecordCategory } from '../../../../tests/init/initPlatformRecordCategory.js';
 import { SessionService } from '../../../services/SessionService.js';
+import { Formatter } from '@stamhoofd/utility';
 
 const baseUrl = '/members';
 const endpoint = new GetMembersEndpoint();
@@ -4126,6 +4127,18 @@ describe('Endpoint.GetMembersEndpoint', () => {
         let withoutAge: MemberResponsibility;
         let originalResponsibilities: MemberResponsibility[];
 
+        // Whether a member reached the age of a responsibility depends on today's date in Brussels, which is a day
+        // ahead of UTC from 23:00 or 22:00 UTC. Run at 23:30 UTC, so that hour is always covered.
+        beforeAll(() => {
+            const now = new Date();
+            now.setUTCHours(23, 30, 0, 0);
+            vi.useFakeTimers({ now, toFake: ['Date'], shouldAdvanceTime: true });
+        });
+
+        afterAll(() => {
+            vi.useRealTimers();
+        });
+
         beforeAll(async () => {
             const platform = await Platform.getForEditing();
             originalResponsibilities = platform.config.responsibilities;
@@ -4147,18 +4160,17 @@ describe('Endpoint.GetMembersEndpoint', () => {
 
         const responsibilityStart = new Date(2024, 0, 1);
 
-        /** The birth day of a member that turns `age` in `inDays` days. */
+        /** The birth day of a member that turns `age` in `inDays` days, counted in Brussels like the API does. */
         function birthDayOfSomeoneTurning(
             age: number,
             inDays: number,
         ): { year: number; month: number; day: number } {
-            const date = new Date();
-            date.setDate(date.getDate() + inDays);
+            const date = Formatter.luxon().plus({ days: inDays });
 
             return {
-                year: date.getFullYear() - age,
-                month: date.getMonth() + 1,
-                day: date.getDate(),
+                year: date.year - age,
+                month: date.month,
+                day: date.day,
             };
         }
 
