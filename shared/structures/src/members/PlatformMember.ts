@@ -705,7 +705,6 @@ export class PlatformRegistration extends Registration {
             return this.member.cacheMap.missingData;
         }
 
-        const base: string[] = [];
         const scope = {
             scopeGroups: [this.group],
             checkPermissions: options?.checkPermissions,
@@ -713,52 +712,7 @@ export class PlatformRegistration extends Registration {
         };
 
         const member = this.member;
-        const details = this.member.member.details;
-
-        // Check missing information
-        if (!details.phone && member.isPropertyRequired('phone', scope)) {
-            base.push($t('%zY'));
-        }
-
-        if (!details.email && member.isPropertyRequired('emailAddress', scope)) {
-            base.push($t('%zZ'));
-        }
-
-        if (!details.address && member.isPropertyRequired('address', scope)) {
-            base.push($t('%19P'));
-        }
-
-        if (!details.birthDay && member.isPropertyRequired('birthDay', scope)) {
-            base.push($t('%za'));
-        }
-
-        if (
-            !details.nationalRegisterNumber &&
-            member.isPropertyRequired('nationalRegisterNumber', scope)
-        ) {
-            base.push($t('%19Q'));
-        } else {
-            if (
-                member.isPropertyRequired('parents', scope) &&
-                member.isPropertyRequired('parents.nationalRegisterNumber', scope) &&
-                !member.hasRequiredParentNationalRegisterNumbers
-            ) {
-                base.push($t('%zb'));
-            }
-        }
-
-        if (member.isPropertyRequired('parents', scope)) {
-            if (details.parents.length === 0) {
-                base.push($t('%zc'));
-            }
-        }
-
-        if (
-            details.emergencyContacts.length === 0 &&
-            member.isPropertyRequired('emergencyContacts', scope)
-        ) {
-            base.push($t('%zd'));
-        }
+        const base = member.getMissingRequiredProperties(scope, this.member.member.details);
 
         const { categories: enabledCategories } = member.getEnabledRecordCategories(scope);
 
@@ -1344,6 +1298,66 @@ export class PlatformMember implements ObjectWithRecords {
             return false;
         }
         return def.isRequired(this);
+    }
+
+    /**
+     * Names of the member properties (phone, address, parents...) that are required in the scope, but still empty.
+     * Uses the patched details by default.
+     */
+    getMissingRequiredProperties(
+        scope: {
+            checkPermissions?: { user: UserWithMembers; level: PermissionLevel };
+            scopeGroups?: Group[] | null;
+        },
+        details: MemberDetails = this.patchedMember.details,
+    ): string[] {
+        const missing: string[] = [];
+
+        if (!details.phone && this.isPropertyRequired('phone', scope)) {
+            missing.push($t('%zY'));
+        }
+
+        if (!details.email && this.isPropertyRequired('emailAddress', scope)) {
+            missing.push($t('%zZ'));
+        }
+
+        if (!details.address && this.isPropertyRequired('address', scope)) {
+            missing.push($t('%19P'));
+        }
+
+        if (!details.birthDay && this.isPropertyRequired('birthDay', scope)) {
+            missing.push($t('%za'));
+        }
+
+        if (
+            !details.nationalRegisterNumber &&
+            this.isPropertyRequired('nationalRegisterNumber', scope)
+        ) {
+            missing.push($t('%19Q'));
+        } else {
+            if (
+                this.isPropertyRequired('parents', scope) &&
+                this.isPropertyRequired('parents.nationalRegisterNumber', scope) &&
+                !this.hasRequiredParentNationalRegisterNumbers
+            ) {
+                missing.push($t('%zb'));
+            }
+        }
+
+        if (this.isPropertyRequired('parents', scope)) {
+            if (details.parents.length === 0) {
+                missing.push($t('%zc'));
+            }
+        }
+
+        if (
+            details.emergencyContacts.length === 0 &&
+            this.isPropertyRequired('emergencyContacts', scope)
+        ) {
+            missing.push($t('%zd'));
+        }
+
+        return missing;
     }
 
     isPropertyRequired(

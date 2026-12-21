@@ -970,10 +970,14 @@ export class RegisterItem implements ObjectWithRecords {
      * Whether there is something to choose when registering: a price, or an option in a menu.
      */
     get hasChoices() {
-        if (this.getFilteredPrices().length > 1) {
-            return true;
-        }
-        return this.getFilteredOptionMenus().some(
+        return this.getFilteredPrices().length > 1 || this.getMenusWithChoice().length > 0;
+    }
+
+    /**
+     * Option menus where something can be chosen (a single choice menu with only one option has nothing to choose)
+     */
+    private getMenusWithChoice() {
+        return this.getFilteredOptionMenus().filter(
             (menu) => menu.multipleChoice || this.getFilteredOptions(menu).length > 1,
         );
     }
@@ -984,9 +988,7 @@ export class RegisterItem implements ObjectWithRecords {
      */
     getSingleChoice(): RegisterItemSingleChoice | null {
         const prices = this.getFilteredPrices();
-        const menus = this.getFilteredOptionMenus().filter(
-            (menu) => menu.multipleChoice || this.getFilteredOptions(menu).length > 1,
-        );
+        const menus = this.getMenusWithChoice();
 
         if (prices.length > 1) {
             return menus.length === 0 ? { type: 'price', prices } : null;

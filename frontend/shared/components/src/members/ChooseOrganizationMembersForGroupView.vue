@@ -238,9 +238,9 @@ async function goToCheckout() {
             return; // Errors, don't continue
         }
 
-        const incompleteMembers = props.checkout.cart.items
+        const incompleteMembers = Formatter.uniqueArray(props.checkout.cart.items
             .filter(item => getRegisterItemMissingData(item, context.value).length > 0)
-            .map(item => item.member.patchedMember.name);
+            .map(item => item.member.patchedMember.name));
 
         if (incompleteMembers.length > 0) {
             throw new SimpleError({

@@ -18,6 +18,7 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { useContext } from '#hooks/useContext.ts';
 import { loadFamilyIfNeeded } from '#members/hooks/useLoadFamily.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { GroupOption, GroupPrice, RegisterItem, RegisterItemSingleChoice } from '@stamhoofd/structures';
 import { RegisterItemOption } from '@stamhoofd/structures';
@@ -69,7 +70,13 @@ async function setPrice(id: string) {
     }
     if (price.bundleDiscounts.size > 0) {
         // Bundle discounts depend on the registrations of the whole family
-        await loadFamilyIfNeeded({ member: props.item.member, context: context.value, owner }, { shouldRetry: false });
+        try {
+            await loadFamilyIfNeeded({ member: props.item.member, context: context.value, owner }, { shouldRetry: false });
+        } catch (e) {
+            // The dropdown goes back to the current price, because the model did not change
+            Toast.fromError(e).show();
+            return;
+        }
     }
     props.item.groupPrice = price;
     afterChange();

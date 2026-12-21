@@ -77,6 +77,7 @@ const props = withDefaults(defineProps<{
     /**
      * pill looks like a filter pill and is as wide as the selected option, for a choice inside a list row.
      * The native select lies invisibly on top, so phones still open their own picker and iOS does not zoom.
+     * Set it once: the variant can not change after the dropdown is shown.
      */
     variant?: 'default' | 'pill';
     dataTestid?: string;
@@ -131,7 +132,8 @@ function syncPill() {
     if (!element) {
         return;
     }
-    // Vue keeps the bound value of an option in _value, also when it is not a string
+    // Vue keeps the bound value of an option in _value (an internal of Vue's runtime-dom, also used by its v-model on a select),
+    // also when it is not a string. The pill tests fail when this changes.
     const options = Array.from(element.options);
     const index = options.findIndex(option => ('_value' in option ? (option as HTMLOptionElement & { _value: unknown })._value : option.value) === model.value);
     if (index !== -1 && element.selectedIndex !== index) {

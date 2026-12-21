@@ -48,6 +48,7 @@ import { computed } from 'vue';
 import { registerItemNeedsInput } from '#members/checkout/registerItemInput.ts';
 import { useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
 import { loadFamilyIfNeeded } from '#members/hooks/useLoadFamily.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useAppContext } from '#context/appContext.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
@@ -146,13 +147,17 @@ async function select({ showChoices }: { showChoices: boolean }) {
         return;
     }
 
-    if (item.groupPrice.bundleDiscounts.size > 0) {
-        // Bundle discounts depend on the registrations of the whole family
-        await loadFamilyIfNeeded({ member: props.member, context: context.value, owner }, { shouldRetry: false });
+    try {
+        if (item.groupPrice.bundleDiscounts.size > 0) {
+            // Bundle discounts depend on the registrations of the whole family
+            await loadFamilyIfNeeded({ member: props.member, context: context.value, owner }, { shouldRetry: false });
+        }
+        props.checkout.add(item);
+    } catch (e) {
+        Toast.fromError(e).show();
+    } finally {
+        props.member.family.pendingRegisterItems = [];
     }
-
-    props.member.family.pendingRegisterItems = [];
-    props.checkout.add(item);
 }
 
 async function toggleRow() {

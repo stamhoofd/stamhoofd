@@ -1,6 +1,7 @@
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { RegisterItem } from '@stamhoofd/structures';
 import { RecordCategory } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { EditMemberStep } from '../classes/MemberStepManager';
 import { MemberStepManager } from '../classes/MemberStepManager';
 import { getAllMemberSteps } from '../classes/steps/getAllMemberSteps';
@@ -21,13 +22,32 @@ function getMissingMemberDataSteps(item: RegisterItem, manager: MemberStepManage
 }
 
 /**
- * Names of the member data that is still missing for this item.
- * Missing answers to the questionnaires of the group are already reported by the validation of the cart.
+ * Names of the required member data that is still missing for this item, for the same members as getMissingMemberDataSteps.
+ * Only required data counts: admins can save the optional steps (such as UiTPAS or financial support) without an answer,
+ * and those should never block the cart. Missing answers to the questionnaires of the group are already reported by the validation of the cart.
  * The item needs to be in the cart or in `pendingRegisterItems`.
  */
 export function getRegisterItemMissingData(item: RegisterItem, context: SessionContext): string[] {
-    const manager = new MemberStepManager(context, item.member, [], () => {});
-    return getMissingMemberDataSteps(item, manager).map(step => step.getName(manager));
+    if (item.member.family.checkout.isAdminFromSameOrganization) {
+        return [];
+    }
+    const member = item.member;
+    const scope = {
+        scopeGroups: [item.group],
+        scopeOrganization: item.organization,
+        // Only data that the current user is allowed to fill in
+        checkPermissions: context.user ? { user: context.user, level: PermissionLevel.Write } : undefined,
+    };
+    const missing = member.getMissingRequiredProperties(scope);
+
+    for (const category of member.getEnabledRecordCategories(scope).categories) {
+        try {
+            category.validate(member);
+        } catch {
+            missing.push(category.name.toString());
+        }
+    }
+    return missing;
 }
 
 /**

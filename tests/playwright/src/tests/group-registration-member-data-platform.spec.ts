@@ -29,7 +29,7 @@ import {
     TranslatedString,
 } from '@stamhoofd/structures';
 import { DashboardTab, TableHelper, TestMembers, TestOrganizations, WorkerData } from '../helpers/index.js';
-import type { YouthOrganization1Context } from '../helpers/index.js';
+import type { Pages, YouthOrganization1Context } from '../helpers/index.js';
 
 function daysFromNow(days: number) {
     const date = new Date();
@@ -75,10 +75,9 @@ test.describe('Group registrations @group-registration-member-data', () => {
     });
 
     /**
-     * A local group registers its members for an activity of another organization. The activity requires
-     * emergency contacts, so the admin has to fill them in, just like a member that registers itself.
+     * An activity of another organization (such as the national organization) that local groups can register their members for.
      */
-    test('asks the data that the activity requires when registering an existing member', async ({ page, pages }) => {
+    async function createNationalActivity(options: { requireEmergencyContacts: boolean }) {
         const runId = `${WorkerData.id}-${Date.now()}`;
 
         const nationalOrganization = await new OrganizationFactory({
@@ -106,7 +105,9 @@ test.describe('Group registrations @group-registration-member-data', () => {
         group.settings.allowRegistrationsByOrganization = true;
         group.settings.registrationStartDate = null;
         group.settings.registrationEndDate = daysFromNow(20);
-        group.settings.recordsConfiguration.emergencyContacts = new PropertyFilter(null, {});
+        if (options.requireEmergencyContacts) {
+            group.settings.recordsConfiguration.emergencyContacts = new PropertyFilter(null, {});
+        }
         await group.save();
 
         const event = await new EventFactory({
@@ -121,6 +122,26 @@ test.describe('Group registrations @group-registration-member-data', () => {
         group.settings.requirePlatformMembershipOn = null;
         await group.save();
 
+        return { group, event };
+    }
+
+    async function openActivityMemberSearch(page: Page, pages: Pages, eventName: string) {
+        expect(await pages.dashboard.openOrganizationDashboard({ organizationUri: organization.uri })).toBe('dashboard');
+        await pages.dashboard.openTab(DashboardTab.Events);
+        await page.locator('#settings-view .st-list-item:visible h3 span').filter({ hasText: eventName }).click();
+        await page.locator('.st-list-item:visible h2').filter({ hasText: 'Handmatig leden inschrijven' }).click();
+        await page.getByRole('button', { name: 'Zoek bestaande leden' }).click();
+        // By title, because the registration flow opens other views on top of it
+        return page.getByTestId('save-view').filter({ hasText: 'Zoek bestaande leden voor' });
+    }
+
+    /**
+     * A local group registers its members for an activity of another organization. The activity requires
+     * emergency contacts, so the admin has to fill them in, just like a member that registers itself.
+     */
+    test('asks the data that the activity requires when registering an existing member', async ({ page, pages }) => {
+        const { event } = await createNationalActivity({ requireEmergencyContacts: true });
+
         const member = await TestMembers.defaultMemberFromId({
             id: 1,
             organization,
@@ -130,13 +151,7 @@ test.describe('Group registrations @group-registration-member-data', () => {
         await member.save();
         const memberName = `${member.details.firstName} ${member.details.lastName}`;
 
-        expect(await pages.dashboard.openOrganizationDashboard({ organizationUri: organization.uri })).toBe('dashboard');
-        await pages.dashboard.openTab(DashboardTab.Events);
-        await page.locator('#settings-view .st-list-item:visible h3 span').filter({ hasText: event.name }).click();
-        await page.locator('.st-list-item:visible h2').filter({ hasText: 'Handmatig leden inschrijven' }).click();
-        await page.getByRole('button', { name: 'Zoek bestaande leden' }).click();
-
-        const searchView = lastView(page);
+        const searchView = await openActivityMemberSearch(page, pages, event.name);
 
         await memberRow(searchView, memberName).locator('label.checkbox').click();
 
@@ -148,6 +163,44 @@ test.describe('Group registrations @group-registration-member-data', () => {
 
         await test.step('should ask the emergency contacts that the activity requires', async () => {
             await expect(page.locator('h1[will-mark-reviewed]:visible').filter({ hasText: /^Noodcontactpersonen$/ })).toBeVisible();
+        });
+    });
+
+    /**
+     * Optional member data (UiTPAS, financial support) is asked, but an admin can skip it. It never blocks the registrations.
+     */
+    test('confirms a group registration when optional member data is left empty', async ({ page, pages }) => {
+        organization.meta.recordsConfiguration.financialSupport = true;
+        organization.meta.recordsConfiguration.uitpasNumber = new PropertyFilter(null, null);
+        await organization.save();
+
+        const { event } = await createNationalActivity({ requireEmergencyContacts: false });
+        const member = await TestMembers.defaultMemberFromId({ id: 1, organization, group: organizationContext.groups.bevers });
+        const memberName = `${member.details.firstName} ${member.details.lastName}`;
+
+        const searchView = await openActivityMemberSearch(page, pages, event.name);
+        const checkbox = memberRow(searchView, memberName).locator('input[type="checkbox"]');
+        await memberRow(searchView, memberName).locator('label.checkbox').click();
+
+        await test.step('should go through the optional steps without filling them in', async () => {
+            await expect(page.locator('.register-item-view')).toBeVisible();
+            for (let step = 0; step < 6 && !(await checkbox.isChecked()); step++) {
+                await page.getByTestId('save-button').last().click();
+                await page.waitForTimeout(500);
+            }
+            await expect(checkbox).toBeChecked();
+        });
+
+        await searchView.getByTestId('save-button').click();
+
+        await test.step('should continue to the checkout without missing data', async () => {
+            const cartView = lastView(page);
+            await expect(cartView.getByTestId('register-item-row').filter({ hasText: memberName })).toBeVisible();
+            await expect(cartView.getByTestId('register-item-missing-data')).toHaveCount(0);
+            await cartView.getByTestId('save-button').click();
+            // The next step of a group registration: the invoice details of the paying group
+            await expect(page.locator('h1:visible').filter({ hasText: 'Facturatiegegevens' })).toBeVisible();
+            await expect(page.locator('.error-box').filter({ hasText: 'Vul eerst de ontbrekende gegevens aan' })).toHaveCount(0);
         });
     });
 
