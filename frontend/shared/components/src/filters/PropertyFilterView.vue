@@ -12,7 +12,7 @@
         </p>
 
         <p v-if="parentConfiguration && editingConfiguration" class="warning-box">
-            {{ $t('Je kan de standaardinstelling enkel uitbreiden: wie de vraag daardoor al krijgt of moet invullen, blijft dat doen.') }}
+            {{ $t('%1Ir') }}
         </p>
 
         <PropertyFilterInput v-model="editingConfiguration" :builder="builder" :default-configuration="parentConfiguration" :texts="texts" :validator="errors.validator" />

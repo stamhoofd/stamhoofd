@@ -173,7 +173,7 @@ describe('useUIFilterInUrl', () => {
         const initial = root.fromFilter({ age: { $gte: 12 } });
         const selected = setup(initial);
         expect(selected.value!.build()).toEqual(initial!.build());
-        expect(toastError).toHaveBeenCalledWith('De filter in de link is ongeldig en werd genegeerd');
+        expect(toastError).toHaveBeenCalledWith('We konden de filter in de link niet toepassen.');
         // The URL shows the filter that is used
         expect(writtenUrls).toEqual(['/leden/alle']);
     });

@@ -20,7 +20,7 @@ function renderRow(initial: boolean, props: Record<string, unknown> = {}) {
     const choice = ref('some');
     const screen = render(() => h(STCheckboxListItemDropdown, {
         'title': 'Optioneel',
-        'description': 'Leden kunnen verder zonder deze vragenlijst in te vullen.',
+        'description': 'Leden kunnen deze vragenlijst overslaan.',
         'dropdownLabel': 'Voor wie is deze vragenlijst optioneel?',
         options,
         ...props,
@@ -64,7 +64,7 @@ test('on a phone, shows the dropdown below the text at full width and the conten
     await import('@stamhoofd/scss/components/inputs.scss');
     expect(window.innerWidth).toBeLessThanOrEqual(450);
     const { screen } = renderRow(true);
-    const text = screen.getByText('Leden kunnen verder zonder deze vragenlijst in te vullen.').element().getBoundingClientRect();
+    const text = screen.getByText('Leden kunnen deze vragenlijst overslaan.').element().getBoundingClientRect();
     const select = screen.getByRole('combobox').element().getBoundingClientRect();
     const content = screen.getByTestId('content').element().getBoundingClientRect();
 

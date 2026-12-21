@@ -877,7 +877,7 @@ export function createMemberWithRegistrationsBlobFilterBuilderGroups({ organizat
             new GroupUIFilterBuilder({
                 name: $t('%c2'),
                 icon: 'links',
-                description: $t('Ook afgelopen functies'),
+                description: $t('Ook vroegere functies'),
                 builders: responsibilitiesFilters,
                 wrapper: {
                     responsibilities: {

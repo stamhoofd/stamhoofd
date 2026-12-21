@@ -20,7 +20,7 @@ const meta = {
         modelValue: true,
         choice: 'some',
         title: 'Optioneel',
-        description: 'Leden kunnen verder zonder deze vragenlijst in te vullen.',
+        description: 'Leden kunnen deze vragenlijst overslaan.',
         dropdownLabel: 'Voor wie is deze vragenlijst optioneel?',
         options,
         disabled: false,
@@ -81,7 +81,7 @@ const blockTemplate = `
             v-model="optionalChecked"
             v-model:choice="optional"
             title="Optioneel"
-            description="Leden kunnen verder zonder deze vragenlijst in te vullen."
+            description="Leden kunnen deze vragenlijst overslaan."
             dropdown-label="Voor wie is deze vragenlijst optioneel?"
             :options="options"
             :disabled="!deviating"
