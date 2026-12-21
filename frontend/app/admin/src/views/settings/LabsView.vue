@@ -8,6 +8,17 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
+        <template v-if="context.auth.hasPlatformFullAccess()">
+            <hr>
+            <STTitle :level="2">
+                {{ $t('Versleuteling') }}
+            </STTitle>
+
+            <STList>
+                <SecurityKeysListItem />
+            </STList>
+        </template>
+
         <hr>
         <h2>{{ $t('%Zhg') }}</h2>
 
@@ -152,6 +163,8 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
+import SecurityKeysListItem from '@stamhoofd/components/security-keys/SecurityKeysListItem.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import { usePatchPlatform } from '@stamhoofd/components/hooks/usePatchPlatform.ts';

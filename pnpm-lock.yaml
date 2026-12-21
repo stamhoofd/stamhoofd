@@ -2213,6 +2213,9 @@ importers:
       '@stamhoofd/common-networking':
         specifier: workspace:*
         version: link:../../../packages/common/networking
+      '@stamhoofd/encryption':
+        specifier: workspace:*
+        version: link:../../../shared/encryption
       '@stamhoofd/frontend-application':
         specifier: workspace:*
         version: link:../application
