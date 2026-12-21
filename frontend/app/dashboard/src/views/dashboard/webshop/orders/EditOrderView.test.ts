@@ -9,7 +9,16 @@ import { WebshopManager } from '../WebshopManager';
 import { OrdersStore } from '../repositories/WebshopOrdersRepo';
 import EditOrderView from './EditOrderView.vue';
 
+function captureToasts() {
+    // Without a listener Toast.show retries later, potentially during the next test.
+    const toasts: Toast[] = [];
+    Toast.addListener(toasts, toast => toasts.push(toast));
+    onTestFinished(() => Toast.removeListener(toasts));
+    return toasts;
+}
+
 test('closes the editor after a stock refresh fails following a successful creation', async () => {
+    const toasts = captureToasts();
     const context = new SessionContext(Organization.create({}), Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     const manager = new WebshopManager(context, preview);
@@ -33,6 +42,7 @@ test('closes the editor after a stock refresh fails following a successful creat
     await expect.poll(() => dismiss.mock.calls.length).toBe(1);
     expect(submit).toHaveBeenCalledOnce();
     expect(submit.mock.calls[0][0].getPuts()).toHaveLength(1);
+    expect(toasts.map(toast => toast.icon)).toEqual(['success']);
 });
 
 test.each([true, false])('distinguishes a failed local refresh from a rejected order edit (saved: %s)', async (saved) => {
@@ -54,10 +64,8 @@ test.each([true, false])('distinguishes a failed local refresh from a rejected o
     vi.spyOn(manager, 'loadWebshop').mockResolvedValue(manager.webshop);
     vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
     const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValue(new DOMException('Full', 'QuotaExceededError'));
-    const toasts: Toast[] = [];
-    Toast.addListener(toasts, toast => toasts.push(toast));
+    const toasts = captureToasts();
     onTestFinished(async () => {
-        Toast.removeListener(toasts);
         write.mockRestore();
         validate.mockRestore();
         const key = manager.database.databaseName + ':payment-refresh:a';
@@ -81,11 +89,12 @@ test.each([true, false])('distinguishes a failed local refresh from a rejected o
     expect(submit.mock.calls[0][0].getPatches()).toHaveLength(1);
     if (saved) {
         await expect.poll(() => dismiss.mock.calls.length).toBe(1);
-        expect(toasts.at(-1)?.icon).toBe('warning yellow');
+        expect(toasts.map(toast => toast.icon)).toEqual(['warning yellow']);
         await expect(manager.orders.get(initialOrder.id)).rejects.toMatchObject({ code: 'loading_failed' });
     } else {
         await expect.element(save).toBeEnabled();
         expect(dismiss).not.toHaveBeenCalled();
         expect(write).not.toHaveBeenCalled();
+        expect(toasts).toHaveLength(0);
     }
 });
