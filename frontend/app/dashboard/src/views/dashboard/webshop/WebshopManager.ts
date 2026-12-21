@@ -383,6 +383,8 @@ export class WebshopManager {
     }
 
     private async streamOrderPage(options: OrderStreamOptions): Promise<number> {
+        await this.orders.acceptRecoveredPayments();
+        options.signal?.throwIfAborted();
         const db = await this.database.get();
         const openTransaction = db.transaction([OrdersStore.storeName, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');
         const decoder = new IndexBoxDecoder(PrivateOrderWithTickets as Decoder<PrivateOrderWithTickets>);

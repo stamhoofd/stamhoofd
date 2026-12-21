@@ -2178,8 +2178,8 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each(['scan', 'seating'])('accepts the recovered payment offline after another tab verified it (%s)', async (view) => {
-        const { manager, displayed, store } = await usePaymentSelection(true);
+    it.each(['scan', 'seating', 'list', 'export'])('accepts the recovered payment offline after another tab verified it (%s)', async (view) => {
+        const { manager, displayed, store, fetcher } = await usePaymentSelection(true);
         await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
         const second = new WebshopManager({} as SessionContext, manager.preview);
         try {
@@ -2193,6 +2193,10 @@ describe('Local webshop order sorting', () => {
         const offline = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Offline'));
         if (view === 'scan') {
             expect((await manager.orders.get(displayed.id))?.id).toBe(displayed.id);
+        } else if (view === 'list' || view === 'export') {
+            const sort = fetcher.extendSort!([{ key: 'status', order: ASC }, { key: 'number', order: ASC }]);
+            const page = await fetcher.fetch(new LimitedFilteredRequest({ sort, limit: 10 }), { bulk: view === 'export' });
+            expect(page.results.map(item => item.id)).toEqual([displayed.id]);
         } else {
             expect((await manager.getAllOrdersWithPatchedTickets()).map(order => order.id)).toEqual([displayed.id]);
         }
@@ -2405,7 +2409,7 @@ describe('Local webshop order sorting', () => {
                 expect(manager.database.unsavedPayments.has(displayed.id)).toBe(true);
                 vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockResolvedValueOnce();
                 await manager.orders.fetchAllUpdated();
-                const recover = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+                const recover = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Offline'));
                 const original = paymentActions(manager, platform).builder;
                 const exportAgain = vi.spyOn(original, 'exportToExcel').mockResolvedValue();
                 await original.getActions().find(item => item.icon === 'download')!.handle(selection(true));
@@ -2413,7 +2417,7 @@ describe('Local webshop order sorting', () => {
                 expect(exportAgain.mock.calls[0][0].map(order => order.openBalance)).toEqual([0]);
                 expect(manager.database.unsavedPayments.has(displayed.id)).toBe(false);
                 expect((await manager.orders.get(displayed.id))!.openBalance).toBe(0);
-                expect(recover).toHaveBeenCalledExactlyOnceWith(displayed.id);
+                expect(recover).not.toHaveBeenCalled();
             }
         } finally {
             second.database.close();

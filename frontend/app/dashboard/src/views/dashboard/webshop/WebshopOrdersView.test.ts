@@ -115,7 +115,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
     }
 });
 
-test.each([false, true])('deletes the searched order once and recounts the remaining orders (list: %s)', async (list) => {
+test.each([false, true, 'rejected'] as const)('deletes the searched order only after server confirmation (%s)', async (list) => {
     const platform = Platform.create({});
     if (list) {
         platform.config.featureFlags.push('table-list-view');
@@ -166,11 +166,23 @@ test.each([false, true])('deletes the searched order once and recounts the remai
     vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
     const removed = orders[0].clone();
     removed.status = OrderStatus.Deleted;
-    const submit = vi.spyOn(manager.orders.apiClient, 'putPatches').mockResolvedValueOnce([removed]);
+    const submit = vi.spyOn(manager.orders.apiClient, 'putPatches');
+    if (list === 'rejected') {
+        submit.mockRejectedValueOnce(new Error('Deletion refused'));
+    } else {
+        submit.mockResolvedValueOnce([removed]);
+    }
     const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
     await builder.deleteOrders([orders[0]]);
     expect(submit).toHaveBeenCalledOnce();
-    expect.soft(deleted).toHaveBeenCalledOnce();
+    if (list === 'rejected') {
+        expect(deleted).not.toHaveBeenCalled();
+        expect((await store.get(removed.id))?.status).toBe(OrderStatus.Created);
+        expect(table.objects.map(item => item.id)).toEqual([removed.id]);
+        expect([table.totalCount, table.totalFilteredCount]).toEqual([2, 1]);
+        return;
+    }
+    expect(deleted).toHaveBeenCalledOnce();
     expect(await store.get(removed.id)).toBeUndefined();
     await expect.poll(() => table.objects.length).toBe(0);
     await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([1, 0]);

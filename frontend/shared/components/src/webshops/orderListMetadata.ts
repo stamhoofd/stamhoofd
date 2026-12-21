@@ -31,7 +31,7 @@ export const orderStatusGroup = {
 
 // A translated label can be shared by different methods. Keep those groups distinct.
 function byName<Key extends string>(getName: (key: Key) => string) {
-    return (a: Key, b: Key) => getName(a).localeCompare(getName(b)) || a.localeCompare(b);
+    return (a: Key, b: Key) => a === b ? 0 : getName(a).localeCompare(getName(b)) || a.localeCompare(b);
 }
 
 export const compareCheckoutMethods = byName<CheckoutMethodType>(key => CheckoutMethodTypeHelper.getName(key));

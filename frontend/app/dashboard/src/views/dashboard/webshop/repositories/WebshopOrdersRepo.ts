@@ -535,7 +535,15 @@ export class WebshopOrdersRepo {
         return unresolved;
     }
 
+    /** Call before opening a shared transaction that includes tickets and orders. */
+    async acceptRecoveredPayments() {
+        await this.store.acceptRecoveredPayments();
+    }
+
     async refreshInvalidatedCandidates(ids: ReadonlySet<string> | null, signal?: AbortSignal, { skipStalePayments = false } = {}) {
+        signal?.throwIfAborted();
+        await this.store.acceptRecoveredPayments();
+        signal?.throwIfAborted();
         const candidates = ids ?? await this.store.getIndexedOrderIds();
         for (const id of candidates) {
             signal?.throwIfAborted();
