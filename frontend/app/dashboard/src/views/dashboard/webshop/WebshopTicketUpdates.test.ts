@@ -514,3 +514,28 @@ it.each([false, true])('keeps the pending scan in a visible column after a late 
     expect(table.objects[0].ticketScannedAt).toEqual(scannedAt);
     expect(table.objects[0].ticketScanStatus).toBe('all');
 });
+
+it('retries an offline scan when the order list reconnects', async () => {
+    const { manager, ticket, request, table, sync, scan } = await useTicketOrders();
+    const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
+    sync.mockRejectedValueOnce(offline);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.length).toBe(2);
+    expect(table.objectFetcher.isOffline).toBe(true);
+    await scan(ticket, 'patched');
+    const confirmed = (await manager.tickets.get(ticket.secret))!;
+    vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    request.mockRejectedValueOnce(offline).mockResolvedValueOnce({ data: [confirmed] });
+    await manager.tickets.trySavePatches();
+    const pending = new WebshopTicketPatchesStore({ database: manager.database });
+    expect(await pending.getAll()).toHaveLength(1);
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.objectFetcher.isOffline).toBe(false);
+    await expect.poll(() => pending.getAll()).toHaveLength(0);
+    expect(request.mock.calls.map(([options]) => options.method)).toEqual(['PATCH', 'PATCH']);
+    expect((await manager.tickets.get(ticket.secret, false))?.scannedAt).toEqual(confirmed.scannedAt);
+});

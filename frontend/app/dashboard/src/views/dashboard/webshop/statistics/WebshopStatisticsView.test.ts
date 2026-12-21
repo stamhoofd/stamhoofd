@@ -222,3 +222,36 @@ test.each(['stale order', 'failed ticket stream', 'complete cache', 'missing ord
         expect(toasts[0].testId).toBe('statistics-fetch-error-toast');
     }
 });
+
+test('closing during the statistics payment check stops the offline warning', async () => {
+    const context = new SessionContext(null, Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    const manager = new WebshopManager(context, preview);
+    const signal = manager.syncSignal;
+    await manager.settings.set(WebshopSettingsKeys.OrdersSyncCompleted, true);
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    const stream = vi.spyOn(manager.orders, 'stream').mockResolvedValue(0);
+    const check = vi.spyOn(manager.orders, 'hasUnresolvedPayments').mockImplementationOnce(async () => {
+        manager.closeDatabase();
+        return true;
+    });
+    const toasts: Toast[] = [];
+    Toast.addListener(toasts, toast => toasts.push(toast));
+    onTestFinished(async () => {
+        Toast.removeListener(toasts);
+        await manager.database.delete();
+    });
+    render(WebshopStatisticsView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true, GraphView: true },
+        },
+    });
+    await expect.poll(() => check.mock.settledResults[0]?.type).toBe('fulfilled');
+    expect.soft(stream).toHaveBeenCalledWith(expect.objectContaining({ signal }));
+    expect.soft(check).toHaveBeenCalledWith(signal);
+    expect(toasts).toHaveLength(0);
+});

@@ -544,7 +544,7 @@ it.each(['scanner', 'stream'])('keeps IndexedDB closed during a local payment ch
     expect(open).not.toHaveBeenCalled();
 });
 
-it.each(['failed open', 'cancelled upgrade'])('preserves an offline scan after a %s', async (step) => {
+it.each(['failed open', 'cancelled upgrade', 'successful upgrade'])('preserves an offline scan after a %s', async (step) => {
     const { manager, ticket, scan } = await useTicketOrders();
     await scan(ticket, 'patched');
     const database = manager.database;
@@ -561,6 +561,9 @@ it.each(['failed open', 'cancelled upgrade'])('preserves an offline scan after a
     if (step === 'cancelled upgrade') {
         database.close();
         expect(await result).toMatchObject({ name: 'AbortError' });
+    } else if (step === 'successful upgrade') {
+        expect(await result).toBeInstanceOf(IDBDatabase);
+        database.close();
     } else {
         expect.soft(await result).toMatchObject({ code: 'not_supported', human: $t('%PU') });
     }
@@ -572,7 +575,7 @@ it.each(['failed open', 'cancelled upgrade'])('preserves an offline scan after a
         request.onerror = () => reject(request.error);
     });
     try {
-        expect.soft(current.version).toBe(version);
+        expect.soft(current.version).toBe(step === 'successful upgrade' ? version + 1 : version);
         const transaction = current.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
         const pending = new WebshopTicketPatchesStore({ database });
         expect((await pending.get(ticket.secret, transaction))?.scannedAt).toBeTruthy();

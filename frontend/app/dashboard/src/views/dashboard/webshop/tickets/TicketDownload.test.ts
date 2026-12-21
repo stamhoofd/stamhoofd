@@ -2,7 +2,7 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, SeatingPlan, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, KeepAlive } from 'vue';
@@ -207,4 +207,46 @@ test('the order detail keeps a pending local scan when an older download arrives
     expect(order.tickets[0].scannedAt).toEqual(scannedAt);
     await manager.tickets.eventBus.sendEvent('fetched', [ticket]);
     expect(order.tickets[0].scannedAt).toEqual(scannedAt);
+});
+
+test('the seating plan highlights a newly downloaded scan without reopening', async () => {
+    const { manager, preview, global } = setup();
+    const plan = SeatingPlan.create({});
+    const product = Product.create({ type: ProductType.Ticket, seatingPlanId: plan.id });
+    manager.webshop!.meta.seatingPlans = [plan];
+    manager.webshop!.products = [product];
+    const seat = CartReservedSeat.create({ section: plan.sections[0].id, row: 'A', seat: '1' });
+    const item = CartItem.create({ product, productPrice: product.prices[0], seats: [seat] });
+    const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: preview.id });
+    order.data.cart.items = [item];
+    const ticket = TicketPrivate.create({ secret: 'seat', itemId: item.id, orderId: order.id, index: 1, total: 1, seat });
+    order.tickets = [ticket.clone()];
+    vi.spyOn(manager, 'getAllOrdersWithPatchedTickets').mockResolvedValue([order]);
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const save = vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    const view = render(WebshopSeatingView, {
+        props: { webshopManager: manager },
+        global: {
+            ...global,
+            stubs: {
+                ...global.stubs,
+                LoadingViewTransition: { template: '<slot />' },
+                SeatSelectionBox: { props: ['highlightSeats'], template: '<span data-testid="scanned">{{ highlightSeats.map(s => s.seat).join() }}</span>' },
+            },
+        },
+    });
+    await expect.poll(() => save.mock.calls.length).toBe(1);
+    const highlighted = () => view.container.querySelector('[data-testid=scanned]')?.textContent;
+    await expect.poll(highlighted).toBe('');
+    ticket.scannedAt = new Date();
+    await manager.tickets.eventBus.sendEvent('fetched', [ticket]);
+    await expect.poll(highlighted).toBe('1');
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: null }));
+    await expect.poll(highlighted).toBe('');
+    await manager.tickets.eventBus.sendEvent('fetched', [ticket]);
+    expect(highlighted()).toBe('');
 });
