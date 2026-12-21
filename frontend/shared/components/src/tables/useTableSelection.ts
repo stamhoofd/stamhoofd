@@ -152,7 +152,7 @@ export function useTableSelection<Value extends TableListable>(
                     if (customMarkedRowsSelected || props.tableObjectFetcher.objectFetcher.preserveExplicitSelection !== 'server') {
                         customMarkedRows = customMarkedRows.filter(r => map.has(r.id));
                     }
-                    forceFilter = false;
+                    forceFilter = props.tableObjectFetcher.objectFetcher.preserveExplicitSelection === 'server';
                 }
             }
         }

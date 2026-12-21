@@ -122,7 +122,10 @@ test('keeps ten explicit payments selected after opening the menu and widening t
     for (const payment of table.objects.slice(2, 10)) {
         select(payment);
     }
-    selection.buildSelectionObject();
+    table.baseFilter = { status: { $eq: PaymentStatus.Created } };
+    const filtered = selection.buildSelectionObject();
+    expect(JSON.stringify(filtered.filter.filter)).toContain(JSON.stringify(table.baseFilter));
+    expect(filtered.filter.search).toBe('Peeters');
     table.searchQuery = '';
     table.objects.push(PaymentGeneral.create({ method: PaymentMethod.Transfer }));
     table.totalFilteredCount = 12;
@@ -305,6 +308,24 @@ test('keeps an empty explicit intersection from becoming an export of all paymen
     expect(data.markedRowsAreSelected).toBe(true);
     expect(data.filter.filter).toEqual({ id: { $in: [] } });
     expect(data.cachedAllValues).toBeUndefined();
+});
+
+test('sends large payment list and count filters in the body when reopening a breakdown', async () => {
+    const request = vi.fn().mockResolvedValue({ data: { count: 1, results: [] } });
+    const fetcher = getPaymentsObjectFetcher(shallowRef({ authenticatedServer: { request } } as unknown as SessionContext));
+    const ids = Array.from({ length: 1001 }, () => crypto.randomUUID());
+    const filter = { $or: [{ id: { $in: ids.slice(0, 1000) } }, { id: { $in: ids.slice(1000) } }] };
+    const query = new LimitedFilteredRequest({ filter, search: 'Peeters', limit: 50 });
+    await fetcher.fetch(query);
+    await fetcher.fetchCount(query);
+    expect(request).toHaveBeenCalledTimes(2);
+    for (const [index, path] of ['/payments', '/payments/count'].entries()) {
+        const options = request.mock.calls[index][0];
+        expect.soft(options.method).toBe('POST');
+        expect(options.path).toBe(path);
+        expect.soft(options.body === query).toBe(true);
+        expect.soft(options.query === undefined).toBe(true);
+    }
 });
 
 test.each([true, false])('splits large payment filters without inverting the selection (explicit: %s)', (explicit) => {

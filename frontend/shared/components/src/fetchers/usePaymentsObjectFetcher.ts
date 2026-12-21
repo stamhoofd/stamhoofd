@@ -13,16 +13,23 @@ function extendSort(list: SortList): SortList {
     return assertSort(list, [{ key: 'createdAt', order: SortItemDirection.DESC }, { key: 'id' }]);
 }
 
+// A selection from a breakdown can contain thousands of payment IDs.
+function paymentRequest(data: CountFilteredRequest) {
+    if (data.filter && encodeURIComponent(JSON.stringify(data.filter)).length > 2_000) {
+        return { method: 'POST' as const, body: data };
+    }
+    return { method: 'GET' as const, query: data };
+}
+
 export function getPaymentsObjectFetcher(context: Ref<SessionContext>, overrides?: Partial<ObjectFetcher<ObjectType>>): ObjectFetcher<ObjectType> {
     return {
         extendSort,
         preserveExplicitSelection: 'server',
         async fetch(data: LimitedFilteredRequest): Promise<{ results: ObjectType[]; next?: LimitedFilteredRequest }> {
             const response = await context.value.authenticatedServer.request({
-                method: 'GET',
+                ...paymentRequest(data),
                 path: '/payments',
                 decoder: new PaginatedResponseDecoder(new ArrayDecoder(PaymentGeneral as Decoder<PaymentGeneral>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
-                query: data,
                 shouldRetry: false,
                 owner: this,
                 timeout: 30 * 1000,
@@ -33,10 +40,9 @@ export function getPaymentsObjectFetcher(context: Ref<SessionContext>, overrides
 
         async fetchCount(data: CountFilteredRequest): Promise<number> {
             const response = await context.value.authenticatedServer.request({
-                method: 'GET',
+                ...paymentRequest(data),
                 path: '/payments/count',
                 decoder: CountResponse as Decoder<CountResponse>,
-                query: data,
                 shouldRetry: false,
                 owner: this,
                 timeout: 30 * 1000,
