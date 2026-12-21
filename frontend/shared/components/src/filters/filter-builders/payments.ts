@@ -15,6 +15,7 @@ import { useOrganizationsRelationFetcher } from '../relation-fetchers/organizati
 import { useGetOrganizationUIFilterBuilders } from './organizations';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useFeatureFlag } from '#hooks/useFeatureFlag.ts';
+import { getPaymentMethodVisual, getPaymentStatusStyle } from '#payments/paymentIcons.ts';
 
 export class PaymentFilterBuilders {
     static get method() {
@@ -22,7 +23,7 @@ export class PaymentFilterBuilders {
             name: $t('%M7'),
             icon: 'card',
             options: Object.values(PaymentMethod).filter(m => m !== PaymentMethod.AccountDeductions).map((method) => {
-                return new MultipleChoiceUIFilterOption(PaymentMethodHelper.getNameCapitalized(method), method);
+                return new MultipleChoiceUIFilterOption(PaymentMethodHelper.getNameCapitalized(method), method, getPaymentMethodVisual(method));
             }),
             wrapper: {
                 method: {
@@ -37,7 +38,7 @@ export class PaymentFilterBuilders {
             name: $t('%M7'),
             icon: 'card',
             options: Object.values(PaymentMethod).map((method) => {
-                return new MultipleChoiceUIFilterOption(PaymentMethodHelper.getNameCapitalized(method), method);
+                return new MultipleChoiceUIFilterOption(PaymentMethodHelper.getNameCapitalized(method), method, getPaymentMethodVisual(method));
             }),
             wrapper: {
                 method: {
@@ -51,8 +52,8 @@ export class PaymentFilterBuilders {
         return new MultipleChoiceFilterBuilder({
             name: $t('%1A'),
             icon: 'flag',
-            options: Object.values(PaymentStatus).map((method) => {
-                return new MultipleChoiceUIFilterOption(PaymentStatusHelper.getNameCapitalized(method), method);
+            options: Object.values(PaymentStatus).map((status) => {
+                return new MultipleChoiceUIFilterOption(PaymentStatusHelper.getNameCapitalized(status), status, getPaymentStatusStyle(status));
             }),
             wrapper: {
                 status: {
@@ -101,8 +102,8 @@ export class PaymentFilterBuilders {
         return new MultipleChoiceFilterBuilder({
             name: $t('%1LP'),
             icon: 'label',
-            options: Object.values(PaymentType).map((method) => {
-                return new MultipleChoiceUIFilterOption(Formatter.capitalizeFirstLetter(PaymentTypeHelper.getName(method)), method);
+            options: Object.values(PaymentType).map((type) => {
+                return new MultipleChoiceUIFilterOption(Formatter.capitalizeFirstLetter(PaymentTypeHelper.getName(type)), type, { icon: PaymentTypeHelper.getIcon(type) });
             }),
             wrapper: {
                 type: {

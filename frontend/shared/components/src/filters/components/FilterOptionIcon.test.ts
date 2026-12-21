@@ -19,6 +19,16 @@ describe('FilterOptionIcon', () => {
         expect(container.querySelector('.st-icon.group')).toBeNull();
     });
 
+    test('shows the logo of an option over its image', () => {
+        const image = Image.create({
+            source: new File({ id: 'photo', server: 'https://files.example.com', path: 'kapoenen.jpg', size: 1000 }),
+        });
+        const container = renderIcon({ src: '/logo.svg', image, icon: 'card' });
+
+        expect(container.querySelector('img')?.getAttribute('src')).toBe('/logo.svg');
+        expect(container.querySelector('.st-icon.card')).toBeNull();
+    });
+
     test('shows the initials of an option without an image, in its color', () => {
         const container = renderIcon({ image: null, initials: { letters: 'JG', color: '#006622' }, icon: 'group' });
         const thumbnail = container.querySelector<HTMLElement>('.st-thumbnail');

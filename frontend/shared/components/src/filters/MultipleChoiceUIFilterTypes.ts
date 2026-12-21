@@ -9,6 +9,7 @@ export class MultipleChoiceUIFilterOption implements FilterOptionVisual {
     icon?: string;
     color?: IconVariant;
     image?: Image | null;
+    src?: string;
     initials?: ThumbnailInitials | null;
 
     constructor(name: string, value: StamhoofdFilter, visual: FilterOptionVisual = {}) {
@@ -17,6 +18,7 @@ export class MultipleChoiceUIFilterOption implements FilterOptionVisual {
         this.icon = visual.icon;
         this.color = visual.color;
         this.image = visual.image;
+        this.src = visual.src;
         this.initials = visual.initials;
     }
 }

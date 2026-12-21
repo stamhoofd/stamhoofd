@@ -10,6 +10,8 @@ export type FilterOptionVisual = {
     icon?: string;
     color?: IconVariant;
     image?: Image | null;
+    /** URL of a bundled image, such as the logo of a payment method. Takes precedence over image. */
+    src?: string;
     /** For a group, organization or member without an image. */
     initials?: ThumbnailInitials | null;
 };

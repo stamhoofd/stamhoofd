@@ -74,7 +74,7 @@ export function getUIFilterPill(filter: UIFilter): UIFilterPillData {
         operator: operator?.trim() || undefined,
         value: value.trim() || undefined,
         // Only the values named in the text, so the images always fit next to it in a pill on a phone
-        visuals: options?.slice(0, maxVisibleValues).filter(option => option.image || option.initials || option.icon) ?? [],
+        visuals: options?.slice(0, maxVisibleValues).filter(option => option.src || option.image || option.initials || option.icon) ?? [],
         interactive: getInteractiveSegments(filter),
     };
 }

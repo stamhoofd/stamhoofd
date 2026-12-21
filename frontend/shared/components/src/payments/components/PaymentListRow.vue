@@ -13,11 +13,7 @@
 </template>
 
 <script lang="ts" setup>
-import bancontact from '@stamhoofd/assets/images/partners/icons/bancontact.svg';
-import bancontactPay from '@stamhoofd/assets/images/partners/icons/bancontact-pay.svg';
-import ideal from '@stamhoofd/assets/images/partners/icons/ideal.svg';
 import type { PaymentGeneral } from '@stamhoofd/structures';
-import { PaymentMethod, PaymentStatus, PaymentType } from '@stamhoofd/structures';
 import STTableRowFooter from '@stamhoofd/ui/layout/STTableRowFooter.vue';
 import STTableRowTitle from '@stamhoofd/ui/layout/STTableRowTitle.vue';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
@@ -26,6 +22,7 @@ import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { computed } from 'vue';
 import type { Column } from '#tables/classes/Column';
+import { getPaymentMethodVisual, getPaymentStatusStyle } from '#payments/paymentIcons.ts';
 
 const props = defineProps<{
     payment: PaymentGeneral;
@@ -33,19 +30,7 @@ const props = defineProps<{
 }>();
 
 const title = computed(() => props.payment.customer?.dynamicName || $t('Betaling'));
-const method = computed<{ src?: string; icon: string }>(() => {
-    switch (props.payment.method) {
-        case PaymentMethod.Bancontact: return { src: bancontact, icon: 'card' };
-        case PaymentMethod.Payconiq: return { src: bancontactPay, icon: 'card' };
-        case PaymentMethod.iDEAL: return { src: ideal, icon: 'bank' };
-        case PaymentMethod.CreditCard: return { icon: 'card' };
-        case PaymentMethod.PointOfSale: return { icon: 'location' };
-        case PaymentMethod.Transfer: return { icon: 'bank' };
-        case PaymentMethod.DirectDebit: return { icon: 'date-time' };
-        case PaymentMethod.AccountDeductions: return { icon: 'arrow-swap' };
-        case PaymentMethod.Unknown: return { icon: props.payment.type === PaymentType.Reallocation ? 'wand' : 'help' };
-    }
-});
+const method = computed(() => getPaymentMethodVisual(props.payment.method, props.payment.type));
 
 const fields = computed(() => {
     const { payment, columns } = props;
@@ -61,13 +46,8 @@ const fields = computed(() => {
         if (id === 'price' || id === 'id' || id === 'method') {
             result[id] = label;
         } else if (id === 'status') {
-            if (payment.status === PaymentStatus.Succeeded) {
-                tags.push({ id, label, icon: 'success', variant: 'success' });
-            } else if (payment.status === PaymentStatus.Failed) {
-                tags.push({ id, label, icon: 'error', variant: 'error' });
-            } else {
-                tags.push({ id, label, icon: 'clock', variant: 'warning' });
-            }
+            const { icon, color } = getPaymentStatusStyle(payment.status);
+            tags.push({ id, label, icon, variant: color });
         } else if (id === 'description') {
             result.description = label;
         } else if (id === 'type' || id === 'hasInvoice') {
