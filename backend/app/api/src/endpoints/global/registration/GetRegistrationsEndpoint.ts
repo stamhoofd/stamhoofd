@@ -14,11 +14,13 @@ import type {
 } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
+    FilterWrapperMarker,
     GroupStatus,
     GroupType,
     LimitedFilteredRequest,
     PaginatedResponse,
     assertSort,
+    unwrapFilterRecursively,
 } from '@stamhoofd/structures';
 
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
@@ -26,6 +28,7 @@ import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructure
 import { Context } from '../../../helpers/Context.js';
 import { getJudicialRecordMinimumAges } from '../../../helpers/judicialRecordStatus.js';
 import { LimitedFilteredRequestHelper } from '../../../helpers/LimitedFilteredRequestHelper.js';
+import { StamhoofdFilterAccessHelper } from '../../../helpers/StamhoofdFilterAccessHelper.js';
 import { groupJoin, registrationFilterCompilers } from '../../../sql-filters/registrations.js';
 import { RegistrationSortData, registrationSorters } from '../../../sql-sorters/registrations.js';
 import { GetMembersEndpoint } from '../members/GetMembersEndpoint.js';
@@ -80,13 +83,55 @@ export class GetRegistrationsEndpoint extends Endpoint<Params, Query, Body, Resp
         return select.from(SQL.table(Registration.table));
     }
 
+    /**
+     * Anyone who can read a group may filter its registrations on the answers to the questionnaires of that group.
+     * Returns the questions of the groups the filter limits the registrations to, or none when the filter does not
+     * limit them to groups or the admin cannot read one of those groups.
+     */
+    static async getFilterableRecordIds(filter: StamhoofdFilter): Promise<Set<string>> {
+        const unwrapped = unwrapFilterRecursively(filter, { groupId: FilterWrapperMarker });
+        if (!unwrapped.match || unwrapped.markerValue === undefined) {
+            return new Set();
+        }
+
+        const groupIds = StamhoofdFilterAccessHelper.getGroupIdsFromFilter(unwrapped.markerValue);
+        const groups = await Context.auth.getGroups(groupIds as string[]);
+
+        for (const group of groups) {
+            if (!(await Context.auth.canAccessGroup(group, PermissionLevel.Read))) {
+                return new Set();
+            }
+        }
+
+        return new Set(
+            groups.flatMap((group) =>
+                group.settings.recordCategories.flatMap((category) =>
+                    category.getAllRecords().map((record) => record.id),
+                ),
+            ),
+        );
+    }
+
     static async buildQuery(
         q: CountFilteredRequest | LimitedFilteredRequest,
         permissionLevel: PermissionLevel = PermissionLevel.Read,
     ) {
         const organization = Context.organization;
+        // Only computed once a filter uses an answer, and then only once for all questions
+        let filterableRecordIds: Promise<Set<string>> | null = null;
         const filterCompilers = registrationFilterCompilers({
             judicialRecordMinimumAges: await getJudicialRecordMinimumAges(),
+            checkRecordAnswersFilter: async (recordId) => {
+                filterableRecordIds ??= GetRegistrationsEndpoint.getFilterableRecordIds(q.filter);
+                if (!(await filterableRecordIds).has(recordId)) {
+                    throw Context.auth.error({
+                        message: 'No permissions to filter on record ' + recordId,
+                        human: $t(
+                            'Je kan enkel filteren op de antwoorden van de vragenlijsten van een groep die je kan bekijken',
+                        ),
+                    });
+                }
+            },
         });
         let scopeFilter: StamhoofdFilter | undefined = undefined;
 

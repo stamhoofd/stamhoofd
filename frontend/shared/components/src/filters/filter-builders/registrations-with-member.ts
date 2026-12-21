@@ -9,10 +9,12 @@ import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
-import type { Group } from '@stamhoofd/structures';
+import type { Group, OrganizationRegistrationPeriod } from '@stamhoofd/structures';
 import { FilterWrapperMarker, getGroupStatusName, getGroupTypeName, GroupStatus, GroupType } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Formatter } from '@stamhoofd/utility';
-import { computed } from 'vue';
+import type { MaybeRefOrGetter } from 'vue';
+import { computed, toValue } from 'vue';
 import { DateFilterBuilder } from '../DateUIFilter';
 import { GroupUIFilterBuilder } from '../GroupUIFilter';
 import { MultipleChoiceFilterBuilder, MultipleChoiceUIFilterOption } from '../MultipleChoiceUIFilter';
@@ -23,17 +25,21 @@ import { createMemberWithRegistrationsBlobFilterBuilderGroups, useAdvancedPlatfo
 import { useGetOrganizationUIFilterBuilders } from './organizations';
 import { useAdvancedRegistrationsUIFilterBuilders } from './registrations';
 import { getFilterBuildersForOptionMenus } from './option-menus';
+import { getFilterBuilderGroupsForRecordCategories } from './record-categories';
 
 /**
  * @param periodId The period of the table: the member quick filters list the groups and activities of this period.
+ * @param currentGroupPeriod The period of `currentGroup`, to know whether the admin can read that group.
  */
 export function useAdvancedRegistrationWithMemberUIFilterBuilders({
     multipleGroups,
     currentGroup = null,
+    currentGroupPeriod = null,
     periodId = null,
 }: {
     multipleGroups: boolean;
     currentGroup?: Group | null;
+    currentGroupPeriod?: MaybeRefOrGetter<OrganizationRegistrationPeriod | null | undefined>;
     periodId?: string | null;
 }) {
     const $platform = usePlatform();
@@ -220,10 +226,16 @@ export function useAdvancedRegistrationWithMemberUIFilterBuilders({
             );
         }
 
+        // The server only accepts a filter on the answers to the questionnaires of a group the admin can read
+        const recordCategoryGroups = currentGroup && auth.canAccessGroup(currentGroup, PermissionLevel.Read, undefined, toValue(currentGroupPeriod))
+            ? getFilterBuilderGroupsForRecordCategories(currentGroup.settings.recordCategories)
+            : [];
+
         const root = new GroupUIFilterBuilder({
             icon: 'category',
             builderGroups: [
                 { builders: all },
+                ...recordCategoryGroups,
                 { title: $t('%HQ'), builders: relations },
             ],
         });
