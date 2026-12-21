@@ -506,18 +506,31 @@ export class OrderActionBuilder {
                 let unresolved: Set<string> | undefined;
                 if (snapshot) {
                     // A single payment can cover other orders outside the current selection.
+                    const missingRelations = new Map<string, Set<string>>();
                     for (const payment of response.data) {
                         for (const { balanceItem } of payment.balanceItemPayments) {
                             const id = balanceItem.orderId;
-                            if (!id || balanceItem.relations.get(BalanceItemRelationType.Webshop)?.id !== this.webshopManager.preview.id) {
+                            const webshopId = balanceItem.relations.get(BalanceItemRelationType.Webshop)?.id;
+                            if (!id || (webshopId && webshopId !== this.webshopManager.preview.id)) {
                                 continue;
                             }
                             const linked = snapshot.byOrder.get(id) ?? [];
-                            if (!linked.includes(payment.id)) {
+                            if (linked.includes(payment.id)) {
+                                continue;
+                            }
+                            if (webshopId) {
                                 linked.push(payment.id);
                                 snapshot.byOrder.set(id, linked);
+                            } else {
+                                // An initially free order can gain a balance item without a webshop relation.
+                                const candidates = missingRelations.get(id) ?? new Set<string>();
+                                candidates.add(payment.id);
+                                missingRelations.set(id, candidates);
                             }
                         }
+                    }
+                    if (missingRelations.size) {
+                        await this.webshopManager.orders.includeStoredPaymentLinks(this.webshopManager.preview.id, missingRelations, snapshot.byOrder);
                     }
                     // Grouping can be enabled after this action, before the next sync.
                     // A concurrent sync can remove a failed payment from order.payments during the PATCH.

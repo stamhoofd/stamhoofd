@@ -3267,8 +3267,14 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each([true, false, 'newer reversal'])('updates a shared payment across orders when only one is selected (paid: %s)', async (pay) => {
-        const { store, displayed, payment, request, paid, unpaid, selection } = await usePaymentSelection(true);
+    it.each([
+        { pay: true, relation: true },
+        { pay: false, relation: true },
+        { pay: 'newer reversal', relation: true },
+        { pay: true, relation: false },
+        { pay: false, relation: false },
+    ])('updates a shared payment across orders when only one is selected (paid: $pay, webshop relation: $relation)', async ({ pay, relation }) => {
+        const { manager, store, displayed, payment, request, paid, unpaid, selection } = await usePaymentSelection(true);
         displayed.payments[0].status = pay ? PaymentStatus.Created : PaymentStatus.Succeeded;
         displayed.updatePricePaid();
         const other = displayed.clone();
@@ -3280,21 +3286,29 @@ describe('Local webshop order sorting', () => {
         const foreign = displayed.clone();
         foreign.webshopId = 'another-webshop';
         foreign.id = 'foreign';
-        await store.putAll([displayed, other]);
+        const unrelated = displayed.clone();
+        unrelated.id = 'unrelated';
+        unrelated.payments[0].id = 'different-payment';
+        const linked = relation ? [displayed, other, foreign] : [displayed, other, foreign, unrelated];
+        await store.putAll(relation ? [displayed, other] : linked);
+        const update = vi.spyOn(manager.orders, 'updatePayments');
         const status = pay ? PaymentStatus.Succeeded : PaymentStatus.Created;
         const response = PaymentGeneral.create({
             ...payment, status, updatedAt: new Date(2000), price: 200,
-            balanceItemPayments: [displayed, other, foreign].map(order => BalanceItemPaymentDetailed.create({
+            balanceItemPayments: linked.map(order => BalanceItemPaymentDetailed.create({
                 price: 100,
                 balanceItem: BalanceItem.create({
                     orderId: order.id,
-                    relations: new Map([[BalanceItemRelationType.Webshop, BalanceItemRelation.create({ id: order.webshopId })]]),
+                    relations: relation || order === displayed
+                        ? new Map([[BalanceItemRelationType.Webshop, BalanceItemRelation.create({ id: order.webshopId })]])
+                        : new Map(),
                 }),
             })),
         });
         request.mockResolvedValueOnce({ data: [response] });
         await (pay ? paid : unpaid).handle(selection(true));
         expect(request).toHaveBeenCalledOnce();
+        expect.soft(update.mock.calls[0]?.[0]).toEqual([displayed.id, other.id]);
         expect(displayed.payments[0].status).toBe(pay === true ? PaymentStatus.Succeeded : PaymentStatus.Created);
         for (const order of [displayed, other]) {
             const stored = await store.get(order.id);

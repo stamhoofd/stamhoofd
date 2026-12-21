@@ -507,6 +507,11 @@ export class WebshopOrdersRepo {
         return { ...await this.store.paymentSnapshot({ beforePatch: byOrder }), byOrder };
     }
 
+    async includeStoredPaymentLinks(webshopId: string, candidates: Map<string, Set<string>>, byOrder: Map<string, string[]>) {
+        // A failed lookup must not prevent reconciliation of the orders already confirmed by the PATCH.
+        await this.store.includeStoredPaymentLinks(webshopId, candidates, byOrder).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+    }
+
     async refreshUnsavedPayments(orders: PrivateOrder[]) {
         const markers = await this.paymentMarkers(new Set(orders.map(order => order.id)));
         if (!markers.size) {
@@ -1771,6 +1776,28 @@ export class OrdersStore {
             confirmed.set(id, payment);
         }
         return { changed: verified, conflicts, accepted, registered: new Set<string>() };
+    }
+
+    async includeStoredPaymentLinks(webshopId: string, candidates: Map<string, Set<string>>, byOrder: Map<string, string[]>) {
+        const db = await this.database.get();
+        const transaction = db.transaction(OrdersStore.storeName, 'readonly');
+        await Promise.all([...candidates].map(async ([id, paymentIds]) => {
+            // Only inspect the links. The write transaction reconciles payment versions and invalidations.
+            const stored = await this.readOrder(id, transaction).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+            if (!stored || stored.order.webshopId !== webshopId) {
+                return;
+            }
+            const payments = this.orderPayments(stored.order);
+            const linked = new Set(byOrder.get(id));
+            for (const paymentId of paymentIds) {
+                if (payments.has(paymentId)) {
+                    linked.add(paymentId);
+                }
+            }
+            if (linked.size) {
+                byOrder.set(id, [...linked]);
+            }
+        }));
     }
 
     private orderPayments(order: PrivateOrder) {
