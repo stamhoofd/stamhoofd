@@ -119,6 +119,9 @@ export enum AuditLogType {
     // Impersonation
     UserImpersonated = 'UserImpersonated',
 
+    // Security keys for encrypted data
+    EncryptionKeyAdded = 'EncryptionKeyAdded',
+
     // MemberResponsibilityRecord
     MemberResponsibilityRecordAdded = 'MemberResponsibilityRecordAdded',
     MemberResponsibilityRecordEdited = 'MemberResponsibilityRecordEdited',
@@ -262,6 +265,9 @@ export function getAuditLogTypeName(type: AuditLogType): string {
 
         case AuditLogType.UserImpersonated:
             return $t('%Zn3');
+
+        case AuditLogType.EncryptionKeyAdded:
+            return $t('Nieuwe beveiligingssleutel');
 
         case AuditLogType.MemberResponsibilityRecordAdded:
             return $t('%a2e');
@@ -441,6 +447,9 @@ export function getAuditLogTypeIcon(type: AuditLogType): [icon: string, subIcon?
 
         case AuditLogType.UserImpersonated:
             return ['user', 'eye'];
+
+        case AuditLogType.EncryptionKeyAdded:
+            return ['key', 'add green'];
 
         case AuditLogType.MemberResponsibilityRecordAdded:
             return ['star', 'add green'];
@@ -629,6 +638,9 @@ function getAuditLogTypeTitleTemplate(type: AuditLogType): string {
 
         case AuditLogType.UserImpersonated:
             return $t('%Zms');
+
+        case AuditLogType.EncryptionKeyAdded:
+            return $t('{{type}} ‘{{k}}’ werd toegevoegd als beveiligingssleutel');
 
         case AuditLogType.MemberResponsibilityRecordAdded:
             return $t('%a84');

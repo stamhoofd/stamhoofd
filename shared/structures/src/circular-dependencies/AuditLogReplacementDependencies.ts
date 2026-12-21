@@ -25,6 +25,7 @@ import {
 } from '../EventNotificationStatus.js';
 import { GroupStatus, getGroupStatusName } from '../Group.js';
 import { Gender, getGenderName } from '../members/Gender.js';
+import { EncryptionKeyType, getEncryptionKeyTypeName } from '../EncryptionKey.js';
 import { MFAMethodType, getMFAMethodTypeName } from '../MFA.js';
 import { ParentType, ParentTypeHelper } from '../members/ParentType.js';
 import { OrganizationType, OrganizationTypeHelper } from '../OrganizationType.js';
@@ -79,6 +80,7 @@ registerAuditLogEnum('CompanyLegalForm', CompanyLegalForm, (form: CompanyLegalFo
 );
 registerAuditLogEnum('Language', Language, LanguageHelper.getName);
 registerAuditLogEnum('MFAMethodType', MFAMethodType, getMFAMethodTypeName);
+registerAuditLogEnum('EncryptionKeyType', EncryptionKeyType, getEncryptionKeyTypeName);
 registerAuditLogEnum('BalanceItemStatus', BalanceItemStatus, getBalanceItemStatusName);
 registerAuditLogEnum('BalanceItemType', BalanceItemType, getBalanceItemTypeName);
 registerAuditLogEnum(
