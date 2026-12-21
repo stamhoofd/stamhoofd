@@ -225,6 +225,33 @@ describe('Local webshop order sorting', () => {
         return { manager, store, fetcher, sort, order };
     }
 
+    it('keeps the click order of ungrouped choices after rechecking the filter', async () => {
+        const { store, fetcher, order } = useGroupedSelection();
+        const table = new TableObjectFetcher({ objectFetcher: fetcher });
+        onTestFinished(() => table.destroy());
+        table.sort = [{ key: 'number', order: DESC }];
+        table.baseFilter = excluded;
+        const orders = ['c', 'b', 'a'].map((id, i) => order(id, OrderStatus.Created, 3 - i));
+        await store.putAll(orders);
+        table.objects = orders;
+        table.totalFilteredCount = orders.length;
+        const selection = createApp({}).runWithContext(() => useTableSelection(
+            { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(), ref(true),
+        ));
+        for (const index of [1, 0, 2]) {
+            const row = new VisibleRow<PrivateOrderWithTickets>();
+            row.currentIndex = index;
+            row.value = orders[index];
+            selection.toggleRow(row, true);
+        }
+        const choices = selection.buildSelectionObject();
+        expect([...choices.markedRows.keys()]).toEqual(['b', 'c', 'a']);
+        await store.putAll([order('c', OrderStatus.Completed, 3)]);
+        const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
+        const { items } = await action.getSelection(choices, {});
+        expect(items.map(item => item.id)).toEqual(['b', 'a']);
+    });
+
     it.each([false, true])('normalizes selected order IDs only once per filter and candidate (ticket filter: %s)', async (tickets) => {
         const { store, fetcher, order, sort } = useGroupedSelection();
         const orders = Array.from({ length: 200 }, (_, i) => order('order-' + i, OrderStatus.Created, i + 1));

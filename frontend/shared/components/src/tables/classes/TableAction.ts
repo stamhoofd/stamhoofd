@@ -212,6 +212,8 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         }
         const refreshSort = this.getRefreshSort(selection);
         if (refreshSort) {
+            // Without a group sort, fetching checks membership but the user chose the order.
+            const keepSelectionOrder = selection.markedRowsAreSelected && !selection.fetcher.getBulkSort?.(selection.filter.sort);
             const live = new Map(selection.markedRows);
             const pending = new Set<string>(selection.markedRowsAreSelected ? selection.markedRows.keys() : []);
             let loaded = selection.getLoadedRows?.() ?? selection.cachedAllValues ?? [];
@@ -282,6 +284,12 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 }
                 for (const row of selection.getLoadedRows?.() ?? []) {
                     live.set(row.id, row);
+                }
+                if (keepSelectionOrder) {
+                    const items = [...selection.markedRows.values()]
+                        .filter(row => !pending.has(row.id))
+                        .map(row => live.get(row.id) ?? row);
+                    return { items, wereItemsFetched: true };
                 }
                 return { items: fetched.map(item => live.get(item.id) ?? item), wereItemsFetched: true };
             } finally {
