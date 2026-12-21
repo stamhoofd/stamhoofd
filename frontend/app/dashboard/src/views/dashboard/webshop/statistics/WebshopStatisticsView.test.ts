@@ -10,6 +10,38 @@ import { WebshopManager } from '../WebshopManager';
 import { OrdersStore, StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import WebshopStatisticsView from './WebshopStatisticsView.vue';
 
+test('recovers the remaining payment before publishing statistics after an empty sync', async () => {
+    const context = new SessionContext(null, Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    const manager = new WebshopManager(context, preview);
+    const store = new OrdersStore({ database: manager.database });
+    const orders = ['a', 'b'].map((id, i) => PrivateOrder.create({
+        id, number: i + 1, webshopId: preview.id, data: OrderData.create({ administrationFee: (i + 1) * 1_0000 }),
+    }));
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    await store.putAll(orders);
+    // A different tab has already recovered the shared marker. This connection still has a pending write.
+    manager.database.unsavedPayments.set('b', { baseRevision: 0, payments: new Map() });
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
+    vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockResolvedValue();
+    const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValue(orders[1].clone());
+
+    render(WebshopStatisticsView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true, GraphView: true },
+        },
+    });
+    await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('2');
+    await expect.element(page.getByTestId('statistics-orders-average')).toHaveTextContent('€ 1,50 / bestelling');
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('b');
+    expect(manager.database.unsavedPayments.has('b')).toBe(false);
+});
+
 test.each(['stale order', 'failed ticket stream', 'complete cache'])('only publishes complete offline statistics (%s)', async (scenario) => {
     const context = new SessionContext(null, Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });

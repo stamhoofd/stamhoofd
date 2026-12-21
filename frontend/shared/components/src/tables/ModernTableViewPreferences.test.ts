@@ -13,7 +13,6 @@ import ColumnSelectorContextMenu from '#tables/ColumnSelectorContextMenu.vue';
 import ColumnSortingContextMenu from '#tables/ColumnSortingContextMenu.vue';
 import { TableObjectFetcher } from '#tables/classes/TableObjectFetcher';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
-import { useTableSelection, VisibleRow } from '#tables/useTableSelection';
 import ModernTableView from '#tables/ModernTableView.vue';
 import TableActionsContextMenu from '#tables/TableActionsContextMenu.vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
@@ -26,7 +25,6 @@ import { render } from 'vitest-browser-vue';
 import { defineComponent, h, reactive, shallowReactive } from 'vue';
 
 vi.mock('#tables/hooks/useTableViewPreferences', { spy: true });
-vi.mock('#tables/useTableSelection', { spy: true });
 
 type Item = { id: string; status?: string; name?: string };
 const id = 'view-preferences-integration';
@@ -459,35 +457,50 @@ test.each([
 
 test('applies the menu action only to 120 search matches of 500 explicit column selections without grouping', async () => {
     await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
-    const items = Array.from({ length: 501 }, (_, i) => ({ id: String(i) }));
+    const items = Array.from({ length: 501 }, (_, i) => ({ id: String(i), name: i >= 300 && i < 420 ? 'Kamp' : 'Weekend' }));
     const handler = vi.fn();
     const action = new InMemoryTableAction<Item>({ name: 'Wijzigen', needsSelection: true, handler });
     const { tableObjectFetcher: table, present, fetch } = await useTable(true, { enabled: true, items, actions: [action] });
     expect(mountedPreferences().mode.value).toBe('columns');
     expect(document.querySelector('[data-testid=table-list]')).toBeNull();
     table.objectFetcher.preserveExplicitSelection = 'local';
-    const selection = vi.mocked(useTableSelection).mock.results.at(-1)!.value as ReturnType<typeof useTableSelection<Item>>;
-    const row = new VisibleRow<Item>();
-    row.currentIndex = 0;
-    row.value = items[0];
-    selection.toggleRow(row, true);
-    row.currentIndex = 499;
-    row.value = items[499];
-    await selection.onClickRow(row, new MouseEvent('click', { shiftKey: true }));
-    expect(selection.buildSelectionObject().markedRows.size).toBe(500);
-    const matches = items.slice(300, 420);
-    table.searchQuery = 'Kamp';
-    table.totalFilteredCount = matches.length;
-    table.objects = matches.slice(0, 10);
-    fetch.mockImplementation(async request => ({
-        results: matches.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)),
-    }));
-    await flushPromises();
-    document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!.click();
+    const rows = page.getByTestId('table-row');
+    const viewport = document.querySelector<HTMLElement>('[data-testid=table] main')!;
+    viewport.style.height = '500px';
+    rows.getByText('0', { exact: true }).element().dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    viewport.scrollTop = viewport.scrollHeight;
+    const last = rows.getByText('499', { exact: true });
+    await expect.element(last).toBeVisible();
+    last.element().dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    viewport.scrollTop = 0;
+    const matches = (filter: StamhoofdFilter | null, search: string | null) => items.filter(compileToInMemoryFilter(filter, privateOrderWithTicketsFilterCompilers))
+        .filter(row => !search || row.name.includes(search));
+    table.objectFetcher.fetchCount = async request => matches(request.filter, request.search).length;
+    const pages = new Map<LimitedFilteredRequest, number>();
+    fetch.mockImplementation(async (request) => {
+        const results = matches(request.filter, request.search);
+        const first = pages.get(request) ?? 0;
+        const end = first + Math.min(request.limit, 50);
+        const next = end < results.length ? new LimitedFilteredRequest({ ...request, pageFilter: { id: results[end - 1].id } }) : undefined;
+        if (next) {
+            pages.set(next, end);
+        }
+        return { results: results.slice(first, end), next };
+    });
+    await page.getByRole('searchbox').fill('Kamp');
+    await expect.poll(() => table.totalFilteredCount).toBe(120);
+    await expect.element(rows.getByText('300', { exact: true })).toBeVisible();
+    expect(table.objects.length).toBeLessThan(120);
+    await page.getByTestId('more-button').click();
+    await expect.poll(() => present.mock.calls.length).toBe(1);
     const menu = present.mock.calls.at(-1)![0].components[0].properties;
+    expect(menu.selection.filter.search).toBe('Kamp');
+    fetch.mockClear();
     await menu.actions.find((item: TableAction<Item>) => item.name === action.name).handle(menu.selection);
+    expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(3);
+    expect(fetch.mock.calls.every(([request]) => request.search === 'Kamp')).toBe(true);
     expect(handler).toHaveBeenCalledOnce();
-    expect(handler.mock.calls[0][0]).toEqual(matches);
+    expect(handler.mock.calls[0][0]).toEqual(items.slice(300, 420));
 });
 
 async function selectAllGroupedOrders(count: number, actions: TableAction<Item>[]) {

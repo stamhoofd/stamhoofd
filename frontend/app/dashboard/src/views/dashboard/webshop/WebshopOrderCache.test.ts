@@ -1,0 +1,50 @@
+import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
+import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
+import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { Organization, Platform, PrivateOrder, PrivateWebshop, WebshopPreview } from '@stamhoofd/structures';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-vue';
+import EditWebshopLinkView from './edit/EditWebshopLinkView.vue';
+import { OrdersStore } from './repositories/WebshopOrdersRepo';
+import { WebshopManager } from './WebshopManager';
+
+async function setupOrders() {
+    const context = new SessionContext(Organization.create({}), Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    const manager = new WebshopManager(context, preview);
+    const store = new OrdersStore({ database: manager.database });
+    const orders = ['a', 'b'].map((id, i) => PrivateOrder.create({ id, number: i + 1, webshopId: preview.id }));
+    const key = manager.database.databaseName + ':payment-refresh:a';
+    onTestFinished(async () => {
+        await Storage.keyValue.removeItem(key);
+        await Storage.keyValue.removeItem(key + ':recovered');
+        await manager.database.delete();
+    });
+    await store.putAll(orders);
+    await Storage.keyValue.setItem(key, crypto.randomUUID());
+    return { context, manager, orders };
+}
+
+test('loads both seating orders and only refreshes the marked payment', async () => {
+    const { manager, orders } = await setupOrders();
+    const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValue(orders[0].clone());
+    const loaded = await manager.getAllOrdersWithPatchedTickets();
+    expect(loaded.map(row => row.id).sort()).toEqual(['a', 'b']);
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('a');
+});
+
+test('warns when changing an existing webshop link despite a payment marker on the first order', async () => {
+    const { context, manager } = await setupOrders();
+    const refresh = vi.spyOn(manager.orders.apiClient, 'getById');
+    render(EditWebshopLinkView, {
+        props: { webshopManager: manager, initialWebshop: PrivateWebshop.create({ id: manager.preview.id }) },
+        global: {
+            provide: { $context: context, $organizationManager: new OrganizationManager(context) },
+            config: { globalProperties: { $t: (globalThis as any).$t, $domains: { getDocs: () => '#' } } as any },
+            stubs: { SaveView: { template: '<section><slot /></section>' }, STInputBox: true, STErrorsDefault: true },
+        },
+    });
+    await expect.element(page.getByText($t('%45'))).toBeVisible();
+    expect(refresh).not.toHaveBeenCalled();
+});
