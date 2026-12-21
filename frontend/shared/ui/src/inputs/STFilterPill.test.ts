@@ -239,6 +239,25 @@ test('gives the name its natural width at full width and the value the rest', ()
     expect(value.right).toBe(remove.left);
 });
 
+test('gives a short value only its own width at full width, so a long name gets the rest', () => {
+    const { container } = render(() => h('div', { style: 'width: 340px' }, [
+        h(STFilterPill, { icon: 'text-style', name: 'Naam (voor- en achternaam)', operator: 'bevat', value: 'Claes', size: 'large', width: 'full' }),
+    ]));
+    const name = container.querySelector<HTMLElement>('.name-segment')!;
+    const nameText = name.querySelector<HTMLElement>('.text')!;
+    const value = container.querySelector<HTMLElement>('.value-segment')!;
+    const valueText = value.querySelector<HTMLElement>('.text')!;
+    const remove = container.querySelector('.remove-segment')!.getBoundingClientRect();
+
+    expect(valueText.scrollWidth).toBeLessThanOrEqual(valueText.clientWidth);
+    // The value segment is its padding (2 × 12 px), border and text, without empty space after the text
+    expect(value.getBoundingClientRect().width).toBeLessThanOrEqual(valueText.getBoundingClientRect().width + 2 * 12 + 3);
+    expect(value.getBoundingClientRect().right).toBe(remove.left);
+    // The name is still too long, but gets the width the value does not use
+    expect(nameText.scrollWidth).toBeGreaterThan(nameText.clientWidth);
+    expect(container.querySelector<HTMLElement>('.name-segment > .text')!.getBoundingClientRect().width).toBeGreaterThan(130);
+});
+
 test('keeps part of a long value visible when the name alone is too long at full width', () => {
     const { container } = render(() => h('div', { style: 'width: 320px' }, [
         h(STFilterPill, { icon: 'warning', name: 'Ontbrekende gegevens van het lid en de ouders', operator: 'is', value: 'Adres, Noodcontact, Huisarts', size: 'large', width: 'full' }),
@@ -348,6 +367,54 @@ test.each([
     expect(extra).toBeGreaterThan(0);
     widths(full).forEach((width, i) => expect(width).toBeCloseTo(expected[i], 1));
     expect(full.querySelector('.remove-segment')!.getBoundingClientRect().width).toBe(40);
+});
+
+test('hides the icon, then shortens and last hides the name of a relation when its conditions do not fit at full width', async () => {
+    const parent = document.createElement('div');
+    parent.style.width = '600px';
+    document.body.append(parent);
+    try {
+        const { container } = render(() => h(STFilterPill, {
+            ...relation,
+            conditions: [{ name: 'Wachtlijst', operator: 'is', value: 'Givers (2024 - 2025)' }],
+            size: 'large',
+            width: 'full',
+        }), { container: parent });
+        const name = container.querySelector<HTMLElement>('.name-segment')!;
+        const icon = name.querySelector<HTMLElement>('.pill-icon')!;
+        const conditions = container.querySelector<HTMLElement>('.value-segment .text')!;
+        const isComplete = () => conditions.scrollWidth <= Math.ceil(conditions.getBoundingClientRect().width);
+
+        await expect.element(icon).toBeVisible();
+        await expect.element(name).toBeVisible();
+        expect(isComplete()).toBe(true);
+
+        // A pill in the filter sheet on a 390 px wide phone: “Heeft · Wachtlijst is Givers (2024 - 2025)”
+        parent.style.width = '340px';
+        await expect.element(name).not.toBeVisible();
+        expect(isComplete()).toBe(true);
+        const operator = container.querySelector('.operator-segment')!.getBoundingClientRect();
+        expect(conditions.parentElement!.getBoundingClientRect().left).toBe(operator.right);
+        expect(name.getBoundingClientRect().width).toBe(0);
+        // The name stays in the label of the remove button
+        expect(container.querySelector('.remove-segment')!.getAttribute('aria-label')).toBe('Heeft historische inschrijving verwijderen');
+
+        parent.style.width = '600px';
+        await expect.element(name).toBeVisible();
+        await expect.element(icon).toBeVisible();
+    } finally {
+        parent.remove();
+    }
+});
+
+test('keeps the name of a filter that is not a relation, shortened to 4em, when its value does not fit', () => {
+    const { container } = render(() => h('div', { style: 'width: 300px' }, [
+        h(STFilterPill, { icon: 'group', name: 'Leeftijdsgroep', operator: 'is', value: 'Kapoenen, Welpen, Jonggivers, Givers', size: 'large', width: 'full' }),
+    ]));
+    const name = container.querySelector<HTMLElement>('.name-segment')!;
+
+    expect(getComputedStyle(name).visibility).toBe('visible');
+    expect(name.querySelector('.text')!.getBoundingClientRect().width).toBeGreaterThanOrEqual(4 * 15);
 });
 
 test('truncates a long name without a value at full width', () => {

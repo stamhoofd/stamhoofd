@@ -112,7 +112,7 @@ test('has no description element without a description', () => {
     expect(screen.container.querySelector('.description')).toBeNull();
 });
 
-test('cuts off a long description on one line', () => {
+test('wraps a long description instead of cutting it off', () => {
     const description = 'ma 21 juli – do 31 juli 2025 · Scouts en Gidsen Sint-Jan Berchmans uit Antwerpen';
     const screen = render({
         components: { STMenuItem },
@@ -121,8 +121,8 @@ test('cuts off a long description on one line', () => {
     });
 
     const element = screen.container.querySelector('.description') as HTMLElement;
-    expect(element.scrollWidth).toBeGreaterThan(element.clientWidth);
-    expect(element.getBoundingClientRect().height).toBe(16);
+    expect(element.scrollWidth).toBeLessThanOrEqual(element.clientWidth);
+    expect(element.getBoundingClientRect().height).toBeGreaterThan(16);
     expect(screen.container.querySelector('.count')!.getBoundingClientRect().right).toBeLessThanOrEqual(200);
 });
 

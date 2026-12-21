@@ -169,6 +169,7 @@ const meta = {
                     '- `submitLabel` toont een primaire knop onder de lijst en stuurt `submit`.',
                     '- Zonder `title` geeft `label` de lijst een toegankelijke naam.',
                     '- `loading` toont een spinner onder de rijen in plaats van \'Geen resultaten\', en stuurt `reach-end` (`true`/`false`) wanneer die spinner in of uit beeld scrolt, om de volgende pagina te laden.',
+                    '- `emptyText` vervangt \'Geen resultaten\' als er geen rijen zijn, bv. als er nog niets is om uit te kiezen.',
                     '',
                     '### Toetsenbord',
                     '',

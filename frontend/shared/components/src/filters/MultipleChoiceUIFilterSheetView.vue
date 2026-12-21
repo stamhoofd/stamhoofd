@@ -1,5 +1,5 @@
 <template>
-    <STMenu :title="title">
+    <STMenu :title="title" :empty-text="options.length ? undefined : filter.builder.emptyText">
         <template #prefix>
             <STMenuSearch v-model="query" />
         </template>

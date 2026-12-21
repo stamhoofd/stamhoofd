@@ -46,7 +46,7 @@ import { useMenu } from './useMenu.ts';
 const props = defineProps<{
     /** Wraps when it does not fit on one line. */
     label: string;
-    /** Smaller gray line below the label, e.g. the date of an event. Cut off when it is too long. */
+    /** Smaller gray text below the label, e.g. the date of an event. Wraps like the label. */
     description?: string;
     /** Marks every occurrence of this text in the label, e.g. the search query. */
     highlight?: string;
@@ -212,16 +212,14 @@ onBeforeUnmount(() => {
         flex-direction: column;
         min-width: 0;
 
+        // A long label or description wraps, so it stays readable in a narrow menu
+        > .label,
         > .description {
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
+            overflow-wrap: anywhere;
         }
 
-        // A long label wraps, so it stays readable in a narrow menu
         > .label {
             line-height: 20px;
-            overflow-wrap: anywhere;
 
             > mark {
                 border-radius: 2px;
