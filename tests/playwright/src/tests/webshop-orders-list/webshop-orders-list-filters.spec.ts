@@ -75,12 +75,12 @@ test.describe('Orders list filters @webshop-orders-list @extra', () => {
 
     test.describe('Number filters compare numbers, not text', () => {
         const cases: { filter: string; mode: NumberFilterMode; value: number; key: string; operator: string; backendValue: number; matches: (o: TestOrder) => boolean }[] = [
-            { filter: '#', mode: 'Groter dan...', value: 9, key: 'number', operator: '$gt', backendValue: 9, matches: o => o.seed.number > 9 },
-            { filter: '#', mode: 'Kleiner dan of gelijk aan...', value: 100, key: 'number', operator: '$lte', backendValue: 100, matches: o => o.seed.number <= 100 },
-            { filter: 'Bedrag', mode: 'Kleiner dan...', value: 10, key: 'totalPrice', operator: '$lt', backendValue: 10_0000, matches: o => (o.seed.price ?? 0) < 10_0000 },
-            { filter: 'Bedrag', mode: 'Groter dan of gelijk aan...', value: 100, key: 'totalPrice', operator: '$gte', backendValue: 100_0000, matches: o => (o.seed.price ?? 0) >= 100_0000 },
-            { filter: 'Aantal', mode: 'Gelijk aan...', value: 10, key: 'amount', operator: '$eq', backendValue: 10, matches: o => (o.seed.amount ?? 1) === 10 },
-            { filter: 'Aantal', mode: 'Groter dan...', value: 2, key: 'amount', operator: '$gt', backendValue: 2, matches: o => (o.seed.amount ?? 1) > 2 },
+            { filter: '#', mode: 'Groter dan (>)', value: 9, key: 'number', operator: '$gt', backendValue: 9, matches: o => o.seed.number > 9 },
+            { filter: '#', mode: 'Kleiner dan of gelijk aan (≤)', value: 100, key: 'number', operator: '$lte', backendValue: 100, matches: o => o.seed.number <= 100 },
+            { filter: 'Bedrag', mode: 'Kleiner dan (<)', value: 10, key: 'totalPrice', operator: '$lt', backendValue: 10_0000, matches: o => (o.seed.price ?? 0) < 10_0000 },
+            { filter: 'Bedrag', mode: 'Groter dan of gelijk aan (≥)', value: 100, key: 'totalPrice', operator: '$gte', backendValue: 100_0000, matches: o => (o.seed.price ?? 0) >= 100_0000 },
+            { filter: 'Aantal', mode: 'Gelijk aan (=)', value: 10, key: 'amount', operator: '$eq', backendValue: 10, matches: o => (o.seed.amount ?? 1) === 10 },
+            { filter: 'Aantal', mode: 'Groter dan (>)', value: 2, key: 'amount', operator: '$gt', backendValue: 2, matches: o => (o.seed.amount ?? 1) > 2 },
         ];
 
         for (const c of cases) {
@@ -97,25 +97,25 @@ test.describe('Orders list filters @webshop-orders-list @extra', () => {
     test.describe('Text filters', () => {
         const cases: { filter: string; key: string; mode: StringFilterMode; value: string; expected: number[] }[] = [
             // Casing and accents
-            { filter: 'Naam', key: 'name', mode: 'Bevat...', value: 'MÜLLER', expected: [1, 2] },
-            { filter: 'Naam', key: 'name', mode: 'Bevat...', value: 'muller', expected: [1, 2] },
-            { filter: 'Naam', key: 'name', mode: 'Is gelijk aan...', value: 'jose muller', expected: [1, 2] },
-            { filter: 'Naam', key: 'name', mode: 'Bevat...', value: 'orsted', expected: [9] },
+            { filter: 'Naam', key: 'name', mode: 'Bevat', value: 'MÜLLER', expected: [1, 2] },
+            { filter: 'Naam', key: 'name', mode: 'Bevat', value: 'muller', expected: [1, 2] },
+            { filter: 'Naam', key: 'name', mode: 'Is gelijk aan', value: 'jose muller', expected: [1, 2] },
+            { filter: 'Naam', key: 'name', mode: 'Bevat', value: 'orsted', expected: [9] },
             // Characters with a meaning in SQL LIKE
-            { filter: 'Naam', key: 'name', mode: 'Bevat...', value: '%', expected: [7] },
-            { filter: 'Naam', key: 'name', mode: 'Bevat...', value: '_', expected: [7] },
-            { filter: 'Naam', key: 'name', mode: 'Bevat...', value: 'o\'brien', expected: [8] },
+            { filter: 'Naam', key: 'name', mode: 'Bevat', value: '%', expected: [7] },
+            { filter: 'Naam', key: 'name', mode: 'Bevat', value: '_', expected: [7] },
+            { filter: 'Naam', key: 'name', mode: 'Bevat', value: 'o\'brien', expected: [8] },
             // Negations
-            { filter: 'Naam', key: 'name', mode: 'Bevat niet...', value: 'klant', expected: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
-            { filter: 'Naam', key: 'name', mode: 'Is niet gelijk aan...', value: 'josé müller', expected: [3, 4, 5, 6, 7, 8, 9, 10, 11, 20, 100, 1000] },
+            { filter: 'Naam', key: 'name', mode: 'Bevat niet', value: 'klant', expected: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
+            { filter: 'Naam', key: 'name', mode: 'Is niet gelijk aan', value: 'josé müller', expected: [3, 4, 5, 6, 7, 8, 9, 10, 11, 20, 100, 1000] },
             // E-mail addresses are stored with any casing
-            { filter: 'E-mailadres', key: 'email', mode: 'Is gelijk aan...', value: 'jose.muller@example.com', expected: [1, 2] },
-            { filter: 'E-mailadres', key: 'email', mode: 'Bevat...', value: 'PEETERS@EXAMPLE', expected: [10] },
+            { filter: 'E-mailadres', key: 'email', mode: 'Is gelijk aan', value: 'jose.muller@example.com', expected: [1, 2] },
+            { filter: 'E-mailadres', key: 'email', mode: 'Bevat', value: 'PEETERS@EXAMPLE', expected: [10] },
         ];
 
         for (const c of cases) {
             test(`${c.filter} ${c.mode} '${c.value}'`, async ({ browser }) => {
-                const operator = { 'Bevat...': '$contains', 'Is gelijk aan...': '$eq', 'Bevat niet...': '$contains', 'Is niet gelijk aan...': '$eq', 'Is leeg': '$eq', 'Is niet leeg': '$eq' }[c.mode];
+                const operator = { 'Bevat': '$contains', 'Is gelijk aan': '$eq', 'Bevat niet': '$contains', 'Is niet gelijk aan': '$eq', 'Is leeg': '$eq', 'Is niet leeg': '$eq' }[c.mode];
                 const filter = { [c.key]: { [operator]: c.value } };
                 await check(browser, {
                     apply: table => table.addStringFilter(c.filter, c.mode, c.value),
@@ -192,9 +192,9 @@ test.describe('Orders list filters @webshop-orders-list @extra', () => {
         const firstScan = (o: TestOrder) => Math.min(...(o.seed.tickets ?? []).filter(t => t.scannedAt).map(t => t.scannedAt!.getTime()), Infinity);
         // Days in Belgian time (UTC+1 in March)
         const scanDateCases: { mode: DateFilterMode; date: Date; backendFilter: StamhoofdFilter; matches: (o: TestOrder) => boolean }[] = [
-            { mode: 'Gelijk aan...', date: new Date(2026, 2, 1), backendFilter: { $and: [{ ticketScannedAt: { $gte: new Date('2026-02-28T23:00:00.000Z') } }, { ticketScannedAt: { $lte: new Date('2026-03-01T22:59:59.999Z') } }] }, matches: o => firstScan(o) !== Infinity },
-            { mode: 'Groter dan...', date: new Date(2026, 1, 28), backendFilter: { ticketScannedAt: { $gt: new Date('2026-02-28T22:59:59.999Z') } }, matches: o => firstScan(o) !== Infinity },
-            { mode: 'Kleiner dan...', date: new Date(2026, 2, 1), backendFilter: { ticketScannedAt: { $lt: new Date('2026-02-28T23:00:00.000Z') } }, matches: o => firstScan(o) === Infinity },
+            { mode: 'Op', date: new Date(2026, 2, 1), backendFilter: { $and: [{ ticketScannedAt: { $gte: new Date('2026-02-28T23:00:00.000Z') } }, { ticketScannedAt: { $lte: new Date('2026-03-01T22:59:59.999Z') } }] }, matches: o => firstScan(o) !== Infinity },
+            { mode: 'Na', date: new Date(2026, 1, 28), backendFilter: { ticketScannedAt: { $gt: new Date('2026-02-28T22:59:59.999Z') } }, matches: o => firstScan(o) !== Infinity },
+            { mode: 'Voor', date: new Date(2026, 2, 1), backendFilter: { ticketScannedAt: { $lt: new Date('2026-02-28T23:00:00.000Z') } }, matches: o => firstScan(o) === Infinity },
         ];
 
         for (const c of scanDateCases) {
@@ -209,7 +209,7 @@ test.describe('Orders list filters @webshop-orders-list @extra', () => {
 
         test('Amount of tickets', async ({ browser }) => {
             await check(browser, {
-                apply: table => table.addNumberFilter('Aantal aangemaakte tickets', 'Groter dan...', 1),
+                apply: table => table.addNumberFilter('Aantal aangemaakte tickets', 'Groter dan (>)', 1),
                 expected: () => orders.filter(o => (o.seed.tickets ?? []).length > 1),
                 backendFilter: { ticketCount: { $gt: 1 } },
             });
@@ -221,7 +221,7 @@ test.describe('Orders list filters @webshop-orders-list @extra', () => {
         await table.expectCount(orders.length);
 
         await table.addChoiceFilter('Status', ['Nieuw', 'Verwerkt']);
-        await table.addNumberFilter('Bedrag', 'Groter dan...', 3);
+        await table.addNumberFilter('Bedrag', 'Groter dan (>)', 3);
         await table.search('e');
 
         const expected = orders.filter(o => [OrderStatus.Created, OrderStatus.Prepared].includes(o.seed.status!) && (o.seed.price ?? 0) > 3_0000 && o.name.toLowerCase().includes('e'));

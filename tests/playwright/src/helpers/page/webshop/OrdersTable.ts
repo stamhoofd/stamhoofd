@@ -3,9 +3,10 @@ import { expect } from '@playwright/test';
 import { Formatter } from '@stamhoofd/utility';
 import { TableHelper, waitForAnimationEnd } from '../TableHelper.js';
 
-export type StringFilterMode = 'Is gelijk aan...' | 'Is niet gelijk aan...' | 'Bevat...' | 'Bevat niet...' | 'Is leeg' | 'Is niet leeg';
-export type NumberFilterMode = 'Gelijk aan...' | 'Niet gelijk aan...' | 'Groter dan...' | 'Groter dan of gelijk aan...' | 'Kleiner dan...' | 'Kleiner dan of gelijk aan...';
-export type DateFilterMode = 'Gelijk aan...' | 'Niet gelijk aan...' | 'Groter dan...' | 'Kleiner dan...';
+// The labels of getStringFilterOperators, getNumberFilterOperators and getDateFilterOperators in frontend/shared/components/src/filters
+export type StringFilterMode = 'Bevat' | 'Bevat niet' | 'Is gelijk aan' | 'Is niet gelijk aan' | 'Is leeg' | 'Is niet leeg';
+export type NumberFilterMode = 'Gelijk aan (=)' | 'Niet gelijk aan (≠)' | 'Groter dan (>)' | 'Groter dan of gelijk aan (≥)' | 'Kleiner dan (<)' | 'Kleiner dan of gelijk aan (≤)';
+export type DateFilterMode = 'Op' | 'Niet op' | 'Na' | 'Voor';
 
 /**
  * The orders table of a webshop, read and driven like a user would.
@@ -129,33 +130,27 @@ export class OrdersTable extends TableHelper {
 
     async addStringFilter(filterName: string, mode: StringFilterMode, value?: string) {
         await this.openFilterEditor(filterName);
-        await this.page.locator('label').filter({ hasText: exactText(mode) }).click();
+        await this.chooseOperator(mode);
         if (value !== undefined) {
-            await this.page.locator('input.input.option').fill(value);
+            await this.page.getByTestId('menu-field').fill(value);
         }
         await this.applyFilterEditor();
     }
 
     async addNumberFilter(filterName: string, mode: NumberFilterMode, value: number) {
         await this.openFilterEditor(filterName);
-        // The label of the selected mode also contains its input
-        await this.page.locator('label').filter({ hasText: new RegExp('^\\s*' + Formatter.escapeRegex(mode)) }).click();
-        const input = this.page.locator('.option input').first();
-        await input.fill(value.toString());
-        await input.blur();
+        await this.chooseOperator(mode);
+        await this.page.getByRole('textbox', { name: filterName, exact: true }).fill(value.toString());
         await this.applyFilterEditor();
     }
 
     async addDateFilter(filterName: string, mode: DateFilterMode, date: Date) {
         await this.openFilterEditor(filterName);
-        // The label of the selected mode also contains its input
-        await this.page.locator('label').filter({ hasText: new RegExp('^\\s*' + Formatter.escapeRegex(mode)) }).click();
-        const inputs = this.page.locator('.date-selection-container.option').first().locator('input');
-        await inputs.nth(0).fill(String(date.getDate()).padStart(2, '0'));
-        await inputs.nth(1).fill(String(date.getMonth() + 1).padStart(2, '0'));
-        await inputs.nth(2).fill(String(date.getFullYear()));
-        // The value is only stored once the inputs lose focus
-        await inputs.nth(2).evaluate((element: HTMLInputElement) => element.blur());
+        // The day has the focus with the calendar closed (a click opens it over Toepassen), and typing a complete date moves on to the month and the year
+        await expect(this.page.getByRole('textbox', { name: 'Dag', exact: true })).toBeFocused();
+        await this.page.keyboard.type(String(date.getDate()).padStart(2, '0') + String(date.getMonth() + 1).padStart(2, '0') + String(date.getFullYear()));
+        await expect(this.page.getByRole('textbox', { name: 'Jaar', exact: true })).toHaveValue(String(date.getFullYear()));
+        await this.chooseOperator(mode);
         await this.applyFilterEditor();
     }
 
@@ -241,6 +236,15 @@ export class OrdersTable extends TableHelper {
         const compactItem = this.page.getByRole('option', { name: filterName, exact: true });
         const listItem = this.page.locator('h3.style-title-list').filter({ hasText: exactText(filterName) });
         await compactItem.or(listItem).click();
+    }
+
+    private async chooseOperator(mode: string) {
+        const operator = this.page.getByRole('option', { name: mode, exact: true });
+        // A click on the checked operator applies the filter, so only click another one
+        if (await operator.getAttribute('aria-checked') !== 'true') {
+            await operator.click();
+        }
+        await expect(operator).toHaveAttribute('aria-checked', 'true');
     }
 
     private async applyFilterEditor() {
