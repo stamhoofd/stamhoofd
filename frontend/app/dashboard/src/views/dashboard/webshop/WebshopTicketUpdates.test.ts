@@ -1,4 +1,4 @@
-import { SimpleError } from '@stamhoofd/common-errors';
+import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { OrderStatus, LimitedFilteredRequest, SortItemDirection, TicketPrivate } from '@stamhoofd/structures';
 import { expect, it, onTestFinished, vi } from 'vitest';
@@ -600,4 +600,25 @@ it.each([true, false])('serializes a delayed scan and a correction from another 
         await Promise.allSettled([sending, correcting]);
         second.closeDatabase();
     }
+});
+
+it('does not replay a successful scan after a mixed batch reported a missing ticket', async () => {
+    const { manager, ticket, other, request } = await useTicketOrders();
+    const scannedAt = new Date();
+    const patches = [ticket, other].map(value => TicketPrivate.patch({ id: value.id, secret: value.secret, scannedAt }));
+    await manager.tickets.putPatches(patches);
+    vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    const missing = new SimpleErrors(new SimpleError({ code: 'ticket_not_found', field: other.id, message: 'Missing ticket' }));
+    const saved = ticket.patch(patches[0]);
+    const corrected = ticket.clone();
+    corrected.updatedAt = new Date(saved.updatedAt.getTime() + 2_000);
+    request.mockRejectedValueOnce(missing).mockImplementation(async ({ method }) => {
+        return { data: method === 'PATCH' ? [saved] : { results: [saved], next: null } };
+    });
+    await expect(manager.tickets.trySavePatches()).rejects.toBe(missing);
+    expect.soft((await manager.tickets.get(ticket.secret))?.scannedAt).toEqual(scannedAt);
+    await new WebshopTicketsStore({ database: manager.database }).putAll([corrected]);
+    await manager.tickets.trySavePatches();
+    expect(request.mock.calls.filter(([options]) => options.method === 'PATCH')).toHaveLength(1);
+    expect((await manager.tickets.get(ticket.secret))?.scannedAt).toBeNull();
 });

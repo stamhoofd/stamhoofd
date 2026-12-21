@@ -309,3 +309,41 @@ test('loads revenue, order and scan graphs from the same webshop session', async
     expect(totals).toEqual([order.data.totalPrice, 1, 1]);
     expect(scans).toHaveBeenCalledExactlyOnceWith(expect.any(Function), manager.syncSignal);
 });
+
+test('closing the webshop during a real graph stream is silent', async () => {
+    const context = new SessionContext(null, Platform.create({}));
+    const preview = WebshopPreview.create({ id: crypto.randomUUID() });
+    const manager = new WebshopManager(context, preview);
+    vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
+    vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
+    vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
+    vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const toasts: Toast[] = [];
+    Toast.addListener(toasts, toast => toasts.push(toast));
+    const log = vi.spyOn(console, 'error');
+    onTestFinished(async () => {
+        log.mockRestore();
+        Toast.removeListener(toasts);
+        await manager.database.delete();
+    });
+    const order = PrivateOrder.create({ id: 'a', number: 1, webshopId: preview.id });
+    await new OrdersStore({ database: manager.database }).putAll([order]);
+    const read = manager.orders.stream.bind(manager.orders);
+    const stream = vi.spyOn(manager.orders, 'stream').mockImplementationOnce(read).mockImplementationOnce(async ({ signal }) => {
+        manager.closeDatabase();
+        signal!.throwIfAborted();
+        return 0;
+    });
+    render(WebshopStatisticsView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true },
+        },
+    });
+    await expect.poll(() => stream.mock.settledResults[1]?.type).toBe('rejected');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect.soft(log).not.toHaveBeenCalledWith(expect.objectContaining({ name: 'AbortError' }));
+    expect(toasts).toHaveLength(0);
+});

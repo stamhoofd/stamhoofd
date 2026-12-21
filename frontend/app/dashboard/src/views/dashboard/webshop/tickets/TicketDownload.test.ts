@@ -1,10 +1,11 @@
 import type { RequestBag } from '@stamhoofd/common-networking';
+import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, SeatingPlan, TicketPrivate, UserWithMembers, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, SeatingPlan, TicketPrivate, UserWithMembers, Version, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, KeepAlive } from 'vue';
@@ -352,4 +353,87 @@ test('closing the scanner setup during its first sync is silent', async () => {
     await expect.poll(() => sync.mock.settledResults[0]?.type).toBe('rejected');
     expect(log).not.toHaveBeenCalled();
     expect(toasts).toHaveLength(0);
+});
+
+test.each(['before opening', 'while reading', 'on navigation'])('the order detail respects access lost in another tab %s', async (step) => {
+    const { manager, preview, global, context, toasts } = setup(UserWithMembers.create({ email: 'orders@example.com' }));
+    const second = new WebshopManager(context, preview);
+    onTestFinished(async () => {
+        second.closeDatabase();
+        await manager.database.delete();
+    });
+    const first = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: preview.id });
+    const next = PrivateOrderWithTickets.create({ id: 'b', number: 2, webshopId: preview.id });
+    const ticket = TicketPrivate.create({ secret: 'cached', orderId: 'a', index: 1, total: 1 });
+    const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const revoke = () => second.rememberOrderDenial(second.syncSignal);
+    if (step === 'before opening') {
+        await revoke();
+    } else if (step === 'while reading') {
+        vi.mocked(manager.tickets.getForOrder).mockImplementationOnce(async () => {
+            await revoke();
+            return [ticket];
+        });
+    }
+    const props = { initialOrder: first, webshopManager: manager, openTicketHandler: vi.fn() };
+    const view = render(OrderView, { props, global });
+    if (step === 'on navigation') {
+        await expect.poll(() => download.mock.calls.length).toBe(1);
+        await revoke();
+        await view.rerender({ ...props, initialOrder: next });
+    }
+    await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(manager.orderAccessError()).message);
+    expect(view.container.querySelector('[data-testid="order-view"]')).toBeNull();
+    expect(manager.tickets.getForOrder).toHaveBeenCalledTimes(step === 'before opening' ? 0 : 1);
+    expect(download).toHaveBeenCalledTimes(step === 'on navigation' ? 1 : 0);
+    expect(first.tickets).toEqual([]);
+});
+
+test('the scanner setup only recovers legacy scans after explicit confirmation by an authorized account', async () => {
+    const { manager, preview, context, global } = setup(UserWithMembers.create({ email: 'owner@example.com' }));
+    const ticket = TicketPrivate.create({ secret: 'old', orderId: 'a', index: 1, total: 1 });
+    const patch = TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt: new Date() });
+    const docs = vi.spyOn(LocalizedDomains, 'getDocs').mockReturnValue('https://example.com/tickets');
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const visitor = new SessionContext(context.organization, context.platform);
+    visitor.user = UserWithMembers.create({ email: 'visitor@example.com' });
+    const second = new WebshopManager(visitor, preview);
+    onTestFinished(async () => {
+        confirm.mockRestore();
+        docs.mockRestore();
+        second.closeDatabase();
+        await manager.database.delete();
+    });
+    await new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open(manager.database.databaseName, Version - 1);
+        open.onupgradeneeded = () => {
+            open.result.createObjectStore('orders', { keyPath: 'value.id' });
+            open.result.createObjectStore('tickets', { keyPath: 'secret' });
+            open.result.createObjectStore('settings');
+            open.result.createObjectStore('ticketPatches', { keyPath: 'secret' }).put(patch.encode({ version: Version - 1 }));
+        };
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            open.result.close();
+            resolve();
+        };
+    });
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    vi.spyOn(visitor.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    vi.spyOn(second, 'syncAll').mockResolvedValue();
+    vi.spyOn(second, 'loadWebshopIfNeeded').mockResolvedValue(manager.webshop!);
+    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+    const first = render(TicketScannerSetupView, { props: { webshopManager: second }, global: { ...global, provide: { $context: visitor } } });
+    await expect.poll(() => confirm.mock.calls.length).toBe(1);
+    expect((await second.tickets.get(ticket.secret))?.scannedAt).toBeNull();
+    await first.unmount();
+    render(TicketScannerSetupView, { props: { webshopManager: manager }, global });
+    await expect.poll(() => confirm.mock.calls.length).toBe(2);
+    await expect.poll(async () => (await manager.tickets.get(ticket.secret))?.scannedAt).toEqual(patch.scannedAt);
+    expect((await second.tickets.get(ticket.secret))?.scannedAt).toBeNull();
+    expect(await manager.database.getItemFromStore({ storeName: 'ticketPatches', id: ticket.secret })).toBeUndefined();
+    expect(manager.tickets.trySavePatches).toHaveBeenCalledOnce();
 });
