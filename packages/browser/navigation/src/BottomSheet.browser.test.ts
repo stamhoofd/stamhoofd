@@ -710,6 +710,34 @@ describe('BottomSheet', () => {
         await expect.poll(() => query('content')!.style.paddingBottom).toBe('0px');
     });
 
+    test('pads the autofill bar of Chrome on Android above a keyboard that lies over the page', async () => {
+        const keyboard = fakeVirtualKeyboard();
+        const viewport = fakeVisualViewport();
+        const stack = await mount();
+        await stack.present({ components: [new ComponentWithProperties(FormView)], modalDisplayStyle: 'bottom-sheet' });
+        await nextTick();
+        await waitForOffset(0);
+        const field = query('field')!;
+        field.focus();
+
+        keyboard.open(300);
+        await expect.poll(() => query('content')!.style.paddingBottom).toBe('300px');
+        // After the keyboard animation, Chrome shrinks the visual viewport by its autofill bar above the keyboard,
+        // without moving it (offsetTop 0) and without changing innerHeight
+        const autofillBar = 48;
+        viewport.keyboard(autofillBar);
+        expect(window.innerHeight).toBe(phone.height);
+
+        const visibleBottom = phone.height - 300 - autofillBar;
+        await expect.poll(() => query('content')!.style.paddingBottom).toBe(`${300 + autofillBar}px`);
+        await expect.poll(() => field.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
+
+        const content = query('content')!;
+        content.scrollTop = content.scrollHeight;
+        await nextFrame();
+        expect(query('last')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(visibleBottom);
+    });
+
     test('handles all viewport events of a frame at once', async () => {
         const keyboard = fakeVisualViewport();
         const stack = await mount();
