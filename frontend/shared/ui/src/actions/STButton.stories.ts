@@ -24,6 +24,8 @@ const meta = {
                     '| `icon` | `button icon <name>` |',
                     '',
                     '`size="small"` adds `small` (text, icon and outline buttons). Outline buttons also have `size="large"` (40 px). `width="full"` adds `full`. While `loading`, the spinner replaces the `LoadingButton` wrapper: it is shown inside the button with the color of its text, instead of over a faded button, so the button keeps its focus and layout.',
+                    '',
+                    'On touch screens, `touchArea` grows the touch area of an icon button to at least 44 × 44 px without moving the icon, within the room set for each side. See the TouchArea story.',
                 ].join('\n'),
             },
         },
@@ -154,6 +156,26 @@ export const Filters: Story = {
                     <STButton variant="outline" icon="plus">Voorwaarde</STButton>
                 </div>
                 <STButton variant="primary" width="full">Toepassen</STButton>
+            </div>`,
+    }),
+};
+
+/**
+ * `touchArea` grows the touch area of an icon button to at least 44 × 44 px on touch screens (`pointer: coarse`), without
+ * moving the icon or changing the layout. Each side grows evenly, up to the room set for that side; the opposite side
+ * grows the rest. Here the back arrow of an `STMenu` header may not reach above the header, where a bottom sheet has its
+ * handle (the gray bar). On Android, the hit animation stays centered on the arrow. Turn on touch emulation in the
+ * developer tools to try it.
+ */
+export const TouchArea: Story = {
+    render: () => ({
+        components: { STButton },
+        template: `
+            <div style="max-width: 320px; border-top: 6px solid #e0e0e0;">
+                <div style="display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 15px 0 10px; box-sizing: border-box; border-bottom: 1px solid #eee;">
+                    <STButton variant="icon" icon="arrow-back" size="small" label="Terug" :touch-area="{ top: 9, left: 10 }" />
+                    <span style="font-size: 14px; font-weight: 600;">Leeftijdsgroep</span>
+                </div>
             </div>`,
     }),
 };

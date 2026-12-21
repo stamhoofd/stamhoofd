@@ -718,31 +718,70 @@ function touchArea(element: Element) {
     return { ...area, width: area.right - area.left, height: area.bottom - area.top, corners };
 }
 
-test('gives the back arrow a touch area of at least 44 × 44 px on touch screens, without making the header higher', async () => {
-    for (const prefix of ['search', 'field'] as const) {
-        const { screen } = await renderSubMenu(prefix);
-        // Room around the menu, so every point of the touch area lies inside the viewport
-        screen.container.style.padding = '50px';
-        const back = screen.getByRole('button', { name: 'Terug' }).element();
-        const header = back.closest('.header')!.getBoundingClientRect();
+test.each(['web', 'android'] as const)('gives the back arrow a touch area of at least 44 × 44 px on %s touch screens, without making the header higher', async (platform) => {
+    document.body.classList.toggle('web-android', platform === 'android');
+    try {
+        for (const prefix of ['search', 'field'] as const) {
+            const { screen } = await renderSubMenu(prefix);
+            // Room around the menu, so every point of the touch area lies inside the viewport
+            screen.container.style.padding = '50px';
+            const back = screen.getByRole('button', { name: 'Terug' }).element();
+            const header = back.closest('.header')!.getBoundingClientRect();
 
-        expect(touchArea(back).width).toBeLessThan(44);
+            expect(touchArea(back).width).toBeLessThan(44);
 
-        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
-        try {
-            expect(matchMedia('(pointer: coarse)').matches).toBe(true);
-            const area = touchArea(back);
-            expect(area.width).toBeGreaterThanOrEqual(44);
-            expect(area.height).toBeGreaterThanOrEqual(44);
-            expect(area.corners).toEqual([true, true, true, true]);
-            // A bottom sheet has its handle right above the header
-            expect(back.contains(document.elementFromPoint(area.left + 1, header.top - 1))).toBe(false);
-            expect(back.getBoundingClientRect().width).toBe(20);
-            expect(back.closest('.header')!.getBoundingClientRect().height).toBe(40);
-        } finally {
-            await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+            await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+            try {
+                expect(matchMedia('(pointer: coarse)').matches).toBe(true);
+                const area = touchArea(back);
+                expect(area.width).toBeGreaterThanOrEqual(44);
+                expect(area.height).toBeGreaterThanOrEqual(44);
+                expect(area.corners).toEqual([true, true, true, true]);
+                // A bottom sheet has its handle right above the header
+                for (const x of [area.left + 1, area.left + 20, area.right - 1]) {
+                    expect(back.contains(document.elementFromPoint(x, header.top - 1))).toBe(false);
+                }
+                // The arrow itself stays 20 px: the padding around it is the touch area
+                expect(getComputedStyle(back).width).toBe('20px');
+                expect(back.closest('.header')!.getBoundingClientRect().height).toBe(40);
+            } finally {
+                await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+            }
+            await screen.unmount();
         }
-        await screen.unmount();
+    } finally {
+        document.body.classList.remove('web-android');
+    }
+});
+
+test('draws the hit animation of the back arrow on the arrow on Android touch screens', async () => {
+    document.body.classList.add('web-android');
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        const { screen } = await renderSubMenu('search');
+        const back = screen.getByRole('button', { name: 'Terug' }).element();
+        const header = back.closest('.header')!;
+
+        // The circle is centered in its containing block: the button, or the header when the button is static
+        const style = getComputedStyle(back);
+        const container = style.position === 'static' ? header : back;
+        const origin = container.getBoundingClientRect();
+        const hit = getComputedStyle(back, '::after');
+        const hitCenter = [origin.left + parseFloat(hit.left), origin.top + parseFloat(hit.top)];
+
+        const rect = back.getBoundingClientRect();
+        const arrowCenter = [
+            rect.left + parseFloat(style.paddingLeft) + parseFloat(style.width) / 2,
+            rect.top + parseFloat(style.paddingTop) + parseFloat(style.height) / 2,
+        ];
+        expect(hit.width).toBe('48px');
+        // The padding of the button is the touch area: the circle grows above the header while it shows
+        expect(hit.pointerEvents).toBe('none');
+        expect(hitCenter[0]).toBeCloseTo(arrowCenter[0], 0);
+        expect(hitCenter[1]).toBeCloseTo(arrowCenter[1], 0);
+    } finally {
+        document.body.classList.remove('web-android');
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
     }
 });
 

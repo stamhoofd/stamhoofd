@@ -1,7 +1,8 @@
 <template>
     <div class="st-menu" :data-width="width" @keydown="onKeydown" @pointerdown.capture="onPointerdown">
-        <header v-if="title" class="header" :data-plain="!showBack && !icon ? '' : undefined">
-            <STButton v-if="showBack" variant="icon" icon="arrow-back" size="small" :label="backLabel" @click="pop()" />
+        <header v-if="title" class="header" :data-plain="!showBack && !icon ? '' : undefined" :data-back="showBack ? '' : undefined">
+            <!-- A touch area from the top left corner of the header, that never reaches above it, where a bottom sheet has its handle. The arrow is centered in the 40 px header, 9.5 px below its top. -->
+            <STButton v-if="showBack" variant="icon" icon="arrow-back" size="small" :label="backLabel" :touch-area="{ top: 9, left: 10 }" @click="pop()" />
             <span v-else-if="icon" class="header-icon">
                 <STIcon :name="icon" size="small" />
             </span>
@@ -592,19 +593,12 @@ function onKeydown(event: KeyboardEvent) {
             padding-left: 15px;
         }
 
-        // On touch screens, the back arrow gets a touch area of 44 × 44 px from the top left corner of the header,
-        // a few pixels into the row below. It never reaches above the header, where a bottom sheet has its handle.
+        // On touch screens, the touch area of the back arrow reaches into the start of the title. The title stays
+        // above the Android hit animation of the arrow, and lets taps through to the arrow.
         @media (pointer: coarse) {
-            position: relative;
-
-            > .st-button {
-                position: static;
-
-                &::after {
-                    inset: 0 auto auto 0;
-                    width: 44px;
-                    height: 44px;
-                }
+            &[data-back] > .title {
+                position: relative;
+                pointer-events: none;
             }
         }
 

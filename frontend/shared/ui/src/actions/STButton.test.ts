@@ -1,7 +1,9 @@
+import '@stamhoofd/scss/base/reset.scss';
 import '@stamhoofd/scss/components/buttons.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test, vi } from 'vitest';
+import { cdp } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import { loadLegacyStylesLast } from '../../tests/legacyStyles.ts';
@@ -160,4 +162,92 @@ test('hides the glyph of an icon button while loading', () => {
 
     expect(getComputedStyle(button, '::before').opacity).toBe('0');
     expect(button.querySelector('.spinner-container')).not.toBeNull();
+});
+
+async function withTouchScreen(run: () => Promise<void> | void) {
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        await run();
+    } finally {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
+}
+
+function renderIconButton(props: Record<string, unknown>) {
+    const screen = render(() => h('div', { style: 'display: flex; align-items: flex-start; padding: 60px' }, [
+        h(STButton, { variant: 'icon', icon: 'arrow-back', label: 'Terug', ...props }),
+        h('span', { 'data-testid': 'next' }, 'Leeftijdsgroep'),
+    ]));
+    return {
+        button: screen.container.querySelector('button')!,
+        next: screen.container.querySelector('[data-testid="next"]')!,
+    };
+}
+
+/** Whether a tap at this point lands on the button. */
+function hits(button: Element, x: number, y: number) {
+    return button.contains(document.elementFromPoint(x, y));
+}
+
+test.each([
+    // Room for 10 px on the left and 9 px above: the right and bottom grow the rest
+    ['small', { top: 9, left: 10 }, 20, [10, 9, 44, 44]],
+    ['medium', {}, 24, [10, 10, 44, 44]],
+    // Room for 5 px below: the top grows the rest
+    ['small', { bottom: 5 }, 20, [12, 19, 44, 44]],
+    // Not enough room on both sides of an axis: the touch area stays smaller on that axis
+    ['small', { left: 3, right: 5 }, 20, [3, 12, 28, 44]],
+] as const)('grows the touch area of a %s icon button with room %o to 44 × 44 px on touch screens, within the room of each side', async (size, touchArea, iconSize, [left, top, width, height]) => {
+    const { button, next } = renderIconButton({ size, touchArea });
+    const icon = button.getBoundingClientRect();
+    const nextLeft = next.getBoundingClientRect().left;
+    expect([icon.width, icon.height]).toEqual([iconSize, iconSize]);
+
+    await withTouchScreen(() => {
+        const area = button.getBoundingClientRect();
+        expect([area.left, area.top, area.width, area.height]).toEqual([icon.left - left, icon.top - top, width, height]);
+        // The icon and the layout around it stay in place
+        expect(getComputedStyle(button).width).toBe(`${iconSize}px`);
+        expect(next.getBoundingClientRect().left).toBe(nextLeft);
+        // The 10 px breakout of icon buttons no longer reaches past the touch area
+        expect(hits(button, area.left + width / 2, area.top - 1)).toBe(false);
+        expect(hits(button, area.left - 1, area.top + height / 2)).toBe(false);
+        expect(hits(button, area.left + 1, area.top + 1)).toBe(true);
+        expect(hits(button, area.right - 1, area.bottom - 1)).toBe(true);
+    });
+});
+
+test('keeps the touch area of an icon button without the prop, and on screens without touch', async () => {
+    const plain = renderIconButton({ size: 'small' }).button;
+    const withProp = renderIconButton({ size: 'small', touchArea: { top: 9 } }).button;
+    expect(withProp.getBoundingClientRect().width).toBe(20);
+
+    await withTouchScreen(() => {
+        expect(plain.getBoundingClientRect().width).toBe(20);
+        expect(plain.hasAttribute('data-touch-area')).toBe(false);
+    });
+});
+
+test('centers the Android hit animation on the icon, and lets taps through it', async () => {
+    document.body.classList.add('web-android');
+    try {
+        const { button } = renderIconButton({ size: 'small', touchArea: { top: 9, left: 10 } });
+        await withTouchScreen(() => {
+            const hit = getComputedStyle(button, '::after');
+            // From the top left corner of the touch area: the room of that side plus half the 20 px icon
+            expect([hit.left, hit.top, hit.width, hit.pointerEvents]).toEqual(['20px', '19px', '48px', 'none']);
+        });
+    } finally {
+        document.body.classList.remove('web-android');
+    }
+});
+
+test('keeps the loading spinner centered on the icon with an uneven touch area', async () => {
+    const { button } = renderIconButton({ size: 'small', touchArea: { top: 9, left: 10 }, loading: true });
+    await withTouchScreen(() => {
+        const area = button.getBoundingClientRect();
+        const spinner = button.querySelector('.st-button-spinner')!.getBoundingClientRect();
+        // The icon is 20 px, 10 px from the left and 9 px from the top of the touch area
+        expect([spinner.left + spinner.width / 2 - area.left, spinner.top + spinner.height / 2 - area.top]).toEqual([20, 19]);
+    });
 });
