@@ -589,6 +589,81 @@ describe('BottomSheetGesture', () => {
         expect(gesture.isClosed).toBe(false);
     });
 
+    test.each([
+        ['a spring back with an overshoot', (gesture: BottomSheetGesture) => {
+            const { y, time } = drag(gesture, sheet, 90, 50);
+            gesture.end({ x: 100, y, time: time + 200 });
+            return time + 200;
+        }],
+        ['a spring back from a stretch', (gesture: BottomSheetGesture) => {
+            const { y, time } = drag(gesture, sheet, -120);
+            gesture.end({ x: 100, y, time: time + 200 });
+            return time + 200;
+        }],
+        ['a close after a flick', (gesture: BottomSheetGesture) => {
+            const { y, time } = drag(gesture, sheet, 60, 8);
+            gesture.end({ x: 100, y, time });
+            return time;
+        }],
+    ])('samples %s as the same curve as the frames', (_, release) => {
+        const gesture = begin();
+        const time = release(gesture);
+        const step = 1000 / 120;
+        const path = gesture.animationPath(step)!;
+        expect(path.startTime).toBe(time);
+        expect(path.sheetHeight).toBe(sheet.sheetHeight);
+
+        // Every sample is where a frame at that time draws the sheet; the last one is where it rests
+        const frames = path.positions.map((_, index) => {
+            gesture.frame(time + index * step);
+            return gesture.offset - gesture.stretch;
+        });
+        expect(path.positions).toEqual(frames);
+        expect(gesture.isAnimating).toBe(false);
+        expect(path.positions.at(-1)).toBe(gesture.isClosed ? sheet.sheetHeight : 0);
+        expect(gesture.animationPath(step)).toBeNull();
+    });
+
+    test('gives every animation its own path id', () => {
+        const gesture = new BottomSheetGesture();
+        gesture.open(0, 400);
+        const opening = gesture.animationPath(16)!;
+        expect(gesture.animationPath(16)!.id).toBe(opening.id);
+
+        gesture.close(100, 400);
+        const closing = gesture.animationPath(16)!;
+        expect(closing.id).not.toBe(opening.id);
+        expect(closing.startTime).toBe(100);
+        expect(closing.positions[0]).toBe(gesture.offset);
+        expect(closing.positions.at(-1)).toBe(400);
+    });
+
+    test('starts an animation later without a jump, and never earlier', () => {
+        const gesture = new BottomSheetGesture();
+        gesture.close(100, 400);
+        const { id } = gesture.animationPath(16)!;
+
+        gesture.startAnimationNoEarlierThan(50);
+        expect(gesture.animationPath(16)!.startTime).toBe(100);
+
+        gesture.startAnimationNoEarlierThan(180);
+        const path = gesture.animationPath(16)!;
+        expect(path).toMatchObject({ id, startTime: 180 });
+        expect(gesture.frame(180)).toBe(true);
+        expect(gesture.offset).toBe(0);
+    });
+
+    test('ends a spring that does not settle at its target', () => {
+        const gesture = new BottomSheetGesture({ spring: { stiffness: 300, dampingRatio: 0.0001 } });
+        gesture.open(0, 400);
+        const path = gesture.animationPath(1000 / 120)!;
+
+        expect(path.positions.at(-1)).toBe(0);
+        expect(gesture.frame((path.positions.length - 1) * path.step)).toBe(false);
+        expect(gesture.isAnimating).toBe(false);
+        expect(gesture.animationId).toBeNull();
+    });
+
     test('catches the sheet while it opens', () => {
         const gesture = new BottomSheetGesture();
         gesture.open(0, 400);

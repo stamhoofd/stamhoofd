@@ -1,13 +1,13 @@
 <template>
     <div class="st-bottom-sheet" :style="viewportStyle">
-        <div class="backdrop" :style="{ opacity: backdropOpacity }" data-testid="bottom-sheet-backdrop" @click="emit('close')" />
+        <div ref="backdrop" class="backdrop" :style="backdropStyle" data-testid="bottom-sheet-backdrop" @click="emit('close')" />
         <div
             ref="surface"
             class="surface"
             role="dialog"
             aria-modal="true"
             :aria-label="label"
-            :style="{ transform: `translate3d(0, ${offset}px, 0)` }"
+            :style="surfaceStyle"
         >
             <div class="content">
                 <slot />
@@ -26,8 +26,9 @@ import { computed, inject, provide, unref, useTemplateRef } from 'vue';
 
 const props = withDefaults(defineProps<{
     /**
-     * How far the sheet is pushed down from where it rests, in pixels. A negative value pulls it up.
-     * Only changes the transform of the sheet and the opacity of the backdrop, so it can change every frame while dragging.
+     * How far the sheet is pushed down from where it rests, in pixels. A negative value pulls it up. For a sheet that
+     * does not move, such as a preview. `BottomSheet.vue` leaves it out: it moves the sheet through the exposed `surface`
+     * and `backdrop` elements, so the sheet does not render again in every frame of a drag or animation.
      */
     offset?: number;
     /**
@@ -40,7 +41,7 @@ const props = withDefaults(defineProps<{
     /** Name of the dialog for screen readers, e.g. the title of the content. */
     label?: string;
 }>(), {
-    offset: 0,
+    offset: undefined,
     viewport: null,
     label: undefined,
 });
@@ -63,6 +64,7 @@ const emit = defineEmits<{
 }>();
 
 const surface = useTemplateRef('surface');
+const backdrop = useTemplateRef('backdrop');
 const handle = useTemplateRef('handle');
 
 // Like a popup, a view in the sheet does not show the top bar of the app (such as the organization switcher) in its
@@ -88,16 +90,24 @@ const viewportStyle = computed(() => {
     };
 });
 
-const backdropOpacity = computed(() => {
-    if (props.offset <= 0 || height.value <= 0) {
-        return 1;
+// Without an offset, the element styles stay unbound: a render of the sheet never undoes what BottomSheet.vue wrote
+const surfaceStyle = computed(() => props.offset === undefined ? undefined : { transform: `translate3d(0, ${props.offset}px, 0)` });
+
+const backdropStyle = computed(() => {
+    if (props.offset === undefined) {
+        return undefined;
     }
-    return Math.max(0, 1 - props.offset / height.value);
+    if (props.offset <= 0 || height.value <= 0) {
+        return { opacity: 1 };
+    }
+    return { opacity: Math.max(0, 1 - props.offset / height.value) };
 });
 
 defineExpose({
-    /** The element that moves with `offset`. Drag logic measures its height when a touch starts. */
+    /** The element that moves. Drag logic measures its height when a touch starts. */
     surface,
+    /** The backdrop next to the sheet, which fades out while the sheet moves down. */
+    backdrop,
     /** The drag handle. A mouse or pen drags the sheet by it. */
     handle: computed(() => handle.value?.element ?? null),
 });
