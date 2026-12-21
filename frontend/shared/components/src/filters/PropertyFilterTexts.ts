@@ -23,7 +23,7 @@ export function getPropertyFilterTexts(subject: PropertyFilterSubject, audience:
             return {
                 onlySomeTitle: $t('Enkel voor sommige leden'),
                 onlySomeDescription: questionnaire ? $t('Andere leden krijgen deze vragenlijst niet te zien.') : $t('Andere leden krijgen deze vraag niet te zien.'),
-                optionalDescription: questionnaire ? $t('Leden kunnen verder zonder deze vragenlijst in te vullen.') : $t('Leden kunnen verder zonder deze vraag in te vullen.'),
+                optionalDescription: questionnaire ? $t('Leden kunnen deze vragenlijst overslaan.') : $t('Leden kunnen deze vraag leeg laten.'),
                 optionalDropdownLabel: $t('Voor wie is dit optioneel?'),
                 optionalForEveryone: $t('Voor iedereen'),
                 optionalForSome: $t('Voor sommige leden'),
@@ -32,8 +32,8 @@ export function getPropertyFilterTexts(subject: PropertyFilterSubject, audience:
         case 'orders':
             return {
                 onlySomeTitle: $t('Enkel voor sommige bestellingen'),
-                onlySomeDescription: questionnaire ? $t('Bij andere bestellingen komt deze vragenlijst niet voor.') : $t('Bij andere bestellingen komt deze vraag niet voor.'),
-                optionalDescription: questionnaire ? $t('Men kan verder bestellen zonder deze vragenlijst in te vullen.') : $t('Men kan verder bestellen zonder deze vraag in te vullen.'),
+                onlySomeDescription: questionnaire ? $t('Bij andere bestellingen tonen we deze vragenlijst niet.') : $t('Bij andere bestellingen tonen we deze vraag niet.'),
+                optionalDescription: questionnaire ? $t('Bestellers kunnen deze vragenlijst overslaan.') : $t('Bestellers kunnen deze vraag leeg laten.'),
                 optionalDropdownLabel: $t('Voor welke bestellingen is dit optioneel?'),
                 optionalForEveryone: $t('Voor elke bestelling'),
                 optionalForSome: $t('Voor sommige bestellingen'),
@@ -42,8 +42,8 @@ export function getPropertyFilterTexts(subject: PropertyFilterSubject, audience:
         case 'other':
             return {
                 onlySomeTitle: $t('Enkel in sommige gevallen'),
-                onlySomeDescription: questionnaire ? $t('In andere gevallen wordt deze vragenlijst niet gevraagd.') : $t('In andere gevallen wordt deze vraag niet gevraagd.'),
-                optionalDescription: questionnaire ? $t('Men kan verder zonder deze vragenlijst in te vullen.') : $t('Men kan verder zonder deze vraag in te vullen.'),
+                onlySomeDescription: questionnaire ? $t('In andere gevallen tonen we deze vragenlijst niet.') : $t('In andere gevallen tonen we deze vraag niet.'),
+                optionalDescription: questionnaire ? $t('Deze vragenlijst mag leeg blijven.') : $t('Deze vraag mag leeg blijven.'),
                 optionalDropdownLabel: $t('Wanneer is dit optioneel?'),
                 optionalForEveryone: $t('%bW'),
                 optionalForSome: $t('In sommige gevallen'),

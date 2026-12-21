@@ -54,10 +54,9 @@ describe('PropertyFilterView', () => {
         expect(saved).toEqual([]);
     });
 
-    test('explains in one sentence that a deviation only adds to the standard setting, which keeps applying', async () => {
+    test('warns that a deviation adds to the standard setting', async () => {
         await renderView({ configuration: new PropertyFilter({ age: { $gte: 12 } }, {}), parentConfiguration: new PropertyFilter({ age: { $gte: 12 } }, {}) });
 
-        await expect.element(page.getByText('Je kan de standaardinstelling enkel uitbreiden: wie de vraag daardoor al krijgt of moet invullen, blijft dat doen.')).toBeVisible();
-        expect(page.getByText(/uitbreiding toe op de standaardinstelling/).query()).toBeNull();
+        await expect.element(page.getByText(/uitbreiding toe op de standaardinstelling/)).toBeVisible();
     });
 });

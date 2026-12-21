@@ -213,7 +213,7 @@ test.describe('The filters of a table are kept in the URL @filter-url', () => {
         const base = page.url().split('?')[0];
 
         await page.goto(base + '?filter=(city:($contains:Gent)');
-        await expect(page.getByText('De filter in de link is ongeldig en werd genegeerd')).toBeVisible();
+        await expect(page.getByText('We konden de filter in de link niet toepassen.')).toBeVisible();
         await expect(page.locator('.title-suffix')).toHaveText('4');
         await expect(page.getByTestId('filter-pill')).toHaveCount(0);
         await expect(page).toHaveURL(base);
