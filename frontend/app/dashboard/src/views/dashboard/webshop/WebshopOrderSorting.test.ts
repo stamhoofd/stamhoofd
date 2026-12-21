@@ -807,7 +807,7 @@ describe('Local webshop order sorting', () => {
         onTestFinished(() => reads.mockRestore());
         vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
             await onResultsReceived(page);
-            await onResultsReceived(page.map(item => {
+            await onResultsReceived(page.map((item) => {
                 const next = item.clone();
                 next.id += '-next';
                 return next;
