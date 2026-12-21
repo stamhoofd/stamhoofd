@@ -23,7 +23,7 @@ test('recovers the remaining payment before publishing statistics after an empty
     });
     await store.putAll(orders);
     // A different tab has already recovered the shared marker. This connection still has a pending write.
-    manager.database.unsavedPayments.set('b', { baseRevision: 0, payments: new Map() });
+    manager.database.setUnsavedPayments('b', { baseRevision: 0, payments: new Map() });
     vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
     vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockResolvedValue();
     const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValue(orders[1].clone());
