@@ -8,7 +8,7 @@
                 <STNumberInput v-else ref="numberField" v-model="value" :label="title" :placeholder="$t('%bV')" :fraction-digits="filter.builder.floatingPoint ? 2 : 0" :required="false" :auto-fix="false" :invalid="invalid" ignore-arrow-keys />
             </STMenuField>
         </template>
-        <STMenuItem v-for="option of modes" :key="option.mode" :label="option.label" check="checkmark" :checked="mode === option.mode" @click="mode = option.mode" />
+        <STMenuItem v-for="option of modes" :key="option.label" :label="option.label" check="checkmark" :checked="mode === option.mode" @click="mode = option.mode" />
     </STMenu>
 </template>
 
@@ -26,9 +26,10 @@ import { NumberFilterFormat } from './NumberFilterFormat';
 import { getNumberFilterOperators, NumberUIFilter } from './NumberUIFilter';
 import type { SimpleNumberUIFilter } from './SimpleNumberUIFilter';
 import type { UIFilterSheetHandlers } from './UIFilter';
+import type { UINumberFilterMode } from './UINumberFilterMode';
 
 const props = defineProps<{
-    /** A filter with an operator, or a filter on one value without operators. */
+    /** A filter with operators, or a filter on one value with one fixed operator. */
     filter: NumberUIFilter | SimpleNumberUIFilter;
 } & UIFilterSheetHandlers>();
 
@@ -47,7 +48,10 @@ watch(timeText, () => {
 });
 
 const mode = ref(props.filter instanceof NumberUIFilter ? props.filter.mode : null);
-const modes = props.filter instanceof NumberUIFilter ? getNumberFilterOperators() : [];
+// A filter on one value shows its fixed operator checked, so the view reads like the views with operators
+const modes: { mode: UINumberFilterMode | null; label: string }[] = props.filter instanceof NumberUIFilter
+    ? getNumberFilterOperators()
+    : [{ mode: null, label: Formatter.capitalizeFirstLetter(props.filter.builder.operator) }];
 
 /** The typed value, 'empty' for an empty field, or null when the text is not a number or a time. */
 function readValue(): number | 'empty' | null {

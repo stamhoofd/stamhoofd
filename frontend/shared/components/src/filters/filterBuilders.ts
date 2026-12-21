@@ -681,14 +681,17 @@ function getEventUIFilterBuilders({ platform, organizations, app, permissions, g
         all.push(typeFilter);
     }
 
+    // Activities that are open for members of this age: no minimum age or at most this age, and no maximum age or at least this age
     const ageFilter = new SimpleNumberFilterBuilder({
         name: $t('%9S'),
+        operator: $t('past bij'),
+        description: $t('Activiteiten voor deze leeftijd'),
         icon: 'history',
         wrapper: {
             $and: [
                 {
                     $or: [
-                        // null not required, because null always < anything
+                        // No null check needed: $lte on a nullable column also matches null
                         { minAge: { $lte: FilterWrapperMarker } },
                     ],
                 },
