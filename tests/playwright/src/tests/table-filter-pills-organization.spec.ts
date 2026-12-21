@@ -345,14 +345,14 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
 
         // The relation gets its pill with the first condition
         const relation = pills.nth(1);
-        await expect(relation).toHaveText(/Heeft\s*historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023/);
+        await expect(relation).toHaveText(/Heeft\s*historische inschrijving\s*Werkjaar is 2022 - 2023/);
         await expect(count).toHaveText('2 van 4');
         await closeSheets(page);
 
         // A click on the conditions opens them in a popover, where + Filter adds the next one
         await relation.getByRole('button', { name: /Werkjaar is/ }).click();
         const conditions = page.getByTestId('condition-pill');
-        await expect(conditions).toHaveText([/Werkjaar\s*is\s*Werkjaar 2022 - 2023/]);
+        await expect(conditions).toHaveText([/Werkjaar\s*is\s*2022 - 2023/]);
         await sheet.getByRole('button', { name: 'Filter', exact: true }).click();
         const filterSheet = sheet.last();
         await filterSheet.getByRole('option', { name: 'Inschrijvingsgroep', exact: true }).click();
@@ -360,13 +360,13 @@ test.describe('Active filters as pills below the search bar of a table @filter-p
         await expect(filterSheet.getByRole('group', { name: 'Werkjaar' }).getByRole('option')).toHaveText('Geen filter');
         await filterSheet.getByRole('option', { name: /Givers/ }).click();
 
-        await expect(conditions).toHaveText([/Werkjaar\s*is\s*Werkjaar 2022 - 2023/, /Inschrijvingsgroep\s*is\s*Givers/]);
+        await expect(conditions).toHaveText([/Werkjaar\s*is\s*2022 - 2023/, /Inschrijvingsgroep\s*is\s*Givers/]);
         await expect(page.getByRole('combobox', { name: 'Combineer de voorwaarden met' })).toHaveValue('and');
         await expect(count).toHaveText('1 van 4');
         await expect(rows).toHaveText([/An Peeters/]);
 
         await closeSheets(page);
-        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Jins/, /Heeft\s*historische inschrijving\s*Werkjaar is Werkjaar 2022 - 2023 en Inschrijvingsgroep is Givers/]);
+        await expect(pills).toHaveText([/Leeftijdsgroep\s*is\s*Jins/, /Heeft\s*historische inschrijving\s*Werkjaar is 2022 - 2023 en Inschrijvingsgroep is Givers/]);
 
         // The operator of the relation chooses between “Heeft” and “Heeft geen”
         await relation.getByRole('button', { name: 'Heeft', exact: true }).click();

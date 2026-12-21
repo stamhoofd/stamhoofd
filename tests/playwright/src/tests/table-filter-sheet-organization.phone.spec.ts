@@ -10,7 +10,7 @@ import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Organization, User } from '@stamhoofd/models';
 import { GroupFactory, MemberFactory, OrganizationFactory, Platform, RegistrationFactory, UserFactory } from '@stamhoofd/models';
-import { Address, appToUri, MemberDetails, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { Address, appToUri, GroupType, MemberDetails, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -48,6 +48,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         for (const name of ['Kapoenen', 'Welpen']) {
             groups.set(name, await new GroupFactory({ organization, name: new TranslatedString(name) }).create());
         }
+        await new GroupFactory({ organization, type: GroupType.WaitingList, name: new TranslatedString('Wachtlijst Kapoenen') }).create();
         for (const { firstName, lastName, street, group } of members) {
             const member = await new MemberFactory({
                 organization,
@@ -291,6 +292,9 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(count).toHaveText('2 van 4');
         await sheet.getByRole('button', { name: 'Terug' }).click();
         await expect(pills.nth(0)).toHaveText(/Leeftijdsgroep\s*is\s*Kapoenen, Welpen/);
+        // The value is readable: the initials of the groups make way when the pill is too narrow for them
+        const valueText = pills.nth(0).getByRole('button', { name: 'Kapoenen, Welpen', exact: true }).locator('.text');
+        await expect.poll(() => valueText.evaluate(text => text.scrollWidth <= Math.ceil(text.getBoundingClientRect().width))).toBe(true);
 
         // Ticking in a pill and tapping next to the sheet keeps the tick
         await pills.nth(0).getByRole('button', { name: 'Kapoenen, Welpen', exact: true }).click();
@@ -319,6 +323,12 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(sheet).toHaveCount(0);
         await expect(dot).toHaveCount(1);
         await expect(page.getByTestId('filter-pill')).toHaveCount(0);
+        // The dot sits on the top right corner of the filter icon
+        const icon = (await filterButton.locator('.icon.filter').boundingBox())!;
+        const dotBox = (await dot.boundingBox())!;
+        expect(dotBox.x + dotBox.width / 2).toBeGreaterThan(icon.x + icon.width / 2);
+        expect(dotBox.x + dotBox.width / 2).toBeLessThanOrEqual(icon.x + icon.width);
+        expect(dotBox.y + dotBox.height / 2).toBeLessThan(icon.y + icon.height / 2);
 
         // With active filters, the filter button opens them. Wissen keeps the empty list of active filters.
         await filterButton.click();
@@ -328,6 +338,18 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await expect(count).toHaveText('4');
         await expect(activeFilters).toBeVisible();
         await expect(sheet.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
+    });
+
+    test('names the waiting lists after their group, with the initials of the group', async ({ page }) => {
+        await openAllMembers(page, await seed());
+
+        const sheet = page.getByRole('dialog');
+        await page.locator('.input-with-buttons button:has(.icon.filter)').click();
+        await sheet.getByRole('option', { name: 'Wachtlijst', exact: true }).click();
+
+        const option = sheet.getByRole('option', { name: /Kapoenen/ });
+        await expect(option).toHaveText(/^\s*Kapoenen\s*\d*$/);
+        await expect(option.locator('.initials')).toHaveAttribute('data-initials', 'K');
     });
 
     test('builds a filter group (en/of) in the bottom sheet: back from a condition comes back to the group, back from the group to the filters', async ({ page }) => {

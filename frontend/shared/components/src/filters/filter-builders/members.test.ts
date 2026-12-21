@@ -268,6 +268,18 @@ describe('quick filters for a table with a part of the members of an organizatio
         expect(getCountOption(findBuilder(builders, $t('%1IR'), RelationFilterBuilder), GroupType.EventRegistration).count).toBe(12);
     });
 
+    test('names a waiting list after its group, with the initials of the group', () => {
+        const builder = findBuilder(setup({ type: 'all' }), $t('%1IQ'), RelationFilterBuilder);
+        const waitingLists = ['Wachtlijst Kapoenen', 'Wachtlijst van Welpen'].map(name => Group.create({
+            type: GroupType.WaitingList,
+            periodId,
+            settings: GroupSettings.create({ name: new TranslatedString(name) }),
+        }));
+
+        const options = builder.relationFetcher.resultsToOptions(waitingLists);
+        expect(options.map(option => [option.name, option.initials?.letters])).toEqual([['Kapoenen', 'K'], ['Welpen', 'W']]);
+    });
+
     test('a table with only registered members has no Wachtlijst quick filter', () => {
         const builders = setup({ type: 'registered', periodId });
         expect(builders.slice(1, 4).map(b => b.name)).toEqual([$t('%wH'), $t('%1IR'), $t('%H2')]);

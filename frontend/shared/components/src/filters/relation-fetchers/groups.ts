@@ -41,12 +41,16 @@ export function getMenuOrder(organization: Organization | null, periodId: string
 }
 
 /**
- * A waiting list is named after its group (“Wachtlijst van Givers”). In the waiting list filter, that start says nothing new.
+ * A waiting list is named after its group (“Wachtlijst van Givers” or “Wachtlijst Givers”). In the waiting list filter, that start says nothing new.
  * The name is in the language of who created the waiting list, so the start only goes away in that language.
  */
 export function withoutWaitingListPrefix(name: string) {
-    const prefix = $t('%yh') + ' ';
-    return name.toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase()) && name.length > prefix.length ? name.slice(prefix.length) : name;
+    for (const prefix of [$t('%yh') + ' ', $t('%1IQ') + ' ']) {
+        if (name.slice(0, prefix.length).toLocaleLowerCase() === prefix.toLocaleLowerCase()) {
+            return name.length > prefix.length ? name.slice(prefix.length) : name;
+        }
+    }
+    return name;
 }
 
 export function useGroupsRelationFetcher() {
@@ -133,7 +137,8 @@ export function useGroupsRelationFetcher() {
             getValue: group => group.id,
             getDescription,
             getImage: group => group.settings.squarePhoto,
-            getInitials: getGroupInitials,
+            // Initials of the group, not a “W” of “Wachtlijst” for every waiting list
+            getInitials: group => getGroupInitials(group, getGroupName(group)),
             getCount: showCount ? group => group.getMemberCount() : undefined,
             filter,
             subFilter,

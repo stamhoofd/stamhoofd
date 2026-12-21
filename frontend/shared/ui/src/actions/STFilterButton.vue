@@ -2,7 +2,7 @@
     <button type="button" class="button text st-filter-button" :class="{ small: size === 'small' }" :aria-label="caption" :aria-description="description">
         <STIcon :name="icon" :size="size" />
         <span class="hide-small">{{ caption }}</span>
-        <span v-if="active" class="icon dot primary" aria-hidden="true" data-testid="filter-active" />
+        <span v-if="active" class="icon dot primary stroke" aria-hidden="true" data-testid="filter-active" />
     </button>
 </template>
 
@@ -32,3 +32,18 @@ const props = withDefaults(defineProps<{
 const caption = computed(() => props.label ?? $t('%2J'));
 const description = computed(() => props.active ? props.activeDescription ?? $t('%1H0') : undefined);
 </script>
+
+<style lang="scss" scoped>
+// Without the text (the breakpoint of .hide-small) the dot sits on the top right corner of the icon, instead of next to it.
+// It moves back by its own width (20 px, 16 px in a small button), so it overlaps the 7 px margin and the right of the icon.
+@media (max-width: 600px) {
+    .st-filter-button > .dot {
+        align-self: flex-start;
+        margin-left: -20px;
+    }
+
+    .st-filter-button.small > .dot {
+        margin-left: -16px;
+    }
+}
+</style>

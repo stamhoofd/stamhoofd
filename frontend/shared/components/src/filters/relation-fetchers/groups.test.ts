@@ -30,10 +30,12 @@ describe('groups relation fetcher', () => {
         expect(getMenuOrder(organization, 'other-period')).toBeNull();
     });
 
-    test('names a waiting list after its group, without “Wachtlijst van”', () => {
+    test('names a waiting list after its group, without “Wachtlijst van” or “Wachtlijst”', () => {
         expect(withoutWaitingListPrefix('Wachtlijst van Givers')).toBe('Givers');
         expect(withoutWaitingListPrefix('wachtlijst van givers')).toBe('givers');
+        expect(withoutWaitingListPrefix('Wachtlijst Kapoenen')).toBe('Kapoenen');
         expect(withoutWaitingListPrefix('Reservelijst Givers')).toBe('Reservelijst Givers');
         expect(withoutWaitingListPrefix('Wachtlijst van ')).toBe('Wachtlijst van ');
+        expect(withoutWaitingListPrefix('Wachtlijst')).toBe('Wachtlijst');
     });
 });

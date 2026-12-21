@@ -4,6 +4,8 @@ import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import STIcon from '../typography/STIcon.vue';
+import STThumbnail from '../typography/STThumbnail.vue';
+import STThumbnailStack from '../typography/STThumbnailStack.vue';
 import STFilterPill from './STFilterPill.vue';
 
 type PillProps = InstanceType<typeof STFilterPill>['$props'];
@@ -220,10 +222,9 @@ test('keeps a short value complete and truncates a long name at full width', () 
 });
 
 test('gives the name its natural width at full width and the value the rest', () => {
-    // Too narrow for the name and the value together, like a phone
     const { container } = render(() => [
         h('div', { style: 'width: 480px' }, [h(STFilterPill, { ...ageGroup, size: 'large' })]),
-        h('div', { style: 'width: 320px' }, [h(STFilterPill, { ...ageGroup, size: 'large', width: 'full' })]),
+        h('div', { style: 'width: 360px' }, [h(STFilterPill, { ...ageGroup, size: 'large', width: 'full' })]),
     ]);
     const [auto, full] = [...container.querySelectorAll<HTMLElement>('.st-filter-pill')];
     const nameWidth = (pill: HTMLElement) => pill.querySelector('.name-segment')!.getBoundingClientRect().width;
@@ -249,6 +250,76 @@ test('keeps part of a long value visible when the name alone is too long at full
     expect(name.scrollWidth).toBeGreaterThan(name.clientWidth);
     expect(value.clientWidth).toBeGreaterThan(50);
     expect(container.querySelector('.remove-segment')!.getBoundingClientRect().width).toBe(40);
+});
+
+test('hides the images of the values, then the icon of the filter, then shortens the name when the value does not fit at full width', async () => {
+    const parent = document.createElement('div');
+    parent.style.width = '480px';
+    document.body.append(parent);
+    try {
+        const { container } = render(() => h(STFilterPill, { ...ageGroup, size: 'large', width: 'full' }, {
+            'value-prefix': () => h(STThumbnailStack, { size: 'small' }, () => [h(STThumbnail, { initials: 'K', size: 'small' }), h(STThumbnail, { initials: 'W', size: 'small' })]),
+        }), { container: parent });
+        const prefix = container.querySelector<HTMLElement>('.value-prefix')!;
+        const icon = container.querySelector<HTMLElement>('.name-segment .pill-icon')!;
+        const name = container.querySelector<HTMLElement>('.name-segment .text')!;
+        const value = container.querySelector<HTMLElement>('.value-segment .text')!;
+        const isComplete = () => value.scrollWidth <= value.clientWidth;
+
+        await expect.element(prefix).toBeVisible();
+        await expect.element(icon).toBeVisible();
+        expect(isComplete()).toBe(true);
+
+        // Wide enough without the images
+        parent.style.width = '360px';
+        await expect.element(prefix).not.toBeVisible();
+        await expect.element(icon).toBeVisible();
+        expect(isComplete()).toBe(true);
+
+        // A pill in the filter sheet on a 390 px wide phone
+        parent.style.width = '340px';
+        await expect.element(icon).not.toBeVisible();
+        await expect.element(prefix).not.toBeVisible();
+        expect(isComplete()).toBe(true);
+        expect(name.scrollWidth).toBe(name.clientWidth);
+
+        // The name gives up the width the value misses, down to 4em
+        parent.style.width = '310px';
+        await expect.poll(() => name.scrollWidth > name.clientWidth).toBe(true);
+        expect(isComplete()).toBe(true);
+        expect(name.getBoundingClientRect().width).toBeGreaterThanOrEqual(4 * 15);
+
+        parent.style.width = '480px';
+        await expect.element(prefix).toBeVisible();
+        await expect.element(icon).toBeVisible();
+        expect(name.scrollWidth).toBe(name.clientWidth);
+        expect(isComplete()).toBe(true);
+    } finally {
+        parent.remove();
+    }
+});
+
+test('measures a full-width pill without the transforms around it, such as a popup that scales', () => {
+    const { container } = render(() => h('div', { style: 'width: 480px; transform: scale(0.9)' }, [
+        h(STFilterPill, { ...ageGroup, size: 'large', width: 'full' }, {
+            'value-prefix': () => h(STThumbnail, { initials: 'K', size: 'small' }),
+        }),
+    ]));
+    const pill = container.querySelector<HTMLElement>('.st-filter-pill')!;
+
+    expect(pill.dataset.compact).toBeUndefined();
+    expect(container.querySelector<HTMLElement>('.name-segment > .text')!.style.maxWidth).toBe('');
+});
+
+test('keeps the images of the values and the icon of a pill that is as wide as its content', () => {
+    const { container } = render(() => h('div', { style: 'width: 340px' }, [
+        h(STFilterPill, { ...ageGroup, size: 'large' }, {
+            'value-prefix': () => h(STThumbnail, { initials: 'K', size: 'small' }),
+        }),
+    ]));
+
+    expect(container.querySelector<HTMLElement>('.value-prefix')!.offsetWidth).toBeGreaterThan(0);
+    expect(container.querySelector<HTMLElement>('.name-segment .pill-icon')!.offsetWidth).toBeGreaterThan(0);
 });
 
 const relation: PillProps = { icon: 'links', operator: 'Heeft', name: 'historische inschrijving', connector: 'en', conditions: [{ name: 'werkjaar', operator: 'is', value: '2025-2026' }] };

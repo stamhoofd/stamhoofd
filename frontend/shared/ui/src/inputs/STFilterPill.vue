@@ -1,5 +1,6 @@
 <template>
     <span
+        ref="pill"
         class="st-filter-pill"
         :data-size="pillSize"
         :data-width="pillWidth"
@@ -64,7 +65,8 @@
 
 <script setup lang="ts">
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, inject, useId } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, useId, useTemplateRef, watch } from 'vue';
+import { useResizeObserver } from '../hooks/useResizeObserver.ts';
 import STIcon from '../typography/STIcon.vue';
 import type { FilterPillCondition, FilterPillSegment } from './FilterPill.ts';
 import { filterPillLayoutKey } from './FilterPill.ts';
@@ -222,6 +224,57 @@ const conditionTokens = computed(() => {
 });
 
 const fullValue = computed(() => props.conditions ? conditionTokens.value.map(token => token.text).join('') : props.value);
+
+// A full-width pill on a phone can be too narrow for its value. Then the images of the values make way first, the icon
+// of the filter next, and last the name gives up width, down to 4em. Every check starts from the full pill, so a wider
+// pill shows them again.
+const compactSteps = ['value-prefix', 'icons'] as const;
+const pillElement = useTemplateRef<HTMLElement>('pill');
+
+// The widths without transforms, such as a popup that scales while another one opens on top of it: scrollWidth ignores them.
+// The texts are found by class: a ref inside the v-for of the segments would be a list.
+function fitValue() {
+    const pill = pillElement.value;
+    if (!pill) {
+        return;
+    }
+    const name = pill.querySelector<HTMLElement>('.name-segment > .text');
+    const value = pill.querySelector<HTMLElement>('.value-segment > .text');
+    delete pill.dataset.compact;
+    name?.style.removeProperty('max-width');
+    if (pillWidth.value !== 'full' || !value || !pill.offsetWidth) {
+        return;
+    }
+    const scale = pill.getBoundingClientRect().width / pill.offsetWidth;
+    const width = (element: HTMLElement) => element.getBoundingClientRect().width / scale;
+    // How many pixels of the value are cut off. scrollWidth is rounded, so a text with a fractional width is no wider than its box.
+    const cutOffWidth = () => value.scrollWidth - Math.ceil(width(value));
+
+    for (const step of compactSteps) {
+        if (cutOffWidth() <= 0) {
+            return;
+        }
+        pill.dataset.compact = step;
+    }
+    const missing = cutOffWidth();
+    if (missing > 0 && name) {
+        const minWidth = 4 * parseFloat(getComputedStyle(pill).fontSize);
+        const nameWidth = width(name);
+        if (nameWidth > minWidth) {
+            // 1 px extra for the rounding of the widths
+            name.style.maxWidth = `${Math.max(minWidth, nameWidth - missing - 1)}px`;
+        }
+    }
+}
+
+useResizeObserver(pillElement, () => fitValue());
+onMounted(() => {
+    fitValue();
+    // A web font that loads later changes the width of the texts, but not the size of the pill
+    document.fonts.addEventListener('loadingdone', fitValue);
+});
+onBeforeUnmount(() => document.fonts.removeEventListener('loadingdone', fitValue));
+watch(() => [props.icon, props.name, props.namePrefix, props.operator, props.value, conditionTokens.value, pillSize.value, pillWidth.value], fitValue, { flush: 'post' });
 </script>
 
 <style lang="scss" scoped>
@@ -364,5 +417,10 @@ button.segment {
 
 .st-filter-pill[data-width='full'] .segment > .text {
     max-width: none;
+}
+
+.st-filter-pill[data-compact] .value-prefix,
+.st-filter-pill[data-compact='icons'] .name-segment > .pill-icon {
+    display: none;
 }
 </style>
