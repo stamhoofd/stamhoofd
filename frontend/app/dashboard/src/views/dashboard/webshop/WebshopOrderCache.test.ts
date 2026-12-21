@@ -33,7 +33,7 @@ test('loads both seating orders and only refreshes the marked payment', async ()
     const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValue(orders[0].clone());
     const loaded = await manager.getAllOrdersWithPatchedTickets();
     expect(loaded.map(row => row.id).sort()).toEqual(['a', 'b']);
-    expect(refresh).toHaveBeenCalledExactlyOnceWith('a');
+    expect(refresh).toHaveBeenCalledExactlyOnceWith('a', manager.syncSignal);
 });
 
 test('shows valid seats with scans before two delayed payment checks finish', async () => {

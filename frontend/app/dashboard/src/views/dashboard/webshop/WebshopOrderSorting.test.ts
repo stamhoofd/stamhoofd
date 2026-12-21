@@ -1162,7 +1162,7 @@ describe('Local webshop order sorting', () => {
             expect(verify).not.toHaveBeenCalled();
             verify.mockResolvedValueOnce(snapshot.clone());
         } else {
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
             expect((await manager.orders.get(displayed.id))!.openBalance).toBe(0);
         }
         // A reversal on another device can have the same timestamp as the PATCH.
@@ -1170,7 +1170,7 @@ describe('Local webshop order sorting', () => {
             await onResultsReceived([snapshot.clone()]);
         });
         await manager.orders.fetchAllUpdated();
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.paymentInvalidation(displayed.id)).toBeNull();
         const stored = (await manager.orders.get(displayed.id))!;
         expect(stored.payments[0].status).toBe(PaymentStatus.Created);
@@ -1381,7 +1381,7 @@ describe('Local webshop order sorting', () => {
                 expect(stored.openBalance).toBe(100);
                 expect(stored.payments[0].status).toBe(PaymentStatus.Created);
             }
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, last.syncSignal);
         } finally {
             releaseLast();
             second.database.close();
@@ -1635,7 +1635,7 @@ describe('Local webshop order sorting', () => {
             const stored = (await store.get(displayed.id))!;
             expect(stored.openBalance).toBe(0);
             expect(stored.payments.map(p => p.id)).toEqual(latest.payments.map(p => p.id));
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
             // A later, non-overlapping response can legitimately remove the payment.
             verify.mockResolvedValueOnce(earlier.clone());
             expect((await manager.orders.fetchById(displayed.id))!.openBalance).toBe(100);
@@ -1672,7 +1672,7 @@ describe('Local webshop order sorting', () => {
             const stored = (await store.get(displayed.id))!;
             expect(stored.payments.map(p => p.id)).toEqual([payment.id]);
             expect(stored.balanceItems[0].hasPendingPayment).toBe(false);
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         } finally {
             second.database.close();
         }
@@ -1742,7 +1742,7 @@ describe('Local webshop order sorting', () => {
         try {
             await manager.orders.fetchAllUpdated();
             expect((await store.get(displayed.id))?.data.timeSlot?.startTime).toBe(480);
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         } finally {
             second.database.close();
         }
@@ -1834,7 +1834,7 @@ describe('Local webshop order sorting', () => {
             const stored = (await second.orders.get(displayed.id))!;
             expect(stored.openBalance).toBe(100);
             expect(stored.payments[0].status).toBe(PaymentStatus.Created);
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         } finally {
             second.database.close();
         }
@@ -1928,7 +1928,7 @@ describe('Local webshop order sorting', () => {
             await onResultsReceived([deleted]);
         });
         await manager.orders.fetchAllUpdated();
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.get(displayed.id)).toBeUndefined();
         expect(manager.orders.apiClient.state.syncCursor?.itemUpdatedAt).toEqual(deleted.updatedAt);
         expect(fetched.map(order => order.id)).toEqual([]);
@@ -1958,7 +1958,7 @@ describe('Local webshop order sorting', () => {
             const stored = (await manager.orders.get(displayed.id))!;
             expect(stored.payments[0].status).toBe(status);
             expect(stored.openBalance).toBe(status === PaymentStatus.Created ? 100 : 0);
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, second.syncSignal);
             expect(request).toHaveBeenCalledOnce();
         } finally {
             second.database.close();
@@ -3496,7 +3496,7 @@ describe('Local webshop order sorting', () => {
                 expect(balances).toEqual([0]);
                 expect(await store.paymentInvalidation(displayed.id)).toBeNull();
             }
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, reloaded.syncSignal);
         } finally {
             reloaded.database.close();
         }
