@@ -252,10 +252,20 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 const fetched = await this.fetchAll(selection.filter, selection.fetcher, { ...options, onResultsReceived });
                 membershipChanged = pending.size > 0;
                 const total = selection.getFilteredCount?.();
-                if (selection.markedRowsAreSelected === null || (!selection.markedRowsAreSelected && !selection.markedRows.size)) {
-                    // A new group can precede every loaded row even when none of those rows changed.
-                    membershipChanged ||= (total ?? fetched.length) !== fetched.length || loaded.some((row, i) => row.id !== fetched[i]?.id);
-                } else if (total === loaded.length) {
+                if (!selection.markedRowsAreSelected) {
+                    // A new group can precede every loaded row. Only selected rows appear in the export.
+                    let index = 0;
+                    for (const row of loaded) {
+                        if (!selection.markedRows.has(row.id) && row.id !== fetched[index++]?.id) {
+                            membershipChanged = true;
+                            break;
+                        }
+                    }
+                    if (!selection.markedRows.size && total !== null && total !== undefined) {
+                        membershipChanged ||= total !== fetched.length;
+                    }
+                }
+                if (total === loaded.length) {
                     membershipChanged ||= fetched.some(item => !live.has(item.id));
                 }
                 for (const row of selection.getLoadedRows?.() ?? []) {

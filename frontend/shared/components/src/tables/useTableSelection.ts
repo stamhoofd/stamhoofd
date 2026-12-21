@@ -93,7 +93,12 @@ export function useTableSelection<Value extends TableListable>(
         hiddenMatches.value = null;
         // Only a new selection can supersede the last manual exclusion in the original query.
         if (pendingCheck) {
-            pendingCheck.queryChanged = true;
+            if (!pendingCheck.queryChanged) {
+                pendingCheck.queryChanged = true;
+                if (pendingCheck.total === null) {
+                    void finishExclusionCheck(pendingCheck);
+                }
+            }
         } else if (partialSelectionCount.value !== 'blocked') {
             partialSelectionCount.value = null;
         }
@@ -615,7 +620,9 @@ export function useTableSelection<Value extends TableListable>(
             return;
         }
         const { remaining, excluded } = check.counts;
-        if (remaining > 0 && check.total === null) {
+        // A new search cancels the table's total. The two original counts cover all matches
+        // as long as the original page version still holds.
+        if (remaining > 0 && check.total === null && !(check.queryChanged && check.isCurrent)) {
             return;
         }
         // If every original match was excluded, the remaining orders arrived during the check.

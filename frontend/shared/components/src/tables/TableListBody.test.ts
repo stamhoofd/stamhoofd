@@ -1201,6 +1201,47 @@ test.each([
     expect(exported).toHaveBeenCalledExactlyOnceWith(stored, true);
 });
 
+test.each(['before', 'after', 'stale'])('checks the original exclusions when search changes without a total (%s)', async (timing) => {
+    const { fetcher, selection, find, items } = await mountList(3);
+    setGroupedSort(fetcher);
+    fetcher.totalFilteredCount = 3;
+    selection.isAllSelected.value = true;
+    await afterScroll();
+    fetcher.totalFilteredCount = null;
+    fetcher.objects = [items[0]];
+    fetcher.searchQuery = 'Peeters';
+    const current = vi.fn(async () => timing !== 'stale');
+    vi.spyOn(fetcher, 'firstPageVersionCheck', 'get').mockReturnValue(current);
+    let finish!: () => void;
+    const delayed = new Promise<void>(resolve => finish = resolve);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockImplementation(async (request) => {
+        await delayed;
+        return items.slice(0, 3).filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
+    });
+    await afterScroll();
+    find('0')!.querySelector('input')!.click();
+    expect(selection.hasSelection.value).toBe(false);
+    if (timing === 'after') {
+        finish();
+        await afterScroll();
+    }
+    fetcher.currentEndIndex = -1;
+    fetcher.setSearchQuery('');
+    fetcher.objects = items.slice(0, 3);
+    fetcher.totalFilteredCount = 3;
+    finish();
+    await afterScroll();
+    expect(count.mock.calls.slice(0, 2).map(([request]) => request.search)).toEqual(['Peeters', 'Peeters']);
+    expect.soft(current).toHaveBeenCalled();
+    expect(selection.hasSelection.value).toBe(timing !== 'stale');
+    if (timing !== 'stale') {
+        const data = selection.buildSelectionObject();
+        expect(data.markedRowsAreSelected).toBe(false);
+        expect([...data.markedRows.keys()]).toEqual(['0']);
+        expect(data.filter.search).toBe('');
+    }
+});
+
 test.each([
     'remaining order',
     'remaining order before total',

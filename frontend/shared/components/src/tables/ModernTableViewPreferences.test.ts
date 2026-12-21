@@ -366,7 +366,7 @@ test('starts a new Shift range after reversing groups and keeps the selected IDs
     await expect.poll(selected).toEqual(['C', 'B', 'A']);
 });
 
-test('refreshes the first page when a full export discovers an earlier group', async () => {
+test.each([false, true])('refreshes the first page when an export discovers an earlier group (exclusion: %s)', async (exclude) => {
     vi.stubGlobal('PromiseComponent', PromiseView);
     const items = Array.from({ length: 121 }, (_, i) => ({ id: String(i), status: 'Prepared' }));
     const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, routed: true, items });
@@ -375,18 +375,30 @@ test('refreshes the first page when a full export discovers an earlier group', a
     table.objectFetcher.fetchCount = async () => stored.length;
     const firstPage = { results: items.slice(0, 100), next: new LimitedFilteredRequest({ limit: 100 }) };
     fetch.mockResolvedValueOnce(firstPage);
-    fetch.mockImplementation(async () => ({ results: stored }));
+    fetch.mockImplementation(async request => ({
+        results: stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)),
+    }));
     mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
     await expect.element(page.getByRole('heading', { name: 'Group Prepared' })).toBeVisible();
     expect(table.objects).toHaveLength(100);
     expect(table.totalFilteredCount).toBe(121);
+    const more = document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!;
+    if (exclude) {
+        more.click();
+        const all = present.mock.calls.at(-1)![0].components[0].properties;
+        await all.actions.find((action: TableAction<Item>) => action.name === $t('%eH')).handle(all.selection);
+        const first = document.querySelector<HTMLInputElement>('[data-testid=table-row] input')!;
+        await expect.poll(() => first.checked).toBe(true);
+        first.click();
+        await expect.poll(() => first.checked).toBe(false);
+    }
     stored = [{ id: 'early', status: 'Created' }, ...items];
-    document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!.click();
+    more.click();
     const { selection } = present.mock.calls.at(-1)![0].components[0].properties;
     present.mockClear();
     const handler = vi.fn();
     await new InMemoryTableAction<Item>({ handler }).handle(selection);
-    expect(handler).toHaveBeenCalledExactlyOnceWith(stored, true);
+    expect(handler).toHaveBeenCalledExactlyOnceWith(exclude ? stored.filter(row => row.id !== '0') : stored, true);
     await expect.element(page.getByRole('heading', { name: 'Group Created' })).toBeVisible();
     await expect.poll(() => table.totalFilteredCount).toBe(122);
     await expectDetailNavigation(present, stored);
