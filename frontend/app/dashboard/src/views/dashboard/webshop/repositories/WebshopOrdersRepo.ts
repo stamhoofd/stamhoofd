@@ -521,7 +521,8 @@ export class WebshopOrdersRepo {
         const pendingTokens = this.store.pendingPaymentTokens();
         // A failed reversal in another tab leaves a shared marker but no local payment revision.
         for (const id of ids) {
-            if (!this.store.needsPaymentRefresh(id) && await this.store.paymentInvalidation(id, pendingTokens)) {
+            const marker = await this.store.paymentInvalidation(id, pendingTokens);
+            if (marker && marker !== this.store.publishedPaymentToken(id)) {
                 conflicts.add(id);
             }
         }
@@ -1428,6 +1429,25 @@ export class OrdersStore {
         }
     }
 
+    private async acknowledgePaymentMarker(key: string, marker: string, unique: boolean) {
+        // The order has committed. Even at quota we can retire the exact published key.
+        // Shared keys require the writer lock and another comparison before removal.
+        try {
+            await Storage.keyValue.setItem(key + ':recovered', marker);
+        } catch (error) {
+            if (!unique && !navigator.locks) {
+                throw error;
+            }
+            reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
+        }
+        if (unique || (navigator.locks && await Storage.keyValue.getItem(key) === marker)) {
+            await Storage.keyValue.removeItem(key);
+            if (unique) {
+                await Storage.keyValue.removeItem(key + ':recovered');
+            }
+        }
+    }
+
     private async clearPaymentInvalidation(id: string, invalidation: string) {
         const key = this.paymentInvalidationKey(id);
         try {
@@ -1438,8 +1458,7 @@ export class OrdersStore {
                     if (token.startsWith('write-')) {
                         const pending = key + ':pending:' + token;
                         try {
-                            await Storage.keyValue.setItem(pending + ':recovered', token);
-                            await Storage.keyValue.removeItem(pending);
+                            await this.acknowledgePaymentMarker(pending, token, true);
                         } catch (error) {
                             OrdersStore.recoveredPayments.set(pending, token);
                             reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
@@ -1455,16 +1474,17 @@ export class OrdersStore {
             }
             await this.updatePaymentMarker(key, async () => {
                 if (await this.readPaymentMarker(key) === invalidation) {
-                    await Storage.keyValue.setItem(key + ':recovered', invalidation);
-                    if (navigator.locks && await Storage.keyValue.getItem(key) === invalidation) {
-                        await Storage.keyValue.removeItem(key);
-                    }
+                    await this.acknowledgePaymentMarker(key, invalidation, false);
                 }
             });
         } catch (error) {
             OrdersStore.recoveredPayments.set(key, invalidation);
             reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
         }
+    }
+
+    publishedPaymentToken(id: string) {
+        return this.database.unsavedPayments.get(id)?.token;
     }
 
     localPaymentToken(id: string) {
@@ -1497,7 +1517,12 @@ export class OrdersStore {
         try {
             const key = this.paymentInvalidationKey(id);
             const suffix = pending.token.startsWith('write-') ? ':pending:' + pending.token : '';
-            recovered = OrdersStore.recoveredPayments.get(key + suffix) ?? await Storage.keyValue.getItem(key + suffix + ':recovered');
+            const published = key + suffix;
+            recovered = OrdersStore.recoveredPayments.get(published) ?? await Storage.keyValue.getItem(published + ':recovered');
+            // Only a published token can be retired. A failed publication has no such proof.
+            if (!recovered?.split(',').includes(pending.token) && await Storage.keyValue.getItem(published) === null) {
+                recovered = pending.token;
+            }
         } catch {
             return false;
         }

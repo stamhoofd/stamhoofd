@@ -2097,6 +2097,99 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each([true, false])('checks overlapping failure registrations before publishing a delayed confirmation (locks: %s)', async (locks) => {
+        const { manager, displayed, payment, paid, request, selection } = await usePaymentSelection(true);
+        if (!locks) {
+            withoutWebLocks();
+        }
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const remote = new OrdersStore({ database: second.database });
+        const pending = new Map(second.database.unsavedPayments);
+        vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(pending);
+        vi.spyOn(second.database, 'setUnsavedPayments').mockImplementation((id, update) => {
+            if (update) {
+                pending.set(id, update);
+            } else {
+                pending.delete(id);
+            }
+        });
+        const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+        const invalidate = OrdersStore.prototype.invalidatePayments;
+        const register = vi.spyOn(OrdersStore.prototype, 'invalidatePayments').mockImplementationOnce(async function (this: OrdersStore, ids, update) {
+            // Both tabs saw a clean store before either published its failure.
+            const reversal = PrivatePayment.create({ ...payment, status: PaymentStatus.Created });
+            await remote.invalidatePayments(ids, { baseRevision: update.baseRevision, payments: new Map([[payment.id, reversal]]) });
+            await invalidate.call(this, ids, update);
+        });
+        const published: PaymentStatus[] = [];
+        GlobalEventBus.addListener(published, 'paymentPatch', (item: PaymentGeneral) => {
+            published.push(item.status);
+        });
+        const refresh = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+        request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] });
+        try {
+            await paid.handle(selection(true));
+            expect(published).not.toContain(PaymentStatus.Succeeded);
+            expect(refresh).toHaveBeenCalledOnce();
+            expect(displayed.openBalance).toBe(100);
+            expect((await remote.get(displayed.id))?.openBalance).toBe(100);
+        } finally {
+            register.mockRestore();
+            write.mockRestore();
+            GlobalEventBus.removeListener(published);
+            second.database.close();
+        }
+    });
+
+    it.each([true, false])('keeps durable recovery when storage fills after one acknowledgement (locks: %s)', async (locks) => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        if (!locks) {
+            withoutWebLocks();
+        }
+        const key = manager.database.databaseName + ':payment-refresh:' + displayed.id;
+        const update = { baseRevision: 0, payments: new Map() };
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+        const remote = new OrdersStore({ database: second.database });
+        const set = Storage.keyValue.setItem.bind(Storage.keyValue);
+        let acknowledgements = 0;
+        const write = vi.spyOn(Storage.keyValue, 'setItem').mockImplementation(async (name, value) => {
+            if (name.endsWith(':recovered') && ++acknowledgements > 1) {
+                throw new DOMException('Full', 'QuotaExceededError');
+            }
+            await set(name, value);
+        });
+        vi.spyOn(second.orders.apiClient, 'getById').mockImplementation(async () => displayed.clone());
+        try {
+            for (let i = 0; i < 2; i++) {
+                await store.invalidatePayments([displayed.id], update);
+                await second.orders.fetchById(displayed.id);
+                expect((await store.get(displayed.id))?.id).toBe(displayed.id);
+            }
+            // Reloading loses every in-memory acknowledgement.
+            const active = Storage.keyValue.keysWithPrefix!(key).filter(name => !name.endsWith(':recovered'));
+            expect(active).toEqual([]);
+            expect((await remote.get(displayed.id))?.id).toBe(displayed.id);
+            await store.invalidatePayments([displayed.id], update);
+            await expect(remote.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        } finally {
+            write.mockRestore();
+            second.database.close();
+        }
+    });
+
+    it('keeps bounded payment storage after repeated recovery without Web Locks', async () => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        withoutWebLocks();
+        const key = manager.database.databaseName + ':payment-refresh:' + displayed.id;
+        vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async () => displayed.clone());
+        for (let i = 0; i < 8; i++) {
+            await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+            await manager.orders.fetchById(displayed.id);
+        }
+        expect(Storage.keyValue.keysWithPrefix!(key).length).toBeLessThanOrEqual(1);
+    });
+
     it.each([false, true, 'failed writes', 'both tabs fail'] as const)('checks a same-second reversal when two connections receive PATCH responses in reverse order (GET fails: %s)', async (scenario) => {
         const fails = scenario === true;
         const { manager, displayed, payment, request, paid, unpaid, selection, platform, resultToasts } = await usePaymentSelection(true);
