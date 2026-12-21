@@ -17,7 +17,7 @@ import ModernTableView from '#tables/ModernTableView.vue';
 import TableActionsContextMenu from '#tables/TableActionsContextMenu.vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { compileToInMemoryFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection, Version } from '@stamhoofd/structures';
+import { compileToInMemoryFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection, type StamhoofdFilter, Version } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
