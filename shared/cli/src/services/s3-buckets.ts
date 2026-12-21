@@ -8,7 +8,7 @@ import {
 import fs from 'node:fs/promises';
 import { buildDevelopmentConfig } from '../config/development-config.js';
 import { createS3Client } from '../config/s3-client.js';
-import { caddyRootCaPath } from '../config/shared-service-config.js';
+import { caddyRootCaPath, localFilesRegion } from '../config/shared-service-config.js';
 import type { CliContext } from '../context/create-context.js';
 
 export async function setupDevelopmentS3Buckets(context: CliContext): Promise<void> {
@@ -18,7 +18,7 @@ export async function setupDevelopmentS3Buckets(context: CliContext): Promise<vo
         SPACES_ENDPOINT: env.SPACES_ENDPOINT!,
         SPACES_KEY: env.SPACES_KEY!,
         SPACES_SECRET: env.SPACES_SECRET!,
-        AWS_REGION: env.AWS_REGION,
+        AWS_REGION: localFilesRegion,
         SPACES_CA_CERT: await readCaddyRootCertificate(),
     });
 

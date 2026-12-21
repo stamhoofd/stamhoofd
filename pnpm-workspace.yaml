@@ -39,14 +39,13 @@ minimumReleaseAge: 10080
 minimumReleaseAgeExclude:
     - minimatch@11.0.10
     - css-what@8.1.0
-    - nodemailer@10.6.6
 strictDepBuilds: true
 allowBuilds:
     # Supported platforms get the CLI binary from its locked optional dependency.
     '@sentry/cli@3.8.2': false
     protobufjs@7.6.6: false
     '@parcel/watcher@2.6.0': true
-    argon2@0.45.2: true
+    argon2@0.45.3: true
     better-sqlite3@12.11.1: true
     core-js@3.51.0: false
     esbuild@0.25.12 || 0.28.2: true
@@ -59,7 +58,7 @@ overrides:
     axios: '1.22.0'
     cookie: '2.0.2'
     node-forge: '1.4.4'
-    nodemailer: '10.6.6'
+    nodemailer: '10.6.7'
     semver: '7.8.6'
     sharp: '0.35.6'
     tar: '8.0.2'
