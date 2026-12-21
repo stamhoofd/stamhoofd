@@ -473,6 +473,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
+            - uses: ./.github/actions/restore-shared-turbo
             - name: Cache typecheck Turbo tasks
               id: turbo-cache
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -495,6 +496,9 @@ jobs:
                   path: .turbo/runs/*.json
                   include-hidden-files: true
                   retention-days: 7
+            - name: Remove shared Turbo tasks
+              if: ${{ !cancelled() && steps.turbo-cache.outputs.cache-primary-key != '' }}
+              run: cd .turbo/cache && xargs rm -f < "$RUNNER_TEMP/shared-turbo-tasks"
             - name: Save typecheck Turbo tasks
               if: ${{ !cancelled() && steps.turbo-cache.outputs.cache-primary-key != '' && steps.turbo-cache.outputs.cache-hit != 'true' }}
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -510,6 +514,7 @@ jobs:
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
+            - uses: ./.github/actions/restore-shared-turbo
             - name: Cache lint Turbo tasks
               id: turbo-cache
               uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -532,6 +537,9 @@ jobs:
                   path: .turbo/runs/*.json
                   include-hidden-files: true
                   retention-days: 7
+            - name: Remove shared Turbo tasks
+              if: ${{ !cancelled() && steps.turbo-cache.outputs.cache-primary-key != '' }}
+              run: cd .turbo/cache && xargs rm -f < "$RUNNER_TEMP/shared-turbo-tasks"
             - name: Save lint Turbo tasks
               if: ${{ !cancelled() && steps.turbo-cache.outputs.cache-primary-key != '' && steps.turbo-cache.outputs.cache-hit != 'true' }}
               uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
