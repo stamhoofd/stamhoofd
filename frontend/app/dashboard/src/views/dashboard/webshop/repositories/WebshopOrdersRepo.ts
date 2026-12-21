@@ -1325,8 +1325,14 @@ export class OrdersStore {
     /** Native storage without key enumeration falls back to checking the selected order IDs. */
     async paymentMarkerIds() {
         const prefix = this.paymentInvalidationKey('');
-        const keys = Storage.keyValue.keysWithPrefix?.(prefix);
         const ids = new Set(this.database.unsavedPayments.keys());
+        let keys: string[] | undefined;
+        try {
+            keys = Storage.keyValue.keysWithPrefix?.(prefix);
+        } catch {
+            // Access to localStorage itself may be blocked while IndexedDB still works.
+            return ids;
+        }
         if (!keys) {
             for (const id of await this.getIndexedOrderIds()) {
                 ids.add(id);
@@ -1342,7 +1348,15 @@ export class OrdersStore {
     }
 
     async paymentInvalidation(id: string) {
-        const key = this.paymentInvalidationKey(id);
+        try {
+            return await this.readPaymentMarker(this.paymentInvalidationKey(id));
+        } catch {
+            // The caller also checks unsavedPayments for failures in this tab.
+            return null;
+        }
+    }
+
+    private async readPaymentMarker(key: string) {
         const marker = await Storage.keyValue.getItem(key);
         if (marker && OrdersStore.recoveredPayments.get(key) === marker) {
             return null;
@@ -1351,16 +1365,26 @@ export class OrdersStore {
         return marker && await Storage.keyValue.getItem(key + ':recovered') === marker ? null : marker;
     }
 
+    // Serialize read-modify-write across tabs so concurrent failures retain both tokens.
+    private async updatePaymentMarker(key: string, update: () => Promise<void>) {
+        if (navigator.locks) {
+            await navigator.locks.request(key, update);
+        } else {
+            await update();
+        }
+    }
+
     private async clearPaymentInvalidation(id: string, invalidation: string) {
-        if (await this.paymentInvalidation(id) === invalidation) {
-            // Storage has no compare-and-delete. Acknowledge only this token, never erase a newer one.
-            const key = this.paymentInvalidationKey(id);
-            try {
-                await Storage.keyValue.setItem(key + ':recovered', invalidation);
-            } catch (error) {
-                OrdersStore.recoveredPayments.set(key, invalidation);
-                reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
-            }
+        const key = this.paymentInvalidationKey(id);
+        try {
+            await this.updatePaymentMarker(key, async () => {
+                if (await this.readPaymentMarker(key) === invalidation) {
+                    await Storage.keyValue.setItem(key + ':recovered', invalidation);
+                }
+            });
+        } catch (error) {
+            OrdersStore.recoveredPayments.set(key, invalidation);
+            reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
         }
     }
 
@@ -1390,7 +1414,12 @@ export class OrdersStore {
         if (!pending?.token) {
             return false;
         }
-        const recovered = await Storage.keyValue.getItem(this.paymentInvalidationKey(id) + ':recovered');
+        let recovered: string | null;
+        try {
+            recovered = await Storage.keyValue.getItem(this.paymentInvalidationKey(id) + ':recovered');
+        } catch {
+            return false;
+        }
         const later = this.recoveryRound(recovered) > this.recoveryRound(pending.token);
         if ((!later && !recovered?.split(',').includes(pending.token)) || this.database.unsavedPayments.get(id) !== pending) {
             return false;
@@ -1406,12 +1435,14 @@ export class OrdersStore {
             this.database.setUnsavedPayments(id, pending);
             try {
                 const key = this.paymentInvalidationKey(id);
-                const previous = await this.paymentInvalidation(id);
-                const round = this.recoveryRound(previous) || this.recoveryRound(await Storage.keyValue.getItem(key + ':recovered')) + 1;
-                // Concurrent failures share a round but still need their own acknowledgement.
-                const token = round + ':' + localToken;
-                await Storage.keyValue.setItem(key, previous ? previous + ',' + token : token);
-                pending.token = token;
+                await this.updatePaymentMarker(key, async () => {
+                    const previous = await this.readPaymentMarker(key);
+                    const round = this.recoveryRound(previous) || this.recoveryRound(await Storage.keyValue.getItem(key + ':recovered')) + 1;
+                    // Concurrent failures share a round but still need their own acknowledgement.
+                    const token = round + ':' + localToken;
+                    await Storage.keyValue.setItem(key, previous ? previous + ',' + token : token);
+                    pending.token = token;
+                });
             } catch (error) {
                 // Storage may be full. Keep the in-memory marker and let the view refresh.
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
