@@ -14,7 +14,7 @@ import type { TableAction, TableActionSelection } from '@stamhoofd/components/ta
 import { AsyncTableAction, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { ExcelWorkbookFilter, Platform, PrivateOrderWithTickets, PrivatePayment } from '@stamhoofd/structures';
-import { EmailRecipientSubfilter, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
+import { BalanceItemRelationType, EmailRecipientSubfilter, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { MailchimpSyncRequest, MailchimpSyncType } from '@stamhoofd/structures/mailchimp/MailchimpSyncRequest.js';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
@@ -506,6 +506,20 @@ export class OrderActionBuilder {
                 const latest = new Map<string, PrivatePayment>(response.data.map(payment => [payment.id, payment]));
                 let unresolved: Set<string> | undefined;
                 if (snapshot) {
+                    // A single payment can cover other orders outside the current selection.
+                    for (const payment of response.data) {
+                        for (const { balanceItem } of payment.balanceItemPayments) {
+                            const id = balanceItem.orderId;
+                            if (!id || balanceItem.relations.get(BalanceItemRelationType.Webshop)?.id !== this.webshopManager.preview.id) {
+                                continue;
+                            }
+                            const linked = snapshot.byOrder.get(id) ?? [];
+                            if (!linked.includes(payment.id)) {
+                                linked.push(payment.id);
+                                snapshot.byOrder.set(id, linked);
+                            }
+                        }
+                    }
                     // Grouping can be enabled after this action, before the next sync.
                     // A concurrent sync can remove a failed payment from order.payments during the PATCH.
                     const ids = [...snapshot.byOrder].filter(([, payments]) => payments.some(id => latest.has(id))).map(([id]) => id);

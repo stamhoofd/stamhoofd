@@ -517,7 +517,7 @@ export class WebshopOrdersRepo {
 
     /** Reconcile the PATCH response and return the order IDs whose payments could not be verified. */
     async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
-        const { changed, conflicts, accepted, registered } = await this.store.updatePayments(ids, payments, snapshot);
+        const { conflicts, accepted, registered } = await this.store.updatePayments(ids, payments, snapshot);
         const pendingTokens = this.store.pendingPaymentTokens();
         // A failed reversal in another tab leaves a shared marker but no local payment revision.
         for (const id of ids) {
@@ -527,8 +527,9 @@ export class WebshopOrdersRepo {
             }
         }
         if (!conflicts.size) {
-            if (changed.length) {
-                await this.eventBus.sendEvent('fetched', changed);
+            if (accepted.size) {
+                // A newer payment in another tab can also change the order's group without a local write.
+                await this.eventBus.sendEvent('fetched', [...accepted.values()]);
             } else if (ids.some(id => this.store.needsPaymentRefresh(id))) {
                 await this.eventBus.sendEvent('invalidated', []);
             }
@@ -1648,7 +1649,7 @@ export class OrdersStore {
         const changed: PrivateOrder[] = [];
         const accepted = new Map<string, PrivateOrder>();
         const syncRevisions = new Map<string, number>();
-        await Promise.all(ids.map(async (id) => {
+        const rows = await Promise.all(ids.map(async (id) => {
             const [stored, revisions] = await Promise.all([this.readOrder(id, transaction), paymentRevisions(transaction, id)]);
             if (!stored) {
                 // A full sync may have cleared the row while the PATCH was in flight.
@@ -1657,7 +1658,24 @@ export class OrdersStore {
                 }
                 return;
             }
-            const { order, syncRevision } = stored;
+            // Choose the latest version across all linked orders before applying a shared payment.
+            for (const [paymentId, payment] of this.orderPayments(stored.order)) {
+                const incoming = confirmed.get(paymentId);
+                if (incoming && payment.updatedAt > incoming.updatedAt) {
+                    newerPayments.add(id);
+                    if (payment.updatedAt > payments.get(paymentId)!.updatedAt) {
+                        payments.set(paymentId, payment.clone());
+                    }
+                }
+            }
+            return { ...stored, revisions };
+        }));
+        for (const row of rows) {
+            if (!row) {
+                continue;
+            }
+            const { order, syncRevision, revisions } = row;
+            const id = order.id;
             const pending = this.database.unsavedPayments.get(id)?.payments;
             // A newer failed write may exist only in memory and be absent from the stored revision.
             for (const [paymentId, unsaved] of pending ?? []) {
@@ -1669,7 +1687,7 @@ export class OrdersStore {
                 const sameTime = incoming.updatedAt.getTime() === unsaved.updatedAt.getTime();
                 if (incoming.updatedAt < unsaved.updatedAt || (concurrent && sameTime && !samePayment(incoming, unsaved))) {
                     conflicts.add(id);
-                    return;
+                    break;
                 }
             }
             let alreadyConfirmed = false;
@@ -1685,10 +1703,10 @@ export class OrdersStore {
                 }
                 return true;
             };
-            const updated = this.reconcilePayments(order, payments, preferStored, () => newerPayments.add(id));
+            const updated = !conflicts.has(id) && this.reconcilePayments(order, payments, preferStored);
             if (conflicts.has(id)) {
                 // One conflicting payment requires verification of the entire order before publishing its balance.
-                return;
+                continue;
             }
             accepted.set(id, order);
             if (alreadyConfirmed && !updated) {
@@ -1699,7 +1717,7 @@ export class OrdersStore {
                 changed.push(order);
                 syncRevisions.set(id, syncRevision);
             }
-        }));
+        }
         if (changed.length) {
             await this.putAll(changed, { paymentTransaction: transaction, payments, syncRevisions });
             // Persist this PATCH, but do not publish a balance that still needs another payment verified.
@@ -1734,12 +1752,13 @@ export class OrdersStore {
         if (!revisions.size && !pending && !overlap) {
             return revisions;
         }
-        const stored = await this.readOrder(order.id, transaction) ?? snapshot?.cleared?.get(order.id);
-        if (!stored && overlap && snapshot && await deletedSince(transaction, order.id, snapshot)) {
+        const current = await this.readOrder(order.id, transaction);
+        if (!current && overlap && snapshot && await deletedSince(transaction, order.id, snapshot)) {
             order.status = OrderStatus.Deleted;
             return;
         }
 
+        const stored = current ?? snapshot?.cleared?.get(order.id);
         const latest = stored ? this.orderPayments(stored.order) : new Map<string, PrivatePayment>();
         const synced = snapshot && (stored?.syncRevision ?? 0) > snapshot.revision;
         if (overlap && snapshot?.verify) {

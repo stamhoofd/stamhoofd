@@ -11,7 +11,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, mergeFilters, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItem, BalanceItemPaymentDetailed, BalanceItemPaymentWithPrivatePayment, BalanceItemRelation, BalanceItemRelationType, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, mergeFilters, OrderData, OrderStatus, PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, SortItemDirection, TicketPrivate, Version, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { StringCompare } from '@stamhoofd/utility';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createApp, reactive, ref } from 'vue';
@@ -1186,6 +1186,29 @@ describe('Local webshop order sorting', () => {
             expect(stored.payments.map(p => p.id)).toEqual([payment.id]);
             expect(stored.balanceItems[0].hasPendingPayment).toBe(false);
             expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        } finally {
+            second.database.close();
+        }
+    });
+
+    it('does not restore an order deleted between full sync pages after clearing a newer revision', async () => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const fresh = displayed.clone();
+        fresh.updatedAt = new Date(3000);
+        const deleted = fresh.clone();
+        deleted.status = OrderStatus.Deleted;
+        vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(fresh);
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await second.orders.fetchById(displayed.id);
+            await onResultsReceived([PrivateOrder.create({ id: 'first', number: 2, webshopId: displayed.webshopId })]);
+            await second.orders.deleteFromDatabase([deleted]);
+            expect(await store.get(displayed.id)).toBeUndefined();
+            await onResultsReceived([displayed.clone()]);
+        });
+        try {
+            await manager.orders.fetchAllUpdated({ isFetchAll: true });
+            expect(await store.get(displayed.id)).toBeUndefined();
         } finally {
             second.database.close();
         }
@@ -3166,6 +3189,42 @@ describe('Local webshop order sorting', () => {
             expect(reversal.request).toHaveBeenCalledOnce();
         } finally {
             second.database.close();
+        }
+    });
+
+    it.each([true, false, 'newer reversal'])('updates a shared payment across orders when only one is selected (paid: %s)', async (pay) => {
+        const { store, displayed, payment, request, paid, unpaid, selection } = await usePaymentSelection(true);
+        displayed.payments[0].status = pay ? PaymentStatus.Created : PaymentStatus.Succeeded;
+        displayed.updatePricePaid();
+        const other = displayed.clone();
+        other.id = 'b';
+        other.number = 2;
+        if (pay === 'newer reversal') {
+            other.payments[0].updatedAt = new Date(3000);
+        }
+        const foreign = displayed.clone();
+        foreign.webshopId = 'another-webshop';
+        foreign.id = 'foreign';
+        await store.putAll([displayed, other]);
+        const status = pay ? PaymentStatus.Succeeded : PaymentStatus.Created;
+        const response = PaymentGeneral.create({
+            ...payment, status, updatedAt: new Date(2000), price: 200,
+            balanceItemPayments: [displayed, other, foreign].map(order => BalanceItemPaymentDetailed.create({
+                price: 100,
+                balanceItem: BalanceItem.create({
+                    orderId: order.id,
+                    relations: new Map([[BalanceItemRelationType.Webshop, BalanceItemRelation.create({ id: order.webshopId })]]),
+                }),
+            })),
+        });
+        request.mockResolvedValueOnce({ data: [response] });
+        await (pay ? paid : unpaid).handle(selection(true));
+        expect(request).toHaveBeenCalledOnce();
+        expect(displayed.payments[0].status).toBe(pay === true ? PaymentStatus.Succeeded : PaymentStatus.Created);
+        for (const order of [displayed, other]) {
+            const stored = await store.get(order.id);
+            expect(stored?.payments[0].status).toBe(pay === true ? PaymentStatus.Succeeded : PaymentStatus.Created);
+            expect(stored?.openBalance).toBe(pay === true ? 0 : 100);
         }
     });
 

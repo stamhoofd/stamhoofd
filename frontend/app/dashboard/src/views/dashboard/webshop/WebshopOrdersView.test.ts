@@ -6,7 +6,7 @@ import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/Tabl
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, OrderData, OrderStatus, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, OrderData, OrderStatus, OrderStatusHelper, PaymentMethod, PaymentStatus, Platform, PrivateOrder, type PrivateOrderWithTickets, PrivatePayment, SortItemDirection, WebshopOnSiteMethod, WebshopPreview, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -188,7 +188,7 @@ test.each([false, true, 'rejected'] as const)('deletes the searched order only a
     await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([1, 0]);
 });
 
-test.each(['payment', 'sync', 'quota'])('removes an unverified payment from the unpaid list (%s)', async (source) => {
+async function renderPaymentOrder() {
     const platform = Platform.create({});
     platform.config.featureFlags.push('table-list-view');
     const context = new SessionContext(null, platform);
@@ -233,6 +233,36 @@ test.each(['payment', 'sync', 'quota'])('removes an unverified payment from the 
     });
     const first = () => document.querySelector<HTMLElement>('[data-testid=table-row]');
     const table: ReturnType<typeof useTableObjectFetcher<PrivateOrderWithTickets>> = vi.mocked(useTableObjectFetcher).mock.results.at(-1)!.value;
+    return { manager, store, order, platform, preview, table, first, payment };
+}
+
+test('shows the cancelled group after another tab rejects the payment during a PATCH', async () => {
+    const { manager, order, preview, table, payment } = await renderPaymentOrder();
+    await page.getByRole('button', { name: 'Weergave' }).click();
+    await page.getByRole('combobox', { name: 'Groeperen op' }).selectOptions('status');
+    await userEvent.keyboard('{Escape}');
+    const heading = () => document.querySelector('[data-testid=table-list] h2 .label')?.textContent;
+    await expect.poll(heading).toBe(OrderStatusHelper.getName(OrderStatus.Created));
+    const snapshot = await manager.orders.paymentSnapshot([order], [payment.id]);
+    const second = new WebshopManager({} as SessionContext, preview);
+    const fresh = order.clone();
+    fresh.status = OrderStatus.Canceled;
+    fresh.balanceItems[0].payments[0].payment.status = PaymentStatus.Failed;
+    fresh.balanceItems[0].payments[0].payment.updatedAt = new Date(3000);
+    vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(fresh);
+    try {
+        await second.orders.fetchById(order.id);
+        const paid = PrivatePayment.create({ ...payment, status: PaymentStatus.Succeeded, updatedAt: new Date(2000) });
+        await manager.orders.updatePayments([order.id], new Map([[paid.id, paid]]), snapshot);
+        await expect.poll(heading).toBe(OrderStatusHelper.getName(OrderStatus.Canceled));
+        expect(table.objects[0].status).toBe(OrderStatus.Canceled);
+    } finally {
+        second.database.close();
+    }
+});
+
+test.each(['payment', 'sync', 'quota'])('removes an unverified payment from the unpaid list (%s)', async (source) => {
+    const { manager, store, order, table, first, payment } = await renderPaymentOrder();
     table.setFilter({ amountToPay: { $gt: 0 } });
     await expect.poll(() => first()?.textContent ?? '').toContain('#1');
     await expect.poll(() => table.totalFilteredCount).toBe(1);
