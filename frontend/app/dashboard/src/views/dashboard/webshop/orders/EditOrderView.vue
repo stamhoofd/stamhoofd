@@ -633,8 +633,8 @@ async function save() {
 
         const orders = await props.webshopManager.orders.putPatches(patches);
 
-        // Force webshop refetch to update stocks
-        await props.webshopManager.loadWebshop(false);
+        // A stock refresh failure must not invite a second submission of a saved order.
+        await props.webshopManager.loadWebshop(false).catch(reportCaughtException('browser.dashboard.edit_order_view'));
 
         saving.value = false;
         new Toast($t('%54'), 'success').setHide(1000).show();

@@ -303,7 +303,20 @@ export class WebshopOrdersRepo {
     async putPatches(patches: PatchableArrayAutoEncoder<PrivateOrder>) {
         const orderIds = new Set(patches.getPatches().map(patch => patch.id));
         const payments = await this.store.paymentSnapshot({ orderIds });
-        let patched = await this.apiClient.putPatches(patches);
+        const patched = await this.apiClient.putPatches(patches);
+        try {
+            return await this.storePatchedOrders(patched, payments);
+        } catch (error) {
+            if (!patches.getPuts().length) {
+                throw error;
+            }
+            // The server already created the order. A retry from the editor would create another one.
+            reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
+            return patched;
+        }
+    }
+
+    private async storePatchedOrders(patched: PrivateOrder[], payments: PaymentSnapshot) {
         const verify = new Map<string, string | null>();
         try {
             await this.store.putAll(patched, { snapshot: { ...payments, verify } });
@@ -345,7 +358,14 @@ export class WebshopOrdersRepo {
             await this.eventBus.sendEvent('invalidated', []);
             throw error;
         }
-        this.eventBus.sendEvent('fetched', patched).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+        const fetched = patched.filter(order => order.status !== OrderStatus.Deleted);
+        const deleted = patched.filter(order => order.status === OrderStatus.Deleted);
+        if (fetched.length) {
+            await this.eventBus.sendEvent('fetched', fetched).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+        }
+        if (deleted.length) {
+            await this.eventBus.sendEvent('deleted', deleted).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+        }
         return patched;
     }
 
@@ -356,6 +376,7 @@ export class WebshopOrdersRepo {
         sortItem?: SortItem & { key: OrderIndexedDBIndex | 'id' };
         after?: IDBValidKey | null;
     }): Promise<number> {
+        await this.store.acceptRecoveredPayments();
         const decoder = new IndexBoxDecoder(PrivateOrder as Decoder<PrivateOrder>);
 
         return await this.streamRaw({
@@ -1152,15 +1173,25 @@ export class OrdersStore {
         return this.database.unsavedPayments.has(id);
     }
 
-    async invalidatePayments(ids: string[], update: UnsavedPaymentUpdate) {
-        for (const id of ids) {
-            this.database.setUnsavedPayments(id, update);
+    /** Check shared acknowledgements before opening the readonly stream, which can run offline. */
+    async acceptRecoveredPayments() {
+        for (const [id, pending] of this.database.unsavedPayments) {
+            if (!pending.token) {
+                continue;
+            }
+            const recovered = await Storage.keyValue.getItem(this.paymentInvalidationKey(id) + ':recovered');
+            if (recovered === pending.token && this.database.unsavedPayments.get(id) === pending) {
+                this.database.setUnsavedPayments(id, null);
+            }
         }
-        // Other tabs cannot see the in-memory payments. Share only a marker, unique per
-        // failure so a fetch already in flight cannot clear a later invalidation.
+    }
+
+    async invalidatePayments(ids: string[], update: UnsavedPaymentUpdate) {
         await Promise.all(ids.map(async (id) => {
+            const token = uuidv4();
+            this.database.setUnsavedPayments(id, { ...update, token });
             try {
-                await Storage.keyValue.setItem(this.paymentInvalidationKey(id), uuidv4());
+                await Storage.keyValue.setItem(this.paymentInvalidationKey(id), token);
             } catch (error) {
                 // Storage may be full. Keep the in-memory marker and let the view refresh.
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(error);

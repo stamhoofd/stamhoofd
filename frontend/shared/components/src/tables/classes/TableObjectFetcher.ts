@@ -526,6 +526,8 @@ export class TableObjectFetcher<O extends { id: string }> {
                 console.log('No fetch required.', this.objects.length, '/', this.totalFilteredCount);
             }
         } catch (e) {
+            // A late count can outlive the timeout and the successful page retry.
+            pagePending = false;
             if (signal.aborted) {
                 return;
             }

@@ -256,11 +256,13 @@ describe('grouped table sort', () => {
     });
 
     test.each([
-        { filtered: false, countFirst: true },
-        { filtered: false, countFirst: false },
-        { filtered: true, countFirst: true },
-        { filtered: true, countFirst: false },
-    ])('retries only the failed count with a timed-out page (filtered: $filtered, count first: $countFirst)', async ({ filtered, countFirst }) => {
+        { filtered: false, countFirst: true, late: false },
+        { filtered: false, countFirst: false, late: false },
+        { filtered: true, countFirst: true, late: false },
+        { filtered: true, countFirst: false, late: false },
+        { filtered: true, countFirst: false, late: true },
+        { filtered: false, countFirst: false, late: true },
+    ])('retries only the failed count with a timed-out page (filtered: $filtered, count first: $countFirst, late: $late)', async ({ filtered, countFirst, late }) => {
         const timeout = new SimpleError({ code: 'network_timeout', message: 'Rows timed out' });
         let rejectCount!: (error: Error) => void;
         let rejectPage!: (error: Error) => void;
@@ -293,7 +295,7 @@ describe('grouped table sort', () => {
             }
             rejectPage(timeout);
             await expect(pending).rejects.toBe(timeout);
-            if (!countFirst) {
+            if (!countFirst && !late) {
                 rejectCount(new Error('Count unavailable'));
                 await vi.advanceTimersByTimeAsync(0);
             }
@@ -303,8 +305,13 @@ describe('grouped table sort', () => {
             await vi.advanceTimersByTimeAsync(5000);
             resolveTotal(5);
             await vi.advanceTimersByTimeAsync(0);
-            expect(fetch).toHaveBeenCalledTimes(2);
-            expect(fetchCount).toHaveBeenCalledTimes(filtered ? 3 : 2);
+            if (late) {
+                expect(table.objects).toEqual(results);
+                rejectCount(new Error('Late count failure'));
+                await vi.advanceTimersByTimeAsync(0);
+            }
+            expect(fetch).toHaveBeenCalledTimes(late ? 3 : 2);
+            expect(fetchCount).toHaveBeenCalledTimes(filtered ? (late ? 4 : 3) : 2);
             expect(table.objects).toEqual(results);
             expect(table.totalCount).toBe(filtered ? 5 : 3);
             expect(table.totalFilteredCount).toBe(3);
