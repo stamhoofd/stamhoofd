@@ -2,6 +2,7 @@
     <div class="modal-stack-component">
         <NavigationController
             ref="navigationController"
+            :inert="aboveBottomSheet"
             animation-type="modal"
             :disable-animations="disableAnimations"
             :root="root"
@@ -60,6 +61,7 @@ function returnToHistoryIndex() {
     return navigationController.value?.returnToHistoryIndex();
 }
 
+const aboveBottomSheet = computed(() => stackComponent.value?.getFocusedComponent()?.component === BottomSheet);
 const navigationFocused = computed(() => parentIsFocused.value && !stackComponent.value?.getFocusedComponent());
 
 const customProvide = computed(() => {
@@ -91,9 +93,8 @@ async function present(options: PushOptions) {
     }
 
     // Views pushed on the root navigation controller would open behind a bottom sheet, so present them above it
-    const aboveBottomSheet = stackComponent.value?.getFocusedComponent()?.component === BottomSheet;
     let style = requestedStyle === 'bottom-sheet' ? 'sheet' : requestedStyle;
-    if (style === 'cover' && aboveBottomSheet) {
+    if (style === 'cover' && aboveBottomSheet.value) {
         style = 'popup';
     }
 
@@ -101,7 +102,7 @@ async function present(options: PushOptions) {
         (style === 'popup' || style === 'sheet' || style === 'side-view')
         && (
             options.forceModalDisplay === true
-            || aboveBottomSheet
+            || aboveBottomSheet.value
             || getWidth() > 800
             || (style === 'sheet' && getWidth() > 700)
         )

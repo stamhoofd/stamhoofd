@@ -272,7 +272,7 @@ export const Smartphone: Story = {
         }
         const trigger = canvas.getByRole('button', { name: 'Weergave' });
         await userEvent.click(trigger);
-        await expect(canvas.getByRole('combobox', { name: 'Groeperen op' })).not.toHaveFocus();
+        await expect(canvas.getByRole('combobox', { name: 'Sorteren op' })).not.toHaveFocus();
         await userEvent.click(canvas.getByTestId('bottom-sheet-backdrop'));
         await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull());
         await expect(trigger).toHaveFocus();

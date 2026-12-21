@@ -406,6 +406,11 @@ function listenToViewport(listen: boolean) {
 }
 
 onMounted(() => {
+    // Keep focus chosen by the view, e.g. a search field. Otherwise focus the dialog itself.
+    const element = getSurfaceElement();
+    if (element && !element.contains(document.activeElement)) {
+        element.focus({ preventScroll: true });
+    }
     listenToViewport(true);
     if (!animated) {
         return;
