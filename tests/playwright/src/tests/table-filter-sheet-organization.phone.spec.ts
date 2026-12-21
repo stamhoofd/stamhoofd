@@ -125,7 +125,6 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
                         await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - distance }] });
                     }
                     await expect.poll(scrollTop).toBeGreaterThan(before);
-                    expect(await top()).toBeCloseTo(initial);
                 } finally {
                     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
                     await client.detach();
@@ -134,7 +133,8 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
                 await fields.getByRole('option').last().scrollIntoViewIfNeeded();
                 await expect.poll(scrollTop).toBeGreaterThan(0);
             }
-            expect(await top()).toBeCloseTo(initial);
+            // The sheet can stretch past the end of the list until the finger lifts.
+            await expect.poll(top).toBeCloseTo(initial);
             const birthday = fields.getByRole('option', { name: 'Geboortedatum', exact: true });
             await birthday.tap();
             await expect(birthday).toHaveAttribute('aria-checked', 'true');
