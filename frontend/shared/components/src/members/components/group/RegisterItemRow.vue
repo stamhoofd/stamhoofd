@@ -29,7 +29,9 @@
 
         <p v-if="description" class="style-description-small pre-wrap" v-text="description" />
 
-        <template v-if="item.totalPrice !== 0">
+        <RegisterItemChoiceDropdown v-if="inlineChoice" :item="item" :choice="inlineChoice" />
+
+        <template v-if="showTotalPrice">
             <footer>
                 <p class="style-price" data-testid="register-item-price">
                     {{ formatPrice(item.totalPrice) }}
@@ -64,16 +66,6 @@
         </p>
 
         <template #right>
-            <STDropdown v-if="inlineChoice?.type === 'price'" :model-value="item.groupPrice.id" size="small" :label="$t('%62')" data-testid="register-item-price-choice" @click.stop @update:model-value="setPrice($event).catch(reportCaughtException('browser.components.register_item_row'))">
-                <option v-for="price in inlineChoice.prices" :key="price.id" :value="price.id" :disabled="isPriceDisabled(price)">
-                    {{ getPriceLabel(price) }}
-                </option>
-            </STDropdown>
-            <STDropdown v-else-if="inlineChoice?.type === 'option'" :model-value="getSelectedOptionId(inlineChoice.menu)" size="small" :label="inlineChoice.menu.name" data-testid="register-item-option-choice" @click.stop @update:model-value="setOption(inlineChoice.menu, $event)">
-                <option v-for="option in inlineChoice.options" :key="option.id" :value="option.id" :disabled="isOptionDisabled(option)">
-                    {{ getOptionLabel(option) }}
-                </option>
-            </STDropdown>
             <button class="button icon trash gray" type="button" @click.stop="deleteMe()" />
             <button v-if="canEdit" class="button icon edit gray" type="button" />
         </template>
@@ -81,19 +73,15 @@
 </template>
 
 <script setup lang="ts">
-import type { GroupOption, GroupOptionMenu, GroupPrice, RegisterItem } from '@stamhoofd/structures';
-import { GroupType, RegisterItemOption } from '@stamhoofd/structures';
-import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
+import type { RegisterItem } from '@stamhoofd/structures';
+import { GroupType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import { useAppContext } from '#context/appContext.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { getRegisterItemMissingData } from '#members/checkout/registerItemInput.ts';
 import { useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
-import { loadFamilyIfNeeded } from '#members/hooks/useLoadFamily.ts';
-import { useRequestOwner } from '#hooks/networking/useRequestOwner';
-import { reportCaughtException } from '#errors/reportCaughtException';
-import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
+import RegisterItemChoiceDropdown from './RegisterItemChoiceDropdown.vue';
 import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
 import RegistrationGroupThumbnail from '#thumbnails/RegistrationGroupThumbnail.vue';
 
@@ -109,7 +97,6 @@ const props = withDefaults(
 
 const app = useAppContext();
 const context = useContext();
-const owner = useRequestOwner();
 const isAdmin = app === 'dashboard' || app === 'admin';
 
 // Members always complete their data before an item is added to the cart, admins can add members to the cart directly
@@ -122,6 +109,17 @@ const canEdit = computed(() => props.item.showItemView || missingData.value.leng
  * When there is only one thing to choose, admins can change it in the cart without opening the register item view.
  */
 const inlineChoice = computed(() => isAdmin ? props.item.getSingleChoice() : null);
+
+// The price dropdown already shows the price, so it is not repeated when the total is the same
+const showTotalPrice = computed(() => {
+    if (props.item.totalPrice === 0) {
+        return false;
+    }
+    if (inlineChoice.value?.type === 'price') {
+        return props.item.totalPrice !== props.item.groupPrice.price.forMember(props.item.member);
+    }
+    return true;
+});
 
 // The inline choice already shows the selected price or option
 const description = computed(() => props.item.getDescription({ excludeSingleChoice: !!inlineChoice.value }));
@@ -138,82 +136,6 @@ async function editMe() {
         startCheckoutFlow: false,
         displayOptions: { action: 'present', modalDisplayStyle: 'popup' },
     });
-}
-
-function canChooseSoldOut() {
-    return props.item.checkout.isAdminFromSameOrganization;
-}
-
-function getPriceLabel(price: GroupPrice) {
-    const amount = price.price.forMember(props.item.member);
-    const name = price.name.toString() || $t('%CL');
-    return amount ? `${name} (${Formatter.price(amount)})` : name;
-}
-
-function isPriceDisabled(price: GroupPrice) {
-    return price.id !== props.item.groupPrice.id && price.isSoldOut(props.item) && !canChooseSoldOut();
-}
-
-async function setPrice(id: string) {
-    const price = inlineChoice.value?.type === 'price' ? inlineChoice.value.prices.find(p => p.id === id) : null;
-    if (!price) {
-        return;
-    }
-    if (price.bundleDiscounts.size > 0) {
-        // Bundle discounts depend on the registrations of the whole family
-        await loadFamilyIfNeeded({ member: props.item.member, context: context.value, owner }, { shouldRetry: false });
-    }
-    props.item.groupPrice = price;
-    afterChoiceChange();
-}
-
-function afterChoiceChange() {
-    props.item.checkout.updatePrices();
-
-    // The previous choice might have caused the error (e.g. sold out)
-    props.item.cartError = null;
-    try {
-        props.item.validate();
-    } catch (e) {
-        if (isSimpleError(e) || isSimpleErrors(e)) {
-            props.item.cartError = e;
-            return;
-        }
-        throw e;
-    }
-}
-
-function getOptionLabel(option: GroupOption) {
-    const amount = option.price.forMember(props.item.member);
-    const name = option.name || $t('%CL');
-    return amount ? `${name} (${Formatter.price(amount)})` : name;
-}
-
-function isOptionDisabled(option: GroupOption) {
-    return option.id !== getSelectedOptionId(inlineChoice.value?.type === 'option' ? inlineChoice.value.menu : null) && option.isSoldOut(props.item) && !canChooseSoldOut();
-}
-
-function getSelectedOptionId(menu: GroupOptionMenu | null) {
-    if (!menu) {
-        return null;
-    }
-    return props.item.options.find(o => o.optionMenu.id === menu.id)?.option.id ?? null;
-}
-
-function setOption(menu: GroupOptionMenu, id: string) {
-    const option = props.item.getFilteredOptions(menu).find(o => o.id === id);
-    if (!option) {
-        return;
-    }
-    props.item.options = [
-        ...props.item.options.filter(o => o.optionMenu.id !== menu.id),
-        RegisterItemOption.create({
-            optionMenu: menu,
-            option,
-            amount: 1,
-        }),
-    ];
-    afterChoiceChange();
 }
 
 </script>

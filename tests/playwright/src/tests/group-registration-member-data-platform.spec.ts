@@ -16,6 +16,8 @@ import {
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     EventMeta,
+    GroupOption,
+    GroupOptionMenu,
     GroupPrice,
     GroupType,
     Permissions,
@@ -150,10 +152,10 @@ test.describe('Group registrations @group-registration-member-data', () => {
     });
 
     /**
-     * Admins that register members of their own organization pick the default price with the checkbox,
-     * and can change the price in the cart when it is the only choice.
+     * Admins that register members of their own organization pick the default price with the checkbox or the row.
+     * When the price is the only choice, it is changed with a dropdown in the row, in the list and in the cart.
      */
-    test('selects the default price with the checkbox and lets admins change it in the cart', async ({ page, pages }) => {
+    test('selects the default price and lets admins change the only choice in the row', async ({ page, pages }) => {
         const group = organizationContext.groups.welpen;
         group.settings.prices = [
             GroupPrice.create({
@@ -167,13 +169,78 @@ test.describe('Group registrations @group-registration-member-data', () => {
         ];
         group.settings.registrationEndDate = daysFromNow(20);
         await group.save();
+        const [firstPrice, secondPrice] = group.settings.prices;
 
-        const members = await Promise.all([1, 2].map(id => TestMembers.defaultMemberFromId({
+        const members = await Promise.all([1, 2, 3].map(id => TestMembers.defaultMemberFromId({
             id,
             organization,
             group: organizationContext.groups.bevers,
         })));
-        const [memberName, otherMemberName] = members.map(m => `${m.details.firstName} ${m.details.lastName}`);
+        const [memberName, otherMemberName, thirdMemberName] = members.map(m => `${m.details.firstName} ${m.details.lastName}`);
+
+        await pages.groupOverview({ organization, group }).gotoRegistrations();
+        await page.locator('button.button.icon.add:visible').first().click();
+        await page.getByRole('button', { name: 'Zoek bestaande leden' }).click();
+
+        const searchView = lastView(page);
+
+        await test.step('should deselect a member when clicking its row again', async () => {
+            const row = memberRow(searchView, thirdMemberName);
+            await row.locator('h3').click();
+            await expect(row.locator('input[type="checkbox"]')).toBeChecked();
+            await row.locator('h3').click();
+            await expect(row.locator('input[type="checkbox"]')).not.toBeChecked();
+            await expect(page.locator('.register-item-view')).toHaveCount(0);
+        });
+
+        await test.step('should add the member with the default price, with the checkbox and with the row', async () => {
+            await memberRow(searchView, memberName).locator('label.checkbox').click();
+            await memberRow(searchView, otherMemberName).locator('h3').click();
+            await expect(memberRow(searchView, memberName).locator('input[type="checkbox"]')).toBeChecked();
+            await expect(memberRow(searchView, otherMemberName).locator('input[type="checkbox"]')).toBeChecked();
+            await expect(page.locator('.register-item-view')).toHaveCount(0);
+        });
+
+        await test.step('should change the price in the list', async () => {
+            await memberRow(searchView, otherMemberName).getByTestId('register-item-price-choice').selectOption({ label: 'Tweede kind (€ 40)' });
+        });
+
+        await searchView.getByTestId('save-button').click();
+
+        await test.step('should change the price in the cart without repeating it', async () => {
+            const cartView = lastView(page);
+            const row = cartView.getByTestId('register-item-row').filter({ hasText: memberName });
+            const otherRow = cartView.getByTestId('register-item-row').filter({ hasText: otherMemberName });
+            await expect(otherRow.getByTestId('register-item-price-choice')).toHaveValue(secondPrice.id);
+            await expect(row.getByTestId('register-item-price-choice')).toHaveValue(firstPrice.id);
+            await expect(row.getByTestId('register-item-price')).toHaveCount(0);
+            await expect(cartView.getByText('€ 90', { exact: true })).toBeVisible();
+
+            await row.getByTestId('register-item-price-choice').selectOption({ label: 'Tweede kind (€ 40)' });
+            await expect(row.getByTestId('register-item-price-choice')).toHaveValue(secondPrice.id);
+            await expect(cartView.getByText('€ 80', { exact: true })).toBeVisible();
+        });
+    });
+
+    /**
+     * A single choice menu is changed in the cart. The total differs from the option price, so it stays visible.
+     */
+    test('lets admins change the only option menu in the cart', async ({ page, pages }) => {
+        const group = organizationContext.groups.welpen;
+        group.settings.prices = [GroupPrice.create({ name: TranslatedString.create('Standaard'), price: ReduceablePrice.create({ price: 50_0000 }) })];
+        group.settings.optionMenus = [GroupOptionMenu.create({
+            name: 'Bus',
+            options: [
+                GroupOption.create({ name: 'Zelf brengen' }),
+                GroupOption.create({ name: 'Met de bus', price: ReduceablePrice.create({ price: 10_0000 }) }),
+            ],
+        })];
+        group.settings.registrationEndDate = daysFromNow(20);
+        await group.save();
+        const busOption = group.settings.optionMenus[0].options[1];
+
+        const member = await TestMembers.defaultMemberFromId({ id: 1, organization, group: organizationContext.groups.bevers });
+        const memberName = `${member.details.firstName} ${member.details.lastName}`;
 
         await pages.groupOverview({ organization, group }).gotoRegistrations();
         await page.locator('button.button.icon.add:visible').first().click();
@@ -181,31 +248,52 @@ test.describe('Group registrations @group-registration-member-data', () => {
 
         const searchView = lastView(page);
         await memberRow(searchView, memberName).locator('label.checkbox').click();
-
-        await test.step('should add the member with the default price without opening a view', async () => {
-            await expect(memberRow(searchView, memberName).locator('input[type="checkbox"]')).toBeChecked();
-            await expect(page.locator('.register-item-view')).toHaveCount(0);
-        });
-
-        await test.step('should show the choices when clicking the row of a member', async () => {
-            await memberRow(searchView, otherMemberName).locator('h3').click();
-            const registerItemView = page.locator('.register-item-view');
-            await expect(registerItemView.getByText('Tweede kind')).toBeVisible();
-            await registerItemView.getByTestId('save-button').click();
-            await expect(registerItemView).toHaveCount(0);
-            await expect(memberRow(searchView, otherMemberName).locator('input[type="checkbox"]')).toBeChecked();
-        });
-
         await searchView.getByTestId('save-button').click();
 
-        await test.step('should show the price choice in the cart', async () => {
-            const cartView = lastView(page);
-            const row = cartView.getByTestId('register-item-row').filter({ hasText: memberName });
-            await expect(row.getByTestId('register-item-price')).toHaveText('€ 50');
+        const row = lastView(page).getByTestId('register-item-row').filter({ hasText: memberName });
+        await expect(row.getByTestId('register-item-price')).toHaveText('€ 50');
 
-            await row.getByTestId('register-item-price-choice').selectOption({ label: 'Tweede kind (€ 40)' });
-            await expect(row.getByTestId('register-item-price')).toHaveText('€ 40');
-        });
+        await row.getByTestId('register-item-option-choice').selectOption({ label: 'Met de bus (€ 10)' });
+        await expect(row.getByTestId('register-item-option-choice')).toHaveValue(busOption.id);
+        await expect(row.getByTestId('register-item-price')).toHaveText('€ 60');
+    });
+
+    /**
+     * With more than one thing to choose, clicking the row of a member shows the choices.
+     */
+    test('shows the choices when clicking the row of a member and there are several', async ({ page, pages }) => {
+        const group = organizationContext.groups.welpen;
+        group.settings.prices = [
+            GroupPrice.create({ name: TranslatedString.create('Eerste kind'), price: ReduceablePrice.create({ price: 50_0000 }) }),
+            GroupPrice.create({ name: TranslatedString.create('Tweede kind'), price: ReduceablePrice.create({ price: 40_0000 }) }),
+        ];
+        group.settings.optionMenus = [GroupOptionMenu.create({
+            name: 'Bus',
+            options: [GroupOption.create({ name: 'Met de bus' }), GroupOption.create({ name: 'Zelf brengen' })],
+        })];
+        group.settings.registrationEndDate = daysFromNow(20);
+        await group.save();
+
+        const member = await TestMembers.defaultMemberFromId({ id: 1, organization, group: organizationContext.groups.bevers });
+        const memberName = `${member.details.firstName} ${member.details.lastName}`;
+
+        await pages.groupOverview({ organization, group }).gotoRegistrations();
+        await page.locator('button.button.icon.add:visible').first().click();
+        await page.getByRole('button', { name: 'Zoek bestaande leden' }).click();
+
+        const searchView = lastView(page);
+        await memberRow(searchView, memberName).locator('h3').click();
+
+        const registerItemView = page.locator('.register-item-view');
+        await expect(registerItemView.getByText('Zelf brengen')).toBeVisible();
+        await registerItemView.getByText('Zelf brengen').click();
+        await registerItemView.getByTestId('save-button').click();
+        await expect(registerItemView).toHaveCount(0);
+
+        const row = memberRow(searchView, memberName);
+        await expect(row.locator('input[type="checkbox"]')).toBeChecked();
+        await expect(row.getByTestId('register-item-price-choice')).toHaveCount(0);
+        await expect(row).toContainText('Bus: Zelf brengen');
     });
 
     /**

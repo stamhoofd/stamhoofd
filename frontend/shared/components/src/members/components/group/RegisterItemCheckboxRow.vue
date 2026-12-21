@@ -25,7 +25,13 @@
             {{ validationWarning }}
         </p>
 
-        <p v-if="checked && registerItem && registerItem.description" class="style-description-small pre-wrap" v-text="registerItem.description" />
+        <p v-if="checked && checkedDescription" class="style-description-small pre-wrap" v-text="checkedDescription" />
+
+        <RegisterItemChoiceDropdown v-if="checked && singleChoice" :item="registerItem" :choice="singleChoice" />
+
+        <p v-if="checked && registerItem.cartError" class="error-box small">
+            {{ registerItem.cartError.getHuman() }}
+        </p>
 
         <template #right>
             <span v-if="(registerItem?.group.type === GroupType.WaitingList) || (!disabled && validationError)" class="icon tiny clock gray" />
@@ -45,6 +51,7 @@ import { loadFamilyIfNeeded } from '#members/hooks/useLoadFamily.ts';
 import { useAppContext } from '#context/appContext.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
+import RegisterItemChoiceDropdown from './RegisterItemChoiceDropdown.vue';
 
 const props = defineProps<{
     group: Group;
@@ -54,6 +61,7 @@ const props = defineProps<{
 }>();
 
 const app = useAppContext();
+const isAdmin = app === 'dashboard' || app === 'admin';
 const context = useContext();
 const owner = useRequestOwner();
 
@@ -82,6 +90,18 @@ const validationError = computed(() => inCartRegisterItem.value ? null : (regist
 const canRegister = computed(() => inCartRegisterItem.value || inCartRegisterWaitingListItem.value ? true : (!registerItem.value.validationError));
 const validationWarning = computed(() => validationError.value ? null : registerItem.value.validationWarning);
 
+/**
+ * Admins change the only choice of a selected member with a dropdown in the row, instead of the register item view.
+ */
+const singleChoice = computed(() => isAdmin ? registerItem.value.getSingleChoice() : null);
+
+/**
+ * Choices that need the register item view. A single choice is made with the dropdown in the row.
+ */
+const hasChoicesInView = computed(() => isAdmin && registerItem.value.hasChoices && !singleChoice.value);
+
+const checkedDescription = computed(() => registerItem.value.getDescription({ excludeSingleChoice: !!singleChoice.value }));
+
 const disabled = computed(() => {
     return !canRegister.value;
 });
@@ -95,6 +115,11 @@ const checked = computed({
             if (props.group.waitingList) {
                 props.member.family.checkout.removeMemberAndGroup(props.member.id, props.group.waitingList.id);
             }
+
+            // An empty cart forgets its organization, after which no member could be selected anymore in this list
+            if (!props.checkout.singleOrganization) {
+                props.checkout.setDefaultOrganization(props.groupOrganization);
+            }
         } else {
             select({ showChoices: false }).catch(reportCaughtException('browser.components.register_item_checkbox_row'));
         }
@@ -103,7 +128,7 @@ const checked = computed({
 
 /**
  * Adds the member with the default choices, unless something needs to be filled in first.
- * With showChoices, the choices of the group are shown first (if there are any).
+ * With showChoices, choices that need the register item view are shown first. A single choice uses the dropdown in the row.
  */
 async function select({ showChoices }: { showChoices: boolean }) {
     const item = registerItem.value;
@@ -116,7 +141,7 @@ async function select({ showChoices }: { showChoices: boolean }) {
     // The records configuration of the group only applies to member data checks if the item is pending or in the cart
     props.member.family.pendingRegisterItems = [item];
 
-    if (registerItemNeedsInput(item, context.value) || (showChoices && item.hasChoices)) {
+    if (registerItemNeedsInput(item, context.value) || (showChoices && hasChoicesInView.value)) {
         await editRegisterItem();
         return;
     }
@@ -132,7 +157,7 @@ async function select({ showChoices }: { showChoices: boolean }) {
 
 async function toggleRow() {
     if (checked.value) {
-        if (app !== 'registration' && registerItem.value.hasChoices) {
+        if (hasChoicesInView.value) {
             await editRegisterItem();
             return;
         }
