@@ -507,21 +507,21 @@ export class OrderActionBuilder {
                 let unresolved: Set<string> | undefined;
                 if (snapshot) {
                     // Grouping can be enabled after this action, before the next sync.
-                    const ids = orders.filter(order => order.payments.some(payment => latest.has(payment.id))).map(order => order.id);
+                    // A concurrent sync can remove a failed payment from order.payments during the PATCH.
+                    const ids = [...snapshot.byOrder].filter(([, payments]) => payments.some(id => latest.has(id))).map(([id]) => id);
                     if (ids.length) {
                         unresolved = await this.webshopManager.orders.updatePayments(ids, latest, snapshot);
-                        for (const order of orders) {
-                            if (unresolved.has(order.id)) {
-                                for (const payment of order.payments) {
-                                    latest.delete(payment.id);
-                                }
+                        for (const id of unresolved) {
+                            for (const paymentId of snapshot.byOrder.get(id) ?? []) {
+                                latest.delete(paymentId);
                             }
                         }
                     }
                 }
                 for (const order of orders) {
                     let changed = false;
-                    for (const payment of order.payments) {
+                    const payments = listEnabled ? order.balanceItems.flatMap(item => item.payments.map(({ payment }) => payment)) : order.payments;
+                    for (const payment of payments) {
                         const update = latest.get(payment.id);
                         if (!update || (listEnabled && payment.updatedAt > update.updatedAt)) {
                             continue;

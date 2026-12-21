@@ -484,16 +484,16 @@ export class WebshopOrdersRepo {
         return this.store.get(id);
     }
 
-    paymentSnapshot(orders: PrivateOrder[], paymentIds: string[]) {
+    async paymentSnapshot(orders: PrivateOrder[], paymentIds: string[]) {
         const patched = new Set(paymentIds);
         const byOrder = new Map<string, string[]>();
         for (const order of orders) {
-            const ids = order.payments.map(payment => payment.id).filter(id => patched.has(id));
+            const ids = order.balanceItems.flatMap(item => item.payments.map(({ payment }) => payment.id)).filter(id => patched.has(id));
             if (ids.length) {
                 byOrder.set(order.id, ids);
             }
         }
-        return this.store.paymentSnapshot({ beforePatch: byOrder });
+        return { ...await this.store.paymentSnapshot({ beforePatch: byOrder }), byOrder };
     }
 
     async refreshUnsavedPayments(orders: PrivateOrder[]) {
@@ -802,13 +802,17 @@ type PaymentSnapshot = {
     invalidations: Map<string, string>;
     /** Defer conflicting responses to a fresh GET outside the write transaction. */
     verify?: Map<string, string | null>;
-    cleared?: Map<string, { syncRevision: number; payments: Map<string, PrivatePayment> }>;
+    cleared?: Map<string, { syncRevision: number; order: PrivateOrder }>;
 };
 
 // A deleted order has no row left to carry its sync revision. Keep deletions outside
 // the range of payment IDs that a full sync reads before clearing the store.
 function deletionKey(id: string) {
     return [WebshopSettingsKeys.OrdersPaymentRevision + ':deleted', id];
+}
+
+function recoveryKey(id: string) {
+    return [WebshopSettingsKeys.OrdersPaymentRevision + ':recovered', id];
 }
 
 async function deletedSince(transaction: IDBTransaction, id: string, snapshot: PaymentSnapshot) {
@@ -1216,8 +1220,8 @@ export class OrdersStore {
         return (await this.readOrder(id))?.order;
     }
 
-    async assertPaymentCurrent(id: string, pending?: Map<string, string[]>) {
-        const marker = await this.paymentInvalidation(id, pending);
+    async assertPaymentCurrent(id: string, pending?: Map<string, string[]>, transaction?: IDBTransaction) {
+        const marker = await this.paymentInvalidation(id, pending, transaction);
         if (marker || this.needsPaymentRefresh(id)) {
             throw new StalePaymentError(id, marker ?? undefined);
         }
@@ -1389,10 +1393,18 @@ export class OrdersStore {
         return pending;
     }
 
-    async paymentInvalidation(id: string, pending = this.pendingPaymentTokens()) {
+    private async recoveredMarker(id: string, transaction?: IDBTransaction) {
+        const tx = transaction ?? (await this.database.get()).transaction(WebshopSettingsStore.storeName, 'readonly');
+        return requestResult<string | undefined>(tx.objectStore(WebshopSettingsStore.storeName).get(recoveryKey(id)));
+    }
+
+    async paymentInvalidation(id: string, pending = this.pendingPaymentTokens(), transaction?: IDBTransaction) {
         try {
             const key = this.paymentInvalidationKey(id);
-            const marker = await this.readPaymentMarker(key);
+            let marker = await this.readPaymentMarker(key);
+            if (marker && await this.recoveredMarker(id, transaction).catch(() => undefined) === marker) {
+                marker = null;
+            }
             const tokens = pending.get(key);
             if (!tokens?.length) {
                 return marker;
@@ -1519,6 +1531,12 @@ export class OrdersStore {
             const suffix = pending.token.startsWith('write-') ? ':pending:' + pending.token : '';
             const published = key + suffix;
             recovered = OrdersStore.recoveredPayments.get(published) ?? await Storage.keyValue.getItem(published + ':recovered');
+            if (!suffix && !recovered?.split(',').includes(pending.token)) {
+                const receipt = await this.recoveredMarker(id);
+                if (receipt?.split(',').includes(pending.token)) {
+                    recovered = receipt;
+                }
+            }
             // Only a published token can be retired. A failed publication has no such proof.
             if (!recovered?.split(',').includes(pending.token) && await Storage.keyValue.getItem(published) === null) {
                 recovered = pending.token;
@@ -1716,14 +1734,14 @@ export class OrdersStore {
         if (!revisions.size && !pending && !overlap) {
             return revisions;
         }
-        const stored = await this.readOrder(order.id, transaction);
+        const stored = await this.readOrder(order.id, transaction) ?? snapshot?.cleared?.get(order.id);
         if (!stored && overlap && snapshot && await deletedSince(transaction, order.id, snapshot)) {
             order.status = OrderStatus.Deleted;
             return;
         }
-        const cleared = snapshot?.cleared?.get(order.id);
-        const latest = stored ? this.orderPayments(stored.order) : cleared?.payments ?? new Map<string, PrivatePayment>();
-        const synced = snapshot && (stored?.syncRevision ?? cleared?.syncRevision ?? 0) > snapshot.revision;
+
+        const latest = stored ? this.orderPayments(stored.order) : new Map<string, PrivatePayment>();
+        const synced = snapshot && (stored?.syncRevision ?? 0) > snapshot.revision;
         if (overlap && snapshot?.verify) {
             if (synced && stored && stored.order.status !== order.status && stored.order.updatedAt.getTime() === order.updatedAt.getTime()) {
                 snapshot.verify.set(order.id, snapshot.invalidations.get(order.id) ?? null);
@@ -1823,6 +1841,11 @@ export class OrdersStore {
         if (verify?.size) {
             orders = orders.filter(order => !verify.has(order.id));
         }
+        // A later failure may not have been able to publish its own token at quota.
+        const canAcknowledge = (id: string) => {
+            const current = this.database.unsavedPayments.get(id);
+            return !current || current === snapshot?.unsaved.get(id);
+        };
         const recoveredFromMarker = (id: string) => snapshot?.invalidations.has(id) && !unsaved.get(id)?.payments.size;
         const confirmed = paymentTransaction ? orders : orders.filter(order => unsaved.has(order.id) || snapshot?.invalidations.has(order.id));
         if (confirmed.length) {
@@ -1840,6 +1863,15 @@ export class OrdersStore {
                     }
                 }
                 settings.put(revisions, [key, order.id]);
+                // Without a lock we cannot remove a shared marker safely. Commit the exact
+                // acknowledgement with the order in case localStorage is already full.
+                const marker = snapshot?.invalidations.get(order.id);
+                if (!navigator.locks && marker && canAcknowledge(order.id)) {
+                    const shared = marker.split(',').filter(token => !token.startsWith('write-')).join(',');
+                    if (shared) {
+                        settings.put(shared, recoveryKey(order.id));
+                    }
+                }
             }));
         }
         if (confirmed.length || snapshot || orders.some(order => order.status === OrderStatus.Deleted)) {
@@ -1862,6 +1894,7 @@ export class OrdersStore {
                     // An empty update records a failed verification. There is no payment
                     // to reconcile, so only a request started after that failure can clear it.
                     if (pending && (!paymentTransaction || [...pending.payments.keys()].every(id => payments?.has(id)))
+                        && (!snapshot?.invalidations.has(order.id) || canAcknowledge(order.id))
                         && (pending.payments.size || snapshot?.unsaved.get(order.id) === pending)
                         && pending === this.database.unsavedPayments.get(order.id)) {
                         this.database.setUnsavedPayments(order.id, null);
@@ -1897,7 +1930,7 @@ export class OrdersStore {
         // Clear only the marker seen before this request, and only after IndexedDB committed.
         for (const order of confirmed) {
             const marker = snapshot?.invalidations.get(order.id);
-            if (marker) {
+            if (marker && canAcknowledge(order.id)) {
                 await this.clearPaymentInvalidation(order.id, marker);
             }
         }
@@ -1935,7 +1968,7 @@ export class OrdersStore {
         const db = await this.database.get();
 
         return await new Promise<number>((resolve, reject) => {
-            const transaction = openTransaction ?? db.transaction([OrdersStore.storeName], 'readonly');
+            const transaction = openTransaction ?? db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readonly');
 
             transaction.onerror = (event) => {
                 // Reconnect on the next use. Deleting the database would lose orders that the sync cursor counts as stored.
@@ -1984,7 +2017,7 @@ export class OrdersStore {
                     reject(new Error('Invalid stored order'));
                     return;
                 }
-                this.assertPaymentCurrent(value.value.id, pendingTokens).then(() => transform(value)).then(async (decodedResult) => {
+                this.assertPaymentCurrent(value.value.id, pendingTokens, transaction).then(() => transform(value)).then(async (decodedResult) => {
                     lastId = value.value.id;
                     if (compiledFilter && !compiledFilter(decodedResult)) {
                         totalIterationCount += 1;
@@ -2173,7 +2206,7 @@ export class OrdersStore {
                     for (const record of batch) {
                         if (tracked.has(record.value.id) || (typeof record.syncRevision === 'number' && record.syncRevision > snapshot.revision)) {
                             const { order, syncRevision } = this.decodeStoredOrder(record);
-                            cleared.set(order.id, { syncRevision, payments: this.orderPayments(order) });
+                            cleared.set(order.id, { syncRevision, order });
                         }
                     }
                     if (batch.length < batchSize) {
@@ -2185,7 +2218,7 @@ export class OrdersStore {
                 await Promise.all(keys.map(async ([, id]) => {
                     const stored = await this.readOrder(id, transaction);
                     if (stored) {
-                        cleared.set(id, { syncRevision: stored.syncRevision, payments: this.orderPayments(stored.order) });
+                        cleared.set(id, stored);
                     }
                 }));
             }

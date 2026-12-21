@@ -368,7 +368,7 @@ export class WebshopManager {
     private async streamOrderPage(options: OrderStreamOptions): Promise<number> {
         options.signal?.throwIfAborted();
         const db = await this.database.get();
-        const openTransaction = db.transaction([OrdersStore.storeName, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');
+        const openTransaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName], 'readonly');
         const decoder = new IndexBoxDecoder(PrivateOrderWithTickets as Decoder<PrivateOrderWithTickets>);
 
         const needsTicketsForFilter = filterNeedsTickets(options.filter ?? null);

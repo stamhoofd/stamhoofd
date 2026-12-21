@@ -1191,6 +1191,43 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each([false, true])('preserves a newer cancellation across a full sync without a local PATCH (later page: %s)', async (laterPage) => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const earlier = displayed.clone();
+        earlier.payments[0].status = PaymentStatus.Succeeded;
+        earlier.updatedAt = new Date(1000);
+        earlier.updatePricePaid();
+        displayed.updatedAt = new Date(3000);
+        displayed.status = OrderStatus.Canceled;
+        displayed.payments[0].updatedAt = new Date(3000);
+        if (laterPage) {
+            // The overlapping write is also beyond the first batch of stored records.
+            await store.putAll(Array.from({ length: 100 }, (_, i) => PrivateOrder.create({ id: String(i), number: i + 10, webshopId: displayed.webshopId })));
+        }
+        await store.putAll([earlier]);
+        vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await second.orders.fetchById(displayed.id);
+            expect((await store.get(displayed.id))!.status).toBe(OrderStatus.Canceled);
+            if (laterPage) {
+                await onResultsReceived([PrivateOrder.create({ id: 'first', number: 2, webshopId: displayed.webshopId })]);
+            }
+            await onResultsReceived([earlier]);
+        });
+        try {
+            await manager.orders.fetchAllUpdated({ isFetchAll: true });
+            const stored = (await second.orders.get(displayed.id))!;
+            expect(stored.payments[0].status).toBe(PaymentStatus.Created);
+            expect(stored.status).toBe(OrderStatus.Canceled);
+            expect(stored.updatedAt).toEqual(displayed.updatedAt);
+            expect(verify).not.toHaveBeenCalled();
+        } finally {
+            second.database.close();
+        }
+    });
+
     it.each([false, true])('preserves a remote same-second reversal across a full sync without a local PATCH (later page: %s)', async (laterPage) => {
         const { manager, store, displayed } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
@@ -2141,6 +2178,57 @@ describe('Local webshop order sorting', () => {
         }
     });
 
+    it.each([true, false])('keeps a marker for a newer unpublished change across reload (locks: %s)', async (locks) => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        if (!locks) {
+            withoutWebLocks();
+        }
+        const update = { baseRevision: 0, payments: new Map() };
+        await store.invalidatePayments([displayed.id], update);
+        const marker = await store.paymentInvalidation(displayed.id);
+        expect(marker).toBeTruthy();
+        vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            const denied = vi.spyOn(Storage.keyValue, 'setItem').mockRejectedValue(new DOMException('Full', 'QuotaExceededError'));
+            try {
+                await store.invalidatePayments([displayed.id], update);
+            } finally {
+                denied.mockRestore();
+            }
+            return displayed.clone();
+        }).mockResolvedValueOnce(displayed.clone());
+        await expect(manager.orders.fetchById(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        manager.database.setUnsavedPayments(displayed.id, null);
+        expect(await store.paymentInvalidation(displayed.id)).toBe(marker);
+        await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        await manager.orders.fetchById(displayed.id);
+        expect(await store.paymentInvalidation(displayed.id)).toBeNull();
+    });
+
+    it('recognises a shared marker after recovery without locks at quota and reload', async () => {
+        const { manager, store, displayed } = await usePaymentSelection(true);
+        const update = { baseRevision: 0, payments: new Map() };
+        const key = manager.database.databaseName + ':payment-refresh:' + displayed.id;
+        vi.spyOn(manager.orders.apiClient, 'getById').mockImplementation(async () => displayed.clone());
+        await store.invalidatePayments([displayed.id], update);
+        await manager.orders.fetchById(displayed.id);
+        await store.invalidatePayments([displayed.id], update);
+        withoutWebLocks();
+        const denied = vi.spyOn(Storage.keyValue, 'setItem').mockRejectedValue(new DOMException('Full', 'QuotaExceededError'));
+        try {
+            await manager.orders.fetchById(displayed.id);
+        } finally {
+            denied.mockRestore();
+        }
+        OrdersStore['recoveredPayments'].delete(key);
+        manager.database.setUnsavedPayments(displayed.id, null);
+        expect(await store.paymentInvalidation(displayed.id)).toBeNull();
+        expect((await store.get(displayed.id))?.id).toBe(displayed.id);
+        vi.unstubAllGlobals();
+        expect(await store.paymentInvalidation(displayed.id)).toBeNull();
+        await store.invalidatePayments([displayed.id], update);
+        await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+    });
+
     it.each([true, false])('keeps durable recovery when storage fills after one acknowledgement (locks: %s)', async (locks) => {
         const { manager, displayed, store } = await usePaymentSelection(true);
         if (!locks) {
@@ -3081,25 +3169,34 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each([true, false])('keeps a newer synced payment when a delayed response arrives (display refreshed: %s)', async (refreshed) => {
+    it.each([true, false, 'failed'])('keeps a newer synced payment when a delayed response arrives (display refreshed: %s)', async (refreshed) => {
         const { store, displayed, payment, request, paid, selection } = await usePaymentSelection(true);
+        const status = refreshed === 'failed' ? PaymentStatus.Failed : PaymentStatus.Pending;
+        const published: PaymentStatus[] = [];
+        GlobalEventBus.addListener(published, 'paymentPatch', (item: PaymentGeneral) => {
+            published.push(item.status);
+        });
+        onTestFinished(() => {
+            GlobalEventBus.removeListener(published);
+        });
         request.mockImplementationOnce(async () => {
             const synced = (await store.get(displayed.id))!;
-            synced.payments[0].status = PaymentStatus.Pending;
-            synced.payments[0].updatedAt = new Date(3000);
+            synced.balanceItems[0].payments[0].payment.status = status;
+            synced.balanceItems[0].payments[0].payment.updatedAt = new Date(3000);
             await store.putAll([synced]);
             if (refreshed) {
                 displayed.deepSet(synced);
-                displayed.payments[0].updatedAt = new Date(4000);
+                displayed.balanceItems[0].payments[0].payment.updatedAt = new Date(4000);
             }
             return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded, updatedAt: new Date(2000) })] };
         });
         await paid.handle(selection(true));
+        expect(published).toEqual([status]);
         const stored = (await store.get(displayed.id))!;
-        expect(stored.payments[0].updatedAt).toEqual(new Date(3000));
-        expect(displayed.payments[0].updatedAt).toEqual(new Date(refreshed ? 4000 : 3000));
+        expect(stored.balanceItems[0].payments[0].payment.updatedAt).toEqual(new Date(3000));
+        expect(displayed.balanceItems[0].payments[0].payment.updatedAt).toEqual(new Date(refreshed ? 4000 : 3000));
         for (const current of [stored, displayed]) {
-            expect(current.payments[0].status).toBe(PaymentStatus.Pending);
+            expect(current.balanceItems[0].payments[0].payment.status).toBe(status);
             expect(current.openBalance).toBe(100);
         }
     });
