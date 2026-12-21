@@ -15,12 +15,12 @@
         :anchor="anchor"
         :title="$t('%1Zb')"
         :close-label="$t('%9b')"
-        variant="menu"
+        :variant="bottomSheet ? 'bottom-sheet' : 'menu'"
         @keydown.esc.stop.prevent="open = false"
     >
         <STMenu disable-pop :label="$t('%1Zb')">
             <template #prefix>
-                <div ref="settings" class="display-settings">
+                <div class="display-settings">
                     <STSegmentedControl
                         v-if="!mobile && hasListRow"
                         size="small"
@@ -83,6 +83,8 @@
 </template>
 
 <script lang="ts" setup generic="T">
+import { filterBottomSheetWidth } from '#filters/components/useFilterListSheet';
+import { useDeviceWidth } from '#hooks/useDeviceWidth';
 import type { Column } from '#tables/classes/Column';
 import type { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import { SortItemDirection } from '@stamhoofd/structures';
@@ -93,7 +95,7 @@ import STMenu from '@stamhoofd/ui/overlays/STMenu.vue';
 import STMenuItem from '@stamhoofd/ui/overlays/STMenuItem.vue';
 import STMenuSection from '@stamhoofd/ui/overlays/STMenuSection.vue';
 import STSheet from '@stamhoofd/ui/overlays/STSheet.vue';
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 type Field = Column<T, any>;
 const props = defineProps<{
@@ -110,7 +112,8 @@ const emit = defineEmits<{ sort: [column: Field, direction: SortItemDirection] }
 
 const open = ref(false);
 const anchor = ref<HTMLElement>();
-const settings = useTemplateRef('settings');
+const deviceWidth = useDeviceWidth();
+const bottomSheet = ref(false);
 const list = computed(() => props.hasListRow && props.preferences.mode.value === 'list');
 const ordered = computed(() => [...props.columns].sort((a, b) => a.index - b.index));
 const fields = computed(() => list.value ? props.listFields ?? props.columns.filter(column => column.id !== 'name') : ordered.value);
@@ -174,14 +177,13 @@ function fieldLabel(column: Field) {
 
 function show(event: MouseEvent) {
     anchor.value = event.currentTarget as HTMLElement;
+    bottomSheet.value = deviceWidth.value < filterBottomSheetWidth;
     open.value = true;
 }
 
 watch(open, (shown) => {
     if (!shown) {
         anchor.value?.focus();
-    } else if (props.mobile) {
-        settings.value?.querySelector<HTMLElement>('select:enabled')?.focus();
     }
 }, { flush: 'post' });
 

@@ -92,7 +92,7 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
         await page.getByTestId('context-menu-item-title').filter({ hasText: 'Alle leden (alle werkjaren)' }).click();
     }
 
-    test('drags the display menu by touch without moving it when scrolling the fields @extra-webkit', async ({ page, browserName }) => {
+    test('scrolls and changes visible fields in the display menu @extra-webkit', async ({ page, browserName }) => {
         test.setTimeout(90_000);
         const platform = await Platform.getForEditing();
         const flags = platform.config.featureFlags;
@@ -107,39 +107,8 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
             const handle = sheet.getByTestId('sheet-handle');
             await expect(handle).toBeVisible();
             const top = () => handle.evaluate(element => element.getBoundingClientRect().top);
+            await expect.poll(() => sheet.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).m42)).toBe(0);
             const initial = await top();
-            const touch = (type: string, distance: number, pointerId = 1) => (pointerId === 1 ? handle : sheet).dispatchEvent(type, {
-                pointerType: 'touch', pointerId, isPrimary: pointerId === 1,
-                clientX: 195, clientY: initial + 2 + distance, button: 0,
-            });
-
-            await touch('pointerdown', 0);
-            await touch('pointermove', 40);
-            // The first 8 px determine the direction of the gesture.
-            await expect.poll(top).toBeCloseTo(initial + 32);
-            await touch('pointermove', 10);
-            await touch('pointerup', 10);
-            await expect.poll(top).toBeCloseTo(initial);
-
-            for (const cancel of ['pointercancel', 'lostpointercapture', 'second finger']) {
-                await touch('pointerdown', 0);
-                await touch('pointermove', 200);
-                await expect.poll(top).toBeGreaterThan(initial + 100);
-                if (cancel !== 'second finger') {
-                    await touch(cancel, 200);
-                } else {
-                    await touch('pointerdown', 0, 2);
-                    await touch('pointerup', 0, 2);
-                    await touch('pointerup', 200);
-                }
-                await expect.poll(top).toBeCloseTo(initial);
-            }
-
-            // The spring can pass through its starting position before it has settled.
-            await page.keyboard.press('Escape');
-            await expect(sheet).toHaveCount(0);
-            await trigger.tap();
-            await expect(handle).toBeVisible();
             const fields = sheet.getByRole('listbox');
             const scrollTop = () => fields.evaluate(element => element.parentElement!.scrollTop);
             if (browserName === 'chromium') {
@@ -169,64 +138,13 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
             const birthday = fields.getByRole('option', { name: 'Geboortedatum', exact: true });
             await birthday.tap();
             await expect(birthday).toHaveAttribute('aria-checked', 'true');
-            if (browserName === 'chromium') {
-                const client = await page.context().newCDPSession(page);
-                const bounds = (await handle.boundingBox())!;
-                const x = bounds.x + bounds.width / 2;
-                const y = bounds.y + bounds.height / 2;
-                try {
-                    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-                    // Move beyond the handle to exercise the browser's implicit touch capture.
-                    for (const distance of [30, 75, 140, 220]) {
-                        await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + distance }] });
-                    }
-                    // Finish the drag with the finger still on the handle. A fast fling can consume
-                    // the next tap in Chromium, even when the dialog is already gone.
-                    await expect.poll(top).toBeCloseTo(initial + 212);
-                    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + 219 }] });
-                    await expect.poll(top).toBeCloseTo(initial + 211);
-                } finally {
-                    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-                    await client.detach();
-                }
-            } else {
-                await touch('pointerdown', 0);
-                await touch('pointermove', 220);
-                await touch('pointerup', 220);
-            }
+            await page.goBack();
             await expect(sheet).toHaveCount(0);
             await expect(trigger).toBeFocused();
-            // The dialog has left the DOM. Wait for the browser to paint the table again before tapping it.
-            expect(await trigger.evaluate(element => new Promise<boolean>((resolve) => {
-                requestAnimationFrame(() => requestAnimationFrame(() => {
-                    const rect = element.getBoundingClientRect();
-                    resolve(element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)));
-                }));
-            }))).toBe(true);
             await trigger.tap();
-            await expect(trigger).toHaveAttribute('aria-expanded', 'true');
             await expect(birthday).toHaveAttribute('aria-checked', 'true');
-            await page.emulateMedia({ reducedMotion: 'reduce' });
-            await touch('pointerdown', 0);
-            await touch('pointermove', 200);
-            await expect.poll(top).toBeGreaterThan(initial + 100);
-            await touch('pointercancel', 200);
-            expect(await sheet.evaluate(element => element.style.transform)).toBe('');
-            expect(await top()).toBeCloseTo(initial);
-            await touch('pointerdown', 0);
-            await touch('pointermove', 220);
-            const stillOpen = await handle.evaluate(async (element, start) => {
-                const dialog = element.closest('dialog')!;
-                element.dispatchEvent(new PointerEvent('pointerup', {
-                    bubbles: true, pointerType: 'touch', pointerId: 1, isPrimary: true,
-                    clientX: 195, clientY: start + 222, button: 0,
-                }));
-                // Flush the Vue update without allowing a frame for the release animation.
-                await Promise.resolve();
-                return dialog.isConnected && dialog.open;
-            }, initial);
-            expect(stillOpen).toBe(false);
-            await expect(trigger).toBeFocused();
+            await page.goBack();
+            await expect(sheet).toHaveCount(0);
         } finally {
             platform.config.featureFlags = flags;
             await platform.save();

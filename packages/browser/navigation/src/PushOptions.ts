@@ -66,6 +66,8 @@ export interface PushOptions {
     forceModalDisplay?: boolean | undefined;
     /** Requested presentation style; defaults to the component's style, then 'cover'. Popup/sheet may cover on narrow screens. */
     modalDisplayStyle?: ModalDisplayStyle | undefined;
+    /** Accessible name of the bottom sheet dialog. */
+    bottomSheetLabel?: string | undefined;
     modalClass?: string | undefined;
     modalCssStyle?: string | undefined;
 

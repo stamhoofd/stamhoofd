@@ -3,6 +3,7 @@
         :is="surface"
         ref="sheet"
         class="bottom-sheet"
+        :label="label"
         :viewport="viewport"
         :inert="closing"
         @close="onBackdropClose"
@@ -38,6 +39,7 @@ import { reportNavigationException } from './utils/reportNavigationException.js'
 const props = defineProps<{
     /** The presented view, wrapped in a NavigationController so it animates height changes. */
     root: ComponentWithProperties;
+    label?: string | undefined;
 }>();
 
 const surface = inject(bottomSheetSurfaceKey, null) as BottomSheetSurface | null;

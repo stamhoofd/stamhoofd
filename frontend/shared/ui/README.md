@@ -375,6 +375,7 @@ where clicking the text should toggle the checkbox.
   `variant="pill"` looks like an `STFilterPill` and is as wide as the selected option, for a choice inside a list row.
   The native select lies invisibly on top, so phones open their own picker. It takes `option` elements, not `options`.
 - `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use `variant="menu"` for a compact `STMenu` without a separate sheet header. The close button follows the menu and becomes visible on keyboard focus. On phones the sheet spans the available width. For a short menu, `height="content"` makes it only as high as its content there, and `align="start"` lines it up with the left edge of the anchor.
+- For a mobile menu like Weergave, use `variant="bottom-sheet"` inside the app’s modal stack. Navigation presents the slot in the same `STBottomSheet` as Filters and handles dismissal.
 - In **Overlays/Weergave**, open Weergave beside Filter. Choose Status, change the order, switch between Kolommen and Lijst and compare the independent selections. Smartphone uses the phone viewport.
 
 ### Table selection and context actions

@@ -1,14 +1,6 @@
 <template>
-    <dialog ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu', 'fit-content': height === 'content' }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
+    <dialog v-if="variant !== 'bottom-sheet'" ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu', 'fit-content': height === 'content' }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
         <template v-if="variant === 'menu'">
-            <STSheetHandle
-                v-if="phone"
-                @pointerdown="startDrag"
-                @pointermove="moveDrag"
-                @pointerup="endDrag"
-                @pointercancel="endDrag"
-                @lostpointercapture="endDrag"
-            />
             <slot />
             <STButton class="menu-close" variant="icon" icon="close" :label="closeLabel" @click="open = false" />
         </template>
@@ -28,17 +20,16 @@
 </template>
 
 <script setup lang="ts">
-import { BottomSheetGesture } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, useDismiss, usePresent } from '@stamhoofd/browser-navigation';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
-import { nextTick, onBeforeUnmount, useTemplateRef, watchPostEffect } from 'vue';
+import { defineComponent, nextTick, onBeforeUnmount, onUnmounted, useTemplateRef, watch, watchPostEffect } from 'vue';
 import STButton from '#actions/STButton.vue';
 import STTitle from '#typography/STTitle.vue';
-import STSheetHandle from './STSheetHandle.vue';
 
 const props = defineProps<{
     title: string;
     /** A menu supplies its own header. Its close button is visible on keyboard focus. */
-    variant?: 'default' | 'menu';
+    variant?: 'default' | 'menu' | 'bottom-sheet';
     closeLabel: string;
     /** Align the sheet below the trailing edge of this element on desktop. */
     anchor?: HTMLElement | null;
@@ -47,13 +38,40 @@ const props = defineProps<{
     /** content makes a short menu on a phone as high as its content, instead of almost the full screen. */
     height?: 'full' | 'content';
 }>();
-defineSlots<{
+const slots = defineSlots<{
     default(): any;
 }>();
 
 const phone = useIsPhone();
 const open = defineModel<boolean>('open', { required: true });
 const dialog = useTemplateRef('dialog');
+
+const present = usePresent();
+watch(() => open.value && props.variant === 'bottom-sheet', (shown, _, onCleanup) => {
+    if (!shown) {
+        return;
+    }
+    // Navigation owns the sheet, including swipe, backdrop, Escape and browser back.
+    let dismiss: ReturnType<typeof useDismiss> | undefined;
+    const Menu = defineComponent({
+        setup() {
+            dismiss = useDismiss();
+            onUnmounted(() => {
+                dismiss = undefined;
+                open.value = false;
+            });
+            return () => slots.default();
+        },
+    });
+    onCleanup(() => {
+        void dismiss?.();
+    });
+    void present({
+        components: [new ComponentWithProperties(Menu)],
+        modalDisplayStyle: 'bottom-sheet',
+        bottomSheetLabel: props.title,
+    });
+}, { immediate: true });
 
 watchPostEffect((cleanup) => {
     const sheet = dialog.value;
@@ -65,9 +83,6 @@ watchPostEffect((cleanup) => {
         sheet.showModal();
     }
     if (phone) {
-        if (props.variant === 'menu') {
-            cleanup(resetDrag);
-        }
         return;
     }
     const anchor = props.anchor;
@@ -112,105 +127,9 @@ async function syncClose() {
     }
 }
 
-// Only the handle captures gestures. The list and the dropdowns keep their native touch behaviour.
-let drag: BottomSheetGesture | undefined;
-let pointer: number | undefined;
-let frame: number | undefined;
-
-function resetDrag() {
-    if (frame !== undefined) {
-        cancelAnimationFrame(frame);
-    }
-    frame = undefined;
-    pointer = undefined;
-    drag = undefined;
-    dialog.value?.style.removeProperty('transform');
-}
-
-function drawDrag(time: number) {
-    const sheet = dialog.value;
-    if (!drag || !sheet) {
-        return;
-    }
-    const moving = drag.frame(time);
-    // This sheet does not render the upward stretch. A new drag starts at the visible top.
-    if (!drag.isTouching && !drag.isClosed && drag.offset === 0) {
-        resetDrag();
-        return;
-    }
-    sheet.style.transform = `translateY(${drag.offset}px)`;
-    frame = moving ? requestAnimationFrame(drawDrag) : undefined;
-    if (!moving && !drag.isTouching && drag.isClosed) {
-        open.value = false;
-        // A controlled sheet can refuse dismissal. Keep the handle reachable for another attempt.
-        void nextTick(() => {
-            if (open.value && drag?.isClosed) {
-                resetDrag();
-            }
-        });
-    }
-}
-
-function sample(event: PointerEvent) {
-    return { x: event.clientX, y: event.clientY, time: event.timeStamp };
-}
-
-function startDrag(event: PointerEvent) {
-    if (!event.isPrimary || event.button !== 0 || pointer !== undefined || drag?.isClosed || !dialog.value) {
-        return;
-    }
-    event.preventDefault();
-    // Touch pointers already have implicit capture on the touched element.
-    if (event.pointerType !== 'touch') {
-        (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    }
-    // A second touch can catch the spring between two frames.
-    if (drag?.isAnimating) {
-        drag.frame(event.timeStamp);
-        if (drag.offset === 0) {
-            resetDrag();
-        }
-    }
-    pointer = event.pointerId;
-    drag ??= new BottomSheetGesture();
-    drag.start({ ...sample(event), sheetHeight: dialog.value.offsetHeight, scrollTop: 0, maxScrollTop: 0 });
-}
-
-function moveDrag(event: PointerEvent) {
-    if (event.pointerId === pointer && drag?.move(sample(event)) === 'drag' && frame === undefined) {
-        frame = requestAnimationFrame(drawDrag);
-    }
-}
-
-function endDrag(event: PointerEvent) {
-    if (event.pointerId === pointer) {
-        releaseDrag(event);
-    }
-}
-
-function releaseDrag(event: PointerEvent) {
-    if (!drag) {
-        return;
-    }
-    pointer = undefined;
-    const release = event.type === 'pointerup' ? drag.end(sample(event)) : drag.cancel(event.timeStamp);
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        resetDrag();
-        if (release.decision === 'close') {
-            open.value = false;
-        }
-    } else if (frame === undefined) {
-        frame = requestAnimationFrame(drawDrag);
-    }
-}
-
 let startedOutside = false;
 
 function onPointerDown(event: PointerEvent) {
-    if (pointer !== undefined && event.pointerId !== pointer) {
-        releaseDrag(event);
-        return;
-    }
     startedOutside = outside(event);
 }
 

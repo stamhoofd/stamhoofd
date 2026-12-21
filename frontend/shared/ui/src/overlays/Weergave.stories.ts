@@ -1,7 +1,8 @@
+import { ComponentWithProperties, ModalStackComponent } from '@stamhoofd/browser-navigation';
 import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { expect, fn, userEvent, within } from 'storybook/test';
-import { computed, reactive, ref, watch } from 'vue';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { computed, defineComponent, provide, reactive, ref, watch } from 'vue';
 import STFilterButton from '#actions/STFilterButton.vue';
 import STDropdown from '#inputs/STDropdown.vue';
 import STSearchBar from '#inputs/STSearchBar.vue';
@@ -14,6 +15,7 @@ import STTableRowTitle from '#layout/STTableRowTitle.vue';
 import STSecondaryText from '#typography/STSecondaryText.vue';
 import STTag from '#typography/STTag.vue';
 import STTitle from '#typography/STTitle.vue';
+import STBottomSheet from './STBottomSheet.vue';
 import STMenu from './STMenu.vue';
 import STMenuItem from './STMenuItem.vue';
 import STMenuSection from './STMenuSection.vue';
@@ -79,22 +81,16 @@ function preferences(checked: string[], sort: string) {
 
 type Example = { grouped: boolean; columnsOnly: boolean; columnsSelected: boolean; selectionMode: boolean; openOrder: (number: string) => void };
 
-const meta = {
-    title: 'Overlays/Weergave',
-    argTypes: { grouped: { control: false }, columnsSelected: { control: false } },
-    args: { grouped: false, columnsOnly: false, columnsSelected: false, selectionMode: false, openOrder: fn() },
-    render: (args: Example) => ({
+function example(args: Example) {
+    return defineComponent({
         components: { STView, STSheet, STFilterButton, STSearchBar, WeergaveDropdown, STSegmentedControl, STTableRow, STMenu, STMenuItem, STMenuSection, STTitle, STTableRowTitle, STTableRowFooter, STSecondaryText, STTag, STTableGroupHeader },
         setup() {
             const phone = useIsPhone();
             const anchor = ref<HTMLElement>();
             const open = ref(false);
-            const settings = ref<HTMLElement>();
             watch(open, (visible) => {
                 if (!visible) {
                     anchor.value?.focus();
-                } else if (phone) {
-                    settings.value?.querySelector<HTMLElement>('select:enabled')?.focus();
                 }
             }, { flush: 'post' });
             const mode = ref(args.columnsSelected ? 'Kolommen' : 'Lijst');
@@ -140,7 +136,7 @@ const meta = {
                     rows: rows.filter(row => !key || row[key] === name),
                 })).filter(section => section.rows.length);
             });
-            return { count, settings, anchor, open, phone, args, mode, list, current, fields, tagFields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, selected, groups, selectsOnClick, clickRow };
+            return { count, anchor, open, phone, args, mode, list, current, fields, tagFields, columns, visibleColumns, directions, group, groupOrder, grouped, statusStyles, icons, search, selected, groups, selectsOnClick, clickRow };
         },
         template: `
             <STView title="Bestellingen" width="full" disable-pop disable-dismiss>
@@ -182,10 +178,10 @@ const meta = {
                     </div>
                 </template>
             </STView>
-            <STSheet v-if="open" v-model:open="open" :anchor="anchor" title="Weergave" close-label="Sluiten" variant="menu" @keydown.esc.stop.prevent="open = false">
+            <STSheet v-if="open" v-model:open="open" :anchor="anchor" title="Weergave" close-label="Sluiten" :variant="phone ? 'bottom-sheet' : 'menu'" @keydown.esc.stop.prevent="open = false">
                 <STMenu label="Weergave" disable-pop>
                     <template #prefix>
-                        <div ref="settings" class="display-settings">
+                        <div class="display-settings">
                             <STSegmentedControl v-if="!phone && !args.columnsOnly" v-model="mode" size="small" :items="['Kolommen', 'Lijst']" />
                             <div class="display-fields">
                                 <WeergaveDropdown :model-value="list ? group : ''" label="Groeperen op" :disabled="!list" @update:model-value="group = $event; groupOrder = '0'">
@@ -213,6 +209,20 @@ const meta = {
                 </STMenu>
             </STSheet>
         `,
+    });
+}
+
+const meta = {
+    title: 'Overlays/Weergave',
+    argTypes: { grouped: { control: false }, columnsSelected: { control: false } },
+    args: { grouped: false, columnsOnly: false, columnsSelected: false, selectionMode: false, openOrder: fn() },
+    render: (args: Example) => ({
+        components: { ModalStackComponent },
+        setup() {
+            provide('navigation_bottomSheetSurface', STBottomSheet);
+            return { root: new ComponentWithProperties(example(args)) };
+        },
+        template: '<KeepAlive><ModalStackComponent :root="root" /></KeepAlive>',
     }),
 } satisfies Meta<Example>;
 
@@ -262,9 +272,9 @@ export const Smartphone: Story = {
         }
         const trigger = canvas.getByRole('button', { name: 'Weergave' });
         await userEvent.click(trigger);
-        await expect(canvas.getByRole('combobox', { name: 'Groeperen op' })).toHaveFocus();
-        await userEvent.keyboard('{Escape}');
-        await expect(canvas.queryByRole('dialog')).toBeNull();
+        await expect(canvas.getByRole('combobox', { name: 'Groeperen op' })).not.toHaveFocus();
+        await userEvent.click(canvas.getByTestId('bottom-sheet-backdrop'));
+        await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull());
         await expect(trigger).toHaveFocus();
         for (const visible of [true, false]) {
             await userEvent.click(trigger);
@@ -274,8 +284,8 @@ export const Smartphone: Story = {
             const method = within(sheet.getByRole('listbox')).getByRole('option', { name: 'Methode' });
             await expect(method).toHaveAttribute('aria-checked', String(visible));
             await userEvent.click(method);
-            await userEvent.keyboard('{Escape}');
-            await expect(canvas.queryByRole('dialog')).toBeNull();
+            await userEvent.click(canvas.getByTestId('bottom-sheet-backdrop'));
+            await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull());
             await expect(trigger).toHaveFocus();
             await expect(first.queryByText('Afhalen') !== null).toBe(!visible);
         }
