@@ -179,7 +179,11 @@ test.describe('Filters of a table in a bottom sheet on a phone @filter-pills', (
                     for (const distance of [30, 75, 140, 220]) {
                         await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + distance }] });
                     }
-                    await expect.poll(top).toBeGreaterThan(initial + 100);
+                    // Finish the drag with the finger still on the handle. A fast fling can consume
+                    // the next tap in Chromium, even when the dialog is already gone.
+                    await expect.poll(top).toBeCloseTo(initial + 212);
+                    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + 219 }] });
+                    await expect.poll(top).toBeCloseTo(initial + 211);
                 } finally {
                     await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
                     await client.detach();
