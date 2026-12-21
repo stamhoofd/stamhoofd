@@ -16,7 +16,7 @@ import { OrdersStore, StalePaymentError, WebshopOrdersRepo } from './repositorie
 import { WebshopSettingsStore } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsRepo, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import type { SyncProgress } from './repositories/syncProgress';
-import { isSyncCancelled, waitForSync, withSyncRequest } from './repositories/syncProgress';
+import { isSyncAccessDenied, isSyncCancelled, syncFailureKind, waitForSync, withSyncRequest } from './repositories/syncProgress';
 
 const logger = logs.getLogger('@stamhoofd/dashboard');
 
@@ -50,7 +50,7 @@ export class WebshopManager {
 
     private readonly context: SessionContext;
     private readonly webshopApiClient: WebshopApiClient;
-    readonly orderAccessKey: `orderAccessDenied:${string}` | undefined;
+    private readonly orderAccessKey: `orderAccessDenied:${string}` | undefined;
     readonly database: WebshopDatabase;
 
     // repos
@@ -99,9 +99,8 @@ export class WebshopManager {
     /**
      * Download all updated tickets and orders, or join the running download.
      */
-    syncAll({ verifyOrderAccess = false } = {}): Promise<void> {
-        const download = this.downloadUpdates();
-        return verifyOrderAccess ? waitForSync(this.verifyOrderAccess(), download) : download;
+    syncAll({ verifyOrderAccess = false, onStoredDenial }: { verifyOrderAccess?: boolean; onStoredDenial?: () => Promise<void> } = {}): Promise<void> {
+        return verifyOrderAccess ? this.checkOrderAccess({ onStoredDenial, sync: true }) : this.downloadUpdates();
     }
 
     orderAccessError() {
@@ -117,6 +116,55 @@ export class WebshopManager {
     async verifyOrderAccess() {
         if (!this.orderAccessKey || !await this.webshopApiClient.canRead(this.syncSignal)) {
             throw this.orderAccessError();
+        }
+    }
+
+    async rememberOrderDenial(signal: AbortSignal) {
+        signal.throwIfAborted();
+        if (this.orderAccessKey) {
+            try {
+                await this.settings.set(this.orderAccessKey, true);
+            } catch (error) {
+                void reportException({ error, boundary: 'browser.dashboard.webshop_order_access', logger });
+            }
+        }
+    }
+
+    /** A cached denial remains binding until the server confirms access to this specific webshop. */
+    async checkOrderAccess({ sync = false, onStoredDenial }: { sync?: boolean; onStoredDenial?: () => Promise<void> } = {}) {
+        const signal = this.syncSignal;
+        const key = this.orderAccessKey;
+        const denied = key && await this.settings.get<boolean>(key);
+        signal.throwIfAborted();
+        if (denied && onStoredDenial) {
+            // Clear previously displayed rows before waiting on a potentially slow connection.
+            await onStoredDenial();
+            signal.throwIfAborted();
+        }
+        try {
+            if (sync) {
+                await waitForSync(this.verifyOrderAccess(), this.downloadUpdates());
+            } else {
+                await this.verifyOrderAccess();
+            }
+        } catch (error) {
+            signal.throwIfAborted();
+            if (isSyncAccessDenied(error)) {
+                await this.rememberOrderDenial(signal);
+                throw error;
+            }
+            if (denied) {
+                throw this.orderAccessError();
+            }
+            // The table handles transient failures itself to show its retry state.
+            if (sync || isSyncCancelled(signal, error) || syncFailureKind(error) === 'permanent') {
+                throw error;
+            }
+            return;
+        }
+        signal.throwIfAborted();
+        if (key && denied) {
+            await this.settings.set(key, false);
         }
     }
 

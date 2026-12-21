@@ -55,7 +55,7 @@ import type { Ref } from 'vue';
 import { computed, onBeforeUnmount, ref } from 'vue';
 
 import type { WebshopManager } from '../WebshopManager';
-import { isSyncCancelled } from '../repositories/syncProgress';
+import { isSyncAccessDenied, isSyncCancelled } from '../repositories/syncProgress';
 import { createTicketPresenter } from '../tickets/createTicketPresenter';
 
 const props = defineProps<{
@@ -82,7 +82,12 @@ const selectedProduct = computed({
     },
 });
 
+let canShowOrders = false;
+
 const onNewOrders = async (updates: PrivateOrder[]) => {
+    if (!canShowOrders) {
+        return;
+    }
     const signal = props.webshopManager.syncSignal;
     const added: PrivateOrderWithTickets[] = [];
     const current = ordersById.value;
@@ -316,6 +321,18 @@ async function loadOrders() {
     }
 
     try {
+        await props.webshopManager.checkOrderAccess();
+        signal.throwIfAborted();
+        canShowOrders = true;
+    } catch (error) {
+        isLoadingOrders.value = false;
+        if (!isSyncCancelled(signal, error)) {
+            Toast.fromError(error).show();
+        }
+        return;
+    }
+
+    try {
         showOrders(await props.webshopManager.getAllOrdersWithPatchedTickets(showOrders));
     } catch (e) {
         if (isSyncCancelled(signal, e)) {
@@ -333,6 +350,17 @@ async function loadOrders() {
 const hasTickets = computed(() => preview.value.hasTickets);
 
 async function refresh(signal: AbortSignal) {
+    async function stopIfDenied(error: unknown) {
+        if (!isSyncAccessDenied(error)) {
+            return false;
+        }
+        canShowOrders = false;
+        orders.value = [];
+        highlightedSeats.value = [];
+        await props.webshopManager.rememberOrderDenial(signal);
+        return true;
+    }
+
     isRefreshingOrders.value = true;
     isLoadingOrders.value = orders.value.length === 0;
     try {
@@ -343,6 +371,9 @@ async function refresh(signal: AbortSignal) {
                 return;
             }
             Toast.fromError(e).show();
+            if (await stopIfDenied(e)) {
+                return;
+            }
         }
 
         if (!signal.aborted && hasTickets.value) {
@@ -353,6 +384,9 @@ async function refresh(signal: AbortSignal) {
                     return;
                 }
                 Toast.fromError(e).show();
+                if (await stopIfDenied(e)) {
+                    return;
+                }
             }
             if (!signal.aborted) {
                 props.webshopManager.tickets.trySavePatches().catch((e: Error) => {

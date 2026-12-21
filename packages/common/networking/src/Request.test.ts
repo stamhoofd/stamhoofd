@@ -102,5 +102,8 @@ it.each([
     { status: 403, body: '{' },
     { status: 503, body: '' },
 ])('retains the HTTP status with invalid JSON ($status, $body)', async ({ status, body }) => {
-    await expect(requestWithJsonError(status, body)).rejects.toMatchObject({ code: 'http_status_error', statusCode: status });
+    await expect(requestWithJsonError(status, body)).rejects.toMatchObject({
+        code: 'http_status_error',
+        statusCode: status,
+    });
 });

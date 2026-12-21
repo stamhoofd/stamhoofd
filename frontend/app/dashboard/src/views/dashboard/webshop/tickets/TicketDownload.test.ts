@@ -21,6 +21,7 @@ function setup() {
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
     const manager = new WebshopManager(context, preview);
+    vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
     manager.webshop = PrivateWebshop.create({ id: preview.id, meta: preview.meta });
     vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(manager.webshop);
     vi.spyOn(manager.tickets, 'getForOrder').mockResolvedValue([]);

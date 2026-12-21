@@ -18,6 +18,7 @@ test('recovers the remaining payment before publishing statistics after an empty
     const context = new SessionContext(null, Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     const manager = new WebshopManager(context, preview);
+    vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
     const store = new OrdersStore({ database: manager.database });
     const orders = ['a', 'b'].map((id, i) => PrivateOrder.create({
         id, number: i + 1, webshopId: preview.id, data: OrderData.create({ administrationFee: (i + 1) * 1_0000 }),
@@ -51,6 +52,7 @@ test('closing statistics during a ticket write does not reopen the database or s
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
     const manager = new WebshopManager(context, preview);
+    vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
     const ticket = TicketPrivate.create({ orderId: 'a', secret: 'ticket', index: 1, total: 1 });
     const request = vi.fn().mockResolvedValue({ data: { results: [ticket], next: null } });
     vi.spyOn(context, 'authenticatedServer', 'get').mockReturnValue({ request } as unknown as SessionContext['authenticatedServer']);
@@ -94,6 +96,7 @@ test.each(['denied orders', 'denied tickets', 'stale order', 'failed ticket stre
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
     const manager = new WebshopManager(context, preview);
+    vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
     const store = new OrdersStore({ database: manager.database });
     const toasts: Toast[] = [];
     Toast.addListener(toasts, toast => toasts.push(toast));
@@ -234,6 +237,7 @@ test('closing during the statistics payment check stops the offline warning', as
     const context = new SessionContext(null, Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     const manager = new WebshopManager(context, preview);
+    vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
     const signal = manager.syncSignal;
     await manager.settings.set(WebshopSettingsKeys.OrdersSyncCompleted, true);
     vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
@@ -268,6 +272,7 @@ test('loads revenue, order and scan graphs from the same webshop session', async
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
     const manager = new WebshopManager(context, preview);
+    vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
     onTestFinished(async () => {
         await manager.database.delete();
     });

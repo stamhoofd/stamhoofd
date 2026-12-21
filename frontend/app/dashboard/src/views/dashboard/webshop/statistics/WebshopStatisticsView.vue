@@ -77,7 +77,7 @@
 </template>
 
 <script lang="ts" setup>
-import { isSyncCancelled, syncFailureKind } from '../repositories/syncProgress';
+import { isSyncAccessDenied, isSyncCancelled, syncFailureKind } from '../repositories/syncProgress';
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { formDisplayError } from '@stamhoofd/components/errors/useErrors';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
@@ -453,6 +453,8 @@ async function reload() {
         // Keep a set of ticket ids to prevent duplicate tickets
         const ticketIds = new Set<string>();
 
+        await props.webshopManager.checkOrderAccess();
+        signal.throwIfAborted();
         await props.webshopManager.loadWebshopIfNeeded(false);
         signal.throwIfAborted();
 
@@ -463,6 +465,11 @@ async function reload() {
         let syncError: unknown;
         const { orders, tickets, settings } = props.webshopManager;
         const onSyncError = async (error: unknown, key: WebshopSettingsKeys.OrdersSyncCompleted | WebshopSettingsKeys.TicketsSyncCompleted) => {
+            signal.throwIfAborted();
+            if (isSyncAccessDenied(error)) {
+                await props.webshopManager.rememberOrderDenial(signal);
+                throw error;
+            }
             // Another tab can finish or clear the cache without updating this manager's sync state.
             if (isSyncCancelled(signal, error) || syncFailureKind(error) === 'permanent' || !await settings.get<boolean>(key)) {
                 throw error;

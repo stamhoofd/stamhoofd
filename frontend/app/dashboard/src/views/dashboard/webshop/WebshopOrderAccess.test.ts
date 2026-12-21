@@ -54,9 +54,9 @@ test.each(['offline', 'denied'])('clears the current table immediately after ano
     const { manager, filter, request, revokeInAnotherTab } = await openShop();
     const fetcher = useOrdersObjectFetcher(manager, { requiredFilter: filter }, () => true);
     const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
-    manager.orders.eventBus.addListener(table, 'invalidated', () => fetcher.onOrdersChanged(table));
+    manager.orders.eventBus.addListener(fetcher, 'invalidated', () => fetcher.onOrdersChanged(table));
     onTestFinished(() => {
-        manager.orders.eventBus.removeListener(table);
+        manager.orders.eventBus.removeListener(fetcher);
         table.destroy();
     });
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
