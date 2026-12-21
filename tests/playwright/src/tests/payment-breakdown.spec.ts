@@ -367,48 +367,56 @@ test.describe('Payment breakdown (organization mode) @payment-breakdown', () => 
         await expect(breakdownView.getByRole('button', { name: 'Uitbetalingen', exact: true })).toHaveCount(0);
     });
 
-    test('shows the selected payments and count from a breakdown with a large filter', async ({ page }) => {
-        const organization = await createOrganization('BreakdownSelection' + WorkerData.id);
-        const admin = await new UserFactory({
-            email: 'admin-breakdown-selection-' + WorkerData.id + '@test.be',
-            organization,
-            permissions: Permissions.create({ level: PermissionLevel.Full }),
-        }).create();
-        for (let i = 0; i < 53; i++) {
-            const payment = new Payment();
-            payment.organizationId = organization.id;
-            payment.method = PaymentMethod.Transfer;
-            payment.status = PaymentStatus.Succeeded;
-            payment.type = PaymentType.Payment;
-            payment.price = 1_0100 + i * 100;
-            payment.createdAt = new Date(Date.now() - i * 60_000);
-            payment.paidAt = payment.createdAt;
-            await payment.save();
-        }
-        await page.setViewportSize({ width: 1440, height: 3600 });
-        await loginAs({ page, user: admin });
-        await page.goto(WorkerData.urls.dashboard + '/' + appToUri('dashboard') + '/' + organization.uri + '/boekhouding/betalingen');
-        const table = new TableHelper(page);
-        await table.waitForFirstRow();
-        await table.toggleSelectRow('1,01');
-        await table.getRow('1,52').click({ modifiers: ['Shift'] });
-        await table.clickAction('Statistieken');
-        const breakdown = page.getByTestId('save-view').last();
-        await expect(breakdown.getByText(/€\s*65,78\b/).first()).toBeVisible();
+    for (const inverse of [false, true]) {
+        test(`shows the selected payments and count from a breakdown with a large ${inverse ? 'exclusion' : 'inclusion'} filter`, async ({ page }) => {
+            const suffix = (inverse ? 'inverse' : 'explicit') + WorkerData.id;
+            const organization = await createOrganization('BreakdownSelection' + suffix);
+            const admin = await new UserFactory({
+                email: 'admin-breakdown-selection-' + suffix + '@test.be',
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            for (let i = 0; i < 53; i++) {
+                const payment = new Payment();
+                payment.organizationId = organization.id;
+                payment.method = PaymentMethod.Transfer;
+                payment.status = PaymentStatus.Succeeded;
+                payment.type = PaymentType.Payment;
+                payment.price = 1_0100 + i * 100;
+                payment.createdAt = new Date(Date.now() - i * 60_000);
+                payment.paidAt = payment.createdAt;
+                await payment.save();
+            }
+            await page.setViewportSize({ width: 1440, height: 3600 });
+            await loginAs({ page, user: admin });
+            await page.goto(WorkerData.urls.dashboard + '/' + appToUri('dashboard') + '/' + organization.uri + '/boekhouding/betalingen');
+            const table = new TableHelper(page);
+            await table.waitForFirstRow();
+            if (inverse) {
+                await table.toggleSelectAllRows();
+            }
+            await table.toggleSelectRow('1,01');
+            await table.getRow('1,52').click({ modifiers: ['Shift'] });
+            const summary = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/payments/breakdown'));
+            await table.clickAction('Statistieken');
+            expect((await summary).request().method()).toBe('POST');
+            const breakdown = page.getByTestId('save-view').last();
+            await expect(breakdown.getByText(inverse ? /€\s*1,53\b/ : /€\s*65,78\b/).first()).toBeVisible();
 
-        const result = (path: string) => page.waitForResponse(response => new URL(response.url()).pathname.endsWith(path));
-        const count = result('/payments/count');
-        const payments = result('/payments');
-        await breakdown.getByTestId('show-list-button').click();
-        for (const response of await Promise.all([count, payments])) {
-            expect(response.ok()).toBe(true);
-            expect(response.request().method()).toBe('POST');
-        }
-        const reopened = page.getByTestId('table').last().getByTestId('table-row');
-        await expect(reopened.filter({ hasText: '1,52' })).toBeVisible();
-        await expect(reopened.filter({ hasText: '1,53' })).toHaveCount(0);
-        expect(await (await count).json()).toMatchObject({ count: 52 });
-    });
+            const result = (path: string) => page.waitForResponse(response => new URL(response.url()).pathname.endsWith(path));
+            const count = result('/payments/count');
+            const payments = result('/payments');
+            await breakdown.getByTestId('show-list-button').click();
+            for (const response of await Promise.all([count, payments])) {
+                expect(response.ok()).toBe(true);
+                expect(response.request().method()).toBe('POST');
+            }
+            const reopened = page.getByTestId('table').last().getByTestId('table-row');
+            await expect(reopened.filter({ hasText: inverse ? '1,53' : '1,52' })).toBeVisible();
+            await expect(reopened.filter({ hasText: inverse ? '1,52' : '1,53' })).toHaveCount(0);
+            expect(await (await count).json()).toMatchObject({ count: inverse ? 1 : 52 });
+        });
+    }
 
     test('an admin can look at the payments behind the numbers', async ({ page }) => {
         const organization = await createOrganization(`BreakdownList${WorkerData.id}`);
