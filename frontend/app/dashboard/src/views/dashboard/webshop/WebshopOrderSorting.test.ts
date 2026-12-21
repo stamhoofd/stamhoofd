@@ -1973,8 +1973,10 @@ describe('Local webshop order sorting', () => {
         const manager = new WebshopManager({ authenticatedServer: { request } } as unknown as SessionContext, preview);
         onTestFinished(async () => {
             await manager.database.delete();
-            for (const id of missing) {
-                await Storage.keyValue.removeItem(manager.database.databaseName + ':payment-refresh:' + id);
+            for (const { id } of orders) {
+                const key = manager.database.databaseName + ':payment-refresh:' + id;
+                await Storage.keyValue.removeItem(key);
+                await Storage.keyValue.removeItem(key + ':recovered');
             }
         });
         vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
@@ -2271,10 +2273,99 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each(['scan', 'seating', 'list', 'export', 'two recoveries', 'concurrent payment failures'])('accepts the recovered payment offline after another tab verified it (%s)', async (view) => {
+    it('does not acknowledge a failed status change during recovery of an older payment', async () => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        const key = manager.database.databaseName + ':payment-refresh:' + displayed.id;
+        await Storage.keyValue.setItem(key, crypto.randomUUID());
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const pending = new Map(second.database.unsavedPayments);
+        vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(pending);
+        vi.spyOn(second.database, 'setUnsavedPayments').mockImplementation((id, update) => {
+            if (update) {
+                pending.set(id, update);
+            } else {
+                pending.delete(id);
+            }
+        });
+        const completed = displayed.clone();
+        completed.status = OrderStatus.Completed;
+        const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+        patches.addPatch(PrivateOrder.patch({ id: displayed.id, status: completed.status }));
+        vi.spyOn(second.tickets, 'fetchAllUpdated').mockResolvedValue();
+        vi.spyOn(second.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+            abortNextOrderWrite();
+            return [completed.clone()];
+        });
+        vi.spyOn(second.orders.apiClient, 'getById').mockRejectedValueOnce(new Error('Verification offline'));
+        vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            await expect(second.orders.putPatches(patches)).rejects.toThrow('Verification offline');
+            return displayed.clone();
+        }).mockResolvedValueOnce(completed.clone());
+        try {
+            await expect(manager.orders.fetchById(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+            await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+            await manager.orders.fetchById(displayed.id);
+            expect((await second.orders.get(displayed.id))?.status).toBe(OrderStatus.Completed);
+        } finally {
+            second.database.close();
+        }
+    });
+
+    it('keeps an unrelated pending payment when only the second payment can be saved', async () => {
+        const { manager, displayed, store, payment } = await usePaymentSelection(true);
+        const other = PrivatePayment.create({ ...payment, id: 'other' });
+        displayed.data.administrationFee = 200;
+        displayed.balanceItems[0].payments.push(BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment: other }));
+        displayed.updatePricePaid();
+        await store.putAll([displayed]);
+        const ids = [displayed.id];
+        const first = await manager.orders.paymentSnapshot([displayed], [payment.id]);
+        const second = await manager.orders.paymentSnapshot([displayed], [other.id]);
+        const denied = vi.spyOn(Storage.keyValue, 'setItem').mockRejectedValue(new DOMException('Denied', 'SecurityError'));
+        const write = vi.spyOn(store, 'putAll').mockRejectedValueOnce(new Error('Write failed')).mockRejectedValueOnce(new Error('Retry failed'));
+        try {
+            const paid = PrivatePayment.create({ ...payment, status: PaymentStatus.Succeeded });
+            await store.updatePayments(ids, new Map([[paid.id, paid]]), first);
+            expect(store.needsPaymentRefresh(displayed.id)).toBe(true);
+            other.status = PaymentStatus.Succeeded;
+            const { changed, conflicts } = await store.updatePayments(ids, new Map([[other.id, other]]), second);
+            expect(changed).toHaveLength(1);
+            expect(changed[0].payments.find(item => item.id === other.id)?.status).toBe(PaymentStatus.Succeeded);
+            expect(conflicts.has(displayed.id)).toBe(true);
+            await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+            const fresh = displayed.clone();
+            for (const item of fresh.payments) {
+                item.status = PaymentStatus.Succeeded;
+            }
+            fresh.updatePricePaid();
+            vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(fresh);
+            await manager.orders.fetchById(displayed.id);
+            expect((await store.get(displayed.id))?.openBalance).toBe(0);
+        } finally {
+            denied.mockRestore();
+            write.mockRestore();
+        }
+    });
+
+    it('skips the completed marker during subsequent filtered reads', async () => {
+        const { manager, displayed, store } = await usePaymentSelection(true);
+        await store.invalidatePayments([displayed.id], { baseRevision: 0, payments: new Map() });
+        vi.spyOn(manager.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
+        await manager.orders.fetchById(displayed.id);
+        expect(await store.paymentMarkerIds()).toEqual(new Set());
+    });
+
+    it.each(['scan', 'seating', 'list', 'export', 'two recoveries', 'concurrent payment failures', 'concurrent payment failures without locks'])('accepts the recovered payment offline after another tab verified it (%s)', async (view) => {
         const { manager, displayed, store, fetcher } = await usePaymentSelection(true);
         const update = { baseRevision: 0, payments: new Map() };
-        if (view !== 'concurrent payment failures') {
+        const concurrent = view.startsWith('concurrent');
+        if (view.endsWith('without locks')) {
+            vi.stubGlobal('navigator', Object.create(navigator, { locks: { value: undefined } }));
+            onTestFinished(() => {
+                vi.unstubAllGlobals();
+            });
+        }
+        if (!concurrent) {
             await store.invalidatePayments([displayed.id], update);
         }
         const second = new WebshopManager({} as SessionContext, manager.preview);
@@ -2289,7 +2380,7 @@ describe('Local webshop order sorting', () => {
                     pending.delete(id);
                 }
             });
-            if (view === 'concurrent payment failures') {
+            if (concurrent) {
                 const other = new OrdersStore({ database: second.database });
                 await Promise.all([
                     store.invalidatePayments([displayed.id], update),
@@ -2299,7 +2390,7 @@ describe('Local webshop order sorting', () => {
             }
             vi.spyOn(second.orders.apiClient, 'getById').mockResolvedValueOnce(displayed.clone());
             await second.orders.fetchById(displayed.id);
-            if (view === 'concurrent payment failures') {
+            if (concurrent) {
                 expect((await second.orders.get(displayed.id))?.id).toBe(displayed.id);
                 expect(second.orders.apiClient.getById).toHaveBeenCalledOnce();
             }
@@ -2318,7 +2409,7 @@ describe('Local webshop order sorting', () => {
         const offline = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Offline'));
         if (view === 'two recoveries') {
             expect((await manager.orders.get(displayed.id))?.openBalance).toBe(0);
-        } else if (view === 'scan' || view === 'concurrent payment failures') {
+        } else if (view === 'scan' || concurrent) {
             expect((await manager.orders.get(displayed.id))?.id).toBe(displayed.id);
         } else if (view === 'list' || view === 'export') {
             const sort = fetcher.extendSort!([{ key: 'status', order: ASC }, { key: 'number', order: ASC }]);

@@ -364,9 +364,10 @@ export class WebshopOrdersRepo {
             await this.store.putAll(patched, { snapshot: { ...payments, verify } });
         } catch (e) {
             reportCaughtException('browser.dashboard.webshop_orders_repo')(e);
-            // An aborted transaction rolls back every order, including those without a payment conflict.
+            // An older recovery must not acknowledge this failed PATCH, even for an already marked order.
+            await this.store.invalidatePayments(patched.map(order => order.id), { baseRevision: payments.revision, payments: new Map() });
             for (const order of patched) {
-                verify.set(order.id, payments.invalidations.get(order.id) ?? null);
+                verify.set(order.id, await this.store.paymentInvalidation(order.id));
             }
         }
 
@@ -1341,7 +1342,7 @@ export class OrdersStore {
         }
         for (const key of keys) {
             if (!key.endsWith(':recovered')) {
-                ids.add(key.slice(prefix.length));
+                ids.add(key.slice(prefix.length).split(':pending:')[0]);
             }
         }
         return ids;
@@ -1357,7 +1358,16 @@ export class OrdersStore {
     }
 
     private async readPaymentMarker(key: string) {
-        const marker = await Storage.keyValue.getItem(key);
+        let marker = await Storage.keyValue.getItem(key);
+        if (!navigator.locks) {
+            // Without Web Locks each writer owns a separate key. The sorted set identifies this read.
+            const prefix = key + ':pending:';
+            const keys = Storage.keyValue.keysWithPrefix?.(prefix);
+            if (keys?.length) {
+                const tokens = keys.map(name => name.slice(prefix.length)).sort();
+                marker = marker ? [marker, ...tokens].join(',') : tokens.join(',');
+            }
+        }
         if (marker && OrdersStore.recoveredPayments.get(key) === marker) {
             return null;
         }
@@ -1380,6 +1390,13 @@ export class OrdersStore {
             await this.updatePaymentMarker(key, async () => {
                 if (await this.readPaymentMarker(key) === invalidation) {
                     await Storage.keyValue.setItem(key + ':recovered', invalidation);
+                    if (navigator.locks && await Storage.keyValue.getItem(key) === invalidation) {
+                        await Storage.keyValue.removeItem(key);
+                    } else if (!navigator.locks && Storage.keyValue.keysWithPrefix) {
+                        for (const token of invalidation.split(',')) {
+                            await Storage.keyValue.removeItem(key + ':pending:' + token);
+                        }
+                    }
                 }
             });
         } catch (error) {
@@ -1440,7 +1457,11 @@ export class OrdersStore {
                     const round = this.recoveryRound(previous) || this.recoveryRound(await Storage.keyValue.getItem(key + ':recovered')) + 1;
                     // Concurrent failures share a round but still need their own acknowledgement.
                     const token = round + ':' + localToken;
-                    await Storage.keyValue.setItem(key, previous ? previous + ',' + token : token);
+                    if (!navigator.locks && Storage.keyValue.keysWithPrefix) {
+                        await Storage.keyValue.setItem(key + ':pending:' + token, token);
+                    } else {
+                        await Storage.keyValue.setItem(key, previous ? previous + ',' + token : token);
+                    }
                     pending.token = token;
                 });
             } catch (error) {
@@ -1559,6 +1580,12 @@ export class OrdersStore {
         }));
         if (changed.length) {
             await this.putAll(changed, { paymentTransaction: transaction, payments, syncRevisions });
+            // Persist this PATCH, but do not publish a balance that still needs another payment verified.
+            for (const order of changed) {
+                if (this.needsPaymentRefresh(order.id)) {
+                    conflicts.add(order.id);
+                }
+            }
         }
         for (const [id, payment] of payments) {
             confirmed.set(id, payment);
@@ -1730,7 +1757,8 @@ export class OrdersStore {
                     const pending = unsaved.get(order.id);
                     // An empty update records a failed verification. There is no payment
                     // to reconcile, so only a request started after that failure can clear it.
-                    if (pending && (pending.payments.size || snapshot?.unsaved.get(order.id) === pending)
+                    if (pending && (!paymentTransaction || [...pending.payments.keys()].every(id => payments?.has(id)))
+                        && (pending.payments.size || snapshot?.unsaved.get(order.id) === pending)
                         && pending === this.database.unsavedPayments.get(order.id)) {
                         this.database.setUnsavedPayments(order.id, null);
                     }
