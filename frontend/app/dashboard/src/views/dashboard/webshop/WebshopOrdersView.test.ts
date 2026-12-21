@@ -113,7 +113,7 @@ test('updates grouping for distinct time ranges, checkout types and payment meth
     }
 });
 
-test('removes an unverified payment from the unpaid list when conflict verification fails', async () => {
+test.each(['payment', 'sync', 'quota'])('removes an unverified payment from the unpaid list (%s)', async (source) => {
     const platform = Platform.create({});
     platform.config.featureFlags.push('table-list-view');
     const context = new SessionContext(null, platform);
@@ -127,7 +127,7 @@ test('removes an unverified payment from the unpaid list when conflict verificat
     await page.viewport(1100, 800);
     const payment = PrivatePayment.create({ method: PaymentMethod.PointOfSale, price: 100, createdAt: new Date(0), updatedAt: new Date(1000) });
     const order = PrivateOrder.create({
-        webshopId: preview.id, number: 1, status: OrderStatus.Created,
+        id: crypto.randomUUID(), webshopId: preview.id, number: 1, status: OrderStatus.Created,
         data: OrderData.create({ administrationFee: 100 }),
         balanceItems: [BalanceItemWithPrivatePayments.create({
             payments: [BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment })],
@@ -163,17 +163,47 @@ test('removes an unverified payment from the unpaid list when conflict verificat
     await expect.poll(() => table.totalFilteredCount).toBe(1);
 
     const snapshot = await manager.orders.paymentSnapshot([order], [payment.id]);
-    // A synchronization wrote a newer order while the payment was in flight.
-    await store.putAll([order.clone()], { snapshot: await store.paymentSnapshot() });
     const paid = payment.clone();
     paid.status = PaymentStatus.Succeeded;
+    const invalidated = vi.fn();
+    manager.orders.eventBus.addListener(invalidated, 'invalidated', invalidated);
+    onTestFinished(() => manager.orders.eventBus.removeListener(invalidated));
     const read = vi.spyOn(manager.orders.apiClient, 'getById').mockRejectedValue(new Error('Verification unavailable'));
-    const unresolved = await manager.orders.updatePayments([order.id], new Map([[payment.id, paid]]), snapshot);
-    expect([...unresolved]).toEqual([order.id]);
+    if (source === 'sync') {
+        vi.spyOn(manager.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            const fresh = order.clone();
+            fresh.payments[0].status = PaymentStatus.Succeeded;
+            fresh.updatePricePaid();
+            await store.putAll([fresh], { snapshot: await store.paymentSnapshot() });
+            await onResultsReceived([order.clone()]);
+        });
+        await expect(manager.orders.fetchAllUpdated()).rejects.toThrow('Verification unavailable');
+    } else {
+        if (source === 'quota') {
+            const quota = new DOMException('Storage full', 'QuotaExceededError');
+            const write = vi.spyOn(OrdersStore.prototype, 'putAll').mockRejectedValueOnce(quota).mockRejectedValueOnce(quota);
+            const marker = vi.spyOn(Storage.keyValue, 'setItem').mockRejectedValueOnce(quota);
+            onTestFinished(() => {
+                marker.mockRestore();
+                write.mockRestore();
+            });
+        } else {
+            // A synchronization wrote a newer order while the payment was in flight.
+            await store.putAll([order.clone()], { snapshot: await store.paymentSnapshot() });
+        }
+        const unresolved = await manager.orders.updatePayments([order.id], new Map([[payment.id, paid]]), snapshot);
+        expect([...unresolved]).toEqual(source === 'quota' ? [] : [order.id]);
+    }
+    expect(invalidated).toHaveBeenCalledOnce();
     await expect.poll(first).toBeNull();
     await expect.poll(() => table.errorState).toBeTruthy();
     expect(read).toHaveBeenCalledWith(order.id);
-    expect(await store.paymentInvalidation(order.id)).toBeTruthy();
+    expect(store.needsPaymentRefresh(order.id)).toBe(true);
+    if (source === 'quota') {
+        expect(await store.paymentInvalidation(order.id)).toBeFalsy();
+    } else {
+        expect(await store.paymentInvalidation(order.id)).toBeTruthy();
+    }
 });
 
 test('does not navigate to the first row when opening an unloaded selection from the menu after reversing the sort', async () => {

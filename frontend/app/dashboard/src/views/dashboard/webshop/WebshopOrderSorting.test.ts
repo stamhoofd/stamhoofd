@@ -22,6 +22,7 @@ import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBS
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
+import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { OrdersStore, StalePaymentError } from './repositories/WebshopOrdersRepo';
 
@@ -2459,6 +2460,8 @@ describe('Local webshop order sorting', () => {
         });
         await store.putAll(orders);
         await manager.orders.paymentSnapshot(orders, orders.map(order => order.payments[0].id));
+        const revisions = vi.spyOn(IDBObjectStore.prototype, 'get');
+        onTestFinished(() => revisions.mockRestore());
         const keys = vi.spyOn(IDBObjectStore.prototype, 'getAllKeys');
         onTestFinished(() => keys.mockRestore());
         await store.invalidatePayments(ids, { baseRevision: 0, payments: new Map() });
@@ -2468,6 +2471,8 @@ describe('Local webshop order sorting', () => {
         await manager.orders.refreshInvalidatedCandidates(new Set(ids));
         expect(reads.mock.calls.length).toBeLessThanOrEqual(ids.length * 6);
         expect(keys).not.toHaveBeenCalled();
+        const lookups = revisions.mock.calls.filter(([key]) => Array.isArray(key) && key[0] === WebshopSettingsKeys.OrdersPaymentRevision);
+        expect(lookups).toHaveLength(ids.length);
     });
 
     it.each([OrderStatus.Canceled, OrderStatus.Deleted])('excludes a recovered %s order before freezing a grouped deletion by indexed status', async (status) => {

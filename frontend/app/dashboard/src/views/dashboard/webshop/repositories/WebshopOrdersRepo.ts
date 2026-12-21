@@ -218,6 +218,8 @@ export class WebshopOrdersRepo {
             }
         }
         if (failures.length) {
+            // Neither the sync nor the order PATCH will publish its batch after an error.
+            await this.eventBus.sendEvent('invalidated', []);
             throw failures[0];
         }
     }
@@ -1125,7 +1127,14 @@ export class OrdersStore {
         }
         // Other tabs cannot see the in-memory payments. Share only a marker, unique per
         // failure so a fetch already in flight cannot clear a later invalidation.
-        await Promise.all(ids.map(id => Storage.keyValue.setItem(this.paymentInvalidationKey(id), uuidv4())));
+        await Promise.all(ids.map(async (id) => {
+            try {
+                await Storage.keyValue.setItem(this.paymentInvalidationKey(id), uuidv4());
+            } catch (error) {
+                // Storage may be full. Keep the in-memory marker and let the view refresh.
+                reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
+            }
+        }));
     }
 
     async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
@@ -1261,7 +1270,7 @@ export class OrdersStore {
         }
         const revisions = await paymentRevisions(transaction, order.id);
         if (!revisions.size && !pending && !overlap) {
-            return;
+            return revisions;
         }
         const stored = await this.readOrder(order.id, transaction);
         if (!stored && overlap && snapshot && await deletedSince(transaction, order.id, snapshot)) {
@@ -1322,6 +1331,7 @@ export class OrdersStore {
         if (changed) {
             transaction.objectStore(WebshopSettingsStore.storeName).put(revisions, [WebshopSettingsKeys.OrdersPaymentRevision, order.id]);
         }
+        return revisions;
     }
 
     async putAll(orders: PrivateOrder[], { paymentTransaction, payments, syncRevisions, snapshot }: {
@@ -1337,6 +1347,7 @@ export class OrdersStore {
         const nextRevision = (revision ?? 0) + 1;
         const overlap = !!snapshot && snapshot.revision < (revision ?? 0);
         const unsaved = this.pendingPayments(orders.map(order => order.id));
+        const reconciled = new Map<string, Map<string, number>>();
         const verify = snapshot?.verify;
         if (!paymentTransaction && orders.length) {
             let candidates = orders;
@@ -1357,7 +1368,12 @@ export class OrdersStore {
                 candidates = orders.filter(order => unsaved.has(order.id) || tracked.has(order.id));
             }
             if (candidates.length) {
-                await Promise.all(candidates.map(order => this.reconcileStoredPayments(order, transaction, nextRevision, overlap, unsaved.get(order.id), snapshot)));
+                await Promise.all(candidates.map(async (order) => {
+                    const revisions = await this.reconcileStoredPayments(order, transaction, nextRevision, overlap, unsaved.get(order.id), snapshot);
+                    if (revisions && (unsaved.has(order.id) || snapshot?.invalidations.has(order.id))) {
+                        reconciled.set(order.id, revisions);
+                    }
+                }));
             }
         }
         if (verify?.size) {
@@ -1367,7 +1383,7 @@ export class OrdersStore {
         const confirmed = paymentTransaction ? orders : orders.filter(order => unsaved.has(order.id) || snapshot?.invalidations.has(order.id));
         if (confirmed.length) {
             await Promise.all(confirmed.map(async (order) => {
-                const revisions = await paymentRevisions(transaction, order.id);
+                const revisions = reconciled.get(order.id) ?? await paymentRevisions(transaction, order.id);
                 const updates = payments ?? unsaved.get(order.id)?.payments;
                 // Another tab only knows the order marker. Protect the freshly fetched
                 // payments against responses that were already in flight before recovery.
