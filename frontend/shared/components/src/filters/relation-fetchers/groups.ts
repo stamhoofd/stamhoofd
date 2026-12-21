@@ -1,7 +1,11 @@
+import { reportBrowserException } from '#errors/reportCaughtException';
+import { useFetchOrganizationRegistrationPeriods } from '#hooks/networking/useFetchOrganizationRegistrationPeriods';
 import { useFetchRegistrationPeriods } from '#hooks/networking/useFetchRegistrationPeriods';
 import { useOrganization } from '#hooks/useOrganization.ts';
-import type { Group, Organization, StamhoofdFilter } from '@stamhoofd/structures';
+import type { Group, Organization, OrganizationRegistrationPeriod, RegistrationPeriodList, StamhoofdFilter } from '@stamhoofd/structures';
 import { GroupType, SortItemDirection } from '@stamhoofd/structures';
+import type { Ref } from 'vue';
+import { shallowRef } from 'vue';
 import { useGroupsObjectFetcher } from '../../fetchers/useGroupsObjectsFetcher';
 import { getGroupInitials } from '../../thumbnails/thumbnailInitials';
 import { RelationFetcher, RelationFetcherSubFilter } from '../RelationFetcher';
@@ -9,16 +13,11 @@ import { RelationFetcher, RelationFetcherSubFilter } from '../RelationFetcher';
 type ObjectType = Group;
 
 /**
- * The position of each group of the period the organization uses, in the order of the menu. A waiting list gets the
- * position right after its group. Without `periodId`, a list can show the groups of every period: the groups of the
- * period the organization uses get their position, the others are not in the map.
- * Null for another period, which the organization has not loaded.
+ * The position of each group of a period, in the order of the menu of that period. A waiting list gets the position
+ * right after its group.
  */
-export function getMenuOrder(organization: Organization | null, periodId: string | undefined): Map<string, number> | null {
-    if (!organization || (periodId !== undefined && organization.period.period.id !== periodId)) {
-        return null;
-    }
-    const { settings, groups } = organization.period;
+export function getMenuOrder(period: OrganizationRegistrationPeriod): Map<string, number> {
+    const { settings, groups } = period;
     const categories = new Map(settings.categories.map(category => [category.id, category]));
     const groupIds: string[] = [];
     // The categories in the order of the menu, from the root down
@@ -41,6 +40,84 @@ export function getMenuOrder(organization: Organization | null, periodId: string
 }
 
 /**
+ * Compares groups in the order of the menu of their period. Groups of several periods are listed per period: the
+ * period the organization uses first, then the newest. A group that is not in the menu, or of a period that is not
+ * loaded (`getPeriod` returns null), comes after the others of its period and keeps the order of the server.
+ */
+export function compareInMenuOrder(currentPeriodId: string, getPeriod: (periodId: string) => OrganizationRegistrationPeriod | null) {
+    // Only loaded periods are kept: a period that loads later sorts in the order of its menu from then on
+    const orders = new Map<string, Map<string, number>>();
+    const getOrder = (periodId: string) => {
+        if (!orders.has(periodId)) {
+            const period = getPeriod(periodId);
+            if (!period) {
+                return null;
+            }
+            orders.set(periodId, getMenuOrder(period));
+        }
+        return orders.get(periodId)!;
+    };
+
+    // One start date per period, the one of the first group of that period, so every group of a period sorts the same
+    const startDates = new Map<string, number>();
+    const getStartDate = (group: Group) => {
+        if (!startDates.has(group.periodId)) {
+            startDates.set(group.periodId, group.settings.period?.startDate.getTime() ?? 0);
+        }
+        return startDates.get(group.periodId)!;
+    };
+
+    return (a: Group, b: Group) => {
+        if (a.periodId !== b.periodId) {
+            if (a.periodId === currentPeriodId || b.periodId === currentPeriodId) {
+                return a.periodId === currentPeriodId ? -1 : 1;
+            }
+            const newest = getStartDate(b) - getStartDate(a);
+            return newest || (a.periodId < b.periodId ? -1 : 1);
+        }
+        const order = getOrder(a.periodId);
+        if (!order) {
+            return 0;
+        }
+        return (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size);
+    };
+}
+
+/**
+ * The periods of the organization, to order their groups like the menu. The period the organization uses is already
+ * loaded. The others load once `get` asks for one, such as when its groups show up in a list. They come from the cache
+ * of useFetchOrganizationRegistrationPeriods, which the period switcher shares. `get` is reactive, so the list sorts
+ * again when they arrive.
+ */
+function useOrganizationPeriods() {
+    const organization = useOrganization();
+    // Only called with an organization: `get` returns before it without one
+    const fetchOrganizationPeriods = useFetchOrganizationRegistrationPeriods({ organization: organization as Ref<Organization> });
+    const list = shallowRef<RegistrationPeriodList | null>(null);
+    let requested = false;
+
+    return {
+        organization,
+        get(periodId: string): OrganizationRegistrationPeriod | null {
+            const current = organization.value?.period;
+            if (!current || current.period.id === periodId) {
+                return current ?? null;
+            }
+            if (!requested) {
+                requested = true;
+                fetchOrganizationPeriods({ shouldRetry: false }).then((periods) => {
+                    list.value = periods;
+                }).catch((error: unknown) => {
+                    // Without the settings of the period, its groups keep the order of the server
+                    reportBrowserException('browser.components.groups_relation_fetcher', error);
+                });
+            }
+            return list.value?.organizationPeriods.find(period => period.period.id === periodId) ?? null;
+        },
+    };
+}
+
+/**
  * A waiting list is named after its group (“Wachtlijst van Givers” or “Wachtlijst Givers”). In the waiting list filter, that start says nothing new.
  * The name is in the language of who created the waiting list, so the start only goes away in that language.
  */
@@ -58,7 +135,7 @@ export function useGroupsRelationFetcher() {
         deletedAt: null,
     } });
     const fetchRegistrationPeriods = useFetchRegistrationPeriods();
-    const organization = useOrganization();
+    const periods = useOrganizationPeriods();
 
     /**
      * @param showCount Set to false when the table that uses the filter can return fewer members than the group has.
@@ -125,10 +202,11 @@ export function useGroupsRelationFetcher() {
             getName = getGroupName;
         }
 
-        // In the order of the menu instead of by name. Up to 100 groups load at once, so for a normal period the order
-        // does not change while scrolling. With more groups, the next page sorts in between the groups above.
-        const menuOrder = getMenuOrder(organization.value, periodId);
-        const compare = menuOrder ? (a: ObjectType, b: ObjectType) => (menuOrder.get(a.id) ?? menuOrder.size) - (menuOrder.get(b.id) ?? menuOrder.size) : undefined;
+        // In the order of the menu instead of by name, also in another period than the one the organization uses. Up to
+        // 100 groups load at once, so for a normal period the order does not change while scrolling. With more groups, the
+        // next page sorts in between the groups above.
+        const organization = periods.organization.value;
+        const compare = organization ? compareInMenuOrder(organization.period.period.id, periods.get) : undefined;
 
         return new RelationFetcher({
             fetcher,
@@ -144,7 +222,7 @@ export function useGroupsRelationFetcher() {
             subFilter,
             sort: [{ key: 'name', order: SortItemDirection.ASC }, { key: 'periodId', order: SortItemDirection.ASC }],
             compare,
-            limit: menuOrder ? 100 : undefined,
+            limit: compare ? 100 : undefined,
         });
     };
 }

@@ -330,6 +330,19 @@ test('selects another item when the selected item becomes disabled', async () =>
     expect(selectedLabel(screen.container)).toBe('Welpen');
 });
 
+test('shows its own text for an empty list instead of Geen resultaten, also without a search field', async () => {
+    const withSearch = render(STMenu, {
+        props: { title: 'Artikel', emptyText: 'Deze webshop heeft nog geen artikels' },
+        slots: { prefix: () => h(STMenuSearch) },
+    });
+    const withoutSearch = render(STMenu, { props: { label: 'Artikel', emptyText: 'Deze webshop heeft nog geen artikels' } });
+    await settle();
+
+    for (const screen of [withSearch, withoutSearch]) {
+        expect(screen.container.querySelector('.empty')?.textContent?.trim()).toBe('Deze webshop heeft nog geen artikels');
+    }
+});
+
 test('names the list with the label when there is no title, and only shows the empty message with a search field', async () => {
     const screen = render(STMenu, { props: { label: 'Filters' } });
     await settle();

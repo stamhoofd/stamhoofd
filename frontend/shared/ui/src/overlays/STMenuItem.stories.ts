@@ -22,7 +22,7 @@ const meta = {
                     '',
                     '- `icon`: het grijze icoon van bv. een filter. Een waarde met een eigen icoon of afbeelding gaat in `#left` (een [STThumbnail](/docs/typography-stthumbnail--docs) of een gekleurde [STIcon](/docs/typography-sticon--docs)).',
                     '- `check="checkbox"`: meerdere keuzes. `check="checkmark"`: één keuze, met een vinkje rechts.',
-                    '- `description`: een kleinere grijze regel onder de tekst, bv. de datum van een activiteit. Te lange tekst wordt afgekapt.',
+                    '- `description`: een kleinere grijze regel onder de tekst, bv. de datum van een activiteit. Lange tekst loopt door op de volgende regel, net als de tekst erboven.',
                     '- `highlight` markeert de zoekopdracht in de tekst. `highlightRange` markeert precies één deel, bv. waar een zoekopdracht met eigen regels de tekst vond.',
                     '- De grijze selectie volgt de muis en het toetsenbord; STMenu beheert ze.',
                 ].join('\n'),

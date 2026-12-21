@@ -27,6 +27,7 @@ export function getCartFilterBuilder(webshop: Webshop) {
                 options: webshop.products.map((product) => {
                     return new MultipleChoiceUIFilterOption(product.name, product.id);
                 }),
+                emptyText: $t('Deze webshop heeft nog geen artikels'),
                 wrapper: {
                     product: {
                         id: {

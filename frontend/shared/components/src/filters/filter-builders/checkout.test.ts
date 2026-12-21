@@ -1,7 +1,14 @@
+import '@stamhoofd/scss/components/icons.scss';
+import 'virtual:vite-svg-2-webfont.css';
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { Option, OptionMenu, Product, ProductPrice, Webshop, WebshopField } from '@stamhoofd/structures';
 import { describe, expect, test } from 'vitest';
+import { page } from 'vitest/browser';
+import { openInFilterSheet } from '../../../tests/helpers/openFilterSheet';
 import { GroupUIFilter } from '../GroupUIFilter';
+import type { MultipleChoiceFilterBuilder } from '../MultipleChoiceUIFilter';
+import MultipleChoiceUIFilterSheetView from '../MultipleChoiceUIFilterSheetView.vue';
 import type { UIFilter } from '../UIFilter';
 import { UnknownUIFilter } from '../UnknownUIFilter';
 import { getCartFilterBuilder } from './checkout';
@@ -55,5 +62,16 @@ describe('getCartFilterBuilder', () => {
         expect(uiFilter.filters[0].builder).toBe(productGroupBuilder);
         expect(uiFilter.filters[1].builder).toBe(amountBuilder);
         expect(uiFilter.build()).toEqual(filter);
+    });
+
+    test('says that a webshop without articles has no articles, instead of no results', async () => {
+        const artikel = getCartFilterBuilder(Webshop.create({ products: [] })).builders.find(b => b.name === 'Artikel') as MultipleChoiceFilterBuilder;
+
+        // A test renders the view right away, without loading it asynchronously
+        // eslint-disable-next-line stamhoofd/async-component-with-properties
+        await openInFilterSheet(new ComponentWithProperties(MultipleChoiceUIFilterSheetView, { filter: artikel.create(), saveHandler: () => {} }));
+
+        await expect.element(page.getByRole('status')).toHaveTextContent('Deze webshop heeft nog geen artikels');
+        await expect.element(page.getByText('Geen resultaten')).not.toBeInTheDocument();
     });
 });

@@ -190,11 +190,12 @@ const growingSegment = computed<FilterPillSegment | null>(() => {
 });
 
 // A growing value is a flexible track: the name first gets its natural width, the value the rest. The value keeps at
-// least 6em, so a short value stays complete and a long one partly visible when the name alone is too long.
+// least 6em, or its own width when that is less (measured in fitValue), so a short value stays complete and a long one
+// partly visible when the name alone is too long.
 const columns = computed(() => {
     const columns: string[] = segments.value.map((segment) => {
         if (segment === growingSegment.value) {
-            return segment === 'value' ? 'minmax(min(6em, 100%), 1fr)' : 'minmax(0, auto)';
+            return segment === 'value' ? 'minmax(min(6em, var(--pill-value-width, 6em), 100%), 1fr)' : 'minmax(0, auto)';
         }
         return segment === 'operator' ? 'max-content' : 'minmax(0, max-content)';
     });
@@ -226,8 +227,9 @@ const conditionTokens = computed(() => {
 const fullValue = computed(() => props.conditions ? conditionTokens.value.map(token => token.text).join('') : props.value);
 
 // A full-width pill on a phone can be too narrow for its value. Then the images of the values make way first, the icon
-// of the filter next, and last the name gives up width, down to 4em. Every check starts from the full pill, so a wider
-// pill shows them again.
+// of the filter next, and then the name gives up width, down to 4em. A relation reads as a sentence without its name
+// (“Heeft · Wachtlijst is Givers”), so last its name makes way completely. Every check starts from the full pill, so a
+// wider pill shows them again.
 const compactSteps = ['value-prefix', 'icons'] as const;
 const pillElement = useTemplateRef<HTMLElement>('pill');
 
@@ -239,10 +241,12 @@ function fitValue() {
         return;
     }
     const name = pill.querySelector<HTMLElement>('.name-segment > .text');
-    const value = pill.querySelector<HTMLElement>('.value-segment > .text');
+    const valueSegment = pill.querySelector<HTMLElement>('.value-segment');
+    const value = valueSegment?.querySelector<HTMLElement>(':scope > .text');
     delete pill.dataset.compact;
     name?.style.removeProperty('max-width');
-    if (pillWidth.value !== 'full' || !value || !pill.offsetWidth) {
+    pill.style.removeProperty('--pill-value-width');
+    if (pillWidth.value !== 'full' || !valueSegment || !value || !pill.offsetWidth) {
         return;
     }
     const scale = pill.getBoundingClientRect().width / pill.offsetWidth;
@@ -250,11 +254,16 @@ function fitValue() {
     // How many pixels of the value are cut off. scrollWidth is rounded, so a text with a fractional width is no wider than its box.
     const cutOffWidth = () => value.scrollWidth - Math.ceil(width(value));
 
+    // A short value keeps only its own width, not 6em, so a long name gets the rest. Measured again once its images hide.
+    const fitValueColumn = () => pill.style.setProperty('--pill-value-width', `${naturalWidth(valueSegment, value, width)}px`);
+    fitValueColumn();
+
     for (const step of compactSteps) {
         if (cutOffWidth() <= 0) {
             return;
         }
         pill.dataset.compact = step;
+        fitValueColumn();
     }
     const missing = cutOffWidth();
     if (missing > 0 && name) {
@@ -265,6 +274,23 @@ function fitValue() {
             name.style.maxWidth = `${Math.max(minWidth, nameWidth - missing - 1)}px`;
         }
     }
+    if (props.conditions && name && cutOffWidth() > 0) {
+        name.style.removeProperty('max-width');
+        pill.dataset.compact = 'name';
+    }
+}
+
+/**
+ * The width of the value segment with its whole text: its border, padding, the visible images before the text and the text.
+ * 1 px extra, because scrollWidth rounds the width of the text down.
+ */
+function naturalWidth(segment: HTMLElement, text: HTMLElement, width: (element: HTMLElement) => number) {
+    const style = getComputedStyle(segment);
+    const prefix = segment.querySelector<HTMLElement>(':scope > .value-prefix');
+    // A hidden prefix has no width
+    const prefixWidth = prefix?.offsetWidth ? width(prefix) + parseFloat(style.columnGap) : 0;
+    const edges = parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    return Math.ceil(edges + prefixWidth + text.scrollWidth + 1);
 }
 
 useResizeObserver(pillElement, () => fitValue());
@@ -420,7 +446,19 @@ button.segment {
 }
 
 .st-filter-pill[data-compact] .value-prefix,
-.st-filter-pill[data-compact='icons'] .name-segment > .pill-icon {
+.st-filter-pill:is([data-compact='icons'], [data-compact='name']) .name-segment > .pill-icon {
     display: none;
+}
+
+// The name of a relation keeps its place in the grid, without width, so the conditions stay in their column. It stays
+// in the accessible description of the conditions and in the label of the remove button.
+.st-filter-pill[data-compact='name'] .name-segment {
+    visibility: hidden;
+    padding: 0;
+    border: 0;
+
+    > .text {
+        max-width: 0;
+    }
 }
 </style>

@@ -33,8 +33,8 @@
             <p v-if="loading" ref="loader" class="loader" role="status" :aria-label="loadingText">
                 <STSpinner />
             </p>
-            <p v-else-if="itemCount === 0 && hasSearch" class="empty" role="status">
-                {{ emptyText }}
+            <p v-else-if="itemCount === 0 && (hasSearch || emptyText)" class="empty" role="status">
+                {{ emptyText ?? noResultsText }}
             </p>
         </div>
 
@@ -70,6 +70,11 @@ const props = defineProps<{
     /** More items are on their way: a spinner below the items, instead of the text that nothing matches. */
     loading?: boolean;
     /**
+     * Shown when the list has no items, instead of “Geen resultaten”, such as that there is nothing to choose from yet.
+     * Without a search field, the menu only shows a text for an empty list with this prop.
+     */
+    emptyText?: string;
+    /**
      * Wide: wider than the other views in a positionable sheet, as wide as its default width (400px) when there is room
      * for it, e.g. for a list of filter pills. In a bottom sheet, the menu always takes the full width.
      */
@@ -94,7 +99,7 @@ defineSlots<{
 
 const $t = useTranslate();
 const backLabel = $t('%Vz');
-const emptyText = $t('%1XB');
+const noResultsText = $t('%1XB');
 const loadingText = $t('%v1');
 
 const canPop = useCanPop();
