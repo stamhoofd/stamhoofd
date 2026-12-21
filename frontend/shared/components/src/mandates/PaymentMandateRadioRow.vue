@@ -30,7 +30,7 @@
         <slot />
 
         <template #right>
-            <PaymentMandateIcon :mandate="mandate" />
+            <STThumbnail v-tooltip="thumbnail.tooltip" v-bind="thumbnail.thumbnail" size="large" />
         </template>
     </STGridItem>
 </template>
@@ -38,11 +38,15 @@
 <script lang="ts" setup>
 import type { PaymentMandate } from '@stamhoofd/structures/PaymentMandate.js';
 import STGridItem from '../layout/STGridItem.vue';
-import PaymentMandateIcon from './PaymentMandateIcon.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
+import { computed } from 'vue';
+import { getPaymentMandateThumbnail } from './paymentMandateThumbnail.ts';
 
-defineProps<{
+const props = defineProps<{
     mandate: PaymentMandate;
 }>();
+
+const thumbnail = computed(() => getPaymentMandateThumbnail(props.mandate));
 
 const model = defineModel<string | null>({
     required: true,

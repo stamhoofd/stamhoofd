@@ -10,3 +10,6 @@ export const jonggivers = sampleImage('🦊', '#fde2d8');
 export const givers = sampleImage('🦅', '#e6f2e2');
 export const jins = sampleImage('🐻', '#efe6dc');
 export const leiding = sampleImage('🎓', '#e8e6f3');
+
+/** A fictional 24 px logo of a payment method, with transparent corners like the partner logos in @stamhoofd/assets. */
+export const paymentLogo = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3" fill="#1d4ed8"/><circle cx="9" cy="12" r="4" fill="#f59e0b"/><circle cx="15" cy="12" r="4" fill="#ffffff" fill-opacity="0.8"/></svg>');

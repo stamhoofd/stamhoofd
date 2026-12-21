@@ -2,7 +2,7 @@ import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { welpen } from '../../tests/sampleImages.ts';
+import { paymentLogo, welpen } from '../../tests/sampleImages.ts';
 import STThumbnail from './STThumbnail.vue';
 
 const brokenImage = 'data:image/png;base64,invalid';
@@ -224,4 +224,71 @@ test('shows no count when it is null', () => {
     const { container } = render(STThumbnail, { props: { icon: 'membership-filled', count: null, size: 'large' } });
 
     expect(container.querySelector('.st-count-badge')).toBeNull();
+});
+
+test('shows a contained image at 24 px with a margin in the color of its variant, like the legacy payment method logos', async () => {
+    const { container } = render(STThumbnail, { props: { src: paymentLogo, fit: 'contain', variant: 'gray', size: 'large' } });
+    const gray = 'rgb(1, 2, 3)';
+    container.style.setProperty('--color-background-shade-darker', gray);
+    const thumbnail = container.querySelector('.st-thumbnail')!;
+    const image = thumbnail.querySelector('img')!;
+    await expect.poll(() => image.complete && image.naturalWidth > 0).toBe(true);
+    const square = thumbnail.getBoundingClientRect();
+    const logo = image.getBoundingClientRect();
+
+    expect(getComputedStyle(thumbnail).backgroundColor).toBe(gray);
+    expect(getComputedStyle(thumbnail).borderRadius).toBe('9px');
+    expect(square.width).toBe(36);
+    expect(logo.width).toBe(24);
+    expect(logo.height).toBe(24);
+    expect(logo.left - square.left).toBe(6);
+    expect(logo.top - square.top).toBe(6);
+    expect(getComputedStyle(image).borderRadius).toBe('0px');
+
+    // The logo keeps its size when --block-width makes the square smaller, like in the legacy avatars
+    container.style.setProperty('--block-width', '30px');
+    expect(thumbnail.getBoundingClientRect().width).toBe(30);
+    expect(image.getBoundingClientRect().width).toBe(24);
+});
+
+test('a contained image is two thirds of a medium thumbnail', () => {
+    const { container } = render(STThumbnail, { props: { src: paymentLogo, fit: 'contain', size: 'medium' } });
+
+    expect(container.querySelector('img')!.getBoundingClientRect().width).toBeCloseTo(16 * 2 / 3, 1);
+});
+
+test('the white variant has a white square with a light shadow, like the legacy white avatars', () => {
+    const { container } = render(STThumbnail, { props: { src: paymentLogo, fit: 'contain', variant: 'white', size: 'large' } });
+    const white = 'rgb(254, 254, 254)';
+    container.style.setProperty('--color-background', white);
+    const style = getComputedStyle(container.querySelector('.st-thumbnail')!);
+
+    expect(style.backgroundColor).toBe(white);
+    expect(style.boxShadow).toContain('rgba(0, 0, 0, 0.03) 0px 10px 20px 5px');
+});
+
+test('an image without fit fills the square without a background', () => {
+    const { container } = render(STThumbnail, { props: { src: paymentLogo, variant: 'white', size: 'large' } });
+    const thumbnail = container.querySelector('.st-thumbnail')!;
+
+    expect(container.querySelector('img')!.getBoundingClientRect().width).toBe(36);
+    expect(getComputedStyle(thumbnail).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(thumbnail).boxShadow).toBe('none');
+});
+
+test('a gray badge has the light gray of a pending status', () => {
+    const { container } = render(STThumbnail, { props: { icon: 'bank', variant: 'gray', badge: 'clock', badgeVariant: 'gray', size: 'large' } });
+    const gray = 'rgb(1, 2, 3)';
+    container.style.setProperty('--color-gray-4', gray);
+    const icon = container.querySelector('.badge .icon.clock')!;
+
+    expect(icon.getAttribute('data-variant')).toBeNull();
+    expect(getComputedStyle(icon).color).toBe(gray);
+});
+
+test('a contained image is never larger than a small large square', () => {
+    const { container } = render(STThumbnail, { props: { src: paymentLogo, fit: 'contain', size: 'large' } });
+    container.style.setProperty('--block-width', '20px');
+
+    expect(container.querySelector('img')!.getBoundingClientRect().width).toBe(20);
 });

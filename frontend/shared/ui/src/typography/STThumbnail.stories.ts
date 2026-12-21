@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { leiding, welpen } from '../../tests/sampleImages.ts';
+import { leiding, paymentLogo, welpen } from '../../tests/sampleImages.ts';
 import STThumbnail from './STThumbnail.vue';
 import './STThumbnail.stories.scss';
 
@@ -27,6 +27,8 @@ const meta = {
                     '- `small` (14 px) in een filterpill en `medium` (16 px, standaard) in een lijst met waarden. Initialen tonen enkel de eerste letter; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven.',
                     '- `large` (36 px) voor de titel van een rij, zoals de bestaande avatars (`GroupAvatar`, `OrganizationAvatar`, `MemberIcon`, `IconContainer`). Initialen tonen tot drie letters, een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
                     '',
+                    '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `variant="white"` geeft een wit vierkant met een lichte schaduw.',
+                    '',
                     '`color` geeft het vierkant de tint van een resource (een hexkleur). De kleur afleiden uit een groep, vereniging of lid gebeurt in `@stamhoofd/components`. `variant` kiest een vaste kleur, zoals `gray` of `error` voor een icoon. Initialen en de badge zijn decoratief: de naam en de status staan in de tekst ernaast.',
                     '',
                     'Gebruik STThumbnail niet voor een status zonder resource (gebruik [STIcon](/docs/typography-sticon--docs) met een `variant`), of voor een klikbare afbeelding: de thumbnail heeft geen eigen actie.',
@@ -35,6 +37,7 @@ const meta = {
                     '<STThumbnail :src="group.squarePhotoUrl" :initials="initials.letters" :color="initials.color" size="small" />',
                     '<STThumbnail icon="email" variant="error" badge="add" size="large" />',
                     '<STThumbnail icon="basket" variant="gray" :count="3" size="large" />',
+                    '<STThumbnail :src="logo" fit="contain" variant="gray" icon="card" size="large" />',
                     '```',
                 ].join('\n'),
             },
@@ -155,6 +158,26 @@ export const BesideText: Story = {
 };
 
 /**
+ * A logo that keeps a margin, such as the logo of a payment method or a credit card.
+ */
+export const ContainedImage: Story = {
+    name: 'Large: logo with a margin',
+    render: () => ({
+        components: { STThumbnail },
+        setup: () => ({ paymentLogo }),
+        template: `
+            <div style="display: flex; gap: 20px; align-items: center">
+                <STThumbnail :src="paymentLogo" fit="contain" variant="gray" icon="card" size="large" />
+                <STThumbnail :src="paymentLogo" fit="contain" variant="white" icon="card" size="large" />
+                <STThumbnail :src="paymentLogo" fit="contain" variant="gray" icon="card" badge="success" badge-variant="success" size="large" />
+                <STThumbnail :src="paymentLogo" fit="contain" variant="error" icon="card" badge="error" badge-variant="error" size="large" />
+                <STThumbnail :src="paymentLogo" fit="contain" variant="gray" size="medium" />
+                <STThumbnail :src="paymentLogo" fit="contain" variant="gray" size="small" />
+            </div>`,
+    }),
+};
+
+/**
  * Each legacy avatar of @stamhoofd/components (markup copied, colors as v-color sets them) next to the STThumbnail that replaces it.
  */
 export const LegacyComparison: Story = {
@@ -163,6 +186,7 @@ export const LegacyComparison: Story = {
         components: { STThumbnail },
         setup: () => ({
             welpen,
+            paymentLogo,
             leiding,
             groupColor,
             memberColor,
@@ -237,6 +261,20 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny success green" /></aside>
                 </figure>
                 <STThumbnail icon="company" variant="gray" badge="success" badge-variant="success" size="large" />
+                <span class="note">-</span>
+
+                <span>PaymentMethodIcon (logo)</span>
+                <figure class="style-image-with-icon gray">
+                    <figure><img :src="paymentLogo"></figure>
+                </figure>
+                <STThumbnail :src="paymentLogo" fit="contain" variant="gray" size="large" />
+                <span class="note">-</span>
+
+                <span>PaymentMethodIcon (Bancontact Pay)</span>
+                <figure class="style-image-with-icon white">
+                    <figure><img :src="paymentLogo"></figure>
+                </figure>
+                <STThumbnail :src="paymentLogo" fit="contain" variant="white" size="large" />
                 <span class="note">-</span>
 
                 <span>BalanceItemIcon</span>
