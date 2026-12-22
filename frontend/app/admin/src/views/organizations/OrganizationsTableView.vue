@@ -698,15 +698,17 @@ if (auth.hasPlatformFullAccess()) {
     }));
 }
 
-actions.push(
-    new AsyncTableAction({
-        name: $t('%Gc'),
-        icon: 'download',
-        priority: 11,
-        groupIndex: 3,
-        handler: async (selection) => {
-            await exportToExcel(selection);
-        },
-    }),
-);
+if (auth.hasAccessForSomeResourceOfType(PermissionsResourceType.OrganizationTags, PermissionLevel.Read)) {
+    actions.push(
+        new AsyncTableAction({
+            name: $t('%Gc'),
+            icon: 'download',
+            priority: 11,
+            groupIndex: 3,
+            handler: async (selection) => {
+                await exportToExcel(selection);
+            },
+        }),
+    );
+}
 </script>

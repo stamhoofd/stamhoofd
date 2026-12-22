@@ -282,10 +282,22 @@ const getPremisesSheet = (
 
 ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
     fetch: async (query: LimitedFilteredRequest) => {
-        const organizations = await GetOrganizationsEndpoint.buildData(query);
+        const { results: models, next } = await GetOrganizationsEndpoint.buildModels(query);
+        const organizations = await AuthenticatedStructures.organizations(models);
+
+        // In the app, premises are only visible in the settings of an organization, which require full access
+        for (const model of models) {
+            if (await Context.auth.hasFullAccess(model)) {
+                continue;
+            }
+            const organization = organizations.find((o) => o.id === model.id);
+            if (organization?.privateMeta) {
+                organization.privateMeta.premises = [];
+            }
+        }
 
         // Now load all responsibilities with members with an active responsibility for theses organizations
-        const organizationIds = organizations.results.map((o) => o.id);
+        const organizationIds = organizations.map((o) => o.id);
         const responsibilities = organizationIds.length
             ? await MemberResponsibilityRecord.select()
                   .where('organizationId', organizationIds)
@@ -301,6 +313,7 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
             responsibilities.map((o) => o.memberId).filter((m) => m !== null),
         );
 
+        // Responsibilities of members the user can't open are left out: the sheet contains their contact details
         const members: MemberWithUsersRegistrationsAndGroups[] = [];
         for (const member of await Member.getBlobByIds(...memberIds)) {
             if (await Context.auth.canAccessMember(member, PermissionLevel.Read)) {
@@ -312,12 +325,7 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
         const groupStructs = await AuthenticatedStructures.groups(groups);
         const platform = await Platform.getSharedStruct();
 
-        // In the app, premises are only visible in the settings of an organization, which require full access
-        const fullAccessTags = Context.auth.getPlatformAccessibleOrganizationTags(
-            PermissionLevel.Full,
-        );
-
-        const mappedOrganizations = organizations.results.map((o) => {
+        const mappedOrganizations = organizations.map((o) => {
             const resp = responsibilities.filter((r) => r.organizationId === o.id);
 
             const mappedResponsibilities = resp.flatMap((r) => {
@@ -335,12 +343,6 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
                     }),
                 ];
             });
-
-            const canAccessPremises =
-                fullAccessTags === 'all' || o.meta.tags.some((tag) => fullAccessTags.includes(tag));
-            if (o.privateMeta && !canAccessPremises) {
-                o.privateMeta.premises = [];
-            }
 
             // Sort responsibilites by index in platform config
             // and, if the same, sort by order of default age group id if it has a group
@@ -370,7 +372,7 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
 
         return new PaginatedResponse({
             results: mappedOrganizations,
-            next: organizations.next,
+            next,
         });
     },
     getSheets: (platform) => [

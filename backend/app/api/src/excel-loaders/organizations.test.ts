@@ -130,6 +130,10 @@ describe('ExcelLoader.Organizations permissions', () => {
             responsibleIn: readOrganization,
             registeredIn: otherOrganization,
         });
+        await createResponsible({
+            responsibleIn: fullOrganization,
+            registeredIn: otherOrganization,
+        });
 
         const limitedAdmin = await new UserFactory({
             globalPermissions: Permissions.create({
@@ -173,6 +177,30 @@ describe('ExcelLoader.Organizations permissions', () => {
             inaccessibleMember.id,
         ]);
         expect(fullExport.get(readOrganization.id)!.premises).toEqual(['Premise']);
+    });
+
+    test('Full access to the organization itself also gives access to its premises', async () => {
+        const admin = await new UserFactory({
+            organization: readOrganization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+            globalPermissions: Permissions.create({
+                resources: new Map([
+                    [
+                        PermissionsResourceType.OrganizationTags,
+                        new Map([
+                            [
+                                readTag.id,
+                                ResourcePermissions.create({ level: PermissionLevel.Read }),
+                            ],
+                        ]),
+                    ],
+                ]),
+            }),
+        }).create();
+
+        const result = await exportAs(admin);
+        expect([...result.keys()]).toEqual([readOrganization.id]);
+        expect(result.get(readOrganization.id)!.premises).toEqual(['Premise']);
     });
 
     test('Users without read access to any organization tag cannot export', async () => {
