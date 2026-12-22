@@ -513,7 +513,7 @@ function markAs(event: Event) {
         xPlacement: 'left',
         yPlacement: 'bottom',
         actions: actionBuilder.value.getStatusActions(),
-        // todo: selection
+        selection: actionBuilder.value.getOrderSelection(props.order),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
@@ -526,7 +526,7 @@ function changePaymentStatus(event: Event) {
         xPlacement: 'left',
         yPlacement: 'bottom',
         actions: actionBuilder.value.getPaymentActions(),
-        // todo: selection
+        selection: actionBuilder.value.getOrderSelection(props.order),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }

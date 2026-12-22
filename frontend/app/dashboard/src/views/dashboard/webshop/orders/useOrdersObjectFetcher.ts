@@ -126,6 +126,29 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         }
     }
 
+    async function cachedTicketsChanged(signals: ReadonlySet<AbortSignal | undefined>, lifetime: AbortSignal) {
+        // Compare only loads that actually used a ticket filter. A scan in a
+        // different tab changes the store without sending a local ticket event.
+        const reads = [];
+        for (const signal of signals) {
+            const tickets = signal && !signal.aborted && versions.get(signal)?.tickets;
+            if (signal && tickets) {
+                reads.push({ signal, tickets });
+            }
+        }
+        if (!reads.length || pendingSync?.ticketRefresh) {
+            return false;
+        }
+        const current = await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken);
+        lifetime.throwIfAborted();
+        for (const { signal, tickets } of reads) {
+            if (await tickets !== current && !signal.aborted) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     let externalRefresh: AbortSignal | undefined;
     let localReset = false;
     const syncReloads = new WeakSet<AbortSignal>();
@@ -481,11 +504,12 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 this.lastInternetLoad = Date.now();
                 throttle = true;
                 if (reconnected && background && !receivedOrders && !destroyed) {
-                    // Another tab can commit orders during a successful sync without sending
-                    // this table a fetched event. The cached search still has the old total.
+                    // This search may already have published a local page and counts.
                     const current = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
                     lifetime.throwIfAborted();
-                    if (current !== ordersBeforeSync && !receivedOrders && !destroyed) {
+                    const changed = current !== ordersBeforeSync || await cachedTicketsChanged(signals, lifetime);
+                    lifetime.throwIfAborted();
+                    if (changed && !receivedOrders && !destroyed) {
                         await manager.orders.eventBus.sendEvent('invalidated', []);
                     }
                 }
@@ -510,7 +534,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 }
                 const ordersAfterSync = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
                 lifetime.throwIfAborted();
-                const partialOrders = ordersBeforeSync !== ordersAfterSync;
+                const partialOrders = ordersBeforeSync !== ordersAfterSync
+                    || (background && !receivedOrders && !destroyed && await cachedTicketsChanged(signals, lifetime));
+                lifetime.throwIfAborted();
                 const restartWaitingRead = partialOrders && !background && this.isWaitingForInternet;
                 if (partialOrders && !restartWaitingRead) {
                     // A cancelled group count can leave no row request to notice the partial download.

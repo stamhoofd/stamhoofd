@@ -349,14 +349,13 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import RecordCategoryAnswersBox from '@stamhoofd/components/records/components/RecordCategoryAnswersBox.vue';
 import ViewRecordCategoryAnswersBox from '@stamhoofd/components/records/components/ViewRecordCategoryAnswersBox.vue';
-import type { TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
 
 import CartItemRow from '@stamhoofd/components/views/CartItemRow.vue';
 import PriceBreakdownBox from '@stamhoofd/components/views/PriceBreakdownBox.vue';
 import type { BalanceItemWithPrivatePayments, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, TicketPrivate, WebshopTakeoutMethod } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Gender, LanguageHelper, LimitedFilteredRequest, OrderStatus, OrderStatusHelper, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentProvider, PaymentStatus, PaymentType, ProductType, RecordCategory, RecordWarning, WebshopTicketType } from '@stamhoofd/structures';
+import { Gender, LanguageHelper, OrderStatus, OrderStatusHelper, PaymentGeneral, PaymentMethod, PaymentMethodHelper, PaymentProvider, PaymentStatus, PaymentType, ProductType, RecordCategory, RecordWarning, WebshopTicketType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 import { useOrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
@@ -476,21 +475,9 @@ const hasWrite = computed(() => {
     return auth.canAccessWebshop(webshop.value, PermissionLevel.Write);
 });
 
-const hasSingleTickets = computed(() => {
-    if (!webshop.value) {
-        return false;
-    }
+const hasSingleTickets = computed(() => (webshop.value ?? props.webshopManager.preview).meta.ticketType === WebshopTicketType.SingleTicket);
 
-    return webshop.value.meta.ticketType === WebshopTicketType.SingleTicket;
-});
-
-const hasTickets = computed(() => {
-    if (!webshop.value) {
-        return false;
-    }
-
-    return webshop.value.meta.ticketType === WebshopTicketType.SingleTicket || !!order.value.data.cart.items.find(i => i.product.type === ProductType.Voucher || i.product.type === ProductType.Ticket);
-});
+const hasTickets = computed(() => hasSingleTickets.value || order.value.data.cart.items.some(i => i.product.type === ProductType.Voucher || i.product.type === ProductType.Ticket));
 
 const scannedCount = computed(() => {
     return tickets.value.reduce((c, ticket) => c + (ticket.scannedAt ? 1 : 0), 0);
@@ -515,29 +502,6 @@ const isCanceled = computed(() => {
     return order.value.status === OrderStatus.Canceled;
 });
 
-function getOrderSelection(): TableActionSelection<PrivateOrderWithTickets> {
-    const current = order.value;
-    const manager = props.webshopManager;
-    const signal = manager.syncSignal;
-    const assertActionAccess = () => manager.assertCachedOrderAccess(signal);
-    return {
-        filter: new LimitedFilteredRequest({ filter: { id: current.id }, limit: 2 }),
-        fetcher: {
-            assertActionAccess,
-            async fetch() {
-                await assertActionAccess();
-                return { results: [current] };
-            },
-            async fetchCount() {
-                await assertActionAccess();
-                return 1;
-            },
-        },
-        markedRows: new Map([[current.id, current]]),
-        markedRowsAreSelected: true,
-    };
-}
-
 function showContextMenu(event: MouseEvent) {
     const el = event.currentTarget as HTMLElement;
     const bounds = el.getBoundingClientRect();
@@ -548,7 +512,7 @@ function showContextMenu(event: MouseEvent) {
         xPlacement: 'right',
         yPlacement: 'bottom',
         actions: actionBuilder.getActions(),
-        selection: getOrderSelection(),
+        selection: actionBuilder.getOrderSelection(order.value),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
@@ -561,7 +525,7 @@ function markAs(event: MouseEvent) {
         xPlacement: 'left',
         yPlacement: 'bottom',
         actions: actionBuilder.getStatusActions(),
-        selection: getOrderSelection(),
+        selection: actionBuilder.getOrderSelection(order.value),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
@@ -576,7 +540,7 @@ function changePaymentStatus(event: TouchEvent | MouseEvent) {
         xPlacement: 'right',
         yPlacement: 'bottom',
         actions: actionBuilder.getPaymentActions(),
-        selection: getOrderSelection(),
+        selection: actionBuilder.getOrderSelection(order.value),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }

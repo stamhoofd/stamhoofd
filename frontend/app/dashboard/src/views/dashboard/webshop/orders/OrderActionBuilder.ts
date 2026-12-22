@@ -14,7 +14,7 @@ import type { TableAction, TableActionSelection } from '@stamhoofd/components/ta
 import { AsyncTableAction, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { ExcelWorkbookFilter, Platform, PrivateOrderWithTickets, PrivatePayment } from '@stamhoofd/structures';
-import { BalanceItemRelationType, EmailRecipientSubfilter, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
+import { BalanceItemRelationType, EmailRecipientSubfilter, LimitedFilteredRequest, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { MailchimpSyncRequest, MailchimpSyncType } from '@stamhoofd/structures/mailchimp/MailchimpSyncRequest.js';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
@@ -39,6 +39,28 @@ export class OrderActionBuilder {
         this.webshopManager = settings.webshopManager;
         this.organizationManager = settings.organizationManager;
         this.platform = settings.platform;
+    }
+
+    getOrderSelection<T extends PrivateOrder>(current: T): TableActionSelection<T> {
+        const manager = this.webshopManager;
+        const signal = manager.syncSignal;
+        const assertActionAccess = () => manager.assertCachedOrderAccess(signal);
+        return {
+            filter: new LimitedFilteredRequest({ filter: { id: current.id }, limit: 2 }),
+            fetcher: {
+                assertActionAccess,
+                async fetch() {
+                    await assertActionAccess();
+                    return { results: [current] };
+                },
+                async fetchCount() {
+                    await assertActionAccess();
+                    return 1;
+                },
+            },
+            markedRows: new Map([[current.id, current]]),
+            markedRowsAreSelected: true,
+        };
     }
 
     getStatusActions(): TableAction<PrivateOrder>[] {

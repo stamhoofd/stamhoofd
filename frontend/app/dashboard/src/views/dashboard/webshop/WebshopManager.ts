@@ -52,6 +52,7 @@ export class WebshopManager {
     private readonly context: SessionContext;
     private readonly webshopApiClient: WebshopApiClient;
     private static readonly orderDenials = new EventBus<string, void>();
+    private static readonly denialSource = crypto.randomUUID();
     // A full disk can prevent recording a denial. Share the fallback across managers
     // of this webshop until a fresh check succeeds for the same user.
     private static readonly unsavedDenials = new Map<string, string>();
@@ -149,7 +150,17 @@ export class WebshopManager {
         WebshopManager.orderDenials.addListener(listener, this.denialKey, listener);
         const channel = this.openDenialChannel();
         if (channel) {
-            channel.onmessage = listener;
+            channel.onmessage = ({ data }: MessageEvent<{ source: string; token: string } | null>) => {
+                // This tab has already notified its views synchronously. A delayed
+                // echo must not reinstate a denial after access was verified.
+                if (data?.source === WebshopManager.denialSource) {
+                    return;
+                }
+                if (data?.token) {
+                    WebshopManager.unsavedDenials.set(this.denialKey, data.token);
+                }
+                listener();
+            };
         }
         return () => {
             WebshopManager.orderDenials.removeListener(listener);
@@ -173,7 +184,7 @@ export class WebshopManager {
             const token = crypto.randomUUID();
             WebshopManager.unsavedDenials.set(this.denialKey, token);
             const channel = this.openDenialChannel();
-            channel?.postMessage(null);
+            channel?.postMessage({ source: WebshopManager.denialSource, token });
             channel?.close();
             try {
                 await this.settings.set(this.orderAccessKey, token);
