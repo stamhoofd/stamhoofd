@@ -648,3 +648,27 @@ test.each(['open', 'scan', 'undo'])('rechecks a ticket row changed while its win
     expect(toasts.at(-1)?.message).toContain('ander account');
     expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
 });
+
+test.each(['permission_denied', 'not_found', 'ticket_not_found'])('rechecks offline access after a background scan returns %s', async (code) => {
+    const { manager, second, request, context } = await openShop();
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    const ticket = TicketPrivate.create({ secret: 'offline', orderId: 'a', index: 1, total: 1 });
+    await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }));
+    vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    const onDenial = vi.fn();
+    const unsubscribe = second.onOrderAccessDenied(onDenial);
+    onTestFinished(unsubscribe);
+    const refusal = new SimpleErrors(new SimpleError({ code, message: 'Rejected scan', field: ticket.id }));
+    request.mockRejectedValueOnce(refusal);
+    await expect(manager.tickets.trySavePatches()).rejects.toBe(refusal);
+    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: 'PATCH' }));
+    manager.closeDatabase();
+    request.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    if (code === 'permission_denied') {
+        await expect.soft(second.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+        expect(onDenial).toHaveBeenCalledOnce();
+    } else {
+        await second.checkOrderAccess();
+        expect(onDenial).not.toHaveBeenCalled();
+    }
+});

@@ -19,6 +19,7 @@ import { createApp, reactive, ref } from 'vue';
 import { IndexBoxDecoder } from './IndexBox';
 import { getTicketOrder } from './tickets/getTicketOrder';
 import { WebshopManager } from './WebshopManager';
+import { pause } from './webshopOrderTestHelpers';
 import { createPrivateOrderIndexBox, splitIndexFilter } from './ordersIndexedDBSorters';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
@@ -4127,6 +4128,95 @@ describe('Local webshop order sorting', () => {
         expect(submit).toHaveBeenCalledOnce();
         expect(displayed.status).toBe(after);
         expect(reload).not.toHaveBeenCalled();
+    });
+
+    it.each(['recovery', 'snapshot'])('does not send a payment change after closing during %s', async (step) => {
+        const { manager, displayed, platform, resultToasts } = await usePaymentSelection(true);
+        const { builder, request } = paymentActions(manager, platform);
+        const signal = manager.syncSignal;
+        const delayed = pause();
+        const get = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            await delayed.pending;
+            return displayed.clone();
+        });
+        const read = manager.orders.paymentSnapshot.bind(manager.orders);
+        const snapshot = vi.spyOn(manager.orders, 'paymentSnapshot');
+        if (step === 'recovery') {
+            manager.database.setUnsavedPayments(displayed.id, { baseRevision: 0, payments: new Map() });
+        } else {
+            snapshot.mockImplementationOnce(async (...args) => {
+                const state = await read(...args);
+                await delayed.pending;
+                return state;
+            });
+        }
+        const change = builder.markPaid([displayed]);
+        await expect.poll(() => step === 'recovery' ? get.mock.calls.length : snapshot.mock.calls.length).toBe(1);
+        manager.closeDatabase();
+        const open = vi.spyOn(window.indexedDB, 'open');
+        onTestFinished(() => open.mockRestore());
+        delayed.resume();
+        await change;
+        expect.soft(request).not.toHaveBeenCalled();
+        expect.soft(open).not.toHaveBeenCalled();
+        expect.soft(resultToasts).toHaveLength(0);
+        if (step === 'recovery') {
+            expect(get).toHaveBeenCalledExactlyOnceWith(displayed.id, signal);
+        }
+    });
+
+    it.each(['PATCH', 'verification'])('keeps the webshop closed after payment confirmation during %s', async (step) => {
+        const { manager, displayed, platform, resultToasts } = await usePaymentSelection(true);
+        const { builder, request } = paymentActions(manager, platform);
+        const signal = manager.syncSignal;
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        onTestFinished(() => second.closeDatabase());
+        vi.spyOn(second.orders.apiClient, 'getAllUpdated').mockImplementationOnce(async ({ onResultsReceived }) => {
+            await onResultsReceived([displayed.clone()]);
+        });
+        const delayed = pause();
+        const paid = PaymentGeneral.create({ ...displayed.payments[0], status: PaymentStatus.Succeeded });
+        request.mockImplementationOnce(async () => {
+            if (step === 'verification') {
+                await second.orders.fetchAllUpdated();
+            } else {
+                await delayed.pending;
+            }
+            return { data: [paid] };
+        });
+        const verify = vi.spyOn(manager.orders.apiClient, 'getById').mockImplementationOnce(async () => {
+            await delayed.pending;
+            const verified = displayed.clone();
+            verified.payments[0].status = PaymentStatus.Succeeded;
+            verified.updatePricePaid();
+            return verified;
+        });
+        const publish = vi.fn();
+        manager.orders.eventBus.addListener(publish, 'fetched', publish);
+        GlobalEventBus.addListener(publish, 'paymentPatch', publish);
+        onTestFinished(() => {
+            manager.orders.eventBus.removeListener(publish);
+            GlobalEventBus.removeListener(publish);
+        });
+        const change = builder.markPaid([displayed]);
+        await expect.poll(() => step === 'PATCH' ? request.mock.calls.length : verify.mock.calls.length).toBe(1);
+        manager.closeDatabase();
+        const open = vi.spyOn(window.indexedDB, 'open');
+        onTestFinished(() => open.mockRestore());
+        delayed.resume();
+        await change;
+        expect.soft(open).not.toHaveBeenCalled();
+        open.mockRestore();
+        expect.soft(publish).not.toHaveBeenCalled();
+        expect.soft(resultToasts).toHaveLength(0);
+        expect.soft(displayed.openBalance).toBe(100);
+        if (step === 'PATCH') {
+            expect(verify).not.toHaveBeenCalled();
+            expect((await second.orders.get(displayed.id))?.openBalance).toBe(0);
+        } else {
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, signal);
+            await expect(second.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+        }
     });
 
     it.each([false, true])('acknowledges a saved cancellation when local storage and verification fail (list: %s)', async (enabled) => {
