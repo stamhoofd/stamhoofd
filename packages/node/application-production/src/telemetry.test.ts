@@ -325,7 +325,8 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
     expect(logs?.match(/migration\.progress/g)).toHaveLength(1);
     expect(logs).toContain('Migration diagnostic');
     expect(logs).toContain('elapsedMs');
-    expect(logs).not.toContain('private');
+    expect(logs).toContain('private output');
+    expect(logs).not.toContain('private failure');
     expect(traces).toContain('api-migrations');
     expect(traces).toContain('migration.run');
     expect(traces).toContain('mysql.execute');
@@ -359,7 +360,7 @@ it('reports a startup seed failure once and exports its trace and logs', async (
     expect(logs).toContain('migration.run.started');
     expect(logs).toMatch(/ERROR.*migration\.run\.failed/s);
     expect(logs).not.toContain('migration.run.completed');
-    expect(logs).not.toContain('test.info');
+    expect(logs).toContain('test.info');
     const envelopes = requests.filter(({ path }) => path.startsWith('/api/123/envelope/'));
     expect(envelopes).toHaveLength(1);
     expect(JSON.parse(envelopes[0].body.split('\n')[2])).toMatchObject({
@@ -412,7 +413,7 @@ it('keeps local output when the collector refuses the connection', async () => {
     ).toEqual([]);
 });
 
-it('exports each warning and error once alongside local output', async () => {
+it('exports each info, warning and error once alongside local output', async () => {
     const requests = await receiveTelemetry((endpoint) => ({
         OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/logs`,
     }));
@@ -422,11 +423,12 @@ it('exports each warning and error once alongside local output', async () => {
     expect(requests[0].body).toMatch(/WARN.*test\.warning/s);
     expect(requests[0].body).toMatch(/ERROR.*test\.error/s);
     expect(requests[0].body).toMatch(/FATAL.*test\.fatal/s);
-    expect(requests[0].body.match(/event\.name/g)).toHaveLength(2);
+    // The two test events plus the application ready and stopped lifecycle events.
+    expect(requests[0].body.match(/event\.name/g)).toHaveLength(4);
     expect(requests[0].body.match(/test\.failed/g)).toHaveLength(1);
     expect(requests[0].body.match(/test\.slow/g)).toHaveLength(1);
     expect(requests[0].body).toContain('elapsedMs');
-    expect(requests[0].body).not.toContain('test.info');
+    expect(requests[0].body.match(/test\.info/g)).toHaveLength(1);
 });
 
 it('keeps development records local and emits lifecycle notifications with OTLP configured', async () => {
@@ -442,7 +444,7 @@ it('keeps development records local and emits lifecycle notifications with OTLP 
     ).toEqual([]);
 });
 
-it('exports WARN and ERROR independently of sampling and keeps a sampled parent at root ratio 0', async () => {
+it('exports logs independently of sampling and keeps a sampled parent at root ratio 0', async () => {
     const requests = await receiveTelemetry((endpoint) => ({
         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `${endpoint}/traces`,
         OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/logs`,
@@ -456,7 +458,7 @@ it('exports WARN and ERROR independently of sampling and keeps a sampled parent 
     const logs = requests.find((request) => request.path === '/logs')?.body;
     expect(logs).toContain('test.warning');
     expect(logs).toContain('test.error');
-    expect(logs).not.toContain('test.info');
+    expect(logs).toContain('test.info');
 });
 
 it('marks a reported exception for tail sampling even when the operation recovers', async () => {

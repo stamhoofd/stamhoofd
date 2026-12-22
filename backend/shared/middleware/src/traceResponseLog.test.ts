@@ -14,6 +14,7 @@ import {
     SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
 import { AlwaysOffSampler, TracerProvider } from '@opentelemetry/sdk-trace';
+import { requestLogProcessor } from '@stamhoofd/node-application/request-log';
 import { Endpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import type { Request } from '@stamhoofd/node-endpoints';
 import { EventEmitter, once } from 'node:events';
@@ -26,7 +27,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
     const traces = new TracerProvider({ sampler: new AlwaysOffSampler() });
     const exporter = new InMemoryLogRecordExporter();
     const provider = new LoggerProvider({
-        processors: [new SimpleLogRecordProcessor({ exporter })],
+        processors: [requestLogProcessor, new SimpleLogRecordProcessor({ exporter })],
     });
     trace.setGlobalTracerProvider(traces);
     logs.setGlobalLoggerProvider(provider);
@@ -139,10 +140,18 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
             traceFlags: TraceFlags.NONE,
         });
         expect(warning.spanContext?.spanId).not.toBe(failureSpan?.spanId);
+        // A log inside the request is linked to its access log without reading the trace.
+        expect(warning.attributes['http.request.id']).toBe(
+            failedResponse.attributes['http.request.id'],
+        );
+        expect(warning.attributes['http.request.id']).not.toBe(
+            abortedResponse.attributes['http.request.id'],
+        );
         expect(abortedResponse.eventName).toBe('http.response');
         expect(abortedResponse.attributes).toEqual({
             'http.request.id': expect.any(Number),
             'http.request.method': 'POST',
+            'client.address': '127.0.0.1',
             aborted: true,
             elapsedMs: expect.any(Number),
         });
@@ -154,6 +163,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
         expect(failedResponse.attributes).toEqual({
             'http.request.id': expect.any(Number),
             'http.request.method': 'POST',
+            'client.address': '127.0.0.1',
             'http.response.status_code': 503,
             'stamhoofd.endpoint.name': 'FailureEndpoint',
             elapsedMs: expect.any(Number),

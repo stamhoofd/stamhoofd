@@ -32,7 +32,7 @@ diagnostics, emit a readable `body` with severity and any safe, bounded attribut
 
 Migration commands use the application logger for both the terminal and Better Stack.
 Scripts and startup seeds use `logger.emit` with a readable `body` and safe attributes.
-Script diagnostics follow the usual WARN export threshold. Playwright buffers logs
+Script diagnostics follow the usual export threshold. Playwright buffers logs
 per worker database until failure unless verbose mode is enabled.
 
 Each file that runs through `Migration.runAll` emits `migration.started` and then

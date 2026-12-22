@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { MeterProvider } from '@opentelemetry/sdk-metrics';
 import type { IMetricReader } from '@opentelemetry/sdk-metrics';
 import { setApplicationMeter } from './metrics.js';
+import { requestLogProcessor } from './request-log.js';
 
 let runtime: { shutdown(): Promise<void> } | undefined;
 
@@ -61,7 +62,7 @@ export function initializeTelemetry(
             if (logProcessors.length) {
                 const provider = new LoggerProvider({
                     resource: sdkResource,
-                    processors: logProcessors,
+                    processors: [requestLogProcessor, ...logProcessors],
                 });
                 providers.push(provider);
                 logs.setGlobalLoggerProvider(provider);

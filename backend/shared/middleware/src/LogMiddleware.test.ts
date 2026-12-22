@@ -90,6 +90,7 @@ it('records the final wire status once without request or error details', async 
                 attributes: {
                     'http.request.method': 'GET',
                     'http.request.id': expect.any(Number),
+                    'client.address': '127.0.0.1',
                     'http.response.status_code': status,
                     ...(endpoint && { 'stamhoofd.endpoint.name': endpoint }),
                     elapsedMs: expect.any(Number),
@@ -112,6 +113,7 @@ it('records the final wire status once without request or error details', async 
             attributes: {
                 'http.request.method': '_OTHER',
                 'http.request.id': expect.any(Number),
+                'client.address': '127.0.0.1',
                 aborted: true,
                 elapsedMs: expect.any(Number),
             },
@@ -123,9 +125,11 @@ it('records the final wire status once without request or error details', async 
 });
 
 it.each([false, true])(
-    'pairs request start and failure without private data (tracing wrapper: %s)',
+    'pairs request start and failure and keeps private data on stderr (tracing wrapper: %s)',
     async (traced) => {
         emit.mockClear();
+        const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+        const written = () => stderr.mock.calls.map(([text]) => String(text)).join('');
         class FailingEndpoint extends Endpoint<NoParams, undefined, undefined, undefined> {
             protected doesMatch(): [true, NoParams] {
                 return [true, {}];
@@ -168,7 +172,15 @@ it.each([false, true])(
                 attributes: { 'http.response.status_code': 500 },
             });
             expect(JSON.stringify(records)).not.toContain('private-');
+            const prefix = `http.request.id=${String(id)} `;
+            await expect
+                .poll(written)
+                .toContain(`${prefix}Request body was invalid JSON private-body\n`);
+            expect(written()).toContain(`${prefix}Request failed: POST /private-path`);
+            expect(written()).toContain(`${prefix}TypeError: private-error-marker`);
+            expect(written()).toContain(`${prefix}Request query was {"token":"private-query"}\n`);
         } finally {
+            stderr.mockRestore();
             server.closeAllConnections();
             await new Promise<void>((resolve) => server.close(() => resolve()));
         }

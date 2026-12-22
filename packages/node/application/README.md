@@ -70,7 +70,7 @@ Logs and traces use HTTP/protobuf and are enabled independently:
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Explicit collector trace URL, including the path (e.g. `http://127.0.0.1:4318/v1/traces`).                                                                                         |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`        | Collector base URL used for traces if the trace-specific URL is unset. The exporter appends `/v1/traces`.                                                                          |
-| `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`   | Explicit collector log URL (e.g. `http://127.0.0.1:4318/v1/logs`). Sends WARN and higher plus migration lifecycle events, independently of trace sampling.                         |
+| `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`   | Explicit collector log URL (e.g. `http://127.0.0.1:4318/v1/logs`). Sends INFO and higher, independently of trace sampling.                                                         |
 | `OTEL_TRACES_SAMPLER`                | Defaults to `parentbased_traceidratio`. `parentbased_always_on` and `parentbased_always_off` override the decision for roots only. Child spans follow their parent's sampled flag. |
 | `OTEL_TRACES_SAMPLER_ARG`            | Root ratio between `0` and `1`, inclusive. Unset, blank or invalid values use `0.1` (10%).                                                                                         |
 
@@ -85,7 +85,8 @@ The message column contains only the explicit log body.
 The standalone API and statistics migration commands use `runMigrationCommand` to
 trace the entire run, including environment loading, and flush before exiting.
 The terminal and Better Stack consume the same lifecycle events. The production exporter
-accepts migration lifecycle events from INFO upwards and other logs at WARN and above.
+accepts logs from INFO upwards. This is temporary; before, only migration lifecycle events were
+accepted below WARN.
 The commands use `api-migrations` and `statistics-syncer-migrations`.
 Startup seeds use the API's SDK with `migration.kind=seed`.
 With backend exception reporting enabled, unexpected failures reach Better Stack

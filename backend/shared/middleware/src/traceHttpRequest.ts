@@ -71,7 +71,8 @@ export function traceHttpRequest(
             return (state.work = { span, active: trace.setSpan(scope, span) });
         },
     };
-    const scope = ROOT_CONTEXT.setValue(requestTraceKey, state);
+    // Keeps the request's log attributes, but never an ambient span.
+    const scope = trace.deleteSpan(context.active()).setValue(requestTraceKey, state);
     onHttpResponseEnd(res, ({ status, aborted }) => {
         const { span } = state.work ?? state.start();
         state.completed = true;
