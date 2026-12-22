@@ -66,5 +66,13 @@ test('does not suggest the parents when the member already has parents', () => {
     renderView({ parentsEnabled: false, parents: [Parent.create({ firstName: 'An', lastName: 'Peeters' })] });
 
     expect(suggestedRelations()).toContain('Buurvrouw');
+    expect(suggestedRelations()).not.toContain('Vader');
     expect(suggestedRelations()).not.toContain('Moeder');
+    expect(suggestedRelations()).not.toContain('Ouder');
+});
+
+test('the browser does not suggest earlier values for the relation', () => {
+    renderView({ parentsEnabled: true });
+
+    expect(document.querySelector('input[name="type"]')?.getAttribute('autocomplete')).toBe('off');
 });
