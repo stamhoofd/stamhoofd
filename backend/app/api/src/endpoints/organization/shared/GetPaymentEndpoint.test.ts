@@ -168,9 +168,8 @@ describe('Endpoint.GetPaymentEndpoint', () => {
             expect(response.body.providerPaymentId).toBeNull();
         });
 
-        test('an administrator who cannot manage payments does not receive the id', async () => {
+        test('a payer with empty permissions does not receive the id', async () => {
             const organization = await new OrganizationFactory({}).create();
-            // Can read the payment as its payer, not as an administrator
             const payer = await new UserFactory({
                 organization,
                 permissions: Permissions.create({ level: PermissionLevel.None }),
