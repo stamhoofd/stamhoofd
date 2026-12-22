@@ -1,5 +1,10 @@
 import { logs, SeverityNumber, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
-import { errorDiagnostics, reportException, shouldReportError } from '@stamhoofd/common-errors';
+import {
+    errorDiagnostics,
+    reportException,
+    setFailedQuery,
+    shouldReportError,
+} from '@stamhoofd/common-errors';
 import { durationOptions, onApplicationMeter } from '@stamhoofd/node-application/metrics';
 import type { Histogram, Span } from '@opentelemetry/api';
 import fs from 'fs';
@@ -512,6 +517,13 @@ export class DatabaseInstance {
         } catch (error) {
             if (error instanceof Error) {
                 Error.captureStackTrace(error);
+                if (query) {
+                    try {
+                        setFailedQuery(error, describeQuery(query.sql).text);
+                    } catch {
+                        // Keep the original error when its query can't be described.
+                    }
+                }
             }
             throw error;
         }

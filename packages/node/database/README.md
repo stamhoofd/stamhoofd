@@ -122,8 +122,9 @@ values. JSON paths such as `"$.name"` and numbers stay readable, so pass sensiti
 numbers as a parameter. Lists of five or more placeholders are shortened and text
 stops after 10,000 characters. Comments are left out, except optimizer hints such
 as `MAX_EXECUTION_TIME`. The `error.type` of a failed query is the MySQL or network
-error code, or `execution` when there is none. Connection details and error
-messages are left out.
+error code, or `execution` when there is none. Its
+[exception report](../../common/errors/README.md) shows the same query text.
+Connection details and error messages are left out.
 Queries from the SQL builder include all their physical table names.
 
 Waiting for a pool connection has no span. When the application enables metrics,
