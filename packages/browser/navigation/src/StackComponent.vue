@@ -1,6 +1,6 @@
 <template>
     <div class="stack-component">
-        <TransitionGroup name="show" :duration="300">
+        <TransitionGroup name="show" :duration="{ enter: 300, leave: getLeaveDuration() }">
             <ComponentWithPropertiesInstance
                 v-for="(component, index) in children"
                 :key="component.key"
@@ -99,6 +99,10 @@ function show(component: ComponentWithProperties) {
 onBeforeUnmount(() => {
     children.value = [];
 });
+
+function getLeaveDuration() {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 300;
+}
 
 defineExpose({
     show,

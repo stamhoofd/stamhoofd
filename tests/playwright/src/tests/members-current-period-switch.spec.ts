@@ -290,7 +290,8 @@ test.describe('Switching the current period from the members menu @members-perio
         test.setTimeout(90_000);
         const scenario = await seedScenario('mobile');
 
-        // A narrow viewport collapses the split view (like on mobile)
+        // A narrow viewport collapses the split view (like on mobile), which animates the navigation
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
         await page.setViewportSize({ width: 400, height: 850 });
 
         await openMembersMenu({ page, scenario });

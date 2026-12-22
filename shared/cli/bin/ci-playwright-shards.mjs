@@ -24,7 +24,7 @@ async function readTimings(file) {
     }
 }
 
-async function findTests(directory, tag) {
+async function findTests(directory) {
     const tests = [];
     for (const entry of await readdir(directory, { recursive: true })) {
         // The default `testMatch` of Playwright: any other file would never run in CI.
@@ -32,9 +32,7 @@ async function findTests(directory, tag) {
             continue;
         }
         const content = await readFile(path.join(directory, entry), 'utf8');
-        if (!tag || content.includes(tag)) {
-            tests.push({ file: entry.split(path.sep).join('/'), size: content.length });
-        }
+        tests.push({ file: entry.split(path.sep).join('/'), size: content.length });
     }
     return tests.sort((a, b) => a.file.localeCompare(b.file));
 }
@@ -81,10 +79,9 @@ function divide(seconds, total) {
     }));
 }
 
-async function plan(testDirectory, timingsFile, total, output, tag) {
-    const tests = await findTests(testDirectory, tag);
-    // The durations are measured in runs without the tagged tests.
-    const timings = tag ? {} : await readTimings(timingsFile);
+async function plan(testDirectory, timingsFile, total, output) {
+    const tests = await findTests(testDirectory);
+    const timings = await readTimings(timingsFile);
     const shards = divide(estimateSeconds(tests, timings), Number(total));
     // Playwright runs every test when it gets no files.
     if (shards.length === 0 || shards.some(({ files }) => files.length === 0)) {

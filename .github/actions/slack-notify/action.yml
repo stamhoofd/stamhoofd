@@ -9,6 +9,10 @@ inputs:
         description: 'Human-readable job name (for report-failure)'
         required: false
         default: ''
+    must-fix:
+        description: 'Notify the whole channel in a new message for every failure (for report-failure)'
+        required: false
+        default: 'false'
     trace-links-key:
         description: 'Optional Spaces object key with rendered Slack trace links (Playwright)'
         required: false
@@ -57,5 +61,6 @@ runs:
               RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
               GITHUB_RUN_ID: ${{ github.run_id }}
               MODE: ${{ inputs.mode }}
+              MUST_FIX: ${{ inputs.must-fix }}
               JOB_LABEL: ${{ inputs.job-label }}
           run: bash "$GITHUB_WORKSPACE/.github/scripts/slack-incident.sh" "$MODE" "$JOB_LABEL"

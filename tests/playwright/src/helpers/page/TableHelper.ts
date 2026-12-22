@@ -18,8 +18,14 @@ export class TableHelper {
             .click();
     }
 
+    /**
+     * Waits for a loaded row: selecting all rows while the table still shows placeholders selects nothing.
+     */
     async waitForFirstRow() {
-        return this.locator.getByTestId('table-row').first().waitFor();
+        return this.locator.getByTestId('table-row')
+            .filter({ hasNot: this.page.locator('.placeholder-skeleton') })
+            .first()
+            .waitFor();
     }
 
     getRow(hasText: string) {

@@ -102,7 +102,8 @@ export class WebshopOrderFlow {
      * Pick `count` seats in the bulk seats step and confirm.
      */
     async chooseBulkSeats(productName: string, count: number) {
-        const seatsView = this.page.getByTestId('bulk-seats-view');
+        // The seats step of the previous product can still be sliding away
+        const seatsView = this.page.getByTestId('bulk-seats-view').filter({ hasText: productName });
         await expect(seatsView).toBeVisible({ timeout: 15000 });
         for (let i = 0; i < count; i++) {
             await seatsView.getByTestId('seat-button').nth(this.seatCounter.get(productName) ?? 0).click();

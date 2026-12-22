@@ -67,6 +67,7 @@ test.describe('Orders list changes @webshop-orders-list', () => {
         // Tab B deletes one of them: tab A no longer finds it
         await tableB.deleteOrders([deleted.name]);
         await tableB.expectCount(canceledOrders.length - 1, 29);
+        await syncNow(pageA, tableA);
         await tableA.search(deleted.name);
         await tableA.expectCount(0, 29);
         await tableA.search('');

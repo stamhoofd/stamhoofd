@@ -29,6 +29,11 @@ async function createOrganization() {
 }
 
 /**
+ * The payment step hides the checkout progress when the order preview has its own column (900px, see PreviewPanel)
+ */
+const withoutPreviewColumn = { width: 880, height: 800 };
+
+/**
  * Wait until the navigation transition of the webshop is done: the navigation controller keeps the leaving view
  * next to the entering one until the transition ends.
  */
@@ -86,7 +91,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
     });
 
     test('Returns to the cart from the checkout with the cart step in the progress', async ({ page }) => {
-        // On small screens the progress only shows the step number
+        await page.setViewportSize(withoutPreviewColumn);
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
@@ -167,6 +172,8 @@ test.describe('Modern webshop view @webshop-modern', () => {
 
         await flow.fillCustomer();
         await expect(page.getByTestId('payment-step')).toBeVisible({ timeout: 15000 });
+        await expect(progress.getByRole('progressbar')).toHaveCount(0);
+        await page.setViewportSize(withoutPreviewColumn);
         await expect(current).toHaveText('Betalen');
         await expect(progress.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
 
@@ -176,7 +183,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
     });
 
     test('Shows the cart below the progress bar when returning to it after a reload', async ({ page }) => {
-        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.setViewportSize(withoutPreviewColumn);
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
@@ -281,6 +288,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
 
     test('Keeps the webshop bar without cart button above the order on small screens', async ({ page }) => {
         // Other pushed views slide the bar away on small screens
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
         await page.setViewportSize({ width: 390, height: 844 });
         const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
@@ -781,6 +789,15 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await flow.addProduct('Product 1');
         await expect(page.getByTestId('open-cart-button')).toBeVisible();
         await expect(hint).toHaveCount(0);
+
+        // Closing the product restored the scroll position of the page: only scrolling by the user closes the toast
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await expect(page.getByTestId('cart-added-toast')).toBeVisible();
+        await expect(page.locator('.toast-box .move-leave-active')).toHaveCount(0);
+
+        await page.mouse.move(195, 300);
+        await page.mouse.wheel(0, -100);
+        await expect(page.getByTestId('cart-added-toast')).toHaveCount(0, { timeout: 3000 });
     });
 
     test('Does not point to the order button before the webshop opens @extra', async ({ page }) => {

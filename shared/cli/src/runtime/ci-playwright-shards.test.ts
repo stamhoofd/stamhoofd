@@ -70,23 +70,6 @@ describe('Playwright CI shards', () => {
         expect((await plan(2)).map(({ files }) => files.length)).toEqual([1, 1]);
     });
 
-    it('only divides the files with the given tag', async () => {
-        await writeTests(['a.spec.ts', 'b.spec.ts']);
-        await writeTests(['slow.spec.ts', 'slower.spec.ts'], `test('x @extra')`);
-
-        const files = (await plan(2, '@extra')).flatMap((shard) => shard.files);
-
-        expect(files.sort()).toEqual(['slow.spec.ts', 'slower.spec.ts']);
-    });
-
-    it('does not use the durations for tagged tests, because they skip those tests', async () => {
-        await writeTests(['slow.spec.ts'], `@extra${'x'.repeat(294)}`);
-        await writeTests(['slower.spec.ts'], `@extra${'x'.repeat(594)}`);
-        await writeTimings({ 'slow.spec.ts': 0, 'slower.spec.ts': 0 });
-
-        expect((await plan(2, '@extra')).map(({ seconds }) => seconds)).toEqual([600, 300]);
-    });
-
     it('includes every file that Playwright sees as a test', async () => {
         const files = ['a.spec.ts', 'b.test.ts', 'nested/c.test.tsx'];
         await writeTests([...files, 'helper.ts']);
@@ -160,7 +143,7 @@ describe('Playwright CI shards', () => {
         await writeFile(path.join(directory, 'timings.json'), JSON.stringify(timings));
     }
 
-    async function plan(total: number, tag = ''): Promise<Shard[]> {
+    async function plan(total: number): Promise<Shard[]> {
         const output = path.join(directory, 'plan.json');
         run(
             'plan',
@@ -168,7 +151,6 @@ describe('Playwright CI shards', () => {
             path.join(directory, 'timings.json'),
             String(total),
             output,
-            tag,
         );
         return JSON.parse(await readFile(output, 'utf8'));
     }
