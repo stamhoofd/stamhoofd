@@ -7,6 +7,7 @@
  */
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import { mergeFilters } from '@stamhoofd/common-filters/StamhoofdFilter';
+import { Sorter } from '@stamhoofd/utility';
 import type { PaymentGeneral } from '../members/PaymentGeneral.js';
 import type { PaymentAccount } from '../PaymentAccount.js';
 import { getPaymentAccount } from '../PaymentAccount.js';
@@ -19,10 +20,11 @@ import {
     PaymentBreakdown,
 } from '../PaymentBreakdown.js';
 import type { PaymentSettlementGroup } from '../PaymentSettlement.js';
-import { getPaymentSettlement } from '../PaymentSettlement.js';
+import { comparePaymentSettlements, getPaymentSettlement } from '../PaymentSettlement.js';
 import { PaymentStatus } from '../PaymentStatus.js';
 import type { OrderData } from '../webshops/Order.js';
 import type { BreakdownPageContext } from './BreakdownPageContext.js';
+import type { BreakdownRow } from './BreakdownRows.js';
 import {
     canOpenPartialRow,
     createBalanceItemSelection,
@@ -35,7 +37,7 @@ import {
     ROUNDING_ID,
     UNALLOCATED_ID,
 } from './breakdownGroups.js';
-import { BreakdownRows, PaymentBreakdownItem } from './BreakdownRows.js';
+import { BIGGEST_FIRST, BreakdownRows, PaymentBreakdownItem } from './BreakdownRows.js';
 import { BreakdownTimeline } from './BreakdownTimeline.js';
 import { createOrderArticleGroup, getOrderArticles } from './orderArticles.js';
 
@@ -60,7 +62,19 @@ export class PaymentBreakdownBuilder {
     private readonly byAccount = new BreakdownRows('payments');
     private readonly byCategory = new BreakdownRows('payments');
     private readonly byArticle = new BreakdownRows('payments');
-    private readonly bySettlement = new BreakdownRows('payments');
+
+    /**
+     * The payout behind every row of the payout tab, which knows when it was paid out.
+     */
+    private readonly settlements = new Map<string, PaymentSettlementGroup>();
+    private readonly bySettlement = new BreakdownRows('payments', {
+        compare: (a, b) =>
+            Sorter.stack(
+                comparePaymentSettlements(this.settlements.get(a.id)!, this.settlements.get(b.id)!),
+                BIGGEST_FIRST.compare(a, b),
+            ),
+        describeRest: (count) => $t('{count} oudere uitbetalingen', { count }),
+    });
     private readonly timeline = new BreakdownTimeline();
 
     private price = 0;
@@ -210,6 +224,11 @@ export class PaymentBreakdownBuilder {
         });
     }
 
+    private settlementRow(settlement: PaymentSettlementGroup): BreakdownRow {
+        this.settlements.set(settlement.id, settlement);
+        return this.bySettlement.row(settlement.id, () => createNamedGroup(settlement));
+    }
+
     /**
      * The amounts that belong to a payment as a whole, counted once for every payment that has at
      * least one thing left after narrowing down.
@@ -247,10 +266,7 @@ export class PaymentBreakdownBuilder {
             .addPrice(price)
             .countPayment(payment.id, payment.price);
 
-        this.bySettlement
-            .row(settlement.id, () => createNamedGroup(settlement))
-            .addPrice(price)
-            .countPayment(payment.id, payment.price);
+        this.settlementRow(settlement).addPrice(price).countPayment(payment.id, payment.price);
 
         // These rows hold what was rounded away, not what the payment is worth, so that is also what
         // the payments they select are worth to them
@@ -298,10 +314,7 @@ export class PaymentBreakdownBuilder {
             .addPrice(price)
             .countPayment(payment.id, payment.price);
 
-        this.bySettlement
-            .row(settlement.id, () => createNamedGroup(settlement))
-            .addPrice(price)
-            .countPayment(payment.id, payment.price);
+        this.settlementRow(settlement).addPrice(price).countPayment(payment.id, payment.price);
 
         // These rows hold what the payment didn't say anything about, not what it is worth as a whole
         this.byCategory
@@ -346,8 +359,7 @@ export class PaymentBreakdownBuilder {
             .addPrice(item.price)
             .countPayment(item.payment.id, item.payment.price);
 
-        this.bySettlement
-            .row(settlement.id, () => createNamedGroup(settlement))
+        this.settlementRow(settlement)
             .addPrice(item.price)
             .countPayment(item.payment.id, item.payment.price);
 

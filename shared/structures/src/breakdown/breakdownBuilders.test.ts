@@ -449,8 +449,8 @@ describe('Breakdown builders', () => {
             expect(
                 breakdown.bySettlement.map((r) => ({ name: r.name.toString(), price: r.price })),
             ).toEqual([
-                { name: '1234567.0312.01', price: 12_1200 },
                 { name: $t('%ZjN'), price: 10_00 },
+                { name: '1234567.0312.01', price: 12_1200 },
             ]);
 
             // It is not for one thing in particular, so it can't be broken down further, but the
@@ -707,8 +707,8 @@ describe('Breakdown builders', () => {
                     count: r.count,
                 })),
             ).toEqual([
-                { name: '1234567.0312.01', price: 50_00, count: 2 },
                 { name: '1234567.0409.01', price: 25_00, count: 1 },
+                { name: '1234567.0312.01', price: 50_00, count: 2 },
             ]);
 
             expect(breakdown.bySettlement.every((r) => r.canNarrowDown)).toBe(true);
@@ -728,20 +728,21 @@ describe('Breakdown builders', () => {
             const breakdown = breakDownPayments([
                 [
                     createPayment({
-                        items: [[item, 40_00]],
-                        method: PaymentMethod.Bancontact,
-                        provider: PaymentProvider.Mollie,
-                        settlement: sameReference,
-                    }),
-                    createPayment({
                         items: [[item, 25_00]],
                         method: PaymentMethod.Bancontact,
                         provider: PaymentProvider.Stripe,
                         settlement: sameReference,
                     }),
+                    createPayment({
+                        items: [[item, 40_00]],
+                        method: PaymentMethod.Bancontact,
+                        provider: PaymentProvider.Mollie,
+                        settlement: sameReference,
+                    }),
                 ],
             ]);
 
+            // Paid out at the same moment, so the biggest amount is on top
             expect(breakdown.bySettlement.map((r) => r.price)).toEqual([40_00, 25_00]);
             expect(breakdown.bySettlement[0].selection!.filter).toMatchObject({
                 $and: expect.arrayContaining([{ provider: PaymentProvider.Mollie }]),
@@ -765,13 +766,60 @@ describe('Breakdown builders', () => {
                 ],
             ]);
 
-            // The biggest amounts first
             expect(
                 breakdown.bySettlement.map((r) => ({ name: r.name.toString(), price: r.price })),
             ).toEqual([
-                { name: '1234567.0312.01', price: 40_00 },
-                { name: $t('%ZjN'), price: 35_00 },
                 { name: $t('%Zjn'), price: 30_00 },
+                { name: $t('%ZjN'), price: 35_00 },
+                { name: '1234567.0312.01', price: 40_00 },
+            ]);
+        });
+
+        test('everything that is not a payout is listed first, then the payouts from new to old', () => {
+            const item = createRegistration({
+                groupId: 'group-a',
+                groupName: 'Kapoenen',
+                price: 100_00,
+            });
+            const online = { method: PaymentMethod.Bancontact, provider: PaymentProvider.Mollie };
+
+            const breakdown = breakDownPayments([
+                [
+                    createOnlinePayment(item, 50_00, march),
+                    createOnlinePayment(item, 1_00, april),
+                    createPayment({
+                        items: [[item, 60_00]],
+                        method: PaymentMethod.AccountDeductions,
+                    }),
+                    createPayment({ items: [[item, 30_00]], method: PaymentMethod.Transfer }),
+                    createPayment({
+                        items: [[item, 20_00]],
+                        method: PaymentMethod.Payconiq,
+                        provider: PaymentProvider.Payconiq,
+                    }),
+                    createPayment({
+                        items: [[item, 9_00]],
+                        ...online,
+                        status: PaymentStatus.Failed,
+                    }),
+                    createPayment({
+                        items: [[item, 8_00]],
+                        ...online,
+                        status: PaymentStatus.Pending,
+                    }),
+                    createOnlinePayment(item, 7_00, null),
+                ],
+            ]);
+
+            expect(breakdown.bySettlement.map((r) => r.name.toString())).toEqual([
+                $t('%Zjn'),
+                $t('%1OL'),
+                $t('%ZjW'),
+                getPaymentProviderName(PaymentProvider.Payconiq),
+                $t('%ZjN'),
+                PaymentMethodHelper.getNameCapitalized(PaymentMethod.AccountDeductions),
+                '1234567.0409.01',
+                '1234567.0312.01',
             ]);
         });
 
@@ -849,9 +897,9 @@ describe('Breakdown builders', () => {
             expect(
                 breakdown.bySettlement.map((r) => ({ name: r.name.toString(), price: r.price })),
             ).toEqual([
-                { name: '1234567.0312.01', price: 40_00 },
                 { name: $t('%1OL'), price: 30_00 },
                 { name: $t('%ZjW'), price: 25_00 },
+                { name: '1234567.0312.01', price: 40_00 },
             ]);
 
             // Every payment ends up in exactly one row
@@ -2172,6 +2220,40 @@ describe('Breakdown builders', () => {
             expect(breakdown.byCategory[0].price).toBeGreaterThan(breakdown.byCategory[98].price);
             expect(last.price).toBe(
                 items.slice(99).reduce((total, item) => total + item.priceWithVAT, 0),
+            );
+        });
+
+        test('the oldest payouts are added together, never what still has to be paid out', () => {
+            const item = createCorrection(0);
+            const online = { method: PaymentMethod.Bancontact, provider: PaymentProvider.Mollie };
+
+            // The older a payout, the bigger it is
+            const payouts = Array.from({ length: 150 }, (_, index) =>
+                createPayment({
+                    items: [[item, (index + 2) * 100]],
+                    ...online,
+                    settlement: SettlementReference.create({
+                        id: 'stl_' + index,
+                        reference: 'payout-' + index,
+                        settledAt: new Date(Date.UTC(2026, 5, 1 - index)),
+                        amount: 0,
+                    }),
+                }),
+            );
+            const breakdown = breakDownPayments([
+                [...payouts, createPayment({ items: [[item, 1_00]], ...online })],
+            ]);
+
+            expect(breakdown.bySettlement).toHaveLength(100);
+            expect(breakdown.bySettlement[0].name.toString()).toBe($t('%Zjn'));
+            expect(breakdown.bySettlement[1].name.toString()).toBe('payout-0');
+            expect(breakdown.bySettlement[98].name.toString()).toBe('payout-97');
+
+            const last = breakdown.bySettlement[99];
+            expect(last.name.toString()).toBe($t('%mV'));
+            expect(last.description).toBe($t('{count} oudere uitbetalingen'));
+            expect(last.price).toBe(
+                payouts.slice(98).reduce((total, payment) => total + payment.price, 0),
             );
         });
 
