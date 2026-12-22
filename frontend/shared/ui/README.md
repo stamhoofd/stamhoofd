@@ -71,6 +71,12 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                                                                       |
 | `typography/STIcon.vue`                      | Standalone `span.icon` glyphs, and colored status icons (`variant`)                                                                          |
 | `typography/STTag.vue`                       | Outlined alternative for suitable read-only `style-tag` uses                                                                                 |
+| `feedback/STSkeleton.vue`                    | `style-placeholder-skeleton`: placeholder for text that is loading                                                                           |
+| `typography/STPrice.vue`                     | `style-price-base`, `style-price`, `style-discount-old-price` + `style-discount-price`: a formatted amount                                   |
+| `typography/STCopyable.vue`                  | `v-copyable` with `style-copyable`; `Copyable` in `@stamhoofd/components` adds the tooltip                                                   |
+| `typography/STDefinition.vue`                | `h3.style-definition-label` + `p.style-definition-text`: a value with its name above it, in an `STListItem`                                  |
+| `typography/STDefinitionList.vue`            | `dl.details-grid`: names on the left, values on the right                                                                                    |
+| `typography/STDefinitionListItem.vue`        | `dt` + `dd` in a `details-grid`: one row of an `STDefinitionList`                                                                            |
 | `typography/STThumbnail.vue`                 | New: image, initials or icon of a value or resource; `large` replaces `GroupAvatar`, `OrganizationAvatar`, `MemberIcon`, `IconContainer`     |
 | `typography/STCountBadge.vue`                | `style-bubble`: a count on a colored background; `small` in the corner of an `STThumbnail` (`count`)                                         |
 | `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                                                                  |
@@ -156,6 +162,14 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   and `<a class="button ...">` with the classes in the table of its Docs tab. Replace `LoadingButton` around a
   button with the `loading` prop: the spinner shows inside the button instead of over a faded button. Modifiers without a prop (`selected`, `danger`, `limit-space`...) stay on the
   legacy markup until the component gets a variant for them.
+- [Typography/STDefinition](http://localhost:6006/?path=/docs/typography-stdefinition--docs) and
+  [Typography/STDefinitionList](http://localhost:6006/?path=/docs/typography-stdefinitionlist--docs) show a value with
+  its name. Use `STDefinition` in an `STListItem` for the rows of a detail view (order, payment), and
+  `STDefinitionList` with `STDefinitionListItem` for a compact list (member, invoice). Pass plain text as `value`, which
+  keeps its line breaks, and other content in the default slot: `STCopyable` for a value that is copied with a click,
+  `STPrice` for a formatted amount and `STSkeleton` while it loads. In the apps, use `Copyable` from
+  `@stamhoofd/components/typography/Copyable.vue` instead of `STCopyable`: it also shows the tooltip of `v-copyable`.
+  `STSkeleton` is sized by its parent through `--st-skeleton-width` and `--st-skeleton-height`.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.
