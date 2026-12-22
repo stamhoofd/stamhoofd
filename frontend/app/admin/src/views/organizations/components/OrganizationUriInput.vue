@@ -1,7 +1,7 @@
 <template>
     <div>
         <STErrorsDefault :error-box="errors.errorBox" />
-        <PrefixInput v-model="uri" :prefix="prefix" :placeholder="$t(`%Gz`)" @blur="onBlur" />
+        <STInput v-model="uri" :prefix="prefix" :placeholder="$t(`%Gz`)" :spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="none" @blur="onBlur" />
         <template v-if="errors.errorBox === null && (checkingAvailability || (isAvailable !== null)) ">
             <p v-if="checkingAvailability" class="loading-box">
                 <Spinner />
@@ -27,12 +27,12 @@
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
-import PrefixInput from '@stamhoofd/components/inputs/PrefixInput.vue';
 import Spinner from '@stamhoofd/components/Spinner.vue';
 import type { Validator } from '@stamhoofd/components/errors/Validator.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { useValidation } from '@stamhoofd/components/errors/useValidation.ts';
 import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
+import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { Formatter, throttle } from '@stamhoofd/utility';
 import { ref, watch } from 'vue';
