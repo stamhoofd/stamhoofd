@@ -58,13 +58,13 @@ async function openShop() {
     await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({ id: 'a', number: 1, webshopId: preview.id })]);
     await manager.orders.apiClient.state.setCompleted();
 
-    async function revokeInAnotherTab() {
+    async function useRevokedAccessInAnotherTab() {
         request.mockResolvedValueOnce({ data: { results: [], next: null } });
         const other = useOrdersObjectFetcher(second, { requiredFilter: filter }, () => true);
         await expect(other.fetchCount(new CountFilteredRequest({ filter }))).rejects.toMatchObject({ code: 'permission_denied' });
     }
 
-    return { manager, second, filter, context, toasts, request, revokeInAnotherTab };
+    return { manager, second, filter, context, toasts, request, revokeInAnotherTab: useRevokedAccessInAnotherTab };
 }
 
 test('keeps a denial received before closing during a pending order download', async () => {
@@ -504,9 +504,11 @@ test.each(['copy', 'edit', 'close'])('blocks %s from an order detail menu opened
                 reactive_navigation_present: vi.fn().mockResolvedValue(undefined),
                 reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
             },
-            config: { globalProperties: { formatPrice: String, formatDate: String, formatDateTime: String, $t: (globalThis as any).$t } as any },
+            config: { globalProperties: { $organization: context.organization, formatPrice: String, formatDate: String, formatDateTime: String, $t: (globalThis as any).$t } as any },
+            directives: { copyable: {}, longPress: {}, tooltip: {} },
             stubs: {
                 STNavigationBar: defineComponent({
+                    inheritAttrs: false,
                     setup(_, { slots }) {
                         return () => slots.right?.();
                     },

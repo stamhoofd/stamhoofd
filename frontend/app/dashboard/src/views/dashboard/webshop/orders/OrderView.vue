@@ -515,6 +515,29 @@ const isCanceled = computed(() => {
     return order.value.status === OrderStatus.Canceled;
 });
 
+function getOrderSelection(): TableActionSelection<PrivateOrderWithTickets> {
+    const current = order.value;
+    const manager = props.webshopManager;
+    const signal = manager.syncSignal;
+    const assertActionAccess = () => manager.assertCachedOrderAccess(signal);
+    return {
+        filter: new LimitedFilteredRequest({ filter: { id: current.id }, limit: 2 }),
+        fetcher: {
+            assertActionAccess,
+            async fetch() {
+                await assertActionAccess();
+                return { results: [current] };
+            },
+            async fetchCount() {
+                await assertActionAccess();
+                return 1;
+            },
+        },
+        markedRows: new Map([[current.id, current]]),
+        markedRowsAreSelected: true,
+    };
+}
+
 function showContextMenu(event: MouseEvent) {
     const el = event.currentTarget as HTMLElement;
     const bounds = el.getBoundingClientRect();
@@ -525,17 +548,7 @@ function showContextMenu(event: MouseEvent) {
         xPlacement: 'right',
         yPlacement: 'bottom',
         actions: actionBuilder.getActions(),
-        selection: {
-            filter: new LimitedFilteredRequest({
-                filter: {
-                    id: props.initialOrder.id,
-                },
-                limit: 2,
-            }),
-            fetcher: {}, // todo
-            markedRows: new Map([[order.value.id, order.value]]),
-            markedRowsAreSelected: true,
-        } as TableActionSelection<PrivateOrderWithTickets>,
+        selection: getOrderSelection(),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
@@ -548,12 +561,7 @@ function markAs(event: MouseEvent) {
         xPlacement: 'left',
         yPlacement: 'bottom',
         actions: actionBuilder.getStatusActions(),
-        selection: {
-            filter: {}, // todo
-            fetcher: {}, // todo
-            markedRows: new Map([[order.value.id, order.value]]),
-            markedRowsAreSelected: true,
-        } as TableActionSelection<PrivateOrderWithTickets>,
+        selection: getOrderSelection(),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
@@ -568,12 +576,7 @@ function changePaymentStatus(event: TouchEvent | MouseEvent) {
         xPlacement: 'right',
         yPlacement: 'bottom',
         actions: actionBuilder.getPaymentActions(),
-        selection: {
-            filter: {}, // todo
-            fetcher: {}, // todo
-            markedRows: new Map([[order.value.id, order.value]]),
-            markedRowsAreSelected: true,
-        } as TableActionSelection<PrivateOrderWithTickets>,
+        selection: getOrderSelection(),
     });
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }

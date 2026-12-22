@@ -335,10 +335,8 @@ export class WebshopTicketsRepo {
         await this.store.streamAll(callback, signal);
     }
 
-    /** Unowned changes cannot be applied or ignored when admitting a visitor. */
-    async hasLegacyScan(secret: string) {
-        const record = await this.database.getItemFromStore({ storeName: WebshopTicketPatchesStore.storeName, id: secret });
-        return record !== undefined;
+    getScanConflict(secret: string, signal: AbortSignal) {
+        return this.patchesStore.getScanConflict(secret, signal);
     }
 
     async recoverLegacyScans(signal: AbortSignal, confirm: (count: number) => Promise<boolean>) {
@@ -685,6 +683,51 @@ export class WebshopTicketPatchesStore {
                 }
             };
         }
+    }
+
+    /** Check keys only. Never read or claim another account's pending scan. */
+    async getScanConflict(secret: string, signal: AbortSignal): Promise<'legacy' | 'otherAccount' | null> {
+        signal.throwIfAborted();
+        const db = await this.database.get();
+        signal.throwIfAborted();
+        const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
+        const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
+        const legacy = store.getKey(secret);
+        const accounts = store.openKeyCursor(IDBKeyRange.lowerBound([]));
+        const current = this.database.userId ?? '';
+
+        return new Promise((resolve, reject) => {
+            let conflict = false;
+            transaction.onabort = () => reject(transaction.error ?? new Error('Ticket scan check aborted'));
+            transaction.oncomplete = () => {
+                if (legacy.result !== undefined) {
+                    resolve('legacy');
+                } else {
+                    resolve(conflict ? 'otherAccount' : null);
+                }
+            };
+            accounts.onsuccess = () => {
+                const cursor = accounts.result;
+                if (!cursor || conflict || signal.aborted) {
+                    return;
+                }
+                try {
+                    const [owner] = cursor.key as string[];
+                    if (owner !== current) {
+                        const match = store.getKey([owner, secret]);
+                        match.onsuccess = () => {
+                            if (match.result !== undefined) {
+                                conflict = true;
+                            }
+                        };
+                    }
+                    // Keys are [owner, secret]. Skip the remaining string secrets for this owner.
+                    cursor.continue([owner, []]);
+                } catch (error) {
+                    reject(error);
+                }
+            };
+        });
     }
 
     async legacyScans(signal: AbortSignal) {

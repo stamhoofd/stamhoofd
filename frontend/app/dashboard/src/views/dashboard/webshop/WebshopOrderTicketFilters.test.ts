@@ -31,7 +31,7 @@ it.each(['denied', 'empty'])('remembers lost webshop access after reopening offl
     const denied = new SimpleError({ code: 'permission_denied', statusCode: 403, message: 'Access denied' });
     const offline = new SimpleError({ code: 'network_error', message: 'Offline' });
     const userId = crypto.randomUUID();
-    const open = (id: string, failure?: SimpleError) => {
+    const useOrderReader = (id: string, failure?: SimpleError) => {
         const request = vi.fn(async ({ path }: { path: string }) => {
             if (failure) {
                 throw failure;
@@ -50,7 +50,7 @@ it.each(['denied', 'empty'])('remembers lost webshop access after reopening offl
         onTestFinished(close);
         return { request, read, sync, close };
     };
-    const first = open(userId);
+    const first = useOrderReader(userId);
     if (mode === 'denied') {
         first.sync.mockRejectedValueOnce(denied);
     } else {
@@ -65,23 +65,23 @@ it.each(['denied', 'empty'])('remembers lost webshop access after reopening offl
     }
     first.close();
 
-    const reopened = open(userId, offline);
+    const reopened = useOrderReader(userId, offline);
     reopened.sync.mockRejectedValue(offline);
     await expect(reopened.read()).rejects.toMatchObject({ code: denied.code });
     reopened.close();
 
-    const other = open(crypto.randomUUID());
+    const other = useOrderReader(crypto.randomUUID());
     await expect(other.read()).resolves.toBe(2);
     other.close();
-    const stillDenied = open(userId, offline);
+    const stillDenied = useOrderReader(userId, offline);
     stillDenied.sync.mockRejectedValue(offline);
     await expect(stillDenied.read()).rejects.toMatchObject({ code: denied.code });
     stillDenied.close();
 
-    const restored = open(userId);
+    const restored = useOrderReader(userId);
     await expect(restored.read()).resolves.toBe(2);
     restored.close();
-    const cached = open(userId, offline);
+    const cached = useOrderReader(userId, offline);
     cached.sync.mockRejectedValue(offline);
     await expect(cached.read()).resolves.toBe(2);
 });

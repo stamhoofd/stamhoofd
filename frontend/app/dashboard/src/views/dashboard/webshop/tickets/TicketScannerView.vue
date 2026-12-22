@@ -470,10 +470,13 @@ async function checkTicket(result: string) {
     const signal = props.webshopManager.syncSignal;
     try {
         await props.webshopManager.assertCachedOrderAccess(signal);
-        const hasLegacyScan = await props.webshopManager.tickets.hasLegacyScan(secret);
+        const conflict = await props.webshopManager.tickets.getScanConflict(secret, signal);
         signal.throwIfAborted();
-        if (hasLegacyScan) {
-            new Toast($t('Dit ticket heeft een oude ticketwijziging op dit toestel. Herstel de wijziging in de scannerinstellingen voordat je dit ticket controleert.'), 'warning yellow').show();
+        if (conflict) {
+            const message = conflict === 'legacy'
+                ? $t('Dit ticket heeft een oude ticketwijziging op dit toestel. Herstel de wijziging in de scannerinstellingen voordat je dit ticket controleert.')
+                : $t('Een ander account op dit toestel heeft dit ticket gewijzigd. Synchroniseer eerst met dat account en controleer het ticket daarna opnieuw.');
+            new Toast(message, 'warning yellow').show();
             AppManager.shared.hapticWarning();
             return;
         }
