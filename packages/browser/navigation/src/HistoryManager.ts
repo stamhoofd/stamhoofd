@@ -63,6 +63,9 @@ class HistoryManagerStatic {
 
     pageLoadedAt = Date.now();
 
+    /** The URL when no state has a URL of its own. Created on first use: ReactiveUrl is not loaded yet here (circular import). */
+    private emptyUrl: ReactiveUrl | null = null;
+
     /**
      * The URL that replaced a URL of a state, such as when a view writes its filter in its URL. A view presented without
      * a URL of its own, such as a sheet, inherited the URL of the view below it and sets it on its own state: it gets
@@ -175,7 +178,9 @@ class HistoryManagerStatic {
 
     getStateUrl(index: number): ReactiveUrl {
         if (index < 0) {
-            return new ReactiveUrl({ url: '' });
+            // Always the same instance: the callers compare URLs by identity to see whether the URL changed
+            this.emptyUrl ??= new ReactiveUrl({ url: '' });
+            return this.emptyUrl;
         }
         if (!this.states[index]) {
             return this.getStateUrl(index - 1);
