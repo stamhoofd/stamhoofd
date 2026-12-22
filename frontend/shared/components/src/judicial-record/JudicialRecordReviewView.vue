@@ -221,7 +221,7 @@ function getOutcomeAppearance(outcome: JudicialRecordReviewAction): { color: 'su
         case JudicialRecordReviewDecision.TemporarilyRejected:
             return { color: 'secondary', badge: 'error' };
         case JudicialRecordReviewAction.NotAdmitted:
-            return { color: 'error', badge: 'canceled' };
+            return { color: 'error', badge: 'declined' };
         case JudicialRecordReviewDecision.UnderReview:
             return { color: 'gray', badge: 'clock' };
     }
