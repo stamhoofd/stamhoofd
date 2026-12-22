@@ -1,5 +1,6 @@
 import '../../.storybook/preview.scss';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import STTitle from './STTitle.vue';
@@ -10,6 +11,24 @@ test('renders a heading without class attribute, so the automatic view styles ap
 
     expect(heading.textContent).toBe('Leden');
     expect(heading.hasAttribute('class')).toBe(false);
+});
+
+test.each([
+    [1, 'medium', 26],
+    [1, 'large', 28],
+    [2, 'medium', 16],
+    [2, 'large', 24],
+] as const)('has the title font of level %i (%s) outside the main of a view', async (level, size, fontSize) => {
+    // Desktop, because the large titles are smaller on phones
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1024, 800);
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+
+    const screen = render(STTitle, { props: { level, size }, slots: { default: () => 'Kapoenen' } });
+    const style = getComputedStyle(screen.container.querySelector(`h${level}`)!);
+
+    expect(style.fontSize).toBe(`${fontSize}px`);
+    expect(style.fontWeight).toBe('600');
 });
 
 test('renders the prefix before the heading and the suffix inside it', () => {

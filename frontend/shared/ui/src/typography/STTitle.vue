@@ -78,7 +78,30 @@ function headingClass() {
 }
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+@use '@stamhoofd/scss/base/text-styles' as *;
+
+// The heading has its font outside the main of a view too, such as in an STSection
+h1 {
+    @extend %style-title-1;
+
+    &.larger {
+        @extend %style-navigation-title;
+    }
+}
+
+h2 {
+    @extend %style-title-2;
+
+    &.larger {
+        @extend %style-title-2-larger;
+    }
+}
+
+h3 {
+    @extend %style-title-3;
+}
+
 .title-suffix {
     margin-inline-start: 5px;
 }
