@@ -60,6 +60,8 @@ Please check our [README.md](https://github.com/stamhoofd/stamhoofd)
 
 [Encrypting data for security keys (@stamhoofd/encryption)](../shared/encryption/README.md)
 
+[Encrypting and decrypting data for security keys in the browser](../frontend/shared/components/src/security-keys/README.md)
+
 [Observability in Stamhoofd: choosing between logs, traces and metrics](observability.md)
 
 [OpenTelemetry decorators](../packages/common/opentelemetry-decorators/README.md)
