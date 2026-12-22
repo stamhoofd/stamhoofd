@@ -61,6 +61,7 @@ test('selects when the row is clicked next to the text, but not through the cont
 
     click(rows[1].querySelector('.middle')!);
     expect(selected.value).toBe('date');
+    expect(document.activeElement).toBe(rows[1].querySelector('input[type="radio"]'));
 
     click(screen.getByTestId('footer-open').element());
     expect(selected.value).toBe('open');
@@ -82,6 +83,21 @@ test('only shows the content of the selected row, and always the footer below it
 
     const content = screen.getByTestId('content-date').element().getBoundingClientRect();
     expect(screen.getByTestId('footer-date').element().getBoundingClientRect().top).toBeGreaterThanOrEqual(content.bottom);
+});
+
+test('keeps the selection and its content when the parent refuses a click on another row', async () => {
+    const item = (value: string, title: string) => h(STRadioListItem<string>, { value, title, 'name': 'status', 'modelValue': 'closed', 'onUpdate:modelValue': () => {} }, {
+        default: () => h('div', { 'data-testid': `content-${value}` }, 'Voorwaarden'),
+    });
+    // Inside a link, which is no control of the rows themselves
+    const screen = render(() => h('a', [item('closed', 'Gesloten'), item('open', 'Open')]));
+    const radio = (name: string) => screen.getByRole('radio', { name, exact: true }).element() as HTMLInputElement;
+
+    click(screen.container.querySelectorAll('.st-radio-list-item .middle')[1]);
+    await expect.poll(() => radio('Open').checked).toBe(false);
+    await expect.poll(() => radio('Gesloten').checked).toBe(true);
+    await expect.element(screen.getByTestId('content-closed')).toBeVisible();
+    expect(screen.container.querySelector('[data-testid="content-open"]')).toBeNull();
 });
 
 test('moves the selection with the arrow keys between rows with the same name', async () => {

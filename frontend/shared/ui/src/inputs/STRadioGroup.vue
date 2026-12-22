@@ -1,5 +1,5 @@
 <template>
-    <div class="st-radio-group" role="radiogroup" :aria-label="label">
+    <div class="st-radio-group" :role="label ? 'radiogroup' : undefined" :aria-label="label">
         <slot />
     </div>
 </template>
@@ -9,7 +9,7 @@ import { useId } from 'vue';
 import { provideRadioGroup } from './useRadioGroup.ts';
 
 defineProps<{
-    /** Accessible name of the question, already translated. Set it when no visible title is linked to the group. */
+    /** Accessible name of the question, already translated. With it, the group is announced as a `radiogroup`. */
     label?: string;
 }>();
 

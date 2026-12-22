@@ -116,12 +116,13 @@ still chooses the selected row. After Enter, the next view of the sheet shows it
 `STRadio` keeps the markup of `Radio` and compares its `value` with the model like a native radio with `v-model`. The
 input is no longer hidden, so it is reachable with Tab, selects with space and shows the same focus ring as
 `STCheckbox`. On touch screens the circle is 22 px instead of 18 px. Give the radios of one question the same `name`,
-or put them in an `STRadioGroup`, which names them: Tab then stops once at the question and the arrow keys move the
+or put them in an `STRadioGroup`, which names them (and is a `radiogroup` when it gets a `label`): Tab then stops once at the question and the arrow keys move the
 selection. Radios without a name are separate tab stops.
 
 Use `STRadioListItem` for a choice between rows in an `STList`, instead of an `STListItem` with `element-name="label"`
 and a `Radio` in its left slot. The whole row selects, except the controls in its slots, so those no longer need
-`@click.stop.prevent`. The default slot only shows while the row is selected.
+`@click.stop.prevent`. The default slot only shows while the row is selected. Unlike a label row it has no hover
+background, and `STCheckboxListItem` only toggles on its checkbox and text.
 
 ```vue
 <STList>

@@ -25,7 +25,7 @@
 </template>
 
 <script setup lang="ts" generic="T">
-import { onMounted, onUpdated, ref, useId, useTemplateRef } from 'vue';
+import { computed, useId, useTemplateRef } from 'vue';
 import { usePressed } from '../hooks/usePressed.ts';
 import STListItem from '../layout/STListItem.vue';
 import STSecondaryText from '../typography/STSecondaryText.vue';
@@ -63,13 +63,8 @@ defineSlots<{
 const inputId = useId();
 const radio = useTemplateRef('radio');
 
-// STRadio compares like a native radio, so ask it instead of comparing here
-const selected = ref(false);
-function updateSelected() {
-    selected.value = radio.value?.isSelected() ?? false;
-}
-onMounted(updateSelected);
-onUpdated(updateSelected);
+// STRadio compares the value with the model like a native radio, so ask it instead of comparing here
+const selected = computed(() => radio.value?.isSelected ?? false);
 
 /** Controls keep their own clicks: the radio and its text select without help, the ones in the slots do something else. */
 const controls = 'a, button, input, select, textarea, label, [role="button"], [contenteditable]';
@@ -79,17 +74,23 @@ function isRadioOrText(control: Element) {
     return input?.id === inputId;
 }
 
+/** The control of this row that was clicked or pressed, if any. A row inside a link or label is not one. */
+function findControl(event: Event) {
+    const control = (event.target as Element).closest(controls);
+    return control && (event.currentTarget as Element).contains(control) ? control : null;
+}
+
 // The whole row shows as pressed and selects, except on the controls in the slots
 const { pressed, onPointerdown } = usePressed((event) => {
-    const control = (event.target as Element).closest(controls);
+    const control = findControl(event);
     return !props.disabled && (!control || isRadioOrText(control));
 });
 
 function onClick(event: MouseEvent) {
-    if (props.disabled || event.defaultPrevented || (event.target as Element).closest(controls)) {
+    if (props.disabled || event.defaultPrevented || findControl(event)) {
         return;
     }
-    model.value = props.value;
+    radio.value?.select();
 }
 </script>
 
