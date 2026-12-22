@@ -13,7 +13,7 @@
         </STInputBox>
 
         <STInputBox error-fields="description" :error-box="errors.errorBox" :title="$t(`%6o`)">
-            <textarea v-model="description" class="input" type="text" autocomplete="off" :placeholder="$t(`%14p`)" />
+            <textarea v-model="description" class="input" autocomplete="off" :placeholder="$t(`%14p`)" />
         </STInputBox>
         <p class="style-description-small">
             {{ $t('%Sg') }}

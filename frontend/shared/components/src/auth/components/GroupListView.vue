@@ -16,7 +16,7 @@
                     {{ group.category }}
                 </h2>
                 <STList>
-                    <STListItem v-for="item of group.items" :key="item">
+                    <STListItem v-for="(item, index) of group.items" :key="index">
                         <h2 class="style-title-list">
                             {{ item.title }}
                         </h2>

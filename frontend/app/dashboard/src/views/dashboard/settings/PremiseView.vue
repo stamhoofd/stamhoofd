@@ -10,7 +10,7 @@
             </STInputBox>
 
             <STInputBox :title="$t('%6o')" error-fields="description" :error-box="errors.errorBox" class="max">
-                <textarea id="premise-description" v-model="description" class="input" type="text" :placeholder="$t('%3r')" autocomplete="off" />
+                <textarea id="premise-description" v-model="description" class="input" :placeholder="$t('%3r')" autocomplete="off" />
             </STInputBox>
 
             <AddressInput v-model="address" :title="$t('%Cn')" :validator="errors.validator" :required="true" :link-country-to-locale="true" error-fields="address" />

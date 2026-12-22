@@ -30,6 +30,7 @@
 
 <script lang="ts" setup>
 import type { ErrorBox } from '@stamhoofd/components/errors/ErrorBox';
+import Logo from '@stamhoofd/components/icons/Logo.vue';
 
 defineProps<{
     errorBox: ErrorBox | null;

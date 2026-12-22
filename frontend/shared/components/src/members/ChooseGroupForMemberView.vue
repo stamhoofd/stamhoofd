@@ -1,5 +1,5 @@
 <template>
-    <SearchOrganizationView v-if="!selectedOrganization" :member="member" :select-organization="addOrganization" :title="searchOrganizationTitle" />
+    <SearchOrganizationView v-if="!selectedOrganization" :select-organization="addOrganization" :title="searchOrganizationTitle" />
     <div v-else class="st-view">
         <STNavigationBar :title="member.patchedMember.name" />
 

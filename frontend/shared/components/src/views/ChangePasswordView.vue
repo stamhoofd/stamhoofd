@@ -17,7 +17,7 @@
             <input id="confirm-password" v-model="passwordRepeat" enterkeyhint="go" class="input" autocomplete="new-password" type="password" :placeholder="$t(`%WX`)">
         </STInputBox>
 
-        <PasswordStrength v-model="password" />
+        <PasswordStrength :model-value="password" />
     </SaveView>
 </template>
 

@@ -41,9 +41,9 @@
         </STInputBox>
         <AddressInput v-else-if="answer.settings.type === RecordType.Address" v-model="addressValue" :title="label.toString()" :required="required" :validator="errors.validator" :nullable="true" />
         <PhoneInput v-else-if="answer.settings.type === RecordType.Phone" v-model="textValue" :placeholder="inputPlaceholder.toString()" :title="label.toString()" :required="required" :validator="errors.validator" :nullable="true" />
-        <EmailInput v-else-if="answer.settings.type === RecordType.Email" v-model="textValue" :placeholder="inputPlaceholder" :title="label.toString()" :required="required" :validator="errors.validator" :nullable="true" />
+        <EmailInput v-else-if="answer.settings.type === RecordType.Email" v-model="textValue" :placeholder="inputPlaceholder.toString()" :title="label.toString()" :required="required" :validator="errors.validator" :nullable="true" />
         <STInputBox v-else-if="answer.settings.type === RecordType.Date" :title="label.toString()" error-fields="input" :error-box="errors.errorBox">
-            <DateSelection v-model="dateValue" :required="required" :validator="validator" :placeholder="inputPlaceholder.toString()" />
+            <DateSelection v-model="dateValue" :required="required" :placeholder="inputPlaceholder.toString()" />
         </STInputBox>
         <PriceInputBox v-else-if="answer.settings.type === RecordType.Price" v-model="priceValue" :title="label.toString()" error-fields="input" :error-box="errors.errorBox" :required="required" :validator="validator" :placeholder="inputPlaceholder.toString()" />
         <ImageInput v-else-if="answer.settings.type === RecordType.Image" v-model="imageValue" :title="label.toString()" :required="required" :validator="errors.validator" :resolutions="record.resolutions" :is-private="true" />
@@ -235,7 +235,7 @@ const textValue = computed({
     get: () => {
         return casted.RecordTextAnswer.value?.value ?? '';
     },
-    set: (value: string) => {
+    set: (value: string | null) => {
         patchAnswer(RecordTextAnswer.patch({
             value,
         }));

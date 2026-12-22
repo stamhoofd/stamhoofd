@@ -36,7 +36,11 @@
 </template>
 
 <script setup lang="ts">
+import type { AnchorHTMLAttributes, HTMLAttributes, LabelHTMLAttributes } from 'vue';
 import { computed, getCurrentInstance } from 'vue';
+
+/** Attributes of the rendered element. Vue cannot derive these because `elementName` is dynamic. */
+type ElementAttributes = Pick<AnchorHTMLAttributes, 'href' | 'target' | 'rel'> & Pick<LabelHTMLAttributes, 'for'> & Pick<HTMLAttributes, 'onPointerdown'>;
 
 defineOptions({
     inheritAttrs: false,
@@ -55,7 +59,7 @@ const props = withDefaults(
          * without a pressed state: `false` still adds the background, so it can fade out.
          */
         pressed?: boolean;
-    }>(),
+    } & /* @vue-ignore */ ElementAttributes>(),
     // default values
     {
         elementName: 'article',

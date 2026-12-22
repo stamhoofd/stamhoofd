@@ -1,9 +1,13 @@
 import { expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import type { Component } from 'vue';
 import { h, ref } from 'vue';
 import STInput from './STInput.vue';
 // After the component, so the global .input rules win every tie with its scoped styles
 import '@stamhoofd/scss/components/inputs.scss';
+
+// With all attributes of an input, the type of STInput is too complex for TypeScript to compare in h()
+const InputComponent = STInput as Component;
 
 function getInput(container: HTMLElement) {
     return container.querySelector('input')!;
@@ -11,7 +15,7 @@ function getInput(container: HTMLElement) {
 
 test('updates the model while typing and shows a new model value', async () => {
     const value = ref('Lisa');
-    const screen = render(() => h(STInput, {
+    const screen = render(() => h(InputComponent, {
         'label': 'Naam',
         'modelValue': value.value,
         'onUpdate:modelValue': (newValue: string) => {
@@ -102,7 +106,7 @@ test('the borderless variant also hides the error ring of a focused invalid fiel
 
 test('exposes focus', async () => {
     const field = ref<InstanceType<typeof STInput>>();
-    const screen = render(() => h(STInput, { ref: field }));
+    const screen = render(() => h(InputComponent, { ref: field }));
 
     field.value!.focus();
     expect(document.activeElement).toBe(getInput(screen.container));

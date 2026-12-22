@@ -61,7 +61,7 @@
 
         <STList>
             <STListItem>
-                <Checkbox v-model="preventSelfAssignment" :locked="inheritedFinancialSupport?.preventSelfAssignment">
+                <Checkbox v-model="preventSelfAssignment" :disabled="inheritedFinancialSupport?.preventSelfAssignment">
                     {{ $t('%j3') }}
                 </Checkbox>
 

@@ -7,14 +7,14 @@
         <button v-if="!patchedProduct.uitpasEvent && atLeastOneUitpasSocialTariff && uitpasFeature && organization.meta.uitpasClientCredentialsStatus === UitpasClientCredentialsStatus.Ok" type="button" class="warning-box with-button selectable" @click="openUitpasEventSearch()">
             {{ $t('%1Bx') }}
 
-            <span class="button text" type="button">
+            <span class="button text">
                 {{ $t('%1By') }}
             </span>
         </button>
         <button v-else-if="patchedProduct.uitpasEvent && atLeastOneUitpasSocialTariff && uitpasFeature && organization.meta.uitpasClientCredentialsStatus !== UitpasClientCredentialsStatus.Ok" type="button" class="error-box with-button selectable" @click="openUitpasSettings()">
             {{ UitpasClientCredentialsStatusHelper.getName(organization.meta.uitpasClientCredentialsStatus) }}
 
-            <span class="button text" type="button">
+            <span class="button text">
                 {{ $t('%1Bz') }}
             </span>
         </button>
@@ -50,7 +50,7 @@
         </div>
 
         <STInputBox v-if="showDescription" error-fields="description" :error-box="errorBox" class="max" :title="$t(`%6o`)">
-            <textarea v-model="description" class="input" type="text" autocomplete="off" enterkeyhint="next" :placeholder="$t(`%U1`)" />
+            <textarea v-model="description" class="input" autocomplete="off" enterkeyhint="next" :placeholder="$t(`%U1`)" />
         </STInputBox>
 
         <template v-if="isTicket">

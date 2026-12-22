@@ -16,8 +16,9 @@
     </STInputBox>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends number | null">
 import { SimpleError } from '@stamhoofd/common-errors';
+import type { Ref } from 'vue';
 import { computed, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import { useErrors } from '../errors/useErrors';
@@ -64,7 +65,8 @@ const props = withDefaults(defineProps<{
 const numberInput = useNumberInput(computed(() => ({ ...props, fractionDigits: props.floatingPoint ? 2 : 0, roundFractionDigits: null })));
 
 const errors = useErrors({ validator: props.validator });
-const model = defineModel<number | null>({ default: null });
+// Generic: only becomes null when the field is not required
+const model = defineModel<T>({ default: null as any }) as Ref<number | null>;
 
 watch(model, validate);
 

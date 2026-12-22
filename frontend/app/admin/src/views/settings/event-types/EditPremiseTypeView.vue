@@ -13,7 +13,7 @@
         </div>
 
         <STInputBox :title="$t('%6o')" error-fields="description" :error-box="errors.errorBox" class="max">
-            <textarea v-model="description" class="input" type="text" :placeholder="$t('%5r')" autocomplete="off" />
+            <textarea v-model="description" class="input" :placeholder="$t('%5r')" autocomplete="off" />
         </STInputBox>
 
         <hr>

@@ -15,7 +15,7 @@
     />
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends Date | null">
 // A date field with a calendar. Wraps STDateInput from `@stamhoofd/ui` and works with a `Date` in the time zone of Formatter.
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
@@ -24,11 +24,12 @@ import STDateInput from '@stamhoofd/ui/inputs/STDateInput.vue';
 import { useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
 import { Formatter } from '@stamhoofd/utility';
 import { DateTime } from 'luxon';
-import type { ComputedRef } from 'vue';
+import type { ComputedRef, Ref } from 'vue';
 import { computed, nextTick, onBeforeUnmount, useTemplateRef } from 'vue';
 import DateSelectionView from '../overlays/DateSelectionView.vue';
 
-const model = defineModel<Date | null>({ default: null });
+// Generic: only becomes null when the field is not required
+const model = defineModel<T>({ default: null as any }) as Ref<Date | null>;
 
 const props = withDefaults(defineProps<{
     required?: boolean;

@@ -31,13 +31,14 @@
     </STList>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends PropertyFilter | null">
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { isEqualFilter, PropertyFilter } from '@stamhoofd/structures';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import STCheckboxListItemDropdown from '@stamhoofd/ui/inputs/STCheckboxListItemDropdown.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
+import type { Ref } from 'vue';
 import { computed, shallowReactive, shallowRef, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsInput from '../errors/STErrorsInput.vue';
@@ -55,7 +56,8 @@ import type { UIFilterBuilder } from './UIFilter';
  * When a question or questionnaire is asked: the checkboxes “Enkel voor sommige leden” and “Optioneel”, with their
  * conditions as pills.
  */
-const model = defineModel<PropertyFilter | null>({ required: true });
+// Generic: only becomes null when there is a defaultConfiguration
+const model = defineModel<T>({ required: true }) as Ref<PropertyFilter | null>;
 const props = withDefaults(defineProps<{
     builder: UIFilterBuilder;
     /** Shows “Optioneel”. Without it, requiredWhen stays as it is. */

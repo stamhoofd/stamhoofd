@@ -60,7 +60,7 @@
                 </span>
             </button>
 
-            <p v-if="email.failedCount > 0" class="error-box selectable" type="button" @click="navigate(Routes.Failed)">
+            <p v-if="email.failedCount > 0" class="error-box selectable" @click="navigate(Routes.Failed)">
                 <span v-if="email.failedCount === 1">
                     {{ $t('%1Eb') }}
                 </span>
@@ -72,7 +72,7 @@
                 </span>
             </p>
 
-            <p v-if="email.softFailedCount > 0" class="warning-box selectable" type="button" @click="navigate(Routes.Failed)">
+            <p v-if="email.softFailedCount > 0" class="warning-box selectable" @click="navigate(Routes.Failed)">
                 <span v-if="email.softFailedCount === 1">
                     {{ $t('%1Ec') }}
                 </span>

@@ -11,7 +11,7 @@
                         {{ $t('%eH') }}
                     </template>
                 </button>
-                <BackButton v-else-if="canPop" @click="pop">
+                <BackButton v-else-if="canPop" @click="pop()">
                     {{ backHint || $t('%Vz') }}
                 </BackButton>
             </template>

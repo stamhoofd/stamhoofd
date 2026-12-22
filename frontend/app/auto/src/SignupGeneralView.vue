@@ -2,10 +2,6 @@
     <LoadingViewTransition>
         <form v-if="!loadingRegisterCode" id="signup-general-view" ref="formEl" class="st-view" :class="{complete: isComplete}" data-testid="signup-form" @submit.prevent="goNext">
             <STNavigationBar title="Registreren">
-                <template #left>
-                    <BackButton @click="onPop" />
-                </template>
-
                 <template #right>
                     <button v-if="isComplete" type="button" class="button text selected" @click.prevent="goNext">
                         Volgende
@@ -109,11 +105,10 @@
 </template>
 
 <script lang="ts" setup>
-import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { errorDiagnostics, isSimpleError, isSimpleErrors, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
-import { ComponentWithProperties, useCanDismiss, useCanPop, useDismiss, usePop, useShow } from '@stamhoofd/browser-navigation';
+import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import bikeIllustration from '@stamhoofd/assets/images/illustrations/bike.svg';
 import charityIllustration from '@stamhoofd/assets/images/illustrations/charity.svg';
@@ -133,7 +128,6 @@ import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vu
 import STToolbar from '@stamhoofd/components/navigation/STToolbar.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
-import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
@@ -169,10 +163,6 @@ const formEl = useTemplateRef<HTMLElement>('formEl');
 const name = ref('');
 const errors = useErrors();
 const show = useShow();
-const dismiss = useDismiss();
-const canPop = useCanPop();
-const canDismiss = useCanDismiss();
-const pop = usePop();
 const owner = useRequestOwner();
 
 const address = ref<Address | null>(null);
@@ -268,21 +258,6 @@ watch(formEl, (el) => {
 });
 
 const isComplete = computed(() => name.value.length > 2 && address.value !== null && type.value !== null && address.value.city.length >= 3);
-
-function onPop() {
-    if (canPop.value) {
-        pop()?.catch(reportCaughtException('browser.navigation.pop'));
-    }
-    if (canDismiss.value) {
-        dismiss().catch(reportCaughtException('browser.navigation.dismiss'));
-    } else if (window.history.length > 1) {
-        // Go back using the history API
-        window.history.back();
-    } else {
-        // Go to marketing site
-        window.location.href = 'https://' + LocalizedDomains.marketing;
-    }
-}
 
 async function loadRegisterCode() {
     if (props.initialRegisterCode) {

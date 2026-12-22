@@ -1,7 +1,7 @@
 <template>
     <LoadingViewTransition>
         <div v-if="!loading" class="st-view ticket-view">
-            <STNavigationBar v-if="!$isMobile" :large="!true" :sticky="false">
+            <STNavigationBar v-if="!$isMobile" :large="!true">
                 <template #left>
                     <OrganizationLogo :organization="organization" />
                 </template>

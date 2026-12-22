@@ -26,7 +26,7 @@
     </STInputBox>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends string | null">
 import { SimpleError } from '@stamhoofd/common-errors';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { countryCodes, CountryHelper } from '@stamhoofd/structures';
@@ -34,6 +34,7 @@ import type { CountryCode } from '@stamhoofd/types/Country';
 import { Country } from '@stamhoofd/types/Country';
 import { DataValidator } from '@stamhoofd/utility';
 import { AsYouType, parsePhoneNumber } from 'libphonenumber-js/max';
+import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import { useErrors } from '../errors/useErrors';
@@ -66,7 +67,8 @@ const props = withDefaults(
 );
 
 const errors = useErrors({ validator: props.validator });
-const model = defineModel<string | null>({ required: true });
+// Generic: only becomes null when the field is not required or nullable
+const model = defineModel<T>({ required: true }) as Ref<string | null>;
 
 useValidation(errors.validator, validate);
 

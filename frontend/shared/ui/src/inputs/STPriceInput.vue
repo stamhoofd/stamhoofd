@@ -1,5 +1,5 @@
 <template>
-    <STNumberInput ref="input" v-bind="numberProps" v-model="model" :suffix="currency" :fraction-digits="4" :round-fraction-digits="2">
+    <STNumberInput ref="input" v-bind="numberProps" v-model="numberModel" :suffix="currency" :fraction-digits="4" :round-fraction-digits="2">
         <template v-if="$slots.right" #right>
             <slot name="right" />
         </template>
@@ -7,6 +7,7 @@
 </template>
 
 <script lang="ts" setup generic="T extends number | null">
+import type { Ref } from 'vue';
 import { computed, useTemplateRef } from 'vue';
 import STNumberInput from './STNumberInput.vue';
 
@@ -51,6 +52,8 @@ defineSlots<{
 const model = defineModel<T>('modelValue', {
     required: true,
 });
+// Only becomes null when the field is not required, and then T includes null
+const numberModel = model as Ref<number | null>;
 
 // Everything except currency, which becomes the suffix
 const numberProps = computed(() => ({

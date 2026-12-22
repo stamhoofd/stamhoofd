@@ -242,7 +242,7 @@ const severeDisability = computed({
 });
 
 function isParentSelected(parent: Parent) {
-    return parent.isMemberTaxDependent;
+    return parent.isMemberTaxDependent ?? false;
 }
 function setParentSelected(parent: Parent, selected: boolean) {
     if (selected === isParentSelected(parent)) {

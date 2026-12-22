@@ -626,7 +626,7 @@ const creditor = computed({
 
 const iban = computed({
     get: () => patchedPayment.value.transferSettings?.iban ?? '',
-    set: (iban: string) => {
+    set: (iban: string | null) => {
         addPatch({
             transferSettings: TransferSettings.patch({
                 iban,

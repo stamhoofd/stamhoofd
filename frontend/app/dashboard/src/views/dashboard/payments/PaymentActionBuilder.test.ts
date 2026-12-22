@@ -20,7 +20,7 @@ function usePaymentTable(refund = false) {
     const request = vi.fn(async (_options: { body: PatchableArrayAutoEncoder<Payment> }) => ({ data: [] }));
     const context = shallowRef({ authenticatedServer: { request } } as unknown as SessionContext);
     const present = vi.fn<(options: { components: { properties: { promise: () => Promise<{ properties: { payments: PaymentGeneral[] } }> } }[] }) => Promise<void>>();
-    const table = reactive(new TableObjectFetcher<PaymentGeneral>({
+    const table = reactive<object>(new TableObjectFetcher<PaymentGeneral>({
         objectFetcher: getPaymentsObjectFetcher(context, { fetch, fetchCount: async () => 1 }),
     })) as TableObjectFetcher<PaymentGeneral>;
     table.totalFilteredCount = 120;

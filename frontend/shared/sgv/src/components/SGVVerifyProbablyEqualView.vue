@@ -2,8 +2,6 @@
     <div class="st-view">
         <STNavigationBar
             :title="$t('%1A4')"
-            :dismiss="canDismiss"
-            :pop="canPop"
         />
 
         <main>
@@ -71,8 +69,6 @@
 <script setup lang="ts">
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import {
-    useCanDismiss,
-    useCanPop,
     useDismiss,
 } from '@stamhoofd/browser-navigation';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
@@ -92,8 +88,6 @@ const props = defineProps<{
 
 const didVerify = ref(false);
 const dismiss = useDismiss();
-const canDismiss = useCanDismiss();
-const canPop = useCanPop();
 
 function cancel() {
     dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));

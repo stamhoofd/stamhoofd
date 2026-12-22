@@ -25,7 +25,7 @@
     </LoadingBoxTransition>
 </template>
 
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends string[] | null">
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
@@ -52,7 +52,8 @@ const props = withDefaults(
         addButtonText: null,
     },
 );
-const model = defineModel<string[] | null>({ required: true });
+// Generic: never becomes null
+const model = defineModel<T>({ required: true }) as Ref<string[] | null>;
 const fetcher = useGroupsObjectFetcher();
 const groups = ref<null | Group[]>(null) as Ref<null | Group[]>;
 

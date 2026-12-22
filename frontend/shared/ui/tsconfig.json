@@ -10,6 +10,7 @@
         "../../stamhoofd.d.ts",
         "../../vite.d.ts",
         "../../svg.d.ts",
+        "../../html-attributes.d.ts",
         "*.ts",
         ".storybook/*.ts",
         "tests/*.ts",

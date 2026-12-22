@@ -8,7 +8,7 @@
 
         <STInputBox v-if="isNew" error-fields="type" :error-box="errors.errorBox" :title="$t(`%Kz`)">
             <LoadingButton :loading="loadingHtml || loadingXml">
-                <Dropdown v-model="editingType" error-fields="type">
+                <Dropdown v-model="editingType">
                     <option :value="null" disabled>
                         {{ $t('%1Fq') }}
                     </option>
@@ -49,7 +49,7 @@
                     {{ $t('%4B') }}
                 </p>
 
-                <MultiSelectInput v-for="field of category.getAllRecords().filter(r => isDocumentFieldEditable(r))" :key="field.id" class="max" :title="field.name" :error-fields="field.id" :error-box="errors.errorBox" :model-value="getLinkedFields(field)" :choices="getLinkedFieldsChoices(field)" :placeholder="$t(`%L1`)" @update:model-value="setLinkedFields(field, $event)" />
+                <MultiSelectInput v-for="field of category.getAllRecords().filter(r => isDocumentFieldEditable(r))" :key="field.id" class="max" :title="field.name.toString()" :error-fields="field.id" :error-box="errors.errorBox" :model-value="getLinkedFields(field)" :choices="getLinkedFieldsChoices(field)" :placeholder="$t(`%L1`)" @update:model-value="setLinkedFields(field, $event)" />
             </div>
 
             <hr>

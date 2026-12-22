@@ -17,11 +17,12 @@
     </STInputBox>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends string | null">
 import type { ErrorBox } from '#errors/ErrorBox';
 import { useErrors } from '#errors/useErrors';
 import { useValidation } from '#errors/useValidation';
 import type { Validator } from '#errors/Validator';
+import type { Ref } from 'vue';
 import { onMounted, ref, watch } from 'vue';
 import STInputBox from './STInputBox.vue';
 
@@ -58,7 +59,8 @@ const props = withDefaults(defineProps<{ title?: string; validator?: Validator |
 });
 
 const visible = ref(false);
-const model = defineModel<string | null>({ default: null });
+// Generic: only becomes null when the field is not required or nullable
+const model = defineModel<T>({ default: null as any }) as Ref<string | null>;
 const passwordRaw = ref('');
 
 const errors = useErrors({ validator: props.validator });

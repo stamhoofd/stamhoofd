@@ -33,7 +33,7 @@ const isMobile = useIsMobile();
 /** Whether the checkbox is on. The dropdown only shows while it is. */
 const model = defineModel<boolean>({ default: false });
 /** The value of the chosen option. */
-const choice = defineModel<T>('choice');
+const choice = defineModel<T>('choice', { required: true });
 
 withDefaults(defineProps<{
     /** Already translated. Clicking it toggles the checkbox. */

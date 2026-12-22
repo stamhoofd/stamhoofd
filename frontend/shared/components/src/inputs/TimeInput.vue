@@ -5,10 +5,11 @@
     </STInputBox>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends Date | null">
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 import { DateTime } from 'luxon';
+import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import { useErrors } from '../errors/useErrors';
@@ -30,7 +31,8 @@ withDefaults(defineProps<{
     autocomplete: '',
 });
 
-const model = defineModel<Date | null>({ required: true });
+// Generic: never becomes null
+const model = defineModel<T>({ required: true }) as Ref<Date | null>;
 
 const timeRawCache = ref(formatDate(model.value));
 

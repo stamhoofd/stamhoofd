@@ -7,9 +7,10 @@
     </STInputBox>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends string | null">
 import { SimpleError } from '@stamhoofd/common-errors';
 import { DataValidator } from '@stamhoofd/utility';
+import type { Ref } from 'vue';
 import { ref, useTemplateRef, watch } from 'vue';
 
 import { ErrorBox } from '../errors/ErrorBox';
@@ -22,7 +23,8 @@ defineOptions({
     inheritAttrs: false,
 });
 
-const model = defineModel<string | null>({ required: true });
+// Generic: only becomes null when the field is not required or nullable
+const model = defineModel<T>({ required: true }) as Ref<string | null>;
 
 const props = withDefaults(defineProps<{
     title?: string;

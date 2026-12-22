@@ -5,9 +5,10 @@
     </STInputBox>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends number | null">
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
+import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import { useErrors } from '../errors/useErrors';
@@ -32,7 +33,8 @@ const props = withDefaults(defineProps<{
     autocomplete: '',
 });
 
-const model = defineModel<number | null>({ default: null, set: (value: number | null) => {
+// Generic: only becomes null when the field is not required
+const model: Ref<number | null> = defineModel<T>({ default: null as any, set: (value: any) => {
     // prevent emitting null if required
     if (props.required && value === null) {
         return model.value;

@@ -27,7 +27,7 @@
 </template>
 
 <script lang="ts" setup>
-import { onMounted, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 
 const model = defineModel<number>({ default: 0 });
 
@@ -57,7 +57,13 @@ let dragging = false;
 const slider = useTemplateRef<HTMLElement>('slider');
 const handle = useTemplateRef<HTMLElement>('handle');
 
-const internalValue = model;
+const internalValue = computed({
+    get: (): number | '' => model.value,
+    // An empty field gives '', which updateSlider corrects to a number when the input changes
+    set: (value: number | '') => {
+        model.value = value as number;
+    },
+});
 
 onMounted(() => {
     updateSlider();
@@ -131,7 +137,7 @@ function getHandleWidth() {
 
 function getHandleX() {
     const handleWidth = getHandleWidth();
-    return ((internalValue.value - min.value) / (max.value - min.value)) * (getWidth() - handleWidth) + handleWidth / 2;
+    return ((model.value - min.value) / (max.value - min.value)) * (getWidth() - handleWidth) + handleWidth / 2;
 }
 
 function getHandleOffset(event: Event) {

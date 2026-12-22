@@ -14,7 +14,7 @@
                 </p>
 
                 <template #right>
-                    <span class="button icon download" type="button" />
+                    <span class="button icon download" />
                 </template>
             </STListItem>
         </STList>

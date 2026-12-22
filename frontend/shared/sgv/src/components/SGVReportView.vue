@@ -2,8 +2,6 @@
     <div class="st-view">
         <STNavigationBar
             :title="$t('%1ZS')"
-            :dismiss="canDismiss"
-            :pop="canPop"
         />
 
         <main>
@@ -130,8 +128,6 @@
 <script setup lang="ts">
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import {
-    useCanDismiss,
-    useCanPop,
     useDismiss,
 } from '@stamhoofd/browser-navigation';
 import STList from '@stamhoofd/components/layout/STList.vue';
@@ -146,8 +142,6 @@ import { getLidFuncties, getLidName } from '../SGVSyncReport';
 defineProps<{ report: SGVSyncReport }>();
 
 const dismiss = useDismiss();
-const canDismiss = useCanDismiss();
-const canPop = useCanPop();
 
 /** Unwraps member-specific errors while preserving human-readable SimpleError messages for the report. */
 function getErrorMessage(error: Error): string {

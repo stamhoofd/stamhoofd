@@ -126,7 +126,7 @@ const invoicesEnabled = computed(() => selectedOrganization.value?.meta.invoices
 const hasChanges = computed(() => name.value !== '' || description.value !== '' || price.value !== 0);
 
 const createdAt = ref(new Date());
-const dueAt = ref(null);
+const dueAt = ref<Date | null>(null);
 
 const balanceItem = computed(() => BalanceItem.create({
     unitPrice: price.value,

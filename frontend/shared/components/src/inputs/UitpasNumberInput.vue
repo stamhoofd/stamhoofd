@@ -28,9 +28,10 @@
     </STInputBox>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends string | null">
 import { SimpleError } from '@stamhoofd/common-errors';
 import { DataValidator } from '@stamhoofd/utility';
+import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import { useErrors } from '../errors/useErrors';
@@ -63,7 +64,8 @@ const props = withDefaults(
 );
 
 const errors = useErrors({ validator: props.validator });
-const model = defineModel<string | null>({ required: true });
+// Generic: only becomes null when the field is not required or nullable
+const model = defineModel<T>({ required: true }) as Ref<string | null>;
 const emits = defineEmits<{ (e: 'update:hasErrors', value: boolean): void }>();
 
 useValidation(errors.validator, validate);

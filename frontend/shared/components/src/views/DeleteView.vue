@@ -11,7 +11,7 @@
         <hr>
 
         <STErrorsDefault :error-box="errors.errorBox" />
-        <Checkbox v-model="isConfirm" error-fields="isConfirm">
+        <Checkbox v-model="isConfirm">
             {{ checkboxText }}
         </Checkbox>
     </SaveView>

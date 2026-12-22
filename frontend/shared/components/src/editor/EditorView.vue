@@ -2,7 +2,7 @@
     <form class="editor-view st-view" novalidate @submit.prevent="$emit('save')">
         <STNavigationBar :title="title" :disable-dismiss="true" :disable-pop="true">
             <template #left>
-                <BackButton v-if="canPop" @click="pop" />
+                <BackButton v-if="canPop" @click="pop()" />
                 <template v-else-if="$isMobile || $isPhone">
                     <button v-if="$isAndroid || $isIOS" class="button icon close" type="button" @click="pop()" />
                     <button v-else class="button text selected unbold" type="button" @click="pop()">
@@ -78,7 +78,7 @@
                     <button v-tooltip="$t('%aB')" class="button icon hr" type="button" @click="editor.chain().focus().setHorizontalRule().run()" @mousedown.stop />
                     <button v-tooltip="$t('%aC')" class="button icon link" type="button" :class="{ 'enabled': editor.isActive('link') }" @click.prevent="openLinkEditor()" @mousedown.stop />
                     <UploadButton :resolutions="imageResolutions" @update:model-value="insertImage" @mousedown.stop>
-                        <div v-tooltip="$t('%aD')" class="button icon image" type="button" />
+                        <div v-tooltip="$t('%aD')" class="button icon image" />
                     </UploadButton>
                     <slot name="buttons" />
                 </div>
@@ -97,7 +97,7 @@
             <button v-tooltip="$t('%aB')" class="button icon hr" type="button" @click="editor.chain().focus().setHorizontalRule().run()" @mousedown.stop />
             <button v-tooltip="$t('%aC')" class="button icon link" type="button" :class="{ 'enabled': editor.isActive('link') }" @click="openLinkEditor()" @mousedown.stop />
             <UploadButton :resolutions="imageResolutions" @update:model-value="insertImage" @mousedown.prevent>
-                <div v-tooltip="$t('%aD')" class="button icon image" type="button" />
+                <div v-tooltip="$t('%aD')" class="button icon image" />
             </UploadButton>
             <slot name="buttons" />
         </STButtonToolbar>
@@ -183,6 +183,8 @@ const props = withDefaults(
         emailBlock: false,
     },
 );
+
+defineEmits(['save']);
 
 function smartVariablesFor(replacements: Replacement[]) {
     return EditorSmartVariable.forReplacements(replacements);

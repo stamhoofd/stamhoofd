@@ -15,11 +15,7 @@
                 <STInputBox title="Wat wil je organiseren?" class="max">
                     <div class="style-input-box list-input-box">
                         <STList class="illustration-list">
-                            <ModuleListItem v-for="m of allModules" :key="m" v-model="module" :selectable="true" :module="m" @click="module = m;">
-                                <template #right>
-                                    <span class="icon arrow-right-small gray" />
-                                </template>
-                            </ModuleListItem>
+                            <ModuleListItem v-for="m of allModules" :key="m" v-model="module" :selectable="true" :module="m" @click="module = m;" />
                         </STList>
                     </div>
                 </STInputBox>

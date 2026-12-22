@@ -95,6 +95,8 @@ const attrs = withDefaults(
     { ...SaveViewDefaults, columns: true },
 );
 
+defineEmits(['save', 'delete']);
+
 const categories = ref([]) as Ref<CategorizedViewCategory[]>;
 const visibleCategories = ref([]) as Ref<CategorizedViewCategory[]>;
 const categoryRows = useTemplateRef('categoryRows');

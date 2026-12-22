@@ -7,7 +7,7 @@
                     <option :disabled="required" :value="null">
                         {{ $t('%dS') }}
                     </option>
-                    <option v-for="day in 31" :key="day" :value="day" autocomplete="bday-day">
+                    <option v-for="day in 31" :key="day" :value="day">
                         {{ day }}
                     </option>
                 </select>
@@ -18,7 +18,7 @@
                     <option :disabled="required" :value="null">
                         {{ $t('%17f') }}
                     </option>
-                    <option v-for="month in 12" :key="month" :value="month" autocomplete="bday-month">
+                    <option v-for="month in 12" :key="month" :value="month">
                         {{ monthText(month) }}
                     </option>
                 </select>
@@ -29,7 +29,7 @@
                     <option :disabled="required" :value="null">
                         {{ $t('%17g') }}
                     </option>
-                    <option v-for="year in 100" :key="year" :value="currentYear - year + 1" autocomplete="bday-year">
+                    <option v-for="year in 100" :key="year" :value="currentYear - year + 1">
                         {{ currentYear - year + 1 }}
                     </option>
                 </select>
