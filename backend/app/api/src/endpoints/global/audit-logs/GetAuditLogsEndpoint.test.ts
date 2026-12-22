@@ -1,9 +1,17 @@
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, User } from '@stamhoofd/models';
 import { AuditLog, OrganizationFactory, Token, UserFactory } from '@stamhoofd/models';
+import { ObjectDiffer } from '@stamhoofd/object-differ';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { LimitedFilteredRequest, Permissions, SortItemDirection } from '@stamhoofd/structures';
+import {
+    AuditLogPatchItemType,
+    AuditLogReplacement,
+    LimitedFilteredRequest,
+    MemberDetails,
+    Permissions,
+    SortItemDirection,
+} from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { SessionService } from '../../../services/SessionService.js';
@@ -329,6 +337,52 @@ describe('Endpoint.GetAuditLogs', () => {
                     ),
                 ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
             }
+        });
+    });
+
+    describe('Logs that were stored with the security code of a member', () => {
+        const oldCode = 'ABCD1234WXYZ5678';
+        const newCode = 'EFGH1234WXYZ5678';
+
+        async function createSecurityCodeLog(organization: Organization) {
+            const details = MemberDetails.create({ firstName: 'John', securityCode: oldCode });
+            const changed = details.clone();
+            changed.firstName = 'Jane';
+            changed.securityCode = newCode;
+
+            const log = await createLog(organization);
+            log.patchList = ObjectDiffer.diff(details, changed, AuditLogReplacement.key('details'));
+            await log.save();
+
+            const stored = JSON.stringify((await AuditLog.getByID(log.id))!.patchList);
+            expect(stored).toContain(oldCode);
+            expect(stored).toContain(newCode);
+            return log;
+        }
+
+        test.each([
+            ['An organization admin', false],
+            ['A platform admin', true],
+        ])('%s with full access does not receive the code', async (_, isPlatformAdmin) => {
+            const organization = await new OrganizationFactory({}).create();
+            const log = await createSecurityCodeLog(organization);
+            const permissions = Permissions.create({ level: PermissionLevel.Full });
+            const admin = await new UserFactory(
+                isPlatformAdmin
+                    ? { globalPermissions: permissions }
+                    : { organization, permissions },
+            ).create();
+
+            const result = await getLog(organization, admin, log);
+            expect(JSON.stringify(result)).not.toContain(oldCode);
+            expect(JSON.stringify(result)).not.toContain(newCode);
+
+            const code = result.patchList.find((i) => i.key.toKey() === 'details.securityCode');
+            expect(code?.type).toBe(AuditLogPatchItemType.Changed);
+
+            const firstName = result.patchList.find((i) => i.key.toKey() === 'details.firstName');
+            expect(firstName?.oldValue?.value).toBe('John');
+            expect(firstName?.value?.value).toBe('Jane');
         });
     });
 });

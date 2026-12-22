@@ -5,7 +5,17 @@ import { AuditLogReplacement, AuditLogReplacementType, AuditLogType } from '@sta
 
 export const MemberLogger = new ModelLogger(Member, {
     // Skip repeated auto generated fields
-    skipKeys: ['firstName', 'lastName', 'birthDay', 'memberNumber', 'details.lastExternalSync'],
+    skipKeys: [
+        'firstName',
+        'lastName',
+        'birthDay',
+        'memberNumber',
+        'identityHash',
+        'details.lastExternalSync',
+    ],
+
+    // Whoever knows the security code can link the member to their own account
+    sensitiveKeys: ['details.securityCode'],
 
     optionsGenerator: getDefaultGenerator({
         created: AuditLogType.MemberAdded,
