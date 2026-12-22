@@ -60,7 +60,7 @@ const timeRaw = computed({
     },
 });
 
-const errors = useErrors();
+const errors = useErrors({ validator: props.validator });
 
 useValidation(errors.validator, validate);
 

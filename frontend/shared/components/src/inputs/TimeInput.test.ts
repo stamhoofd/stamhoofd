@@ -3,7 +3,9 @@ import { Formatter } from '@stamhoofd/utility';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { defineComponent, h, ref, withModifiers } from 'vue';
+import { userEvent } from 'vitest/browser';
+import { defineComponent, h, nextTick, ref, withModifiers } from 'vue';
+import { Validator } from '../errors/Validator';
 import TimeInput from './TimeInput.vue';
 import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
 
@@ -291,4 +293,80 @@ test('clicking the time input inside a click-preventing option keeps its default
 
     expect(event.defaultPrevented).toBe(false);
     expect(checkbox.checked).toBe(false);
+});
+
+function renderWithParentValidator(modelValue: Date | null) {
+    const validator = new Validator();
+    const model = ref<Date | null>(modelValue);
+    const show = ref(true);
+    const updates: (Date | null)[] = [];
+    render(defineComponent({
+        setup() {
+            return () => show.value
+                ? h(TimeInput, {
+                        validator,
+                        'modelValue': model.value,
+                        'onUpdate:modelValue': (v: Date | null) => {
+                            updates.push(v);
+                            model.value = v;
+                        },
+                    })
+                : null;
+        },
+    }));
+    return { validator, model, show, updates, input: document.querySelector<HTMLInputElement>('input[type="time"]')! };
+}
+
+test('an invalid time fails the validator of the parent', async () => {
+    const { validator, input } = renderWithParentValidator(new Date(2026, 0, 1, 12, 30));
+
+    await userEvent.clear(input);
+
+    expect(await validator.validate()).toBe(false);
+});
+
+test('a valid time passes the validator of the parent', async () => {
+    const { validator, input } = renderWithParentValidator(new Date(2026, 0, 1, 12, 30));
+
+    await userEvent.fill(input, '15:00');
+
+    expect(await validator.validate()).toBe(true);
+});
+
+test('an empty time without a date passes the validator of the parent', async () => {
+    const { validator } = renderWithParentValidator(null);
+
+    expect(await validator.validate()).toBe(true);
+});
+
+test('an untouched time is not written when the parent validates', async () => {
+    const date = new Date(2026, 0, 1, 8, 59, 12, 345);
+    const { validator, model, updates } = renderWithParentValidator(date);
+
+    expect(await validator.validate()).toBe(true);
+
+    expect(updates).toEqual([]);
+    expect(model.value).toBe(date);
+});
+
+test('a typed time without a date passes the validator of the parent and writes nothing', async () => {
+    const { validator, model, updates, input } = renderWithParentValidator(null);
+
+    await userEvent.fill(input, '15:00');
+
+    expect(await validator.validate()).toBe(true);
+    expect(updates).toEqual([]);
+    expect(model.value).toBeNull();
+});
+
+test('an invalid time that is no longer shown does not fail the validator of the parent', async () => {
+    const { validator, show, input } = renderWithParentValidator(new Date(2026, 0, 1, 12, 30));
+
+    await userEvent.clear(input);
+    expect(await validator.validate()).toBe(false);
+
+    show.value = false;
+    await nextTick();
+
+    expect(await validator.validate()).toBe(true);
 });
