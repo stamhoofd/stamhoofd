@@ -1,38 +1,7 @@
 <template>
-    <template v-if="onboarding && showWarnings">
-        <p v-if="!onboarding.canReceivePayments" class="warning-box with-button selectable" @click="emit('open')">
-            <template v-if="onboarding.status === MollieStatus.InReview">
-                {{ $t('Je kan nog geen online betalingen ontvangen via Mollie. Mollie kijkt je gegevens nog na.') }}
-            </template>
-            <template v-else>
-                {{ $t('Je kan nog geen online betalingen ontvangen via Mollie. Kijk na welke gegevens Mollie nog van je nodig heeft.') }}
-            </template>
-
-            <button class="button text" type="button">
-                {{ $t('%1V8') }}
-            </button>
-        </p>
-        <p v-else-if="!onboarding.canReceiveSettlements" class="warning-box with-button selectable" @click="emit('open')">
-            <template v-if="onboarding.status === MollieStatus.InReview">
-                {{ $t('Je kan nog geen uitbetalingen ontvangen van Mollie. Mollie kijkt je gegevens nog na.') }}
-            </template>
-            <template v-else>
-                {{ $t('Je kan nog geen uitbetalingen ontvangen van Mollie. Kijk na welke gegevens Mollie nog van je nodig heeft.') }}
-            </template>
-
-            <button class="button text" type="button">
-                {{ $t('%1V8') }}
-            </button>
-        </p>
-        <p v-else-if="onboarding.status === MollieStatus.NeedsData" class="warning-box with-button selectable" @click="emit('open')">
-            {{ $t('%Ny') }}
-
-            <button class="button text" type="button">
-                {{ $t('%1V8') }}
-            </button>
-        </p>
-        <p v-else-if="onboarding.status === MollieStatus.InReview" class="info-box with-button selectable" @click="emit('open')">
-            {{ $t('%Nz') }}
+    <template v-if="showWarnings">
+        <p v-if="warning" :class="warning.type + '-box'" class="with-button selectable" @click="emit('open')">
+            {{ warning.text }}
 
             <button class="button text" type="button">
                 {{ $t('%1V8') }}
@@ -56,8 +25,38 @@ const emit = defineEmits<{ open: [] }>();
 const organization = useOrganization();
 const auth = useAuth();
 
-const onboarding = computed(() => organization.value?.privateMeta?.mollieOnboarding ?? null);
-
 // The payment accounts hide Mollie when Buckaroo is set up, so there is nothing to fix there
 const showWarnings = computed(() => auth.hasFullAccess() && !organization.value?.privateMeta?.buckarooSettings);
+
+const warning = computed((): { text: string; type: 'warning' | 'info' } | null => {
+    const onboarding = organization.value?.privateMeta?.mollieOnboarding;
+    if (!onboarding) {
+        return null;
+    }
+    const inReview = onboarding.status === MollieStatus.InReview;
+
+    if (!onboarding.canReceivePayments) {
+        if (inReview) {
+            return { type: 'warning', text: $t('Je kan nog geen online betalingen ontvangen via Mollie. Mollie kijkt je gegevens nog na.') };
+        }
+        return { type: 'warning', text: $t('Je kan nog geen online betalingen ontvangen via Mollie. Kijk na welke gegevens Mollie nog van je nodig heeft.') };
+    }
+
+    if (!onboarding.canReceiveSettlements) {
+        if (inReview) {
+            return { type: 'warning', text: $t('Je kan nog geen uitbetalingen ontvangen van Mollie. Mollie kijkt je gegevens nog na.') };
+        }
+        return { type: 'warning', text: $t('Je kan nog geen uitbetalingen ontvangen van Mollie. Kijk na welke gegevens Mollie nog van je nodig heeft.') };
+    }
+
+    if (onboarding.status === MollieStatus.NeedsData) {
+        return { type: 'warning', text: $t('%Ny') };
+    }
+
+    if (inReview) {
+        return { type: 'info', text: $t('%Nz') };
+    }
+
+    return null;
+});
 </script>

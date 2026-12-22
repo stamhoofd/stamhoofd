@@ -56,11 +56,14 @@ enum Routes {
     PaymentAccounts = 'betaal-accounts',
 }
 
-defineRoutes([
-    {
-        url: Routes.PaymentAccounts,
-        present: 'popup',
-        component: async () => (await import('../dashboard/settings/PaymentSettingsView.vue')).default,
-    },
-]);
+// Only full administrators see the warnings that open the payment accounts
+if (auth.hasFullAccess()) {
+    defineRoutes([
+        {
+            url: Routes.PaymentAccounts,
+            present: 'popup',
+            component: async () => (await import('../dashboard/settings/PaymentSettingsView.vue')).default,
+        },
+    ]);
+}
 </script>

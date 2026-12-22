@@ -103,6 +103,16 @@ export class StripeMocker {
                     return this.#createPaymentIntent(body);
                 }
 
+                if (resource === 'accounts' && uri.endsWith('/login_links')) {
+                    return [
+                        200,
+                        {
+                            object: 'login_link',
+                            url: 'https://connect.stripe.com/express/test',
+                        },
+                    ];
+                }
+
                 if (resource === 'account_links') {
                     return [
                         200,

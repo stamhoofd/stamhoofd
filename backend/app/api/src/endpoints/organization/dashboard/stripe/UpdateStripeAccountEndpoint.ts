@@ -19,6 +19,16 @@ type ResponseBody = StripeAccountStruct;
  */
 const refreshInterval = 15 * 60 * 1000;
 
+/**
+ * After an administrator was sent to Stripe, every refresh asks Stripe: the account is changing and the
+ * administrator expects to see the result when coming back.
+ */
+const sentToStripeWindow = 60 * 60 * 1000;
+
+function isOlderThan(date: Date | null, duration: number) {
+    return date === null || date.getTime() <= Date.now() - duration;
+}
+
 export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     protected doesMatch(request: Request): [true, Params] | [false] {
         if (request.method !== 'POST') {
@@ -51,10 +61,9 @@ export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
             throw Context.auth.notFoundOrNoAccess($t('%FC'));
         }
 
-        if (
-            model.refreshedAt === null ||
-            model.refreshedAt.getTime() <= Date.now() - refreshInterval
-        ) {
+        const isChangingAtStripe = !isOlderThan(model.sentToStripeAt, sentToStripeWindow);
+
+        if (isChangingAtStripe || isOlderThan(model.refreshedAt, refreshInterval)) {
             const stripe = StripeHelper.getInstance();
             const account = await stripe.accounts.retrieve(model.accountId);
 

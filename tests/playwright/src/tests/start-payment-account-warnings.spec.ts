@@ -92,6 +92,7 @@ test.describe('Payment account warnings on Start', () => {
         await expect(stripeWarning).toBeVisible();
 
         // Opening Start only reads the stored accounts
+        await page.waitForLoadState('networkidle');
         expect(stripeMocker.accountRetrievals).toBe(0);
 
         await stripeWarning.click();
@@ -103,6 +104,13 @@ test.describe('Payment account warnings on Start', () => {
         await openStart(page, PermissionLevel.Read);
         const start = page.getByTestId('dashboard-start-view');
 
+        await page.waitForLoadState('networkidle');
         await expect(start.locator('.warning-box, .error-box')).toHaveCount(0);
+
+        // The payment accounts cannot be opened through the url either
+        await page.goto(domain + '/beheerders/' + organization.uri + '/start/betaal-accounts');
+        await expect(page.getByTestId('organization-name')).toBeVisible();
+        await page.waitForLoadState('networkidle');
+        await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toHaveCount(0);
     });
 });

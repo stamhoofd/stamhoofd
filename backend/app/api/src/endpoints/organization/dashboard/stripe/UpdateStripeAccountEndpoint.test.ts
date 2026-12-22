@@ -10,12 +10,10 @@ import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import '../../../../audit-logs/init.js';
 import { AuditLogService } from '../../../../services/AuditLogService.js';
 import { SessionService } from '../../../../services/SessionService.js';
-import { GetStripeAccountLinkEndpoint } from './GetStripeAccountLinkEndpoint.js';
 import { UpdateStripeAccountEndpoint } from './UpdateStripeAccountEndpoint.js';
 
 describe('Endpoint.UpdateStripeAccount', () => {
     const endpoint = new UpdateStripeAccountEndpoint();
-    const linkEndpoint = new GetStripeAccountLinkEndpoint();
     let stripeMocker: StripeMocker;
 
     beforeAll(() => {
@@ -60,25 +58,6 @@ describe('Endpoint.UpdateStripeAccount', () => {
         return response.body;
     }
 
-    async function createAccountLink(
-        organization: Organization,
-        account: StripeAccount,
-        accessToken: string,
-    ) {
-        const request = Request.buildJson(
-            'POST',
-            '/stripe/account-link',
-            organization.getApiHost(),
-            {
-                accountId: account.id,
-                refreshUrl: 'https://dashboard.test/refresh',
-                returnUrl: 'https://dashboard.test/return',
-            },
-        );
-        request.headers.authorization = 'Bearer ' + accessToken;
-        await testServer.test(linkEndpoint, request);
-    }
-
     test('Repeated refreshes ask Stripe only once per interval', async () => {
         const { organization, account, accessToken } = await setup();
 
@@ -110,18 +89,65 @@ describe('Endpoint.UpdateStripeAccount', () => {
         expect(body.meta.charges_enabled).toBe(false);
     });
 
-    test('A refresh after opening the Stripe onboarding asks Stripe again within the interval', async () => {
+    test('Every refresh asks Stripe while the administrator is changing the account at Stripe', async () => {
         const { organization, account, accessToken } = await setup();
 
+        const model = (await StripeAccount.getByID(account.id))!;
+        model.sentToStripeAt = new Date(Date.now() - 10 * 60 * 1000);
+        await model.save();
+
+        // Coming back to the tab during the onboarding
         await refresh(organization, account, accessToken);
         expect(stripeMocker.accountRetrievals).toBe(1);
 
-        await createAccountLink(organization, account, accessToken);
+        // Coming back after the onboarding
         stripeMocker.accountChanges.set(account.accountId, { charges_enabled: false });
-
         const body = await refresh(organization, account, accessToken);
         expect(stripeMocker.accountRetrievals).toBe(2);
         expect(body.meta.charges_enabled).toBe(false);
+    });
+
+    test('Refreshes are limited again an hour after the administrator was sent to Stripe', async () => {
+        const { organization, account, accessToken } = await setup();
+
+        const model = (await StripeAccount.getByID(account.id))!;
+        model.sentToStripeAt = new Date(Date.now() - 61 * 60 * 1000);
+        await model.save();
+
+        await refresh(organization, account, accessToken);
+        await refresh(organization, account, accessToken);
+        expect(stripeMocker.accountRetrievals).toBe(1);
+    });
+
+    test('A limited refresh returns what a webhook stored in the meantime', async () => {
+        const { organization, account, accessToken } = await setup();
+        await refresh(organization, account, accessToken);
+
+        // The webhook saves the account it received from Stripe
+        const model = (await StripeAccount.getByID(account.id))!;
+        model.meta.charges_enabled = false;
+        await model.save();
+
+        const body = await refresh(organization, account, accessToken);
+        expect(stripeMocker.accountRetrievals).toBe(1);
+        expect(body.meta.charges_enabled).toBe(false);
+    });
+
+    test('A user without access to the organization cannot refresh an account', async () => {
+        const { organization, account } = await setup();
+        const user = await new UserFactory({}).create();
+        const token = await SessionService.createSession(user);
+
+        await expect(refresh(organization, account, token.accessToken)).rejects.toThrow();
+        expect(stripeMocker.accountRetrievals).toBe(0);
+    });
+
+    test('An account of another organization cannot be refreshed', async () => {
+        const { organization, accessToken } = await setup();
+        const other = await setup();
+
+        await expect(refresh(organization, other.account, accessToken)).rejects.toThrow();
+        expect(stripeMocker.accountRetrievals).toBe(0);
     });
 
     test('A refresh without changes at Stripe does not add an audit log', async () => {

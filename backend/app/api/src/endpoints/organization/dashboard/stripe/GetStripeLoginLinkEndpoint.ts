@@ -60,8 +60,8 @@ export class GetStripeLoginLinkEndpoint extends Endpoint<Params, Query, Body, Re
             });
         }
 
-        // The account can change at Stripe from here on, so the next refresh has to ask Stripe again
-        model.refreshedAt = null;
+        // The account can change at Stripe from here on, so refreshes have to ask Stripe again
+        model.sentToStripeAt = new Date();
         await model.save();
 
         if (model.meta.type === 'standard') {
