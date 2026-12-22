@@ -55,7 +55,7 @@
                 <div class="split-inputs">
                     <PriceInputBox v-model="fixed" error-fields="administrationFee.fixed" :error-box="errors.errorBox" :title="$t(`%JN`)" :min="0" :required="true" :placeholder="$t(`%JN`)" :validator="errors.validator" />
 
-                    <PermyriadInputBox v-model="percentage" error-fields="administrationFee.fixed" :error-box="errors.errorBox" :title="$t(`%2I`)" :required="true" :placeholder="$t(`%2I`)" :validator="errors.validator" />
+                    <PermyriadInputBox v-model="percentage" error-fields="administrationFee.percentage" :error-box="errors.errorBox" :title="$t(`%2I`)" :required="true" :placeholder="$t(`%2I`)" :validator="errors.validator" />
                 </div>
 
                 <Checkbox v-if="fixed > 0" v-model="zeroIfZero">
@@ -620,7 +620,7 @@ const zeroIfZero = computed({
     },
 });
 
-const exampleAdministrationFeeValue1 = 500;
+const exampleAdministrationFeeValue1 = 5_0000;
 const exampleAdministrationFee1 = computed(() => {
     return props.config.administrationFee.calculate(exampleAdministrationFeeValue1);
 });
@@ -629,7 +629,7 @@ const exampleAdministrationFeeValue2 = computed(() => {
     if (zeroIfZero.value) {
         return 0;
     }
-    return 1000;
+    return 10_0000;
 });
 
 const exampleAdministrationFee2 = computed(() => {
