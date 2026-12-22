@@ -138,6 +138,19 @@ export async function createKeyPair(
 }
 
 /**
+ * Checks that a public key can be used to encrypt for, before it is stored. Use it on the server when
+ * a key is added: an invalid public key would make every later encryption for its level fail.
+ *
+ * It cannot check that the public key belongs to an encrypted private key: that needs the PRF output.
+ *
+ * @throws unsupported_algorithm for an unknown algorithm id
+ * @throws invalid_input when the public key is not a valid public key of the algorithm
+ */
+export async function validatePublicKey(publicKey: string, algorithm: number): Promise<void> {
+    await getKeyAlgorithm(algorithm).importPublicKey(decodeBase64Url(publicKey, 'publicKey'));
+}
+
+/**
  * Opens the private key of a security key with the PRF output of that security key.
  *
  * Fails with `decryption_failed` when the PRF output comes from another security key or salt, or when

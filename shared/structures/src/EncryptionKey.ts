@@ -1,5 +1,6 @@
 import {
     AnyDecoder,
+    ArrayDecoder,
     AutoEncoder,
     DateDecoder,
     EnumDecoder,
@@ -179,4 +180,153 @@ export class AddEncryptionKeyRequest extends AutoEncoder {
      */
     @field({ decoder: StringDecoder })
     prfSalt: string;
+}
+
+/**
+ * A public key to encrypt data for: an active key of the level, or of the platform.
+ */
+export class EncryptionPublicKey extends AutoEncoder {
+    @field({ decoder: StringDecoder })
+    id = '';
+
+    /**
+     * Null for a key of the platform.
+     */
+    @field({ decoder: StringDecoder, nullable: true })
+    organizationId: string | null = null;
+
+    @field({ decoder: IntegerDecoder })
+    algorithm = 0;
+
+    @field({ decoder: StringDecoder })
+    publicKey = '';
+}
+
+/**
+ * The public keys that data of one level is encrypted for: the active keys of the level and,
+ * for an organization, also the active keys of the platform. Encrypt for all of them, never
+ * for a selection: the server refuses an item that misses one of them.
+ */
+export class EncryptionPublicKeys extends AutoEncoder {
+    /**
+     * The level of the keys: the organization, or null for the platform. This is the
+     * organization id the data is encrypted with.
+     */
+    @field({ decoder: StringDecoder, nullable: true })
+    organizationId: string | null = null;
+
+    @field({ decoder: new ArrayDecoder(EncryptionPublicKey) })
+    keys: EncryptionPublicKey[] = [];
+}
+
+/**
+ * What a browser needs to unlock the private key of one active security key: the WebAuthn
+ * credential to ask the PRF output of, and the private key that output opens.
+ */
+export class EncryptionKeyUnlockData extends AutoEncoder {
+    @field({ decoder: StringDecoder })
+    id = '';
+
+    /**
+     * Null for a key of the platform.
+     */
+    @field({ decoder: StringDecoder, nullable: true })
+    organizationId: string | null = null;
+
+    @field({ decoder: StringDecoder })
+    name = '';
+
+    @field({ decoder: new EnumDecoder(EncryptionKeyType) })
+    type: EncryptionKeyType = EncryptionKeyType.HardwareKey;
+
+    @field({ decoder: IntegerDecoder })
+    algorithm = 0;
+
+    @field({ decoder: StringDecoder })
+    publicKey = '';
+
+    /**
+     * Encrypted with a key derived from the PRF output of the credential.
+     */
+    @field({ decoder: StringDecoder })
+    encryptedPrivateKey = '';
+
+    /**
+     * The PRF salt to ask the output for (base64url).
+     */
+    @field({ decoder: StringDecoder })
+    prfSalt = '';
+
+    /**
+     * Base64url-encoded id of the WebAuthn credential, for `allowCredentials` and
+     * `evalByCredential`.
+     */
+    @field({ decoder: StringDecoder })
+    credentialId = '';
+
+    @field({ decoder: new ArrayDecoder(StringDecoder) })
+    transports: string[] = [];
+
+    /**
+     * The Relying Party ID the credential was registered for.
+     */
+    @field({ decoder: StringDecoder })
+    rpId = '';
+}
+
+/**
+ * The symmetric key of one encrypted item, wrapped for one security key.
+ */
+export class EncryptedDataKey extends AutoEncoder {
+    @field({ decoder: StringDecoder })
+    keyId = '';
+
+    /**
+     * The algorithm the wrap was made with. It selects how the wrap is opened.
+     */
+    @field({ decoder: IntegerDecoder })
+    algorithm = 0;
+
+    /**
+     * Base64url, without the algorithm.
+     */
+    @field({ decoder: StringDecoder })
+    wrappedKey = '';
+}
+
+/**
+ * The wrapped keys of one encrypted item, without its ciphertext. For a feature that serves
+ * the ciphertext in another way, such as a file in object storage.
+ *
+ * When returned by the server, it only contains the wraps of the keys that the
+ * administrator can unlock in the scope of the request: the same keys as
+ * `GET /encryption-keys/unlock-data`.
+ */
+export class EncryptedItemKeys extends AutoEncoder {
+    /**
+     * The id the item was encrypted with.
+     */
+    @field({ decoder: StringDecoder })
+    dataId = '';
+
+    /**
+     * The organization the item was encrypted with, null for data of the platform.
+     */
+    @field({ decoder: StringDecoder, nullable: true })
+    organizationId: string | null = null;
+
+    @field({ decoder: new ArrayDecoder(EncryptedDataKey) })
+    wrappedKeys: EncryptedDataKey[] = [];
+}
+
+/**
+ * One encrypted item with its ciphertext, as a feature receives it from the browser or
+ * returns it to the browser.
+ */
+export class EncryptedItem extends EncryptedItemKeys {
+    /**
+     * Base64url of the ciphertext.
+     */
+    @field({ decoder: StringDecoder })
+    ciphertext = '';
 }

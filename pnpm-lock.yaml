@@ -523,6 +523,9 @@ importers:
       '@stamhoofd/email':
         specifier: workspace:*
         version: link:../../shared/email
+      '@stamhoofd/encryption':
+        specifier: workspace:*
+        version: link:../../../shared/encryption
       '@stamhoofd/excel-writer':
         specifier: workspace:*
         version: link:../../../shared/excel-writer

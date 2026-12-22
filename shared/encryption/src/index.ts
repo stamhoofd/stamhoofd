@@ -6,4 +6,4 @@ export { EncryptionError } from './EncryptionError.js';
 export type { EncryptedItem, ItemWrappedKey, RecipientKey, WrappedKey } from './items.js';
 export { decryptItem, encryptItem, MAX_DATA_LENGTH, rewrapKeys } from './items.js';
 export type { StoredKeyPair, UnlockedPrivateKey } from './keys.js';
-export { createKeyPair, generatePrfSalt, unlockPrivateKey } from './keys.js';
+export { createKeyPair, generatePrfSalt, unlockPrivateKey, validatePublicKey } from './keys.js';

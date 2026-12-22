@@ -1,5 +1,5 @@
 import { ArrayDecoder, StringDecoder } from '@stamhoofd/common-encoding';
-import { column } from '@stamhoofd/node-database';
+import { column, Database } from '@stamhoofd/node-database';
 import { QueryableModel, SQLWhereSign } from '@stamhoofd/node-sql';
 import type { EncryptionKeyType } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
@@ -147,6 +147,57 @@ export class EncryptionKey extends QueryableModel {
             .where('approvedAt', SQLWhereSign.NotEqual, null)
             .count();
         return count > 0;
+    }
+
+    /**
+     * The active keys that data of a level is encrypted for: the keys of the level and, for
+     * an organization, also the keys of the platform. Keys of the level come first.
+     *
+     * With `lock`, the keys of both levels (pending ones included) are read with a shared
+     * lock, which has to happen inside a transaction. Until that transaction ends, no key of
+     * these levels can be added, approved or deleted: data that is stored in the same
+     * transaction is wrapped for exactly the keys that are active when it commits, and a
+     * change of the keys that waits for the lock sees that data.
+     */
+    static async getActiveForData(
+        organizationId: string | null,
+        options: { lock?: boolean } = {},
+    ): Promise<EncryptionKey[]> {
+        const levels = organizationId === null ? [null] : [organizationId, null];
+        const keys: EncryptionKey[] = [];
+
+        for (const level of levels) {
+            if (options.lock) {
+                if (!Database.isInTransaction()) {
+                    throw new Error('Locking the encryption keys requires a transaction');
+                }
+                const [rows] = await Database.select(
+                    'SELECT * FROM `' +
+                        this.table +
+                        '` WHERE ' +
+                        (level === null ? '`organizationId` IS NULL' : '`organizationId` = ?') +
+                        ' ORDER BY `createdAt`, `id` FOR SHARE',
+                    level === null ? [] : [level],
+                    { nestTables: false },
+                );
+                keys.push(
+                    ...rows.flatMap((row) => {
+                        const key = this.fromRow(row);
+                        return key?.isActive ? [key] : [];
+                    }),
+                );
+            } else {
+                keys.push(
+                    ...(await this.select()
+                        .where('organizationId', level)
+                        .where('approvedAt', SQLWhereSign.NotEqual, null)
+                        .orderBy('createdAt')
+                        .orderBy('id')
+                        .fetch()),
+                );
+            }
+        }
+        return keys;
     }
 
     static async getByCredentialId(credentialId: string): Promise<EncryptionKey | undefined> {
