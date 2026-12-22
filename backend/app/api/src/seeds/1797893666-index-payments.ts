@@ -10,7 +10,7 @@ const logger = logs.getLogger('@stamhoofd/backend');
  * from the index instead of sorting all payments of the organization. The status index is for the count
  * and for lists with few results, such as the open transfers.
  */
-export async function addPaymentIndexes() {
+async function addPaymentIndexes() {
     try {
         // LOCK=NONE makes MySQL fail when it can't add the indexes while payments are being written
         await Database.instance.statement(
