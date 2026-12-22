@@ -17,6 +17,7 @@
         "@stamhoofd/frontend-notifications": "workspace:*",
         "@stamhoofd/browser-navigation": "workspace:*",
         "@stamhoofd/assets": "workspace:*",
+        "@stamhoofd/common-errors": "workspace:*",
         "@stamhoofd/components": "workspace:*",
         "@stamhoofd/networking": "workspace:*",
         "@stamhoofd/scss": "workspace:*",

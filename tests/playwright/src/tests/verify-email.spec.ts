@@ -612,6 +612,51 @@ test.describe('Verify email routing @verify-email', () => {
             expect((await User.getByID(user.id))?.email).toBe(newEmail);
         });
 
+        test('the continue button asks for the full code when it is incomplete', async ({ page }) => {
+            const email = randomEmail('verify-incomplete');
+            const { user, token } = await createUnverifiedUser({ organization, email });
+
+            const verifyRequests: string[] = [];
+            page.on('request', (request) => {
+                if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/verify-email')) {
+                    verifyRequests.push(request.url());
+                }
+            });
+
+            await page.goto(buildVerifyEmailUrl({ domain, uriOrganization: organization, token, email }));
+            await expectVerifyEmailView(page);
+
+            await fillCode(page, '123');
+            await page.getByTestId('verify-email-submit').click();
+
+            await expect(page.locator(VERIFY_EMAIL_VIEW).locator('.st-errors-default')).toContainText('volledige code');
+            expect(verifyRequests).toEqual([]);
+            expect((await User.getByID(user.id))?.verified).toBe(false);
+        });
+
+        test('the continue button submits the code again after the automatic submit failed', async ({ page }) => {
+            const email = randomEmail('verify-retry');
+            const { user, token, code } = await createUnverifiedUser({ organization, email });
+
+            await page.goto(buildVerifyEmailUrl({ domain, uriOrganization: organization, token, email }));
+            await expectVerifyEmailView(page);
+
+            const isVerifyRequest = (url: URL) => url.pathname.endsWith('/verify-email');
+            await page.route(isVerifyRequest, route => route.fulfill({
+                status: 400,
+                contentType: 'application/json',
+                body: JSON.stringify({ errors: [{ id: 'test', code: 'temporary_failure', message: 'Temporary failure', human: 'Tijdelijke fout' }] }),
+            }));
+            await fillCode(page, code);
+            await expect(page.locator(VERIFY_EMAIL_VIEW).locator('.st-errors-default')).toContainText('Tijdelijke fout');
+            await page.unroute(isVerifyRequest);
+
+            await page.getByTestId('verify-email-submit').click();
+
+            await expectVerifiedToast(page);
+            await expectUserVerified(user.id);
+        });
+
         test('after signing up a new organization', async ({ page }) => {
             const name = 'Vereniging ' + Math.floor(Math.random() * 1_000_000);
             const email = randomEmail('verify-new-org');

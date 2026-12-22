@@ -20,7 +20,7 @@
             <div><STErrorsDefault :error-box="errorBox" /></div>
 
             <div class="code-input-container">
-                <CodeInput v-model="codeInput" @complete="submit" />
+                <CodeInput v-model="codeInput" :code-length="codeLength" @complete="submit" />
             </div>
 
             <p v-if="email" class="style-description-small">
@@ -31,7 +31,7 @@
         <STToolbar>
             <template #right>
                 <LoadingButton :loading="loading">
-                    <button class="button primary full" type="button">
+                    <button class="button primary full" type="submit" data-testid="verify-email-submit">
                         <span>{{ $t('%16p') }}</span>
                         <span class="icon arrow-right" />
                     </button>
@@ -43,6 +43,7 @@
 
 <script lang="ts" setup>
 import { ComponentWithProperties, NavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
 import { useFreshAction } from '@stamhoofd/components/auth/useFreshAction';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox';
@@ -77,6 +78,7 @@ const runFresh = useFreshAction();
 const appNavigate = useAppNavigate();
 const show = useShow();
 
+const codeLength = 6;
 const codeInput = ref('');
 const loading = ref(false);
 const retrying = ref(false);
@@ -125,7 +127,8 @@ function stopTimer() {
 
 onMounted(async () => {
     if (props.code) {
-        codeInput.value = props.code;
+        // Same cleaning as the code input, so the value matches what the input shows
+        codeInput.value = props.code.replace(/\D+/g, '').substring(0, codeLength);
         await submit();
     }
     pollTimer = setTimeout(() => void doPoll(), 10_000);
@@ -161,6 +164,15 @@ async function retry() {
 
 async function submit() {
     if (loading.value) return;
+    if (codeInput.value.length !== codeLength) {
+        errorBox.value = new ErrorBox(new SimpleError({
+            code: 'invalid_field',
+            field: 'code',
+            message: 'Incomplete code',
+            human: $t('Vul de volledige code van 6 cijfers uit de e-mail in.'),
+        }));
+        return;
+    }
     loading.value = true;
     errorBox.value = null;
     try {
