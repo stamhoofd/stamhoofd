@@ -1,6 +1,6 @@
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { LimitedFilteredRequest, StamhoofdFilter } from '@stamhoofd/structures';
-import { compileToInMemoryFilter, DefaultAgeGroup, Event, EventMeta, File, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, Image, MemberResponsibility, memberWithRegistrationsBlobInMemoryFilterCompilers, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, PropertyFilter, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { compileToInMemoryFilter, DefaultAgeGroup, Event, EventMeta, File, FilterWrapperMarker, Group, GroupCategoryTree, GroupSettings, GroupType, Image, MemberDetails, MemberResponsibility, MemberWithRegistrationsBlob, memberWithRegistrationsBlobInMemoryFilterCompilers, Organization, OrganizationRecordsConfiguration, Permissions, Platform, PlatformConfig, PlatformMembershipType, PropertyFilter, RecordCategory, RecordSettings, RecordType, ResourcePermissions, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Language } from '@stamhoofd/types/Language';
 import { Formatter } from '@stamhoofd/utility';
@@ -760,7 +760,8 @@ describe('conditions of questionnaires', () => {
     test('every offered filter reads back and can be checked for a member', () => {
         const root = getRoot(OrganizationRecordsConfiguration.create({ recordCategories: [medical], birthDay: PropertyFilter.createDefault(), gender: PropertyFilter.createDefault() }));
         const builders = getOfferedBuilders(root);
-        expect(builders.length).toBeGreaterThan(0);
+        expect(builders.map(builder => builder.name)).toEqual(expect.arrayContaining([$t('%1MT'), $t('%17w'), $t('%1d'), 'Medische fiche → Allergieën']));
+        const member = MemberWithRegistrationsBlob.create({ details: MemberDetails.create({}), users: [] });
 
         for (const builder of builders) {
             const filter = builder.create();
@@ -773,13 +774,14 @@ describe('conditions of questionnaires', () => {
             const stored = filter.build()!;
 
             expect(readFilter(root, stored).builder, builder.name).toBe(builder);
-            expect(() => compileToInMemoryFilter(stored, memberWithRegistrationsBlobInMemoryFilterCompilers), builder.name).not.toThrow();
+            expect(() => compileToInMemoryFilter(stored, memberWithRegistrationsBlobInMemoryFilterCompilers)(member), builder.name).not.toThrow();
         }
     });
 
     test.each<[string, StamhoofdFilter]>([
-        ['data that is not asked', { gender: { $in: ['Female'] } }],
-        ['a group', { registrations: { $elemMatch: { groupId: { $in: [{ $: '$rel', value: 'group-1', name: 'Kapoenen' }] } } } }],
+        ['a gender that is not asked', { gender: { $in: ['Female'] } }],
+        ['an age that is not asked', { age: { $gte: 12 } }],
+        ['a group', { registrations: { $elemMatch: { groupId: { $: '$rel', value: 'group-1', name: 'Kapoenen', type: GroupType.Membership } } } }],
         ['the id of a group', { registrations: { $elemMatch: { group: { id: { $eq: 'group-1' } } } } }],
     ])('still reads a condition on %s, but does not offer it', (_, stored) => {
         const root = getRoot(OrganizationRecordsConfiguration.create({}));

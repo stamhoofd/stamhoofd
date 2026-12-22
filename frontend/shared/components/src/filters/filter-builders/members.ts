@@ -1294,6 +1294,19 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
     };
 }
 
+/** Reads older conditions on a registration, which only have the id of the group, without its name. */
+function createGroupIdFilterBuilder() {
+    return new StringFilterBuilder({
+        name: $t('%1ON'),
+        icon: 'group',
+        key: 'id',
+        allowCreation: false,
+        wrapper: {
+            group: FilterWrapperMarker,
+        },
+    });
+}
+
 /**
  * These are used for the inherited records configuration (don't include filters for record answers)
  * These filters are only used in memory - should not really be supported in our sql filters, but should be in-memory.
@@ -1311,15 +1324,7 @@ export const getMemberFilterBuildersForInheritedRecords: (property?: MemberPrope
             icon: 'links',
             allowCreation: false,
             builders: [
-                new StringFilterBuilder({
-                    name: $t('%1ON'),
-                    icon: 'group',
-                    key: 'id',
-                    allowCreation: false,
-                    wrapper: {
-                        group: FilterWrapperMarker,
-                    },
-                }),
+                createGroupIdFilterBuilder(),
             ],
             wrapper: {
                 registrations: {
@@ -1477,16 +1482,7 @@ export function useMemberWithRegistrationsBlobFilterBuilders() {
                     wrapper: FilterWrapperMarker,
                     relationFetcher: groupsRelationFetcher({ type: GroupType.Membership }),
                 }),
-                // Older conditions only have the id of the group, without its name
-                new StringFilterBuilder({
-                    name: $t('%1ON'),
-                    icon: 'group',
-                    key: 'id',
-                    allowCreation: false,
-                    wrapper: {
-                        group: FilterWrapperMarker,
-                    },
-                }),
+                createGroupIdFilterBuilder(),
             ],
             wrapper: {
                 registrations: {
