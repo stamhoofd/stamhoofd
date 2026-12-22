@@ -154,7 +154,8 @@ function groupData(emails: ObjectType[]) {
     }[] = [];
 
     for (const email of emails) {
-        const title = dateRangeSuggestions.find(s => email.createdAt >= s.startDate && email.createdAt <= s.endDate)?.name ?? (Formatter.month(email.createdAt) + ' ' + Formatter.year(email.createdAt));
+        const date = email.sentAt ?? email.createdAt;
+        const title = dateRangeSuggestions.find(s => date >= s.startDate && date <= s.endDate)?.name ?? (Formatter.month(date) + ' ' + Formatter.year(date));
 
         const group = queue[queue.length - 1];
         if (group && group.title === title) {
