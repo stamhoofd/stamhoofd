@@ -43,7 +43,7 @@
                         <tbody>
                             <tr>
                                 <td>{{ $t('%1JL') }}</td>
-                                <td v-copyable="payment.price/100" class="style-copyable" v-tooltip="$t('%Ip')">
+                                <td v-copyable="copyablePrice" class="style-copyable" v-tooltip="$t('%Ip')">
                                     {{ formatPrice(payment.price) }}
                                 </td>
                             </tr>
@@ -323,6 +323,11 @@ const formattedTransferDescription = computed(() => {
     return transferDescription.value;
 });
 
+const priceInEuro = computed(() => (Math.round(Math.abs(props.payment.price) / 100) / 100).toFixed(2));
+
+// Banking apps expect euros with a decimal comma and no currency sign or thousands separator
+const copyablePrice = computed(() => priceInEuro.value.replace('.', ','));
+
 const qrMessage = computed(() => {
     const ibanValue = iban.value;
     const creditorValue = creditor.value;
@@ -331,7 +336,7 @@ const qrMessage = computed(() => {
     const bic = '_';
 
     // Note: structured reference still as normal description (the structured reference ISO is not supported)
-    return 'BCD\n001\n1\nSCT\n' + bic + '\n' + creditorValue + '\n' + ibanValue + '\nEUR' + (Math.round(props.payment.price / 100) / 100).toFixed(2) + '\n\n\n' + transferDescription.value?.substring(0, 140) + '\n' + LocalizedDomains.getDocs('betalen-qr-code');
+    return 'BCD\n001\n1\nSCT\n' + bic + '\n' + creditorValue + '\n' + ibanValue + '\nEUR' + priceInEuro.value + '\n\n\n' + transferDescription.value?.substring(0, 140) + '\n' + LocalizedDomains.getDocs('betalen-qr-code');
 });
 
 async function generateQRCode() {
