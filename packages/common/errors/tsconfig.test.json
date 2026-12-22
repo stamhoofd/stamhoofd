@@ -1,8 +1,0 @@
-{
-    "extends": "../../../tsconfig.test.json",
-    "compilerOptions": {
-        "rootDir": "."
-    },
-    "references": [{ "path": "./tsconfig.types.json" }],
-    "include": ["src/**/*.test.ts"]
-}

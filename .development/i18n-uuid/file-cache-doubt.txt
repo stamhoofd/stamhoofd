@@ -1,1 +1,0 @@
-;/Users/bjarne/Projects/stamhoofd/shared/structures/src/data/audit-log-words.ts
