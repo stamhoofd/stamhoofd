@@ -2,7 +2,7 @@
     <div class="progress-outline">
         <slot />
         <Transition name="progress-outline-fade">
-            <svg v-if="progress < 100" class="progress-outline-svg" aria-hidden="true" :style="{'--outline-width': width + 'px', '--outline-offset': offset + 'px', '--outline-radius': radius + 'px'}">
+            <svg v-if="progress < 100" class="progress-outline-svg" :class="{ muted }" aria-hidden="true" :style="{'--outline-width': width + 'px', '--outline-offset': offset + 'px', '--outline-radius': radius + 'px'}">
                 <rect class="track" />
                 <rect class="bar" pathLength="100" :stroke-dashoffset="100 - Math.min(100, Math.max(0, progress))" />
             </svg>
@@ -20,10 +20,13 @@ withDefaults(defineProps<{
     width?: number;
     /** Gap between the content and the outline in px */
     offset?: number;
+    /** A lighter bar, for an outline in a strong color such as the red of a destructive button. */
+    muted?: boolean;
 }>(), {
     radius: 2,
     width: 2,
     offset: 2,
+    muted: false,
 });
 
 defineSlots<{
@@ -66,6 +69,10 @@ defineSlots<{
         > rect.bar {
             stroke-linecap: round;
             stroke-dasharray: 100;
+        }
+
+        &.muted > rect.bar {
+            opacity: 0.4;
         }
 
         &.progress-outline-fade-leave-active {

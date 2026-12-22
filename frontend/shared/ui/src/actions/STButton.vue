@@ -20,11 +20,12 @@
             <template v-if="variant !== 'icon'">
                 <STIcon v-if="icon" :name="icon" :size="iconSize" />
                 <span v-if="$slots.default"><slot /></span>
-                <slot name="trailing" />
             </template>
             <span v-if="loading" class="st-button-spinner">
                 <STSpinner />
             </span>
+            <!-- After the spinner, so its margins as the last child stay while loading -->
+            <slot v-if="variant !== 'icon'" name="trailing" />
         </component>
     </component>
 </template>
@@ -158,7 +159,7 @@ const inactive = computed(() => props.disabled || waiting.value);
 const WithoutOutline: FunctionalComponent = (_, { slots }) => slots.default?.()[0];
 const wrapper = computed(() => outlined.value ? STProgressOutline : WithoutOutline);
 const wrapperProps = computed(() => outlined.value
-    ? { 'progress': progress.value, 'radius': 13, 'class': 'st-button-delay', 'data-variant': props.variant, 'data-width': props.width }
+    ? { 'progress': progress.value, 'radius': 13, 'muted': props.variant === 'destructive', 'class': 'st-button-delay', 'data-variant': props.variant, 'data-width': props.width }
     : {});
 
 // The classes of @stamhoofd/scss, so existing styles keep working
@@ -295,10 +296,6 @@ function onClick(event: MouseEvent) {
 
     &[data-variant='destructive'] {
         color: $color-error;
-
-        :deep(.progress-outline-svg > rect.bar) {
-            opacity: 0.4;
-        }
     }
 }
 
