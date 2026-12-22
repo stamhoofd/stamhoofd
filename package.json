@@ -75,7 +75,7 @@
         "maildev": "2.2.1",
         "nodemon": "3.1.14",
         "npm": "12.2.3",
-        "oxfmt": "0.82.0",
+        "oxfmt": "0.83.0",
         "oxlint": "1.97.0",
         "oxlint-plugin-stamhoofd": "workspace:*",
         "oxlint-tsgolint": "7.0.2009",
