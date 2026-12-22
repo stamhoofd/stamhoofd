@@ -4,6 +4,7 @@ import { boundedMethod } from '@stamhoofd/node-application/http-method';
 import { matchedEndpointName } from '@stamhoofd/node-endpoints';
 import type { RequestMiddleware } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
+import { unmatchedPath } from './unmatchedPath.js';
 
 const tracer = trace.getTracer('@stamhoofd/backend-middleware');
 const spans = new WeakMap<IncomingMessage, Span>();
@@ -38,6 +39,9 @@ export const TraceMiddleware: RequestMiddleware = {
         if (endpointName) {
             span.setAttribute('stamhoofd.endpoint.name', endpointName);
             span.updateName(spanName(incoming.method, endpointName));
+        } else if (incoming.method !== 'OPTIONS') {
+            // Not in the name: unknown paths, often from bots, would give endless span names.
+            span.setAttribute('url.path', unmatchedPath(incoming));
         }
         if (status !== undefined) span.setAttribute('http.response.status_code', status);
         if (aborted || (status !== undefined && status >= 500)) {

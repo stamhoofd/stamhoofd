@@ -9,6 +9,7 @@ import { matchedEndpointName, Request } from '@stamhoofd/node-endpoints';
 import type { RequestMiddleware, ResponseMiddleware } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
 import { isRoutineRefusal, writeFailedRequest } from './failedRequestOutput.js';
+import { unmatchedPath } from './unmatchedPath.js';
 
 const responseLogger = logs.getLogger('@stamhoofd/backend-middleware');
 const requestIdAttribute = 'http.request.id';
@@ -41,15 +42,6 @@ function clientAddress(request: IncomingMessage): { 'client.address'?: string } 
 /** Escapes line breaks and other control characters, so a request cannot add log lines of its own. */
 function singleLine(text: string): string {
     return text.replace(/\p{Cc}/gu, encodeURIComponent).slice(0, 200);
-}
-
-/** The path of a request that matched no endpoint, without its query. */
-function unmatchedPath(request: IncomingMessage): string {
-    try {
-        return decodeURI((request.url ?? '').split('?')[0]).slice(0, 200);
-    } catch {
-        return (request.url ?? '').split('?')[0].slice(0, 200);
-    }
 }
 
 /**
