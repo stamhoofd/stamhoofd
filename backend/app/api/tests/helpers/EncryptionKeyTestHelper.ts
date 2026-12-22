@@ -178,8 +178,8 @@ export const EncryptionKeyTestHelper = {
     },
 
     /**
-     * The body to add a key. The key material of the browser is opaque for the server, so
-     * random values do.
+     * The body to add a key. The server checks the public key and the form of the rest,
+     * which only the security key can open, so random values do.
      */
     addKeyBody(registration: unknown, overrides: Record<string, unknown> = {}) {
         return {
@@ -187,7 +187,7 @@ export const EncryptionKeyTestHelper = {
             response: registration,
             authenticatorAttachment: 'cross-platform',
             algorithm: 1,
-            publicKey: crypto.randomBytes(133).toString('base64url'),
+            publicKey: EncryptionKeyTestHelper.publicKey(),
             encryptedPrivateKey: crypto.randomBytes(200).toString('base64url'),
             prfSalt: crypto.randomBytes(32).toString('base64url'),
             ...overrides,

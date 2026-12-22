@@ -143,6 +143,49 @@ export async function createKeyPair(
 }
 
 /**
+ * Checks that a public key can be used to encrypt for, before it is stored. Use it on the server when
+ * a key is added: an invalid public key would make every later encryption for its level fail.
+ *
+ * It cannot check that the public key belongs to an encrypted private key: that needs the PRF output.
+ *
+ * @throws unsupported_algorithm for an unknown algorithm id
+ * @throws invalid_input when the public key is not a valid public key of the algorithm
+ */
+export async function validatePublicKey(publicKey: string, algorithm: number): Promise<void> {
+    await getKeyAlgorithm(algorithm).importPublicKey(decodeBase64Url(publicKey, 'publicKey'));
+}
+
+/**
+ * Checks a PRF salt before it is stored. Use it on the server when a key is added: one touch offers
+ * the salts of all keys, so a salt that cannot be decoded would lock out the holders of every key.
+ *
+ * @throws invalid_input when the salt is not 32 bytes in base64url
+ */
+export function validatePrfSalt(prfSalt: string): void {
+    if (decodeBase64Url(prfSalt, 'prfSalt').byteLength !== PRF_LENGTH) {
+        throw new EncryptionError('invalid_input', `prfSalt must be ${PRF_LENGTH} bytes`);
+    }
+}
+
+/**
+ * Checks the form of an encrypted private key before it is stored. Only the security key itself can
+ * open it, so this cannot check that it belongs to the public key.
+ *
+ * @throws invalid_input when it is not base64url, or too short to contain a private key
+ */
+export function validateEncryptedPrivateKey(encryptedPrivateKey: string): void {
+    decodeEncryptedPrivateKey(encryptedPrivateKey);
+}
+
+function decodeEncryptedPrivateKey(encryptedPrivateKey: string): Uint8Array<ArrayBuffer> {
+    const bytes = decodeBase64Url(encryptedPrivateKey, 'encryptedPrivateKey');
+    if (bytes.byteLength <= NONCE_LENGTH + TAG_LENGTH) {
+        throw new EncryptionError('invalid_input', 'encryptedPrivateKey is too short');
+    }
+    return bytes;
+}
+
+/**
  * Opens the private key of a security key with the PRF output of that security key.
  *
  * Fails with `decryption_failed` when the PRF output comes from another security key or salt, or when
@@ -155,10 +198,7 @@ export async function unlockPrivateKey(
     assertIdentifier(key.keyId, 'keyId');
     const keyAlgorithm = getKeyAlgorithm(key.algorithm);
     const publicKey = decodeBase64Url(key.publicKey, 'publicKey');
-    const encryptedPrivateKey = decodeBase64Url(key.encryptedPrivateKey, 'encryptedPrivateKey');
-    if (encryptedPrivateKey.byteLength <= NONCE_LENGTH + TAG_LENGTH) {
-        throw new EncryptionError('invalid_input', 'encryptedPrivateKey is too short');
-    }
+    const encryptedPrivateKey = decodeEncryptedPrivateKey(key.encryptedPrivateKey);
     const encryptionKey = await derivePrivateKeyEncryptionKey(prfSecret, keyAlgorithm.id);
 
     let privateKey: Uint8Array<ArrayBuffer>;

@@ -26,6 +26,8 @@ import {
 //    as decodeBase64Url(PRF_SALT); prfSecret is the 32 bytes the security key returns.
 const stored = await createKeyPair(prfSecret, EncryptionAlgorithm.P521HkdfSha512Aes256Gcm);
 // The server stores the salt as prfSalt, and stored: { algorithm, publicKey, encryptedPrivateKey }.
+// It first checks them with validatePublicKey, validateEncryptedPrivateKey and validatePrfSalt: a
+// broken public key makes every later encryption for its level fail, and a broken salt every unlock.
 
 // 2. Encrypt (browser or server), for every active public key of the level.
 const { ciphertext, wrappedKeys } = await encryptItem({
