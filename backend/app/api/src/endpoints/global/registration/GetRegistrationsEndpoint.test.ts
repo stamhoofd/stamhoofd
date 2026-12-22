@@ -7,6 +7,7 @@ import type {
     Token,
 } from '@stamhoofd/models';
 import {
+    CachedBalance,
     EventFactory,
     GroupFactory,
     MemberFactory,
@@ -39,6 +40,7 @@ import {
     PermissionRoleDetailed,
     Permissions,
     PermissionsResourceKey,
+    ReceivableBalanceType,
     RecordCategory,
     RecordCheckboxAnswer,
     RecordSettings,
@@ -1659,18 +1661,20 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
             host,
             token,
             groupId,
+            filter,
             sort,
             limit,
         }: {
             host: string;
             token: Token;
             groupId: string;
+            filter?: StamhoofdFilter;
             sort: SortList;
             limit: number;
         }) {
             const ids: string[] = [];
             let query: LimitedFilteredRequest | undefined = new LimitedFilteredRequest({
-                filter: { groupId },
+                filter: filter ? [{ groupId }, filter] : { groupId },
                 sort,
                 limit,
             });
@@ -1775,6 +1779,155 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
             });
 
             expect(ids).toEqual([zebra.id, beta.id, mango.id]);
+        });
+
+        describe('Balances', () => {
+            /**
+             * Registrations with equal amounts, without a balance, and of members that also have a balance at
+             * another organization
+             */
+            async function setupBalances() {
+                const setup = await setupEventRegistrations(new Array(6).fill('Prijs'));
+                const otherOrganization = await new OrganizationFactory({ period }).create();
+
+                const saveBalance = async (
+                    organizationId: string,
+                    objectType: ReceivableBalanceType,
+                    objectId: string,
+                    amounts: { open: number; paid: number; pending: number },
+                ) => {
+                    const balance = new CachedBalance();
+                    balance.organizationId = organizationId;
+                    balance.objectType = objectType;
+                    balance.objectId = objectId;
+                    balance.amountOpen = amounts.open;
+                    balance.amountPaid = amounts.paid;
+                    balance.amountPending = amounts.pending;
+                    await balance.save();
+                };
+
+                const amounts = [
+                    { open: 10, paid: 0, pending: 0, memberOpen: 5 },
+                    { open: 5, paid: 100, pending: 5, memberOpen: 30 },
+                    { open: 0, paid: 50, pending: 0, memberOpen: 0 },
+                    { open: 20, paid: 0, pending: 0, memberOpen: 5 },
+                    { open: -5, paid: 15, pending: 0, memberOpen: -5 },
+                ];
+                const rows = setup.registrations.map((registration, index) => ({
+                    registration,
+                    // The last registration has no balances
+                    ...(amounts[index] ?? { open: 0, paid: 0, pending: 0, memberOpen: 0 }),
+                }));
+
+                for (const { registration, memberOpen, ...registrationAmounts } of rows.slice(
+                    0,
+                    amounts.length,
+                )) {
+                    await saveBalance(
+                        registration.organizationId,
+                        ReceivableBalanceType.registration,
+                        registration.id,
+                        registrationAmounts,
+                    );
+                    await saveBalance(
+                        registration.organizationId,
+                        ReceivableBalanceType.member,
+                        registration.memberId,
+                        { open: memberOpen, paid: 0, pending: 0 },
+                    );
+                }
+
+                for (const { registration } of rows) {
+                    await saveBalance(
+                        otherOrganization.id,
+                        ReceivableBalanceType.member,
+                        registration.memberId,
+                        { open: 1000, paid: 0, pending: 0 },
+                    );
+                }
+
+                return { ...setup, rows };
+            }
+
+            type Row = Awaited<ReturnType<typeof setupBalances>>['rows'][number];
+
+            test.each<[string, string, (row: Row) => number]>([
+                ['registrationCachedBalance', 'toPay', (r) => r.open + r.pending],
+                ['registrationCachedBalance', 'price', (r) => r.open + r.paid + r.pending],
+                ['memberCachedBalance', 'amountOpen', (r) => r.memberOpen],
+            ])(
+                'Registrations are sorted and filtered on %s.%s across all pages',
+                async (relation, field, getAmount) => {
+                    const { host, token, group, rows } = await setupBalances();
+                    const ascending = [...rows].sort(
+                        (a, b) =>
+                            getAmount(a) - getAmount(b) ||
+                            (a.registration.id < b.registration.id ? -1 : 1),
+                    );
+                    const toIds = (list: Row[]) => list.map((r) => r.registration.id);
+                    const request = { host, token, groupId: group.id, limit: 1 };
+                    const key = `${relation}.${field}`;
+
+                    expect(
+                        await fetchAllPages({
+                            ...request,
+                            sort: [{ key, order: SortItemDirection.ASC }],
+                        }),
+                    ).toEqual(toIds(ascending));
+
+                    expect(
+                        await fetchAllPages({
+                            ...request,
+                            sort: [{ key, order: SortItemDirection.DESC }],
+                        }),
+                    ).toEqual(toIds([...ascending].reverse()));
+
+                    const filter = { [relation]: { [field]: { $gt: 0 } } };
+                    const filtered = ascending.filter((r) => getAmount(r) > 0);
+
+                    expect(
+                        await fetchAllPages({
+                            ...request,
+                            filter,
+                            sort: [{ key, order: SortItemDirection.ASC }],
+                        }),
+                    ).toEqual(toIds(filtered));
+
+                    const countResponse = await testServer.test(
+                        new GetRegistrationsCountEndpoint(),
+                        Request.get({
+                            path: `${baseUrl}/count`,
+                            host,
+                            query: new CountFilteredRequest({
+                                filter: [{ groupId: group.id }, filter],
+                            }),
+                            headers: { authorization: 'Bearer ' + token.accessToken },
+                        }),
+                    );
+                    expect(countResponse.body.count).toBe(filtered.length);
+                },
+            );
+
+            test('Filtering on the member balance and sorting on the registration balance can be combined', async () => {
+                const { host, token, group, rows } = await setupBalances();
+                const [open10, openAndPending10, , open20] = rows;
+
+                const ids = await fetchAllPages({
+                    host,
+                    token,
+                    groupId: group.id,
+                    filter: { memberCachedBalance: { amountOpen: { $gt: 0 } } },
+                    sort: [
+                        { key: 'registrationCachedBalance.toPay', order: SortItemDirection.ASC },
+                    ],
+                    limit: 1,
+                });
+
+                expect(ids).toEqual([
+                    ...[open10.registration.id, openAndPending10.registration.id].sort(),
+                    open20.registration.id,
+                ]);
+            });
         });
 
         test('Filtering on a group price id keeps working', async () => {

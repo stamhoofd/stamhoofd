@@ -3579,6 +3579,45 @@ describe('Endpoint.GetMembersEndpoint', () => {
                 ]);
             });
 
+            test('Members can be filtered on the balances of their registrations', async () => {
+                const { host, token, members, organization, group } = await setupMembers([
+                    30,
+                    null,
+                    7,
+                    0,
+                ]);
+                const [member30, memberNull, member7] = members;
+
+                const registration = await new RegistrationFactory({
+                    member: memberNull,
+                    group,
+                }).create();
+                const balance = new CachedBalance();
+                balance.amountOpen = 10;
+                balance.objectId = registration.id;
+                balance.objectType = ReceivableBalanceType.registration;
+                balance.organizationId = organization.id;
+                await balance.save();
+
+                const fetchFiltered = async (filter: StamhoofdFilter) =>
+                    await fetchAllPages({
+                        host,
+                        token,
+                        filter: { registrations: { $elemMatch: filter } },
+                        sort: [
+                            { key: 'memberCachedBalance.amountOpen', order: SortItemDirection.ASC },
+                        ],
+                        limit: 1,
+                    });
+
+                expect(
+                    await fetchFiltered({ memberCachedBalance: { amountOpen: { $gte: 7 } } }),
+                ).toEqual([member7.id, member30.id]);
+                expect(
+                    await fetchFiltered({ registrationCachedBalance: { toPay: { $gt: 0 } } }),
+                ).toEqual([memberNull.id]);
+            });
+
             test('Filtering and sorting on memberCachedBalance.amountOpen can be combined', async () => {
                 const { host, token, members } = await setupMembers([30, null, 7, 0, 15, 45]);
                 const [member30, , member7, , member15, member45] = members;

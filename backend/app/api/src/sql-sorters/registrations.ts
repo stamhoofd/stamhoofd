@@ -14,6 +14,8 @@ import { Formatter } from '@stamhoofd/utility';
 import {
     memberCachedBalanceForOrganizationJoin,
     registrationCachedBalanceJoin,
+    registrationPriceExpression,
+    registrationToPayExpression,
 } from '../helpers/outstandingBalanceJoin.js';
 import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
 import { groupJoin, memberJoin, organizationJoin } from '../sql-filters/registrations.js';
@@ -160,7 +162,6 @@ export const registrationSorters: SQLSortDefinitions<RegistrationSortData> = new
                 });
             },
             join: memberCachedBalanceForOrganizationJoin,
-            select: [SQL.column('memberCachedBalance', 'amountOpen')],
         },
     ],
     [
@@ -174,12 +175,11 @@ export const registrationSorters: SQLSortDefinitions<RegistrationSortData> = new
             },
             toSQL: (direction: SQLOrderByDirection): SQLOrderBy => {
                 return new SQLOrderBy({
-                    column: new SQLIfNull(SQL.column('registrationCachedBalance', 'toPay'), 0),
+                    column: registrationToPayExpression,
                     direction,
                 });
             },
             join: registrationCachedBalanceJoin,
-            select: [SQL.column('registrationCachedBalance', 'toPay')],
         },
     ],
     [
@@ -193,12 +193,11 @@ export const registrationSorters: SQLSortDefinitions<RegistrationSortData> = new
             },
             toSQL: (direction: SQLOrderByDirection): SQLOrderBy => {
                 return new SQLOrderBy({
-                    column: new SQLIfNull(SQL.column('registrationCachedBalance', 'price'), 0),
+                    column: registrationPriceExpression,
                     direction,
                 });
             },
             join: registrationCachedBalanceJoin,
-            select: [SQL.column('registrationCachedBalance', 'price')],
         },
     ],
     [
