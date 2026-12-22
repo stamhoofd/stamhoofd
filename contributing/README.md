@@ -58,6 +58,8 @@ Please check our [README.md](https://github.com/stamhoofd/stamhoofd)
 
 ## Common patterns
 
+[Encrypting data for security keys (@stamhoofd/encryption)](../shared/encryption/README.md)
+
 [Observability in Stamhoofd: choosing between logs, traces and metrics](observability.md)
 
 [OpenTelemetry decorators](../packages/common/opentelemetry-decorators/README.md)

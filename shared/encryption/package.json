@@ -1,0 +1,46 @@
+{
+    "name": "@stamhoofd/encryption",
+    "version": "2.166.0",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/stamhoofd/stamhoofd.git",
+        "directory": "shared/encryption"
+    },
+    "type": "module",
+    "main": "./dist/index.js",
+    "module": "./dist/index.js",
+    "types": "./dist-types/index.d.ts",
+    "sideEffects": false,
+    "exports": {
+        ".": {
+            "types": "./dist-types/index.d.ts",
+            "default": "./dist/index.js"
+        }
+    },
+    "files": [
+        "dist",
+        "dist-types",
+        "package.json"
+    ],
+    "scripts": {
+        "build": "tsc --build tsconfig.build.json",
+        "build:types": "tsc --project tsconfig.types.json",
+        "lint": "oxlint . --quiet --type-aware --threads 2",
+        "typecheck": "tsc --project tsconfig.test.json --noEmit --composite false --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo",
+        "test": "vitest",
+        "test:coverage": "vitest --coverage"
+    },
+    "dependencies": {
+        "@hpke/core": "1.10.1"
+    },
+    "devDependencies": {
+        "@vue/reactivity": "3.5.47",
+        "eslint-plugin-stamhoofd": "workspace:*",
+        "oxlint-plugin-stamhoofd": "workspace:*",
+        "vitest": "4.1.12"
+    },
+    "license": "UNLICENCED",
+    "publishConfig": {
+        "access": "public"
+    }
+}

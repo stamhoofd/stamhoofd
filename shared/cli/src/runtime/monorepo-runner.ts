@@ -131,6 +131,7 @@ export const unitTestPackages: UnitTestPackage[] = [
     { name: 'filters', path: 'packages/common/filters', needsDatabase: false },
     { name: 'structures', path: 'shared/structures', needsDatabase: false },
     { name: 'object-differ', path: 'shared/object-differ', needsDatabase: false },
+    { name: 'encryption', path: 'shared/encryption', needsDatabase: false },
     { name: 'signed-pdf', path: 'shared/signed-pdf', needsDatabase: false },
     { name: 'pdf-parse', path: 'shared/pdf-parse', needsDatabase: false },
     { name: 'judicial-record-check', path: 'shared/judicial-record-check', needsDatabase: false },
