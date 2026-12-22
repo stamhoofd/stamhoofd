@@ -43,7 +43,7 @@
                     <STButton :variant="saveVariant" :icon="saveIcon ?? undefined" :disabled="disabled" :loading="loading" :available-at="saveAvailableAt" type="submit" data-testid="save-button">
                         {{ saveText }}
                         <template #trailing>
-                            <STIcon v-if="saveIconRight" :name="saveIconRight" />
+                            <STIcon v-if="saveIconRight" :name="saveIconRight" :size="saveVariant === 'destructive' ? 'large' : 'medium'" />
                             <span v-if="saveBadge" class="bubble" v-text="saveBadge" />
                         </template>
                     </STButton>
