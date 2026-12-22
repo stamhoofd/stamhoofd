@@ -35,6 +35,19 @@ test('a delayed action still fills the width of a single-button sheet', async ()
     expect(button.offsetWidth).toBe(row.clientWidth);
 });
 
+test('a delayed text button keeps its own width, like a text button without a delay', async () => {
+    const screen = render({
+        render: () => h('div', { class: 'sheet', style: 'width: 420px' }, [
+            h(STToolbar, {}, {
+                right: () => h(STButton, { variant: 'text', availableAt: Date.now() + 2000 }, () => 'Opslaan'),
+            }),
+        ]),
+    }, { global: { stubs: { transition: false } } });
+    const row = screen.container.querySelector<HTMLElement>('.st-toolbar > div > div:last-child')!;
+    await expect.poll(() => screen.container.querySelector('.has-left')).toBeNull();
+    expect(row.querySelector('button')!.offsetWidth).toBeLessThan(row.clientWidth / 2);
+});
+
 test('does not stretch a delayed action deeper in the toolbar', async () => {
     const screen = render({
         render: () => h('div', { class: 'sheet', style: 'width: 420px' }, [

@@ -289,6 +289,11 @@ function onClick(event: MouseEvent) {
         flex-grow: 1;
     }
 
+    // A text button keeps its own width in a toolbar, with or without a wait
+    &[data-variant='text'] {
+        flex-grow: 0;
+    }
+
     &[data-width='full'] {
         display: flex;
         width: 100%;
