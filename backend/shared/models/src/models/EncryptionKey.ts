@@ -7,7 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 /**
  * A security key (passkey or hardware key) of an organization or of the platform.
  *
- * The browser encrypts sensitive data for the `publicKey` of every active key, so only the
+ * Sensitive data is encrypted for the `publicKey` of every active key, so only the
  * holders of a key can read it. A security key is not a login method and does not count as
  * two-factor authentication: it has nothing to do with WebauthnCredential.
  */
