@@ -21,6 +21,7 @@ resolved invocation as `returned`, including job gates and partial passes. A sch
 as `skipped`; a thrown job failure counts as `error`.
 
 Each launched job starts a root `cron.execute` span. Scheduler gates do not start a job span.
+Every log record emitted while the job runs gets the job name as `worker`, also from shared services.
 See the [observability guide](../../../contributing/observability.md#traces-which-operation-took-time).
 
 The scheduler reports an unexpected error where it consumes it. A job that catches an unexpected

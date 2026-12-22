@@ -1,13 +1,30 @@
-import { context, propagation, SpanStatusCode, trace } from '@opentelemetry/api';
+import {
+    context,
+    logs,
+    propagation,
+    SeverityNumber,
+    SpanStatusCode,
+    trace,
+} from '@opentelemetry/api';
 import { registerCron, startCrons, stopCrons } from '@stamhoofd/crons';
 import { initializeTelemetry } from '@stamhoofd/node-application';
 import { Database } from '@stamhoofd/node-database';
 import { expect, it, vi } from 'vitest';
 
-it('runs a scheduled job in an independent trace and records a bounded failure', async () => {
+it('runs a scheduled job in an independent trace, names it on its logs and records a bounded failure', async () => {
     let completed: unknown;
     const databaseSpans: { name: string; parentSpanId?: string }[] = [];
+    const jobLogs: unknown[] = [];
     const telemetry = initializeTelemetry('cron-test', {
+        logs: [
+            () => ({
+                onEmit(record) {
+                    if (record.body === 'Logged by the job') jobLogs.push(record.attributes);
+                },
+                async forceFlush() {},
+                async shutdown() {},
+            }),
+        ],
         traces: () => ({
             /** Captures completed spans only. */
             onStart() {},
@@ -40,6 +57,10 @@ it('runs a scheduled job in an independent trace and records a bounded failure',
     try {
         registerCron('test_worker', async () => {
             await Database.statement('SELECT 1');
+            logs.getLogger('cron-test').emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Logged by the job',
+            });
             activeSpanId = trace.getActiveSpan()?.spanContext().spanId;
             throw new Error('private cron error');
         });
@@ -60,6 +81,7 @@ it('runs a scheduled job in an independent trace and records a bounded failure',
                 attributes: { worker: 'test_worker', 'error.type': 'execution' },
                 events: [],
             });
+            expect(jobLogs).toEqual([{ worker: 'test_worker' }]);
             expect(databaseSpans.filter((span) => span.parentSpanId === activeSpanId)).toEqual([
                 { name: 'mysql.acquire', parentSpanId: activeSpanId },
                 { name: 'mysql.execute', parentSpanId: activeSpanId },
@@ -70,6 +92,7 @@ it('runs a scheduled job in an independent trace and records a bounded failure',
         vi.unstubAllGlobals();
         await telemetry.shutdown();
         trace.disable();
+        logs.disable();
         context.disable();
         propagation.disable();
     }

@@ -11,7 +11,7 @@ function read(scope: Context): RequestLogAttributes | undefined {
 }
 
 /**
- * Runs a request with attributes that are copied to every log record emitted inside it.
+ * Runs a request or cron job with attributes that are copied to every log record emitted inside it.
  * Works without a tracer, so logs can be linked to their request when tracing is off.
  */
 export function withRequestLogAttributes<T>(attributes: RequestLogAttributes, run: () => T): T {
