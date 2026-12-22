@@ -14,49 +14,27 @@
 
             <STList class="info">
                 <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1JM') }}
-                    </h3>
-                    <p class="style-definition-text with-icons">
-                        <span>{{ statusLabel }}</span>
-                        <span v-if="statusIcon" :class="'icon ' + statusIcon" />
-                    </p>
+                    <STDefinition :label="$t('%1JM')" :value="statusLabel">
+                        <template v-if="statusIcon" #suffix>
+                            <STIcon :name="statusIcon.name" :variant="statusIcon.variant" size="medium" />
+                        </template>
+                    </STDefinition>
                 </STListItem>
 
                 <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1PI') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ props.webshopWithOrganization.organization.name }}
-                    </p>
+                    <STDefinition :label="$t('%1PI')" :value="props.webshopWithOrganization.organization.name" />
                 </STListItem>
 
                 <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1LP') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ typeLabel }}
-                    </p>
+                    <STDefinition :label="$t('%1LP')" :value="typeLabel" />
                 </STListItem>
 
                 <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1JJ') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ formatDate(props.webshopWithOrganization.webshop.createdAt) }}
-                    </p>
+                    <STDefinition :label="$t('%1JJ')" :value="formatDate(props.webshopWithOrganization.webshop.createdAt)" />
                 </STListItem>
 
                 <STListItem v-if="props.webshopWithOrganization.orderCount !== null">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1JX') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ props.webshopWithOrganization.orderCount }}
-                    </p>
+                    <STDefinition :label="$t('%1JX')" :value="props.webshopWithOrganization.orderCount.toString()" />
                 </STListItem>
             </STList>
 
@@ -114,6 +92,9 @@ import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
 import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
 import type { WebshopWithOrganization } from '@stamhoofd/structures';
 import { WebshopStatus, getWebshopStatusName, getWebshopTypeName } from '@stamhoofd/structures';
+import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant.ts';
+import STDefinition from '@stamhoofd/ui/typography/STDefinition.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { computed } from 'vue';
 
 const props = defineProps<{
@@ -130,12 +111,12 @@ const typeLabel = computed(() => getWebshopTypeName(props.webshopWithOrganizatio
 
 const statusLabel = computed(() => getWebshopStatusName(props.webshopWithOrganization.webshop.meta.status));
 
-const statusIcon = computed(() => {
+const statusIcon = computed((): { name: string; variant?: IconVariant } | null => {
     switch (props.webshopWithOrganization.webshop.meta.status) {
-        case WebshopStatus.Open: return 'success green small';
-        case WebshopStatus.Closed: return 'disabled red small';
-        case WebshopStatus.Archived: return 'archive small';
-        default: return '';
+        case WebshopStatus.Open: return { name: 'success', variant: 'success' };
+        case WebshopStatus.Closed: return { name: 'disabled', variant: 'error' };
+        case WebshopStatus.Archived: return { name: 'archive' };
+        default: return null;
     }
 });
 
