@@ -53,6 +53,17 @@ export class EditorSmartButton extends AutoEncoder {
 
         buttons.push(
             EditorSmartButton.create({
+                id: 'judicialRecordUrl',
+                name: $t('Knop om een uittreksel uit het strafregister te uploaden'),
+                text: $t('Uittreksel uploaden'),
+                hint: $t(
+                    'Met deze knop kunnen ontvangers het uittreksel meteen uploaden in het ledenportaal.',
+                ),
+            }),
+        );
+
+        buttons.push(
+            EditorSmartButton.create({
                 id: 'downloadUrl',
                 name: $t('%oJ'),
                 text: $t('%2E'),
