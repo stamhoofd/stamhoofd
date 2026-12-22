@@ -301,7 +301,7 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
         const responsibilities = organizationIds.length
             ? await MemberResponsibilityRecord.select()
                   .where('organizationId', organizationIds)
-                  .where('endDate', null)
+                  .where(MemberResponsibilityRecord.whereActive)
                   .fetch()
             : [];
 

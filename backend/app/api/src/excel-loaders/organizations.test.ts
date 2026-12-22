@@ -33,7 +33,9 @@ type ExportedOrganization = OrganizationStruct & {
     responsibilities: (MemberResponsibilityRecord & { member: MemberWithRegistrationsBlob })[];
 };
 
-describe('ExcelLoader.Organizations permissions', () => {
+const DAY = 24 * 60 * 60 * 1000;
+
+describe('ExcelLoader.Organizations', () => {
     const readTag = OrganizationTag.create({ name: 'Read region' });
     const fullTag = OrganizationTag.create({ name: 'Full region' });
     const otherTag = OrganizationTag.create({ name: 'Other region' });
@@ -60,6 +62,7 @@ describe('ExcelLoader.Organizations permissions', () => {
     const createResponsible = async (options: {
         responsibleIn: Organization;
         registeredIn: Organization;
+        endDate?: Date;
     }) => {
         const member = await new MemberFactory({}).create();
         await new RegistrationFactory({ member, organization: options.registeredIn }).create();
@@ -67,6 +70,8 @@ describe('ExcelLoader.Organizations permissions', () => {
             member,
             responsibility,
             organizationId: options.responsibleIn.id,
+            startDate: new Date(Date.now() - 2 * DAY),
+            endDate: options.endDate,
         }).create();
         return member;
     };
@@ -90,7 +95,10 @@ describe('ExcelLoader.Organizations permissions', () => {
         await setPlatformTags(originalTags);
     });
 
-    const exportAs = async (user: User) => {
+    const exportAs = async (
+        user: User,
+        organizations = [readOrganization, fullOrganization, otherOrganization],
+    ) => {
         const response = await ContextInstance.startForUser(
             user,
             null,
@@ -99,11 +107,7 @@ describe('ExcelLoader.Organizations permissions', () => {
                     new LimitedFilteredRequest({
                         filter: {
                             id: {
-                                $in: [
-                                    readOrganization.id,
-                                    fullOrganization.id,
-                                    otherOrganization.id,
-                                ],
+                                $in: organizations.map((o) => o.id),
                             },
                         },
                         limit: 100,
@@ -201,6 +205,26 @@ describe('ExcelLoader.Organizations permissions', () => {
         const result = await exportAs(admin);
         expect([...result.keys()]).toEqual([readOrganization.id]);
         expect(result.get(readOrganization.id)!.premises).toEqual(['Premise']);
+    });
+
+    test('Only exports responsibilities that are still active', async () => {
+        const organization = await createOrganization(readTag);
+        const endsLater = await createResponsible({
+            responsibleIn: organization,
+            registeredIn: organization,
+            endDate: new Date(Date.now() + DAY),
+        });
+        await createResponsible({
+            responsibleIn: organization,
+            registeredIn: organization,
+            endDate: new Date(Date.now() - DAY),
+        });
+        const fullAdmin = await new UserFactory({
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+
+        const result = await exportAs(fullAdmin, [organization]);
+        expect(result.get(organization.id)!.memberIds).toEqual([endsLater.id]);
     });
 
     test('Users without read access to any organization tag cannot export', async () => {
