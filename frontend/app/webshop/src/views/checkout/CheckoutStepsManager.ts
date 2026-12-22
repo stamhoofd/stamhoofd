@@ -284,6 +284,7 @@ export class CheckoutStepsManager {
                         },
                         saveText: $t('%16p'),
                         preferLargeButton: true,
+                        submitLastField: true,
                     });
                 },
                 validate: (checkout, webshop) => {

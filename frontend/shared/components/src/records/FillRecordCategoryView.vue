@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="loading" :save-text="saveText" :prefer-large-button="preferLargeButton" @save="save">
+    <SaveView :loading="loading" :save-text="saveText" :prefer-large-button="preferLargeButton" :data-submit-last-field="submitLastField ? '' : undefined" @save="save">
         <FillRecordCategoryBox :category="category" :value="patchedValue" :validator="errors.validator" :force-mark-reviewed="forceMarkReviewed" @patch="addPatch" />
     </SaveView>
 </template>
@@ -29,11 +29,16 @@ const props = withDefaults(
          */
         isPreview?: boolean;
         preferLargeButton?: boolean;
+        /**
+         * Enter in the last field saves, instead of only closing the keyboard on a phone
+         */
+        submitLastField?: boolean;
     }>(), {
         saveText: () => $t('%1Op'),
         forceMarkReviewed: null,
         isPreview: false,
         preferLargeButton: false,
+        submitLastField: false,
     },
 );
 
