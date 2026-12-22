@@ -457,10 +457,13 @@ export class JudicialRecordHelper {
 
             case JudicialRecordStatus.TemporarilyRejected:
                 if (reviewedAt !== null) {
-                    return $t(`%aAz`, {
-                        date: Formatter.date(reviewedAt, true),
-                        name: firstName,
-                    });
+                    return $t(
+                        `Foutief document, beoordeeld op {date}. {name} moet een nieuw uittreksel uploaden.`,
+                        {
+                            date: Formatter.date(reviewedAt, true),
+                            name: firstName,
+                        },
+                    );
                 }
                 break;
 

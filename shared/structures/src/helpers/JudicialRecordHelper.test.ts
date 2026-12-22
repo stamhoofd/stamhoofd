@@ -432,7 +432,7 @@ describe('JudicialRecordHelper.getForMember names the date that fits the status'
 
             expect(judicialRecord.status).toBe(JudicialRecordStatus.TemporarilyRejected);
             expect(judicialRecord.description).toBe(
-                `Afgekeurd op ${format(reviewedAt)}. Nora moet een nieuw uittreksel uploaden.`,
+                `Foutief document, beoordeeld op ${format(reviewedAt)}. Nora moet een nieuw uittreksel uploaden.`,
             );
         });
 
