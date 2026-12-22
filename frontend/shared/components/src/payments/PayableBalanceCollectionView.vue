@@ -11,7 +11,7 @@
                     {{ singleOrganization ? $t('%1Ni') : $t('%vX', {organization: item.organization.name}) }}
                 </h2>
 
-                <PayableBalanceTable :item="item" @checkout="$emit('checkout', item)" />
+                <PayableBalanceTable :item="item" :checkout-text="checkoutText" @checkout="$emit('checkout', item)" />
             </div>
 
             <template v-if="pendingPayments.length > 0">
@@ -57,6 +57,7 @@ const props = withDefaults(
         singleOrganization?: boolean;
         collection: DetailedPayableBalanceCollection;
         reload?: (() => Promise<DetailedPayableBalanceCollection>) | null;
+        checkoutText?: string;
     }>(), {
         singleOrganization: false,
         reload: null,

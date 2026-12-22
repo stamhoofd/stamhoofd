@@ -7,7 +7,7 @@
         <BalancePriceBreakdown :item="item" />
         <p v-if="payableBalanceItems.length" class="style-button-bar right-align">
             <button class="button primary" type="button" data-testid="pay-balance-button" @click="$emit('checkout')">
-                <span>{{ $t('%eX') }}</span>
+                <span>{{ checkoutText ?? $t('%eX') }}</span>
                 <span class="icon arrow-right" />
             </button>
         </p>
@@ -22,6 +22,10 @@ import GroupedBalanceList from './GroupedBalanceList.vue';
 
 const props = defineProps<{
     item: DetailedPayableBalance;
+    /**
+     * Label of the button, when the click does not lead straight to the payment step
+     */
+    checkoutText?: string;
 }>();
 
 defineEmits(['checkout']);
