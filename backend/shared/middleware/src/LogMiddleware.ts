@@ -12,7 +12,7 @@ import type {
     RouterServer,
 } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
-import { writeFailedRequest } from './failedRequestOutput.js';
+import { isRoutineRefusal, writeFailedRequest } from './failedRequestOutput.js';
 import { TraceMiddleware } from './TraceMiddleware.js';
 
 const responseLogger = logs.getLogger('@stamhoofd/backend-middleware');
@@ -20,26 +20,18 @@ const requestIdAttribute = 'http.request.id';
 let nextRequestId = 0;
 type RequestLog = {
     start: number;
-    /** The attributes of the start and end line: request id, method and client address. */
-    fields: Record<string, string | number>;
-    startLogged?: boolean;
-    failure?: ReturnType<typeof errorDiagnostics>;
+    /** What identifies the request on its logs and span: its id and client address. */
+    attributes: Record<string, string | number>;
+    /**
+     * Why the request failed. An expected error gives its code and message, which are written
+     * by us. An unexpected error only gives its type and source location: its message can
+     * hold user data and goes to the exception report.
+     */
+    failure?: Partial<ReturnType<typeof errorDiagnostics>> & { message?: string };
+    /** The request was refused for a reason that happens all the time, such as an expired session. */
+    routine?: boolean;
 };
 const requests = new WeakMap<IncomingMessage, RequestLog>();
-
-/** Logs the start line once. It waits for the route, so it names the endpoint like the other logs. */
-function logStart(current: RequestLog, endpointName?: string): void {
-    if (current.startLogged) return;
-    current.startLogged = true;
-    responseLogger.emit({
-        eventName: 'http.request.started',
-        severityNumber: SeverityNumber.INFO,
-        attributes: {
-            ...current.fields,
-            ...(endpointName && { 'stamhoofd.endpoint.name': endpointName }),
-        },
-    });
-}
 
 function clientAddress(request: IncomingMessage): { 'client.address'?: string } {
     const ips = Request.getIPsFromHttp(request);
@@ -55,85 +47,80 @@ function unmatchedPath(request: IncomingMessage): string {
     }
 }
 
+/**
+ * Puts the request id, client address, endpoint and user on every log and on the span of
+ * a request, and logs a request that failed (4xx or 5xx). Successful requests are not
+ * logged: their outcome is on the request's span.
+ */
 export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
-    /** Every log emitted while the request is handled gets its id and client address. */
+    onHttpRequestStart(request) {
+        if (request.method === 'OPTIONS') return;
+        requests.set(request, {
+            start: performance.now(),
+            attributes: { [requestIdAttribute]: ++nextRequestId, ...clientAddress(request) },
+        });
+    },
     wrapRun(run, request) {
         const current = request.request && requests.get(request.request);
-        if (!current) return run();
-        const { 'http.request.method': _method, ...attributes } = current.fields;
-        return withRequestAttributes(attributes, run);
+        return current ? withRequestAttributes(current.attributes, run) : run();
     },
     /** Names the endpoint as soon as the route is chosen, so every later log of the request has it. */
-    handleRouteMatch(request, endpointName) {
+    handleRouteMatch(_request, endpointName) {
         setRequestAttribute('stamhoofd.endpoint.name', endpointName);
-        const current = request.request && requests.get(request.request);
-        if (current) logStart(current, endpointName);
     },
     /** Records why the request failed and writes its details to stderr. */
     handleResponse(request, _response, error) {
         if (!error || !request.request) return;
         const current = requests.get(request.request);
         if (!current) return;
-        if (!isSimpleError(error) && !isSimpleErrors(error)) {
+        current.routine = isRoutineRefusal(error);
+        if (isSimpleError(error) || isSimpleErrors(error)) {
+            const first = isSimpleError(error) ? error : error.errors[0];
+            current.failure = { code: first?.code, message: first?.message.slice(0, 500) };
+        } else {
             current.failure = errorDiagnostics(error);
         }
         writeFailedRequest(
             request,
             error,
-            `${requestIdAttribute}=${current.fields[requestIdAttribute]}`,
+            `${requestIdAttribute}=${current.attributes[requestIdAttribute]}`,
         );
     },
-    onHttpRequestStart(request) {
-        if (request.method === 'OPTIONS') return;
-        const current: RequestLog = {
-            start: performance.now(),
-            fields: {
-                [requestIdAttribute]: ++nextRequestId,
-                'http.request.method': boundedMethod(request.method),
-                ...clientAddress(request),
-            },
-        };
-        requests.set(request, current);
-    },
-    onHttpResponseEnd(request, responseWriter, { status, aborted }) {
+    /**
+     * Logs a failed request with what is known about its cause: an error for a server
+     * error (5xx), a warning for a refusal (4xx), and info for a routine refusal.
+     */
+    onHttpResponseEnd(request, responseWriter, { status }) {
         const current = requests.get(request);
         if (!current) return;
         requests.delete(request);
+        if (status === undefined || status < 400) return;
         const endpointName = matchedEndpointName(responseWriter);
-        // No endpoint was chosen, so the start line was not logged yet.
-        logStart(current, endpointName);
-        const fields = {
-            ...current.fields,
-            ...(endpointName
-                ? { 'stamhoofd.endpoint.name': endpointName }
-                : { 'url.path': unmatchedPath(request) }),
-        };
-        if (current.failure) {
-            responseLogger.emit({
-                eventName: 'http.request.failed',
-                severityNumber: SeverityNumber.DEBUG,
-                attributes: { ...fields, ...current.failure },
-            });
-        }
         responseLogger.emit({
-            eventName: 'http.response',
+            eventName: 'http.request.failed',
             severityNumber:
-                status !== undefined && status >= 500
-                    ? // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Access logs record all 5xx responses, including those without an exception.
+                status >= 500
+                    ? // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Records every 5xx response, including those without an exception.
                       SeverityNumber.ERROR
-                    : SeverityNumber.INFO,
+                    : current.routine
+                      ? SeverityNumber.INFO
+                      : SeverityNumber.WARN,
             attributes: {
-                ...fields,
-                ...(status !== undefined && { 'http.response.status_code': status }),
-                ...(aborted && { aborted: true }),
+                ...current.attributes,
+                'http.request.method': boundedMethod(request.method),
+                ...(endpointName
+                    ? { 'stamhoofd.endpoint.name': endpointName }
+                    : { 'url.path': unmatchedPath(request) }),
+                'http.response.status_code': status,
                 elapsedMs: Math.round(performance.now() - current.start),
+                ...current.failure,
             },
         });
     },
 };
 
 /**
- * Registers the access logs of a server, and request tracing with `trace: true`.
+ * Registers request logging on a server, and request tracing with `trace: true`.
  * Every log emitted while handling a request gets the same `http.request.id`.
  */
 export function registerHttpRequestLogs(server: RouterServer, options?: { trace?: boolean }): void {

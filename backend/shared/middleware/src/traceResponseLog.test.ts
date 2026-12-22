@@ -118,10 +118,12 @@ it('correlates overlapping responses and keeps warnings from unsampled spans', a
             .getFinishedLogRecords()
             .filter(
                 (record) =>
-                    record.eventName === 'test.warning' || record.eventName === 'http.response',
+                    record.eventName === 'test.warning' ||
+                    record.eventName === 'http.request.failed',
             );
-        expect(records).toHaveLength(3);
-        const [warning, abortedResponse, failedResponse] = records;
+        // The aborted request is not logged; its outcome is on its span.
+        expect(records).toHaveLength(2);
+        const [warning, failedRequest] = records;
         expect(warning.eventName).toBe('test.warning');
         expect(warning.severityNumber).toBe(SeverityNumber.WARN);
         expect(warning.spanContext).toMatchObject({
@@ -129,9 +131,9 @@ it('correlates overlapping responses and keeps warnings from unsampled spans', a
             traceFlags: TraceFlags.NONE,
         });
         expect(warning.spanContext?.spanId).not.toBe(failureSpan?.spanId);
-        // A log inside the request is linked to its access log without reading the trace.
+        // A log inside the request is linked to its failure log without reading the trace.
         expect(warning.attributes['http.request.id']).toBe(
-            failedResponse.attributes['http.request.id'],
+            failedRequest.attributes['http.request.id'],
         );
         expect(warning.attributes['client.address']).toBe('127.0.0.1');
         // The error log of the failed decode can be filtered by request, client and endpoint.
@@ -139,28 +141,11 @@ it('correlates overlapping responses and keeps warnings from unsampled spans', a
             .getFinishedLogRecords()
             .find((record) => record.attributes['exception.boundary'] === 'backend.request');
         expect(reported?.attributes).toMatchObject({
-            'http.request.id': failedResponse.attributes['http.request.id'],
+            'http.request.id': failedRequest.attributes['http.request.id'],
             'client.address': '127.0.0.1',
             'stamhoofd.endpoint.name': 'FailureEndpoint',
         });
-        expect(warning.attributes['http.request.id']).not.toBe(
-            abortedResponse.attributes['http.request.id'],
-        );
-        expect(abortedResponse.eventName).toBe('http.response');
-        expect(abortedResponse.attributes).toEqual({
-            'http.request.id': expect.any(Number),
-            'http.request.method': 'POST',
-            'client.address': '127.0.0.1',
-            'url.path': '/v1/abort',
-            aborted: true,
-            elapsedMs: expect.any(Number),
-        });
-        expect(abortedResponse.spanContext && isSpanContextValid(abortedResponse.spanContext)).toBe(
-            true,
-        );
-        expect(abortedResponse.spanContext?.traceId).not.toBe(failureSpan?.traceId);
-        expect(failedResponse.eventName).toBe('http.response');
-        expect(failedResponse.attributes).toEqual({
+        expect(failedRequest.attributes).toMatchObject({
             'http.request.id': expect.any(Number),
             'http.request.method': 'POST',
             'client.address': '127.0.0.1',
@@ -168,8 +153,8 @@ it('correlates overlapping responses and keeps warnings from unsampled spans', a
             'stamhoofd.endpoint.name': 'FailureEndpoint',
             elapsedMs: expect.any(Number),
         });
-        expect(failedResponse.severityNumber).toBe(SeverityNumber.ERROR);
-        expect(failedResponse.spanContext).toEqual(failureSpan);
+        expect(failedRequest.severityNumber).toBe(SeverityNumber.ERROR);
+        expect(failedRequest.spanContext).toEqual(failureSpan);
     } finally {
         events.emit('release');
         server.closeAllConnections();

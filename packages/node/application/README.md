@@ -54,7 +54,7 @@ confirm suspected out-of-memory kills in host or container events.
 
 The production runner writes formatted application logs to stdout in emission
 order at every severity. Direct runner diagnostics use stderr. Local output includes
-periodic CPU and memory samples and bounded unexpected HTTP error details at DEBUG.
+periodic CPU and memory samples at DEBUG.
 Requests and jobs do not wait for these writes or for the
 collector. If local output stalls, up to 512 records can wait; a warning counts
 skipped records when output resumes. Shutdown gives the writers and exporters

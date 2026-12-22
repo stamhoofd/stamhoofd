@@ -34,7 +34,7 @@ it('reports an incompatible body without serializing it into a text response', (
     expect(report).toHaveBeenCalledExactlyOnceWith('backend.response.encode', expect.any(Error));
 });
 
-it('records the final wire status once without request or error details', async () => {
+it('logs a failed request once with its wire status and nothing for a successful one', async () => {
     emit.mockClear();
     class MatchedEndpoint extends Endpoint<object, undefined, undefined, undefined> {
         protected doesMatch(request: Request): [true, object] | [false] {
@@ -75,30 +75,6 @@ it('records the final wire status once without request or error details', async 
         expect((await fetch(url)).status).toBe(404);
         expect((await fetch(matched)).status).toBe(204);
         expect((await fetch(url, { method: 'OPTIONS' })).status).toBe(404);
-        const responses = (): LogRecord[] =>
-            emit.mock.calls
-                .map(([record]) => record)
-                .filter((record) => record.eventName === 'http.response');
-        expect(responses()).toEqual(
-            [
-                { status: 500, path: '/v1/private-path' },
-                { status: 500, endpoint: 'MatchedEndpoint' },
-                { status: 404, path: '/v1/private-path' },
-                { status: 204, endpoint: 'MatchedEndpoint' },
-            ].map(({ status, endpoint, path }) => ({
-                eventName: 'http.response',
-                severityNumber: status === 500 ? SeverityNumber.ERROR : SeverityNumber.INFO,
-                attributes: {
-                    'http.request.method': 'GET',
-                    'http.request.id': expect.any(Number),
-                    'client.address': '127.0.0.1',
-                    'http.response.status_code': status,
-                    ...(endpoint && { 'stamhoofd.endpoint.name': endpoint }),
-                    ...(path && { 'url.path': path }),
-                    elapsedMs: expect.any(Number),
-                },
-            })),
-        );
         router.addRequestMiddleware({
             async handleRequest(request) {
                 const socket = request.request!.socket;
@@ -108,19 +84,29 @@ it('records the final wire status once without request or error details', async 
             },
         });
         await expect(fetch(url, { method: 'PROPFIND' })).rejects.toThrow();
-        await expect.poll(() => responses().length).toBe(5);
-        expect(emit.mock.lastCall?.[0]).toEqual({
-            eventName: 'http.response',
-            severityNumber: SeverityNumber.INFO,
-            attributes: {
-                'http.request.method': '_OTHER',
-                'http.request.id': expect.any(Number),
-                'client.address': '127.0.0.1',
-                'url.path': '/v1/private-path',
-                aborted: true,
-                elapsedMs: expect.any(Number),
-            },
-        });
+        // The success, the OPTIONS request and the disconnect are only on the span.
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(emit.mock.calls.map(([record]) => record)).toEqual(
+            [
+                { status: 500, path: '/v1/private-path' },
+                { status: 500, endpoint: 'MatchedEndpoint' },
+                { status: 404, path: '/v1/private-path' },
+            ].map(({ status, endpoint, path }) => ({
+                eventName: 'http.request.failed',
+                severityNumber: status === 500 ? SeverityNumber.ERROR : SeverityNumber.WARN,
+                attributes: expect.objectContaining({
+                    'http.request.method': 'GET',
+                    'http.request.id': expect.any(Number),
+                    'client.address': '127.0.0.1',
+                    'http.response.status_code': status,
+                    ...(endpoint && { 'stamhoofd.endpoint.name': endpoint }),
+                    ...(path && { 'url.path': path }),
+                    elapsedMs: expect.any(Number),
+                }),
+            })),
+        );
+        expect(JSON.stringify(emit.mock.calls)).not.toContain('private-value');
+        expect(JSON.stringify(emit.mock.calls)).not.toContain('private-query');
     } finally {
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -128,7 +114,7 @@ it('records the final wire status once without request or error details', async 
 });
 
 it.each([false, true])(
-    'pairs request start and failure and keeps private data on stderr (tracing wrapper: %s)',
+    'logs an unexpected failure as an error and keeps private data on stderr (tracing: %s)',
     async (traced) => {
         emit.mockClear();
         const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
@@ -138,7 +124,6 @@ it.each([false, true])(
                 return [true, {}];
             }
             async handle(): Promise<never> {
-                expect(emit.mock.calls[0]?.[0].eventName).toBe('http.request.started');
                 throw new TypeError('private-error-marker');
             }
         }
@@ -155,31 +140,22 @@ it.each([false, true])(
                 { method: 'POST', body: 'private-body' },
             );
             expect(response.status).toBe(500);
-            const records = emit.mock.calls.map(([record]) => record);
-            const id = records[0]?.attributes?.['http.request.id'];
-            expect(id).toEqual(expect.any(Number));
-            expect(records.map((record) => record.attributes?.['http.request.id'])).toEqual([
-                id,
-                id,
-                id,
-            ]);
-            // The start line waits for the route, so it names the endpoint too.
-            expect(records[0]).toMatchObject({
-                eventName: 'http.request.started',
-                attributes: { 'stamhoofd.endpoint.name': 'FailingEndpoint' },
-            });
-            expect(records[1]).toMatchObject({
+            await expect.poll(() => emit.mock.calls.length).toBe(1);
+            const record = emit.mock.calls[0][0];
+            const id = record.attributes?.['http.request.id'];
+            expect(record).toMatchObject({
                 eventName: 'http.request.failed',
+                severityNumber: SeverityNumber.ERROR,
                 attributes: {
-                    errorType: 'TypeError',
+                    'http.request.id': expect.any(Number),
+                    'http.request.method': 'POST',
+                    'http.response.status_code': 500,
                     'stamhoofd.endpoint.name': 'FailingEndpoint',
+                    errorType: 'TypeError',
                 },
             });
-            expect(records[2]).toMatchObject({
-                eventName: 'http.response',
-                attributes: { 'http.response.status_code': 500 },
-            });
-            expect(JSON.stringify(records)).not.toContain('private-');
+            // The message of an unexpected error can hold user data, so it is not logged.
+            expect(JSON.stringify(record)).not.toContain('private-');
             const prefix = `http.request.id=${String(id)} `;
             await expect
                 .poll(written)
@@ -199,32 +175,37 @@ it.each([false, true])(
     },
 );
 
-it('logs a pending request before it finishes and gives expected refusals only a response summary', async () => {
+it('logs a refusal as a warning, a routine refusal as info and nothing for a success', async () => {
     emit.mockClear();
-    let release!: () => void;
-    const waiting = new Promise<void>((resolve) => {
-        release = resolve;
-    });
-    class WaitingEndpoint extends Endpoint<NoParams, undefined, undefined, undefined> {
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    class OkEndpoint extends Endpoint<NoParams, undefined, undefined, undefined> {
         protected doesMatch(): [true, NoParams] {
             return [true, {}];
         }
         async handle() {
-            await waiting;
             return new Response(undefined);
         }
     }
     const router = new RouterServer(new Router());
-    router.router.endpoints.push(new WaitingEndpoint());
+    router.router.endpoints.push(new OkEndpoint());
     registerHttpRequestLogs(router);
     router.addRequestMiddleware({
         handleRequest(request) {
-            if (request.url === '/refused')
+            if (request.url === '/refused') {
                 throw new SimpleError({
-                    code: 'invalid',
-                    message: 'private-validation',
+                    code: 'invalid_field',
+                    message: 'The name is required',
+                    human: 'private-translated-text',
                     statusCode: 400,
                 });
+            }
+            if (request.url === '/expired') {
+                throw new SimpleError({
+                    code: 'expired_access_token',
+                    message: 'The access token is expired',
+                    statusCode: 401,
+                });
+            }
         },
     });
     const server = createServer(router.requestListener.bind(router)).listen(0, '127.0.0.1');
@@ -233,53 +214,33 @@ it('logs a pending request before it finishes and gives expected refusals only a
         const address = server.address();
         if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
         const url = `http://127.0.0.1:${address.port}/v1`;
-        const pending = fetch(`${url}/pending`);
-        await expect.poll(() => emit.mock.calls.length).toBe(1);
-        const first = emit.mock.calls[0][0];
-        expect(first.eventName).toBe('http.request.started');
-        const controller = new AbortController();
-        const aborted = fetch(`${url}/cancel`, { signal: controller.signal });
-        await expect.poll(() => emit.mock.calls.length).toBe(2);
-        controller.abort();
-        await expect(aborted).rejects.toThrow();
-        await expect.poll(() => emit.mock.calls.length).toBe(3);
-        const abortStart = emit.mock.calls[1][0];
-        expect(emit.mock.calls[2][0]).toMatchObject({
-            eventName: 'http.response',
-            attributes: {
-                aborted: true,
-                'http.request.id': abortStart.attributes?.['http.request.id'],
-            },
-        });
+        expect((await fetch(`${url}/ok`)).status).toBe(200);
         expect((await fetch(`${url}/refused`)).status).toBe(400);
-        release();
-        expect((await pending).status).toBe(200);
-        const records = emit.mock.calls
-            .map(([record]) => record)
-            .filter(
-                (record) =>
-                    record.attributes?.['http.request.id'] !==
-                    abortStart.attributes?.['http.request.id'],
-            );
-        expect(records.map((record) => record.eventName)).toEqual([
-            'http.request.started',
-            'http.request.started',
-            'http.response',
-            'http.response',
+        expect((await fetch(`${url}/expired`)).status).toBe(401);
+        await expect.poll(() => emit.mock.calls.length).toBe(2);
+        expect(emit.mock.calls.map(([record]) => record)).toMatchObject([
+            {
+                eventName: 'http.request.failed',
+                severityNumber: SeverityNumber.WARN,
+                attributes: {
+                    'http.response.status_code': 400,
+                    code: 'invalid_field',
+                    message: 'The name is required',
+                },
+            },
+            {
+                eventName: 'http.request.failed',
+                severityNumber: SeverityNumber.INFO,
+                attributes: {
+                    'http.response.status_code': 401,
+                    code: 'expired_access_token',
+                    message: 'The access token is expired',
+                },
+            },
         ]);
-        expect(records[1].attributes?.['http.request.id']).not.toBe(
-            first.attributes?.['http.request.id'],
-        );
-        expect(records[2].attributes?.['http.request.id']).toBe(
-            records[1].attributes?.['http.request.id'],
-        );
-        expect(records[3].attributes).toMatchObject({
-            'http.request.id': first.attributes?.['http.request.id'],
-            'stamhoofd.endpoint.name': 'WaitingEndpoint',
-        });
-        expect(JSON.stringify(records)).not.toContain('private-validation');
+        expect(JSON.stringify(emit.mock.calls)).not.toContain('private-');
     } finally {
-        release();
+        stderr.mockRestore();
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));
     }
@@ -379,7 +340,7 @@ it('writes failed request bodies to stderr with secrets masked and skips expecte
         ]) {
             expect((await post(`/refused/${code}`, json, 'application/json')).status).toBe(400);
         }
-        await expect.poll(() => emit.mock.calls.length).toBe(24);
+        await expect.poll(() => emit.mock.calls.length).toBe(12);
         expect(written().slice(before.length)).toContain('Request failed: POST "/upload"');
         expect(written().slice(before.length)).not.toContain('Request body');
         expect(written().slice(before.length)).not.toContain('/refused/');
@@ -410,11 +371,9 @@ it('logs the forwarded client addresses only behind a trusted proxy', async () =
         await request();
         Request.trustedProxyAddresses = new Set(['127.0.0.1']);
         await request();
-        await expect.poll(() => emit.mock.calls.length).toBe(4);
+        await expect.poll(() => emit.mock.calls.length).toBe(2);
         expect(emit.mock.calls.map(([record]) => record.attributes?.['client.address'])).toEqual([
             '127.0.0.1',
-            '127.0.0.1',
-            '203.0.113.7, 10.0.0.2',
             '203.0.113.7, 10.0.0.2',
         ]);
     } finally {

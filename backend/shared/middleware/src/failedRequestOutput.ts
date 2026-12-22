@@ -9,13 +9,20 @@ const secretInText =
 const maxLoggedBodyLength = 100_000;
 /** Larger bodies are not read for logging, so a failed request cannot fill the memory. */
 const maxReadBodyBytes = 1_000_000;
-/** Refusals that happen all the time and are not worth a request dump. */
-const expectedRefusals = [
+const routineRefusals = [
     'expired_access_token',
     'unknown_domain',
     'unknown_webshop',
     'too_big_attachments',
 ];
+
+/** Refusals that happen all the time: they are logged as info and get no request dump. */
+export function isRoutineRefusal(error: Error): boolean {
+    return (
+        (isSimpleError(error) || isSimpleErrors(error)) &&
+        routineRefusals.some((code) => error.hasCode(code))
+    );
+}
 
 function maskSecrets(value: unknown): void {
     if (typeof value !== 'object' || value === null) return;
@@ -53,8 +60,8 @@ function truncate(text: string): string {
  * Every line starts with `prefix`, which links it to the request's logs.
  */
 export function writeFailedRequest(request: Request, error: Error, prefix: string): void {
+    if (isRoutineRefusal(error)) return;
     const expected = isSimpleError(error) || isSimpleErrors(error);
-    if (expected && expectedRefusals.some((code) => error.hasCode(code))) return;
     const span = trace.getSpanContext(context.active());
     const lines = [
         `${prefix} Request failed: ${request.method} ${JSON.stringify(request.url)}` +

@@ -448,7 +448,6 @@ export class ContextInstance {
         // Load member of user
         await this.insecurelyAuthenticateAs(user, impersonatedUser);
 
-        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Authenticated user' });
         return { user, token };
     }
 
