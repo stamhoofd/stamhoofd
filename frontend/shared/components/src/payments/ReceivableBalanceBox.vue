@@ -382,6 +382,10 @@ async function createBalanceItem() {
         balanceItem.userId = props.item.object.id;
     }
 
+    if (props.item.objectType === ReceivableBalanceType.userWithoutMembers) {
+        balanceItem.userId = props.item.object.id;
+    }
+
     const component = AsyncComponent(() => import('#payments/EditBalanceItemView.vue'), {
         balanceItem,
         isNew: true,
