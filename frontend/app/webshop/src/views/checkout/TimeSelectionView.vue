@@ -15,9 +15,9 @@
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <STList>
-            <STListItem v-for="(slot, index) in timeSlots" :key="index" :selectable="true" element-name="label" class="right-stack left-center">
+            <STListItem v-for="(slot, index) in timeSlots" :key="index" :selectable="!isFull(slot)" :disabled="isFull(slot)" element-name="label" class="right-stack left-center">
                 <template #left>
-                    <Radio v-model="selectedSlot" name="choose-time-slot" :value="slot" />
+                    <Radio v-model="selectedSlot" name="choose-time-slot" :value="slot" :disabled="isFull(slot)" />
                 </template>
                 <h2 class="style-title-list">
                     {{ formatDateWithDay(slot.date) }}
@@ -27,8 +27,8 @@
                 </p>
 
                 <template #right>
-                    <span v-if="slot.listedRemainingStock === 0" class="style-tag error">{{ $t('%Um') }}</span>
-                    <span v-else-if="slot.listedRemainingStock !== null" class="style-tag">{{ $t('%Un') }} {{ slot.listedRemainingStock }} {{ slot.remainingPersons !== null ? (slot.listedRemainingStock === 1 ? "persoon" : "personen") : (slot.listedRemainingStock === 1 ? "plaats" : "plaatsen") }}</span>
+                    <span v-if="isFull(slot)" class="style-tag error">{{ $t('%Um') }}</span>
+                    <span v-else-if="slot.listedRemainingStock" class="style-tag">{{ $t('%Un') }} {{ slot.listedRemainingStock }} {{ slot.remainingPersons !== null ? (slot.listedRemainingStock === 1 ? "persoon" : "personen") : (slot.listedRemainingStock === 1 ? "plaats" : "plaatsen") }}</span>
                 </template>
             </STListItem>
         </STList>
@@ -47,10 +47,12 @@ import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { CheckoutMethodType, WebshopTimeSlot } from '@stamhoofd/structures';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { computed, onMounted, ref } from 'vue';
 
 import { useCheckoutManager } from '../../composables/useCheckoutManager';
 import { useCheckoutContinue } from '../../composables/useCheckoutContinue';
+import { isTimeSlotFull } from './isTimeSlotFull';
 
 const props = defineProps<{
     continueCheckout: (navigate: NavigationActions) => Promise<void>;
@@ -76,23 +78,29 @@ const title = computed(() => {
 
 const checkoutMethod = computed(() => checkoutManager.checkout.checkoutMethod!);
 const timeSlots = computed(() => checkoutManager.checkout.checkoutMethod!.timeSlots.timeSlots.slice().sort(WebshopTimeSlot.sort));
+const availableSlots = computed(() => timeSlots.value.filter(slot => !isFull(slot)));
 const selectedSlot = computed({
     get: () => {
-        if (checkoutManager.checkout.timeSlot) {
-            return timeSlots.value.find(t => t.id === checkoutManager.checkout.timeSlot!.id) ?? timeSlots.value[0];
+        const chosen = checkoutManager.checkout.timeSlot;
+        if (chosen) {
+            return availableSlots.value.find(t => t.id === chosen.id) ?? availableSlots.value[0] ?? null;
         }
-        return timeSlots.value[0];
+        return availableSlots.value[0] ?? null;
     },
-    set: (timeSlot: WebshopTimeSlot) => {
+    set: (timeSlot: WebshopTimeSlot | null) => {
         checkoutManager.checkout.timeSlot = timeSlot;
         checkoutManager.saveCheckout();
     },
 });
 
+function isFull(slot: WebshopTimeSlot) {
+    return isTimeSlotFull(slot, checkoutManager.checkout);
+}
+
 useCheckoutContinue(goNext);
 
 async function goNext() {
-    if (loading.value || !selectedSlot.value) {
+    if (loading.value) {
         return;
     }
     // Force checkout save
@@ -101,6 +109,14 @@ async function goNext() {
     errors.errorBox = null;
 
     try {
+        if (!selectedSlot.value) {
+            throw new SimpleError({
+                code: 'timeslot_full',
+                message: 'All timeslots are full',
+                human: $t('Alle tijdstippen zijn helaas volzet.'),
+                field: 'timeSlot',
+            });
+        }
         await props.continueCheckout(navigationActions);
     } catch (e) {
         reportBrowserException('browser.webshop.time_selection_view', e);

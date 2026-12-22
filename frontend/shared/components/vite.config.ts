@@ -12,10 +12,10 @@ const config = await buildConfig({
     frontendDir: resolve(import.meta.dirname, '../..'),
 });
 
-// Run dashboard browser tests with the existing components suite.
+// Run dashboard and webshop browser tests with the existing components suite.
 config.test = {
     ...config.test,
-    include: [...defaultInclude, '../../app/dashboard/src/**/*.test.ts'],
+    include: [...defaultInclude, '../../app/dashboard/src/**/*.test.ts', '../../app/webshop/src/**/*.test.ts'],
 };
 
 export default config;
