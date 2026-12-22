@@ -1,5 +1,5 @@
 <template>
-    <SaveView class="auto" data-submit-last-field save-icon="lock" :title="$t(`%uu`)" @save="submit">
+    <SaveView class="auto" data-submit-last-field save-icon="lock" :loading="loading" :title="$context.user?.hasPassword ? $t(`%uu`) : $t(`%jl`)" @save="submit">
         <h1 v-if="$context.user?.hasPassword">
             {{ $t('%uu') }}
         </h1>
@@ -75,8 +75,8 @@ async function submit() {
         await dismiss({ force: true });
         new Toast($t('%12U'), 'success').show();
     } catch (e) {
-        loading.value = false;
         errorBox.value = new ErrorBox(e);
     }
+    loading.value = false;
 }
 </script>
