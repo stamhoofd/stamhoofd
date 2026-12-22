@@ -14,11 +14,11 @@ const meta = {
                 component: [
                     'Gebruik STIllustration voor een tekening uit `@stamhoofd/assets/images/illustrations` vóór de tekst van een rij, in een overzicht van instellingen of keuzes. De tekening is decoratief: de titel van de rij benoemt ze. Voor een foto, initialen of een icoon van een waarde is er [STThumbnail](/docs/typography-stthumbnail--docs).',
                     '',
-                    'De tekening is 32 px, 35 px op een scherm tot 400 px breed en 30 px tot 350 px. Boven 600 px is haar vak rechts 5 px breder dan de tekening, zoals de oude illustraties. Er is één formaat. Grotere illustraties, zoals bij een lege toestand, blijven op de oude markup.',
+                    'De tekening is 32 px, 35 px op een scherm tot 400 px breed en 30 px tot 350 px. Ze heeft geen ruimte rond zich: de rij bepaalt de afstand tot de tekst. Er is één formaat. Grotere illustraties, zoals bij een lege toestand, blijven op de oude markup.',
                     '',
                     '### Migratie van `illustration-list`',
                     '',
-                    'Importeer `STIllustration` uit `@stamhoofd/ui/typography/STIllustration.vue` en zet ze in het `left`-slot van de rij. Importeer de tekening en geef ze door met `:src`: een pad als tekst in `src` wordt bij een component niet omgezet naar een URL. Centreer ze met `left-align="center"`. De klasse `illustration-list` blijft werken zolang andere rijen nog een `<img>` hebben.',
+                    'Importeer `STIllustration` uit `@stamhoofd/ui/typography/STIllustration.vue` en zet ze in het `left`-slot van de rij. Importeer de tekening en geef ze door met `:src`: een pad als tekst in `src` wordt bij een component niet omgezet naar een URL. Centreer ze met `left-align="center"`. De klasse `illustration-list` blijft werken zolang andere rijen nog een `<img>` hebben. De oude marge van 5 px na de tekening valt weg: boven 600 px begint de tekst van een gemigreerde rij 5 px meer naar links.',
                     '',
                     '```vue',
                     '<!-- Oud -->',
@@ -59,7 +59,7 @@ export const InList: Story = {
     render: () => IllustrationListExample,
 };
 
-/** On a phone the illustration is 35 px and has no extra room to its right. */
+/** On a phone the illustration is 35 px. */
 export const Phone: Story = {
     ...InList,
     name: 'Phone',

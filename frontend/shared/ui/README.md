@@ -237,7 +237,8 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   `right-layout="stack"`. The arrow of a selectable row becomes `STListItemArrow`. An `<img>` in an
   `<STList class="illustration-list">` or with `class="style-illustration-img"` becomes
   `<STIllustration :src="..." />` in the left slot, with the illustration imported in the script. The class on the list can stay while other rows still have an
-  `<img>`. The classes keep working, and other classes (`right-description`,
+  `<img>`. The legacy 5 px margin after the illustration is gone, so the text of a migrated row starts 5 px more to the
+  left above 600 px. The classes keep working, and other classes (`right-description`,
   `no-padding`, `smartphone-wrap`...) have no prop yet.
 - [Inputs/STTextarea](http://localhost:6006/?path=/docs/inputs-sttextarea--docs) replaces `<textarea class="input">`.
   Pass `size="small"` or `size="large"` instead of those classes. `maxlength`, `autocomplete`, `enterkeyhint`, `id` and
