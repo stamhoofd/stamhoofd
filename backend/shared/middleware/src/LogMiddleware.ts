@@ -9,6 +9,7 @@ import { matchedEndpointName, Request } from '@stamhoofd/node-endpoints';
 import type { RequestMiddleware, ResponseMiddleware } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
 import { isRoutineRefusal, writeFailedRequest } from './failedRequestOutput.js';
+import { requestName } from './requestName.js';
 
 const responseLogger = logs.getLogger('@stamhoofd/backend-middleware');
 const requestIdAttribute = 'http.request.id';
@@ -92,8 +93,14 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         requests.delete(request);
         if (status === undefined || status < 400) return;
         const endpointName = matchedEndpointName(responseWriter);
+        const path = endpointName ? undefined : unmatchedPath(request);
+        const elapsedMs = Math.round(performance.now() - current.start);
+        const code = current.failure?.code;
         responseLogger.emit({
             eventName: 'http.request.failed',
+            body:
+                `${requestName(request.method, endpointName ?? path)} → ${status} (${elapsedMs} ms)` +
+                (code ? `: ${code}` : ''),
             severityNumber:
                 status >= 500
                     ? // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Records every 5xx response, including those without an exception.
@@ -106,9 +113,9 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
                 'http.request.method': boundedMethod(request.method),
                 ...(endpointName
                     ? { 'stamhoofd.endpoint.name': endpointName }
-                    : { 'url.path': unmatchedPath(request) }),
+                    : { 'url.path': path }),
                 'http.response.status_code': status,
-                elapsedMs: Math.round(performance.now() - current.start),
+                elapsedMs,
                 ...current.failure,
             },
         });

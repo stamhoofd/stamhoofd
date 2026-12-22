@@ -113,7 +113,10 @@ test('Keeps migration progress and MySQL spans under the execution span through 
 });
 
 test('Records safe diagnostics and clears progress when marking a migration fails', async () => {
-    const failure = Object.assign(new Error('private SQL and bindings'), { code: 'ER_DUP_ENTRY' });
+    const failure = Object.assign(new Error('private SQL and bindings'), {
+        code: 'ER_DUP_ENTRY',
+        sqlMessage: 'private SQL and bindings',
+    });
     const report = vi.fn();
     setExceptionReporter(report);
     vi.mocked(MigrationModel.markAsExecuted).mockResolvedValueOnce(undefined);
@@ -141,6 +144,7 @@ test('Records safe diagnostics and clears progress when marking a migration fail
                 elapsedMs: 30_000,
                 errorType: 'Error',
                 code: 'ER_DUP_ENTRY',
+                'exception.message': 'ER_DUP_ENTRY',
             },
         },
     });

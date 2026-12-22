@@ -4,6 +4,7 @@ import { boundedMethod } from '@stamhoofd/node-application/http-method';
 import { matchedEndpointName } from '@stamhoofd/node-endpoints';
 import type { RequestMiddleware } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
+import { requestName } from './requestName.js';
 
 const tracer = trace.getTracer('@stamhoofd/backend-middleware');
 const spans = new WeakMap<IncomingMessage, Span>();
@@ -16,7 +17,7 @@ const spans = new WeakMap<IncomingMessage, Span>();
 export const TraceMiddleware: RequestMiddleware = {
     onHttpRequestStart(incoming) {
         const span = tracer.startSpan(
-            'http.server.request',
+            requestName(incoming.method),
             {
                 kind: SpanKind.SERVER,
                 attributes: { 'http.request.method': boundedMethod(incoming.method) },
@@ -29,7 +30,10 @@ export const TraceMiddleware: RequestMiddleware = {
         const span = spans.get(incoming);
         if (!span) return;
         const endpointName = matchedEndpointName(responseWriter);
-        if (endpointName) span.setAttribute('stamhoofd.endpoint.name', endpointName);
+        if (endpointName) {
+            span.setAttribute('stamhoofd.endpoint.name', endpointName);
+            span.updateName(requestName(incoming.method, endpointName));
+        }
         if (status !== undefined) span.setAttribute('http.response.status_code', status);
         if (aborted || (status !== undefined && status >= 500)) {
             span.setStatus({ code: SpanStatusCode.ERROR });

@@ -25,8 +25,9 @@ appears as `exception.boundary` on the log. Severity defaults to ERROR. Set
 `severityNumber` to `SeverityNumber.FATAL` if the failure stops the application.
 Use the calling package's logger and `logger.emit()` for warnings. Pass `eventName`, `body`
 and `attributes` to customise the log without changing the exception payload.
-The default event is `exception.reported`. The log includes a safe `exception.type`
-and the SDK's `exception.event_id` when available. Logging works without an SDK.
+The default event is `exception.reported`. The log includes a safe `exception.type`,
+the same `exception.message` as the exception report and the SDK's `exception.event_id`
+when available. Logging works without an SDK.
 The Node runner owns startup and fatal lifecycle logs.
 
 Explicit captures skip non-errors and `SimpleError(s)` before invoking the SDK.

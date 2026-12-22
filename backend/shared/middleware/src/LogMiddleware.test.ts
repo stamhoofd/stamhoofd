@@ -95,6 +95,9 @@ it('logs a failed request once with its wire status and nothing for a successful
                 { status: 404, path: '/v1/private-path' },
             ].map(({ status, endpoint, path }) => ({
                 eventName: 'http.request.failed',
+                body: expect.stringMatching(
+                    new RegExp(`^GET ${endpoint ?? path} → ${status} \\(\\d+ ms\\)$`),
+                ),
                 severityNumber: status === 500 ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 attributes: expect.objectContaining({
                     'http.request.method': 'GET',
@@ -149,6 +152,7 @@ it.each([false, true])(
             const id = record.attributes?.['http.request.id'];
             expect(record).toMatchObject({
                 eventName: 'http.request.failed',
+                body: expect.stringMatching(/^POST FailingEndpoint → 500 \(\d+ ms\)$/),
                 severityNumber: SeverityNumber.ERROR,
                 attributes: {
                     'http.request.id': expect.any(Number),
@@ -158,7 +162,7 @@ it.each([false, true])(
                     errorType: 'TypeError',
                 },
             });
-            // The message of an unexpected error can hold user data, so it is not logged.
+            // The message of an unexpected error is only in its exception report and that report's log.
             expect(JSON.stringify(record)).not.toContain('private-');
             const prefix = `http.request.id=${String(id)} `;
             await expect
@@ -236,6 +240,7 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
         expect(emit.mock.calls.map(([record]) => record)).toMatchObject([
             {
                 eventName: 'http.request.failed',
+                body: expect.stringMatching(/ → 400 \(\d+ ms\): invalid_field$/),
                 severityNumber: SeverityNumber.WARN,
                 attributes: {
                     'http.response.status_code': 400,

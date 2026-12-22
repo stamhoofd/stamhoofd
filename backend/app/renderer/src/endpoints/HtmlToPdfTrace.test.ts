@@ -105,7 +105,7 @@ describe('render request tracing', () => {
 
             await expect.poll(() => exporter.getFinishedSpans().length).toBe(1);
             const [span] = exporter.getFinishedSpans();
-            expect(span!.name).toBe('http.server.request');
+            expect(span!.name).toBe('POST HtmlToPdfEndpoint');
             expect(span!.parentSpanContext).toBeUndefined();
             expect(span!.spanContext().traceId).not.toBe(traceId);
             expect(span!.attributes).toMatchObject({
@@ -133,7 +133,7 @@ describe('render request tracing', () => {
 
         await expect.poll(() => exporter.getFinishedSpans().length).toBe(1);
         const [span] = exporter.getFinishedSpans();
-        expect(span!.name).toBe('http.server.request');
+        expect(span!.name).toBe('POST HtmlToPdfEndpoint');
         expect(span!.parentSpanContext).toBeUndefined();
         expect(span!.spanContext().traceId).not.toBe(traceId);
         expect(span!.status.code).toBe(SpanStatusCode.ERROR);
@@ -172,7 +172,7 @@ describe('render request tracing', () => {
 
         await expect.poll(() => exporter.getFinishedSpans().length).toBe(3);
         const spans = exporter.getFinishedSpans();
-        const requestSpan = spans.find(span => span.name === 'http.server.request')!;
+        const requestSpan = spans.find(span => span.name === 'POST HtmlToPdfEndpoint')!;
         const attempts = spans.filter(span => span.name === 'pdf.render');
         expect(requestSpan.parentSpanContext).toBeUndefined();
         for (const attempt of attempts) {

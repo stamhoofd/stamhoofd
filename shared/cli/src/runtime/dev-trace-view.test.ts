@@ -9,7 +9,7 @@ import { DevTarget, openDevSession } from '../workflows/start-dev.js';
 
 const root: DevSpan = {
     service: 'api',
-    name: 'http.server.request',
+    name: 'PATCH PatchInvoicesEndpoint',
     kind: 1,
     method: 'PATCH',
     route: '/invoices',
@@ -180,6 +180,7 @@ it('compact prefers a qualifying nested clue to a longer sibling, but retains ev
         send({
             ...server,
             name: 'pdf.render',
+            kind: 0,
             spanId: '5'.repeat(16),
             parentId: server.spanId,
             durationMs: 0.1,

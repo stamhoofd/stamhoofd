@@ -11,7 +11,19 @@ import { localLogs } from './local-logs.js';
 import { prometheusReader } from '@stamhoofd/node-application/prometheus';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
-import type { LogRecordProcessor } from '@opentelemetry/sdk-logs';
+import type { LogRecordProcessor, ReadableLogRecord } from '@opentelemetry/sdk-logs';
+
+/**
+ * Better Stack only shows the body in its log table. Describe what failed and why, and fall
+ * back to the event name so that no row is empty.
+ */
+function logMessage({ body, eventName, attributes }: ReadableLogRecord) {
+    const message = attributes['exception.message'];
+    if (typeof message !== 'string') return body ?? eventName;
+    const description = body ?? (eventName === 'exception.reported' ? undefined : eventName);
+    if (description === undefined || description === message) return message;
+    return typeof description === 'string' ? `${description}: ${message}` : description;
+}
 
 /**
  * Export records at INFO or higher. This is temporary: the threshold for records other
@@ -31,6 +43,7 @@ function collectorLogs(): LogRecordProcessor | undefined {
         onEmit(record) {
             const severity = record.severityNumber;
             if (severity === undefined || severity < SeverityNumber.INFO) return;
+            record.setBody(logMessage(record));
             // Better Stack doesn't expose the native OTLP event name in stored logs.
             if (record.eventName) {
                 record.setAttribute('event.name', record.eventName);

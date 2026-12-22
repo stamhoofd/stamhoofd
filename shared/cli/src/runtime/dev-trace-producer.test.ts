@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { SpanKind } from '@opentelemetry/api';
 import { expect, it } from 'vitest';
 import { openDevEventChannel } from '@stamhoofd/node-dev-tools/channel';
 import { subscribeDevSpans } from '@stamhoofd/node-dev-tools/spans';
@@ -45,15 +46,15 @@ it('captures concurrent requests from the supervised generic runner on the corre
         expect(other.snapshot()).toEqual([]);
         const requests = own
             .snapshot()
-            .filter((trace) => trace.some((span) => span.name === 'http.server.request'));
+            .filter((trace) => trace.some((span) => span.kind === Number(SpanKind.SERVER)));
         expect(requests).toHaveLength(2);
         for (const method of ['GET', 'PATCH']) {
             const trace = requests.find((trace) => trace.some((span) => span.method === method))!;
             const query = trace.find((span) => span.name === 'SELECT invoices');
-            const root = trace.find((span) => span.name === 'http.server.request')!;
+            const root = trace.find((span) => span.kind === Number(SpanKind.SERVER))!;
             expect(root).toMatchObject({
                 service: 'api',
-                name: 'http.server.request',
+                name: method === 'GET' ? 'GET GetInvoicesEndpoint' : 'PATCH',
                 ...(method === 'GET'
                     ? { endpoint: 'GetInvoicesEndpoint', route: undefined }
                     : { route: '/invoices' }),
