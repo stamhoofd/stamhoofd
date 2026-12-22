@@ -4,6 +4,40 @@ import type { ObjectDirective } from 'vue';
 import { ModalStackEventBus } from '../overlays/ModalStackEventBus';
 import Tooltip from '../overlays/Tooltip.vue';
 
+/** Shows for one second, below the element, that its text was copied. */
+export function showCopiedTooltip(_el: HTMLElement) {
+    const el = _el as HTMLElement & { $tooltipDisplayedComponent?: undefined | null | ComponentWithProperties };
+    const rect = el.getBoundingClientRect();
+
+    const displayedComponent = new ComponentWithProperties(Tooltip, {
+        text: $t('%a7'),
+        icon: '',
+        x: rect.left,
+        y: rect.top + el.offsetHeight + 5,
+    });
+
+    ModalStackEventBus.sendEvent('present', {
+        components: [
+            displayedComponent,
+        ],
+        modalDisplayStyle: 'overlay',
+    }).catch(reportCaughtException('browser.application.event_listener'));
+
+    setTimeout(() => {
+        (displayedComponent.componentInstance() as any)?.hide?.();
+    }, 1000);
+
+    if (el.$tooltipDisplayedComponent) {
+        try {
+            (el.$tooltipDisplayedComponent.componentInstance() as any)?.hide?.();
+            el.$tooltipDisplayedComponent = null;
+        } catch (e) {
+            // ignore
+        }
+    }
+    el.$tooltipDisplayedComponent = displayedComponent;
+}
+
 const helper = {
     copyElementFallback(event: Event) {
         if (!(event.target instanceof HTMLElement)) {
@@ -31,40 +65,11 @@ const helper = {
     },
 
     copiedPopup(event: Event) {
-        const _el = event.currentTarget || event.target;
-        if (!_el || !(_el instanceof HTMLElement)) {
+        const el = event.currentTarget || event.target;
+        if (!el || !(el instanceof HTMLElement)) {
             return;
         }
-        const el = _el as HTMLElement & { $tooltipDisplayedComponent?: undefined | null | ComponentWithProperties };
-        const rect = el.getBoundingClientRect();
-
-        const displayedComponent = new ComponentWithProperties(Tooltip, {
-            text: $t('%a7'),
-            icon: '',
-            x: rect.left,
-            y: rect.top + el.offsetHeight + 5,
-        });
-
-        ModalStackEventBus.sendEvent('present', {
-            components: [
-                displayedComponent,
-            ],
-            modalDisplayStyle: 'overlay',
-        }).catch(reportCaughtException('browser.application.event_listener'));
-
-        setTimeout(() => {
-            (displayedComponent.componentInstance() as any)?.hide?.();
-        }, 1000);
-
-        if (el.$tooltipDisplayedComponent) {
-            try {
-                (el.$tooltipDisplayedComponent.componentInstance() as any)?.hide?.();
-                el.$tooltipDisplayedComponent = null;
-            } catch (e) {
-                // ignore
-            }
-        }
-        el.$tooltipDisplayedComponent = displayedComponent;
+        showCopiedTooltip(el);
 
         // Add style
         el.classList.add('copied');
