@@ -632,3 +632,23 @@ it.each(['no overlap', 'old download', 'verification offline', 'newer correction
     expect(request.mock.calls.filter(([options]) => options.method === 'PATCH')).toHaveLength(1);
     expect((await manager.tickets.get(ticket.secret))?.scannedAt).toBeNull();
 });
+
+it.each([false, true])('removes a rejected ticket from the cache and open orders (mixed: %s)', async (mixed) => {
+    const { manager, ticket, other, request, table } = await useTicketOrders();
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.length).toBe(2);
+    const loaded = table.objects.find(order => order.id === other.orderId)!;
+    expect(loaded.tickets).toHaveLength(1);
+    const patches = (mixed ? [ticket, other] : [other]).map(value => TicketPrivate.patch({ id: value.id, secret: value.secret, scannedAt: new Date() }));
+    await manager.tickets.putPatches(patches);
+    expect(loaded.tickets[0].scannedAt).toEqual(patches.at(-1)!.scannedAt);
+    vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    const missing = new SimpleErrors(new SimpleError({ code: 'ticket_not_found', field: other.id, message: 'Missing ticket' }));
+    request.mockRejectedValueOnce(missing);
+    await expect(manager.tickets.trySavePatches()).rejects.toBe(missing);
+    expect.soft(await manager.tickets.get(other.secret)).toBeUndefined();
+    expect(loaded.tickets).toHaveLength(0);
+    expect((await manager.tickets.get(ticket.secret))?.scannedAt).toEqual(mixed ? patches[0].scannedAt : null);
+});

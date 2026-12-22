@@ -19,6 +19,7 @@ async function setupOrders() {
     const context = new SessionContext(Organization.create({}), Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     const manager = new WebshopManager(context, preview);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
     vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
     const store = new OrdersStore({ database: manager.database });
     const orders = ['a', 'b'].map((id, i) => PrivateOrder.create({ id, number: i + 1, webshopId: preview.id }));

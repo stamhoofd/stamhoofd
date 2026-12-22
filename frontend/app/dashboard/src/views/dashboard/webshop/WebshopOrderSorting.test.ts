@@ -48,6 +48,7 @@ describe('Local webshop order sorting', () => {
     it.each(['checkoutMethod', 'timeSlotTime'])('counts %s groups on indexes without decoding orders', async (key) => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
         try {
@@ -102,6 +103,7 @@ describe('Local webshop order sorting', () => {
     it('resumes between two missing number keys and keeps the id order', async () => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         try {
             // The current writer requires a number. Seed records with absent index keys directly.
@@ -135,6 +137,7 @@ describe('Local webshop order sorting', () => {
     it.each(['checkoutMethod', 'paymentMethod', 'timeSlotTime'])('groups by %s with equal row values across pages', async (key) => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         try {
@@ -176,6 +179,7 @@ describe('Local webshop order sorting', () => {
     it('resumes after the stored cursor when another store inserts orders between pages', async () => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         const order = (id: string) => PrivateOrder.create({ id, webshopId: preview.id, status: OrderStatus.Created, number: 1 });
@@ -204,6 +208,7 @@ describe('Local webshop order sorting', () => {
     ])('keeps the original grouped bulk selection when $id moves to $status between pages', async ({ id, status }) => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         const order = (id: string, status: OrderStatus, number: number) => PrivateOrder.create({ id, webshopId: preview.id, status, number });
@@ -239,6 +244,7 @@ describe('Local webshop order sorting', () => {
     it('applies the current group direction and filter to explicitly selected orders only in list view', async () => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         try {
@@ -281,6 +287,7 @@ describe('Local webshop order sorting', () => {
         onTestFinished(async () => {
             await manager.database.delete();
         });
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         const fetcher = useOrdersObjectFetcher(manager, {}, flag => flag === 'table-list-view');
@@ -3020,6 +3027,7 @@ describe('Local webshop order sorting', () => {
             await paid.handle(selection(true));
             expect(displayed.openBalance).toBe(0);
             await expect(second.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
+            vi.spyOn(second, 'hasRead', 'get').mockReturnValue(true);
             vi.spyOn(second, 'syncAll').mockResolvedValue();
             const fetcher = useOrdersObjectFetcher(second, {}, flag => flag === 'table-list-view');
             const selected = { fetcher, markedRows: new Map([[stale.id, stale]]), getLoadedRows: () => [stale] };
@@ -3506,6 +3514,7 @@ describe('Local webshop order sorting', () => {
         const { manager, store, displayed, payment, request, paid, selection, platform } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+        vi.spyOn(second, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(second, 'syncAll').mockResolvedValue();
         const key = `${second.database.databaseName}:payment-refresh:${displayed.id}`;
         const fetcher = useOrdersObjectFetcher(second, {}, flag => flag === 'table-list-view');
@@ -3577,6 +3586,7 @@ describe('Local webshop order sorting', () => {
         const { manager, store, displayed, selection } = await usePaymentSelection(true);
         const second = new WebshopManager({} as SessionContext, manager.preview);
         vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
+        vi.spyOn(second, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(second, 'syncAll').mockResolvedValue();
         const fetcher = useOrdersObjectFetcher(second, {}, flag => flag === 'table-list-view');
         const orders = ['b', 'c', 'd', 'e'].map((id, index) => {
@@ -3659,6 +3669,7 @@ describe('Local webshop order sorting', () => {
         // Another tab shares IndexedDB and browser storage, but not the first tab's JS memory.
         vi.spyOn(second.database, 'unsavedPayments', 'get').mockReturnValue(new Map());
         const key = `${second.database.databaseName}:payment-refresh:${displayed.id}`;
+        vi.spyOn(second, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(second, 'syncAll').mockResolvedValue();
         const fetcher = useOrdersObjectFetcher(second, {}, flag => flag === 'table-list-view');
         const reversal = paymentActions(second, platform);
@@ -4254,6 +4265,7 @@ describe('Local webshop order sorting', () => {
     it('pages by group, row and id only while table-list-view is enabled', async () => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const store = new OrdersStore({ database: manager.database });
         const { Created, Prepared, Collect, Completed, Canceled } = OrderStatus;

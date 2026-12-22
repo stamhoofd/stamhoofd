@@ -38,7 +38,7 @@ it.each(['denied', 'empty'])('remembers lost webshop access after reopening offl
             }
             return { data: { results: path === '/webshops' ? [preview] : [], next: null } };
         });
-        const context = { user: { id }, authenticatedServer: { request } } as unknown as SessionContext;
+        const context = { user: { id }, auth: { canAccessWebshop: () => true }, authenticatedServer: { request } } as unknown as SessionContext;
         const manager = new WebshopManager(context, preview);
         const sync = vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
         vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();

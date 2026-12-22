@@ -24,6 +24,7 @@ function setup(user: UserWithMembers | null = null) {
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
     const manager = new WebshopManager(context, preview);
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
     vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();
     manager.webshop = PrivateWebshop.create({ id: preview.id, meta: preview.meta });
     vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(manager.webshop);
@@ -245,7 +246,7 @@ test('the order detail keeps a pending local scan when an older download arrives
     expect(order.tickets[0].scannedAt).toEqual(scannedAt);
 });
 
-test.each([false, true])('the seating plan highlights a newly downloaded scan without reopening (ticket first: %s)', async (ticketFirst) => {
+test.each([false, true, 'revoked'])('the seating plan highlights a newly downloaded scan without reopening (ticket first: %s)', async (ticketFirst) => {
     const { manager, preview, global, context } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
     vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
     const plan = SeatingPlan.create({});
@@ -290,6 +291,18 @@ test.each([false, true])('the seating plan highlights a newly downloaded scan wi
         await manager.tickets.fetchAllUpdated();
     }
     await expect.poll(highlighted).toBe('1');
+    if (ticketFirst === 'revoked') {
+        const second = new WebshopManager(context, preview);
+        try {
+            await second.rememberOrderDenial(second.syncSignal);
+            await expect.poll(highlighted).toBe('');
+            await manager.orders.eventBus.sendEvent('fetched', [order]);
+            expect(highlighted()).toBe('');
+        } finally {
+            second.closeDatabase();
+        }
+        return;
+    }
     await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: null }));
     await expect.poll(highlighted).toBe('');
     await manager.tickets.eventBus.sendEvent('fetched', [ticket]);

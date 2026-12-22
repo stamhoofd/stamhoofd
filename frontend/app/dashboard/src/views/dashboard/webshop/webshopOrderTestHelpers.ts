@@ -19,7 +19,7 @@ export async function useTicketOrders(listEnabled = true, secondStatus = OrderSt
     const request = vi.fn();
     const manager = new WebshopManager({
         user: { id: 'scanner' },
-        auth: { canAccessWebshopTickets: () => true },
+        auth: { canAccessWebshop: () => true, canAccessWebshopTickets: () => true },
         authenticatedServer: { request },
     } as unknown as SessionContext, preview);
     vi.spyOn(manager, 'verifyOrderAccess').mockResolvedValue();

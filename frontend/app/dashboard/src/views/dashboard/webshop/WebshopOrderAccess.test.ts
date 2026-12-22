@@ -1,5 +1,10 @@
+import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { Column } from '@stamhoofd/components/tables/classes/Column';
 import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
+import { useTableGroupCounts } from '@stamhoofd/components/tables/hooks/useTableGroupCounts';
+import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
+import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
@@ -7,9 +12,10 @@ import { CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { reactive } from 'vue';
+import { defineComponent, reactive } from 'vue';
 import { WebshopManager } from './WebshopManager';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
+import WebshopOrdersView from './orders/WebshopOrdersView.vue';
 import WebshopSeatingView from './orders/WebshopSeatingView.vue';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
@@ -20,6 +26,7 @@ import { pause } from './webshopOrderTestHelpers';
 async function openShop() {
     const context = new SessionContext(Organization.create({}), Platform.create({}));
     context.user = UserWithMembers.create({ email: 'manager@example.com' });
+    vi.spyOn(context.auth, 'canAccessWebshop').mockReturnValue(true);
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     const manager = new WebshopManager(context, preview);
     const second = new WebshopManager(context, preview);
@@ -301,4 +308,100 @@ test('keeps a decoded invalid_scope refusal when reopening offline', async () =>
     manager.closeDatabase();
     request.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
     await expect(second.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+});
+
+test('refuses offline access after local read permission was withdrawn without a server denial', async () => {
+    const { manager, context, request } = await openShop();
+    request.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    await manager.checkOrderAccess();
+    vi.mocked(context.auth.canAccessWebshop).mockReturnValue(false);
+    await expect(manager.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+});
+
+test.each(['ticket', 'ticket sync', 'order', 'payment', 'batch', 'stream'])('remembers a direct refusal during %s when reopening offline', async (source) => {
+    const { manager, second, request } = await openShop();
+    const denied = manager.orderAccessError();
+    request.mockRejectedValue(denied);
+    vi.mocked(manager.tickets.fetchAllUpdated).mockRestore();
+    const read = () => {
+        switch (source) {
+            case 'ticket': return manager.tickets.fetchBySecret('missing');
+            case 'ticket sync': return manager.tickets.fetchAllUpdated();
+            case 'order': return manager.orders.fetchById('a', undefined, manager.syncSignal);
+            default: {
+                const ids = source === 'batch' ? ['a', 'b'] : ['a'];
+                for (const id of ids) {
+                    manager.database.setUnsavedPayments(id, { baseRevision: 0, payments: new Map() });
+                }
+                if (source === 'stream') {
+                    return manager.streamOrdersWithPatchedTickets({ callback: vi.fn(), signal: manager.syncSignal });
+                }
+                return manager.orders.refreshInvalidatedCandidates(new Set(ids), manager.syncSignal);
+            }
+        }
+    };
+    await expect.soft(read()).rejects.toBe(denied);
+    manager.closeDatabase();
+    request.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    await expect(second.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+});
+
+test('clears loaded statistics without interaction when another tab loses access', async () => {
+    const { manager, context, revokeInAnotherTab } = await openShop();
+    render(WebshopStatisticsView, {
+        props: { webshopManager: manager },
+        global: {
+            provide: { $context: context },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { STNavigationBar: true, GraphView: true },
+        },
+    });
+    const count = page.getByTestId('statistics-orders-count');
+    await expect.element(count).toHaveTextContent('1');
+    await revokeInAnotherTab();
+    await expect.element(count).toHaveTextContent('-');
+});
+
+test('clears rows and totals without interaction when another tab loses access', async () => {
+    const { manager, context, revokeInAnotherTab } = await openShop();
+    let table!: TableObjectFetcher<PrivateOrderWithTickets>;
+    let counts!: ReturnType<typeof useTableGroupCounts<PrivateOrderWithTickets>>;
+    const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
+    const column = getOrderListFields([status]).find(field => field.id === 'status')!;
+    const grouping = { column, direction: SortItemDirection.ASC };
+    context.platform.config.featureFlags.push('table-list-view');
+    const props = { webshopManager: manager };
+    render(WebshopOrdersView, {
+        props,
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                navigation_currentComponent: new ComponentWithProperties(WebshopOrdersView, props),
+                reactive_navigation_present: vi.fn(),
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: {
+                ModernTableView: defineComponent({
+                    props: ['tableObjectFetcher'],
+                    setup(options) {
+                        table = options.tableObjectFetcher;
+                        counts = useTableGroupCounts(() => table, () => grouping);
+                        return () => null;
+                    },
+                }),
+            },
+        },
+    });
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => [table.objects.length, table.totalCount]).toEqual([1, 1]);
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
+    const previous = table.loadSignal;
+    await revokeInAnotherTab();
+    await expect.poll(() => [previous.aborted, table.objects.length, table.totalCount, table.totalFilteredCount]).toEqual([true, 0, null, null]);
+    expect(counts.groupCounts.size).toBe(0);
+    expect(table.errorState).toMatchObject({ code: 'permission_denied' });
 });
