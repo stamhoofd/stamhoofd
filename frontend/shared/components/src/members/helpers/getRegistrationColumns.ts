@@ -610,7 +610,7 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
     }
 
     // An activity or waiting list is open to several age groups: show in which ones the member is registered.
-    if (group && !category && group.type !== GroupType.Membership) {
+    if (group && group.type !== GroupType.Membership) {
         allColumns.push(
             new Column<ObjectType, Group[]>({
                 id: 'member.groups',

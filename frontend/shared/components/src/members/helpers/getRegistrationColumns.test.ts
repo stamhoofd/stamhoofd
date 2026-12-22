@@ -44,7 +44,7 @@ function createActivityRegistration(activity: Group, memberRegistrations: Regist
     return { platform, registration };
 }
 
-function getColumns({ platform, group, app = 'dashboard', category = null }: { platform: Platform; group: Group | null; app?: AppType; category?: null }) {
+function getColumns({ platform, group, app = 'dashboard' }: { platform: Platform; group: Group | null; app?: AppType }) {
     return getRegistrationColumns({
         platform,
         organization: null,
@@ -52,7 +52,6 @@ function getColumns({ platform, group, app = 'dashboard', category = null }: { p
         groups: group ? [group] : [],
         filterPeriodId: group?.periodId ?? periodId,
         auth: new ContextPermissions(UserWithMembers.create({ email: 'test@example.com' }), null, platform),
-        category,
         app,
         waitingList: group?.type === GroupType.WaitingList,
         financialRead: false,
