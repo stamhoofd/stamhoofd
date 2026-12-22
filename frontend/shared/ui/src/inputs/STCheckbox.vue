@@ -237,6 +237,11 @@ function handleClick(e: MouseEvent) {
                 width: 12px;
                 height: auto;
             }
+
+            // Moves the label down by half the 4px growth, so its first line sits as it does next to the default box, like STRadio
+            &.with-text > div > div:last-child {
+                padding-top: 2px;
+            }
         }
     }
 </style>
