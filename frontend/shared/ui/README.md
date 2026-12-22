@@ -164,8 +164,10 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   row. `<p class="style-title-prefix-list">` becomes `prefix`, `<h3 class="style-title-list">` becomes `title` (`:level="2"`
   for an `h2`), `larger` becomes `size="large"`, `bolder` becomes `bold`, and a `.title-suffix` becomes `suffix`. A tag
   inside the title goes in the `suffix` slot as an `STTag`. Each `<p class="style-description-small">` below it becomes
-  an `STSecondaryText`. Titles with an icon or button inside, and the `smaller`, `large` and `red` modifiers, stay on the
-  legacy markup.
+  an `STSecondaryText`. Titles with an icon or button inside, the `smaller`, `large` and `red` modifiers, and titles
+  that are no `h2` or `h3` (`h1`, `h4`, `p`, `span`) stay on the legacy markup. The title adds the space above the
+  description (3 px) before any next element that is not a `<p>`. It renders the prefix and the heading as two elements:
+  attributes and classes go to the heading, and `v-show` needs an element around it.
 - On `STListItem`, `class="left-center"` becomes `left-align="center"` and `class="right-stack"` becomes
   `right-layout="stack"`. On `STList`, `class="illustration-list"` becomes `variant="illustration"`. The arrow of a
   selectable row becomes `STListItemArrow`. The classes keep working, and other classes (`right-description`,

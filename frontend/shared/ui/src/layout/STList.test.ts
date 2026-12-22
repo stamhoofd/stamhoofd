@@ -83,12 +83,12 @@ test('fades and slides rows in and out with animation, also disabled and full-bo
     expect([getComputedStyle(leaving).position, getComputedStyle(leaving).opacity]).toEqual(['absolute', '0']);
 });
 
-const illustration = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#e3eaf8"/></svg>');
+const illustration = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" fill="#e3eaf8"/></svg>');
 
 test.each([
     ['plain', {}],
     ['animated', { withAnimation: true }],
-] as const)('shows images in the left slot as illustrations with the illustration variant (%s list)', (_, props) => {
+] as const)('shows images in the left slot as illustrations with the illustration variant (%s list)', async (_, props) => {
     const row = (key: string) => h(STListItem, { key }, { left: () => h('img', { src: illustration, alt: '' }), default: () => 'Groepen' });
     const { container } = render(() => [
         h(STList, { ...props, variant: 'illustration' }, () => [row('a')]),
@@ -96,13 +96,14 @@ test.each([
         h(STList, props, () => [row('c')]),
     ]);
     const [list, legacy, plain] = container.querySelectorAll('.st-list');
+    await Promise.all([...container.querySelectorAll('img')].map(image => image.decode()));
 
     expect(list.classList.contains('illustration-list')).toBe(true);
     expect(plain.classList.contains('illustration-list')).toBe(false);
     expect(list.querySelector('img')!.getBoundingClientRect().width).toBe(32);
     expect(list.querySelector('img')!.getBoundingClientRect().height).toBe(32);
     expect(list.getBoundingClientRect().height).toBe(legacy.getBoundingClientRect().height);
-    expect(plain.querySelector('img')!.getBoundingClientRect().width).not.toBe(32);
+    expect(plain.querySelector('img')!.getBoundingClientRect().width).toBe(64);
 });
 
 test('shows illustrations in a draggable list with the illustration variant', async () => {

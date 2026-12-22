@@ -1,10 +1,11 @@
 import '../../.storybook/preview.scss';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { page } from 'vitest/browser';
 import { h } from 'vue';
 import type { VNode } from 'vue';
 import STSecondaryText from '../typography/STSecondaryText.vue';
+import STTag from '../typography/STTag.vue';
 import STListItem from './STListItem.vue';
 import STListItemTitle from './STListItemTitle.vue';
 
@@ -80,12 +81,16 @@ test('shows the suffix after the title in secondary text, with a gap', () => {
 test('keeps a tag in the suffix slot next to a title that wraps', () => {
     const { container } = render(STListItemTitle, {
         props: { title: 'Een lange naam voor een leeftijdsgroep op een smal scherm' },
-        slots: { suffix: () => h('span', { class: 'tag', style: 'flex-shrink: 0' }, 'Standaard') },
+        slots: { suffix: () => h(STTag, { icon: 'success', label: 'Standaard' }) },
     });
-    container.style.width = '220px';
+    container.style.width = '260px';
     const title = container.querySelector('h3')!;
     const text = title.querySelector(':scope > span:first-child')!.getBoundingClientRect();
-    const tag = title.querySelector('.tag')!.getBoundingClientRect();
+    const tagText = title.querySelector('.st-tag .text')!;
+    const tag = title.querySelector('.st-tag')!.getBoundingClientRect();
+
+    // The tag is not cut off
+    expect(tagText.scrollWidth).toBeLessThanOrEqual(tagText.clientWidth);
 
     expect(title.querySelector('.title-suffix')).toBeNull();
     expect(text.height).toBeGreaterThan(30);
@@ -100,6 +105,8 @@ test.each([
     ['large', 800],
     ['large', 320],
 ] as const)('leaves the same space above an STSecondaryText as the legacy markup above a description (%s, %i px)', async (size, width) => {
+    const original = [window.innerWidth, window.innerHeight] as const;
+    onTestFinished(() => page.viewport(...original));
     await page.viewport(width, 600);
     const { container } = render(() => rows([
         h(STListItem, null, { default: () => [h(STListItemTitle, { title: 'Kapoenen', prefix: 'Groep', size }), h(STSecondaryText, { label: '6 - 8 jaar' })] }),
@@ -130,4 +137,27 @@ test('adds no extra space above a legacy description, or below a title without d
 
     expect(mixed).toBe(legacy);
     expect(titleOnly).toBe(legacyTitleOnly);
+});
+
+test('adds the description space above other content than a paragraph', () => {
+    const { container } = render(() => rows([
+        h(STListItem, null, { default: () => [h(STListItemTitle, { title: 'Kapoenen' }), h('div', { style: 'height: 20px' })] }),
+        h(STListItem, null, { default: () => [h('h3', { class: 'style-title-list' }, 'Kapoenen'), h('div', { style: 'height: 20px' })] }),
+    ]));
+    const [row, legacy] = [...container.querySelectorAll('.st-list-item')].map(item => item.getBoundingClientRect().height);
+
+    expect(row - legacy).toBe(3);
+});
+
+test('passes a class to the heading, and shows the suffix slot instead of the suffix prop', () => {
+    const { container } = render(STListItemTitle, {
+        props: { title: 'Kapoenen', prefix: 'Groep', suffix: '2026-2027', size: 'large', bold: true },
+        attrs: { class: 'group-title' },
+        slots: { suffix: () => h('span', { class: 'tag' }, 'Standaard') },
+    });
+    const title = container.querySelector('h3')!;
+
+    expect([...title.classList]).toEqual(expect.arrayContaining(['style-title-list', 'larger', 'bolder', 'group-title']));
+    expect(container.querySelector('p')!.classList.contains('group-title')).toBe(false);
+    expect(title.textContent).toBe('KapoenenStandaard');
 });

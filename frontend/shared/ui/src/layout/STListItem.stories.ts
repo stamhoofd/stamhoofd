@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import STIcon from '../typography/STIcon.vue';
+import STSecondaryText from '../typography/STSecondaryText.vue';
+import STTag from '../typography/STTag.vue';
+import STThumbnail from '../typography/STThumbnail.vue';
 import STList from './STList.vue';
 import STListItem from './STListItem.vue';
 import STListItemArrow from './STListItemArrow.vue';
 import STListItemTitle from './STListItemTitle.vue';
-import STSecondaryText from '../typography/STSecondaryText.vue';
-import STTag from '../typography/STTag.vue';
-import STThumbnail from '../typography/STThumbnail.vue';
 
 const meta = {
     title: 'Layout/STListItem',
@@ -30,7 +31,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
     render: args => ({
-        components: { STListItem, STListItemArrow, STListItemTitle, STSecondaryText },
+        components: { STListItem, STListItemTitle, STSecondaryText },
         setup: () => ({ args }),
         template: `
             <STListItem v-bind="args">
@@ -46,7 +47,7 @@ export const Selectable: Story = {
         selectable: true,
     },
     render: args => ({
-        components: { STListItem, STListItemArrow, STListItemTitle, STSecondaryText },
+        components: { STListItem, STListItemArrow, STListItemTitle },
         setup: () => ({ args }),
         template: `
             <STListItem v-bind="args">
@@ -58,14 +59,14 @@ export const Selectable: Story = {
 
 export const WithLeftAndRight: Story = {
     render: args => ({
-        components: { STListItem, STListItemArrow, STListItemTitle, STSecondaryText },
+        components: { STIcon, STListItem, STListItemTitle, STSecondaryText, STTag },
         setup: () => ({ args }),
         template: `
             <STListItem v-bind="args">
-                <template #left><span class="icon group" /></template>
+                <template #left><STIcon name="group" /></template>
                 <STListItemTitle title="Welpen" />
                 <STSecondaryText label="24 leden" />
-                <template #right><span class="style-tag">Volzet</span></template>
+                <template #right><STTag icon="group" label="Volzet" /></template>
             </STListItem>`,
     }),
 };
@@ -81,13 +82,13 @@ export const Disabled: Story = {
 /** The footer sits below the text and the right slot, over the full width of the row. */
 export const WithFooter: Story = {
     render: args => ({
-        components: { STListItem, STListItemArrow, STListItemTitle, STSecondaryText },
+        components: { STListItem, STListItemTitle, STSecondaryText, STTag },
         setup: () => ({ args }),
         template: `
             <STListItem v-bind="args">
                 <STListItemTitle title="Welpen" />
                 <STSecondaryText label="24 leden" />
-                <template #right><span class="style-tag">Volzet</span></template>
+                <template #right><STTag icon="group" label="Volzet" /></template>
                 <template #footer><STSecondaryText label="Nog 3 leden op de wachtlijst." /></template>
             </STListItem>`,
     }),
