@@ -3,9 +3,9 @@
         <p v-if="warning" :class="warning.type + '-box'" class="with-button selectable" @click="emit('open')">
             {{ warning.text }}
 
-            <button class="button text" type="button">
+            <STButton variant="text">
                 {{ $t('%1V8') }}
-            </button>
+            </STButton>
         </p>
 
         <MollieWarningBox @reconnect="emit('open')" />
@@ -16,6 +16,7 @@
 import { useAuth } from '#hooks/useAuth.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { MollieStatus } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { computed } from 'vue';
 import MollieWarningBox from './MollieWarningBox.vue';
 

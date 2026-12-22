@@ -41,10 +41,10 @@ import { defineRoutes, useNavigate } from '@stamhoofd/browser-navigation';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { useDashboardQuickActions } from '@stamhoofd/components/quick-actions/hooks/useDashboardQuickActions.ts';
+import MollieAccountWarningBox from '@stamhoofd/components/mollie/MollieAccountWarningBox.vue';
 import QuickActionsBox from '@stamhoofd/components/quick-actions/QuickActionsBox.vue';
 import BillingWarningBox from '../dashboard/settings/packages/BillingWarningBox.vue';
 import SetupStepsView from './SetupStepsView.vue';
-import MollieAccountWarningBox from '@stamhoofd/components/mollie/MollieAccountWarningBox.vue';
 import StripeWarningBox from '@stamhoofd/components/stripe/StripeWarningBox.vue';
 
 const auth = useAuth();

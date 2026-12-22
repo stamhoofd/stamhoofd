@@ -2,9 +2,9 @@
     <p v-for="(stripeWarning, index) of stripeWarnings" :key="'stripe-warning-'+index" :class="stripeWarning.type + '-box'" class="with-button selectable" @click="emit('open')">
         {{ stripeWarning.text }}
 
-        <button class="button text" type="button">
+        <STButton variant="text">
             {{ $t('%1V8') }}
-        </button>
+        </STButton>
     </p>
 </template>
 
@@ -16,6 +16,7 @@ import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { StripeAccount } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { computed, ref } from 'vue';
 import type { Ref } from 'vue';
 

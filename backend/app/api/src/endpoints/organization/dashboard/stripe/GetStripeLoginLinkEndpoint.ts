@@ -60,11 +60,11 @@ export class GetStripeLoginLinkEndpoint extends Endpoint<Params, Query, Body, Re
             });
         }
 
-        // The account can change at Stripe from here on, so refreshes have to ask Stripe again
-        model.sentToStripeAt = new Date();
-        await model.save();
-
         if (model.meta.type === 'standard') {
+            // The account can change at Stripe from here on, so refreshes have to ask Stripe again
+            model.sentToStripeAt = new Date();
+            await model.save();
+
             return new Response(
                 ResponseBody.create({
                     url: 'https://dashboard.stripe.com/',
@@ -74,6 +74,10 @@ export class GetStripeLoginLinkEndpoint extends Endpoint<Params, Query, Body, Re
 
         const stripe = StripeHelper.getInstance();
         const accountLink = await stripe.accounts.createLoginLink(model.accountId);
+
+        // The account can change at Stripe from here on, so refreshes have to ask Stripe again
+        model.sentToStripeAt = new Date();
+        await model.save();
 
         return new Response(
             ResponseBody.create({

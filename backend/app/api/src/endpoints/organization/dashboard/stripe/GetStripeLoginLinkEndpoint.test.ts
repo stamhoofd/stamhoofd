@@ -55,4 +55,23 @@ describe('Endpoint.GetStripeLoginLink', () => {
             expect(model?.sentToStripeAt?.getTime()).toBeGreaterThanOrEqual(before);
         },
     );
+
+    test('An administrator without full access cannot create a link', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const account = await stripeMocker.createStripeAccount(organization.id);
+        const user = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Read }),
+        }).create();
+        const token = await SessionService.createSession(user);
+
+        const request = Request.buildJson('POST', '/stripe/login-link', organization.getApiHost(), {
+            accountId: account.id,
+        });
+        request.headers.authorization = 'Bearer ' + token.accessToken;
+
+        await expect(testServer.test(endpoint, request)).rejects.toThrow();
+        const model = await StripeAccount.getByID(account.id);
+        expect(model?.sentToStripeAt).toBeNull();
+    });
 });
