@@ -1,6 +1,6 @@
 import { AutoEncoder, EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
 import { PaymentMethod } from './PaymentMethod.js';
-import { StripeAccount, StripeMetaData } from '#StripeAccount.ts';
+import { Requirements, StripeAccount, StripeMetaData } from '#StripeAccount.ts';
 import { Version } from './Version.js';
 
 const createAccount = (options: {
@@ -71,6 +71,92 @@ describe('StripeAccount missing payment methods', () => {
         account.meta.charges_enabled = true;
 
         expect(account.warning?.text).toMatch(/^%ni %Zg4 \S[^.]*\.$/);
+    });
+});
+
+describe('Stripe pending verification', () => {
+    const document = 'person_123.verification.document';
+
+    const createReviewedAccount = (requirements: Partial<Requirements>) =>
+        StripeAccount.create({
+            id: 'id',
+            accountId: 'acct_123',
+            meta: StripeMetaData.create({
+                details_submitted: true,
+                charges_enabled: true,
+                capabilities: new Map([['card_payments', 'pending']]),
+                requirements: Requirements.create(requirements),
+            }),
+        });
+
+    test('shows an info message instead of an error while Stripe reviews the data', () => {
+        const account = createReviewedAccount({ pending_verification: [document] });
+        expect(account.isPendingVerification).toBe(true);
+        expect(account.warning?.type).toBe('info');
+    });
+
+    test('shows an info message when only future requirements are reviewed', () => {
+        const account = createReviewedAccount({});
+        account.meta.future_requirements.pending_verification = [document];
+        expect(account.warning?.type).toBe('info');
+    });
+
+    test('keeps the error when a verification failed while another one is pending', () => {
+        // Stripe lists a requirement as both due and pending in this case
+        const account = createReviewedAccount({
+            pending_verification: [document],
+            currently_due: [document],
+            current_deadline: 1800000000,
+        });
+        expect(account.isPendingVerification).toBe(false);
+        expect(account.warning?.type).toBe('error');
+        expect(account.warning?.text).toContain('%Zg4');
+    });
+
+    test.each(['past_due', 'currently_due', 'eventually_due'] as const)(
+        'keeps the error when other data is %s',
+        (list) => {
+            const account = createReviewedAccount({
+                pending_verification: [document],
+                [list]: ['company.phone'],
+            });
+            expect(account.isPendingVerification).toBe(false);
+            expect(account.warning?.type).toBe('error');
+        },
+    );
+
+    test.each(['requirements.pending_verification', 'under_review'])(
+        'is pending when the account is disabled because of %s',
+        (disabled_reason) => {
+            const account = createReviewedAccount({
+                pending_verification: [document],
+                disabled_reason,
+            });
+            expect(account.isPendingVerification).toBe(true);
+        },
+    );
+
+    test.each(['rejected.fraud', 'platform_paused', 'listed'])(
+        'is not pending when the account is disabled because of %s',
+        (disabled_reason) => {
+            const account = createReviewedAccount({
+                pending_verification: [document],
+                disabled_reason,
+            });
+            expect(account.isPendingVerification).toBe(false);
+            expect(account.warning?.type).toBe('error');
+        },
+    );
+
+    test('is not pending when the onboarding is not finished', () => {
+        const account = createReviewedAccount({ pending_verification: [document] });
+        account.meta.details_submitted = false;
+        expect(account.isPendingVerification).toBe(false);
+    });
+
+    test('decodes data without pending_verification', () => {
+        const requirements = Requirements.decode(new ObjectData({}, { version: Version }));
+        expect(requirements.pending_verification).toEqual([]);
     });
 });
 

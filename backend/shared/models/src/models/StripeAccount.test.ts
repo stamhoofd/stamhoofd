@@ -14,6 +14,13 @@ describe('Model.StripeAccount', () => {
         expect(model.meta.future_requirements.current_deadline).toBeNull();
     });
 
+    test('keeps the requirements that Stripe is reviewing', () => {
+        const model = new StripeAccount();
+        const pending_verification = ['person_123.verification.document'];
+        model.setMetaFromStripeAccount({ requirements: { pending_verification } });
+        expect(model.meta.requirements.pending_verification).toEqual(pending_verification);
+    });
+
     test('converts Stripe capabilities to a Map without changing the external blob', () => {
         const account = {
             charges_enabled: true,

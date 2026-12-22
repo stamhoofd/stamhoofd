@@ -17,7 +17,7 @@
             </STInputBox>
             <p v-if="stripeAccountObject && stripeAccountObject.warning" :class="stripeAccountObject.warning.type + '-box'">
                 {{ stripeAccountObject.warning.text }}
-                <a :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank" class="button text">
+                <a v-if="stripeAccountObject.warning.type !== 'info'" :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank" class="button text">
                     {{ $t('%19t') }}
                 </a>
             </p>
@@ -431,7 +431,7 @@ function setPaymentMethod(method: PaymentMethod, enabled: boolean, force = false
     if (enabled) {
         const errorMessage = getEnableErrorMessage(method);
         if (!force && props.choices === null && errorMessage) {
-            const toast = new Toast(errorMessage, 'error red');
+            const toast = new Toast(errorMessage, isPendingVerification(method) ? 'info' : 'error red');
 
             toast.setButton(new ToastButton('Open instellingen', () => {
                 navigate(Routes.Settings).catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
@@ -476,6 +476,10 @@ const mollieOrBuckarooName = computed(() => {
     return $t('%1x');
 });
 
+function isPendingVerification(paymentMethod: PaymentMethod) {
+    return paymentMethod !== PaymentMethod.Payconiq && !!stripeAccountObject.value?.isPendingVerification;
+}
+
 function getEnableErrorMessage(paymentMethod: PaymentMethod): string | undefined {
     if (paymentMethod === PaymentMethod.Unknown || paymentMethod === PaymentMethod.Transfer || paymentMethod === PaymentMethod.PointOfSale) {
         return;
@@ -501,6 +505,9 @@ function getEnableErrorMessage(paymentMethod: PaymentMethod): string | undefined
         case PaymentMethod.CreditCard:
         case PaymentMethod.DirectDebit:
         case PaymentMethod.Bancontact: {
+            if (isPendingVerification(paymentMethod)) {
+                return $t('{paymentMethod} is nog niet geactiveerd. Stripe is de gegevens van jouw vereniging aan het nakijken, dit kan normaal tot 24 uur duren.', { paymentMethod: PaymentMethodHelper.getNameCapitalized(paymentMethod) });
+            }
             if (stripeAccountObject.value) {
                 return $t('%14e', { paymentMethod: PaymentMethodHelper.getNameCapitalized(paymentMethod) });
             }

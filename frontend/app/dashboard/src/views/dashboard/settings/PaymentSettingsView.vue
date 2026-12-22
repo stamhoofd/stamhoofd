@@ -34,7 +34,7 @@
 
             <p v-if="account.warning" :class="account.warning.type + '-box'">
                 {{ account.warning.text }}
-                <a :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank" class="button text">
+                <a v-if="account.warning.type !== 'info'" :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank" class="button text">
                     {{ $t('%19t') }}
                 </a>
             </p>
@@ -83,6 +83,10 @@
                         <span>{{ $t('%Nh') }}</span>
                         <span class="icon clock gray small" />
                     </p>
+                    <p v-else-if="account.isPendingVerification" class="style-definition-text with-icons">
+                        <span>{{ $t('Wordt nagekeken door Stripe') }}</span>
+                        <span class="icon clock gray small" />
+                    </p>
                     <p v-else-if="!account.meta.charges_enabled && !account.meta.payouts_enabled && !account.meta.details_submitted" class="style-definition-text with-icons">
                         <span>{{ $t('%Ni') }}</span>
                         <span class="icon red canceled small" />
@@ -95,7 +99,7 @@
             </STList>
 
             <div class="style-button-bar">
-                <button v-if="!account.meta.charges_enabled || !account.meta.payouts_enabled || account.warning" type="button" class="button primary" :disabled="creatingStripeAccount" @click="openStripeAccountLink(account.id)">
+                <button v-if="!account.isPendingVerification && (!account.meta.charges_enabled || !account.meta.payouts_enabled || account.warning)" type="button" class="button primary" :disabled="creatingStripeAccount" @click="openStripeAccountLink(account.id)">
                     <span>{{ $t('%Nk') }}</span>
                     <span class="icon arrow-right" />
                 </button>

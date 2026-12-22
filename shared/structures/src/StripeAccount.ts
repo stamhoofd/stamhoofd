@@ -22,6 +22,12 @@ export class Requirements extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(StringDecoder), optional: true })
     past_due: string[] = [];
 
+    /**
+     * Requirements Stripe is reviewing. If the review fails, they move back to one of the due lists.
+     */
+    @field({ decoder: new ArrayDecoder(StringDecoder), optional: true, ...NextVersion })
+    pending_verification: string[] = [];
+
     @field({ decoder: IntegerDecoder, optional: true, nullable: true })
     current_deadline: number | null = null;
 
@@ -242,15 +248,41 @@ export class StripeAccount extends AutoEncoder {
     @field({ decoder: StripeMetaData })
     meta: StripeMetaData;
 
-    get missingData() {
-        return requirementsToString([
+    get missingRequirements() {
+        return [
             ...this.meta.requirements.past_due,
             ...this.meta.future_requirements.past_due,
             ...this.meta.requirements.currently_due,
             ...this.meta.requirements.eventually_due,
             ...this.meta.future_requirements.currently_due,
             ...this.meta.future_requirements.eventually_due,
-        ]);
+        ];
+    }
+
+    get missingData() {
+        return requirementsToString(this.missingRequirements);
+    }
+
+    /**
+     * Stripe is reviewing the submitted data and the organization doesn't have to do anything.
+     *
+     * A requirement that is both pending and due has failed a verification, so it still needs action.
+     */
+    get isPendingVerification() {
+        // Other reasons, such as a rejected or paused account, are not solved by waiting for the review
+        const isWaitingForReview = [
+            null,
+            'requirements.pending_verification',
+            'under_review',
+        ].includes(this.meta.requirements.disabled_reason);
+
+        return (
+            this.meta.details_submitted &&
+            isWaitingForReview &&
+            this.missingRequirements.length === 0 &&
+            (this.meta.requirements.pending_verification.length > 0 ||
+                this.meta.future_requirements.pending_verification.length > 0)
+        );
     }
 
     get canDelete() {
@@ -259,7 +291,16 @@ export class StripeAccount extends AutoEncoder {
         );
     }
 
-    get warning(): { text: string; type: 'warning' | 'error' } | undefined {
+    get warning(): { text: string; type: 'info' | 'warning' | 'error' } | undefined {
+        if (this.isPendingVerification) {
+            return {
+                text: $t(
+                    'Stripe is de gegevens van jouw vereniging aan het nakijken. Dit kan normaal tot 24 uur duren. Je hoeft intussen niets te doen.',
+                ),
+                type: 'info',
+            };
+        }
+
         if (this.meta.requirements.current_deadline) {
             const missing = this.missingData;
             const m = $t('%Zg4');
