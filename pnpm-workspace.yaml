@@ -74,8 +74,6 @@ overrides:
     'xcode>uuid': '11.1.1'
     'engine.io-client>ws': '8.23.0'
     'socket.io-adapter>ws': '8.23.0'
-    # maildev 2.2.1 (dev) declares dompurify ^3.1.6.
-    'maildev>dompurify': '3.5.0'
     # docs > docus > @nuxtjs/i18n 10.6.0 declares ^11.4.8 for vue-i18n and @intlify packages; only replace vulnerable versions.
     'vue-i18n@>=11.1.10 <11.4.22': '11.4.24'
     '@intlify/core@>=11.1.10 <11.4.22': '11.4.24'
@@ -99,3 +97,6 @@ overrides:
     'rimraf>glob': '14.0.6'
     # node-html-parser 5 (docs-migration, @capacitor/assets) > css-select 4 declares css-what ^6; 8.1.0 keeps the same API and is loaded through require(esm).
     'css-select>css-what': '8.1.0'
+    # parse5 <8.1.1 advisory: hast-util-raw 9.2 is the in-range (rehype-raw ^9.0.0) release built for parse5 8; 9.1 depends on parse5 7 internals.
+    'rehype-raw>hast-util-raw': '9.2.2'
+    'eslint-plugin-unicorn>parse5': '8.1.1'

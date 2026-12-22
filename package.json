@@ -72,7 +72,6 @@
         "concurrently": "10.1.0",
         "eslint": "10.17.0",
         "eslint-plugin-stamhoofd": "workspace:*",
-        "maildev": "2.2.1",
         "nodemon": "3.1.14",
         "npm": "12.2.3",
         "oxfmt": "0.82.0",
