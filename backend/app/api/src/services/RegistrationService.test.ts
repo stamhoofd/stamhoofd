@@ -139,6 +139,23 @@ describe('RegistrationService.markValid', () => {
         expect(registration.registeredAt).not.toBeNull();
         expect(registration.reservedUntil).toBeNull();
     });
+
+    test('runs the other side effects when the confirmation email fails', async () => {
+        const group = await new GroupFactory({}).create();
+        const member = await new MemberFactory({}).create();
+        const registration = await new RegistrationFactory({ member, group }).create();
+        registration.registeredAt = null;
+        registration.sendConfirmationEmail = true;
+        await registration.save();
+
+        vitest
+            .spyOn(RegistrationService, 'sendEmailTemplate')
+            .mockRejectedValue(new Error('Email failed'));
+        const updateOccupancy = vitest.spyOn(GroupService, 'updateOccupancy');
+
+        await expect(RegistrationService.markValid(registration.id)).resolves.toBe(true);
+        expect(updateOccupancy).toHaveBeenCalledWith(group.id);
+    });
 });
 
 describe('RegistrationService.updateStock', () => {

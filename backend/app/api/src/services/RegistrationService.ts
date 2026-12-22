@@ -2,6 +2,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { reportException } from '@stamhoofd/common-errors';
 import { ManyToOneRelation } from '@stamhoofd/node-database';
 import { encodeObject } from '@stamhoofd/common-encoding';
+import type { MemberWithUsers } from '@stamhoofd/models';
 import {
     BalanceItem,
     DocumentTemplate,
@@ -13,6 +14,7 @@ import {
     RegistrationInvitation,
 } from '@stamhoofd/models';
 import { DocumentService } from './DocumentService.js';
+import { runAfterUnlock } from '../helpers/AfterUnlock.js';
 import { sendEmailTemplate } from '../helpers/EmailBuilder.js';
 import { isCanceledError, QueueHandler } from '@stamhoofd/queues';
 import {
@@ -52,7 +54,7 @@ export const RegistrationService = {
             if (registration.trialUntil && registration.trialUntil > new Date()) {
                 registration.trialUntil = new Date();
                 await registration.save();
-                await PlatformMembershipService.updateMembershipsForId(registration.memberId);
+                await this.updateMembershipsAfterUnlock(registration.memberId);
             }
         }
         // do nothing: possible that we canceled the registration and don't want to reactivate it when we mark something paid
@@ -69,7 +71,7 @@ export const RegistrationService = {
             if (options?.paid && registration.trialUntil && registration.trialUntil > new Date()) {
                 registration.trialUntil = new Date();
                 await registration.save();
-                await PlatformMembershipService.updateMembershipsForId(registration.memberId);
+                await this.updateMembershipsAfterUnlock(registration.memberId);
             }
             return false;
         }
@@ -84,17 +86,46 @@ export const RegistrationService = {
         await registration.save();
         RegistrationService.scheduleStockUpdate(registration.id);
 
-        await this.handleWaitingListRegistrationAndInvitation(registration);
+        await this.updateMembershipsAfterUnlock(registration.memberId);
+        await runAfterUnlock(() => this.runActivationEffects(registration));
 
-        await PlatformMembershipService.updateMembershipsForId(registration.memberId);
+        return true;
+    },
 
-        if (registration.sendConfirmationEmail) {
-            await RegistrationService.sendEmailTemplate(registration, {
-                type: EmailTemplateType.RegistrationConfirmation,
-            });
+    async updateMembershipsAfterUnlock(memberId: string) {
+        await runAfterUnlock(async () => {
+            await PlatformMembershipService.updateMembershipsForId(memberId);
+        });
+    },
+
+    /**
+     * What has to happen after a registration became valid, except for the memberships. A failure
+     * in a step itself is reported and doesn't stop the next ones, but a failure to load the group,
+     * the member or the invitation skips everything that follows.
+     */
+    async runActivationEffects(registration: Registration) {
+        const group = await Group.getByID(registration.groupId);
+        if (group) {
+            await this.handleWaitingListRegistrationAndInvitation(registration, group);
         }
 
-        const member = await Member.getByID(registration.memberId);
+        const member = await Member.getByIdWithUsers(registration.memberId);
+
+        if (registration.sendConfirmationEmail && group && member) {
+            try {
+                await RegistrationService.sendEmailTemplate(group, member, {
+                    type: EmailTemplateType.RegistrationConfirmation,
+                });
+            } catch (e) {
+                void reportException({
+                    error: e,
+                    boundary: 'backend.registration.send_confirmation_email',
+                    logger,
+                    body: 'Failed to send the confirmation email of a registration',
+                });
+            }
+        }
+
         if (member) {
             const registrationMemberRelation = new ManyToOneRelation(Member, 'member');
             registrationMemberRelation.foreignKey = Member.registrations.foreignKey;
@@ -130,7 +161,6 @@ export const RegistrationService = {
         }
 
         try {
-            const group = await Group.getByID(registration.groupId);
             if (group) {
                 await RegistrationNotificationService.notifyRegistrationCreated(
                     registration,
@@ -145,8 +175,6 @@ export const RegistrationService = {
                 body: 'Failed to send registration notification',
             });
         }
-
-        return true;
     },
 
     /**
@@ -154,10 +182,11 @@ export const RegistrationService = {
      * Will not throw if it fails.
      * @param registration
      */
-    async handleWaitingListRegistrationAndInvitation(registration: Registration): Promise<void> {
-        const group = await Group.getByID(registration.groupId);
-
-        if (!group || group.type === GroupType.WaitingList) {
+    async handleWaitingListRegistrationAndInvitation(
+        registration: Registration,
+        group: Group,
+    ): Promise<void> {
+        if (group.type === GroupType.WaitingList) {
             // skip if waiting list (waiting lists cannot have invitations)
             return;
         }
@@ -218,13 +247,7 @@ export const RegistrationService = {
         }
     },
 
-    async getRecipients(registration: Registration, organization: Organization, group: Group) {
-        const member = await Member.getByIdWithUsers(registration.memberId);
-
-        if (!member) {
-            return [];
-        }
-
+    async getRecipients(member: MemberWithUsers, organization: Organization, group: Group) {
         const allowedEmails = member.details.getNotificationEmails();
         const platform = await Platform.getSharedStruct();
 
@@ -271,27 +294,18 @@ export const RegistrationService = {
     },
 
     async sendEmailTemplate(
-        registration: Registration,
+        group: Group,
+        member: MemberWithUsers,
         data: {
             type: EmailTemplateType;
         },
     ) {
-        const group = await Group.getByID(registration.groupId);
-
-        if (!group) {
-            return;
-        }
-
         const organization = await Organization.getByID(group.organizationId);
         if (!organization) {
             return;
         }
 
-        const recipients = await RegistrationService.getRecipients(
-            registration,
-            organization,
-            group,
-        );
+        const recipients = await RegistrationService.getRecipients(member, organization, group);
 
         // Create e-mail builder
         await sendEmailTemplate(organization, {
