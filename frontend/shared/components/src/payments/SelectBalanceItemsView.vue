@@ -49,6 +49,8 @@ async function save() {
         await props.saveHandler(navigate, list.value);
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
+    } finally {
+        saving.value = false;
     }
 }
 
