@@ -148,6 +148,59 @@ describe('Endpoint.GetEventsEndpoint', () => {
         });
     });
 
+    describe('Upcoming filter', () => {
+        test('Returns running events, but not ended events or events that started more than a year ago', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const day = 24 * 60 * 60 * 1000;
+            const now = Date.now();
+
+            const running = await new EventFactory({
+                organization,
+                startDate: new Date(now - 7 * day),
+                endDate: new Date(now + day),
+            }).create();
+            const future = await new EventFactory({
+                organization,
+                startDate: new Date(now + 5 * day),
+                endDate: new Date(now + 7 * day),
+            }).create();
+            const ended = await new EventFactory({
+                organization,
+                startDate: new Date(now - 7 * day),
+                endDate: new Date(now - 2 * day),
+            }).create();
+            const startedLongAgo = await new EventFactory({
+                organization,
+                startDate: new Date(now - 400 * day),
+                endDate: new Date(now + day),
+            }).create();
+
+            const user = await new UserFactory({}).create();
+            const token = await SessionService.createSession(user);
+
+            // The filter that the upcoming tab of the events view builds
+            const request = Request.get({
+                path: baseUrl,
+                host: organization.getApiHost(),
+                query: new LimitedFilteredRequest({
+                    filter: {
+                        id: { $in: [running.id, future.id, ended.id, startedLongAgo.id] },
+                        endDate: { $gte: new Date(now - day) },
+                        startDate: { $gte: new Date(now - 365 * day) },
+                    },
+                    limit: 100,
+                }),
+                headers: { authorization: 'Bearer ' + token.accessToken },
+            });
+
+            const response = await testServer.test(endpoint, request);
+            expect(response.status).toBe(200);
+            expect(response.body.results.map((event) => event.id).sort()).toEqual(
+                [running.id, future.id].sort(),
+            );
+        });
+    });
+
     describe('Age filter', () => {
         test('Returns the events that are open for the age, including events without a minimum or maximum age', async () => {
             const organization = await new OrganizationFactory({}).create();

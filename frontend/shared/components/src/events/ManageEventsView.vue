@@ -77,6 +77,7 @@ import ScrollableSegmentedControl from '../inputs/ScrollableSegmentedControl.vue
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import EventRow from './components/EventRow.vue';
 import { useEventPermissions } from './composables/useEventPermissions';
+import { getNewEventDates, getUpcomingEventsFilter } from './manageEventsDates';
 
 type ObjectType = Event;
 
@@ -261,11 +262,9 @@ async function addEvent(template?: Event) {
     event.id = Event.create({}).id;
     event.organizationId = organization.value?.id ?? null;
 
-    const defaultStartDate = Formatter.luxon().plus({ days: 1 }).set({ hour: 12, minute: 0, second: 0, millisecond: 0 });
-    const defaultEndDate = Formatter.luxon().plus({ days: 1 }).set({ hour: 14, minute: 0, second: 0, millisecond: 0 });
-
-    event.startDate = defaultStartDate.toJSDate();
-    event.endDate = defaultEndDate.toJSDate();
+    const { startDate, endDate } = getNewEventDates(template?.startDate);
+    event.startDate = startDate;
+    event.endDate = endDate;
 
     await present({
         modalDisplayStyle: 'popup',
@@ -306,14 +305,7 @@ function getRequiredFilter(): StamhoofdFilter | null {
 
     // filter on start date
     if (selectedYear.value === null) {
-        const d = new Date();
-        d.setHours(0, 0, 0, 0);
-
-        andFilters.push({
-            startDate: {
-                $gt: d,
-            },
-        });
+        andFilters.push(getUpcomingEventsFilter());
     } else {
         andFilters.push(
             {
