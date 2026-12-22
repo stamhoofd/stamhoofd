@@ -7,10 +7,10 @@ import { sendEmailTemplate } from '../../helpers/EmailBuilder.js';
 import type { UserWithMembers } from '@stamhoofd/structures';
 import {
     EmailTemplateType,
+    NewUser,
     Recipient,
     Replacement,
     UserPermissions,
-    User as UserStruct,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
@@ -19,11 +19,11 @@ import { Context } from '../../helpers/Context.js';
 import { PasswordForgotService } from '../../services/PasswordForgotService.js';
 type Params = Record<string, never>;
 type Query = undefined;
-type Body = UserStruct;
+type Body = NewUser;
 type ResponseBody = UserWithMembers;
 
 export class CreateAdminEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
-    bodyDecoder = UserStruct as Decoder<UserStruct>;
+    bodyDecoder = NewUser as Decoder<NewUser>;
 
     protected doesMatch(request: Request): [true, Params] | [false] {
         if (request.method !== 'POST') {

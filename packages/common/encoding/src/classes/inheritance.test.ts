@@ -1,4 +1,5 @@
 import { field } from '../decorators/Field.js';
+import { EmailDecoder } from '../structs/EmailDecoder.js';
 import StringDecoder from '../structs/StringDecoder.js';
 import { AutoEncoder } from './AutoEncoder.js';
 
@@ -115,5 +116,30 @@ describe('Inheriting', () => {
 
         expect(Dog.fields).not.toBe(Animal.fields);
         expect(Dog.__latestFields).not.toBe(Animal.__latestFields);
+    });
+
+    it('Override field decoders', () => {
+        class Person extends AutoEncoder {
+            @field({ decoder: StringDecoder })
+            email: string;
+
+            @field({ decoder: StringDecoder, version: 2 })
+            name = '';
+        }
+
+        // Force cache set on person
+        const invalid = { email: 'not an email' };
+        Person.patchType().decodeField(invalid, { version: 1 });
+
+        class ValidatedPerson extends Person {
+            @field({ decoder: EmailDecoder })
+            declare email: string;
+        }
+
+        for (const version of [1, 2]) {
+            expect(Person.decodeField(invalid, { version }).email).toEqual('not an email');
+            expect(() => ValidatedPerson.decodeField(invalid, { version })).toThrow('Received an invalid email address');
+            expect(() => ValidatedPerson.patchType().decodeField(invalid, { version })).toThrow('Received an invalid email address');
+        }
     });
 });

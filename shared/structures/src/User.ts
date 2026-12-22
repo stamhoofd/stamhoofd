@@ -57,7 +57,11 @@ export class User extends AutoEncoder {
     @field({ decoder: StringDecoder, nullable: true, version: 14 })
     lastName: string | null = null;
 
-    @field({ decoder: EmailDecoder })
+    /**
+     * Not validated here: stored users can have an invalid email address (e.g. copied from the details of a member),
+     * and one of them should not make a whole list unreadable. Decode input of clients with NewUser.
+     */
+    @field({ decoder: StringDecoder })
     email: string;
 
     @field({ decoder: Permissions, nullable: true, version: 2, upgrade: () => null })
@@ -131,7 +135,13 @@ export class User extends AutoEncoder {
     }
 }
 
+/**
+ * A user as sent by a client. Use this instead of User to decode request bodies: it rejects invalid email addresses.
+ */
 export class NewUser extends User {
+    @field({ decoder: EmailDecoder })
+    declare email: string;
+
     /**
      * Will be empty in responses for now
      */
