@@ -3,6 +3,7 @@ import type { Logger } from '@opentelemetry/api';
 import { afterEach, expect, expectTypeOf, it, vi } from 'vitest';
 import { reportException, setExceptionReporter, subscribeToExceptions } from './reportException.js';
 import type { ReportExceptionOptions } from './reportException.js';
+import { setFailedQuery } from './exception-event.js';
 import { SimpleError } from './SimpleError.js';
 import { SimpleErrors } from './SimpleErrors.js';
 
@@ -209,6 +210,7 @@ it('logs once with the capture ID and protects derived fields from untyped calle
             worker: 'sync',
             'exception.boundary': boundary,
             'exception.type': 'TypeError',
+            'exception.message': 'private-canary',
             'exception.event_id': 'capture-id',
         },
     });
@@ -220,10 +222,38 @@ it('logs unexpected failures without an SDK, excluding filtered reports', () => 
     void reportException({ logger, boundary, error: new SimpleErrors() });
     void reportException({ logger, boundary, error: 'private' });
     void reportException({ logger, boundary: 'browser.form', error: new SyntaxError() });
-    void reportException({ logger, boundary, error: new Error('private') });
+    void reportException({ logger, boundary, error: new Error('Missing session') });
     expect(logger.emit).toHaveBeenCalledExactlyOnceWith({
         eventName: 'exception.reported',
         severityNumber: SeverityNumber.ERROR,
-        attributes: { 'exception.boundary': boundary, 'exception.type': 'Error' },
+        attributes: {
+            'exception.boundary': boundary,
+            'exception.type': 'Error',
+            'exception.message': 'Missing session',
+        },
     });
+});
+
+it('logs the same message as the exception report, without values of a query or addresses', () => {
+    const logger = { emit: vi.fn<Logger['emit']>(), enabled: () => true };
+    const duplicate = Object.assign(new Error("Duplicate entry 'private' for key 'email'"), {
+        code: 'ER_DUP_ENTRY',
+        sql: "INSERT INTO users SET email = 'private'",
+    });
+    setFailedQuery(duplicate, 'INSERT INTO users SET email = ?');
+    const unreadable = Object.defineProperty(new Error(), 'message', {
+        get() {
+            throw new Error('Unreadable');
+        },
+    });
+    void reportException({ logger, boundary: 'backend.request', error: duplicate });
+    void reportException({
+        logger,
+        boundary: 'backend.email.delivery',
+        error: new Error('private'),
+    });
+    void reportException({ logger, boundary: 'backend.request', error: unreadable });
+    expect(
+        logger.emit.mock.calls.map(([record]) => record.attributes?.['exception.message']),
+    ).toEqual(['ER_DUP_ENTRY: INSERT INTO users SET email = ?', 'SMTP delivery failed', undefined]);
 });

@@ -170,7 +170,8 @@ async function receiveTelemetry(
                                 .catch(error => deepStrictEqual(error, failure));
                         } else if (process.env.STAM_ERRORS_ENABLED) {
                             await tracer.startActiveSpan('test.recovered', async span => {
-                                await reportException({ error: new Error('handled failure'), boundary: 'backend.request', logger });
+                                await reportException({ error: new Error('handled failure'), boundary: 'backend.request', logger, body: 'POST TestEndpoint' });
+                                await reportException({ error: new Error('unnamed failure'), boundary: 'backend.request', logger });
                                 span.end();
                             });
                         }
@@ -283,7 +284,7 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
             import { logs, SeverityNumber, trace } from '@opentelemetry/api';
             await runMigrationCommand('api-migrations', async () => {
                 const logger = logs.getLogger('test');
-                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'private output' });
+                logger.emit({ severityNumber: SeverityNumber.INFO, body: 'local output' });
                 logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Migration diagnostic' });
                 logger.emit({ eventName: 'migration.progress', severityNumber: SeverityNumber.INFO, attributes: { elapsedMs: 30000 } });
                 trace.getTracer('test').startSpan('SELECT payments').end();
@@ -310,22 +311,23 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
         });
         expect((await once(child, 'close'))[0], stderr).toBe(exitCode);
         expect(stderr).not.toContain('private failure');
-        expect(stdout).not.toContain('private failure');
         expect(stdout).toContain('Migration diagnostic');
-        expect(stdout).toContain('private output');
-        expect(stdout.match(/migration\.run\.started/g)).toHaveLength(1);
-        expect(stdout.match(/migration\.progress/g)).toHaveLength(1);
+        expect(stdout).toContain('local output');
+        // A record without a body shows its event name as message, next to the event.name attribute.
+        expect(stdout.match(/migration\.run\.started/g)).toHaveLength(2);
+        expect(stdout.match(/migration\.progress/g)).toHaveLength(2);
         expect(stdout).toContain('elapsedMs=30000');
         expect(stdout).toContain(exitCode ? 'migration.run.failed' : 'migration.run.completed');
+        if (exitCode) expect(stdout).toContain('exception.message=private failure');
     });
     const logs = requests.find(({ path }) => path === '/logs')?.body;
     const traces = requests.find(({ path }) => path === '/traces')?.body;
     expect(logs).toMatch(/INFO.*migration\.run\.started/s);
     expect(logs).toContain(exitCode ? 'migration.run.failed' : 'migration.run.completed');
-    expect(logs?.match(/migration\.progress/g)).toHaveLength(1);
+    expect(logs?.match(/migration\.progress/g)).toHaveLength(2);
     expect(logs).toContain('Migration diagnostic');
     expect(logs).toContain('elapsedMs');
-    expect(logs).not.toContain('private');
+    expect(logs).not.toContain('local output');
     expect(traces).toContain('api-migrations');
     expect(traces).toContain('migration.run');
     expect(traces).toContain('SELECT payments');
@@ -341,6 +343,7 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
             exception: { values: [{ type: 'TypeError', value: 'private failure' }] },
             contexts: { trace: { trace_id: expect.any(String) } },
         });
+        expect(logs).toContain('migration.run.failed: private failure');
         expect(logs).toContain('exception.event_id');
         expect(logs).toContain(event.event_id);
         expect(logs).toContain('backend.migration');
@@ -424,7 +427,8 @@ it('exports each warning and error once alongside local output', async () => {
     expect(requests[0].body).toMatch(/FATAL.*test\.fatal/s);
     expect(requests[0].body.match(/event\.name/g)).toHaveLength(2);
     expect(requests[0].body.match(/test\.failed/g)).toHaveLength(1);
-    expect(requests[0].body.match(/test\.slow/g)).toHaveLength(1);
+    // The event name is also the message of a record without a body.
+    expect(requests[0].body.match(/test\.slow/g)).toHaveLength(2);
     expect(requests[0].body).toContain('elapsedMs');
     expect(requests[0].body).not.toContain('test.info');
 });
@@ -462,6 +466,7 @@ it('exports WARN and ERROR independently of sampling and keeps a sampled parent 
 it('marks a reported exception for tail sampling even when the operation recovers', async () => {
     const requests = await receiveTelemetry((endpoint) => ({
         OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+        OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: `${endpoint}/logs`,
         OTEL_TRACES_SAMPLER: 'parentbased_always_on',
         ...exceptionEnvironment(endpoint),
     }));
@@ -469,6 +474,10 @@ it('marks a reported exception for tail sampling even when the operation recover
     expect(traces).toContain('test.recovered');
     expect(traces).toContain('stamhoofd.exception.reported');
     expect(traces).not.toContain('handled failure');
+    const logs = requests.find(({ path }) => path === '/logs')?.body;
+    expect(logs).toContain('POST TestEndpoint: handled failure');
+    expect(logs).not.toContain('exception.reported: unnamed failure');
+    expect(logs?.match(/unnamed failure/g)).toHaveLength(2);
 });
 
 it('keeps an unsampled parent at root ratio 1 and exports traces alone through the generic endpoint', async () => {

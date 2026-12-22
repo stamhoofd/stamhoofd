@@ -10,7 +10,7 @@ import type { Context, Span, SpanContext } from '@opentelemetry/api';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { RouterServer } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { boundedHttpMethod } from './httpMethod.js';
+import { boundedHttpMethod, requestName } from './httpMethod.js';
 import { onHttpResponseEnd } from './onHttpResponseEnd.js';
 
 const tracer = trace.getTracer('@stamhoofd/backend-middleware');
@@ -57,7 +57,7 @@ export function traceHttpRequest(
                 ? trace.setSpanContext(ROOT_CONTEXT, parent)
                 : ROOT_CONTEXT;
             const span = tracer.startSpan(
-                'http.server.request',
+                requestName(method, endpointName),
                 {
                     kind: SpanKind.SERVER,
                     startTime,
@@ -85,6 +85,7 @@ export function traceHttpRequest(
         handle((name) => {
             endpointName = name;
             state.work?.span.setAttribute('stamhoofd.endpoint.name', name);
+            state.work?.span.updateName(requestName(method, name));
         }),
     );
 }

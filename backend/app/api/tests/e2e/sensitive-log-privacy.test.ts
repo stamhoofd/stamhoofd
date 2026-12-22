@@ -181,6 +181,7 @@ it('delivers the original SMTP error to the callback and logs only safe delivery
                 type: 'broadcast',
                 'exception.boundary': 'backend.email.delivery',
                 'exception.type': 'Error',
+                'exception.message': 'SMTP delivery failed',
             },
         },
     ]);

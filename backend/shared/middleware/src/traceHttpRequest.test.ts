@@ -140,7 +140,12 @@ it('traces the whole response with the matched endpoint name and scoped asynchro
         const spans = exporter.getFinishedSpans();
         expect(spans).toHaveLength(6);
         const serverSpans = spans.filter((span) => span.kind === SpanKind.SERVER);
-        expect(serverSpans[1].name).toBe('http.server.request');
+        expect(serverSpans.map((span) => span.name)).toEqual([
+            'GET StreamEndpoint',
+            'GET',
+            'GET InvalidEndpoint',
+            'GET StreamEndpoint',
+        ]);
         expect(
             serverSpans.every(
                 (span) => !span.parentSpanContext && span.spanContext().traceId !== foreign,

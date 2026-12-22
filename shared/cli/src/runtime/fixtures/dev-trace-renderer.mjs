@@ -9,7 +9,7 @@ export default {
         });
         const tracer = trace.getTracer('fixture');
         tracer.startActiveSpan(
-            'http.server.request',
+            'POST HtmlToPdfEndpoint',
             {
                 kind: SpanKind.SERVER,
                 attributes: { 'http.request.method': 'POST', 'http.route': '/html-to-pdf' },

@@ -39,6 +39,18 @@ export function databaseErrorCode(error: unknown): string | undefined {
     }
 }
 
+/** The error message as sent to Better Stack, without the values and addresses that some libraries add. */
+export function exceptionMessage(error: Error, boundary: string): string {
+    // MySQL includes SQL fragments and conflicting values in the exception message.
+    const message =
+        'sqlMessage' in error || 'sql' in error || 'sqlState' in error
+            ? (databaseErrorCode(error) ?? 'Database operation failed')
+            : (safeMessages.get(boundary) ?? error.message);
+    const query = failedQueries.get(error);
+    if (!query) return message;
+    return `${message}: ${query.length > MAX_QUERY_LENGTH ? query.slice(0, MAX_QUERY_LENGTH) + '...' : query}`;
+}
+
 function isGeneratedPosition(value: number | undefined): value is number {
     return value !== undefined && Number.isSafeInteger(value) && value > 0;
 }
@@ -124,15 +136,6 @@ export class ExceptionDelivery {
         // Window handlers also catch third-party errors, so require a frame from our build.
         if (!site && boundary === 'browser.global') return null;
         const { brand, environment, release, service } = deployment;
-        // MySQL includes SQL fragments and conflicting values in the exception message.
-        const message =
-            'sqlMessage' in error || 'sql' in error || 'sqlState' in error
-                ? (databaseErrorCode(error) ?? 'Database operation failed')
-                : (safeMessages.get(boundary) ?? error.message);
-        let query = failedQueries.get(error);
-        if (query && query.length > MAX_QUERY_LENGTH) {
-            query = query.slice(0, MAX_QUERY_LENGTH) + '...';
-        }
         const safe: ErrorEvent = {
             type: undefined,
             event_id: event.event_id,
@@ -163,7 +166,7 @@ export class ExceptionDelivery {
                 values: [
                     {
                         type,
-                        value: query ? `${message}: ${query}` : message,
+                        value: exceptionMessage(error, boundary),
                         stacktrace: site ? { frames } : undefined,
                     },
                 ],
