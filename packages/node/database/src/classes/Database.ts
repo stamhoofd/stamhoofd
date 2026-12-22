@@ -18,13 +18,19 @@ import { describeQuery } from './describeQuery.js';
 
 const logger = logs.getLogger('@stamhoofd/node-database');
 const tracer = trace.getTracer('@stamhoofd/node-database');
-let checkoutDuration: Histogram | undefined;
+let connectionWaitTime: Histogram | undefined;
 let executionDuration: Histogram | undefined;
 onApplicationMeter((meter) => {
-    checkoutDuration = meter?.createHistogram(
-        'stamhoofd.db.acquire.duration.milliseconds',
-        durationOptions,
-    );
+    // Name, unit and pool name attribute follow the OpenTelemetry semantic conventions
+    connectionWaitTime = meter?.createHistogram('db.client.connection.wait_time', {
+        description: 'The time it took to obtain an open connection from the pool.',
+        unit: 's',
+        advice: {
+            explicitBucketBoundaries: durationOptions.advice.explicitBucketBoundaries.map(
+                (milliseconds) => milliseconds / 1000,
+            ),
+        },
+    });
     executionDuration = meter?.createHistogram(
         'stamhoofd.db.execute.duration.milliseconds',
         durationOptions,
@@ -237,7 +243,7 @@ export class DatabaseInstance {
     /** Measured with metrics only: a span for every checkout would drown out the queries in a trace. */
     private async acquireConnection(): Promise<mysql.PoolConnection> {
         const metrics = this.poolMetrics;
-        const histogram = checkoutDuration;
+        const histogram = connectionWaitTime;
         const start = histogram ? performance.now() : 0;
         const finish = metrics.startPending();
         let outcome = 'success';
@@ -252,7 +258,11 @@ export class DatabaseInstance {
             throw error;
         } finally {
             finish?.();
-            histogram?.record(performance.now() - start, { outcome, pool_role: metrics.role });
+            histogram?.record((performance.now() - start) / 1000, {
+                'db.system.name': 'mysql',
+                'db.client.connection.pool.name': metrics.role,
+                outcome,
+            });
         }
     }
 

@@ -1,5 +1,6 @@
 import { once } from 'node:events';
 import { createServer } from 'node:net';
+import { setTimeout } from 'node:timers/promises';
 import { trace } from '@opentelemetry/api';
 import { runProduction } from '@stamhoofd/node-application-production';
 import { expect, it, vi } from 'vitest';
@@ -71,22 +72,33 @@ async function checkPoolSaturation(url: string): Promise<void> {
             (await checkout)?.release();
         }
 
-        vi.spyOn(database.pool, 'getConnection').mockRejectedValueOnce(rejection);
+        vi.spyOn(database.pool, 'getConnection').mockImplementationOnce(async () => {
+            await setTimeout(50);
+            throw rejection;
+        });
         await expect(database.getConnection()).rejects.toBe(rejection);
         const idle = await scrape();
         expect(poolSample(idle, 'checked_out')).toBe(0);
         expect(poolSample(idle, 'oldest_checked_out_milliseconds')).toBe(0);
         expect(poolSample(idle, 'pending')).toBe(0);
         expect(poolSample(idle, 'oldest_transaction_milliseconds')).toBe(0);
-        const rejectedCheckout = idle
-            .split('\n')
-            .find(
-                (line) =>
-                    line.startsWith('stamhoofd_db_acquire_duration_milliseconds_count{') &&
-                    line.includes('pool_role="statistics"') &&
-                    line.includes('outcome="error"'),
-            );
-        expect(rejectedCheckout).toMatch(/\} 1$/);
+        const rejectedWait = (sample: string): number => {
+            const line = idle
+                .split('\n')
+                .find(
+                    (line) =>
+                        line.startsWith(`db_client_connection_wait_time_${sample}`) &&
+                        line.includes('db_client_connection_pool_name="statistics"') &&
+                        line.includes('outcome="error"') &&
+                        (sample !== 'bucket' || line.includes('le="0.025"')),
+                );
+            return Number(line?.split(' ').at(-1));
+        };
+        expect(rejectedWait('count')).toBe(1);
+        // The checkout waited 50 ms: both the value and the buckets are in seconds
+        expect(rejectedWait('sum')).toBeGreaterThan(0.04);
+        expect(rejectedWait('sum')).toBeLessThan(5);
+        expect(rejectedWait('bucket')).toBe(0);
         expect(idle).not.toContain('private transaction error');
 
         // An explicit connection belongs to its original pool, not the instance running the query.
@@ -133,9 +145,7 @@ it('scrapes pool checkout and driver outcomes without exporting spans or query t
                     await expect(Database.select('SELECT private_missing')).rejects.toThrow();
                     const scrape = await (await fetch(url)).text();
                     expect(poolSample(scrape, 'checked_out', 'main')).toBe(0);
-                    expect(scrape).toMatch(
-                        /stamhoofd_db_acquire_duration_milliseconds_count\{[^}]+\} 2/,
-                    );
+                    expect(scrape).toMatch(/db_client_connection_wait_time_count\{[^}]+\} 2/);
                     for (const outcome of ['error', 'success']) {
                         const count = scrape
                             .split('\n')

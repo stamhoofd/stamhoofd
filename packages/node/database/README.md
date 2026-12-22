@@ -136,13 +136,21 @@ the [observability guide](../../../contributing/observability.md#traces-which-op
 
 ## Pool saturation metrics
 
-When application metrics are enabled, the checkout and query duration
-histograms carry `pool_role` alongside their existing labels. The pool gauges
-use only `pool_role`: `main` for the default pool, `statistics` for the platform
-statistics pool, `migration` for temporary pools that create databases, and
-`other` for unclassified pools. Queries using connections obtained outside the
-wrapper are attributed to `other`. No database names, addresses, SQL or values
-are recorded.
+When application metrics are enabled, the query duration histogram and the pool
+gauges carry `pool_role`: `main` for the default pool, `statistics` for the
+platform statistics pool, `migration` for temporary pools that create databases,
+and `other` for unclassified pools. Queries using connections obtained outside
+the wrapper are attributed to `other`. No database names, addresses, SQL or
+values are recorded.
+
+`db.client.connection.wait_time` measures, in seconds, how long it took to get a
+connection from the pool, with an `outcome` of `success` or `error`. It follows the
+[OpenTelemetry conventions](https://opentelemetry.io/docs/specs/semconv/db/database-metrics/),
+so the role is in `db.client.connection.pool.name` instead of `pool_role`. In
+Prometheus these are `db_client_connection_wait_time` and
+`db_client_connection_pool_name`.
+
+The pool gauges are:
 
 | Metric                                              | Meaning                                                                                               |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
