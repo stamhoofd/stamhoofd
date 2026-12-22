@@ -67,6 +67,10 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`                                                                                                           |
 | `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                                                                           |
 | `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                                                                           |
+| `layout/STCard.vue`                          | moved from `@stamhoofd/components`; `align="center"` replaces the `center` class                                                             |
+| `layout/STCardGroup.vue`                     | moved from `@stamhoofd/components`                                                                                                           |
+| `layout/STGrid.vue`, `layout/STGridItem.vue` | moved from `@stamhoofd/components`                                                                                                           |
+| `feedback/STEmptyState.vue`                  | `EmptyStateCard` of `@stamhoofd/components`; the buttons move from the default slot to `actions`                                             |
 | `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                                                                             |
 | `containers/STInheritComponent.vue`          | `InheritComponent`, moved from `@stamhoofd/components`                                                                                       |
 | `typography/STIcon.vue`                      | Standalone `span.icon` glyphs, and colored status icons (`variant`)                                                                          |
@@ -116,6 +120,17 @@ this from pointer events: the checkbox of a menu row never gets `:active`, `STCh
 slots, and the components do not depend on the touch listener of an app that iOS Safari needs for `:active`. The state
 ends when the pointer lifts, or when the pointer or a scroll moves the row more than 10 px. A row that is not selectable
 as a whole passes the pressed state to the `pressed` prop of `STListItem`, which shows its click layer.
+
+### Cards and grids
+
+- An `STList` directly in an `STCard` runs from border to border and moves closer to the top and bottom border of
+  the card. The list reads this from `useCard()`, so it also works for a list component whose root is an `STList`.
+  A list deeper in the card (inside a form) keeps its own margins.
+- A selectable `STCard` is one button: put the action as text in its `right` slot, never a second button or an input.
+  A selectable `STCard` and a selectable `STGridItem` show a primary focus ring with the keyboard.
+- `STGridItem` still takes its variants as classes (`price-grid`, `header`, `right-stack`, `no-border`), and `STGrid`
+  takes `split`. Use `STList` for rows without columns that line up.
+- `STEmptyState` has no frame: wrap it in an `STCard` where a card fits.
 
 ### Group headers
 
