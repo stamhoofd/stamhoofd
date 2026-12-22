@@ -1,5 +1,6 @@
 import { logs, SeverityNumber, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import {
+    databaseErrorCode,
     errorDiagnostics,
     reportException,
     setFailedQuery,
@@ -43,13 +44,6 @@ type QueryOperation = 'select' | 'insert' | 'update' | 'delete' | 'statement';
 
 /** Errors that already point to the query that caused them. */
 const failedErrors = new WeakSet<Error>();
-
-/** A MySQL or network error code, such as ER_LOCK_DEADLOCK. Unlike the message, it never contains values. */
-function errorCode(error: unknown): string | undefined {
-    if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
-        return /^[A-Z][A-Z0-9_]{1,63}$/.test(error.code) ? error.code : undefined;
-    }
-}
 
 export type PoolOptions = {
     debug?: boolean;
@@ -504,7 +498,7 @@ export class DatabaseInstance {
                         return await run();
                     } catch (error) {
                         outcome = 'error';
-                        span.setAttribute('error.type', errorCode(error) ?? 'execution');
+                        span.setAttribute('error.type', databaseErrorCode(error) ?? 'execution');
                         span.setStatus({ code: SpanStatusCode.ERROR });
                         throw error;
                     } finally {

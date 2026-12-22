@@ -32,9 +32,9 @@ export type ExceptionDeployment = {
 /** Look up an exact SDK frame filename and return its release debug ID, or omit the frame. */
 export type ExceptionArtifacts = (file: string) => string | undefined;
 
-/** Codes such as ER_QUERY_TIMEOUT are fixed names, so they never contain values. */
-function databaseErrorCode(error: Error): string | undefined {
-    if ('code' in error && typeof error.code === 'string') {
+/** A MySQL or network error code, such as ER_LOCK_DEADLOCK. Unlike the message, it never contains values. */
+export function databaseErrorCode(error: unknown): string | undefined {
+    if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
         return /^[A-Z][A-Z0-9_]{1,63}$/.test(error.code) ? error.code : undefined;
     }
 }
