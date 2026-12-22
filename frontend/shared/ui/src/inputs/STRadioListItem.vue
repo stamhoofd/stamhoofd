@@ -61,7 +61,8 @@ defineSlots<{
 }>();
 
 const inputId = useId();
-const radio = useTemplateRef('radio');
+// Typed by hand: inferring it from the template is circular, because the template depends on `selected`
+const radio = useTemplateRef<{ isSelected: boolean; select(): void }>('radio');
 
 // STRadio compares the value with the model like a native radio, so ask it instead of comparing here
 const selected = computed(() => radio.value?.isSelected ?? false);
