@@ -260,7 +260,7 @@ function checkChosenSeats(item: CartItem) {
         return;
     }
     try {
-        item.validate(webshop.value, Cart.create({}), { refresh: true, admin: false, validateSeats: true, validateDetails: false });
+        item.validate(webshop.value, Cart.create({}), { refresh: false, admin: false, validateSeats: true, validateDetails: false });
     } catch (e) {
         if (!isSimpleError(e) && !isSimpleErrors(e)) {
             throw e;

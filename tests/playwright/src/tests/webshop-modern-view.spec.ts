@@ -507,9 +507,12 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(seatsView).toBeHidden();
         await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
 
-        // The form tells it when the chosen seat was taken before this visitor returns
+        // Someone else takes the chosen seat during the checkout: back to the webshop, where the form still tells it
         await TestWebshops.takeFirstSeat(webshop);
-        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await flow.fillCustomer();
+        const toast = page.locator('.toast-view').first();
+        await expect(toast).toContainText('niet meer beschikbaar', { timeout: 15000 });
+        await toast.click();
         await page.getByTestId('single-order-button').click();
         await expect(form.locator('.error-box')).toContainText('niet meer beschikbaar');
         await form.getByTestId('save-button').click();
@@ -570,12 +573,23 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await seatsView.getByTestId('seat-button').nth(1).click();
         await seatsView.getByTestId('confirm-seats-button').click();
         await flow.fillCustomer();
+        await expect(page.getByTestId('payment-step')).toBeVisible({ timeout: 15000 });
+        // The order view reloads the webshop after it cleared the cart
+        const reloaded = page.waitForResponse(r => r.request().method() === 'GET' && r.url().endsWith('/webshop/' + webshop.id));
         await flow.confirmPayment();
         await flow.expectOrderConfirmed();
+        await reloaded;
 
         const orders = await fetchOrders(webshop.id);
         expect(orders).toHaveLength(1);
         expect(orders[0].data.cart.items[0].seats.map(s => s.row + s.seat)).toEqual(['A2']);
+
+        // Back in the webshop, the next order starts without the seats of the previous one
+        await page.goBack();
+        await expect(form).toBeVisible({ timeout: 15000 });
+        await expect(form.locator('.error-box')).toHaveCount(0);
+        await form.getByTestId('save-button').click();
+        await expect(seatsView.getByTestId('confirm-seats-button')).toBeDisabled();
     });
 
     test('Shows the products next to the content in the split layout @extra', async ({ page }) => {
