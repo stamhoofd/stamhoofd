@@ -171,10 +171,7 @@ export class AuthenticatedStructures {
         );
 
         if (canManagePayments) {
-            const providerPaymentIds = await loadProviderPaymentIds(payments);
-            for (const structure of structures) {
-                structure.providerPaymentId = providerPaymentIds.get(structure.id) ?? null;
-            }
+            await loadProviderPaymentIds(structures);
         }
 
         return structures;

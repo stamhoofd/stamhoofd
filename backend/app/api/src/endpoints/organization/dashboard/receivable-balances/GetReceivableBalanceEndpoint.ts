@@ -138,10 +138,7 @@ export class GetReceivableBalanceEndpoint extends Endpoint<Params, Query, Body, 
         // The payments are built without permission checks, which also leaves out the ids at the
         // payment provider. They follow the same rule as in paymentsGeneral
         if (await Context.auth.canManagePayments(organization.id)) {
-            const providerPaymentIds = await loadProviderPaymentIds(paymentModels);
-            for (const payment of payments) {
-                payment.providerPaymentId = providerPaymentIds.get(payment.id) ?? null;
-            }
+            await loadProviderPaymentIds(payments);
         }
         const invoices = await AuthenticatedStructures.invoices(invoiceModels, true);
 
