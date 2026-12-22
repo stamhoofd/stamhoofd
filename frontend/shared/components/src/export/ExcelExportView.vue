@@ -4,11 +4,9 @@
             {{ $t('%Gc') }}
         </h1>
 
-        <ScrollableSegmentedControl v-if="workbook.sheets.length > 1" v-model="visibleSheet" :items="workbook.sheets">
-            <template #item="{item}">
-                <span>{{ item.name }}</span>
-
-                <span v-if="item.enabledCount === 0" class="icon disabled small" v-tooltip="$t('%kp')" />
+        <ScrollableSegmentedControl v-if="workbook.sheets.length > 1" v-model="visibleSheet" :items="workbook.sheets" :labels="workbook.sheets.map(sheet => sheet.name)">
+            <template #suffix="{item}">
+                <STIcon v-if="item.enabledCount === 0" v-tooltip="$t('%kp')" name="disabled" size="medium" :label="$t('%kp')" />
             </template>
         </ScrollableSegmentedControl>
 
@@ -51,6 +49,7 @@ import { useErrors } from '#errors/useErrors';
 import DataSelector from './DataSelector.vue';
 import { useContext } from '#hooks/useContext';
 import ScrollableSegmentedControl from '#inputs/ScrollableSegmentedControl.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';
 import Checkbox from '#inputs/Checkbox.vue';
 import SaveView from '#navigation/SaveView.vue';

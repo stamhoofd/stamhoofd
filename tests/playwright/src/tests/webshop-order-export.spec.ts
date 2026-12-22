@@ -194,9 +194,9 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         // The export settings view is shown, with a tab per sheet
         const exportView = adminPage.getByTestId('save-view');
         await expect(exportView.getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
-        await expect(exportView.getByRole('button', { name: 'Artikel per lijn' })).toBeVisible();
-        await expect(exportView.getByRole('button', { name: 'Bestelling per lijn' })).toBeVisible();
-        await expect(exportView.getByRole('button', { name: 'Totalen' })).toBeVisible();
+        await expect(exportView.getByRole('tab', { name: 'Artikel per lijn' })).toBeVisible();
+        await expect(exportView.getByRole('tab', { name: 'Bestelling per lijn' })).toBeVisible();
+        await expect(exportView.getByRole('tab', { name: 'Totalen' })).toBeVisible();
 
         // The columns are grouped per category (a heading per category), and explained with a description where needed
         await expect(exportView.getByRole('heading', { name: 'Klant', exact: true, level: 2 })).toBeVisible();
@@ -277,7 +277,7 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         await deselectAllColumns(exportView);
 
         // Deselect the last name column on the orders sheet, and turn off the category row
-        await exportView.getByRole('button', { name: 'Bestelling per lijn' }).click();
+        await exportView.getByRole('tab', { name: 'Bestelling per lijn' }).click();
         await exportView.locator('label.st-list-item').filter({ hasText: 'Achternaam' }).getByTestId('checkbox').click();
         await exportView.locator('label.st-list-item').filter({ hasText: 'Rij toevoegen met categorienaam' }).getByTestId('checkbox').click();
 
@@ -335,10 +335,10 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         await table.clickAction('Exporteer naar Excel');
 
         const exportView = adminPage.getByTestId('save-view');
-        await expect(exportView.getByRole('button', { name: 'Tickets' })).toBeVisible();
+        await expect(exportView.getByRole('tab', { name: 'Tickets' })).toBeVisible();
 
         // Warn that a self made QR-code has to contain the exact link of the export, or it cannot be scanned
-        await exportView.getByRole('button', { name: 'Tickets' }).click();
+        await exportView.getByRole('tab', { name: 'Tickets' }).click();
         await expect(exportView.locator('.warning-box')).toContainText('exact de link uit de kolom Link');
 
         const downloadPromise = adminPage.waitForEvent('download');
@@ -438,7 +438,7 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
 
         const exportView = adminPage.getByTestId('save-view');
         await expect(exportView.getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
-        await expect(exportView.getByRole('button', { name: 'Tickets' })).toBeVisible();
+        await expect(exportView.getByRole('tab', { name: 'Tickets' })).toBeVisible();
 
         await adminContext.close();
     });

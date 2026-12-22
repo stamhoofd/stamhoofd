@@ -238,20 +238,20 @@ test.describe('Payment breakdown (organization mode) @payment-breakdown', () => 
         await expect(breakdownView.getByText(/€\s*90\b/).first()).toBeVisible();
 
         // Tab 2: what it was for
-        await breakdownView.getByRole('button', { name: 'Categorie', exact: true }).click();
+        await breakdownView.getByRole('tab', { name: 'Categorie', exact: true }).click();
         await expect(breakdownView.getByRole('heading', { name: 'Kapoenen' })).toBeVisible();
         await expect(breakdownView.getByRole('heading', { name: 'Welpen' })).toBeVisible();
         await expect(breakdownView.getByText(/€\s*60\b/).first()).toBeVisible();
 
         // Tab 3: the articles. The two members that registered for Welpen are one row.
-        await breakdownView.getByRole('button', { name: 'Artikels', exact: true }).click();
+        await breakdownView.getByRole('tab', { name: 'Artikels', exact: true }).click();
         await expect(breakdownView.getByText('Verminderd tarief').first()).toBeVisible();
         const welpenArticle = breakdownView.getByTestId('breakdown-row').filter({ hasText: 'Inschrijving voor Welpen' });
         await expect(welpenArticle).toHaveCount(1);
         await expect(welpenArticle.getByText(/€\s*50\b/)).toBeVisible();
 
         // Narrow down to one category: only that group is left
-        await breakdownView.getByRole('button', { name: 'Categorie', exact: true }).click();
+        await breakdownView.getByRole('tab', { name: 'Categorie', exact: true }).click();
         await breakdownView.getByRole('heading', { name: 'Kapoenen' }).click();
 
         const narrowedView = page.getByTestId('save-view').last();
@@ -259,10 +259,10 @@ test.describe('Payment breakdown (organization mode) @payment-breakdown', () => 
         await expect(narrowedView.getByText('Welpen')).toHaveCount(0);
 
         // The category tab is gone: it would only repeat the category that was opened
-        await expect(narrowedView.getByRole('button', { name: 'Categorie', exact: true })).toHaveCount(0);
+        await expect(narrowedView.getByRole('tab', { name: 'Categorie', exact: true })).toHaveCount(0);
 
         // Within one category the articles are the interesting part: both prices of this group
-        await narrowedView.getByRole('button', { name: 'Artikels', exact: true }).click();
+        await narrowedView.getByRole('tab', { name: 'Artikels', exact: true }).click();
         await expect(narrowedView.getByText('Standaardtarief').first()).toBeVisible();
         await expect(narrowedView.getByText('Verminderd tarief').first()).toBeVisible();
 
@@ -315,7 +315,7 @@ test.describe('Payment breakdown (organization mode) @payment-breakdown', () => 
 
         // The payouts: what Mollie already transferred, what it still has to transfer, and the rest.
         // The rows are matched as buttons, because the totals above them repeat the same words.
-        await breakdownView.getByRole('button', { name: 'Uitbetalingen', exact: true }).click();
+        await breakdownView.getByRole('tab', { name: 'Uitbetalingen', exact: true }).click();
 
         const payoutRow = breakdownView.getByRole('button', { name: /^1234567\.0312\.01/ });
         await expect(payoutRow).toBeVisible();
@@ -364,7 +364,7 @@ test.describe('Payment breakdown (organization mode) @payment-breakdown', () => 
         await expect(breakdownView.getByText(/€\s*40\b/).first()).toBeVisible();
 
         // Nothing has to be paid out, so there is nothing to show per payout
-        await expect(breakdownView.getByRole('button', { name: 'Uitbetalingen', exact: true })).toHaveCount(0);
+        await expect(breakdownView.getByRole('tab', { name: 'Uitbetalingen', exact: true })).toHaveCount(0);
     });
 
     for (const inverse of [false, true]) {
@@ -453,7 +453,7 @@ test.describe('Payment breakdown (organization mode) @payment-breakdown', () => 
 
         // An article can't be broken down further, so opening it shows the payments it is made of
         const secondBreakdownView = await openBreakdown();
-        await secondBreakdownView.getByRole('button', { name: 'Artikels', exact: true }).click();
+        await secondBreakdownView.getByRole('tab', { name: 'Artikels', exact: true }).click();
         await secondBreakdownView.getByRole('heading', { name: 'Inschrijving voor Kapoenen (Verminderd tarief)' }).click();
 
         await table.waitForFirstRow();

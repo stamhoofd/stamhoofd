@@ -81,6 +81,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STNumberInput.vue`                   | `FloatInput`, moved from `@stamhoofd/components`; `ignoreArrowKeys` in an `STMenuField`                                                      |
 | `inputs/STPriceInput.vue`                    | `PriceInput`, moved from `@stamhoofd/components`: amounts in 1/10,000 euro                                                                   |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                                                                    |
+| `navigation/STTabs.vue`                      | `ScrollableSegmentedControl`: scrolling tabs with a line below the selected one; the old path adds the legacy margins                        |
 | `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`                                                                                               |
 | `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer                                                     |
 | `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                                                                |
@@ -156,6 +157,10 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   and `<a class="button ...">` with the classes in the table of its Docs tab. Replace `LoadingButton` around a
   button with the `loading` prop: the spinner shows inside the button instead of over a faded button. Modifiers without a prop (`selected`, `danger`, `limit-space`...) stay on the
   legacy markup until the component gets a variant for them.
+- [Navigation/STTabs](http://localhost:6006/?path=/docs/navigation-sttabs--docs) replaces `ScrollableSegmentedControl`
+  with the same `items`, `labels`, `icons` and `v-model`. It has no vertical margin: the parent sets the spacing. The
+  `item` slot became `suffix`, which only holds what follows the text. Use `STSegmentedControl` for a fixed choice
+  between a few short options, and `STTabs` when the number of views can grow.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.
