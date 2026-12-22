@@ -35,3 +35,54 @@ test('shows the click layer while pressed, and only for rows with the prop', asy
     await nextTick();
     expect(getComputedStyle(row, '::before').opacity).toBe('1');
 });
+
+test('centers the left slot in the row with leftAlign center, like the left-center class', async () => {
+    const leftAlign = ref<'top' | 'center'>('top');
+    const { container } = render(() => h(STListItem, { leftAlign: leftAlign.value }, {
+        left: () => h('span', { class: 'thumbnail', style: 'display: block; width: 20px; height: 20px' }),
+        default: () => h('span', { style: 'display: block; height: 100px' }, 'Welpen'),
+    }));
+    const row = container.querySelector('.st-list-item')!;
+    const thumbnail = row.querySelector('.thumbnail')!;
+    const text = row.querySelector('.middle')!;
+    const center = (element: Element) => element.getBoundingClientRect().top + element.getBoundingClientRect().height / 2;
+
+    expect(row.classList.contains('left-center')).toBe(false);
+    expect(center(thumbnail)).toBeLessThan(center(text) - 30);
+
+    leftAlign.value = 'center';
+    await nextTick();
+    expect(row.classList.contains('left-center')).toBe(true);
+    expect(center(thumbnail)).toBeCloseTo(center(text), 0);
+});
+
+test('places the items of the right slot side by side with rightLayout stack, like the right-stack class', async () => {
+    const rightLayout = ref<'default' | 'stack'>('default');
+    const { container } = render(() => h(STListItem, { rightLayout: rightLayout.value }, {
+        default: () => 'Welpen',
+        right: () => [
+            h('span', { class: 'first', style: 'display: block; width: 20px; height: 20px' }),
+            h('span', { class: 'second', style: 'display: block; width: 20px; height: 40px' }),
+        ],
+    }));
+    const row = container.querySelector('.st-list-item')!;
+    const first = () => row.querySelector('.first')!.getBoundingClientRect();
+    const second = () => row.querySelector('.second')!.getBoundingClientRect();
+
+    expect(row.classList.contains('right-stack')).toBe(false);
+    expect(second().top).toBeGreaterThanOrEqual(first().bottom);
+
+    rightLayout.value = 'stack';
+    await nextTick();
+    expect(row.classList.contains('right-stack')).toBe(true);
+    expect(second().left - first().right).toBe(10);
+    expect(first().top + first().height / 2).toBeCloseTo(second().top + second().height / 2, 0);
+    expect(second().right).toBeCloseTo(row.querySelector('.right')!.getBoundingClientRect().right, 0);
+});
+
+test('keeps classes of the view next to the classes of the props', () => {
+    const { container } = render(() => h(STListItem, { class: 'right-stack theme-error', leftAlign: 'center' }, { default: () => 'Welpen' }));
+    const row = container.querySelector('.st-list-item')!;
+
+    expect([...row.classList]).toEqual(expect.arrayContaining(['left-center', 'right-stack', 'theme-error']));
+});
