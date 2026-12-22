@@ -781,6 +781,8 @@ describe('conditions of questionnaires', () => {
     test.each<[string, StamhoofdFilter]>([
         ['a gender that is not asked', { gender: { $in: ['Female'] } }],
         ['an age that is not asked', { age: { $gte: 12 } }],
+        ['a birth year that is not asked', { birthYear: { $gte: 2015 } }],
+        ['a birth date that is not asked', new DateFilterBuilder({ name: 'Geboortedatum', key: 'birthDay' }).create().build()!],
         ['a group', { registrations: { $elemMatch: { groupId: { $: '$rel', value: 'group-1', name: 'Kapoenen', type: GroupType.Membership } } } }],
         ['the id of a group', { registrations: { $elemMatch: { group: { id: { $eq: 'group-1' } } } } }],
     ])('still reads a condition on %s, but does not offer it', (_, stored) => {
