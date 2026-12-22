@@ -23,6 +23,13 @@ export class PaymentGeneral extends PrivatePayment {
     @field({ decoder: BaseOrganization, nullable: true, version: 344 })
     payingOrganization: BaseOrganization | null = null;
 
+    /**
+     * The id of this payment at Mollie or Stripe.
+     * Only set for administrators who can manage the payments of the organization
+     */
+    @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
+    providerPaymentId: string | null = null;
+
     get calculatedPrice() {
         return this.balanceItemPayments.reduce((total, item) => total + item.price, 0);
     }

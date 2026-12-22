@@ -86,6 +86,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { judicialRecordReviewedBy } from './judicialRecordStatus.js';
 import { Context } from './Context.js';
 import { fillRecipientReplacements } from './EmailBuilder.js';
+import { loadProviderPaymentIds } from './loadProviderPaymentIds.js';
 import { TwoFactorHelper } from './TwoFactorHelper.js';
 
 const tracer = trace.getTracer('@stamhoofd/backend');
@@ -156,7 +157,7 @@ export class AuthenticatedStructures {
             ? await Payment.loadSettlements(payments)
             : { paymentSettlements: [], settlements: [] };
 
-        return Payment.getGeneralStructureFromRelations(
+        const structures = Payment.getGeneralStructureFromRelations(
             {
                 payments,
                 balanceItemPayments,
@@ -167,6 +168,16 @@ export class AuthenticatedStructures {
             },
             includeSettlements,
         );
+
+        // Same rule as the settlements: only for someone who may manage the organization's payments
+        if (includeSettlements) {
+            const providerPaymentIds = await loadProviderPaymentIds(payments);
+            for (const structure of structures) {
+                structure.providerPaymentId = providerPaymentIds.get(structure.id) ?? null;
+            }
+        }
+
+        return structures;
     }
 
     /**

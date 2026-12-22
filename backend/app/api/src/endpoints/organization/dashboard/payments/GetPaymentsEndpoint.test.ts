@@ -3,10 +3,12 @@ import type { Organization, User, BalanceItem } from '@stamhoofd/models';
 import {
     BalanceItemFactory,
     BalanceItemPayment,
+    MolliePayment,
     OrderFactory,
     OrganizationFactory,
     Payment,
     StripeAccount,
+    StripePaymentIntent,
     Token,
     UserFactory,
     WebshopFactory,
@@ -285,6 +287,51 @@ describe('Endpoint.GetPaymentsEndpoint', () => {
                 reference: 'STRIPE PAYOUT',
                 amount: 49_00_00,
             });
+        });
+
+        test('an admin of the organization receives the provider payment ids in the list', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await createFinanceUser(organization);
+
+            const createOnlinePayment = async (provider: PaymentProvider) => {
+                const payment = new Payment();
+                payment.method = PaymentMethod.Bancontact;
+                payment.provider = provider;
+                payment.status = PaymentStatus.Succeeded;
+                payment.organizationId = organization.id;
+                payment.price = 10_00;
+                await payment.save();
+                return payment;
+            };
+
+            const molliePayment = await createOnlinePayment(PaymentProvider.Mollie);
+            const mollieRecord = new MolliePayment();
+            mollieRecord.paymentId = molliePayment.id;
+            mollieRecord.mollieId = 'tr_test' + molliePayment.id.substring(0, 8);
+            await mollieRecord.save();
+
+            const stripePayment = await createOnlinePayment(PaymentProvider.Stripe);
+            const stripeRecord = new StripePaymentIntent();
+            stripeRecord.paymentId = stripePayment.id;
+            stripeRecord.stripeIntentId = 'pi_test' + stripePayment.id.substring(0, 8);
+            await stripeRecord.save();
+
+            const payconiqPayment = await createOnlinePayment(PaymentProvider.Payconiq);
+
+            const response = await getPayments({
+                filter: { id: { $in: [molliePayment.id, stripePayment.id, payconiqPayment.id] } },
+                organization,
+                user,
+            });
+
+            expect(response.status).toBe(200);
+            expect(new Map(response.body.results.map((r) => [r.id, r.providerPaymentId]))).toEqual(
+                new Map([
+                    [molliePayment.id, mollieRecord.mollieId],
+                    [stripePayment.id, stripeRecord.stripeIntentId],
+                    [payconiqPayment.id, null],
+                ]),
+            );
         });
 
         test('the platform payout of a destination charge is never returned to the organization', async () => {
