@@ -1,6 +1,6 @@
 <template>
     <div class="st-view webshop-statistics-view background" data-testid="webshop-statistics-view">
-        <STNavigationBar />
+        <STNavigationBar :title="$t(`%Pa`)" />
 
         <main>
             <h1>

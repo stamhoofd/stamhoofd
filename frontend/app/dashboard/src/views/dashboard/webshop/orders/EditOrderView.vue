@@ -90,8 +90,6 @@
                     {{ $t('%8a') }}: {{ selectedMethod.name ? selectedMethod.name + ',' : '' }} {{ (selectedMethod as WebshopOnSiteMethod).address }}
                 </p>
 
-                <STErrorsDefault :error-box="errors.errorBox" />
-
                 <STList>
                     <STListItem v-for="(slot, index) in timeSlots" :key="index" :selectable="true" element-name="label" class="right-stack left-center">
                         <template #left>
