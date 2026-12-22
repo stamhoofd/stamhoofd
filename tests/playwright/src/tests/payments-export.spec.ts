@@ -366,9 +366,9 @@ test.describe('Payments Excel export @payments-export', () => {
 
         // One sheet per payment, one sheet per paid line, both with an order number column
         const exportView = adminPage.getByTestId('save-view').filter({ has: adminPage.getByRole('heading', { name: 'Exporteren naar Excel' }) });
-        await expect(exportView.getByRole('button', { name: 'Betalingen' })).toBeVisible();
+        await expect(exportView.getByRole('tab', { name: 'Betalingen' })).toBeVisible();
         await expect(exportView.getByText('Het nummer van de webshopbestelling die werd betaald (indien van toepassing)')).toBeVisible();
-        await exportView.getByRole('button', { name: 'Betaallijnen' }).click();
+        await exportView.getByRole('tab', { name: 'Betaallijnen' }).click();
         await expect(exportView.getByText('Het nummer van de webshopbestelling waarvoor deze lijn werd betaald (indien van toepassing)')).toBeVisible();
 
         await exportView.getByTestId('save-button').click();
