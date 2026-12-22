@@ -50,7 +50,7 @@
                 {{ getRefForInheritedCategory(category.id).value.title }}
                 <span v-if="getRefForInheritedCategory(category.id).value.requiresDataPermissions" v-tooltip="$t('%jF')" class="gray icon privacy text-size" />
             </p>
-            <PropertyFilterPills v-if="getRefForInheritedCategory(category.id).value.configuration" :filter="getRefForInheritedCategory(category.id).value.configuration!" :builder="filterBuilder" />
+            <PropertyFilterPills v-if="getRefForInheritedCategory(category.id).value.configuration" :filter="getRefForInheritedCategory(category.id).value.configuration!" :builder="inheritedFilterBuilder" />
             <template #right>
                 <button class="button gray icon eye" type="button" @click.stop="previewCategory(category)" />
                 <button v-if="!getRefForInheritedCategory(category.id).value.locked && getRefForInheritedCategory(category.id).value.enabled" class="button gray icon settings" type="button" @click.stop="getRefForInheritedCategory(category.id).value.edit" />
@@ -102,8 +102,12 @@ const baseOrg = useOrganization();
 const organization = computed(() => props.overrideOrganization ?? baseOrg.value);
 const platform = usePlatform();
 const present = usePresent();
-const filterBuilders = getMemberFilterBuildersForInheritedRecords(undefined, { showLanguage: isMultilingual(organization.value, platform.value) });
-const filterBuilder = filterBuilders[0];
+const filterBuilder = getMemberFilterBuildersForInheritedRecords(undefined, { showLanguage: isMultilingual(organization.value, platform.value) })[0];
+// The conditions of an inherited questionnaire can depend on the answers to inherited questions
+const inheritedFilterBuilder = computed(() => getMemberFilterBuildersForInheritedRecords(undefined, {
+    showLanguage: isMultilingual(organization.value, platform.value),
+    recordCategories: props.inheritedRecordsConfiguration?.recordCategories,
+})[0]);
 const { financialSupportSettings } = useFinancialSupportSettings();
 
 const family = new PlatformFamily({

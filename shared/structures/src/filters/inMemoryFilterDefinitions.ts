@@ -102,6 +102,10 @@ export const registrationInMemoryFilterCompilers: InMemoryFilterDefinitions = ne
 export const memberWithRegistrationsBlobInMemoryFilterCompilers: InMemoryFilterDefinitions =
     new Map([
         ...baseInMemoryFilterCompilers,
+        ['name', createInMemoryFilterCompiler('details.name')],
+        ['firstName', createInMemoryFilterCompiler('details.firstName')],
+        ['lastName', createInMemoryFilterCompiler('details.lastName')],
+        ['language', createInMemoryFilterCompiler('details.language')],
         ['age', createInMemoryFilterCompiler('details.defaultAge')],
         ['gender', createInMemoryFilterCompiler('details.gender')],
         ['birthDay', createInMemoryFilterCompiler('details.birthDay')],

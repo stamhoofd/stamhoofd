@@ -1295,15 +1295,16 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
 }
 
 /**
- * These are used for the inherited records configuration (don't include filters for record answers)
+ * These are used for the inherited records configuration. Without `recordCategories` they don't include filters for record answers.
  * These filters are only used in memory - should not really be supported in our sql filters, but should be in-memory.
  * Should match memberWithRegistrationsBlobInMemoryFilterCompilers
  *
  * @param property - The property whose conditions are edited. A question can't depend on its own answer, so its filters
  * (and what follows directly from it, such as Leeftijd for Geboortedatum) can't be added. They still read a stored condition.
  * @param options.showLanguage - See getMemberBaseFilters
+ * @param options.recordCategories - The questionnaires that conditions can refer to, to show the stored conditions of an inherited questionnaire.
  */
-export const getMemberFilterBuildersForInheritedRecords: (property?: MemberPropertyWithFilter, options?: { showLanguage?: boolean }) => UIFilterBuilders = (property, options = {}) => {
+export const getMemberFilterBuildersForInheritedRecords: (property?: MemberPropertyWithFilter, options?: { showLanguage?: boolean; recordCategories?: RecordCategory[] }) => UIFilterBuilders = (property, options = {}) => {
     const builders: UIFilterBuilders = [
         ...getMemberBaseFilters(undefined, { withoutProperty: property, showLanguage: options.showLanguage }),
         new GroupUIFilterBuilder({
@@ -1351,7 +1352,10 @@ export const getMemberFilterBuildersForInheritedRecords: (property?: MemberPrope
 
     const root = new GroupUIFilterBuilder({
         icon: 'category',
-        builders,
+        builderGroups: [
+            { builders },
+            ...getFilterBuilderGroupsForRecordCategories(options.recordCategories ?? []),
+        ],
     });
     return [root, ...root.builders];
 };

@@ -5,6 +5,7 @@ import {
     privateOrderWithTicketsFilterCompilers,
 } from './inMemoryFilterDefinitions.js';
 import { MemberDetails } from '../members/MemberDetails.js';
+import { Language } from '@stamhoofd/types/Language';
 
 function makeOrder(overrides: Record<string, any> = {}) {
     return {
@@ -340,5 +341,32 @@ describe('memberWithRegistrationsBlobInMemoryFilterCompilers', () => {
             true,
             true,
         ]);
+    });
+
+    it('filters on the name and language', () => {
+        const jan = {
+            details: MemberDetails.create({
+                firstName: 'Jan',
+                lastName: 'Peeters',
+                language: Language.French,
+            }),
+        };
+        const nameless = { details: MemberDetails.create({}) };
+        const filters: StamhoofdFilter[] = [
+            { name: { $contains: 'jan peet' } },
+            { firstName: { $eq: 'Jan' } },
+            { lastName: { $eq: 'Peeters' } },
+            { language: { $in: [Language.French] } },
+            // The form of “Voornaam is niet leeg”
+            { $not: { $or: [{ firstName: { $eq: '' } }, { firstName: { $eq: null } }] } },
+        ];
+
+        for (const filter of filters) {
+            const matches = compileToInMemoryFilter(
+                filter,
+                memberWithRegistrationsBlobInMemoryFilterCompilers,
+            );
+            expect([jan, nameless].map(matches), JSON.stringify(filter)).toEqual([true, false]);
+        }
     });
 });
