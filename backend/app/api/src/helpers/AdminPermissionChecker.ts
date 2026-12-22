@@ -63,6 +63,7 @@ import {
     UitpasSocialTariffStatus,
 } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
+import { GroupService } from '../services/GroupService.js';
 import type { RecordCacheEntry } from '../services/MemberRecordStore.js';
 import { MemberRecordStore } from '../services/MemberRecordStore.js';
 import { getFinancialSupportSettingsAsync } from './FinancialSupportHelper.js';
@@ -460,20 +461,6 @@ export class AdminPermissionChecker {
         );
     }
 
-    /**
-     * A group gets its access rights from one event, even if multiple events point to it.
-     */
-    private async getEventOfGroup(group: Group): Promise<Event | null> {
-        const query = Event.select().where('groupId', group.id);
-
-        if (group.eventId) {
-            query.where('id', group.eventId);
-        }
-
-        // Older groups can have no eventId: use the event that was created first
-        return await query.orderBy('createdAt', 'ASC').orderBy('id', 'ASC').first(false);
-    }
-
     async canAccessGroup(
         group: Group,
         permissionLevel: PermissionLevel = PermissionLevel.Read,
@@ -490,7 +477,7 @@ export class AdminPermissionChecker {
         }
 
         const event =
-            group.type === GroupType.EventRegistration ? await this.getEventOfGroup(group) : null;
+            group.type === GroupType.EventRegistration ? await GroupService.getEvent(group) : null;
 
         // National events are managed via platform roles, regardless of the organization that owns the group
         if (

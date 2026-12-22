@@ -1,4 +1,4 @@
-import { Database } from '@stamhoofd/node-database';
+import { Database, DatabaseInstance } from '@stamhoofd/node-database';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import type { Endpoint } from '@stamhoofd/node-endpoints';
@@ -22,6 +22,7 @@ import {
     RegistrationPeriodFactory,
     Token,
     UserFactory,
+    WebshopFactory,
 } from '@stamhoofd/models';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
@@ -43,6 +44,7 @@ import {
     TranslatedString,
 } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
+import { v4 as uuidv4 } from 'uuid';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { GetMembersEndpoint } from '../members/GetMembersEndpoint.js';
 import { PatchEventsEndpoint } from './PatchEventsEndpoint.js';
@@ -1722,70 +1724,78 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         });
 
         describe('Two events that already point to the same group', () => {
-            test('Only the event of the group gives access, and only that event deletes the group', async () => {
-                const { organization, period, otherAgeGroup, eventAdmin, metaFor, createEvent } =
-                    await init();
-                const group = await new GroupFactory({
-                    organization,
-                    period,
-                    type: GroupType.EventRegistration,
-                }).create();
-                await new EventFactory({
+            /** The group belongs to the event of the other age group, but the event of the event admin also points to it */
+            async function initSharedGroup(hasEventId: boolean) {
+                const base = await init();
+                const { organization, otherAgeGroup, metaFor, createEvent, createGroup } = base;
+                const group = await createGroup(GroupType.EventRegistration);
+                const owner = await new EventFactory({
                     organization,
                     meta: metaFor(otherAgeGroup),
                     group,
                 }).create();
+                owner.createdAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
+                await owner.save();
+                if (!hasEventId) {
+                    group.eventId = null;
+                    await group.save();
+                }
                 await registerMember(group);
                 const event = await createEvent();
                 event.groupId = group.id;
                 await event.save();
+                return { ...base, group, owner, event };
+            }
 
-                await expect(getMembers(group, eventAdmin, organization)).rejects.toThrow(
-                    STExpect.errorWithCode('permission_denied'),
-                );
+            describe.each([
+                ['with an event id', true],
+                ['without an event id', false],
+            ] as const)('%s', (_, hasEventId) => {
+                test('Only the event of the group gives access, and only that event deletes the group', async () => {
+                    const { organization, eventAdmin, group, owner, event } =
+                        await initSharedGroup(hasEventId);
 
-                // Editing the event does not take over the group
-                const rename: Body = new PatchableArray();
-                rename.addPatch(Event.patch({ id: event.id, name: 'Renamed' }));
-                await TestRequest.patch({ body: rename, user: eventAdmin, organization });
-                await expectUnchanged(group);
-                await expect(getMembers(group, eventAdmin, organization)).rejects.toThrow(
-                    STExpect.errorWithCode('permission_denied'),
-                );
+                    await expect(getMembers(group, eventAdmin, organization)).rejects.toThrow(
+                        STExpect.errorWithCode('permission_denied'),
+                    );
 
-                // Removing the group only unlinks it
-                await TestRequest.patch({
-                    body: patchGroupOf(event, null),
-                    user: eventAdmin,
-                    organization,
+                    // Editing the event does not take over the group
+                    for (const patch of [
+                        Event.patch({ id: event.id, name: 'Renamed' }),
+                        Event.patch({ id: event.id, endDate: event.endDate }),
+                    ]) {
+                        const body: Body = new PatchableArray();
+                        body.addPatch(patch);
+                        await TestRequest.patch({ body, user: eventAdmin, organization });
+                        await expectUnchanged(group);
+                        await expect(getMembers(group, eventAdmin, organization)).rejects.toThrow(
+                            STExpect.errorWithCode('permission_denied'),
+                        );
+                    }
+
+                    // Removing the group only unlinks it
+                    await TestRequest.patch({
+                        body: patchGroupOf(event, null),
+                        user: eventAdmin,
+                        organization,
+                    });
+                    expect((await EventModel.getByID(event.id))!.groupId).toBeNull();
+                    await expectUnchanged(group);
+                    expect((await EventModel.getByID(owner.id))!.groupId).toBe(group.id);
                 });
-                expect((await EventModel.getByID(event.id))!.groupId).toBeNull();
-                await expectUnchanged(group);
-            });
 
-            test('Deleting the other event keeps the group', async () => {
-                const { organization, period, otherAgeGroup, eventAdmin, metaFor, createEvent } =
-                    await init();
-                const group = await new GroupFactory({
-                    organization,
-                    period,
-                    type: GroupType.EventRegistration,
-                }).create();
-                await new EventFactory({
-                    organization,
-                    meta: metaFor(otherAgeGroup),
-                    group,
-                }).create();
-                const event = await createEvent();
-                event.groupId = group.id;
-                await event.save();
+                test('Deleting the other event keeps the group', async () => {
+                    const { organization, eventAdmin, group, owner, event } =
+                        await initSharedGroup(hasEventId);
 
-                const body: Body = new PatchableArray();
-                body.addDelete(event.id);
-                await TestRequest.patch({ body, user: eventAdmin, organization });
+                    const body: Body = new PatchableArray();
+                    body.addDelete(event.id);
+                    await TestRequest.patch({ body, user: eventAdmin, organization });
 
-                expect(await EventModel.getByID(event.id)).toBeUndefined();
-                await expectUnchanged(group);
+                    expect(await EventModel.getByID(event.id)).toBeUndefined();
+                    await expectUnchanged(group);
+                    expect((await EventModel.getByID(owner.id))!.groupId).toBe(group.id);
+                });
             });
 
             test('The oldest event gives access when the group does not know its event', async () => {
@@ -1957,6 +1967,52 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                     await otherAgeGroup.save();
                     await TestRequest.patch({ body, user: fullAdmin, organization });
                     expect((await GroupModel.getByID(waitingList.id))!.eventId).toBe(event.id);
+                });
+
+                test('Changes nothing when linking the group fails halfway', async () => {
+                    const { organization, ageGroup, createFullAdmin, createGroup, newEventStruct } =
+                        await init();
+                    const waitingList = await createGroup(GroupType.WaitingList);
+                    ageGroup.waitingListId = waitingList.id;
+                    await ageGroup.save();
+                    await registerMember(ageGroup);
+                    await registerMember(waitingList);
+                    const event = newEventStruct(
+                        forgedStruct(ageGroup, organization, GroupType.Membership),
+                    );
+                    const user = await createFullAdmin();
+
+                    // Fails right after the waiting list was linked to the event
+                    let failed = false;
+                    const update = DatabaseInstance.prototype.update;
+                    const spy = vi
+                        .spyOn(DatabaseInstance.prototype, 'update')
+                        .mockImplementation(async function (
+                            this: DatabaseInstance,
+                            ...args: Parameters<typeof update>
+                        ) {
+                            const result = await update.apply(this, args);
+                            if (JSON.stringify(args).includes(waitingList.id)) {
+                                failed = true;
+                                throw new Error('Linking failed');
+                            }
+                            return result;
+                        } as never);
+                    try {
+                        await expect(
+                            TestRequest.patch({ body: putEvent(event), user, organization }),
+                        ).rejects.toThrow('Linking failed');
+                    } finally {
+                        spy.mockRestore();
+                    }
+                    expect(failed).toBe(true);
+
+                    expect(await EventModel.getByID(event.id)).toBeUndefined();
+                    for (const group of [waitingList, ageGroup]) {
+                        expect(await GroupModel.getByID(group.id)).toBeDefined();
+                        await expectUnchanged(group);
+                        expect(await getRegistrationCount(group)).toBe(1);
+                    }
                 });
 
                 test('Is refused for a deleted group', async () => {
@@ -2287,6 +2343,159 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 expect((await GroupModel.getByID(ageGroup.id))!.waitingListId).toBe(waitingList.id);
             });
 
+            describe('Saving and deleting an event at the same time', () => {
+                /** Runs the callback before every query, so a test can pause a request right before that query */
+                function beforeQuery(
+                    method: 'select' | 'update' | 'delete',
+                    callback: (query: string) => Promise<void> | void,
+                ) {
+                    const original = DatabaseInstance.prototype[method];
+                    return vi
+                        .spyOn(DatabaseInstance.prototype, method)
+                        .mockImplementation(async function (
+                            this: DatabaseInstance,
+                            ...args: Parameters<typeof original>
+                        ) {
+                            await callback(String(args[0]));
+                            return await original.apply(this, args);
+                        } as never);
+                }
+
+                function createPause() {
+                    let release!: () => void;
+                    const released = new Promise<void>((resolve) => (release = resolve));
+                    const pause = {
+                        reached: false,
+                        release,
+                        wait: async () => {
+                            pause.reached = true;
+                            await released;
+                        },
+                    };
+                    return pause;
+                }
+
+                /** The waiting list of the event is also used by an age group, so it has to survive */
+                async function initSharedWaitingList() {
+                    const { organization, ageGroup, eventAdmin, event, eventGroup, waitingList } =
+                        await initWaitingList();
+                    for (const group of [ageGroup, eventGroup]) {
+                        group.waitingListId = waitingList.id;
+                        await group.save();
+                    }
+                    await event.syncGroupRequirements(eventGroup);
+
+                    const deleteBody: Body = new PatchableArray();
+                    deleteBody.addDelete(event.id);
+                    const saveBody: Body = new PatchableArray();
+                    saveBody.addPatch(Event.patch({ id: event.id, name: 'Renamed' }));
+
+                    // Resolves with the error, if any
+                    const send = async (body: Body): Promise<unknown> => {
+                        try {
+                            await TestRequest.patch({ body, user: eventAdmin, organization });
+                            return null;
+                        } catch (e) {
+                            return e;
+                        }
+                    };
+
+                    return {
+                        event,
+                        deleteEvent: () => send(deleteBody),
+                        saveEvent: () => send(saveBody),
+                        expectWaitingListKept: async () => {
+                            const after = await GroupModel.getByID(waitingList.id);
+                            expect(after).toBeDefined();
+                            expect(after!.eventId).toBeNull();
+                            expect(await getRegistrationCount(waitingList)).toBe(1);
+                        },
+                    };
+                }
+
+                const waitUntil = async (condition: () => boolean) =>
+                    await vi.waitFor(() => expect(condition()).toBe(true), { timeout: 5_000 });
+
+                test('A save that started first does not link the waiting list to the deleted event', async () => {
+                    const { event, deleteEvent, saveEvent, expectWaitingListKept } =
+                        await initSharedWaitingList();
+                    const savePause = createPause();
+                    const deletePause = createPause();
+                    let locks = 0;
+                    const spies = [
+                        beforeQuery('update', async (query) => {
+                            if (query.includes('`events`') && !savePause.reached) {
+                                await savePause.wait();
+                            }
+                        }),
+                        beforeQuery('delete', async (query) => {
+                            if (query.includes('`events`')) {
+                                await deletePause.wait();
+                            }
+                        }),
+                        beforeQuery('select', (query) => {
+                            if (query.includes('FOR UPDATE')) {
+                                locks++;
+                            }
+                        }),
+                    ];
+
+                    try {
+                        const save = saveEvent();
+                        await waitUntil(() => savePause.reached);
+                        const deletion = deleteEvent();
+                        // Either the deletion waits for the lock of the save, or it already unlinked the waiting list
+                        await waitUntil(() => locks >= 2 || deletePause.reached);
+                        savePause.release();
+                        expect(await save).toBeNull();
+                        deletePause.release();
+                        expect(await deletion).toBeNull();
+                    } finally {
+                        savePause.release();
+                        deletePause.release();
+                        spies.forEach((spy) => spy.mockRestore());
+                    }
+
+                    expect(await EventModel.getByID(event.id)).toBeUndefined();
+                    await expectWaitingListKept();
+                });
+
+                test('A save that started later fails because the event is gone', async () => {
+                    const { deleteEvent, saveEvent, expectWaitingListKept } =
+                        await initSharedWaitingList();
+                    const deletePause = createPause();
+                    let locks = 0;
+                    let saveEnded = false;
+                    const spies = [
+                        beforeQuery('delete', async (query) => {
+                            if (query.includes('`events`')) {
+                                await deletePause.wait();
+                            }
+                        }),
+                        beforeQuery('select', (query) => {
+                            if (query.includes('FOR UPDATE')) {
+                                locks++;
+                            }
+                        }),
+                    ];
+
+                    try {
+                        const deletion = deleteEvent();
+                        await waitUntil(() => deletePause.reached);
+                        const save = saveEvent().finally(() => (saveEnded = true));
+                        await waitUntil(() => locks >= 2 || saveEnded);
+                        deletePause.release();
+                        expect(await deletion).toBeNull();
+                        expect(await save).toEqual(STExpect.errorWithCode('not_found'));
+                    } finally {
+                        deletePause.release();
+                        spies.forEach((spy) => spy.mockRestore());
+                    }
+
+                    await expectWaitingListKept();
+                });
+            });
+
             test('Deleting an event deletes the waiting list that only its group uses', async () => {
                 const { organization, eventAdmin, event, eventGroup, waitingList } =
                     await initWaitingList();
@@ -2329,6 +2538,125 @@ describe('Endpoint.PatchEventsEndpoint', () => {
             await expectUnchanged(otherGroup);
             expect((await EventModel.getByID(event.id))!.groupId).toBe(group.id);
             expect(await getMembers(group, eventAdmin, organization)).toHaveLength(1);
+        });
+
+        test('Sending the current group in another letter case keeps that group', async () => {
+            const { organization, eventAdmin, createEvent, createGroup } = await init();
+            const group = await createGroup(GroupType.EventRegistration);
+            const event = await createEvent(group);
+            const struct = forgedStruct(group, organization, GroupType.EventRegistration);
+            struct.id = group.id.toUpperCase();
+
+            await TestRequest.patch({
+                body: patchGroupOf(event, struct),
+                user: eventAdmin,
+                organization,
+            });
+
+            await expectUnchanged(group);
+            expect((await EventModel.getByID(event.id))!.groupId).toBe(group.id);
+        });
+
+        describe('A webshop that is refused', () => {
+            const patchWithWebshop = (
+                event: EventModel,
+                group: Group | null,
+                webshopId: string,
+            ) => {
+                const body: Body = new PatchableArray();
+                body.addPatch(Event.patch({ id: event.id, group, webshopId }));
+                return body;
+            };
+            const newGroup = () =>
+                Group.create({
+                    settings: GroupSettings.create({ name: TranslatedString.create('New group') }),
+                });
+
+            test.each([true, false])(
+                'Does not create a group, and allows a retry (with a current group: %s)',
+                async (hasGroup) => {
+                    const { organization, eventAdmin, createEvent, createGroup } = await init();
+                    const current = hasGroup
+                        ? await createGroup(GroupType.EventRegistration)
+                        : undefined;
+                    const event = await createEvent(current);
+                    const group = newGroup();
+
+                    await expect(
+                        TestRequest.patch({
+                            body: patchWithWebshop(event, group, uuidv4()),
+                            user: eventAdmin,
+                            organization,
+                        }),
+                    ).rejects.toThrow(STExpect.errorWithCode('not_found'));
+                    expect(await GroupModel.getByID(group.id)).toBeUndefined();
+                    expect((await EventModel.getByID(event.id))!.groupId).toBe(current?.id ?? null);
+                    if (current) {
+                        await expectUnchanged(current);
+                    }
+
+                    await TestRequest.patch({
+                        body: patchGroupOf(event, group),
+                        user: eventAdmin,
+                        organization,
+                    });
+                    expect((await EventModel.getByID(event.id))!.groupId).toBe(group.id);
+                    expect((await GroupModel.getByID(group.id))!.eventId).toBe(event.id);
+                },
+            );
+
+            test('Does not delete the group', async () => {
+                const { organization, eventAdmin, createEvent, createGroup } = await init();
+                const group = await createGroup(GroupType.EventRegistration);
+                const event = await createEvent(group);
+                const webshop = await new WebshopFactory({
+                    organizationId: organization.id,
+                }).create();
+
+                await expect(
+                    TestRequest.patch({
+                        body: patchWithWebshop(event, null, webshop.id),
+                        user: eventAdmin,
+                        organization,
+                    }),
+                ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+                await expectUnchanged(group);
+                expect((await EventModel.getByID(event.id))!.groupId).toBe(group.id);
+            });
+        });
+
+        test('A new group is not created when saving the event fails', async () => {
+            const { organization, eventAdmin, createEvent, createGroup } = await init();
+            const current = await createGroup(GroupType.EventRegistration);
+            const event = await createEvent(current);
+            const group = Group.create({
+                settings: GroupSettings.create({ name: TranslatedString.create('New group') }),
+            });
+            const save = EventModel.prototype.save;
+            const spy = vi.spyOn(EventModel.prototype, 'save').mockImplementation(async function (
+                this: EventModel,
+                ...args: Parameters<typeof save>
+            ) {
+                if (this.groupId === group.id) {
+                    throw new Error('Saving failed');
+                }
+                return await save.apply(this, args);
+            });
+            try {
+                await expect(
+                    TestRequest.patch({
+                        body: patchGroupOf(event, group),
+                        user: eventAdmin,
+                        organization,
+                    }),
+                ).rejects.toThrow('Saving failed');
+            } finally {
+                spy.mockRestore();
+            }
+
+            expect(await GroupModel.getByID(group.id)).toBeUndefined();
+            await expectUnchanged(current);
+            expect((await EventModel.getByID(event.id))!.groupId).toBe(current.id);
         });
 
         test('A deleted event group cannot be linked', async () => {

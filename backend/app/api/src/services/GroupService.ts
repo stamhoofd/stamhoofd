@@ -1,5 +1,5 @@
 import { Database } from '@stamhoofd/node-database';
-import { Group, Registration } from '@stamhoofd/models';
+import { Event, Group, Registration } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 
 async function getRegistrationCount(where: string, params: (string | Date)[]) {
@@ -19,6 +19,21 @@ async function getRegistrationCount(where: string, params: (string | Date)[]) {
 const waitingOccupancyUpdates = new Map<string, Promise<Group | undefined>>();
 
 export const GroupService = {
+    /**
+     * The event that a group belongs to, even if multiple events point to the group. Only this event
+     * gives access to the group, and can change or delete it.
+     */
+    async getEvent(group: Group): Promise<Event | null> {
+        const query = Event.select().where('groupId', group.id);
+
+        if (group.eventId) {
+            query.where('id', group.eventId);
+        }
+
+        // Older groups can have no eventId: they belong to the event that was created first
+        return await query.orderBy('createdAt', 'ASC').orderBy('id', 'ASC').first(false);
+    },
+
     /**
      * Refreshes cached occupancy on the supplied instance without reloading or saving it.
      */

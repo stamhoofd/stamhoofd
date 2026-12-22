@@ -283,7 +283,7 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
             let shouldUpdateSetupSteps = false;
 
             // A group, its place in the categories and the permissions of its author are saved together
-            await Database.beginTransaction(async () => {
+            await Database.instance.beginTransaction(async () => {
                 await organizationPeriod.save();
 
                 // Check changes to groups
@@ -818,7 +818,11 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
 
         // The saves above write the occupancy counted before saving: registrations that changed in the
         // meantime would not be counted
-        await GroupService.updateOccupancy(model.id);
+        // Outside a transaction this runs right away. The update runs in a queue that other requests share, so
+        // inside a transaction it could wait for the changes of that same transaction.
+        await Database.instance.afterCommit(async () => {
+            await GroupService.updateOccupancy(model.id);
+        });
 
         return model;
     }

@@ -590,7 +590,10 @@ describe('Endpoint.PatchOrganizationRegistrationPeriods', () => {
                 organizationPeriod.settings.rootCategoryId = root.id;
                 await organizationPeriod.save();
 
-                const createUser = async (fullAccessGroup?: Group) =>
+                const createUser = async (
+                    fullAccessGroup?: Group,
+                    categoryLevel = PermissionLevel.None,
+                ) =>
                     await new UserFactory({
                         organization,
                         permissions: Permissions.create({
@@ -601,6 +604,7 @@ describe('Endpoint.PatchOrganizationRegistrationPeriods', () => {
                                         [
                                             ownCategory.id,
                                             ResourcePermissions.create({
+                                                level: categoryLevel,
                                                 accessRights: [
                                                     AccessRight.OrganizationCreateGroups,
                                                 ],
@@ -804,6 +808,60 @@ describe('Endpoint.PatchOrganizationRegistrationPeriods', () => {
                     await base.expectCategoriesUnchanged();
                 },
             );
+
+            test.each(existingGroups.filter((source) => source !== 'the same category'))(
+                'An admin with full access to the category does not get access to a group from %s',
+                async (source) => {
+                    const base = await init();
+                    const { organization, ownGroup, createUser, save, addToOwnCategory } = base;
+                    const group = await createExistingGroup[source](base);
+                    for (const g of [ownGroup, group]) {
+                        const member = await new MemberFactory({ organization }).create();
+                        await new RegistrationFactory({ member, group: g }).create();
+                    }
+                    const user = await createUser(undefined, PermissionLevel.Full);
+                    const response = await getMembers(user, organization, ownGroup.id);
+                    expect(response.body.results.members).toHaveLength(1);
+                    await expect(getMembers(user, organization, group.id)).rejects.toThrow(
+                        STExpect.simpleError({ code: 'permission_denied' }),
+                    );
+
+                    await expect(
+                        save(user, { categories: [addToOwnCategory(group.id)] }),
+                    ).rejects.toThrow(
+                        STExpect.simpleError({
+                            code:
+                                source === 'another organization'
+                                    ? 'not_found'
+                                    : 'permission_denied',
+                        }),
+                    );
+
+                    await base.expectCategoriesUnchanged();
+                    expect(await getGroupPermission(user, organization, group.id)).toBeUndefined();
+                    await expect(getMembers(user, organization, group.id)).rejects.toThrow(
+                        STExpect.simpleError({ code: 'permission_denied' }),
+                    );
+                },
+            );
+
+            test('Saves nothing when the same new group is sent twice', async () => {
+                const base = await init();
+                const { organization, createUser, save, addToOwnCategory } = base;
+                const user = await createUser();
+                const group = newGroup();
+
+                await expect(
+                    save(user, {
+                        categories: [addToOwnCategory(group.id)],
+                        puts: [group, newGroup({ id: group.id })],
+                    }),
+                ).rejects.toThrow(STExpect.simpleError({ code: 'group_already_exists' }));
+
+                await base.expectCategoriesUnchanged();
+                expect(await Group.getByID(group.id)).toBeUndefined();
+                expect(await getGroupPermission(user, organization, group.id)).toBeUndefined();
+            });
 
             test('Allows creating a group and gives the author full access to it', async () => {
                 const {

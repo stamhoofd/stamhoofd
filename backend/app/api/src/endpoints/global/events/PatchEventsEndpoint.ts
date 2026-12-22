@@ -27,6 +27,7 @@ import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructure
 import { Context } from '../../../helpers/Context.js';
 import { sanitizeRichText } from '../../../helpers/RichTextSanitizer.js';
 import { AuditLogService } from '../../../services/AuditLogService.js';
+import { GroupService } from '../../../services/GroupService.js';
 import { PatchOrganizationRegistrationPeriodsEndpoint } from '../../organization/dashboard/registration-periods/PatchOrganizationRegistrationPeriodsEndpoint.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -151,6 +152,34 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         }
     }
 
+    private async isGroupOfEvent(group: Group, event: Event) {
+        const owner = await GroupService.getEvent(group);
+        return owner?.id === event.id;
+    }
+
+    /**
+     * Loads the event and locks it until the end of the current transaction, so it can't be changed or deleted by
+     * other requests in the meantime. Has to be the first query of the transaction: that way the next queries see
+     * everything that was saved before we got the lock.
+     */
+    private async getLockedEvent(id: string): Promise<Event> {
+        const [rows] = await Database.instance.select(
+            `SELECT * FROM \`${Event.table}\` WHERE \`id\` = ? FOR UPDATE`,
+            [id],
+        );
+        const event = Event.fromRow(rows[0]?.[Event.table]);
+
+        if (!event) {
+            throw new SimpleError({
+                code: 'not_found',
+                message: 'Event not found',
+                human: $t('%DY'),
+                statusCode: 404,
+            });
+        }
+        return event;
+    }
+
     /**
      * Only deletes the group if it belongs to this event. Otherwise the event only loses its link to the group.
      * Returns the group if it was deleted.
@@ -162,7 +191,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
         const group = await Group.getByID(event.groupId);
 
-        if (group?.eventId && group.eventId !== event.id) {
+        if (group && !(await this.isGroupOfEvent(group, event))) {
             event.groupId = null;
             return null;
         }
@@ -311,7 +340,10 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             await PatchEventsEndpoint.checkEventLimits(event);
 
             if (put.group) {
-                await this.saveEventAndLinkExistingGroup(event, put.group);
+                const putGroup = put.group;
+                await Database.instance.beginTransaction(async () => {
+                    await this.saveEventAndLinkExistingGroup(event, putGroup);
+                });
             } else {
                 await event.save();
             }
@@ -327,204 +359,16 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             events.push(event);
         }
 
-        const patchingEvents = await Event.getByIDs(...request.body.getPatches().map((p) => p.id));
-
         for (const patch of request.body.getPatches()) {
-            const event = patchingEvents.find((e) => e.id === patch.id);
-
-            if (!event) {
-                throw new SimpleError({
-                    code: 'not_found',
-                    message: 'Event not found',
-                    human: $t('%DY'),
-                });
-            }
-
-            await Context.auth.checkEventAccess(event);
-
-            if (patch.meta?.organizationCache) {
-                throw new SimpleError({
-                    code: 'invalid_field',
-                    message: 'Cannot patch organizationCache',
-                    human: $t('%DZ'),
-                    field: 'meta.organizationCache',
-                });
-            }
-
-            event.meta = patchObject(event.meta, patch.meta);
-            if (patch.meta?.description !== undefined) {
-                sanitizeRichText(event.meta.description);
-            }
-
-            if (patch.organizationId !== undefined) {
-                event.organizationId = patch.organizationId;
-            }
-
-            PatchEventsEndpoint.validateOrCorrectEventMeta(event);
-
-            const eventOrganization = await Context.auth.checkEventAccess(event);
-            if (eventOrganization) {
-                event.meta.organizationCache = NamedObject.create({
-                    id: eventOrganization.id,
-                    name: eventOrganization.name,
-                });
-            } else {
-                event.meta.organizationCache = null;
-            }
-
-            event.name = patch.name ?? event.name;
-            event.startDate = patch.startDate ?? event.startDate;
-            event.endDate = patch.endDate ?? event.endDate;
-
-            if (patch.typeId) {
-                event.typeId = patch.typeId;
-            }
-
-            await PatchEventsEndpoint.checkEventLimits(event);
-
-            let group: Group | null = null;
-
-            if (patch.group !== undefined) {
-                if (patch.group === null) {
-                    // delete
-                    await this.deleteEventGroup(event);
-                } else if (patch.group.isPatch()) {
-                    if (!event.groupId) {
-                        throw new SimpleError({
-                            code: 'invalid_field',
-                            field: 'group',
-                            message: 'Cannot patch group before it is created',
-                        });
-                    }
-                    patch.group.id = event.groupId;
-                    patch.group.type = GroupType.EventRegistration;
-
-                    const period = await PatchEventsEndpoint.getEventGroupPeriodOrThrow(event);
-                    group = await PatchOrganizationRegistrationPeriodsEndpoint.patchGroup(
-                        patch.group,
-                        period,
-                        { isPatchingEvent: true },
-                    );
-                } else {
-                    if (event.groupId === patch.group.id) {
-                        // ignore: bad practice: puts are not allowed like this
-                        // risk of deleting data
-                    } else {
-                        // Keep the old group if the new one is refused
-                        const putGroup = patch.group;
-                        group = await Database.beginTransaction(async () => {
-                            const newGroup = await this.putEventGroup(event, putGroup);
-                            await this.deleteEventGroup(event);
-                            return newGroup;
-                        });
-                        event.groupId = group.id;
-                    }
-                }
-            } else {
-                const groupId = event.groupId;
-
-                if ((patch.startDate || patch.endDate) && groupId) {
-                    // Correct period id if needed
-                    const period = await PatchEventsEndpoint.getEventGroupPeriodOrThrow(event);
-
-                    await AuditLogService.setContext(
-                        { source: AuditLogSource.System },
-                        async () => {
-                            group = await PatchOrganizationRegistrationPeriodsEndpoint.patchGroup(
-                                GroupStruct.patch({
-                                    id: groupId,
-                                    periodId: period.id,
-                                }),
-                                period,
-                                { isPatchingEvent: true },
-                            );
-                        },
-                    );
-                }
-            }
-
-            if (group || patch.organizationId !== undefined) {
-                if (event.organizationId === null) {
-                    // No validation required
-                } else {
-                    // Validate organizationId of group
-                    if (event.groupId) {
-                        group = group ?? (await Group.getByID(event.groupId)) ?? null;
-
-                        if (group && group.organizationId !== event.organizationId) {
-                            throw new SimpleError({
-                                code: 'invalid_group',
-                                message: 'Group is not of the same organization',
-                                human: $t('%15c'),
-                            });
-                        }
-                    }
-                }
-            }
-
-            if (patch.webshopId !== undefined) {
-                if (patch.webshopId === null) {
-                    event.webshopId = null;
-                } else {
-                    const webshop = await Webshop.getByID(patch.webshopId);
-                    if (
-                        !webshop ||
-                        (event.organizationId && webshop.organizationId !== event.organizationId)
-                    ) {
-                        throw new SimpleError({
-                            code: 'not_found',
-                            message: 'Webshop not found',
-                            human: $t('%DY'),
-                            field: 'webshopId',
-                        });
-                    }
-                    if (!(await Context.auth.canAccessWebshop(webshop, PermissionLevel.Read))) {
-                        throw Context.auth.error($t('%185'));
-                    }
-                    event.webshopId = webshop.id;
-                }
-            }
-
-            await event.save();
-
-            if (event.groupId) {
-                const group = await Group.getByID(event.groupId);
-                if (group?.eventId && group.eventId !== event.id) {
-                    logger.emit({
-                        severityNumber: SeverityNumber.WARN,
-                        body: 'Skipped updating the group of an event because it belongs to another event',
-                    });
-                } else if (group) {
-                    await AuditLogService.setContext(
-                        { source: AuditLogSource.System },
-                        async () => {
-                            await event.syncGroupRequirements(group);
-                        },
-                    );
-                }
-            }
-
-            events.push(event);
+            events.push(
+                await Database.instance.beginTransaction(async () => await this.patchEvent(patch)),
+            );
         }
 
         for (const id of request.body.getDeletes()) {
-            const event = await Event.getByID(id);
-            if (!event) {
-                throw new SimpleError({
-                    code: 'not_found',
-                    message: 'Event not found',
-                    statusCode: 404,
-                });
-            }
-
-            await Context.auth.checkEventAccess(event);
-
-            const deletedGroup = await this.deleteEventGroup(event);
-            await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
-                await this.unlinkOtherGroups(event, deletedGroup);
+            await Database.instance.beginTransaction(async () => {
+                await this.deleteEvent(id);
             });
-
-            await event.delete();
         }
 
         if (request.body.getDeletes().length && organization && organization.hasFutureEvents) {
@@ -535,6 +379,191 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
         const structures = await AuthenticatedStructures.events(events);
         return new Response(structures);
+    }
+
+    /**
+     * Run this in a transaction: the event and its group are changed together, or not at all.
+     */
+    private async patchEvent(patch: AutoEncoderPatchType<EventStruct>): Promise<Event> {
+        const event = await this.getLockedEvent(patch.id);
+
+        await Context.auth.checkEventAccess(event);
+
+        if (patch.meta?.organizationCache) {
+            throw new SimpleError({
+                code: 'invalid_field',
+                message: 'Cannot patch organizationCache',
+                human: $t('%DZ'),
+                field: 'meta.organizationCache',
+            });
+        }
+
+        event.meta = patchObject(event.meta, patch.meta);
+        if (patch.meta?.description !== undefined) {
+            sanitizeRichText(event.meta.description);
+        }
+
+        if (patch.organizationId !== undefined) {
+            event.organizationId = patch.organizationId;
+        }
+
+        PatchEventsEndpoint.validateOrCorrectEventMeta(event);
+
+        const eventOrganization = await Context.auth.checkEventAccess(event);
+        if (eventOrganization) {
+            event.meta.organizationCache = NamedObject.create({
+                id: eventOrganization.id,
+                name: eventOrganization.name,
+            });
+        } else {
+            event.meta.organizationCache = null;
+        }
+
+        event.name = patch.name ?? event.name;
+        event.startDate = patch.startDate ?? event.startDate;
+        event.endDate = patch.endDate ?? event.endDate;
+
+        if (patch.typeId) {
+            event.typeId = patch.typeId;
+        }
+
+        await PatchEventsEndpoint.checkEventLimits(event);
+
+        if (patch.webshopId !== undefined) {
+            if (patch.webshopId === null) {
+                event.webshopId = null;
+            } else {
+                const webshop = await Webshop.getByID(patch.webshopId);
+                if (
+                    !webshop ||
+                    (event.organizationId && webshop.organizationId !== event.organizationId)
+                ) {
+                    throw new SimpleError({
+                        code: 'not_found',
+                        message: 'Webshop not found',
+                        human: $t('%DY'),
+                        field: 'webshopId',
+                    });
+                }
+                if (!(await Context.auth.canAccessWebshop(webshop, PermissionLevel.Read))) {
+                    throw Context.auth.error($t('%185'));
+                }
+                event.webshopId = webshop.id;
+            }
+        }
+
+        let group: Group | null = null;
+
+        if (patch.group !== undefined) {
+            if (patch.group === null) {
+                // delete
+                await this.deleteEventGroup(event);
+            } else if (patch.group.isPatch()) {
+                if (!event.groupId) {
+                    throw new SimpleError({
+                        code: 'invalid_field',
+                        field: 'group',
+                        message: 'Cannot patch group before it is created',
+                    });
+                }
+                patch.group.id = event.groupId;
+                patch.group.type = GroupType.EventRegistration;
+
+                const period = await PatchEventsEndpoint.getEventGroupPeriodOrThrow(event);
+                group = await PatchOrganizationRegistrationPeriodsEndpoint.patchGroup(
+                    patch.group,
+                    period,
+                    { isPatchingEvent: true },
+                );
+            } else {
+                const existingGroup = await Group.getByID(patch.group.id);
+
+                // Don't compare with the id in the request: the database also finds it in another letter case
+                if (existingGroup && existingGroup.id === event.groupId) {
+                    // ignore: bad practice: puts are not allowed like this
+                    // risk of deleting data
+                } else {
+                    group = await this.putEventGroup(event, patch.group);
+                    await this.deleteEventGroup(event);
+                    event.groupId = group.id;
+                }
+            }
+        } else {
+            const currentGroup = event.groupId ? await Group.getByID(event.groupId) : null;
+
+            if (
+                (patch.startDate || patch.endDate) &&
+                currentGroup &&
+                (await this.isGroupOfEvent(currentGroup, event))
+            ) {
+                // Correct period id if needed
+                const period = await PatchEventsEndpoint.getEventGroupPeriodOrThrow(event);
+
+                await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
+                    group = await PatchOrganizationRegistrationPeriodsEndpoint.patchGroup(
+                        GroupStruct.patch({
+                            id: currentGroup.id,
+                            periodId: period.id,
+                        }),
+                        period,
+                        { isPatchingEvent: true },
+                    );
+                });
+            }
+        }
+
+        if (group || patch.organizationId !== undefined) {
+            if (event.organizationId === null) {
+                // No validation required
+            } else {
+                // Validate organizationId of group
+                if (event.groupId) {
+                    group = group ?? (await Group.getByID(event.groupId)) ?? null;
+
+                    if (group && group.organizationId !== event.organizationId) {
+                        throw new SimpleError({
+                            code: 'invalid_group',
+                            message: 'Group is not of the same organization',
+                            human: $t('%15c'),
+                        });
+                    }
+                }
+            }
+        }
+
+        await event.save();
+
+        if (event.groupId) {
+            const group = await Group.getByID(event.groupId);
+            if (group && !(await this.isGroupOfEvent(group, event))) {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Skipped updating the group of an event because it belongs to another event',
+                });
+            } else if (group) {
+                await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
+                    await event.syncGroupRequirements(group);
+                });
+            }
+        }
+
+        return event;
+    }
+
+    /**
+     * Run this in a transaction: groups that are linked to the event in the meantime would be deleted with it.
+     */
+    private async deleteEvent(id: string) {
+        const event = await this.getLockedEvent(id);
+
+        await Context.auth.checkEventAccess(event);
+
+        const deletedGroup = await this.deleteEventGroup(event);
+        await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
+            await this.unlinkOtherGroups(event, deletedGroup);
+        });
+
+        await event.delete();
     }
 
     static validateOrCorrectEventMeta(event: Event) {
@@ -712,6 +741,9 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         }
     }
 
+    /**
+     * Run this in a transaction: when linking the group fails, the event and the group should not be changed.
+     */
     private async saveEventAndLinkExistingGroup(
         event: Event,
         putGroup: GroupStruct,
@@ -724,9 +756,6 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
                 message: `Group with id ${putGroup.id} does not exist`,
             });
         }
-
-        // keep track of original data for reset in case of failure
-        const originalGroupType = existingGroup.type;
 
         await this.checkCanLinkExistingGroup(event, existingGroup);
 
@@ -760,20 +789,9 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         event.groupId = existingGroup.id;
         await event.save();
 
-        try {
-            await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
-                await event.syncGroupRequirements(existingGroup);
-            });
-        } catch (e) {
-            // reset the group
-            existingGroup.type = originalGroupType;
-            existingGroup.eventId = null;
-            await existingGroup.save();
-
-            // delete the event again if failed to link the group
-            await event.delete();
-            throw e;
-        }
+        await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
+            await event.syncGroupRequirements(existingGroup);
+        });
 
         const allGroups = await Group.getAll(
             organizationPeriod.organizationId,
