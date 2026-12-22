@@ -49,7 +49,7 @@ test('moves buttons that do not fit to the next row', () => {
     expect(rects.every(rect => rect.left >= rects[0]!.left)).toBe(true);
 });
 
-test('leaves the buttons as they are', async () => {
+test('does not change the size or spacing of its buttons and passes clicks through', async () => {
     const click = vi.fn();
     const screen = render(() => h('div', [
         h(STButtonBar, () => h(STButton, { onClick: click }, () => 'Opslaan')),
