@@ -4,7 +4,10 @@ import { SQL, SQLMax, SQLSubQuery, SQLWhereSign } from '@stamhoofd/node-sql';
 import { EmailTemplateType } from '@stamhoofd/structures';
 
 /** The emails that ask a member to upload an extract. */
-const judicialRecordEmailTypes = [EmailTemplateType.JudicialRecordRequired];
+const judicialRecordEmailTypes = [
+    EmailTemplateType.JudicialRecordRequired,
+    EmailTemplateType.JudicialRecordReminder,
+];
 
 /**
  * When a member (or a parent) was last asked by email to upload an extract, null when that never happened.
