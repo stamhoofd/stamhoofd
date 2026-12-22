@@ -72,6 +72,20 @@ function updateSize() {
 // the context selectors (.sheet, .modal, .st-view.small). Replace them with props or a context once the toolbars use
 // STButton (STA-1905).
 
+// A delayed STButton reads these to stretch with its outline. They do not inherit, so a button deeper in a slot
+// keeps its own size.
+@property --st-toolbar-action-width {
+    syntax: '<length-percentage> | auto';
+    inherits: false;
+    initial-value: auto;
+}
+
+@property --st-toolbar-action-grow {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 0;
+}
+
 @mixin center {
     > div:first-child {
         display: none;
@@ -92,7 +106,9 @@ function updateSize() {
         margin: 0 auto;
         width: 100%;
 
-        --st-toolbar-action-width: 100%;
+        > * {
+            --st-toolbar-action-width: 100%;
+        }
 
         &> .button {
             width: 100%;
@@ -123,7 +139,9 @@ function updateSize() {
     > div:last-child {
         @include full-width-buttons;
 
-        --st-toolbar-action-grow: 1;
+        > * {
+            --st-toolbar-action-grow: 1;
+        }
 
         > .button:not(.text), > .loading-button {
             flex-grow: 1;
