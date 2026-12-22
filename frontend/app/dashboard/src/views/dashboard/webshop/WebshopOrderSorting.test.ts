@@ -2559,7 +2559,7 @@ describe('Local webshop order sorting', () => {
                 const page = await fetcher.fetch(new LimitedFilteredRequest({ sort: selection(mode !== 'ungrouped').filter.sort, limit: 10 }));
                 expect(page.results.map(order => order.id)).toEqual([displayed.id, created.id]);
             }
-            expect(read).toHaveBeenCalledExactlyOnceWith(created.id);
+            expect(read).toHaveBeenCalledExactlyOnceWith(created.id, manager.syncSignal);
             return;
         }
         let filter: StamhoofdFilter = null;
@@ -3900,7 +3900,7 @@ describe('Local webshop order sorting', () => {
         const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
         const items = await action.fetchAll(new LimitedFilteredRequest({ limit: 1, sort: selection(true).filter.sort }), fetcher);
         expect(items.map(item => item.id)).toEqual([other.id, displayed.id]);
-        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
     });
 
     it('verifies multiple payment conflicts together when an order sync cleared the rows', async () => {
@@ -4171,7 +4171,7 @@ describe('Local webshop order sorting', () => {
             const exported = await action.fetchAll(request, fetcher);
             expect(exported.map(order => order.id)).toEqual([displayed.id]);
         }
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.paymentInvalidation(other.id)).toBeTruthy();
     });
 

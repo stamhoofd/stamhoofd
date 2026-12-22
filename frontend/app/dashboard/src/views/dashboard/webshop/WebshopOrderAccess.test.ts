@@ -11,7 +11,7 @@ import { OrganizationManager } from '@stamhoofd/frontend-application/Organizatio
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { ExcelWorkbookFilter } from '@stamhoofd/structures';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, Version, WebshopPreview } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -217,14 +217,20 @@ test('a scan receipt only clears the submitting account’s patch for the same t
     const patch = TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() });
     await manager.tickets.putPatch(patch);
     vi.mocked(manager.tickets.trySavePatches).mockRestore();
-    const save = vi.spyOn(other.tickets, 'trySavePatches').mockResolvedValue();
-    request.mockImplementationOnce(async () => {
-        await other.tickets.putPatch(patch);
-        return { data: [ticket.patch(patch)] };
+    // A previous app version could queue the same scan for two accounts.
+    const db = await other.database.get();
+    const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readwrite');
+    transaction.objectStore(WebshopTicketPatchesStore.storeName).add({
+        secret: [other.database.userId!, ticket.secret],
+        patch: patch.encode({ version: Version }),
     });
+    await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+    });
+    request.mockResolvedValueOnce({ data: [ticket.patch(patch)] });
     await manager.tickets.trySavePatches();
     expect(request).toHaveBeenCalledOnce();
-    save.mockRestore();
     request.mockResolvedValueOnce({ data: [ticket.patch(patch)] });
     await other.tickets.trySavePatches();
     expect(request).toHaveBeenCalledTimes(2);
