@@ -4,7 +4,7 @@ import type { ChalkInstance } from 'chalk';
 import { createTraceView } from '@stamhoofd/node-opentelemetry-terminal';
 import type { TraceViewOptions } from '@stamhoofd/node-opentelemetry-terminal';
 export { traceDetails, type TraceDetail } from '@stamhoofd/node-opentelemetry-terminal';
-import { SpanStatusCode } from '@opentelemetry/api';
+import { SpanKind, SpanStatusCode } from '@opentelemetry/api';
 export const devCaptureSelectors = [
     '*',
     'PATCH /invoices',
@@ -18,6 +18,11 @@ const invoiceSelectors = new Map([
     ['GetInvoicesEndpoint', 'GET /invoices'],
     ['GetInvoicesCountEndpoint', 'GET /invoices'],
 ]);
+
+/** A request span is named after its method and endpoint, so recognize it by its kind. */
+function isRequest(span: DevSpan) {
+    return span.kind === Number(SpanKind.SERVER);
+}
 
 function isStatisticsJob(span: DevSpan) {
     return (
@@ -57,7 +62,7 @@ const operationLabels: Record<string, string> = {
 
 function operation(span: DevSpan) {
     if (isStatisticsJob(span)) return 'Sync platform statistics';
-    if (span.name === 'http.server.request')
+    if (isRequest(span))
         return `${span.method ?? 'HTTP'} ${span.route ?? span.endpoint ?? '(route not recorded)'}`;
     // Only queries have an operation. Their name holds the first table, so list the others too.
     if (span.operation) return [`SQL ${span.name}`, ...(span.tables?.slice(1) ?? [])].join(', ');
@@ -127,7 +132,7 @@ export function startDevTraceView(
                 ? undefined
                 : (root) =>
                       (root.service === 'api' &&
-                          root.name === 'http.server.request' &&
+                          isRequest(root) &&
                           (root.route
                               ? `${root.method} ${root.route}` === filter
                               : root.endpoint !== undefined &&
@@ -141,7 +146,7 @@ export function startDevTraceView(
         hasReason: (span) => !!span.reason,
         hideHealthySummary: (span) =>
             span.name === 'application.startup' ||
-            (span.name === 'http.server.request' &&
+            (isRequest(span) &&
                 span.method === 'OPTIONS' &&
                 span.status !== undefined &&
                 span.status >= 200 &&

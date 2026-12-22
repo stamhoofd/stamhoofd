@@ -1,6 +1,7 @@
 import { SeverityNumber } from '@opentelemetry/api';
 import type { Logger, LogRecord } from '@opentelemetry/api';
 import { errorDiagnostics } from './errorDiagnostics.js';
+import { exceptionMessage } from './exception-event.js';
 import { isSimpleError } from './SimpleError.js';
 import { isModuleImportError } from './isModuleImportError.js';
 import { isSimpleErrors, SimpleErrors } from './SimpleErrors.js';
@@ -36,7 +37,7 @@ type ExceptionSubscriber = (boundary: string, error: unknown) => void | Promise<
 const subscribers = new Set<ExceptionSubscriber>();
 let reporter: ExceptionReporter | undefined;
 let flushReporter: FlushReporter | undefined;
-let reported = new WeakMap<Error, { eventId?: string; fatal: boolean }>();
+let reported = new WeakMap<Error, { eventId?: string; message?: string; fatal: boolean }>();
 
 /** Observe reports, including non-Error throws. Each subscriber owns its filtering and redaction. */
 export function subscribeToExceptions(subscriber: ExceptionSubscriber): () => void {
@@ -56,10 +57,23 @@ export function setExceptionReporter(
     reported = new WeakMap();
 }
 
-function exceptionAttributes(boundary: string, error: Error, eventId?: string) {
+function safeMessage(error: Error, boundary: string): string | undefined {
+    try {
+        return exceptionMessage(error, boundary) || undefined;
+    } catch {
+        // A throwing accessor must not suppress the log.
+    }
+}
+
+function exceptionAttributes(
+    boundary: string,
+    error: Error,
+    { eventId, message }: { eventId?: string; message?: string },
+) {
     return {
         'exception.boundary': boundary,
         'exception.type': errorDiagnostics(error).errorType,
+        'exception.message': message,
         'exception.event_id': eventId,
     };
 }
@@ -84,7 +98,8 @@ export interface ReportExceptionOptions extends Pick<LogRecord, 'eventName' | 'b
 
 /**
  * Report an unexpected failure once and emit a log in the active trace.
- * Only provide safe log fields: the raw exception is reserved for the SDK.
+ * The log carries the same `exception.message` as the exception report. Only provide safe log
+ * fields: the raw exception is reserved for the SDK.
  * Use [`void`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/void)
  * for fire-and-forget reporting, or await delivery before exiting the process.
  *
@@ -124,7 +139,9 @@ export function reportException({
         if (previous && (!fatal || previous.fatal)) {
             return pending.length ? Promise.allSettled(pending).then(() => {}) : undefined;
         }
-        const report = { fatal, eventId: previous?.eventId };
+        // The message depends on the boundary, so keep the one that was sent when a report escalates.
+        const message = previous ? previous.message : safeMessage(error, boundary);
+        const report = { fatal, message, eventId: previous?.eventId };
         reported.set(error, report);
         try {
             if (!previous) {
@@ -141,7 +158,7 @@ export function reportException({
         try {
             const fields = {
                 ...attributes,
-                ...exceptionAttributes(boundary, error, report.eventId),
+                ...exceptionAttributes(boundary, error, report),
             };
             delete fields['event.name'];
             logger.emit({ eventName, severityNumber, body, attributes: fields });

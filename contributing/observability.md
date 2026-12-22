@@ -40,7 +40,8 @@ Each file that runs through `Migration.runAll` emits `migration.started` and the
 running. These events carry the migration filename (`migration.name`) and
 `elapsedMs`. Failures include allowlisted diagnostic fields such as the error
 type and code. Keep personal data and identifiers out of messages. Logs exclude SQL,
-bindings and raw exceptions. Spans only include the [query text without values](../packages/node/database/README.md#tracing). Commands and startup seeds use `throwOnError: true`
+bindings and raw exceptions, except for the [message of a reported exception](../packages/common/errors/README.md).
+Spans only include the [query text without values](../packages/node/database/README.md#tracing). Commands and startup seeds use `throwOnError: true`
 so [backend exception reporting](../packages/node/application/README.md#backend-exception-reporting)
 receives the original error rather than a generic failure. Startup seeds pass `kind: 'seed'` to
 `Migration.runAll`, which labels their spans and events with `migration.kind`
@@ -159,7 +160,8 @@ try {
 
 Use a fixed boundary and report the original exception before converting it to feedback.
 If a required resource is missing and nothing threw, create an `Error` with a safe
-message at the point of failure. Error messages are sent as written.
+message at the point of failure. Error messages are sent as written, to both Better Stack
+Errors and the logs.
 
 Log warnings with `logger.emit()`, not `reportException()`. If expected skips or
 intermediate retry attempts need a log, use WARN or below. Report an unexpected

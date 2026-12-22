@@ -148,8 +148,8 @@ it('logs a fatal escalation and flushes the original capture without sending it 
     const capture = vi.fn(() => 'original-id');
     const flush = vi.fn().mockResolvedValue(true);
     setExceptionReporter(capture, flush);
-    const error = new Error();
-    void reportException({ error, logger, boundary: 'backend.request' });
+    const error = new Error('550 rejected <private@example.com>');
+    void reportException({ error, logger, boundary: 'backend.email.delivery' });
     await reportException({
         error,
         logger,
@@ -163,6 +163,10 @@ it('logs a fatal escalation and flushes the original capture without sending it 
         severityNumber: SeverityNumber.FATAL,
         attributes: { 'exception.event_id': 'original-id' },
     });
+    // The later boundary has no fixed message, but the report was sent with one.
+    expect(
+        logger.emit.mock.calls.map(([record]) => record.attributes?.['exception.message']),
+    ).toEqual(['SMTP delivery failed', 'SMTP delivery failed']);
 });
 
 it('does not let a broken logger interrupt error recovery', () => {
@@ -209,6 +213,7 @@ it('logs once with the capture ID and protects derived fields from untyped calle
             worker: 'sync',
             'exception.boundary': boundary,
             'exception.type': 'TypeError',
+            'exception.message': 'private-canary',
             'exception.event_id': 'capture-id',
         },
     });
@@ -220,10 +225,37 @@ it('logs unexpected failures without an SDK, excluding filtered reports', () => 
     void reportException({ logger, boundary, error: new SimpleErrors() });
     void reportException({ logger, boundary, error: 'private' });
     void reportException({ logger, boundary: 'browser.form', error: new SyntaxError() });
-    void reportException({ logger, boundary, error: new Error('private') });
+    void reportException({ logger, boundary, error: new Error('Missing session') });
     expect(logger.emit).toHaveBeenCalledExactlyOnceWith({
         eventName: 'exception.reported',
         severityNumber: SeverityNumber.ERROR,
-        attributes: { 'exception.boundary': boundary, 'exception.type': 'Error' },
+        attributes: {
+            'exception.boundary': boundary,
+            'exception.type': 'Error',
+            'exception.message': 'Missing session',
+        },
     });
+});
+
+it('logs the same message as the exception report, without values of a query or addresses', () => {
+    const logger = { emit: vi.fn<Logger['emit']>(), enabled: () => true };
+    const duplicate = Object.assign(new Error("Duplicate entry 'private' for key 'email'"), {
+        code: 'ER_DUP_ENTRY',
+        sql: "INSERT INTO users SET email = 'private'",
+    });
+    const unreadable = Object.defineProperty(new Error(), 'message', {
+        get() {
+            throw new Error('Unreadable');
+        },
+    });
+    void reportException({ logger, boundary: 'backend.request', error: duplicate });
+    void reportException({
+        logger,
+        boundary: 'backend.email.delivery',
+        error: new Error('private'),
+    });
+    void reportException({ logger, boundary: 'backend.request', error: unreadable });
+    expect(
+        logger.emit.mock.calls.map(([record]) => record.attributes?.['exception.message']),
+    ).toEqual(['ER_DUP_ENTRY', 'SMTP delivery failed', undefined]);
 });

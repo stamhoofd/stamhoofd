@@ -147,6 +147,7 @@ it('correlates overlapping responses and keeps warnings from unsampled spans', a
             'http.request.id': failedRequest.attributes['http.request.id'],
             'client.address': '127.0.0.1',
             'stamhoofd.endpoint.name': 'FailureEndpoint',
+            'exception.message': 'private decoder error',
         });
         expect(failedRequest.attributes).toMatchObject({
             'http.request.id': expect.any(Number),

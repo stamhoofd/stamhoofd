@@ -18,6 +18,11 @@ type RequestLog = {
     /** What identifies the request on its logs and span: its id and client address. */
     attributes: Record<string, string | number>;
     /**
+     * What went wrong, as the log message: the error code. An expected error without a code
+     * gives its message.
+     */
+    cause?: string;
+    /**
      * Why the request failed. An expected error gives its code and field. An unexpected
      * error gives its type and source location. Messages are never included: they can hold
      * user data.
@@ -31,6 +36,11 @@ const requests = new WeakMap<IncomingMessage, RequestLog>();
 function clientAddress(request: IncomingMessage): { 'client.address'?: string } {
     const ips = Request.getIPsFromHttp(request);
     return ips.length > 0 ? { 'client.address': ips.join(', ') } : {};
+}
+
+/** Escapes line breaks and other control characters, so a request cannot add log lines of its own. */
+function singleLine(text: string): string {
+    return text.replace(/\p{Cc}/gu, encodeURIComponent).slice(0, 200);
 }
 
 /** The path of a request that matched no endpoint, without its query. */
@@ -73,8 +83,10 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
             const first = isSimpleError(error) ? error : error.errors[0];
             // The field can hold keys from the request, so the logged copy is kept short.
             current.failure = { code: first?.code, field: first?.field?.slice(0, 200) };
+            current.cause = first?.code || first?.message;
         } else {
             current.failure = errorDiagnostics(error);
+            current.cause = current.failure.code;
         }
         writeFailedRequest(
             request,
@@ -94,6 +106,7 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         const endpointName = matchedEndpointName(responseWriter);
         responseLogger.emit({
             eventName: 'http.request.failed',
+            body: current.cause ? singleLine(current.cause) : undefined,
             severityNumber:
                 status >= 500
                     ? // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Records every 5xx response, including those without an exception.

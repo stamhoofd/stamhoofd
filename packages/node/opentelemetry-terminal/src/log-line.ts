@@ -19,7 +19,8 @@ export function formatLogLine(
         Object.entries(attributes)
             .map(
                 ([key, value]) =>
-                    `${key}=${typeof value === 'string' ? value : JSON.stringify(value)}`,
+                    // Escape line breaks and other control characters, so a value stays on the same line.
+                    `${key}=${typeof value === 'string' && !/\p{Cc}/u.test(value) ? value : JSON.stringify(value)}`,
             )
             .join(' ');
     return `${label} ${message}${details ? ' ' + details : ''}\n`;

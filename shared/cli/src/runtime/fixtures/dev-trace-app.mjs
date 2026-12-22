@@ -27,7 +27,7 @@ export default {
             const patch = request.method === 'PATCH';
             const parent = propagation.extract(context.active(), request.headers);
             void tracer.startActiveSpan(
-                'http.server.request',
+                patch ? 'PATCH' : 'GET GetInvoicesEndpoint',
                 {
                     kind: SpanKind.SERVER,
                     attributes: {

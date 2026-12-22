@@ -80,7 +80,9 @@ collector. The collector owns onward routing and vendor credentials.
 For exported logs, the production runner fills missing `severityText` from
 `severityNumber` (`INFO`, `WARN`, `ERROR` or `FATAL`) and preserves the numeric severity.
 It exports `eventName` only as the searchable `event.name` attribute in Better Stack.
-The message column contains only the explicit log body.
+The message column shows the log body, followed by the `exception.message` of a reported exception,
+for example `Payment check failed Mollie: Missing payment`. Without a body, the
+event name takes its place, except for the default `exception.reported`, which shows only the message.
 
 The standalone API and statistics migration commands use `runMigrationCommand` to
 trace the entire run, including environment loading, and flush before exiting.

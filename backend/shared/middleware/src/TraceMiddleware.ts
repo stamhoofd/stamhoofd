@@ -8,6 +8,12 @@ import type { IncomingMessage } from 'node:http';
 const tracer = trace.getTracer('@stamhoofd/backend-middleware');
 const spans = new WeakMap<IncomingMessage, Span>();
 
+/** Names a request after its method and endpoint class, such as `POST CreateTokenEndpoint`. */
+function spanName(method: string | undefined, endpointName?: string): string {
+    const known = boundedMethod(method);
+    return [known === '_OTHER' ? 'HTTP' : known, endpointName].filter(Boolean).join(' ');
+}
+
 /**
  * Gives each Node HTTP request its own server span. Incoming trace headers are ignored,
  * so every request starts a new trace. The span starts at arrival and ends when the
@@ -16,7 +22,7 @@ const spans = new WeakMap<IncomingMessage, Span>();
 export const TraceMiddleware: RequestMiddleware = {
     onHttpRequestStart(incoming) {
         const span = tracer.startSpan(
-            'http.server.request',
+            spanName(incoming.method),
             {
                 kind: SpanKind.SERVER,
                 attributes: { 'http.request.method': boundedMethod(incoming.method) },
@@ -29,7 +35,10 @@ export const TraceMiddleware: RequestMiddleware = {
         const span = spans.get(incoming);
         if (!span) return;
         const endpointName = matchedEndpointName(responseWriter);
-        if (endpointName) span.setAttribute('stamhoofd.endpoint.name', endpointName);
+        if (endpointName) {
+            span.setAttribute('stamhoofd.endpoint.name', endpointName);
+            span.updateName(spanName(incoming.method, endpointName));
+        }
         if (status !== undefined) span.setAttribute('http.response.status_code', status);
         if (aborted || (status !== undefined && status >= 500)) {
             span.setStatus({ code: SpanStatusCode.ERROR });
