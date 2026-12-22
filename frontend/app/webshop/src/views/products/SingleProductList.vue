@@ -16,7 +16,7 @@
 
                         <h3 class="style-title-list bolder">
                             {{ product.name }}
-                            <button v-if="product.description || product.images.length > 0" class="button icon info-circle gray inline" type="button" data-testid="single-product-info" @click.stop.prevent="showProductInfo(product)" />
+                            <button v-if="product.description || product.images.length > 0" class="button icon info-circle gray inline" type="button" :aria-label="$t('%rv')" data-testid="single-product-info" @click.stop.prevent="showProductInfo(product)" />
                         </h3>
                         <p v-if="getDescription(product)" class="style-description-small">
                             {{ getDescription(product) }}
