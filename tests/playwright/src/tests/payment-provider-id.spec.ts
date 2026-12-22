@@ -8,7 +8,7 @@ import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Organization, User } from '@stamhoofd/models';
-import { BalanceItemFactory, BalanceItemPayment, MolliePayment, OrganizationFactory, Payment, UserFactory } from '@stamhoofd/models';
+import { BalanceItemFactory, BalanceItemPayment, CachedBalance, MemberFactory, MolliePayment, OrganizationFactory, Payment, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     appToUri,
@@ -17,6 +17,7 @@ import {
     PaymentStatus,
     PaymentType,
     Permissions,
+    ReceivableBalanceType,
     STPackageBundle,
     Token as TokenStruct,
     Version,
@@ -52,18 +53,21 @@ test.describe('Provider id on the payment view @payment-provider-id', () => {
         return organization;
     }
 
-    async function createPaidPayment({ organization, description, method, provider }: {
+    async function createPaidPayment({ organization, description, method, provider, memberId = null }: {
         organization: Organization;
         description: string;
         method: PaymentMethod;
         provider: PaymentProvider | null;
+        memberId?: string | null;
     }) {
         const price = 40_0000;
         const balanceItem = await new BalanceItemFactory({
             organizationId: organization.id,
+            memberId,
             name: description,
             amount: 1,
-            unitPrice: price,
+            // Half of it is still due, so a member shows up in the outstanding balances
+            unitPrice: memberId ? price * 2 : price,
             pricePaid: price,
         }).create();
 
@@ -87,7 +91,15 @@ test.describe('Provider id on the payment view @payment-provider-id', () => {
         return payment;
     }
 
-    async function openFirstPayment(page: Page, organization: Organization) {
+    async function createMollieLink(payment: Payment) {
+        const link = new MolliePayment();
+        link.paymentId = payment.id;
+        link.mollieId = 'tr_test' + payment.id.substring(0, 8);
+        await link.save();
+        return link;
+    }
+
+    async function loginAsAdmin(page: Page, organization: Organization) {
         const admin = await new UserFactory({
             email: `admin-provider-id-${WorkerData.id}-${Date.now()}@test.be`,
             organization,
@@ -95,11 +107,18 @@ test.describe('Provider id on the payment view @payment-provider-id', () => {
         }).create();
 
         await loginAs({ page, user: admin });
+    }
+
+    /**
+     * Opens the payment with the given description from the payments table.
+     */
+    async function openPayment(page: Page, organization: Organization, description: string) {
+        await loginAsAdmin(page, organization);
         await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/boekhouding/betalingen`);
 
-        const table = new TableHelper(page);
-        await table.waitForFirstRow();
-        await page.getByTestId('table-row').first().click();
+        // Wait for the row with data: the loading rows that come first ignore clicks
+        await new TableHelper(page).getRow(description).click();
+        return page.getByTestId('payment-view');
     }
 
     test('an admin sees the Mollie id of an online payment and can copy it', async ({ page }) => {
@@ -111,20 +130,42 @@ test.describe('Provider id on the payment view @payment-provider-id', () => {
             provider: PaymentProvider.Mollie,
         });
 
-        const link = new MolliePayment();
-        link.paymentId = payment.id;
-        link.mollieId = 'tr_test' + payment.id.substring(0, 8);
-        await link.save();
+        const link = await createMollieLink(payment);
 
         await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-        await openFirstPayment(page, organization);
+        const view = await openPayment(page, organization, 'Kamp Eva');
 
-        const row = page.getByTestId('payment-view').getByTestId('provider-payment-id');
+        const row = view.getByTestId('provider-payment-id');
         await expect(row).toContainText('ID bij Mollie');
         await expect(row).toContainText(link.mollieId);
 
         await row.getByText(link.mollieId).click();
         await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(link.mollieId);
+    });
+
+    test('the Mollie id is also shown when the payment is opened from the balance of a member', async ({ page }) => {
+        const organization = await createOrganization(`ProviderIdBalance${WorkerData.id}`);
+        const member = await new MemberFactory({ organization, firstName: 'Eva', lastName: 'Balans' }).create();
+        const payment = await createPaidPayment({
+            organization,
+            description: 'Kamp Eva',
+            method: PaymentMethod.Bancontact,
+            provider: PaymentProvider.Mollie,
+            memberId: member.id,
+        });
+        const link = await createMollieLink(payment);
+        await CachedBalance.updateForObjects(organization.id, [member.id], ReceivableBalanceType.member);
+
+        await loginAsAdmin(page, organization);
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}/boekhouding/openstaande-bedragen`);
+
+        const table = new TableHelper(page);
+        await table.waitForFirstRow();
+        await table.getRow('Eva Balans').click();
+        await page.getByText('Bancontact').click();
+
+        const view = page.getByTestId('payment-view');
+        await expect(view.getByTestId('provider-payment-id')).toContainText(link.mollieId);
     });
 
     test('a transfer has no provider id', async ({ page }) => {
@@ -136,10 +177,9 @@ test.describe('Provider id on the payment view @payment-provider-id', () => {
             provider: null,
         });
 
-        await openFirstPayment(page, organization);
+        const view = await openPayment(page, organization, 'Kamp Marie');
 
         // The view is open, without the row
-        const view = page.getByTestId('payment-view');
         await expect(view.getByText('Kamp Marie')).toBeVisible();
         await expect(view.getByTestId('provider-payment-id')).toHaveCount(0);
     });

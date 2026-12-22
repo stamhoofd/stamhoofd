@@ -460,6 +460,20 @@ async function reload() {
     }
 }
 
+// Payments that were loaded as part of a balance do not include the id at the payment provider
+const isMissingProviderPaymentId = computed(() => {
+    const payment = props.payment;
+    return app === 'dashboard'
+        && !payment.providerPaymentId
+        && (payment.provider === PaymentProvider.Mollie || payment.provider === PaymentProvider.Stripe)
+        && payment.organizationId === organization.value?.id
+        && auth.canManagePayments();
+});
+
+if (isMissingProviderPaymentId.value) {
+    reload().catch(reportCaughtException('browser.components.payment_view'));
+}
+
 async function editPayment() {
     await reload();
     await present({

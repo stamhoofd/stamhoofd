@@ -1,17 +1,28 @@
 import { Request } from '@stamhoofd/node-endpoints';
-import type { Organization, User } from '@stamhoofd/models';
+import type { BalanceItem, Organization, User } from '@stamhoofd/models';
 import {
     BalanceItemFactory,
     BalanceItemPayment,
+    GroupFactory,
+    MemberFactory,
     MolliePayment,
     OrganizationFactory,
     Payment,
+    RegistrationFactory,
     StripePaymentIntent,
     UserFactory,
 } from '@stamhoofd/models';
 import type { PaymentGeneral } from '@stamhoofd/structures';
-import { PaymentMethod, PaymentProvider, PaymentStatus, Permissions } from '@stamhoofd/structures';
+import {
+    PaymentMethod,
+    PaymentProvider,
+    PaymentStatus,
+    Permissions,
+    ResourcePermissions,
+} from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { SessionService } from '../../../services/SessionService.js';
@@ -49,27 +60,26 @@ describe('Endpoint.GetPaymentEndpoint', () => {
         }).create();
     };
 
-    /**
-     * Creates a payment for a balance item that is owed by the given user
-     */
-    const createPayment = async ({
-        organization,
-        payer,
-        method,
-        provider,
-    }: {
-        organization: Organization;
-        payer: User;
-        method: PaymentMethod;
-        provider: PaymentProvider | null;
-    }) => {
-        const balanceItem = await new BalanceItemFactory({
+    const createBalanceItemFor = async (organization: Organization, payer: User) => {
+        return await new BalanceItemFactory({
             organizationId: organization.id,
             userId: payer.id,
             amount: 1,
             unitPrice: 10_00,
         }).create();
+    };
 
+    const createPayment = async ({
+        organization,
+        balanceItem,
+        method,
+        provider,
+    }: {
+        organization: Organization;
+        balanceItem: BalanceItem;
+        method: PaymentMethod;
+        provider: PaymentProvider | null;
+    }) => {
         const payment = new Payment();
         payment.method = method;
         payment.provider = provider;
@@ -88,10 +98,10 @@ describe('Endpoint.GetPaymentEndpoint', () => {
         return payment;
     };
 
-    const createMolliePayment = async (organization: Organization, payer: User) => {
+    const createMolliePayment = async (organization: Organization, balanceItem: BalanceItem) => {
         const payment = await createPayment({
             organization,
-            payer,
+            balanceItem,
             method: PaymentMethod.Bancontact,
             provider: PaymentProvider.Mollie,
         });
@@ -109,7 +119,10 @@ describe('Endpoint.GetPaymentEndpoint', () => {
             const organization = await new OrganizationFactory({}).create();
             const admin = await createFinanceUser(organization);
             const payer = await new UserFactory({ organization }).create();
-            const { payment, molliePayment } = await createMolliePayment(organization, payer);
+            const { payment, molliePayment } = await createMolliePayment(
+                organization,
+                await createBalanceItemFor(organization, payer),
+            );
 
             const response = await getPayment({ payment, organization, user: admin });
 
@@ -123,7 +136,7 @@ describe('Endpoint.GetPaymentEndpoint', () => {
             const payer = await new UserFactory({ organization }).create();
             const payment = await createPayment({
                 organization,
-                payer,
+                balanceItem: await createBalanceItemFor(organization, payer),
                 method: PaymentMethod.Bancontact,
                 provider: PaymentProvider.Stripe,
             });
@@ -143,7 +156,10 @@ describe('Endpoint.GetPaymentEndpoint', () => {
         test('the payer does not receive the id of their own payment', async () => {
             const organization = await new OrganizationFactory({}).create();
             const payer = await new UserFactory({ organization }).create();
-            const { payment } = await createMolliePayment(organization, payer);
+            const { payment } = await createMolliePayment(
+                organization,
+                await createBalanceItemFor(organization, payer),
+            );
 
             const response = await getPayment({ payment, organization, user: payer });
 
@@ -159,7 +175,10 @@ describe('Endpoint.GetPaymentEndpoint', () => {
                 organization,
                 permissions: Permissions.create({ level: PermissionLevel.None }),
             }).create();
-            const { payment } = await createMolliePayment(organization, payer);
+            const { payment } = await createMolliePayment(
+                organization,
+                await createBalanceItemFor(organization, payer),
+            );
 
             const response = await getPayment({ payment, organization, user: payer });
 
@@ -167,20 +186,84 @@ describe('Endpoint.GetPaymentEndpoint', () => {
             expect(response.body.providerPaymentId).toBeNull();
         });
 
-        test('a payment without a record at the provider has no id', async () => {
+        test('a group administrator who can read the payment does not receive the id', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const group = await new GroupFactory({ organization }).create();
+            const member = await new MemberFactory({ organization }).create();
+            const registration = await new RegistrationFactory({ member, group }).create();
+
+            const resources = new Map([
+                [
+                    PermissionsResourceType.Groups,
+                    new Map([
+                        [group.id, ResourcePermissions.create({ level: PermissionLevel.Write })],
+                    ]),
+                ],
+            ]);
+            const groupAdmin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.None, resources }),
+            }).create();
+
+            const balanceItem = await new BalanceItemFactory({
+                organizationId: organization.id,
+                memberId: member.id,
+                registrationId: registration.id,
+                amount: 1,
+                unitPrice: 10_00,
+            }).create();
+            const { payment } = await createMolliePayment(organization, balanceItem);
+
+            const response = await getPayment({ payment, organization, user: groupAdmin });
+
+            expect(response.status).toBe(200);
+            expect(response.body.id).toBe(payment.id);
+            expect(response.body.providerPaymentId).toBeNull();
+        });
+
+        test('an administrator of the paying organization does not receive the id', async () => {
+            TestUtils.setEnvironment('userMode', 'platform');
+
+            const organization = await new OrganizationFactory({}).create();
+            const payingOrganization = await new OrganizationFactory({}).create();
+            const payingAdmin = await new UserFactory({
+                organization: payingOrganization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+
+            const balanceItem = await new BalanceItemFactory({
+                organizationId: organization.id,
+                payingOrganizationId: payingOrganization.id,
+                amount: 1,
+                unitPrice: 10_00,
+            }).create();
+            const { payment } = await createMolliePayment(organization, balanceItem);
+
+            const response = await getPayment({
+                payment,
+                organization: payingOrganization,
+                user: payingAdmin,
+            });
+
+            expect(response.status).toBe(200);
+            expect(response.body.id).toBe(payment.id);
+            expect(response.body.providerPaymentId).toBeNull();
+        });
+
+        test('a transfer and a Stripe payment without a stored payment intent have no id', async () => {
             const organization = await new OrganizationFactory({}).create();
             const admin = await createFinanceUser(organization);
             const payer = await new UserFactory({ organization }).create();
 
             const transfer = await createPayment({
                 organization,
-                payer,
+                balanceItem: await createBalanceItemFor(organization, payer),
                 method: PaymentMethod.Transfer,
                 provider: null,
             });
             const stripeWithoutIntent = await createPayment({
                 organization,
-                payer,
+                balanceItem: await createBalanceItemFor(organization, payer),
                 method: PaymentMethod.CreditCard,
                 provider: PaymentProvider.Stripe,
             });

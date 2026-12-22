@@ -138,7 +138,8 @@ export class AuthenticatedStructures {
         // A payout tells an organization's whole story: its total, the bank reference and our sync
         // diagnostics. Being able to read a payment (e.g. as the manager of the member who made it)
         // is not enough — only someone who may manage the organization's payments sees them
-        const includeSettlements =
+        // The same rule applies to the id of the payment at the payment provider
+        const canManagePayments =
             checkPermissions &&
             !!Context.user &&
             !!Context.user.permissions &&
@@ -153,7 +154,7 @@ export class AuthenticatedStructures {
             ).every((allowed) => allowed);
 
         const { payingOrganizations } = await Payment.loadPayingOrganizations(payments);
-        const { paymentSettlements, settlements } = includeSettlements
+        const { paymentSettlements, settlements } = canManagePayments
             ? await Payment.loadSettlements(payments)
             : { paymentSettlements: [], settlements: [] };
 
@@ -166,11 +167,10 @@ export class AuthenticatedStructures {
                 paymentSettlements,
                 settlements,
             },
-            includeSettlements,
+            canManagePayments,
         );
 
-        // Same rule as the settlements: only for someone who may manage the organization's payments
-        if (includeSettlements) {
+        if (canManagePayments) {
             const providerPaymentIds = await loadProviderPaymentIds(payments);
             for (const structure of structures) {
                 structure.providerPaymentId = providerPaymentIds.get(structure.id) ?? null;
