@@ -4,7 +4,21 @@ import type { Organization, Platform } from '@stamhoofd/structures';
 import { hasJudicialRecordFeature } from '@stamhoofd/structures';
 import { AsyncComponent } from '../containers/AsyncComponent';
 import { TabBarItem } from '../containers/TabBarItem';
-import { buildTranslatedUrl } from '../containers/TranslatedUrl';
+import { buildTranslatedUrl, extendTranslatedUrl, getUrls } from '../containers/TranslatedUrl';
+
+function getJudicialRecordsUrl() {
+    return buildTranslatedUrl({ nl: 'uittreksels-strafregister', fr: 'extraits-casier-judiciaire', en: 'judicial-records' });
+}
+
+/** The table with the extracts to review, inside the tab. */
+export function getJudicialRecordsTableUrl() {
+    return buildTranslatedUrl({ nl: 'nakijken', fr: 'verifier', en: 'review' });
+}
+
+/** The same table, from the root of the dashboard or the administration portal. */
+export function getJudicialRecordsReviewPath(): string {
+    return getUrls(extendTranslatedUrl(getJudicialRecordsUrl(), getJudicialRecordsTableUrl())).url;
+}
 
 /**
  * The same tab in an organization's dashboard and in the administration portal. Without an organization the
@@ -15,7 +29,7 @@ export function createJudicialRecordsTab(): TabBarItem {
         id: 'judicial-records',
         icon: 'privacy',
         name: $t('%aAd'),
-        url: buildTranslatedUrl({ nl: 'uittreksels-strafregister', fr: 'extraits-casier-judiciaire', en: 'judicial-records' }),
+        url: getJudicialRecordsUrl(),
         component: new ComponentWithProperties(NavigationController, {
             root: AsyncComponent(() => import('./JudicialRecordsView.vue'), {}),
         }),

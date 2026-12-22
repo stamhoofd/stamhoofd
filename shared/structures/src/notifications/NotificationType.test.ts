@@ -1,6 +1,12 @@
+import { TestUtils } from '@stamhoofd/test-utils';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { judicialRecordFeatureFlag } from '../helpers/judicialRecordFeature.js';
+import { Organization } from '../Organization.js';
+import { OrganizationPrivateMetaData } from '../OrganizationPrivateMetaData.js';
+import { PermissionRoleDetailed } from '../PermissionRole.js';
 import { Permissions } from '../Permissions.js';
-import { Platform } from '../Platform.js';
+import { Platform, PlatformConfig, PlatformPrivateConfig } from '../Platform.js';
 import { UserPermissions } from '../UserPermissions.js';
 import {
     NotificationAudience,
@@ -66,6 +72,66 @@ describe('Unit.NotificationTypeHelper', () => {
             ).toEqual(expected);
         },
     );
+
+    describe('judicial record reviews', () => {
+        const role = PermissionRoleDetailed.create({
+            name: 'Strafregister',
+            accessRights: [AccessRight.MemberReviewJudicialRecord],
+        });
+        const reviewer = Permissions.create({ level: PermissionLevel.Read, roles: [role] });
+        const reader = Permissions.create({ level: PermissionLevel.Read });
+
+        const platformWithFeature = Platform.create({
+            config: PlatformConfig.create({ featureFlags: [judicialRecordFeatureFlag] }),
+            privateConfig: PlatformPrivateConfig.create({ roles: [role] }),
+        });
+        const organization = Organization.create({
+            id: 'organization-1',
+            name: 'Organization',
+            privateMeta: OrganizationPrivateMetaData.create({ roles: [role] }),
+        });
+
+        const isRelevant = (
+            permissions: { global?: Permissions; organization?: Permissions },
+            { feature = true, scope = null as Organization | null } = {},
+        ) =>
+            NotificationTypeHelper.isRelevantFor(
+                NotificationType.JudicialRecordReviewRequested,
+                {
+                    email: 'reviewer@example.com',
+                    permissions: UserPermissions.create({
+                        globalPermissions: permissions.global ?? null,
+                        organizationPermissions: new Map(
+                            permissions.organization
+                                ? [[organization.id, permissions.organization]]
+                                : [],
+                        ),
+                    }),
+                },
+                feature ? platformWithFeature : platform,
+                scope,
+            );
+
+        test('in platform mode only platform reviewers receive them', () => {
+            TestUtils.setEnvironment('userMode', 'platform');
+
+            expect(isRelevant({ global: reviewer })).toBe(true);
+            expect(isRelevant({ global: reader })).toBe(false);
+            expect(isRelevant({ global: reviewer }, { feature: false })).toBe(false);
+            expect(isRelevant({ organization: reviewer }, { scope: organization })).toBe(false);
+        });
+
+        test('in organization mode the reviewers of the organization in scope receive them', () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+
+            expect(isRelevant({ organization: reviewer }, { scope: organization })).toBe(true);
+            expect(isRelevant({ organization: reader }, { scope: organization })).toBe(false);
+            expect(isRelevant({ organization: reviewer })).toBe(false);
+            expect(
+                isRelevant({ organization: reviewer }, { feature: false, scope: organization }),
+            ).toBe(false);
+        });
+    });
 
     test('isKnown accepts only existing types', () => {
         expect(NotificationTypeHelper.isKnown('registration.created')).toBe(true);

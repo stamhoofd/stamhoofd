@@ -50,6 +50,7 @@ import { computed, onMounted, ref } from 'vue';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';
+import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
 import Checkbox from '#inputs/Checkbox.vue';
@@ -63,6 +64,7 @@ import { useNotificationActions } from './useNotificationActions';
 
 const user = useUser();
 const platform = usePlatform();
+const organization = useOrganization();
 const errors = useErrors();
 const { fetchPreferences, setPreferences } = useNotificationActions();
 
@@ -77,7 +79,7 @@ const types = computed(() => {
     if (!user.value) {
         return [];
     }
-    return NotificationTypeHelper.getRelevantTypes(user.value, platform.value);
+    return NotificationTypeHelper.getRelevantTypes(user.value, platform.value, organization.value);
 });
 
 onMounted(() => {

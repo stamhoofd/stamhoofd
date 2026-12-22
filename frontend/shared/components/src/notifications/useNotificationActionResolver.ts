@@ -5,7 +5,7 @@ import { UrlHelper } from '@stamhoofd/browser-navigation';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { useFetchOrganizationRegistrationPeriods } from '#hooks/networking/useFetchOrganizationRegistrationPeriods.ts';
 import type { Organization } from '@stamhoofd/structures';
-import { AppRoute, appToUri, Group as GroupStruct, GroupType, LimitedFilteredRequest, PaginatedResponseDecoder } from '@stamhoofd/structures';
+import { AppRoute, appToUri, Group as GroupStruct, GroupType, hasJudicialRecordFeature, LimitedFilteredRequest, PaginatedResponseDecoder } from '@stamhoofd/structures';
 import { NotificationSubjectType } from '@stamhoofd/structures/notifications/NotificationSubjectType.js';
 import { NotificationType } from '@stamhoofd/structures/notifications/NotificationType.js';
 import { RegistrationCreatedNotificationPayload } from '@stamhoofd/structures/notifications/RegistrationCreatedNotificationPayload.js';
@@ -14,7 +14,9 @@ import { Formatter } from '@stamhoofd/utility';
 import { useAppNavigate } from '#hooks/useAppNavigate.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
+import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
+import { getJudicialRecordsReviewPath } from '../judicial-record/judicialRecordsTab';
 import { useShowMember } from '#members/hooks/useShowMember.ts';
 
 function groupNotFoundError() {
@@ -33,6 +35,7 @@ export type NotificationAction = {
 export function useNotificationActionResolver() {
     const currentOrganization = useOrganization();
     const user = useUser();
+    const platform = usePlatform();
     const showMember = useShowMember();
     const appNavigate = useAppNavigate();
     const context = useContext();
@@ -109,6 +112,11 @@ export function useNotificationActionResolver() {
         await appNavigate(AppRoute.Dashboard, { properties: { organization }, checkRoutes: true });
     }
 
+    async function navigateToAdmin(path: string) {
+        UrlHelper.shared.setPath(UrlHelper.transformUrl('platform/' + path));
+        await appNavigate(AppRoute.Admin, { checkRoutes: true });
+    }
+
     return (notification: UserNotification): NotificationAction | null => {
         const organization = notification.organizationId ? getOrganization(notification.organizationId) : null;
 
@@ -120,6 +128,18 @@ export function useNotificationActionResolver() {
                     run: async () => await navigateToDashboard(organization, await getGroupPath(organization, payload.group.id)),
                 };
             }
+        }
+
+        if (notification.type === NotificationType.JudicialRecordReviewRequested) {
+            if (!hasJudicialRecordFeature({ platform: platform.value, organization })) {
+                return null;
+            }
+            const path = getJudicialRecordsReviewPath();
+            // Without an organization the extracts are reviewed for the whole platform
+            return {
+                name: $t('%aEI'),
+                run: async () => organization ? await navigateToDashboard(organization, path) : await navigateToAdmin(path),
+            };
         }
 
         // Subjects open in the context of the organization in scope

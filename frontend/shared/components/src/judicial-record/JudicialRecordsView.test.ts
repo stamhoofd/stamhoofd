@@ -4,7 +4,11 @@ import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
+import PromiseView from '#containers/PromiseView.vue';
 import JudicialRecordsView from './JudicialRecordsView.vue';
+
+// Set by the application, routes load their component with it
+(window as any).PromiseComponent = PromiseView;
 
 function renderView({ waiting = 3 }: { waiting?: number | Error } = {}) {
     const show = vi.fn().mockResolvedValue(undefined);
