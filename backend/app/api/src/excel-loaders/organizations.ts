@@ -284,13 +284,14 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
     fetch: async (query: LimitedFilteredRequest) => {
         const { results: models, next } = await GetOrganizationsEndpoint.buildModels(query);
         const organizations = await AuthenticatedStructures.organizations(models);
+        const organizationsById = new Map(organizations.map((o) => [o.id, o]));
 
         // In the app, premises are only visible in the settings of an organization, which require full access
         for (const model of models) {
             if (await Context.auth.hasFullAccess(model)) {
                 continue;
             }
-            const organization = organizations.find((o) => o.id === model.id);
+            const organization = organizationsById.get(model.id);
             if (organization?.privateMeta) {
                 organization.privateMeta.premises = [];
             }
@@ -322,6 +323,7 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
         }
         const groups = await Group.getByIDs(...groupIds);
         const memberStructs = await AuthenticatedStructures.members(members);
+        const membersById = new Map(memberStructs.map((m) => [m.id, m]));
         const groupStructs = await AuthenticatedStructures.groups(groups);
         const platform = await Platform.getSharedStruct();
 
@@ -329,7 +331,7 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
             const resp = responsibilities.filter((r) => r.organizationId === o.id);
 
             const mappedResponsibilities = resp.flatMap((r) => {
-                const member = memberStructs.find((m) => m.id === r.memberId);
+                const member = membersById.get(r.memberId);
                 if (!member) {
                     return [];
                 }

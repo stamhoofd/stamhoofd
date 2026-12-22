@@ -21,6 +21,9 @@ import {
     Permissions,
     PermissionsResourceKey,
     Premise,
+    RecordSettings,
+    RecordTextAnswer,
+    RecordType,
     ResourcePermissions,
 } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
@@ -41,6 +44,8 @@ describe('ExcelLoader.Organizations', () => {
     const fullTag = OrganizationTag.create({ name: 'Full region' });
     const otherTag = OrganizationTag.create({ name: 'Other region' });
 
+    const record = RecordSettings.create({ type: RecordType.Text });
+
     let originalTags: OrganizationTag[];
     let responsibility: MemberResponsibility;
     let readOrganization: Organization;
@@ -56,6 +61,10 @@ describe('ExcelLoader.Organizations', () => {
     const createOrganization = async (tag: OrganizationTag) => {
         const organization = await new OrganizationFactory({ tags: [tag.id] }).create();
         organization.privateMeta.premises = [Premise.create({ name: 'Premise' })];
+        organization.privateMeta.recordAnswers.set(
+            record.id,
+            RecordTextAnswer.create({ settings: record, value: 'Answer' }),
+        );
         await organization.save();
         return organization;
     };
@@ -122,6 +131,7 @@ describe('ExcelLoader.Organizations', () => {
                 {
                     memberIds: o.responsibilities.map((r) => r.member.id),
                     premises: o.privateMeta?.premises.map((p) => p.name) ?? [],
+                    answer: o.getRecordAnswers().get(record.id)?.stringValue,
                 },
             ]),
         );
@@ -135,6 +145,10 @@ describe('ExcelLoader.Organizations', () => {
         const inaccessibleMember = await createResponsible({
             responsibleIn: readOrganization,
             registeredIn: otherOrganization,
+        });
+        const fullMember = await createResponsible({
+            responsibleIn: fullOrganization,
+            registeredIn: fullOrganization,
         });
         await createResponsible({
             responsibleIn: fullOrganization,
@@ -163,8 +177,14 @@ describe('ExcelLoader.Organizations', () => {
 
         expect(await exportAs(limitedAdmin)).toEqual(
             new Map([
-                [readOrganization.id, { memberIds: [readMember.id], premises: [] }],
-                [fullOrganization.id, { memberIds: [], premises: ['Premise'] }],
+                [
+                    readOrganization.id,
+                    { memberIds: [readMember.id], premises: [], answer: 'Answer' },
+                ],
+                [
+                    fullOrganization.id,
+                    { memberIds: [fullMember.id], premises: ['Premise'], answer: 'Answer' },
+                ],
             ]),
         );
 
@@ -212,7 +232,9 @@ describe('ExcelLoader.Organizations', () => {
         }).create();
 
         expect(await exportAs(admin, [organization])).toEqual(
-            new Map([[organization.id, { memberIds: [member.id], premises: [] }]]),
+            new Map([
+                [organization.id, { memberIds: [member.id], premises: [], answer: 'Answer' }],
+            ]),
         );
     });
 
