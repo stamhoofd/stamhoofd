@@ -7,7 +7,7 @@ import type { SortDefinition, SortDefinitions } from '@stamhoofd/common-filters/
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilterTypes';
 import type { SortItem } from '@stamhoofd/common-filters/SortList';
 import { OrderStatus, type PrivateOrder } from '@stamhoofd/structures/webshops/Order.js';
-import { baseInMemoryFilterCompilers, createInMemoryFilterCompiler } from '@stamhoofd/structures/filters/InMemoryFilter.js';
+import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler } from '@stamhoofd/structures/filters/InMemoryFilter.js';
 import type { IndexedDbIndexValue } from './IndexBox';
 import { IndexBox } from './IndexBox';
 import { filterOnlyUsesTickets } from './orderTicketFilters';
@@ -162,11 +162,35 @@ export const compileOrderIdFilter: InMemoryFilterCompiler = (filter, parent, key
 export const nullableGroupIndexes: ReadonlySet<string> = new Set([OrderIndexedDBIndex.CheckoutMethod, OrderIndexedDBIndex.TimeSlotTime]);
 export const nullableDateIndexes: ReadonlySet<string> = new Set([OrderIndexedDBIndex.ValidAt, OrderIndexedDBIndex.TimeSlotDate]);
 
+const compileAmountToPay: InMemoryFilterCompiler = (filter) => {
+    const matches = compileToInMemoryFilter(filter, baseInMemoryFilterCompilers);
+    return (order: { status: string; openBalance: number; totalPrice: number }) => {
+        // Canceled and deleted orders have a zero totalToPay, but amountToPay still uses the original price.
+        const canceled = order.status === OrderStatus.Canceled.toLowerCase() || order.status === OrderStatus.Deleted.toLowerCase();
+        return matches(canceled ? order.openBalance + order.totalPrice : order.openBalance);
+    };
+};
+
+// WebshopTimeSlot.timeIndex concatenates the two HHMM values, including hours after midnight.
+function compileSlotMinutes(offset: number): InMemoryFilterCompiler {
+    return (filter) => {
+        const matches = compileToInMemoryFilter(filter, baseInMemoryFilterCompilers);
+        return (order: { timeSlotTime?: string | null }) => {
+            const time = order.timeSlotTime;
+            const minutes = time ? Number(time.slice(offset, offset + 2)) * 60 + Number(time.slice(offset + 2, offset + 4)) : null;
+            return matches(minutes);
+        };
+    };
+}
+
 /**
  * Compilers for filtering on the index values stored alongside each order (IndexBox.indexes), plus its id.
  */
 export const orderIndexesInMemoryFilterCompilers: InMemoryFilterDefinitions = new Map([
     ...baseInMemoryFilterCompilers,
+    ['amountToPay', compileAmountToPay],
+    ['timeSlotStartTime', compileSlotMinutes(0)],
+    ['timeSlotEndTime', compileSlotMinutes(4)],
     ...[...filterableIndexKeys, ...nullableGroupIndexes, ...nullableDateIndexes].map(key => [key, key === 'id' ? compileOrderIdFilter : createInMemoryFilterCompiler(key)] as const),
 ]);
 
@@ -218,6 +242,16 @@ export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupF
         return Object.entries(f).every(([key, value]) => {
             if (logicalOperators.includes(key)) {
                 return collect(value as StamhoofdFilter, allowGroups && key !== '$or');
+            }
+            if (allowGroupFilters && key === 'amountToPay') {
+                keys.add(OrderIndexedDBIndex.Status);
+                keys.add(OrderIndexedDBIndex.OpenBalance);
+                keys.add(OrderIndexedDBIndex.TotalPrice);
+                return true;
+            }
+            if (allowGroupFilters && (key === 'timeSlotStartTime' || key === 'timeSlotEndTime')) {
+                keys.add(OrderIndexedDBIndex.TimeSlotTime);
+                return true;
             }
             const group = allowGroups && nullableGroupIndexes.has(key) && isGroupEquality(value);
             const date = allowGroupFilters && nullableDateIndexes.has(key);

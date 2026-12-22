@@ -305,6 +305,11 @@ export function useTableSelection<Value extends TableListable>(
                 // A filter change clears the old page. Keep the newly validated membership across later syncs.
                 if (!signal.aborted && (snapshot || (validate && localSelectAll))) {
                     exclusionPage = validate;
+                    // A sync can immediately reload the same search after the exclusion count.
+                    if (!snapshot && !checkExclusions && validate && validate === table.selectionVersionCheck
+                        && values.value.length === table.totalFilteredCount) {
+                        resolvedIds = { ids: new Set(values.value.map(row => row.id)), verified: true };
+                    }
                 }
             }
             if (count === undefined) {
@@ -542,10 +547,10 @@ export function useTableSelection<Value extends TableListable>(
             return;
         }
         const cached = table.objectFetcher.getCachedSelectionIds?.(table.loadSignal);
-        if (cached && cached.size === table.totalFilteredCount) {
+        if (exclusionPage && values.value.length === table.totalFilteredCount) {
+            resolvedIds = { ids: new Set(values.value.map(row => row.id)), verified: true };
+        } else if (cached && cached.size === table.totalFilteredCount) {
             resolvedIds = { ids: cached, verified: false };
-        } else if (exclusionPage && values.value.length === table.totalFilteredCount) {
-            resolvedIds = { ids: new Set(values.value.map(row => row.id)), verified: false };
         } else if (!exclusionPage) {
             awaitingSelectionPage = true;
         }

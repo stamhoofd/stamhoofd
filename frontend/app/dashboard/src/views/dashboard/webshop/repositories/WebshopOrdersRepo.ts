@@ -871,13 +871,13 @@ export class WebshopOrdersRepo {
     }
 
     /** Evaluate ticket predicates without loading the orders, including orders without tickets. */
-    async getTicketMatches(indexFilter: StamhoofdFilter | null, ticketFilter: StamhoofdFilter, signal: AbortSignal) {
+    async getTicketMatches(indexFilter: StamhoofdFilter | null, ticketFilter: StamhoofdFilter, signal: AbortSignal, candidateIds?: Iterable<string>) {
         signal.throwIfAborted();
         const lifetime = this.getSyncSignal();
         lifetime.throwIfAborted();
-        const ids = indexFilter
+        const ids = candidateIds ?? (indexFilter
             ? (await this.getCandidateIds(indexFilter, { signal, count: true, allowGroupFilters: true })).ids
-            : await this.store.getIndexedOrderIds(signal);
+            : await this.store.getIndexedOrderIds(signal));
         signal.throwIfAborted();
         lifetime.throwIfAborted();
         const rows: Pick<PrivateOrderWithTickets, 'id' | 'tickets'>[] = Array.from(ids, id => ({ id, tickets: [] }));

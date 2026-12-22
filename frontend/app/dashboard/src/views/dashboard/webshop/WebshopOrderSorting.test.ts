@@ -98,10 +98,10 @@ describe('Local webshop order sorting', () => {
             expect(await count({ $not: group })).toBe(2);
             expect(decode).toHaveBeenCalledTimes(0);
 
-            // Only orders in this group need decoding to check their tickets.
+            const refresh = vi.spyOn(manager.tickets, 'refreshOrders');
             expect(await count({ $and: [group, { ticketScanStatus: { $in: ['all'] } }] })).toBe(0);
-            expect(decode).toHaveBeenCalledTimes(2);
-            decode.mockClear();
+            expect(refresh.mock.calls[0][0].map(row => row.id).sort()).toEqual(['a', 'b']);
+            expect(decode).not.toHaveBeenCalled();
 
             const sort = fetcher.extendSort!([{ key, order: ASC }, { key: 'number', order: ASC }]);
             const first = await fetcher.fetch(new LimitedFilteredRequest({ limit: 1, sort, filter: mergeFilters([required, { $not: group }]) }));
@@ -4619,6 +4619,50 @@ describe('Local webshop order sorting', () => {
         }
         expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.paymentInvalidation(other.id)).toBeTruthy();
+    });
+
+    it.each([false, true])('protects the payment warning for hidden orders paid across deletion pages (during: %s)', async (during) => {
+        const { manager, store, displayed, selection, platform, fetcher } = await usePaymentSelection(true);
+        const other = PrivateOrderWithTickets.create({ id: 'b', number: 2, webshopId: displayed.webshopId, status: OrderStatus.Created });
+        const paid = displayed.clone();
+        paid.payments[0].status = PaymentStatus.Succeeded;
+        paid.updatePricePaid();
+        await store.putAll(during ? [other] : [other, paid]);
+        const token = await store.getChangeToken();
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        onTestFinished(() => second.closeDatabase());
+        const fetch = fetcher.fetch.bind(fetcher);
+        const pages: string[][] = [];
+        vi.spyOn(fetcher, 'fetch').mockImplementation(async (request, options) => {
+            const page = await fetch(request, options);
+            if (options?.bulk) {
+                pages.push(page.results.map(order => order.id));
+                if (during && pages.length === 1) {
+                    await new OrdersStore({ database: second.database }).putAll([paid]);
+                }
+            }
+            return page;
+        });
+        const { builder } = paymentActions(manager, platform);
+        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(false);
+        onTestFinished(() => confirm.mockRestore());
+        const selected = selection(true);
+        const markedRows = new Map([[displayed.id, displayed], [other.id, other]]);
+        await builder.getActions().find(item => item.icon === 'trash')!.handle({
+            ...selected,
+            markedRows,
+            getLoadedRows: () => [],
+            isPageCurrent: async () => token === await store.getChangeToken(),
+            filter: new LimitedFilteredRequest({
+                sort: selected.filter.sort, limit: 1, filter: { id: { $in: [...markedRows.keys()] } },
+            }),
+        });
+        expect(pages.slice(0, 2)).toEqual([['a'], ['b']]);
+        if (during) {
+            expect(confirm).not.toHaveBeenCalled();
+        } else {
+            expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: $t('%1Ne'), destructive: false }));
+        }
     });
 
     it.each([OrderStatus.Canceled, OrderStatus.Deleted])('excludes a recovered %s order before freezing a grouped action by indexed status and does not delete the rest', async (status) => {

@@ -1221,6 +1221,79 @@ it.each([
     }
 });
 
+it.each([false, true])('retains the fully loaded selection after excluding a row, collapsing and syncing (swap: %s)', async (swap) => {
+    const { table, orders, order, grouping, selection, receiveOrders } = await useTicketTable(true, OrderStatus.Prepared);
+    await orders.putAll([order(3, OrderStatus.Prepared)]);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PrivateOrderWithTickets>();
+    excluded.currentIndex = 1;
+    excluded.value = table.objects[1];
+    selection.toggleRow(excluded, false);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2', '3']);
+    const version = table.selectionVersionCheck;
+    if (swap) {
+        await orders.delete('1');
+    }
+    await receiveOrders([order(swap ? 4 : 1)]);
+    await expect.poll(() => table.selectionVersionCheck).not.toBe(version);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    const menu = (await selection.buildMenuSelection())!;
+    expect(selection.getExpectedSelectionLength()).toBe(swap ? 0 : 2);
+    const handler = vi.fn();
+    await new InMemoryTableAction<PrivateOrderWithTickets>({ handler }).handle(menu.selection);
+    if (swap) {
+        expect(handler).not.toHaveBeenCalled();
+    } else {
+        expect(handler.mock.calls[0][0].map((item: PrivateOrderWithTickets) => item.id)).toEqual(['1', '3']);
+    }
+});
+
+it.each([false, true])('checks all visible search matches after excluding a row and syncing (swap: %s)', async (swap) => {
+    const { table, orders, order, grouping, selection, receiveOrders } = await useTicketTable(true, OrderStatus.Completed);
+    const customer = (number: number, firstName: string) => {
+        const item = order(number, number === 2 ? OrderStatus.Completed : OrderStatus.Created);
+        item.data.customer.firstName = firstName;
+        item.data.customer.lastName = 'Peeters';
+        return item;
+    };
+    await orders.putAll([customer(1, 'Bob'), customer(2, 'Jane'), order(3)]);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.length).toBe(3);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PrivateOrderWithTickets>();
+    excluded.currentIndex = table.objects.findIndex(item => item.id === '3');
+    excluded.value = table.objects[excluded.currentIndex];
+    selection.toggleRow(excluded, false);
+    table.setSearchQuery('Peeters');
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    expect((await selection.buildMenuSelection())!.selection.markedRowsAreSelected).toBe(false);
+    const version = table.selectionVersionCheck;
+    if (swap) {
+        await orders.delete('1');
+    }
+    await receiveOrders([swap ? customer(4, 'Piet') : customer(1, 'Bob')]);
+    await expect.poll(() => table.selectionVersionCheck).not.toBe(version);
+    await expect.poll(() => table.objects.length).toBe(2);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    const menu = (await selection.buildMenuSelection())!;
+    expect(selection.getExpectedSelectionLength()).toBe(swap ? 0 : 2);
+    if (swap) {
+        expect(menu.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+    } else {
+        expect(menu.selection.markedRowsAreSelected).toBe(false);
+    }
+});
+
 it.each([false, true])('exports the current product and price when another tab replaces a hidden ticket item (before detail export: %s)', async (before) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
@@ -3029,8 +3102,10 @@ it.each(['timeSlotTime', 'checkoutMethod'] as const)('counts mixed empty and mis
     const page = await fetcher.fetch(new LimitedFilteredRequest({ filter: table.filter, sort, limit: 3 }));
     expect.soft(page.results.map(item => item.id)).toEqual(['1', '3', '2']);
     const stream = vi.spyOn(manager, 'streamOrdersWithPatchedTickets');
+    const refresh = vi.spyOn(manager.tickets, 'refreshOrders');
     expect(await table.fetchGroupCount({ [key]: { $eq: null } }, new AbortController().signal)).toBe(2);
-    expect(stream.mock.calls.at(-1)![0].ids).toEqual(['1', '3']);
+    expect(stream).not.toHaveBeenCalled();
+    expect(refresh.mock.calls.at(-1)![0].map(item => item.id)).toEqual(['1', '3']);
 });
 
 it.each(['timeSlotTime', 'paymentMethod'] as const)('limits candidate checks to each %s group with a ticket filter', async (key) => {
@@ -3054,11 +3129,14 @@ it.each(['timeSlotTime', 'paymentMethod'] as const)('limits candidate checks to 
     await fetcher.fetch(new LimitedFilteredRequest({ filter: table.filter, sort, limit: 1 }));
     const candidates = vi.spyOn(manager.orders, 'getCandidateIds');
     const stream = vi.spyOn(manager, 'streamOrdersWithPatchedTickets');
+    const refresh = vi.spyOn(manager.tickets, 'refreshOrders');
     for (const value of key === 'timeSlotTime' ? slots.map(slot => slot.timeIndex) : methods) {
         const matches = await table.fetchGroupCount({ [key]: { $eq: value } }, new AbortController().signal);
         expect(matches).toBe(10);
-        expect(stream.mock.calls.at(-1)![0].ids).toHaveLength(20);
+        const expected = rows.filter(item => (key === 'timeSlotTime' ? item.data.timeSlot!.timeIndex : item.data.paymentMethod) === value);
+        expect(refresh.mock.calls.at(-1)![0].map(item => item.id).sort()).toEqual(expected.map(item => item.id).sort());
     }
+    expect(stream).not.toHaveBeenCalled();
     expect(candidates).not.toHaveBeenCalled();
 });
 

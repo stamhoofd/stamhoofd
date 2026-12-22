@@ -119,6 +119,35 @@ it.each(dateFilters.flatMap(test => ['validAt', 'timeSlotDate'].map(key => ({ ..
     expect(reads.mock.contexts.filter(store => (store as IDBObjectStore).name === OrdersStore.storeName)).toHaveLength(0);
 });
 
+const timeFilters: { filter: StamhoofdFilter; id: string }[] = [
+    { filter: { timeSlotStartTime: { $eq: 600 } }, id: '3' },
+    { filter: { timeSlotEndTime: { $eq: 600 } }, id: '2' },
+    { filter: { timeSlotStartTime: { $eq: null } }, id: '1' },
+    { filter: { timeSlotEndTime: { $gt: 1440 } }, id: '3' },
+    { filter: { timeSlotStartTime: { $gte: 540 }, timeSlotEndTime: { $lt: 660 } }, id: '2' },
+];
+
+it.each(timeFilters)('counts hidden orders by time without reading their records ($filter)', async ({ filter, id }) => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    const orders = [order(1, OrderStatus.Created), order(2, OrderStatus.Created), order(3, OrderStatus.Created)];
+    orders[1].data.timeSlot = WebshopTimeSlot.create({ date: new Date('2026-01-02'), startTime: 540, endTime: 600 });
+    orders[2].data.timeSlot = WebshopTimeSlot.create({ date: new Date('2026-01-02'), startTime: 600, endTime: 1485 });
+    await store.putAll(orders);
+    const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+    onTestFinished(() => reads.mockRestore());
+    table.baseFilter = filter;
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    const ids: string[] = [];
+    expect(await table.fetchGroupCount(created, new AbortController().signal, match => ids.push(match))).toBe(1);
+    expect(ids).toEqual([id]);
+    expect(table.visibleCount).toBe(0);
+    expect(decodedIds()).toEqual([]);
+    expect(reads.mock.contexts.filter(store => (store as IDBObjectStore).name === OrdersStore.storeName)).toHaveLength(0);
+});
+
 it('only visits group keys near exact phone matches in a large collapsed group', async () => {
     const { store, order, decodedIds } = useCollapsedOrdersTest();
     const hidden = Array.from({ length: 200 }, (_, i) => order(100 + i, OrderStatus.Created));
@@ -544,6 +573,54 @@ it.each([false, true])('counts unscanned tickets without decoding 10,000 collaps
     expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(byCount ? 2 : 9_998);
     expect(decodedIds().filter(id => id !== '10001').length).toBe(0);
     expect(reads.mock.contexts.filter(store => (store as IDBObjectStore).name === WebshopTicketsStore.storeName)).toHaveLength(1);
+});
+
+it('counts unpaid hidden orders using the stored balances and status', { timeout: 60_000 }, async () => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    const hidden = Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created));
+    hidden[0].data.administrationFee = 500;
+    const canceled = order(10_001, OrderStatus.Canceled);
+    canceled.data.administrationFee = 500;
+    await store.putAll([...hidden, canceled]);
+    const unpaid = { amountToPay: { $gt: 0 } };
+    table.baseFilter = { status: { $not: { $in: [OrderStatus.Canceled, OrderStatus.Deleted] } }, ...unpaid };
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(1);
+    expect(decodedIds().length).toBe(0);
+    // The amount filter alone still measures the original price of a canceled order.
+    const result = await store.getCandidateIds(unpaid, { allowGroupFilters: true });
+    expect(result.ids).toEqual(new Set(['1', '10001']));
+});
+
+it('reads only the single ticket match when opening the menu for 10,000 collapsed orders', { timeout: 60_000 }, async () => {
+    const { table, store, manager, order, decodedIds } = useCollapsedOrdersTest();
+    await store.putAll(Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created)));
+    await new WebshopTicketsStore({ database: manager.database }).putAll([
+        TicketPrivate.create({ orderId: '10000', secret: 'last', index: 1, total: 1, scannedAt: new Date() }),
+    ]);
+    table.baseFilter = { ticketScanStatus: { $in: ['all'] } };
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    expect(table.objects).toEqual([]);
+    expect(decodedIds()).toEqual([]);
+    const selection = createApp({}).runWithContext(() => useTableSelection(
+        { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
+    ));
+    selection.isAllSelected.value = true;
+    const menu = await selection.buildMenuSelection();
+    expect([...menu!.singleSelection!.markedRows.keys()]).toEqual(['10000']);
+    expect(decodedIds().length).toBe(1);
+    expect(decodedIds()).toEqual(['10000']);
+    const handler = vi.fn();
+    const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler });
+    await action.handle(menu!.selection);
+    expect(handler.mock.calls[0][0].map((item: PrivateOrderWithTickets) => item.id)).toEqual(['10000']);
+    expect(decodedIds().filter(id => id !== '10000').length).toBe(0);
 });
 
 it('skips 10,000 collapsed orders while retaining totals and selecting hidden orders', { timeout: 30_000 }, async () => {

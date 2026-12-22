@@ -223,6 +223,10 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
 
     private requiresCurrentSelection(selection: TableActionSelection<T>) {
         const local = selection.fetcher.preserveExplicitSelection === 'local';
+        if (local && this.destructive && selection.markedRowsAreSelected === true) {
+            // A payment recorded between pages can change the warning before deletion.
+            return true;
+        }
         return selection.markedRowsAreSelected === false && (local || this.destructive || !this.allowAutoSelectAll);
     }
 

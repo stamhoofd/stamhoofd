@@ -670,7 +670,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             const resume = resumeStates.get(data);
             const indexKeyToResumeAfter = resume?.indexKeyToResumeAfter ?? null;
 
-            const { indexFilter, coversFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id), listEnabled);
+            const { indexFilter, coversFilter, ticketFilter } = splitIndexFilter(filter, OrderRequiredFilterHelper.getDefault(manager.preview.id), listEnabled);
             let trackLocalTickets = false;
             let canAppend: (() => boolean) | undefined;
             const pageOptions = {
@@ -722,9 +722,11 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             if (grouped && options?.bulk) {
                 // A sync can move orders across the cursor in either direction. Freeze membership and order once per action.
                 if (!bulk) {
-                    const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter, { signal, allowGroupFilters: listEnabled }) : null;
+                    const candidates = indexFilter && !ticketFilter ? await manager.orders.getCandidateIds(indexFilter, { signal, allowGroupFilters: listEnabled }) : null;
                     let ids = candidates?.ids ?? null;
-                    if (!coversFilter || candidates?.exact === false) {
+                    if (ticketFilter) {
+                        ids = await manager.orders.getTicketMatches(indexFilter, ticketFilter, signal);
+                    } else if (!coversFilter || candidates?.exact === false) {
                         const matches = new Set<string>();
                         await manager.streamOrdersWithPatchedTickets({
                             callback: (order) => {
@@ -941,12 +943,14 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             }
 
             let count = 0;
-            if (uncollapsedQuery && versionSignal && ticketFilter && (!candidates || candidates.exact)) {
-                // The total, visible rows and headings differ only by indexed restrictions.
-                // Share the read for the page lifetime, not the lifetime of a single heading.
-                const matches = await getTicketMatches(uncollapsedQuery, ticketFilter, versionSignal, signal);
+            if (ticketFilter && (!candidates || candidates.exact)) {
+                // Headings share the page's matches. A standalone progress count needs a fresh read.
+                const ids = sorted?.ids() ?? candidates?.ids;
+                const matches = uncollapsedQuery && versionSignal
+                    ? await getTicketMatches(uncollapsedQuery, ticketFilter, versionSignal, signal)
+                    : await manager.orders.getTicketMatches(indexFilter, ticketFilter, signal, ids);
                 signal.throwIfAborted();
-                for (const id of sorted?.ids() ?? candidates?.ids ?? matches) {
+                for (const id of ids ?? matches) {
                     if (matches.has(id)) {
                         onMatch?.(id);
                         count++;
