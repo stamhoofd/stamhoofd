@@ -42,7 +42,7 @@ import {
     Version,
 } from '@stamhoofd/structures';
 import { IDDeleteRegisterItem } from '@stamhoofd/structures/members/checkout/DeleteRegisterItem.js';
-import { TestUtils } from '@stamhoofd/test-utils';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
 import { GetMemberFamilyEndpoint } from '../../src/endpoints/global/members/GetMemberFamilyEndpoint.js';
 import { RegisterMembersEndpoint } from '../../src/endpoints/global/registration/RegisterMembersEndpoint.js';
@@ -385,15 +385,10 @@ describe('E2E.Register', () => {
                 customer: null,
             });
 
-            const receivableBalanceBefore = await getReceivableBalance(
-                ReceivableBalanceType.user,
-                user.id,
-                organization,
-                token,
-            );
-            expect(receivableBalanceBefore).toBeDefined();
-            expect(receivableBalanceBefore.body.balanceItems.length).toBe(0);
-            expect(receivableBalanceBefore.body.amountOpen).toBe(0);
+            // A user without any balance is not found
+            await expect(
+                getReceivableBalance(ReceivableBalanceType.user, user.id, organization, token),
+            ).rejects.toThrow(STExpect.errorWithCode('not_found'));
 
             await register(body, organization, token);
 
@@ -450,15 +445,10 @@ describe('E2E.Register', () => {
                 customer: null,
             });
 
-            const receivableBalanceBefore = await getReceivableBalance(
-                ReceivableBalanceType.user,
-                user.id,
-                organization,
-                token,
-            );
-            expect(receivableBalanceBefore).toBeDefined();
-            expect(receivableBalanceBefore.body.balanceItems.length).toBe(0);
-            expect(receivableBalanceBefore.body.amountOpen).toBe(0);
+            // A user without any balance is not found
+            await expect(
+                getReceivableBalance(ReceivableBalanceType.user, user.id, organization, token),
+            ).rejects.toThrow(STExpect.errorWithCode('not_found'));
 
             await register(body, organization, token);
 
@@ -519,15 +509,10 @@ describe('E2E.Register', () => {
                 totalPrice: 5800,
             });
 
-            const receivableBalanceBefore = await getReceivableBalance(
-                ReceivableBalanceType.user,
-                user.id,
-                organization,
-                token,
-            );
-            expect(receivableBalanceBefore).toBeDefined();
-            expect(receivableBalanceBefore.body.balanceItems.length).toBe(0);
-            expect(receivableBalanceBefore.body.amountOpen).toBe(0);
+            // A user without any balance is not found
+            await expect(
+                getReceivableBalance(ReceivableBalanceType.user, user.id, organization, token),
+            ).rejects.toThrow(STExpect.errorWithCode('not_found'));
 
             await register(body, organization, token);
 

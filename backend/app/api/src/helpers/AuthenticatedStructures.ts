@@ -1447,6 +1447,12 @@ export class AuthenticatedStructures {
             return [];
         }
 
+        for (const balance of balances) {
+            if (!(await Context.auth.canAccessReceivableBalance(balance))) {
+                throw Context.auth.notFoundOrNoAccess();
+            }
+        }
+
         const organizationIds = Formatter.uniqueArray(
             balances
                 .filter((b) => b.objectType === ReceivableBalanceType.organization)

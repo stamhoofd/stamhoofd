@@ -1,31 +1,26 @@
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     DetailedReceivableBalance,
     PaymentStatus,
     ReceivableBalanceType,
 } from '@stamhoofd/structures';
 
-import type { MemberWithUsersAndRegistrations } from '@stamhoofd/models';
 import {
     BalanceItem,
     BalanceItemPayment,
     CachedBalance,
     Invoice,
     InvoicedBalanceItem,
-    Member,
-    MemberUser,
     Payment,
-    Registration,
 } from '@stamhoofd/models';
 import { Context } from '../../../../helpers/Context.js';
 import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStructures.js';
 import { loadProviderPaymentIds } from '../../../../helpers/loadProviderPaymentIds.js';
 import type { SQLWhere } from '@stamhoofd/node-sql';
 import { SQL } from '@stamhoofd/node-sql';
-import { BalanceItemService } from '../../../../services/BalanceItemService.js';
-import { Formatter, Sorter } from '@stamhoofd/utility';
+import { ReceivableBalanceService } from '../../../../services/ReceivableBalanceService.js';
+import { Sorter } from '@stamhoofd/utility';
 
 type Params = { id: string; type: ReceivableBalanceType };
 type Query = undefined;
@@ -58,43 +53,31 @@ export class GetReceivableBalanceEndpoint extends Endpoint<Params, Query, Body, 
         const organization = await Context.setOrganizationScope();
         await Context.authenticate();
 
-        if (!(await Context.auth.canManageFinances(organization.id))) {
-            let member: MemberWithUsersAndRegistrations | null = null;
-            if (request.params.type === ReceivableBalanceType.registration) {
-                const registration = await Registration.select()
-                    .where('id', request.params.id)
-                    .first(false);
-                if (!registration) throw Context.auth.error();
-                member = await Member.getByIdWithUsersAndRegistrations(registration.memberId);
-            } else if (request.params.type === ReceivableBalanceType.member) {
-                member = await Member.getByIdWithUsersAndRegistrations(request.params.id);
-                if (
-                    !member ||
-                    !(await Context.auth.hasFinancialMemberAccess(
-                        member,
-                        PermissionLevel.Read,
-                        organization.id,
-                    ))
-                ) {
-                    throw Context.auth.error();
-                }
-            }
-            if (
-                !member ||
-                !(await Context.auth.hasFinancialMemberAccess(
-                    member,
-                    PermissionLevel.Read,
-                    organization.id,
-                ))
-            ) {
-                throw Context.auth.error();
-            }
+        const balances = await CachedBalance.getForObjects(
+            [request.params.id],
+            organization.id,
+            request.params.type,
+        );
+
+        const created = new CachedBalance();
+        created.amountOpen = 0;
+        created.amountPending = 0;
+        created.amountPaid = 0;
+        created.organizationId = organization.id;
+        created.objectId = request.params.id;
+        created.objectType = request.params.type;
+
+        const balance = balances.length === 1 ? balances[0] : created;
+
+        if (!(await Context.auth.canAccessReceivableBalance(balance))) {
+            // Same error for unknown ids and ids of other organizations
+            throw Context.auth.notFoundOrNoAccess();
         }
 
         // Note: the cache updates are disabled because they caused performance issues
         // BalanceItemService.scheduleOrganizationUpdate / scheduleMemberUpdate / scheduleUserUpdate
 
-        const balanceItemWhere = await GetReceivableBalanceEndpoint.getBalanceItemWhere(
+        const balanceItemWhere = await ReceivableBalanceService.getBalanceItemWhere(
             request.params.type,
             request.params.id,
         );
@@ -142,23 +125,7 @@ export class GetReceivableBalanceEndpoint extends Endpoint<Params, Query, Body, 
         }
         const invoices = await AuthenticatedStructures.invoices(invoiceModels, true);
 
-        const balances = await CachedBalance.getForObjects(
-            [request.params.id],
-            organization.id,
-            request.params.type,
-        );
-
-        const created = new CachedBalance();
-        created.amountOpen = 0;
-        created.amountPending = 0;
-        created.amountPaid = 0;
-        created.organizationId = organization.id;
-        created.objectId = request.params.id;
-        created.objectType = request.params.type;
-
-        const base = await AuthenticatedStructures.receivableBalance(
-            balances.length === 1 ? balances[0] : created,
-        );
+        const base = await AuthenticatedStructures.receivableBalance(balance);
 
         return new Response(
             DetailedReceivableBalance.create({
@@ -168,42 +135,6 @@ export class GetReceivableBalanceEndpoint extends Endpoint<Params, Query, Body, 
                 invoices,
             }),
         );
-    }
-
-    /**
-     * Builds the condition that matches all balance items that belong to this receivable balance.
-     * Requires the balance_items table to be joined in the query.
-     */
-    private static async getBalanceItemWhere(
-        type: ReceivableBalanceType,
-        id: string,
-    ): Promise<SQLWhere> {
-        switch (type) {
-            case ReceivableBalanceType.organization:
-                return SQL.where(SQL.column(BalanceItem.table, 'payingOrganizationId'), id);
-
-            case ReceivableBalanceType.member:
-                return SQL.where(SQL.column(BalanceItem.table, 'memberId'), id);
-
-            case ReceivableBalanceType.user: {
-                const memberUsers = await MemberUser.select().where('usersId', id).fetch();
-                const memberIds = Formatter.uniqueArray(memberUsers.map((mu) => mu.membersId));
-
-                if (memberIds.length === 0) {
-                    return SQL.where(SQL.column(BalanceItem.table, 'userId'), id);
-                }
-                return SQL.where(SQL.column(BalanceItem.table, 'userId'), id).or(
-                    SQL.column(BalanceItem.table, 'memberId'),
-                    memberIds,
-                );
-            }
-
-            case ReceivableBalanceType.userWithoutMembers:
-                return SQL.where(SQL.column(BalanceItem.table, 'userId'), id);
-
-            case ReceivableBalanceType.registration:
-                return SQL.where(SQL.column(BalanceItem.table, 'registrationId'), id);
-        }
     }
 
     /**

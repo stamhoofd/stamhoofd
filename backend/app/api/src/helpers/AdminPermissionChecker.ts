@@ -66,6 +66,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { GroupService } from '../services/GroupService.js';
 import type { RecordCacheEntry } from '../services/MemberRecordStore.js';
 import { MemberRecordStore } from '../services/MemberRecordStore.js';
+import { ReceivableBalanceService } from '../services/ReceivableBalanceService.js';
 import { getFinancialSupportSettingsAsync } from './FinancialSupportHelper.js';
 import { RecordAnswerHelper } from './RecordAnswerHelper.js';
 import { profilePictureFeatureFlag } from '@stamhoofd/structures/helpers/profilePictureFeature.js';
@@ -1652,11 +1653,24 @@ export class AdminPermissionChecker {
             return false;
         }
 
-        if (await this.canManagePayments(balanceItem.organizationId)) {
+        if (!(await this.canManagePayments(balanceItem.organizationId))) {
+            return false;
+        }
+
+        if (linkingUser.organizationId) {
             return true;
         }
 
-        return false;
+        // A platform user is not tied to this organization, and linking the user gives access to its contact details
+        if (await this.canAccessUser(linkingUser)) {
+            return true;
+        }
+
+        return await ReceivableBalanceService.isChargedByOrganization(
+            balanceItem.organizationId,
+            ReceivableBalanceType.user,
+            linkingUser.id,
+        );
     }
 
     async canLinkBalanceItemToMember(member: MemberWithUsersAndRegistrations) {
@@ -1673,6 +1687,11 @@ export class AdminPermissionChecker {
                 member.registrations.map((r) => r.organizationId),
             );
             for (const organizationId of organizationIds) {
+                if (!this.checkScope(organizationId)) {
+                    // Rights in another organization do not count for the organization that is charging
+                    continue;
+                }
+
                 if (await this.canManagePayments(organizationId)) {
                     return true;
                 }
@@ -1694,6 +1713,58 @@ export class AdminPermissionChecker {
         }
 
         return organizationPermissions.hasAccessRight(AccessRight.OrganizationFinanceDirector);
+    }
+
+    /**
+     * A receivable balance contains the name and contact details of its object (member, user or organization),
+     * so that object needs a relation with the organization of the balance.
+     */
+    async canAccessReceivableBalance(balance: CachedBalance): Promise<boolean> {
+        if (!this.checkScope(balance.organizationId)) {
+            return false;
+        }
+
+        if (await this.canManageFinances(balance.organizationId)) {
+            if (balance.existsInDatabase) {
+                // Listed in the receivable balances of the organization
+                return true;
+            }
+
+            if (
+                await ReceivableBalanceService.isChargedByOrganization(
+                    balance.organizationId,
+                    balance.objectType,
+                    balance.objectId,
+                )
+            ) {
+                return true;
+            }
+        }
+
+        // Members can be opened without a balance, but only by someone who can access the member
+        let memberId: string;
+        if (balance.objectType === ReceivableBalanceType.member) {
+            memberId = balance.objectId;
+        } else if (balance.objectType === ReceivableBalanceType.registration) {
+            const registration = await Registration.getByID(balance.objectId);
+            if (!registration || registration.organizationId !== balance.organizationId) {
+                return false;
+            }
+            memberId = registration.memberId;
+        } else {
+            return false;
+        }
+
+        const member = await Member.getByIdWithUsersAndRegistrations(memberId);
+        if (!member) {
+            return false;
+        }
+
+        return await this.hasFinancialMemberAccess(
+            member,
+            PermissionLevel.Read,
+            balance.organizationId,
+        );
     }
 
     /**

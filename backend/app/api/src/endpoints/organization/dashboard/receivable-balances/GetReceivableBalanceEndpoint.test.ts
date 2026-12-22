@@ -297,6 +297,13 @@ describe('Endpoint.GetReceivableBalanceEndpoint', () => {
             const payingOrganization = await new OrganizationFactory({}).create();
             const admin = await createAdmin(organization);
 
+            await new BalanceItemFactory({
+                organizationId: organization.id,
+                payingOrganizationId: payingOrganization.id,
+                amount: 1,
+                unitPrice: 50_00,
+            }).create();
+
             await createInvoice({
                 organization: otherOrganization,
                 payingOrganizationId: payingOrganization.id,

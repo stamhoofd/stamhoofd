@@ -8,18 +8,25 @@ import {
     BalanceItemFactory,
     MemberFactory,
     OrganizationFactory,
+    RegistrationFactory,
     UserFactory,
 } from '@stamhoofd/models';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import {
     AuditLogReplacementType,
     AuditLogSource,
     AuditLogType,
     BalanceItemStatus,
     BalanceItemWithPayments,
+    PermissionRoleDetailed,
     Permissions,
+    PermissionsResourceKey,
+    ResourcePermissions,
+    UserPermissions,
 } from '@stamhoofd/structures';
-import { TestUtils } from '@stamhoofd/test-utils';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { sleep } from '@stamhoofd/utility';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import '../../../../audit-logs/init.js';
@@ -141,6 +148,200 @@ describe('Endpoint.PatchBalanceItemsEndpoint', () => {
 
             const model = await BalanceItem.getByID(balanceItem.id);
             expect(model?.unitPrice).toBe(10_00);
+        });
+    });
+
+    describe('Who can be charged', () => {
+        const charge = async (
+            organization: Organization,
+            user: User,
+            payer: { memberId?: string; userId?: string; payingOrganizationId?: string },
+        ) => {
+            const body: PatchableArray<
+                string,
+                BalanceItemWithPayments,
+                AutoEncoderPatchType<BalanceItemWithPayments>
+            > = new PatchableArray();
+            body.addPut(
+                BalanceItemWithPayments.create({
+                    ...payer,
+                    name: 'Lidgeld',
+                    unitPrice: 10_0000,
+                    amount: 1,
+                }),
+            );
+            return await patchBalanceItems({ body, organization, user });
+        };
+
+        const expectRefused = async (
+            organization: Organization,
+            user: User,
+            payer: { memberId?: string; userId?: string; payingOrganizationId?: string },
+        ) => {
+            await expect(charge(organization, user, payer)).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
+            const created = await BalanceItem.select()
+                .where('organizationId', organization.id)
+                .fetch();
+            expect(created).toHaveLength(0);
+        };
+
+        const createFullAdmin = async (organization: Organization) => {
+            return await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+        };
+
+        describe.each(['organization', 'platform'] as const)('userMode %s', (userMode) => {
+            beforeEach(() => {
+                TestUtils.setEnvironment('userMode', userMode);
+            });
+
+            test('a member of another organization cannot be charged', async () => {
+                const organization = await new OrganizationFactory({}).create();
+                const admin = await createFullAdmin(organization);
+                const otherOrganization = await new OrganizationFactory({}).create();
+                const member = await new MemberFactory({
+                    organization: otherOrganization,
+                }).create();
+                await new RegistrationFactory({
+                    member,
+                    organization: otherOrganization,
+                }).create();
+
+                await expectRefused(organization, admin, { memberId: member.id });
+            });
+
+            test('a full admin of an organization cannot charge another organization', async () => {
+                const organization = await new OrganizationFactory({}).create();
+                const admin = await createFullAdmin(organization);
+                const otherOrganization = await new OrganizationFactory({}).create();
+
+                await expectRefused(organization, admin, {
+                    payingOrganizationId: otherOrganization.id,
+                });
+            });
+
+            test('an admin with payment rights can charge a member of the organization', async () => {
+                const role = PermissionRoleDetailed.create({
+                    name: 'Payments',
+                    accessRights: [AccessRight.OrganizationManagePayments],
+                });
+                const organization = await new OrganizationFactory({ roles: [role] }).create();
+                const admin = await new UserFactory({
+                    organization,
+                    permissions: Permissions.create({
+                        level: PermissionLevel.None,
+                        roles: [role],
+                    }),
+                }).create();
+                const member = await new MemberFactory({ organization }).create();
+                await new RegistrationFactory({ member, organization }).create();
+
+                const response = await charge(organization, admin, { memberId: member.id });
+                expect(response.body).toHaveLength(1);
+                expect(response.body[0].memberId).toBe(member.id);
+            });
+        });
+
+        test('payment rights in another organization do not allow charging its members in this organization', async () => {
+            TestUtils.setEnvironment('userMode', 'platform');
+            const role = PermissionRoleDetailed.create({
+                name: 'Payments',
+                accessRights: [AccessRight.OrganizationManagePayments],
+            });
+            const organization = await new OrganizationFactory({}).create();
+            const otherOrganization = await new OrganizationFactory({ roles: [role] }).create();
+            const member = await new MemberFactory({}).create();
+            await new RegistrationFactory({ member, organization: otherOrganization }).create();
+
+            const admin = await new UserFactory({}).create();
+            admin.permissions = UserPermissions.create({
+                organizationPermissions: new Map([
+                    [
+                        organization.id,
+                        Permissions.create({
+                            level: PermissionLevel.None,
+                            resources: new Map([
+                                [
+                                    PermissionsResourceType.Webshops,
+                                    new Map([
+                                        [
+                                            PermissionsResourceKey.All,
+                                            ResourcePermissions.create({
+                                                level: PermissionLevel.Full,
+                                            }),
+                                        ],
+                                    ]),
+                                ],
+                            ]),
+                        }),
+                    ],
+                    [
+                        otherOrganization.id,
+                        Permissions.create({ level: PermissionLevel.None, roles: [role] }),
+                    ],
+                ]),
+            });
+            await admin.save();
+
+            await expectRefused(organization, admin, { memberId: member.id });
+
+            // In the organization of the member itself it is allowed
+            const response = await charge(otherOrganization, admin, { memberId: member.id });
+            expect(response.body).toHaveLength(1);
+        });
+
+        test('userMode organization: only users of the same organization can be charged', async () => {
+            TestUtils.setEnvironment('userMode', 'organization');
+            const organization = await new OrganizationFactory({}).create();
+            const admin = await createFullAdmin(organization);
+            const otherOrganization = await new OrganizationFactory({}).create();
+            const otherUser = await new UserFactory({ organization: otherOrganization }).create();
+            const user = await new UserFactory({ organization }).create();
+
+            await expectRefused(organization, admin, { userId: otherUser.id });
+
+            const response = await charge(organization, admin, { userId: user.id });
+            expect(response.body).toHaveLength(1);
+            expect(response.body[0].userId).toBe(user.id);
+        });
+
+        test('userMode platform: a user without a relation with the organization cannot be charged', async () => {
+            TestUtils.setEnvironment('userMode', 'platform');
+            const organization = await new OrganizationFactory({}).create();
+            const admin = await createFullAdmin(organization);
+            const stranger = await new UserFactory({}).create();
+
+            await expectRefused(organization, admin, { userId: stranger.id });
+        });
+
+        test('userMode platform: a user that already has a balance can be charged again', async () => {
+            TestUtils.setEnvironment('userMode', 'platform');
+            const organization = await new OrganizationFactory({}).create();
+            const admin = await createFullAdmin(organization);
+            const payer = await new UserFactory({}).create();
+            await new BalanceItemFactory({
+                organizationId: organization.id,
+                userId: payer.id,
+                amount: 1,
+                unitPrice: 10_0000,
+            }).create();
+
+            const response = await charge(organization, admin, { userId: payer.id });
+            expect(response.body).toHaveLength(1);
+        });
+
+        test('userMode platform: an admin of the organization can be charged', async () => {
+            TestUtils.setEnvironment('userMode', 'platform');
+            const organization = await new OrganizationFactory({}).create();
+            const admin = await createFullAdmin(organization);
+            const otherAdmin = await createFullAdmin(organization);
+
+            const response = await charge(organization, admin, { userId: otherAdmin.id });
+            expect(response.body).toHaveLength(1);
         });
     });
 
