@@ -12,7 +12,7 @@ const meta = {
                 component: [
                     'Plaatshouder voor tekst die nog laadt. Vervangt `<span class="style-placeholder-skeleton" />`.',
                     '',
-                    'De plaatshouder is 50 px breed en even hoog als de tekst errond (1em). De ouder past de afmetingen aan met `--st-skeleton-width` en `--st-skeleton-height`, bijvoorbeeld via een eigen class op de component. Hij is verborgen voor schermlezers: zet `aria-busy` op het deel van de pagina dat laadt. Bij `prefers-reduced-motion` beweegt de glans niet.',
+                    'De plaatshouder is 50 px breed en even hoog als de tekst errond (1em). Pas de afmetingen aan met `--st-skeleton-width` en `--st-skeleton-height` op de component zelf, bijvoorbeeld via een eigen class. Hij is verborgen voor schermlezers: zet `aria-busy` op het deel van de pagina dat laadt. Bij `prefers-reduced-motion` beweegt de glans niet.',
                     '',
                     '```vue',
                     '<!-- Oud -->',

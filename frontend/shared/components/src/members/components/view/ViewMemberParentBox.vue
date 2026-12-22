@@ -45,8 +45,8 @@ import { NationalRegisterNumberOptOut, ParentTypeHelper } from '@stamhoofd/struc
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import EmailAddress from '../../../email/EmailAddress.vue';
-import Copyable from '../../../typography/Copyable.vue';
 import { useCountry } from '#hooks/useCountry.ts';
+import Copyable from '#typography/Copyable.vue';
 
 defineOptions({
     inheritAttrs: false,

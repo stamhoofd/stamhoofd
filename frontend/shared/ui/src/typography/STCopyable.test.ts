@@ -67,41 +67,72 @@ test('shows and announces that the text was copied, for one second', async () =>
     expect(status.textContent).toBe('');
 });
 
-test('falls back to a selection when the clipboard refuses', async () => {
+test('falls back to a selection when the clipboard refuses, and keeps the focus', async () => {
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
-    const execCommand = vi.spyOn(document, 'execCommand').mockReturnValue(true);
+    const execCommand = vi.spyOn(document, 'execCommand').mockImplementation(() => {
+        const textarea = document.activeElement as HTMLTextAreaElement;
+        return textarea.value.slice(textarea.selectionStart, textarea.selectionEnd) === 'adres';
+    });
     const { button, onCopy } = renderCopyable({ value: 'adres' });
 
-    await userEvent.click(button);
+    await userEvent.tab();
+    await userEvent.keyboard('{Enter}');
 
     await vi.waitFor(() => expect(onCopy).toHaveBeenCalledExactlyOnceWith('adres'));
     expect(execCommand).toHaveBeenCalledWith('copy');
     expect(document.querySelector('textarea')).toBeNull();
+    expect(document.activeElement).toBe(button);
 });
 
 test('gives no feedback when nothing could be copied', async () => {
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
-    vi.spyOn(document, 'execCommand').mockReturnValue(false);
+    const execCommand = vi.spyOn(document, 'execCommand').mockReturnValue(false);
     const { button, onCopy } = renderCopyable();
 
     await userEvent.click(button);
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await vi.waitFor(() => expect(execCommand).toHaveBeenCalled());
+    await Promise.resolve();
 
     expect(onCopy).not.toHaveBeenCalled();
     expect(button.classList.contains('copied')).toBe(false);
 });
 
-test('leaves a selection of the user alone', async () => {
+test('copies nothing without text', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const onCopy = vi.fn();
+    const screen = render(STCopyable, { props: { value: '', onCopy }, slots: { default: () => 'Leeg' } });
+    const button = screen.container.querySelector('button')!;
+
+    button.click();
+    await Promise.resolve();
+
+    expect(writeText).not.toHaveBeenCalled();
+    expect(onCopy).not.toHaveBeenCalled();
+    expect(button.classList.contains('copied')).toBe(false);
+});
+
+test('copies while other text on the page is selected', async () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
     const { screen, button } = renderCopyable();
     const range = document.createRange();
     range.selectNodeContents(screen.container.querySelector('p')!.lastChild!);
     window.getSelection()!.addRange(range);
 
-    button.click();
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await userEvent.tab();
+    expect(document.activeElement).toBe(button);
+    await userEvent.keyboard('{Enter}');
 
-    expect(writeText).not.toHaveBeenCalled();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('Kerkstraat 12\n9000 Gent');
+});
+
+test('copies the text as written inside uppercase text, and keeps the line breaks of preformatted text', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    const screen = render(STCopyable, { slots: { default: () => 'Na 18 uur.\n\nBel aan.' } });
+    screen.container.style.cssText = 'text-transform: uppercase; white-space: pre-wrap';
+
+    await userEvent.click(screen.container.querySelector('button')!);
+
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('Na 18 uur.\n\nBel aan.');
 });
 
 test('looks like the text around it', () => {

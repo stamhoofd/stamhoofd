@@ -32,22 +32,28 @@ const copiedText = $t('%a7');
 const content = useTemplateRef<HTMLElement>('content');
 const copied = ref(false);
 let timer: ReturnType<typeof setTimeout> | undefined;
+let unmounted = false;
 
 /** For browsers and pages without the clipboard API, such as a page that is not served over https. */
 function copyWithSelection(text: string) {
+    const focused = document.activeElement;
     const textarea = document.createElement('textarea');
     textarea.value = text;
     textarea.setAttribute('readonly', '');
     textarea.style.position = 'fixed';
     textarea.style.opacity = '0';
     document.body.appendChild(textarea);
-    textarea.select();
+    textarea.focus({ preventScroll: true });
+    textarea.setSelectionRange(0, text.length);
     try {
         return document.execCommand('copy');
     } catch {
         return false;
     } finally {
         textarea.remove();
+        if (focused instanceof HTMLElement) {
+            focused.focus({ preventScroll: true });
+        }
     }
 }
 
@@ -60,14 +66,26 @@ async function writeText(text: string) {
     }
 }
 
-async function copy() {
-    // Someone who selects a part of the text wants to copy that part
-    if (window.getSelection()?.toString()) {
-        return;
+/**
+ * The text as shown: with the line breaks of a <br> and without the whitespace of the template. Not innerText, which
+ * also applies text-transform.
+ */
+function visibleText(element: HTMLElement) {
+    const lineBreak = '\u0000';
+    const clone = element.cloneNode(true) as HTMLElement;
+    for (const br of clone.querySelectorAll('br')) {
+        br.replaceWith(lineBreak);
     }
-    // innerText is the text as shown: with its line breaks and without the whitespace of the template
-    const text = props.value ?? content.value?.innerText.trim() ?? '';
-    if (!(await writeText(text))) {
+    let text = clone.textContent ?? '';
+    if (!getComputedStyle(element).whiteSpace.startsWith('pre') && getComputedStyle(element).whiteSpace !== 'break-spaces') {
+        text = text.replace(/\s+/g, ' ');
+    }
+    return text.split(lineBreak).map(line => line.trim()).join('\n').trim();
+}
+
+async function copy() {
+    const text = props.value ?? (content.value ? visibleText(content.value) : '');
+    if (!text || !(await writeText(text)) || unmounted) {
         return;
     }
     copied.value = true;
@@ -78,7 +96,10 @@ async function copy() {
     emit('copy', text);
 }
 
-onBeforeUnmount(() => clearTimeout(timer));
+onBeforeUnmount(() => {
+    unmounted = true;
+    clearTimeout(timer);
+});
 </script>
 
 <style scoped lang="scss">
