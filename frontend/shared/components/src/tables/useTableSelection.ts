@@ -210,9 +210,11 @@ export function useTableSelection<Value extends TableListable>(
                     const total = await table.objectFetcher.fetchCount(query, {
                         signal, versionSignal: table.loadSignal, uncollapsedQuery: query,
                         onMatch: (id) => {
-                            if (exclusions.has(id)) {
+                            const excluded = exclusions.has(id);
+                            if (excluded) {
                                 matchedExclusions++;
-                            } else if (snapshot.has(id)) {
+                            }
+                            if (excluded || snapshot.has(id)) {
                                 remaining.add(id);
                             }
                         },
@@ -220,7 +222,7 @@ export function useTableSelection<Value extends TableListable>(
                     if (signal.aborted || snapshot !== resolvedIds) {
                         return;
                     }
-                    if (total !== remaining.size + matchedExclusions) {
+                    if (total !== remaining.size) {
                         staleExclusions.value = true;
                         return;
                     }
@@ -1133,7 +1135,10 @@ export function useTableSelection<Value extends TableListable>(
 
     function setInvisibleSelectionValue(value: Value, selected: boolean, range = false) {
         selectionRevision++;
-        resolvedIds = undefined;
+        // Changing a visible checkbox must not cancel the pending check of hidden matches.
+        if (!countController.value) {
+            resolvedIds = undefined;
+        }
         pendingMenu?.abort();
         if (staleExclusions.value || (lastExclusion.value && (lastExclusion.value.queryChanged || !countController.value || !markedRows.value.has(value.id)))) {
             // A new choice must not carry an unconfirmed inverse selection into another query.

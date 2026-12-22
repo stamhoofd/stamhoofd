@@ -566,6 +566,65 @@ it.each([true, false].flatMap(exclude => [false, true].map(swap => ({ exclude, s
     }
 });
 
+it.each([false, true])('preserves hidden membership when excluding a visible row during a recount (swap: %s)', async (swap) => {
+    const { manager, table, orders, order, grouping, selection, ticket, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
+    const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    await orders.putAll([order(3)]);
+    await tickets.putAll([replacement]);
+    table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    const hidden = { $not: { status: { $eq: OrderStatus.Created } } };
+    table.setCollapsedFilter(hidden);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    await expect.poll(() => table.visibleCount).toBe(1);
+    selection.isAllSelected.value = true;
+    const gate = pause();
+    const started = pause();
+    const count = fetcher.fetchCount.bind(fetcher);
+    vi.spyOn(fetcher, 'fetchCount').mockImplementation(async (request, options) => {
+        const total = await count(request, options);
+        if (options?.onMatch) {
+            started.resume();
+            await gate.pending;
+        }
+        return total;
+    });
+    const changes = [ticket.clone(), replacement.clone()];
+    if (swap) {
+        changes[0].scannedAt = new Date();
+        changes[1].scannedAt = null;
+        await tickets.putAll(changes);
+    }
+    await manager.tickets.eventBus.sendEvent('fetched', changes);
+    await started.pending;
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    const excluded = new VisibleRow<PrivateOrderWithTickets>();
+    excluded.currentIndex = 0;
+    excluded.value = table.objects[0];
+    selection.toggleRow(excluded, false);
+    const pending = selection.buildMenuSelection();
+    gate.resume();
+    const menu = (await pending)!;
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
+    });
+    const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    await builder.getStatusActions()[0].handle(menu.selection);
+    expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual(swap ? [] : [['1']]);
+    if (swap) {
+        expect(menu.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+        await menu.actions![0].handle(menu.selection);
+        expect(selection.hasSelection.value).toBe(false);
+    }
+});
+
 it.each([
     { exclude: true, reset: false, expected: ['1'] },
     { exclude: true, reset: true, expected: ['1', '2', '4'] },
