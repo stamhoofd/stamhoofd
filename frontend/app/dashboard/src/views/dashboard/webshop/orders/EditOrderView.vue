@@ -26,12 +26,13 @@
                     <CartItemRow v-for="cartItem of patchedOrder.data.cart.items" :key="cartItem.id" :cart-item="cartItem" :cart="patchedOrder.data.cart" :webshop="webshopFull" :editable="true" :admin="true" @edit="editCartItem(cartItem)" @delete="deleteItem(cartItem)" @amount="setCartItemAmount(cartItem, $event)" />
                 </STList>
 
-                <EmptyStateCard v-else :icon="emptyCartIcon" :title="$t('%ZzV')" :description="$t('%Zzw')">
-                    <button class="button text" type="button" data-testid="add-product-button" @click="addProduct">
-                        <span class="icon add" />
-                        <span>{{ $t('%1IY') }}</span>
-                    </button>
-                </EmptyStateCard>
+                <STEmptyState v-else :icon="emptyCartIcon" :title="$t('%ZzV')" :description="$t('%Zzw')">
+                    <template #actions>
+                        <STButton variant="text" icon="add" data-testid="add-product-button" @click="addProduct">
+                            {{ $t('%1IY') }}
+                        </STButton>
+                    </template>
+                </STEmptyState>
             </STCard>
 
             <p v-if="webshopFull && webshopFull.orderMode !== WebshopOrderMode.Single && patchedOrder.data.cart.items.length > 0" class="style-button-bar">
@@ -204,13 +205,14 @@ import AddressInput from '@stamhoofd/components/inputs/AddressInput.vue';
 import CustomerInputs from '@stamhoofd/components/views/CustomerInputs.vue';
 import Radio from '@stamhoofd/components/inputs/Radio.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
-import EmptyStateCard from '@stamhoofd/components/layout/EmptyStateCard.vue';
 import STCard from '@stamhoofd/components/layout/STCard.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STEmptyState from '@stamhoofd/ui/feedback/STEmptyState.vue';
 import FillRecordCategoryBox from '@stamhoofd/components/records/components/FillRecordCategoryBox.vue';
 import CartItemRow from '@stamhoofd/components/views/CartItemRow.vue';
 import AddDiscountCodeBox from '@stamhoofd/components/views/AddDiscountCodeBox.vue';
