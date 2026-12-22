@@ -1,12 +1,10 @@
-import { context, logs, SeverityNumber } from '@opentelemetry/api';
-import type { Context } from '@opentelemetry/api';
+import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics, isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import {
     setRequestAttribute,
     withRequestAttributes,
 } from '@stamhoofd/node-application/request-attributes';
 import { boundedMethod } from '@stamhoofd/node-application/http-method';
-import { observeResponseEnd } from '@stamhoofd/node-application/http-response';
 import { matchedEndpointName, Request } from '@stamhoofd/node-endpoints';
 import type {
     RequestMiddleware,
@@ -21,14 +19,27 @@ const responseLogger = logs.getLogger('@stamhoofd/backend-middleware');
 const requestIdAttribute = 'http.request.id';
 let nextRequestId = 0;
 type RequestLog = {
-    id: number;
+    start: number;
+    /** The attributes of the start and end line: request id, method and client address. */
+    fields: Record<string, string | number>;
+    startLogged?: boolean;
     failure?: ReturnType<typeof errorDiagnostics>;
-    /** Logs the start line once. Missing after it was logged. */
-    logStart?: (endpointName?: string) => void;
-    /** The context of the request once its log attributes are set. */
-    scope?: Context;
 };
 const requests = new WeakMap<IncomingMessage, RequestLog>();
+
+/** Logs the start line once. It waits for the route, so it names the endpoint like the other logs. */
+function logStart(current: RequestLog, endpointName?: string): void {
+    if (current.startLogged) return;
+    current.startLogged = true;
+    responseLogger.emit({
+        eventName: 'http.request.started',
+        severityNumber: SeverityNumber.INFO,
+        attributes: {
+            ...current.fields,
+            ...(endpointName && { 'stamhoofd.endpoint.name': endpointName }),
+        },
+    });
+}
 
 function clientAddress(request: IncomingMessage): { 'client.address'?: string } {
     const ips = Request.getIPsFromHttp(request);
@@ -49,18 +60,14 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
     wrapRun(run, request) {
         const current = request.request && requests.get(request.request);
         if (!current) return run();
-        return withRequestAttributes(
-            { [requestIdAttribute]: current.id, ...clientAddress(request.request!) },
-            () => {
-                current.scope = context.active();
-                return run();
-            },
-        );
+        const { 'http.request.method': _method, ...attributes } = current.fields;
+        return withRequestAttributes(attributes, run);
     },
     /** Names the endpoint as soon as the route is chosen, so every later log of the request has it. */
     handleRouteMatch(request, endpointName) {
         setRequestAttribute('stamhoofd.endpoint.name', endpointName);
-        if (request.request) requests.get(request.request)?.logStart?.(endpointName);
+        const current = request.request && requests.get(request.request);
+        if (current) logStart(current, endpointName);
     },
     /** Records why the request failed and writes its details to stderr. */
     handleResponse(request, _response, error) {
@@ -70,66 +77,57 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         if (!isSimpleError(error) && !isSimpleErrors(error)) {
             current.failure = errorDiagnostics(error);
         }
-        writeFailedRequest(request, error, `${requestIdAttribute}=${current.id}`);
+        writeFailedRequest(
+            request,
+            error,
+            `${requestIdAttribute}=${current.fields[requestIdAttribute]}`,
+        );
     },
-    onHttpRequestStart(request, responseWriter) {
+    onHttpRequestStart(request) {
         if (request.method === 'OPTIONS') return;
-        const diagnostics: RequestLog = { id: ++nextRequestId };
-        requests.set(request, diagnostics);
-        const start = performance.now();
-        const requestFields = {
-            [requestIdAttribute]: diagnostics.id,
-            'http.request.method': boundedMethod(request.method),
-            ...clientAddress(request),
+        const current: RequestLog = {
+            start: performance.now(),
+            fields: {
+                [requestIdAttribute]: ++nextRequestId,
+                'http.request.method': boundedMethod(request.method),
+                ...clientAddress(request),
+            },
         };
-        // The start line waits for the route, so it names the endpoint like the other logs.
-        diagnostics.logStart = (endpointName) => {
-            diagnostics.logStart = undefined;
+        requests.set(request, current);
+    },
+    onHttpResponseEnd(request, responseWriter, { status, aborted }) {
+        const current = requests.get(request);
+        if (!current) return;
+        requests.delete(request);
+        const endpointName = matchedEndpointName(responseWriter);
+        // No endpoint was chosen, so the start line was not logged yet.
+        logStart(current, endpointName);
+        const fields = {
+            ...current.fields,
+            ...(endpointName
+                ? { 'stamhoofd.endpoint.name': endpointName }
+                : { 'url.path': unmatchedPath(request) }),
+        };
+        if (current.failure) {
             responseLogger.emit({
-                eventName: 'http.request.started',
-                severityNumber: SeverityNumber.INFO,
-                attributes: {
-                    ...requestFields,
-                    ...(endpointName && { 'stamhoofd.endpoint.name': endpointName }),
-                },
+                eventName: 'http.request.failed',
+                severityNumber: SeverityNumber.DEBUG,
+                attributes: { ...fields, ...current.failure },
             });
-        };
-        observeResponseEnd(responseWriter, (completion) => {
-            const { aborted } = completion;
-            const status = completion.headersSent ? completion.status : undefined;
-            requests.delete(request);
-            const endpointName = matchedEndpointName(responseWriter);
-            context.with(diagnostics.scope ?? context.active(), () => {
-                // No endpoint was chosen, so the start line was not logged yet.
-                diagnostics.logStart?.(endpointName);
-                const fields = {
-                    ...requestFields,
-                    ...(endpointName
-                        ? { 'stamhoofd.endpoint.name': endpointName }
-                        : { 'url.path': unmatchedPath(request) }),
-                };
-                if (diagnostics.failure) {
-                    responseLogger.emit({
-                        eventName: 'http.request.failed',
-                        severityNumber: SeverityNumber.DEBUG,
-                        attributes: { ...fields, ...diagnostics.failure },
-                    });
-                }
-                responseLogger.emit({
-                    eventName: 'http.response',
-                    severityNumber:
-                        status !== undefined && status >= 500
-                            ? // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Access logs record all 5xx responses, including those without an exception.
-                              SeverityNumber.ERROR
-                            : SeverityNumber.INFO,
-                    attributes: {
-                        ...fields,
-                        ...(status !== undefined && { 'http.response.status_code': status }),
-                        ...(aborted && { aborted: true }),
-                        elapsedMs: Math.round(performance.now() - start),
-                    },
-                });
-            });
+        }
+        responseLogger.emit({
+            eventName: 'http.response',
+            severityNumber:
+                status !== undefined && status >= 500
+                    ? // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Access logs record all 5xx responses, including those without an exception.
+                      SeverityNumber.ERROR
+                    : SeverityNumber.INFO,
+            attributes: {
+                ...fields,
+                ...(status !== undefined && { 'http.response.status_code': status }),
+                ...(aborted && { aborted: true }),
+                elapsedMs: Math.round(performance.now() - current.start),
+            },
         });
     },
 };

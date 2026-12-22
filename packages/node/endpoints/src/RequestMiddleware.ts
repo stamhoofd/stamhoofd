@@ -3,13 +3,28 @@ import type { DecodedRequest } from './DecodedRequest.js';
 import type { Endpoint } from './Endpoint.js';
 import type { Request } from './Request.js';
 
+/** How a response ended on the wire. */
+export type HttpResponseOutcome = { status?: number; aborted: boolean };
+
 export interface RequestMiddleware {
     /**
      * RouterServer calls this before parsing the request. Node has created the response
-     * writer, but the endpoint has not produced a reply. Subscribe to `finish` or `close`
-     * here to observe the outcome. TestServer skips this hook because it has no socket.
+     * writer, but the endpoint has not produced a reply. TestServer skips this hook
+     * because it has no socket.
      */
     onHttpRequestStart?(incoming: IncomingMessage, responseWriter: ServerResponse): void;
+
+    /**
+     * RouterServer calls this once when the response is finished, or when the connection
+     * closed before that (`aborted`). `status` is missing when no headers were sent.
+     * Runs in the async context of the wrapRun middlewares when the request was dispatched.
+     * Use this instead of listening to the Node response yourself.
+     */
+    onHttpResponseEnd?(
+        incoming: IncomingMessage,
+        responseWriter: ServerResponse,
+        outcome: HttpResponseOutcome,
+    ): void;
 
     /**
      * Inspect or modify the parsed request before routing, or throw to reject it.

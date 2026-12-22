@@ -20,10 +20,6 @@
             "types": "./dist-types/http/method.d.ts",
             "default": "./dist/http/method.js"
         },
-        "./http-response": {
-            "types": "./dist-types/http/response.d.ts",
-            "default": "./dist/http/response.js"
-        },
         "./http-metrics": {
             "types": "./dist-types/http/metrics.d.ts",
             "default": "./dist/http/metrics.js"

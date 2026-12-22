@@ -212,6 +212,38 @@ export class RouterServer {
     }
 
     async requestListener(req: http.IncomingMessage, res: http.ServerResponse) {
+        // Writing the reply, handling an error and the response end hooks happen after the
+        // wrapRun middlewares return. They still run in the async context those set up.
+        let requestContext: (<R>(run: () => R) => R) | undefined;
+        const inRequestContext = <R>(work: () => R): R =>
+            requestContext ? requestContext(work) : work();
+
+        /** Tells the middlewares once how the response ended. A close before finish is an abort. */
+        const responseEnded = () => {
+            res.off('finish', responseEnded);
+            res.off('close', responseEnded);
+            const outcome = {
+                status: res.headersSent ? res.statusCode : undefined,
+                aborted: !res.writableFinished,
+            };
+            inRequestContext(() => {
+                for (const middleware of this.requestMiddlewares) {
+                    try {
+                        middleware.onHttpResponseEnd?.(req, res, outcome);
+                    } catch (error) {
+                        void reportException({
+                            error,
+                            boundary: 'backend.request.end_middleware',
+                            logger,
+                            body: 'Error in response end middleware',
+                        });
+                    }
+                }
+            });
+        };
+        res.once('finish', responseEnded);
+        res.once('close', responseEnded);
+
         try {
             let request: Request;
             let parsingIncomingRequest = false;
@@ -239,12 +271,6 @@ export class RouterServer {
                 res.end();
                 return;
             }
-
-            // Writing the reply and handling an error happen after the wrapRun middlewares
-            // return. They still run in the async context those middlewares set up.
-            let requestContext: (<R>(run: () => R) => R) | undefined;
-            const inRequestContext = <R>(work: () => R): R =>
-                requestContext ? requestContext(work) : work();
 
             try {
                 if (this.verbose) {
