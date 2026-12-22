@@ -21,6 +21,12 @@
         <div class="main">
             <div>
                 <div class="middle">
+                    <h3 v-if="title" class="style-title-list">
+                        {{ title }}
+                    </h3>
+                    <p v-if="description" class="style-description-small">
+                        {{ description }}
+                    </p>
                     <slot />
                 </div>
                 <div class="right">
@@ -59,6 +65,10 @@ const props = withDefaults(
          * without a pressed state: `false` still adds the background, so it can fade out.
          */
         pressed?: boolean;
+        /** Already translated. The main text of the row, the same as `h3.style-title-list` in the default slot. */
+        title?: string;
+        /** Already translated. A short line below the title, the same as `p.style-description-small` in the default slot. */
+        description?: string;
     } & /* @vue-ignore */ ElementAttributes>(),
     // default values
     {
@@ -66,12 +76,15 @@ const props = withDefaults(
         selectable: false,
         disabled: false,
         pressed: undefined,
+        title: undefined,
+        description: undefined,
     },
 );
 
 const dynamicElementName = computed(() => (props.elementName === 'article' && props.selectable && !props.disabled) ? 'button' : props.elementName);
 const hoverable = computed(() => dynamicElementName.value === 'button' || dynamicElementName.value === 'label');
 defineSlots<{
+    /** Below the title and description. For text that is more than a plain line, such as a link or several paragraphs. */
     default?(): any;
     left?(): any;
     right?(): any;

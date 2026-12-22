@@ -33,6 +33,39 @@ export const Default: Story = {
     }),
 };
 
+/** `title` and `description` replace `h3.style-title-list` and `p.style-description-small` in the default slot. */
+export const WithTitleAndDescription: Story = {
+    args: {
+        title: 'Welpen',
+        description: '8 - 11 jaar · 24 leden',
+    },
+    render: args => ({
+        components: { STListItem },
+        setup: () => ({ args }),
+        template: `
+            <STListItem v-bind="args">
+                <template #left><span class="icon group" /></template>
+                <template #right><span class="icon arrow-right-small gray" /></template>
+            </STListItem>`,
+    }),
+};
+
+/** A long title and description wrap, and the default slot still adds content below them. */
+export const WithTitleDescriptionAndSlot: Story = {
+    args: {
+        title: 'Bespreek de beslissing met het lid en de betrokkenen voor je verdergaat',
+        description: 'Maak de nodige interne afspraken en noteer die, zodat iedereen weet wat er beslist werd.',
+    },
+    render: args => ({
+        components: { STListItem },
+        setup: () => ({ args }),
+        template: `
+            <STListItem v-bind="args">
+                <p class="style-description-small"><a class="inline-link" href="#">Meer info</a></p>
+            </STListItem>`,
+    }),
+};
+
 /** Renders a button with a hover state, e.g. to open a detail view. */
 export const Selectable: Story = {
     args: {
