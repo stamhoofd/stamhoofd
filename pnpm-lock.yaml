@@ -233,18 +233,6 @@ importers:
       '@simplewebauthn/server':
         specifier: 13.3.3
         version: 13.3.3
-      '@stamhoofd/browser-navigation':
-        specifier: workspace:*
-        version: link:packages/browser/navigation
-      '@stamhoofd/common-encoding':
-        specifier: workspace:*
-        version: link:packages/common/encoding
-      '@stamhoofd/common-errors':
-        specifier: workspace:*
-        version: link:packages/common/errors
-      '@stamhoofd/common-networking':
-        specifier: workspace:*
-        version: link:packages/common/networking
       '@xmldom/xmldom':
         specifier: ^0.9.10
         version: 0.9.12

@@ -488,6 +488,7 @@ test.describe('Webshop order modes @webshop-order-modes', () => {
         await expect(page.getByTestId('cart-item-view')).toHaveCount(0);
         await expect(page.getByTestId('checkout-progress').getByRole('button', { name: 'Keuze' })).toBeVisible();
 
+        await expect(page).toHaveURL(/\/checkout\/customer$/);
         await page.reload();
         await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
         await expect(page.getByTestId('cart-item-view')).toHaveCount(0);

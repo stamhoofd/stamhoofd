@@ -100,15 +100,6 @@ export async function buildConfig(options: { name: FrontendApp.WebApp | Frontend
     return {
         mode: process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test' ? 'development' : 'production',
         logLevel: 'warn', // Options are 'info', 'warn', 'error', and 'silent'
-        resolve: {
-            dedupe: [
-                // Linked packages can resolve dependencies from their local node_modules folder.
-                // this can cause type issues because multiple versions of the same package are loaded
-                '@stamhoofd/common-encoding',
-                '@stamhoofd/common-errors',
-                '@stamhoofd/node-database',
-            ],
-        },
         plugins: [
             deployment && privateRoot ? exceptionArtifacts({ privateRoot, release: deployment.release, upload }) : null,
             options.name === FrontendApp.WebApp ? devLifecyclePlugin('dashboard') : options.name === FrontendApp.Webshop ? devLifecyclePlugin('webshop') : null,
