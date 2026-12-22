@@ -45,7 +45,7 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
 
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import { useErrors } from '../errors/useErrors';
 import { useValidation } from '../errors/useValidation';
@@ -66,15 +66,33 @@ const model = defineModel<Date | null>({ default: null });
 
 const errors = useErrors({ validator: props.validator });
 
-const day = ref(model.value?.getDate() ?? null);
+// The day the user picked. It is remembered when the chosen month is shorter, so 31 January → February → March ends on 31 March
+const chosenDay = ref(model.value?.getDate() ?? null);
 const month = ref(model.value ? model.value.getMonth() + 1 : null);
 const year = ref(model.value?.getFullYear() ?? null);
+
+// A day that does not exist in the chosen month is shown and saved as the last day of that month, so the month and year never change by themselves
+const day = computed({
+    get: () => {
+        if (chosenDay.value && month.value && year.value) {
+            return Math.min(chosenDay.value, daysInMonth(year.value, month.value));
+        }
+        return chosenDay.value;
+    },
+    set: (value: number | null) => {
+        chosenDay.value = value;
+    },
+});
 const currentYear = new Date().getFullYear();
 
 useValidation(errors.validator, validate);
 
 watch(() => model.value, (val: Date | null) => {
     if (val) {
+        if (val.getDate() === day.value && val.getMonth() + 1 === month.value && val.getFullYear() === year.value) {
+            // Keep the remembered day when the value is the date that is already shown
+            return;
+        }
         day.value = val.getDate();
         month.value = val.getMonth() + 1;
         year.value = val.getFullYear();
@@ -87,6 +105,11 @@ watch(() => model.value, (val: Date | null) => {
 
 function monthText(month: number) {
     return Formatter.month(month);
+}
+
+function daysInMonth(year: number, month: number) {
+    // UTC, because a local time zone can have skipped the last day of a month
+    return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
 function updateDate() {
