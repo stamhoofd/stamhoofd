@@ -64,7 +64,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | Component                                    | Replaces                                                                                                                                     |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `layout/STView.vue`                          | `<div class="st-view">` + `STNavigationBar` + `<main>` + `STToolbar`                                                                         |
-| `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`                                                                                                           |
+| `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`; `title` and `description` replace `h3.style-title-list` and `p.style-description-small` in a row         |
 | `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                                                                           |
 | `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                                                                           |
 | `navigation/STBackButton.vue`                | `BackButton`, moved from `@stamhoofd/components`                                                                                             |

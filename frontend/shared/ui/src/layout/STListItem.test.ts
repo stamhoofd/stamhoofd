@@ -35,3 +35,26 @@ test('shows the click layer while pressed, and only for rows with the prop', asy
     await nextTick();
     expect(getComputedStyle(row, '::before').opacity).toBe('1');
 });
+
+test('renders the title and description with the classes of the legacy markup, above the default slot', () => {
+    const { container } = render(() => h(STListItem, { title: 'Welpen', description: '24 leden' }, {
+        default: () => h('span', { class: 'extra' }, 'Wachtlijst'),
+    }));
+    const middle = container.querySelector('.st-list-item .middle')!;
+    expect([...middle.children].map(element => `${element.tagName}.${element.className}:${element.textContent?.trim()}`)).toEqual([
+        'H3.style-title-list:Welpen',
+        'P.style-description-small:24 leden',
+        'SPAN.extra:Wachtlijst',
+    ]);
+});
+
+test('renders no title or description without the props', () => {
+    const { container } = render(() => h(STListItem, null, { default: () => 'Welpen' }));
+    expect(container.querySelector('.style-title-list')).toBeNull();
+    expect(container.querySelector('.style-description-small')).toBeNull();
+});
+
+test('does not pass the title on as a tooltip of the row', () => {
+    const { container } = render(() => h(STListItem, { title: 'Welpen' }));
+    expect(container.querySelector('.st-list-item')!.hasAttribute('title')).toBe(false);
+});
