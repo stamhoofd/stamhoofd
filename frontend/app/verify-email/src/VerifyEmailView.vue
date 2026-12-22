@@ -152,7 +152,7 @@ async function retry() {
             await navigateAway();
             return;
         }
-        new Toast($t('%un'), $t('%16')).show();
+        new Toast($t('%un'), 'email').show();
     } catch (e) {
         errorBox.value = new ErrorBox(e as Error);
     }

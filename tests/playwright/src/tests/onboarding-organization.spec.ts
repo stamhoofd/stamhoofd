@@ -251,6 +251,47 @@ test.describe('Onboarding', () => {
         });
     });
 
+    test.describe('registration period', () => {
+        // The clock is pinned in the past, so the session never looks expired to the browser.
+        const cases = [
+            { name: 'second semester in March', now: new Date('2026-03-15T12:00:00Z'), semester: '2' },
+            { name: 'first semester in October', now: new Date('2026-10-15T12:00:00Z'), semester: '1' },
+        ];
+
+        for (const { name, now, semester } of cases) {
+            test(`should preselect the ${name}`, async ({ page, pages }) => {
+                await page.clock.install({ time: now });
+                await page.clock.resume();
+
+                await pages.dashboard.goto();
+                await pages.dashboard.startSignup();
+
+                await (new SignupGeneralPage(page)).completeHappyFlow({
+                    name: 'Vereniging ' + Math.floor(Math.random() * 1000000),
+                    type: 'Jeugd',
+                    city: 'Wetteren',
+                    country: 'BE',
+                });
+
+                await (new SignupAccountPage(page)).completeHappyFlow({
+                    firstName: 'voornaam',
+                    lastName: 'achternaam',
+                    email: 'test@test.be',
+                    password: 'testAbc123456',
+                });
+
+                await (new ConfirmEmailPage(page)).fillCode('111111');
+
+                // Start the member administration onboarding and skip the organization type step
+                await page.getByTestId('onboarding-start-view').locator('.onboarding-option').first().click();
+                await page.getByTestId('save-button').filter({ visible: true }).first().click();
+
+                await page.getByText('Per semester', { exact: true }).click();
+                await expect(page.locator('.st-input-box', { hasText: 'Welk semester?' }).locator('select')).toHaveValue(semester);
+            });
+        }
+    });
+
     test.describe('registerCode', () => {
         test('happy flow', async ({ page }) => {
             const name = 'Vereniging ' + Math.floor(Math.random() * 1000000);

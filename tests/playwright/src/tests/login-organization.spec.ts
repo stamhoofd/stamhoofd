@@ -90,4 +90,31 @@ test.describe('Login', () => {
             organizationName,
         );
     });
+
+    test('shows an error at the password field when the password is empty', async ({ page, pages }) => {
+        await pages.dashboard.goto();
+
+        const searchInput = page.getByTestId('organization-search-input');
+        await searchInput.click();
+        await searchInput.fill(organizationName);
+
+        await page
+            .getByTestId('organization-button')
+            .filter({ hasText: organizationName })
+            .click();
+
+        await page.getByTestId('email-input').fill(email);
+
+        let loginRequests = 0;
+        page.on('request', (request) => {
+            if (new URL(request.url()).pathname.endsWith('/oauth/token')) {
+                loginRequests++;
+            }
+        });
+
+        await page.getByTestId('login-button').click();
+
+        await expect(page.getByTestId('password-box')).toContainText('Vul jouw wachtwoord in');
+        expect(loginRequests).toBe(0);
+    });
 });
