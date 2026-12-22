@@ -26,6 +26,11 @@ it.each([
     ["WHERE a = 'secret\\", 'WHERE a = ?'],
     ["SELECT 1 -- don't\nWHERE a = 'secret'", 'SELECT 1  \nWHERE a = ?'],
     ["SELECT 1 /* don't */ WHERE a = 'secret'", 'SELECT 1   WHERE a = ?'],
+    [
+        "SELECT /*+ MAX_EXECUTION_TIME(5000) */ a WHERE a = 'secret'",
+        'SELECT /*+ MAX_EXECUTION_TIME(5000) */ a WHERE a = ?',
+    ],
+    ["SELECT /*+ SET_VAR(a = 'secret') */ a", 'SELECT   a'],
     ["SELECT `it's` WHERE a = 'secret'", "SELECT `it's` WHERE a = ?"],
     [`JSON_EXTRACT(a, "$.value.name", '$[*]')`, `JSON_EXTRACT(a, "$.value.name", '$[*]')`],
     ["WHERE password = '$2b$10$secret'", 'WHERE password = ?'],

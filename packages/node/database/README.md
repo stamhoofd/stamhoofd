@@ -120,8 +120,10 @@ starts a new trace. `BEGIN`, `COMMIT` and `ROLLBACK` are spans too.
 String literals in the query are replaced by `?`, because raw queries can contain
 values. JSON paths such as `"$.name"` and numbers stay readable, so pass sensitive
 numbers as a parameter. Lists of five or more placeholders are shortened and text
-stops after 10,000 characters. A failed query has the MySQL error code as
-`error.type`. Connection details and error messages are left out.
+stops after 10,000 characters. Comments are left out, except optimizer hints such
+as `MAX_EXECUTION_TIME`. The `error.type` of a failed query is the MySQL or network
+error code, or `execution` when there is none. Connection details and error
+messages are left out.
 Queries from the SQL builder include all their physical table names.
 
 Waiting for a pool connection has no span. When the application enables metrics,
