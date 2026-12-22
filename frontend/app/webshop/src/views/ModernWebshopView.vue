@@ -64,7 +64,7 @@
 
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
 import type { useDismiss, usePopup } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties, NavigationController, ReactiveUrl, useNavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -256,16 +256,15 @@ function getLiveCartItem(product: Product): CartItem {
  * only chosen after the form.
  */
 function checkChosenSeats(item: CartItem) {
-    if (!CheckoutStepsManager.for(checkoutManager).allSeatsChosen) {
-        return;
-    }
     try {
         item.validate(webshop.value, Cart.create({}), { refresh: false, admin: false, validateSeats: true, validateDetails: false });
     } catch (e) {
-        if (!isSimpleError(e) && !isSimpleErrors(e)) {
+        if (!isSimpleError(e)) {
             throw e;
         }
-        item.cartError = e;
+        if (e.code !== 'invalid_seats') {
+            item.cartError = e;
+        }
     }
 }
 
@@ -502,25 +501,21 @@ function onAddEmbeddedItem(cartItem: CartItem, oldItem: CartItem | null, compone
 */
 async function check() {
     try {
-        let validateSeats = true;
-        let validateDetails = true;
         if (webshop.value.orderMode === WebshopOrderMode.Bulk) {
-            // Seats and details are only collected during the checkout
-            validateSeats = false;
-            validateDetails = false;
             cart.value.splitIntoUnits();
-        } else if (webshop.value.orderMode === WebshopOrderMode.Single) {
-            // The form edits the item in the cart, so it can be half filled in. Seats are only chosen after the form.
-            validateSeats = CheckoutStepsManager.for(checkoutManager).allSeatsChosen;
-            validateDetails = false;
-        } else {
+        } else if (webshop.value.orderMode === WebshopOrderMode.Cart) {
             // Combine the units of a cart that was saved in bulk mode again, like adding them to the cart one by one
             const grouped = cart.value.grouped();
             if (grouped.items.length !== cart.value.items.length) {
                 cart.value.items = grouped.items;
             }
         }
-        cart.value.validate(webshopManager.webshop, false, { validateSeats, validateDetails });
+        // Only the items in a cart are always complete. Bulk collects the seats and details during the checkout, and single
+        // edits the item with the form, before the seats are chosen.
+        cart.value.validate(webshopManager.webshop, false, { validateSeats: cartEnabled.value, validateDetails: cartEnabled.value });
+        if (webshop.value.orderMode === WebshopOrderMode.Single) {
+            cart.value.items.forEach(checkChosenSeats);
+        }
     } catch (e) {
         reportBrowserException('browser.webshop.modern_webshop_view', e);
         console.error(e);

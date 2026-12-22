@@ -356,7 +356,8 @@ export class CheckoutStepsManager {
     }
 
     /**
-     * Seats are only checked once every unit has one, before that the visitor still has to choose them
+     * Whether every unit that needs a seat has one. Bulk only checks the seats from then on, before that the seats steps
+     * still have to collect them.
      */
     get allSeatsChosen() {
         return this.$checkoutManager.cart.items.every(i => !i.product.seatingPlanId || i.seats.length === i.amount);

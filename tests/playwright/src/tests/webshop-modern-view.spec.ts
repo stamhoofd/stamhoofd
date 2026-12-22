@@ -565,14 +565,22 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await page.reload();
         await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
 
-        // Someone else takes the chosen seat before this visitor returns to the webshop
-        await TestWebshops.takeFirstSeat(webshop);
+        // The visitor wants one more ticket, but someone else takes the chosen seat before the second one is chosen
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        const amountInput = form.getByTestId('amount-number-input').locator('input');
+        await amountInput.fill('2');
+        await amountInput.press('Tab');
+        await page.reload();
+        await expect(amountInput).toHaveValue(/^2/, { timeout: 15000 });
+        await expect(form.locator('.error-box')).toHaveCount(0);
+        await TestWebshops.takeFirstSeat(webshop);
+        await page.reload();
         await expect(form.locator('.error-box')).toContainText('niet meer beschikbaar', { timeout: 15000 });
 
-        // Another seat can be chosen
+        // Other seats can be chosen
         await form.getByTestId('save-button').click();
         await seatsView.getByTestId('seat-button').nth(1).click();
+        await seatsView.getByTestId('seat-button').nth(2).click();
         await seatsView.getByTestId('confirm-seats-button').click();
         await flow.fillCustomer();
         await expect(page.getByTestId('payment-step')).toBeVisible({ timeout: 15000 });
@@ -584,7 +592,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
 
         const orders = await fetchOrders(webshop.id);
         expect(orders).toHaveLength(1);
-        expect(orders[0].data.cart.items[0].seats.map(s => s.row + s.seat)).toEqual(['A2']);
+        expect(orders[0].data.cart.items[0].seats.map(s => s.row + s.seat)).toEqual(['A2', 'A3']);
 
         // Back in the webshop, the next order starts without the seats of the previous one
         await page.goBack();
