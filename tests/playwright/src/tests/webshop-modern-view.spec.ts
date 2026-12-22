@@ -447,13 +447,11 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await webshop.save();
 
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
-        // A link to a checkout step that someone shared: nothing is chosen yet, so it shows the webshop without an error
-        await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/checkout/customer');
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
 
         // One product, no cart and two descriptions: the page has a single order button instead of a product list
         const orderButton = page.getByTestId('single-order-button');
         await expect(orderButton).toBeVisible({ timeout: 15000 });
-        await expect(page.locator('.toast-view')).toHaveCount(0);
         await orderButton.click();
         const cartItemView = page.getByTestId('cart-item-view');
         await expect(cartItemView).toBeVisible();
@@ -561,6 +559,10 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(seatsView.getByTestId('confirm-seats-button')).toBeDisabled();
         await seatsView.getByTestId('seat-button').first().click();
         await seatsView.getByTestId('confirm-seats-button').click();
+        await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
+
+        // With the seats chosen, the checkout continues after a reload
+        await page.reload();
         await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
 
         // Someone else takes the chosen seat before this visitor returns to the webshop

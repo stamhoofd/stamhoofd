@@ -623,9 +623,8 @@ onMounted(() => {
 });
 
 async function resumeStep(destination: string, animated = true) {
-    // E.g. a link to a checkout step that someone shared: this visitor first has to choose a product and its seats
-    const needsChoice = cart.value.items.length === 0 || !CheckoutStepsManager.for(checkoutManager).allSeatsChosen;
-    if (orderMode.value === WebshopOrderMode.Single && needsChoice) {
+    // E.g. a link to a checkout step that someone shared: this visitor first has to choose the seats
+    if (orderMode.value === WebshopOrderMode.Single && !CheckoutStepsManager.for(checkoutManager).allSeatsChosen) {
         return;
     }
 

@@ -374,7 +374,7 @@ export class CheckoutStepsManager {
 
     /**
      * Reload the webshop and navigate back to where the user can fix the cart.
-     * Bulk: to the details step when it is active, otherwise to the product list. Cart: the cart view. Single: the product view.
+     * Bulk: to the details step when it is active, otherwise to the product list. Cart: the cart view. Single: the webshop itself.
      */
     async handleCartError(error: SimpleError | SimpleErrors, navigate: NavigationActions) {
         await this.$webshopManager.reload();
