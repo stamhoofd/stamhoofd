@@ -591,13 +591,19 @@ async function openMail(selection: TableActionSelection<Organization>) {
 }
 
 async function exportToExcel(selection: TableActionSelection<ObjectType>) {
+    const workbook = getSelectableWorkbook(platform.value);
+    if (!auth.hasAccessForSomeResourceOfType(PermissionsResourceType.OrganizationTags, PermissionLevel.Full)) {
+        // The backend only exports the premises of organizations the user has full access to
+        workbook.sheets = workbook.sheets.filter(sheet => sheet.id !== 'premises');
+    }
+
     await present({
         components: [
             new ComponentWithProperties(NavigationController, {
                 root: AsyncComponent(() => import('@stamhoofd/components/export/ExcelExportView.vue'), {
                     type: ExcelExportType.Organizations,
                     filter: selection.filter,
-                    workbook: getSelectableWorkbook(platform.value),
+                    workbook,
                     configurationId: configurationId.value,
                     title: getExcelTitle(selection),
                 }),
@@ -690,17 +696,17 @@ if (auth.hasPlatformFullAccess()) {
             await chargeOrganizationsSheet.present(selection.filter.filter);
         },
     }));
-
-    actions.push(
-        new AsyncTableAction({
-            name: $t('%Gc'),
-            icon: 'download',
-            priority: 11,
-            groupIndex: 3,
-            handler: async (selection) => {
-                await exportToExcel(selection);
-            },
-        }),
-    );
 }
+
+actions.push(
+    new AsyncTableAction({
+        name: $t('%Gc'),
+        icon: 'download',
+        priority: 11,
+        groupIndex: 3,
+        handler: async (selection) => {
+            await exportToExcel(selection);
+        },
+    }),
+);
 </script>

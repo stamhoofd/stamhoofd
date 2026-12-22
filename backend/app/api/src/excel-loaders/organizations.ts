@@ -1,5 +1,6 @@
 import { ArrayDecoder, field } from '@stamhoofd/common-encoding';
 import type { XlsxTransformerSheet } from '@stamhoofd/excel-writer';
+import type { MemberWithUsersRegistrationsAndGroups } from '@stamhoofd/models';
 import { Group, Member, MemberResponsibilityRecord, Platform } from '@stamhoofd/models';
 import type {
     LimitedFilteredRequest,
@@ -13,10 +14,12 @@ import {
     Organization as OrganizationStruct,
     PaginatedResponse,
 } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { GetOrganizationsEndpoint } from '../endpoints/admin/organizations/GetOrganizationsEndpoint.js';
 import { ExportToExcelEndpoint } from '../endpoints/global/files/ExportToExcelEndpoint.js';
 import { AuthenticatedStructures } from '../helpers/AuthenticatedStructures.js';
+import { Context } from '../helpers/Context.js';
 import { XlsxTransformerColumnHelper } from '../helpers/XlsxTransformerColumnHelper.js';
 
 class MemberResponsibilityRecordWithMember extends MemberResponsibilityRecordStruct {
@@ -298,25 +301,46 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Organizations, {
             responsibilities.map((o) => o.memberId).filter((m) => m !== null),
         );
 
-        const members = await Member.getBlobByIds(...memberIds);
+        const members: MemberWithUsersRegistrationsAndGroups[] = [];
+        for (const member of await Member.getBlobByIds(...memberIds)) {
+            if (await Context.auth.canAccessMember(member, PermissionLevel.Read)) {
+                members.push(member);
+            }
+        }
         const groups = await Group.getByIDs(...groupIds);
         const memberStructs = await AuthenticatedStructures.members(members);
         const groupStructs = await AuthenticatedStructures.groups(groups);
         const platform = await Platform.getSharedStruct();
 
+        // In the app, premises are only visible in the settings of an organization, which require full access
+        const fullAccessTags = Context.auth.getPlatformAccessibleOrganizationTags(
+            PermissionLevel.Full,
+        );
+
         const mappedOrganizations = organizations.results.map((o) => {
             const resp = responsibilities.filter((r) => r.organizationId === o.id);
 
-            const mappedResponsibilities = resp.map((r) => {
+            const mappedResponsibilities = resp.flatMap((r) => {
                 const member = memberStructs.find((m) => m.id === r.memberId);
+                if (!member) {
+                    return [];
+                }
                 const group = groupStructs.find((g) => g.id === r.groupId);
 
-                return MemberResponsibilityRecordWithMember.create({
-                    ...r,
-                    member: member,
-                    group: group ? group : null,
-                });
+                return [
+                    MemberResponsibilityRecordWithMember.create({
+                        ...r,
+                        member: member,
+                        group: group ? group : null,
+                    }),
+                ];
             });
+
+            const canAccessPremises =
+                fullAccessTags === 'all' || o.meta.tags.some((tag) => fullAccessTags.includes(tag));
+            if (o.privateMeta && !canAccessPremises) {
+                o.privateMeta.premises = [];
+            }
 
             // Sort responsibilites by index in platform config
             // and, if the same, sort by order of default age group id if it has a group
