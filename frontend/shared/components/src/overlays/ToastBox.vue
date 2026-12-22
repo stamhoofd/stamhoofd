@@ -1,5 +1,5 @@
 <template>
-    <div class="toast-box" :class="{ withOffset: withOffset }" data-testid="toast-box">
+    <div class="toast-box" :class="{ withOffset: withOffset }" data-testid="toast-box" aria-live="polite">
         <transition-group name="move" tag="div">
             <div
                 v-for="(component, index) in components"
@@ -24,8 +24,8 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ToastView from './ToastView.vue';
 
 /**
- * This component will automatically show the root if we have a valid token. If the user logs out, we'll automatically show the login view
-*/
+ * Stacks the toasts that are shown with the Toast class in the corner of the window.
+ */
 
 // Cast away UnwrapRef so the array elements keep their ComponentWithProperties type
 const components = ref<ComponentWithProperties[]>([]) as unknown as Ref<ComponentWithProperties[]>;

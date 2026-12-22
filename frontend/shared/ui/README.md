@@ -157,7 +157,7 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
 - [Feedback/STToast](http://localhost:6006/?path=/docs/feedback-sttoast--docs) is what `ToastView` renders for a
   `Toast`. Keep showing toasts with `Toast.success(…).show()`: the class, its queue (`ToastBox`), the timer and the
   position stay in the apps. The legacy icon classes of a `Toast` map to props: `green`, `red` and `yellow` to
-  `variant`, `spinner` to `loading`, and the icon name to `icon`. Screen readers announce a toast (`role="alert"` for
+  `variant`, `spinner` to `loading`, and the icon name to `icon`. A toast is a live region for screen readers (`role="alert"` for
   errors, `role="status"` for the others), and the keyboard reaches its button and a close button.
 - [Overlays/STTooltip](http://localhost:6006/?path=/docs/overlays-sttooltip--docs) is what `v-tooltip` shows. Keep
   using the directive: it now also shows the tooltip while the element has keyboard focus, and hides it on Escape.

@@ -8,57 +8,77 @@ import Tooltip from '../overlays/Tooltip.vue';
 type TooltipElement = HTMLElement & {
     $tooltipDisplayedComponent: null | ComponentWithProperties;
     $tooltipBindingValue: Ref<string> | undefined;
+    $tooltipHoverTimer: number | undefined;
 };
 
 /** How long the mouse rests on an element before its tooltip shows. */
 const hoverDelay = 200;
 
+/** A focus this soon after a press on the element comes from the mouse, also where :focus-visible matches (inputs). */
+const pointerFocusDelay = 500;
+
 let lastId = 0;
 
 function show(el: TooltipElement) {
-    if (el.$tooltipDisplayedComponent || !el.$tooltipBindingValue?.value || typeof el.$tooltipBindingValue.value !== 'string') {
+    if (el.$tooltipDisplayedComponent || !el.isConnected || !el.$tooltipBindingValue?.value || typeof el.$tooltipBindingValue.value !== 'string') {
         return;
     }
 
     const rect = el.getBoundingClientRect();
     const id = 'tooltip-' + (++lastId);
+    const describes = !el.hasAttribute('aria-describedby');
 
-    el.$tooltipDisplayedComponent = new ComponentWithProperties(Tooltip, {
+    const component = new ComponentWithProperties(Tooltip, {
         id,
         text: el.$tooltipBindingValue,
         x: rect.left,
         y: rect.bottom,
         wrapHeight: rect.height,
+        // The directive can hide the tooltip before the modal stack has mounted it
+        isCancelled: () => el.$tooltipDisplayedComponent !== component,
+        // The tooltip also hides itself, on a click, scroll or Escape
+        onHide: () => {
+            if (describes && el.getAttribute('aria-describedby') === id) {
+                el.removeAttribute('aria-describedby');
+            }
+            if (el.$tooltipDisplayedComponent === component) {
+                el.$tooltipDisplayedComponent = null;
+            }
+        },
     });
+    el.$tooltipDisplayedComponent = component;
 
     // Screen readers read the tooltip as the description of the element
-    if (!el.hasAttribute('aria-describedby')) {
+    if (describes) {
         el.setAttribute('aria-describedby', id);
     }
 
     ModalStackEventBus.sendEvent('present', {
         components: [
-            el.$tooltipDisplayedComponent,
+            component,
         ],
         modalDisplayStyle: 'overlay',
     }).catch(reportCaughtException('browser.application.event_listener'));
 }
 
 function hide(el: TooltipElement) {
-    if (el.$tooltipDisplayedComponent) {
-        if (el.$tooltipDisplayedComponent.vnode) {
-            try {
-                (el.$tooltipDisplayedComponent.componentInstance() as any)?.hide();
-            } catch (e) {
-                // Ignore
-                console.error(e);
+    const component = el.$tooltipDisplayedComponent;
+    el.$tooltipDisplayedComponent = null;
+
+    if (component) {
+        try {
+            const instance = component.vnode ? component.componentInstance() as { hide?: () => void } | null : null;
+            if (instance?.hide) {
+                instance.hide();
+            } else {
+                // Not mounted yet: it hides itself on mount (isCancelled)
+                (component.properties as { onHide?: () => void }).onHide?.();
             }
-        }
-        if (el.getAttribute('aria-describedby')?.startsWith('tooltip-')) {
-            el.removeAttribute('aria-describedby');
+        } catch (e) {
+            // Ignore
+            console.error(e);
         }
     }
-    el.$tooltipDisplayedComponent = null;
 }
 
 /**
@@ -69,6 +89,7 @@ const TooltipDirective: ObjectDirective<TooltipElement, string | null | undefine
     beforeMount(el, binding) {
         let isMouseHover = false;
         let hasFocus = false;
+        let lastPointerDown = 0;
         el.$tooltipDisplayedComponent = el.$tooltipDisplayedComponent ?? null;
 
         if ('ontouchstart' in window) {
@@ -86,7 +107,8 @@ const TooltipDirective: ObjectDirective<TooltipElement, string | null | undefine
                 if (!isMouseHover) {
                     isMouseHover = true;
 
-                    setTimeout(() => {
+                    window.clearTimeout(el.$tooltipHoverTimer);
+                    el.$tooltipHoverTimer = window.setTimeout(() => {
                         if (isMouseHover) {
                             show(el);
                         }
@@ -99,6 +121,7 @@ const TooltipDirective: ObjectDirective<TooltipElement, string | null | undefine
             'mouseleave',
             () => {
                 isMouseHover = false;
+                window.clearTimeout(el.$tooltipHoverTimer);
 
                 if (!hasFocus) {
                     hide(el);
@@ -106,12 +129,19 @@ const TooltipDirective: ObjectDirective<TooltipElement, string | null | undefine
             },
             { passive: true },
         );
+        el.addEventListener(
+            'pointerdown',
+            () => {
+                lastPointerDown = Date.now();
+            },
+            { passive: true },
+        );
 
-        // Only for the keyboard: a click also focuses a button, and already shows the tooltip through the mouse
+        // Only for the keyboard: a click also focuses the element, and already shows the tooltip through the mouse
         el.addEventListener(
             'focusin',
             (event) => {
-                if (event.target instanceof Element && event.target.matches(':focus-visible')) {
+                if (Date.now() - lastPointerDown > pointerFocusDelay && event.target instanceof Element && event.target.matches(':focus-visible')) {
                     hasFocus = true;
                     show(el);
                 }
@@ -124,6 +154,17 @@ const TooltipDirective: ObjectDirective<TooltipElement, string | null | undefine
                 hasFocus = false;
 
                 if (!isMouseHover) {
+                    hide(el);
+                }
+            },
+            { passive: true },
+        );
+
+        // Using the element with the keyboard hides the tooltip, as a click does: it would cover what opens
+        el.addEventListener(
+            'keydown',
+            (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
                     hide(el);
                 }
             },
@@ -142,6 +183,7 @@ const TooltipDirective: ObjectDirective<TooltipElement, string | null | undefine
     },
 
     unmounted(el) {
+        window.clearTimeout(el.$tooltipHoverTimer);
         hide(el);
     },
 };

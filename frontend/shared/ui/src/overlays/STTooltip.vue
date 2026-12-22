@@ -1,6 +1,6 @@
 <template>
     <div ref="tooltip" class="st-tooltip" role="tooltip" :style="style">
-        <span>{{ label }}</span>
+        {{ label }}
     </div>
 </template>
 
@@ -10,7 +10,10 @@ import { computed, onMounted, ref, useTemplateRef } from 'vue';
 const props = defineProps<{
     /** Translated text. */
     label: string;
-    /** Where the tooltip starts, in pixels from the left of the window: the left of its element, or the mouse. */
+    /**
+     * Where the tooltip starts, in pixels from the left of the window: the left of its element, or the mouse.
+     * The tooltip takes its place once, when it shows: it does not follow later changes of its position or text.
+     */
     x: number;
     /** Where the tooltip starts, in pixels from the top of the window: the bottom of its element, or just below the mouse. */
     y: number;
@@ -113,10 +116,5 @@ onMounted(() => {
     --color-current-background: #{$color-background-shade-darker};
     --color-current-background-shade: #{$color-background-shade-darker-darker};
     --color-current-background-shade-darker: #{$color-border};
-
-    > span {
-        display: inline-block;
-        vertical-align: middle;
-    }
 }
 </style>

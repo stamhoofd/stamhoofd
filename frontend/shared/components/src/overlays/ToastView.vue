@@ -15,7 +15,7 @@
             @mousedown.prevent
         >
             <template v-if="toast.button" #actions>
-                <!-- increase-click-area: STButton has no prop yet for the larger click area of a text button -->
+                <!-- increase-click-area: STButton has no prop yet for the larger click area of a text button (STA-1905) -->
                 <STButton
                     ref="button"
                     class="increase-click-area"
@@ -64,7 +64,7 @@ const button = useTemplateRef('button');
 const variants = { green: 'success', red: 'error', yellow: 'warning' } as const;
 
 /** Icon colors that have no variant: those toasts stay neutral, with their icon in the primary color. */
-const neutralColors = ['primary', 'gray', 'dark'];
+const neutralColors = ['primary', 'gray'];
 
 /**
  * A Toast describes its look with the classes of a legacy icon, such as 'success green' or 'wand theme-secundary':

@@ -100,6 +100,21 @@ test('a button with a link is a link that downloads', () => {
     expect(link.getAttribute('download')).toBe('leden.xlsx');
 });
 
+test('with forceButtonClick, a click anywhere on the toast follows the link of the button once', async () => {
+    const action = vi.fn();
+    const { screen, pop } = renderToast(new Toast('Je bestand is klaar', 'download').setButton(new ToastButton('Downloaden', action).setHref('#bestand')).setForceButtonClick().setHide(null));
+    const followed = vi.fn();
+    screen.getByRole('link', { name: 'Downloaden' }).element().addEventListener('click', followed);
+
+    await screen.getByText('Je bestand is klaar').click();
+
+    expect(followed).toHaveBeenCalledTimes(1);
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(pop).toHaveBeenCalledTimes(1);
+    expect(location.hash).toBe('#bestand');
+    history.replaceState(null, '', location.pathname + location.search);
+});
+
 test('the keyboard reaches the button and a close button that closes without the action of the toast', async () => {
     const action = vi.fn();
     const buttonAction = vi.fn();
