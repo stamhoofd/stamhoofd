@@ -8,6 +8,7 @@ import {
     MFAToken,
     PasswordToken,
     Platform,
+    RateLimiter,
     Token,
     User,
     WebauthnCredential,
@@ -50,6 +51,67 @@ type Body =
     | MFAGrantStruct;
 type ResponseBody = TokenStruct;
 
+/**
+ * Counts every attempt, also a successful one: this is what bounds the password hashing
+ * work an anonymous caller can trigger. Loose, because a club shares one address.
+ */
+export const passwordLoginIPLimiter = new RateLimiter({
+    limits: [
+        {
+            limit: 60,
+            duration: 60 * 1000,
+        },
+        {
+            limit: 300,
+            duration: 15 * 60 * 1000,
+        },
+    ],
+});
+
+/**
+ * A botnet has a fresh IP budget per address, so cap guesses per account too. Only failed
+ * attempts count, but once the limit is reached a correct password is refused as well:
+ * letting it through would give no protection against guessing.
+ *
+ * Keyed on the lowercased username, never on the account or the organization: a limit that
+ * only hits existing accounts would tell an attacker which addresses have one, and a budget per
+ * organization would multiply the guesses against an account that can sign in on every
+ * organization. See {@link PASSWORD_LOGIN_USERNAME_PATTERN} for why lowercasing is enough.
+ */
+export const passwordLoginUsernameLimiter = new RateLimiter({
+    limits: [
+        {
+            limit: 10,
+            duration: 5 * 60 * 1000,
+        },
+        {
+            limit: 30,
+            duration: 60 * 60 * 1000,
+        },
+        {
+            limit: 40,
+            duration: 12 * 60 * 60 * 1000,
+        },
+    ],
+});
+
+/**
+ * Printable ASCII without spaces, the only usernames password login accepts. At most 255
+ * characters, the size of users.email, because the username is kept as a key in memory.
+ *
+ * users.email is compared case and accent insensitively, so MySQL finds the same account for
+ * many spellings (accents, ignored characters, trailing spaces), and each spelling would get its
+ * own budget in {@link passwordLoginUsernameLimiter}. Within these characters MySQL only treats
+ * upper and lower case as equal, so the lowercased username is a safe key. Do not widen this
+ * without the test that checks it against MySQL.
+ */
+export const PASSWORD_LOGIN_USERNAME_PATTERN = /^[\x21-\x7E]{1,255}$/;
+
+/**
+ * The amount of password checks that are running per account key.
+ */
+const pendingPasswordLogins = new Map<string, number>();
+
 export class CreateTokenEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     protected bodyDecoder = CreateTokenStruct;
 
@@ -71,8 +133,6 @@ export class CreateTokenEndpoint extends Endpoint<Params, Query, Body, ResponseB
         // - add random delay here, increased by the amount of failed attempts (used to slow down). Also on a successfull comparison!
         // - add required CAPTCHA after x failed attempts for a given username (no matter if the username exists or not)
         // - if, even after the CAPTCHAs, the account reaches a given count of failed attempts, the account should be locked out for an hour or even a day (only login endpoint)
-        // - check if not multiple attempts for the same username are started in parallel
-        // - Limit the amount of failed attemps by IP (will only make it a bit harder)
         // - Detect attacks on random accounts (using email list + most used passwords) and temorary require CAPTCHA on all accounts
         const organization = await Context.setOptionalOrganizationScope({
             willAuthenticate: false,
@@ -119,6 +179,24 @@ export class CreateTokenEndpoint extends Endpoint<Params, Query, Body, ResponseB
             }
 
             case 'password': {
+                passwordLoginIPLimiter.track(request.request.getIP());
+
+                const errBody = {
+                    code: 'invalid_username_or_password',
+                    message: 'Invalid username or password',
+                    human: $t('%D9'),
+                    statusCode: 400,
+                };
+
+                if (
+                    !PASSWORD_LOGIN_USERNAME_PATTERN.test(request.body.username) ||
+                    !request.body.username.includes('@')
+                ) {
+                    // Same answer as a wrong password, whether or not MySQL would have found
+                    // an account for this spelling
+                    throw new SimpleError(errBody);
+                }
+
                 if (STAMHOOFD.userMode === 'platform') {
                     const platform = await Platform.getSharedPrivateStruct();
                     const config = platform.config.loginMethods.get(LoginMethod.Password);
@@ -141,21 +219,33 @@ export class CreateTokenEndpoint extends Endpoint<Params, Query, Body, ResponseB
                     }
                 }
 
-                const user = await User.login(
-                    organization?.id ?? null,
-                    request.body.username,
-                    request.body.password,
-                );
+                const accountKey = request.body.username.toLowerCase();
 
-                const errBody = {
-                    code: 'invalid_username_or_password',
-                    message: 'Invalid username or password',
-                    human: $t('%D9'),
-                    statusCode: 400,
-                };
+                // Attempts that are still verifying a password count towards the limit too,
+                // otherwise parallel guesses all pass the check before the first failure is
+                // counted
+                const pending = pendingPasswordLogins.get(accountKey) ?? 0;
+                passwordLoginUsernameLimiter.check(accountKey, pending + 1);
+                pendingPasswordLogins.set(accountKey, pending + 1);
+
+                let user: User | undefined;
+                try {
+                    user = await User.login(
+                        organization?.id ?? null,
+                        request.body.username,
+                        request.body.password,
+                    );
+                } finally {
+                    const remaining = (pendingPasswordLogins.get(accountKey) ?? 1) - 1;
+                    if (remaining > 0) {
+                        pendingPasswordLogins.set(accountKey, remaining);
+                    } else {
+                        pendingPasswordLogins.delete(accountKey);
+                    }
+                }
 
                 if (!user) {
-                    // TODO: increase counter
+                    passwordLoginUsernameLimiter.track(accountKey);
                     throw new SimpleError(errBody);
                 }
 
