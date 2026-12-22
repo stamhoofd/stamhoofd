@@ -199,8 +199,9 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
             if (request.url === '/refused') {
                 throw new SimpleError({
                     code: 'invalid_field',
-                    message: 'The name is required',
+                    message: 'private-message with a value from the request',
                     human: 'private-translated-text',
+                    field: 'name',
                     statusCode: 400,
                 });
             }
@@ -230,7 +231,7 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
                 attributes: {
                     'http.response.status_code': 400,
                     code: 'invalid_field',
-                    message: 'The name is required',
+                    field: 'name',
                 },
             },
             {
@@ -239,11 +240,12 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
                 attributes: {
                     'http.response.status_code': 401,
                     code: 'expired_access_token',
-                    message: 'The access token is expired',
                 },
             },
         ]);
+        // Messages can hold user data, so only the code and field are logged.
         expect(JSON.stringify(emit.mock.calls)).not.toContain('private-');
+        expect(JSON.stringify(emit.mock.calls)).not.toContain('message');
     } finally {
         stderr.mockRestore();
         server.closeAllConnections();
@@ -312,10 +314,10 @@ it('writes failed request bodies to stderr with secrets masked and skips expecte
             .poll(written)
             .toContain('Request body was not JSON "first\\nhttp.request.id=1 forged"\n');
 
-        expect(
-            (await post('/long', JSON.stringify('x'.repeat(200_000)), 'application/json')).status,
-        ).toBe(400);
-        await expect.poll(written).toContain('… (truncated, 200002 characters)\n');
+        // A long body without any keyword is masked quickly.
+        const long = 'a'.repeat(90_000);
+        expect((await post('/long', long, 'text/plain')).status).toBe(400);
+        await expect.poll(written).toContain(`Request body was not JSON "${long}"\n`);
 
         // A body that cannot be parsed still has its secrets masked.
         const broken = '{"email":"kept","password":"hidden-7"';
@@ -331,8 +333,17 @@ it('writes failed request bodies to stderr with secrets masked and skips expecte
             .poll(written)
             .toContain('Request body was not JSON "user=kept&password=*******&x=1"\n');
 
-        expect((await post('/huge', 'x'.repeat(1_000_001), 'application/json')).status).toBe(400);
-        await expect.poll(written).toContain('Request body not logged (1000001 bytes)\n');
+        // A larger body is not read at all.
+        const beforeHuge = written();
+        expect((await post('/huge', 'x'.repeat(100_001), 'application/json')).status).toBe(400);
+        await expect.poll(written).toContain('Request body was <body too long>\n');
+        expect(written().slice(beforeHuge.length)).not.toContain('xxx');
+
+        // A request without a body gets no body line.
+        const beforeGet = written();
+        expect((await fetch(`${url}/get`)).status).toBe(400);
+        await expect.poll(written).toContain('Request failed: GET "/get"');
+        expect(written().slice(beforeGet.length)).not.toContain('Request body');
 
         const before = written();
         expect((await post('/upload', 'binary', 'Multipart/Form-Data; boundary=x')).status).toBe(
@@ -346,7 +357,7 @@ it('writes failed request bodies to stderr with secrets masked and skips expecte
         ]) {
             expect((await post(`/refused/${code}`, json, 'application/json')).status).toBe(400);
         }
-        await expect.poll(() => emit.mock.calls.length).toBe(12);
+        await expect.poll(() => emit.mock.calls.length).toBe(13);
         expect(written().slice(before.length)).toContain('Request failed: POST "/upload"');
         expect(written().slice(before.length)).not.toContain('Request body');
         expect(written().slice(before.length)).not.toContain('/refused/');
@@ -439,6 +450,49 @@ it('keeps the wrapRun context while the router handles an error and writes the r
         expect(seen).toEqual({ thrown: 'failed', error: 'request', write: 'request' });
         expect(storage.getStore()).toBeUndefined();
     } finally {
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+});
+
+it('tells every middleware once how the response ended, with the status that was sent', async () => {
+    const ended: unknown[] = [];
+    const router = new RouterServer(new Router());
+    router.addRequestMiddleware({
+        onHttpRequestStart(incoming) {
+            if (incoming.url === '/v1/start-fails') throw new Error('start failed');
+        },
+        onHttpResponseEnd() {
+            throw new Error('end hook failed');
+        },
+    });
+    router.addRequestMiddleware({
+        onHttpResponseEnd(incoming, _responseWriter, outcome) {
+            ended.push({ url: incoming.url, ...outcome });
+        },
+    });
+    const server = createServer(router.requestListener.bind(router)).listen(0, '127.0.0.1');
+    const parse = vi.spyOn(Request, 'fromHttp');
+    try {
+        await once(server, 'listening');
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
+        const url = `http://127.0.0.1:${address.port}/v1`;
+        expect((await fetch(`${url}/missing`)).status).toBe(404);
+        expect((await fetch(`${url}/start-fails`)).status).toBe(500);
+        parse.mockImplementationOnce(() => {
+            throw new Error('unreadable');
+        });
+        expect((await fetch(`${url}/unreadable`)).status).toBe(400);
+        await expect.poll(() => ended.length).toBe(3);
+        // A failing hook does not stop the next middleware, and each request is reported once.
+        expect(ended).toEqual([
+            { url: '/v1/missing', status: 404, aborted: false },
+            { url: '/v1/start-fails', status: 500, aborted: false },
+            { url: '/v1/unreadable', status: 400, aborted: false },
+        ]);
+    } finally {
+        parse.mockRestore();
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));
     }

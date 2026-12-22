@@ -3,12 +3,14 @@ import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { Request } from '@stamhoofd/node-endpoints';
 
 const secretKey = /password|secret|token|key|signature|^code$/i;
-/** The same keys inside text that could not be parsed, as `"key":"value"` or `key=value`. */
+/**
+ * The same keys inside text that could not be parsed, as `"key":"value"` or `key=value`.
+ * The parts around the keyword are bounded, so the pattern stays fast on long text.
+ */
 const secretInText =
-    /("?[\w.-]*(?:password|secret|token|key|signature|\bcode)[\w.-]*"?\s*[:=]\s*)("(?:[^"\\]|\\.)*"?|[^&\s,}]*)/gi;
-const maxLoggedBodyLength = 100_000;
-/** Larger bodies are not read for logging, so a failed request cannot fill the memory. */
-const maxReadBodyBytes = 1_000_000;
+    /("?[\w.-]{0,40}(?:password|secret|token|key|signature|\bcode)[\w.-]{0,40}"?\s{0,5}[:=]\s{0,5})("(?:[^"\\]|\\.)*"?|[^&\s,}]*)/gi;
+/** A larger body is not read, masked or written: it would cost too much memory and time. */
+const maxBodyBytes = 100_000;
 const routineRefusals = [
     'expired_access_token',
     'unknown_domain',
@@ -48,11 +50,6 @@ function parseBody(text: string, contentType: string): unknown {
     }
 }
 
-function truncate(text: string): string {
-    if (text.length <= maxLoggedBodyLength) return text;
-    return `${text.slice(0, maxLoggedBodyLength)}… (truncated, ${text.length} characters)`;
-}
-
 /**
  * Writes the failed request to stderr only: the query and body can contain personal
  * data, so they stay on the server and are not sent to the remote log collector.
@@ -73,18 +70,20 @@ export function writeFailedRequest(request: Request, error: Error, prefix: strin
     if (Object.keys(request.query).length) {
         const query: Record<string, unknown> = { ...request.query };
         maskSecrets(query);
-        lines.push(`${prefix} Request query was ${truncate(JSON.stringify(query))}`);
+        lines.push(`${prefix} Request query was ${JSON.stringify(query)}`);
     }
     process.stderr.write(lines.join('\n') + '\n');
 
     const contentType = (request.headers['content-type'] ?? '').toLowerCase();
     // File uploads are binary and can be large.
     if (contentType.includes('multipart/')) return;
-    const length = Number(request.headers['content-length']);
-    if (!(length <= maxReadBodyBytes)) {
-        process.stderr.write(
-            `${prefix} Request body not logged (${Number.isNaN(length) ? 'unknown' : length} bytes)\n`,
-        );
+    const length = request.headers['content-length'];
+    if (length === undefined && request.headers['transfer-encoding'] === undefined) {
+        // No body was sent.
+        return;
+    }
+    if (!(Number(length) <= maxBodyBytes)) {
+        process.stderr.write(`${prefix} Request body was <body too long>\n`);
         return;
     }
     let body: Promise<string>;
@@ -97,13 +96,12 @@ export function writeFailedRequest(request: Request, error: Error, prefix: strin
         if (!text) return;
         const parsed = parseBody(text, contentType);
         if (parsed === undefined) {
-            process.stderr.write(
-                `${prefix} Request body was not JSON ${truncate(JSON.stringify(text.replace(secretInText, '$1*******')))}\n`,
-            );
+            const masked = text.replace(secretInText, '$1*******');
+            process.stderr.write(`${prefix} Request body was not JSON ${JSON.stringify(masked)}\n`);
             return;
         }
         maskSecrets(parsed);
-        process.stderr.write(`${prefix} Request body was ${truncate(JSON.stringify(parsed))}\n`);
+        process.stderr.write(`${prefix} Request body was ${JSON.stringify(parsed)}\n`);
     }).catch(() => {
         // The body could not be read, so there is nothing to log.
     });

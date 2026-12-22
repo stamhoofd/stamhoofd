@@ -57,7 +57,7 @@ function reportResponseFailure({
 
 /**
  * Returns the endpoint class name captured on the Node response before decoding.
- * Available after route selection even if decoding fails or no request wrapper is installed.
+ * Available after route selection, even if decoding fails.
  */
 export function matchedEndpointName(response: http.ServerResponse): string | undefined {
     return matchedEndpoints.get(response);
@@ -259,8 +259,10 @@ export class RouterServer {
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 };
                 if (parsingIncomingRequest) {
+                    res.statusCode = 400;
                     logger.emit({ ...failure, severityNumber: SeverityNumber.WARN });
                 } else {
+                    res.statusCode = 500;
                     void reportException({
                         error,
                         boundary: 'backend.request.start_middleware',

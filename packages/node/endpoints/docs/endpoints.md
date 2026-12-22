@@ -46,7 +46,7 @@ Use `handleResponse` to set a header or change the reply. If encoding or writing
 
 A middleware that needs the arrival time, such as request tracing, records it in `onHttpRequestStart`, enters its context in `wrapRun` and finishes in `onHttpResponseEnd`.
 
-When observing completion, `matchedEndpointName(responseWriter)` reads the same class name from the Node response, including with no wrapper installed. It returns `undefined` if no endpoint matched.
+When observing completion, `matchedEndpointName(responseWriter)` reads the same class name from the Node response. It returns `undefined` if no endpoint matched.
 
 ---
 

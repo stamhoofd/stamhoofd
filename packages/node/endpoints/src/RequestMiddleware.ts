@@ -33,6 +33,7 @@ export interface RequestMiddleware {
     /**
      * Runs as soon as an endpoint is chosen, before its query and body are decoded.
      * `endpointName` is the endpoint's class name. Not called when no endpoint matches.
+     * TestServer skips this hook.
      */
     handleRouteMatch?(request: Request, endpointName: string): void;
     /** Runs after a matching endpoint has decoded the request and before its handler. */

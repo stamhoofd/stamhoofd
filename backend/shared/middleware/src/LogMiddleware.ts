@@ -18,11 +18,11 @@ type RequestLog = {
     /** What identifies the request on its logs and span: its id and client address. */
     attributes: Record<string, string | number>;
     /**
-     * Why the request failed. An expected error gives its code and message, which are written
-     * by us. An unexpected error only gives its type and source location: its message can
-     * hold user data and goes to the exception report.
+     * Why the request failed. An expected error gives its code and field. An unexpected
+     * error gives its type and source location. Messages are never included: they can hold
+     * user data.
      */
-    failure?: Partial<ReturnType<typeof errorDiagnostics>> & { message?: string };
+    failure?: Partial<ReturnType<typeof errorDiagnostics>> & { field?: string };
     /** The request was refused for a reason that happens all the time, such as an expired session. */
     routine?: boolean;
 };
@@ -71,7 +71,7 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         current.routine = isRoutineRefusal(error);
         if (isSimpleError(error) || isSimpleErrors(error)) {
             const first = isSimpleError(error) ? error : error.errors[0];
-            current.failure = { code: first?.code, message: first?.message.slice(0, 500) };
+            current.failure = { code: first?.code, field: first?.field };
         } else {
             current.failure = errorDiagnostics(error);
         }
