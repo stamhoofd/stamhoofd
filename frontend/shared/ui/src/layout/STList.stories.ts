@@ -1,20 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
+import { IllustrationListExample } from '../../tests/illustrationListExample.ts';
 import STIcon from '../typography/STIcon.vue';
 import STSecondaryText from '../typography/STSecondaryText.vue';
 import STList from './STList.vue';
 import STListItem from './STListItem.vue';
 import STListItemArrow from './STListItemArrow.vue';
 import STListItemTitle from './STListItemTitle.vue';
-
-/** A fictional illustration, like the ones in @stamhoofd/assets. */
-function sampleIllustration(shape: string) {
-    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#0053ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${shape}</svg>`);
-}
-
-const groupIllustration = sampleIllustration('<circle cx="22" cy="22" r="9"/><circle cx="44" cy="26" r="7"/><path d="M6 54c0-10 7-16 16-16s16 6 16 16M40 40c9-2 18 3 18 14"/>');
-const paymentIllustration = sampleIllustration('<rect x="6" y="14" width="52" height="36" rx="6"/><path d="M6 26h52M16 40h12"/>');
-const emailIllustration = sampleIllustration('<rect x="6" y="14" width="52" height="36" rx="6"/><path d="m8 18 24 18 24-18"/>');
 
 const meta = {
     title: 'Layout/STList',
@@ -90,36 +82,9 @@ export const Draggable: Story = {
 };
 
 /**
- * An overview of settings or choices. The illustration variant shows the images in the left slot at 32 px; center them
- * with `leftAlign="center"` on the rows. Replaces the `illustration-list` class.
+ * An overview of settings or choices, with an `STIllustration` in the left slot; center it with `leftAlign="center"`
+ * on the rows. Replaces the `illustration-list` class with an `<img>` in the rows.
  */
 export const Illustration: Story = {
-    args: {
-        variant: 'illustration',
-    },
-    render: args => ({
-        components: { STList, STListItem, STListItemArrow, STListItemTitle, STSecondaryText },
-        setup: () => ({ args, groupIllustration, paymentIllustration, emailIllustration }),
-        template: `
-            <STList v-bind="args">
-                <STListItem :selectable="true" left-align="center">
-                    <template #left><img :src="groupIllustration" alt=""></template>
-                    <STListItemTitle :level="2" title="Inschrijvingsgroepen" />
-                    <STSecondaryText label="Leeftijdsgroepen, activiteiten en wachtlijsten" />
-                    <template #right><STListItemArrow /></template>
-                </STListItem>
-                <STListItem :selectable="true" left-align="center">
-                    <template #left><img :src="paymentIllustration" alt=""></template>
-                    <STListItemTitle :level="2" title="Betaalmethodes" />
-                    <STSecondaryText label="Overschrijvingen en online betalingen" />
-                    <template #right><STListItemArrow /></template>
-                </STListItem>
-                <STListItem :selectable="true" left-align="center">
-                    <template #left><img :src="emailIllustration" alt=""></template>
-                    <STListItemTitle :level="2" title="E-mailadressen" />
-                    <STSecondaryText label="De adressen waarmee je vereniging e-mails verstuurt, en waar antwoorden van leden en ouders toekomen" />
-                    <template #right><STListItemArrow /></template>
-                </STListItem>
-            </STList>`,
-    }),
+    render: () => IllustrationListExample,
 };

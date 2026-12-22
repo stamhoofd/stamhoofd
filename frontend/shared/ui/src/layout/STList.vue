@@ -1,13 +1,13 @@
 <template>
-    <SortableList v-if="draggable" :list="listModel" :item-key="itemKey" tag="div" class="st-list" :class="[variantClass, {'is-dragging': isDrag}]" :options="options" @start="onStart" @end="onEnd" @update="onUpdate">
+    <SortableList v-if="draggable" :list="listModel" :item-key="itemKey" tag="div" class="st-list" :class="{'is-dragging': isDrag}" :options="options" @start="onStart" @end="onEnd" @update="onUpdate">
         <template #item="{element, index}">
             <slot name="item" v-bind="{item: element as T, index}" />
         </template>
     </SortableList>
-    <TransitionGroup v-else-if="withAnimation" tag="div" name="list" class="st-list" :class="variantClass">
+    <TransitionGroup v-else-if="withAnimation" tag="div" name="list" class="st-list">
         <slot />
     </TransitionGroup>
-    <div v-else class="st-list" :class="variantClass">
+    <div v-else class="st-list">
         <slot />
     </div>
 </template>
@@ -26,8 +26,6 @@ const props = withDefaults(
         group?: string;
         withAnimation?: boolean;
         itemKey?: string | ((item: T) => string | number | symbol);
-        /** Illustration shows every image in its rows as a 32 px illustration, for an overview of settings or choices. Put the illustration in the left slot. */
-        variant?: 'default' | 'illustration';
     }>(),
     // default values
     {
@@ -35,12 +33,8 @@ const props = withDefaults(
         group: undefined,
         withAnimation: false,
         itemKey: 'id',
-        variant: 'default',
     },
 );
-
-// The class of @stamhoofd/scss, so existing styles keep working
-const variantClass = computed(() => props.variant === 'illustration' ? 'illustration-list' : undefined);
 
 const listModel = defineModel<T[]>({ default: () => [] });
 
