@@ -231,13 +231,18 @@ describe('Endpoint.PatchWebshopTicketsEndpoint', () => {
         scannedAt.setMilliseconds(0);
 
         await patchTickets({ webshop, user, patches: [scanPatch(ticket, { scannedAt })] });
+        await Ticket.update().set('updatedAt', ticket.updatedAt).where('id', ticket.id).update();
         const response = await patchTickets({
             webshop,
             user,
             patches: [scanPatch(ticket, { scannedAt })],
         });
 
-        expect(response.body).toEqual([expect.objectContaining({ id: ticket.id, scannedAt })]);
+        // The updatedAt is not moved either, because devices use it to decide which version is the latest
+        expect(response.body).toEqual([
+            expect.objectContaining({ id: ticket.id, scannedAt, updatedAt: ticket.updatedAt }),
+        ]);
+        expect((await Ticket.getByID(ticket.id))!.updatedAt).toEqual(ticket.updatedAt);
     });
 
     test('rejects tickets of another webshop, but still saves the other scans of the request', async () => {

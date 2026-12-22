@@ -79,7 +79,12 @@ export class PatchWebshopTicketsEndpoint extends Endpoint<Params, Query, Body, R
                 model.scannedBy = patch.scannedBy;
             }
 
-            await model.save();
+            const storedUpdatedAt = model.updatedAt;
+            if (!(await model.save())) {
+                // Nothing changed, but save() already moved updatedAt. Return the stored one, because devices ignore
+                // versions with an older updatedAt.
+                model.updatedAt = storedUpdatedAt;
+            }
 
             tickets.push(model);
         }
