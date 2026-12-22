@@ -1,6 +1,6 @@
 <template>
     <STInputBox :title="title" error-fields="iban" :error-box="errorBox">
-        <input v-model="ibanRaw" class="input" type="text" :class="{ error: !valid }" :placeholder="placeholder !== null ? placeholder : $t('%2x')" :autocomplete="autocomplete" @change="validate">
+        <input v-model="ibanRaw" class="input" type="text" :class="{ error: !valid }" :placeholder="placeholder !== null ? placeholder : $t('%2x')" :autocomplete="autocomplete" autocapitalize="characters" autocorrect="off" spellcheck="false" @change="validate">
     </STInputBox>
 </template>
 
@@ -26,7 +26,7 @@ const props = withDefaults(defineProps<{
     validator: null,
     required: true,
     placeholder: null,
-    autocomplete: () => $t('%16'),
+    autocomplete: 'off',
 });
 
 const ibanRaw = ref(model.value ?? '');

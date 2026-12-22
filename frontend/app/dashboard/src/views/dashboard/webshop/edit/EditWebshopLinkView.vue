@@ -31,7 +31,7 @@
 
         <template v-if="useNewDomain">
             <STInputBox error-fields="customUrl" :error-box="errors.errorBox" class="max" :title="$t(`%RD`)">
-                <input v-model="customUrl" class="input" type="text" :placeholder="$t('%2m')" autocomplete="off" @blur="resetCache">
+                <input v-model="customUrl" class="input" type="text" :placeholder="$t('%2m')" autocomplete="off" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" @blur="resetCache">
             </STInputBox>
             <p class="style-description-small">
                 {{ $t('%2v') }}
