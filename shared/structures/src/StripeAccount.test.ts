@@ -42,6 +42,8 @@ describe('StripeAccount', () => {
             });
 
             expect(account.warning?.text).toContain('%Zg4');
+            // One sentence after the other, each closed by one period
+            expect(account.warning?.text).toMatch(/^%Zq7 %Zg4 [^.]+\.$/);
         });
 
         test(`It show an error without specifics when none are present for a ${testSet.type} deadline`, () => {
@@ -50,6 +52,8 @@ describe('StripeAccount', () => {
             });
 
             expect(account.warning?.text).not.toContain('%Zg4');
+            // The translated sentence already ends with a period
+            expect(account.warning?.text).toBe('%Zq7');
         });
     });
 });

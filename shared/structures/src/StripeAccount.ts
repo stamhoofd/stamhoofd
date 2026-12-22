@@ -270,7 +270,7 @@ export class StripeAccount extends AutoEncoder {
                         date: Formatter.date(
                             new Date(this.meta.requirements.current_deadline * 1000),
                         ),
-                    }) + (missing ? `${m} ${missing}` : '' + '.'),
+                    }) + (missing ? ` ${m} ${missing}.` : ''),
                 type: 'error',
             };
         }
@@ -313,7 +313,8 @@ export class StripeAccount extends AutoEncoder {
             const m = $t('%Zg4');
 
             return {
-                text: $t('%Zq7', { date: Formatter.date(d) }) + (missing ? `${m} ${missing}` : '.'),
+                text:
+                    $t('%Zq7', { date: Formatter.date(d) }) + (missing ? ` ${m} ${missing}.` : ''),
                 // Error if needed within one month
                 type: d < new Date(Date.now() + 24 * 60 * 60 * 1000 * 30) ? 'error' : 'warning',
             };
