@@ -616,7 +616,9 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
                 id: 'member.groups',
                 allowSorting: false,
                 name: $t('%P4'),
-                description: $t('De leeftijdsgroepen waarvoor het lid is ingeschreven in het werkjaar van deze lijst'),
+                description: waitingList
+                    ? $t('De leeftijdsgroepen waarin het lid is ingeschreven tijdens het werkjaar van deze wachtlijst')
+                    : $t('De leeftijdsgroepen waarin het lid is ingeschreven tijdens het werkjaar van deze activiteit'),
                 getValue: (registration) => {
                     let memberGroups = registration.member.filterGroups({ periodId: filterPeriodId, types: [GroupType.Membership] });
                     if (app === 'admin') {
