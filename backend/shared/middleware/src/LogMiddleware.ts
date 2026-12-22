@@ -223,9 +223,15 @@ export function registerHttpRequestLogs(
     server.wrapHttpRequest = (incoming, responseWriter, handle) => {
         const id = ++nextRequestId;
         requestIds.set(incoming, id);
+        // Name the endpoint as soon as the route is chosen, so a log about a failed decode has it too.
+        const named: typeof handle = (onRouteMatch) =>
+            handle((name) => {
+                setRequestLogAttribute('stamhoofd.endpoint.name', name);
+                onRouteMatch?.(name);
+            });
         return withRequestLogAttributes(
             { [requestIdAttribute]: id, ...clientAddress(incoming) },
-            () => (traceRequest ? traceRequest(incoming, responseWriter, handle) : handle()),
+            () => (traceRequest ? traceRequest(incoming, responseWriter, named) : named()),
         );
     };
 }

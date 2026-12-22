@@ -145,6 +145,15 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
             failedResponse.attributes['http.request.id'],
         );
         expect(warning.attributes['client.address']).toBe('127.0.0.1');
+        // The error log of the failed decode can be filtered by request, client and endpoint.
+        const reported = exporter
+            .getFinishedLogRecords()
+            .find((record) => record.attributes['exception.boundary'] === 'backend.request');
+        expect(reported?.attributes).toMatchObject({
+            'http.request.id': failedResponse.attributes['http.request.id'],
+            'client.address': '127.0.0.1',
+            'stamhoofd.endpoint.name': 'FailureEndpoint',
+        });
         expect(warning.attributes['http.request.id']).not.toBe(
             abortedResponse.attributes['http.request.id'],
         );
