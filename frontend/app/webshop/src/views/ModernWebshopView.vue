@@ -64,7 +64,7 @@
 
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import type { useDismiss, usePopup } from '@stamhoofd/browser-navigation';
 import { ComponentWithProperties, NavigationController, ReactiveUrl, useNavigationController, usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -239,6 +239,7 @@ function getLiveCartItem(product: Product): CartItem {
             // Only refresh it against the webshop: a half filled in item is kept as is
             existing.validate(webshop.value, Cart.create({}), { refresh: true, admin: false, validateSeats: false, validateDetails: false });
             saveLiveCartItem(existing);
+            checkChosenSeats(existing);
             return existing;
         } catch (e) {
             reportBrowserException('browser.webshop.modern_webshop_view', e);
@@ -248,6 +249,24 @@ function getLiveCartItem(product: Product): CartItem {
     const item = CartItem.createDefault(product, checkoutManager.cart, webshop.value, { admin: false });
     saveLiveCartItem(item);
     return item;
+}
+
+/**
+ * Single mode: the form shows it when a chosen seat was taken in the meantime. Missing seats are not an error yet: they are
+ * only chosen after the form.
+ */
+function checkChosenSeats(item: CartItem) {
+    if (!CheckoutStepsManager.for(checkoutManager).allSeatsChosen) {
+        return;
+    }
+    try {
+        item.validate(webshop.value, Cart.create({}), { refresh: true, admin: false, validateSeats: true, validateDetails: false });
+    } catch (e) {
+        if (!isSimpleError(e) && !isSimpleErrors(e)) {
+            throw e;
+        }
+        item.cartError = e;
+    }
 }
 
 function saveLiveCartItem(item: CartItem) {
@@ -483,15 +502,17 @@ function onAddEmbeddedItem(cartItem: CartItem, oldItem: CartItem | null, compone
 */
 async function check() {
     try {
-        // Items only have all their details and seats from the start when they are added to a cart. Bulk collects them during
-        // the checkout, and single edits the item in the cart while the form is filled in and chooses the seats after it.
-        const usesCart = webshop.value.orderMode === WebshopOrderMode.Cart;
-        let validateSeats = usesCart;
+        let validateSeats = true;
+        let validateDetails = true;
         if (webshop.value.orderMode === WebshopOrderMode.Bulk) {
+            // Seats and details are only collected during the checkout
+            validateSeats = false;
+            validateDetails = false;
             cart.value.splitIntoUnits();
         } else if (webshop.value.orderMode === WebshopOrderMode.Single) {
-            // Chosen seats are checked, so the visitor sees when one was taken in the meantime
+            // The form edits the item in the cart, so it can be half filled in. Seats are only chosen after the form.
             validateSeats = CheckoutStepsManager.for(checkoutManager).allSeatsChosen;
+            validateDetails = false;
         } else {
             // Combine the units of a cart that was saved in bulk mode again, like adding them to the cart one by one
             const grouped = cart.value.grouped();
@@ -499,7 +520,7 @@ async function check() {
                 cart.value.items = grouped.items;
             }
         }
-        cart.value.validate(webshopManager.webshop, false, { validateSeats, validateDetails: usesCart });
+        cart.value.validate(webshopManager.webshop, false, { validateSeats, validateDetails });
     } catch (e) {
         reportBrowserException('browser.webshop.modern_webshop_view', e);
         console.error(e);
@@ -602,6 +623,12 @@ onMounted(() => {
 });
 
 async function resumeStep(destination: string, animated = true) {
+    // E.g. a link to a checkout step that someone shared: this visitor first has to choose a product and its seats
+    const needsChoice = cart.value.items.length === 0 || !CheckoutStepsManager.for(checkoutManager).allSeatsChosen;
+    if (orderMode.value === WebshopOrderMode.Single && needsChoice) {
+        return;
+    }
+
     // Quickly recreate all steps
     let step: CheckoutStep | undefined = undefined;
     const waitingComponents: Promise<ComponentWithProperties>[] = [];

@@ -46,6 +46,20 @@ async function fetchOrders(webshopId: string) {
 }
 
 /**
+ * Someone else takes the first seat (A1)
+ */
+async function takeFirstSeat(webshop: Webshop) {
+    const section = TestWebshops.seatingPlanOf(webshop).sections[0];
+    const model = (await Webshop.getByID(webshop.id))!;
+    model.products[0].reservedSeats.push(ReservedSeat.create({
+        section: section.id,
+        row: section.rows[0].label,
+        seat: section.rows[0].seats[0].label,
+    }));
+    await model.save();
+}
+
+/**
  * A description that is longer than the screen of a smartphone
  */
 function longDescription(paragraphCount = 40) {
@@ -494,12 +508,24 @@ test.describe('Modern webshop view @webshop-modern', () => {
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
 
+        const form = page.getByTestId('cart-item-view');
         await page.getByTestId('single-order-button').click();
-        await page.getByTestId('cart-item-view').getByTestId('save-button').click();
+        await form.getByTestId('save-button').click();
 
         const seatsView = page.getByTestId('choose-seats-view');
         await expect(seatsView).toBeVisible();
         await seatsView.getByTestId('seat-button').first().click();
+        await seatsView.getByTestId('confirm-seats-button').click();
+        await expect(seatsView).toBeHidden();
+        await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
+
+        // The form tells it when the chosen seat was taken before this visitor returns
+        await takeFirstSeat(webshop);
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await page.getByTestId('single-order-button').click();
+        await expect(form.locator('.error-box')).toContainText('niet meer beschikbaar');
+        await form.getByTestId('save-button').click();
+        await seatsView.getByTestId('seat-button').nth(1).click();
         await seatsView.getByTestId('confirm-seats-button').click();
         await expect(seatsView).toBeHidden();
 
@@ -532,6 +558,12 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(form.getByTestId('save-button')).toContainText('Kies plaatsen', { timeout: 15000 });
         await expect(form.locator('.error-box')).toHaveCount(0);
 
+        // Also not with a link to the checkout that someone shared
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/checkout/customer');
+        await expect(form.getByTestId('save-button')).toBeVisible({ timeout: 15000 });
+        await expect(form.locator('.error-box')).toHaveCount(0);
+        await expect(page.locator('.toast-view')).toHaveCount(0);
+
         await form.getByTestId('save-button').click();
         const seatsView = page.getByTestId('choose-seats-view');
         // Continuing without a seat is not possible
@@ -540,16 +572,8 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await seatsView.getByTestId('confirm-seats-button').click();
         await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
 
-        // Someone else takes the chosen seat (A1) before this visitor returns to the webshop
-        const section = TestWebshops.seatingPlanOf(webshop).sections[0];
-        const model = (await Webshop.getByID(webshop.id))!;
-        model.products[0].reservedSeats.push(ReservedSeat.create({
-            section: section.id,
-            row: section.rows[0].label,
-            seat: section.rows[0].seats[0].label,
-        }));
-        await model.save();
-
+        // Someone else takes the chosen seat before this visitor returns to the webshop
+        await takeFirstSeat(webshop);
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
         await expect(form.locator('.error-box')).toContainText('niet meer beschikbaar', { timeout: 15000 });
 
