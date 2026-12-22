@@ -1,5 +1,6 @@
 import { usePop } from '@stamhoofd/browser-navigation';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { onBeforeUnmount, ref } from 'vue';
 import type { WebshopManager } from '../../WebshopManager';
 import { isSyncAccessDenied, isSyncCancelled } from '../../repositories/syncProgress';
@@ -22,19 +23,33 @@ export function useTicketAccess(manager: WebshopManager) {
     const unsubscribe = manager.onOrderAccessDenied(close);
     onBeforeUnmount(() => {
         active = false;
+        visible.value = false;
         unsubscribe();
     });
 
-    manager.assertCachedOrderAccess(signal).then(() => {
-        visible.value = active && !signal.aborted;
-    }).catch((error: unknown) => {
-        if (!active || isSyncCancelled(signal, error)) {
-            return;
+    async function checkAccess() {
+        if (!active || signal.aborted) {
+            return false;
         }
-        close();
-        if (!isSyncAccessDenied(error)) {
-            reportCaughtException('browser.dashboard.ticket_access')(error);
+        try {
+            await manager.assertCachedOrderAccess(signal);
+            return active && !signal.aborted;
+        } catch (error) {
+            if (active && !isSyncCancelled(signal, error)) {
+                if (visible.value) {
+                    Toast.fromError(error).show();
+                }
+                close();
+                if (!isSyncAccessDenied(error)) {
+                    reportCaughtException('browser.dashboard.ticket_access')(error);
+                }
+            }
+            return false;
         }
+    }
+
+    void checkAccess().then(allowed => {
+        visible.value = allowed && active && !signal.aborted;
     });
-    return visible;
+    return { visible, checkAccess };
 }

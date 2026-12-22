@@ -32,7 +32,6 @@ import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/Con
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
-import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import type { Order, TicketPublicPrivate } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TicketPrivate, WebshopTicketType } from '@stamhoofd/structures';
@@ -51,7 +50,7 @@ const props = defineProps<{
 
 const navigation = useNavigationActions();
 const context = useContext();
-const organization = useOrganization();
+const emit = defineEmits<{ download: [] }>();
 const webshop = computed(() => props.webshopManager.preview);
 // todo: multiple item support needed!
 const cartItem = computed(() => props.ticket.items[0]);
@@ -75,7 +74,7 @@ const hasWrite = computed(() => {
 
 async function openTicket() {
     if (!hasWrite.value) {
-        await download();
+        emit('download');
         return;
     }
     await props.openTicketHandler(props.ticket, props.order, navigation);
@@ -100,7 +99,7 @@ function openMenu(clickEvent: MouseEvent) {
             new ContextMenuItem({
                 name: $t('%1JW'),
                 action: () => {
-                    download().catch(reportCaughtException('browser.dashboard.ticket_row'));
+                    emit('download');
                     return true;
                 },
                 icon: 'download',
@@ -154,17 +153,6 @@ function getMarkAsMenu() {
 
 const statusName = computed(() => props.ticket.scannedAt ? $t('%V1') : $t('%1MZ'));
 const statusColor = computed(() => props.ticket.scannedAt ? '' : 'gray');
-
-async function download() {
-    const TicketBuilder = (await import(
-        /* webpackChunkName: "TicketBuilder" */
-        /* webpackPrefetch: true */
-        '@stamhoofd/ticket-builder',
-    )).TicketBuilder;
-
-    const builder = new TicketBuilder([props.ticket], webshop.value, organization.value!, props.order ?? undefined);
-    await builder.download();
-}
 </script>
 
 <style lang="scss">

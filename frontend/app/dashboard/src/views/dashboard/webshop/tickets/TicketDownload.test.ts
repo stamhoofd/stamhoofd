@@ -23,7 +23,7 @@ import ValidTicketView from './status/ValidTicketView.vue';
 import TicketScannerSetupView from './TicketScannerSetupView.vue';
 import TicketScannerView from './TicketScannerView.vue';
 
-const downloadPdf = vi.hoisted(() => vi.fn());
+const downloadPdf = vi.hoisted(() => vi.fn(async (_canSave?: () => Promise<boolean>) => {}));
 vi.mock('@stamhoofd/ticket-builder', () => ({
     TicketBuilder: class {
         download = downloadPdf;
@@ -535,7 +535,7 @@ test.each([false, true])('closes the visible ticket after access loss in another
     expect(pop).toHaveBeenCalledOnce();
 });
 
-test.each(['open window', 'single PDF', 'all PDFs'])('protects the separate ticket window after access loss in another tab (%s)', async (step) => {
+test.each(['open window', 'single PDF', 'all PDFs', 'before saving'])('protects the separate ticket window after access loss in another tab (%s)', async (step) => {
     const { manager, preview, context, global, toasts } = setup(UserWithMembers.create({ email: 'orders@example.com' }));
     const second = new WebshopManager(context, preview);
     onTestFinished(async () => {
@@ -562,11 +562,16 @@ test.each(['open window', 'single PDF', 'all PDFs'])('protects the separate tick
         const button = step === 'single PDF' ? row() : view.container.querySelector<HTMLElement>('button.primary');
         button!.click();
         await expect.poll(() => downloadPdf.mock.calls.length).toBe(1);
+        const [canSave] = downloadPdf.mock.calls[0];
         downloadPdf.mockClear();
 
         // The refusal is already stored, but the notification has not reached this window yet.
         await second.settings.set(`orderAccessDenied:${context.user!.id}`, crypto.randomUUID());
-        button!.click();
+        if (step === 'before saving') {
+            expect(await canSave?.()).toBe(false);
+        } else {
+            button!.click();
+        }
         await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(manager.orderAccessError()).message);
     }
     await expect.poll(row).toBeNull();

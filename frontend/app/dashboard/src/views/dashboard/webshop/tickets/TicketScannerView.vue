@@ -470,6 +470,13 @@ async function checkTicket(result: string) {
     const signal = props.webshopManager.syncSignal;
     try {
         await props.webshopManager.assertCachedOrderAccess(signal);
+        const hasLegacyScan = await props.webshopManager.tickets.hasLegacyScan(secret);
+        signal.throwIfAborted();
+        if (hasLegacyScan) {
+            new Toast($t('Dit ticket heeft een oude ticketwijziging op dit toestel. Herstel de wijziging in de scannerinstellingen voordat je dit ticket controleert.'), 'warning yellow').show();
+            AppManager.shared.hapticWarning();
+            return;
+        }
         const ticket = await getTicket(secret, signal);
         signal.throwIfAborted();
         if (ticket === 'notDownloaded') {

@@ -335,6 +335,12 @@ export class WebshopTicketsRepo {
         await this.store.streamAll(callback, signal);
     }
 
+    /** Unowned changes cannot be applied or ignored when admitting a visitor. */
+    async hasLegacyScan(secret: string) {
+        const record = await this.database.getItemFromStore({ storeName: WebshopTicketPatchesStore.storeName, id: secret });
+        return record !== undefined;
+    }
+
     async recoverLegacyScans(signal: AbortSignal, confirm: (count: number) => Promise<boolean>) {
         signal.throwIfAborted();
         if (!this.apiClient.canScan(this.database.userId)) {
@@ -413,6 +419,34 @@ function ticketWriteTransaction(db: IDBDatabase, ...stores: WebshopStoreName[]) 
     return transaction;
 }
 
+function readTicketCursor(request: IDBRequest<IDBCursorWithValue | null>, visit: (cursor: IDBCursorWithValue) => void, { shared, signal }: { shared?: boolean; signal?: AbortSignal } = {}) {
+    const transaction = request.transaction!;
+    return new Promise<void>((resolve, reject) => {
+        const aborted = () => reject(transaction.error ?? new Error('Ticket read aborted'));
+        transaction.addEventListener('abort', aborted, { once: true });
+        if (!shared) {
+            transaction.addEventListener('complete', () => resolve(), { once: true });
+        }
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            try {
+                signal?.throwIfAborted();
+                const cursor = request.result;
+                if (cursor) {
+                    visit(cursor);
+                    cursor.continue();
+                } else if (shared) {
+                    // The caller still needs this transaction to read the matching patches.
+                    transaction.removeEventListener('abort', aborted);
+                    resolve();
+                }
+            } catch (error) {
+                reject(error);
+            }
+        };
+    });
+}
+
 /**
  * Responsible for offline storage of webshop tickets.
  */
@@ -427,38 +461,10 @@ export class WebshopTicketsStore {
     async getForOrder(orderId: string, openTransaction?: IDBTransaction) {
         const transaction = openTransaction ?? (await this.database.get()).transaction([WebshopTicketsStore.storeName], 'readonly');
         const tickets: TicketPrivate[] = [];
-
-        await new Promise<void>((resolve, reject) => {
-            // The error of a request also reaches the onerror of its transaction, which an openTransaction's owner handles
-            if (!openTransaction) {
-                transaction.onerror = (event) => {
-                    reject(event);
-                };
-            }
-
-            const objectStore = transaction.objectStore(WebshopTicketsStore.storeName);
-
-            const orderIndex = objectStore.index('orderId');
-
-            const range = IDBKeyRange.only(orderId);
-            const request = orderIndex.openCursor(range);
-            request.onerror = () => reject(request.error);
-
-            request.onsuccess = (event: any) => {
-                const cursor = event.target.result;
-                if (cursor) {
-                    const rawOrder = cursor.value;
-                    const ticket = TicketPrivate.decode(new ObjectData(rawOrder, { version: Version }));
-
-                    tickets.push(ticket);
-                    cursor.continue();
-                } else {
-                    // no more results
-                    resolve();
-                }
-            };
-        });
-
+        const orderIndex = transaction.objectStore(WebshopTicketsStore.storeName).index('orderId');
+        await readTicketCursor(orderIndex.openCursor(IDBKeyRange.only(orderId)), (cursor) => {
+            tickets.push(TicketPrivate.decode(new ObjectData(cursor.value, { version: Version })));
+        }, { shared: !!openTransaction });
         return tickets;
     }
 
@@ -476,37 +482,14 @@ export class WebshopTicketsStore {
         const db = await this.database.get();
         signal?.throwIfAborted();
 
-        await new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction([WebshopTicketsStore.storeName], 'readonly');
-
-            transaction.onerror = (event) => {
-                // Don't forget to handle errors!
-                reject(event);
-            };
-
-            // Do the actual saving
-            const objectStore = transaction.objectStore(WebshopTicketsStore.storeName);
-
-            const request = objectStore.openCursor();
-            request.onsuccess = (event: any) => {
-                if (signal?.aborted) {
-                    reject(signal.reason);
-                    return;
-                }
-                const cursor = event.target.result;
-                if (cursor) {
-                    const rawOrder = cursor.value;
-                    const ticket = TicketPrivate.decode(new ObjectData(rawOrder, { version: Version }));
-                    if (!ticket.deletedAt) {
-                        callback(ticket);
-                    }
-                    cursor.continue();
-                } else {
-                    // no more results
-                    resolve();
-                }
-            };
-        });
+        const transaction = db.transaction([WebshopTicketsStore.storeName], 'readonly');
+        const store = transaction.objectStore(WebshopTicketsStore.storeName);
+        await readTicketCursor(store.openCursor(), (cursor) => {
+            const ticket = TicketPrivate.decode(new ObjectData(cursor.value, { version: Version }));
+            if (!ticket.deletedAt) {
+                callback(ticket);
+            }
+        }, { signal });
     }
 
     /** Mixed responses contain no ticket bodies. Commit the receipt and keep a
@@ -760,30 +743,11 @@ export class WebshopTicketPatchesStore {
     async streamAll(callback: (ticket: AutoEncoderPatchType<TicketPrivate>) => void): Promise<void> {
         const db = await this.database.get();
 
-        await new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction([WebshopTicketPatchesStore.storeName], 'readonly');
-
-            transaction.onerror = (event) => {
-                // Don't forget to handle errors!
-                reject(event);
-            };
-
-            // Do the actual saving
-            const objectStore = transaction.objectStore(WebshopTicketPatchesStore.storeName);
-
-            const request = objectStore.openCursor(this.range);
-            request.onsuccess = (event: any) => {
-                const cursor = event.target.result;
-                if (cursor) {
-                    const rawPatch = cursor.value.patch;
-                    const patch = (TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>).decode(new ObjectData(rawPatch, { version: Version }));
-                    callback(patch);
-                    cursor.continue();
-                } else {
-                    // no more results
-                    resolve();
-                }
-            };
+        const transaction = db.transaction([WebshopTicketPatchesStore.storeName], 'readonly');
+        const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
+        const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
+        await readTicketCursor(store.openCursor(this.range), (cursor) => {
+            callback(decoder.decode(new ObjectData(cursor.value.patch, { version: Version })));
         });
     }
 

@@ -415,7 +415,7 @@ const props = defineProps<{
     order: PrivateOrder;
 }>();
 
-const canShowTicket = useTicketAccess(props.webshopManager);
+const { visible: canShowTicket } = useTicketAccess(props.webshopManager);
 const root = ref<HTMLElement | null>(null);
 
 watch(root, (el) => {
