@@ -84,6 +84,23 @@ All functions throw an `EncryptionError` with a `code`:
 Strings (`publicKey`, `encryptedPrivateKey`, `wrappedKey`, the PRF salt) are base64url without
 padding. The ciphertext is binary.
 
+## In Stamhoofd
+
+A feature stores the ciphertext and the `dataId` of an item itself. The API stores the wraps, one
+for every active key of the level (and of the platform for an organization), through
+`EncryptedDataService` in `backend/app/api/src/services/EncryptedDataService.ts`:
+
+- Encrypt in the browser: fetch `GET /encryption-keys/public` (no authentication), encrypt for all
+  `keys` with `organizationId` of the response, and send an `EncryptedItem` to the endpoint of the
+  feature. That endpoint calls `EncryptedDataService.store()`, in the transaction that stores the
+  ciphertext. `encryption_keys_changed` means: fetch the public keys again and encrypt again.
+- Encrypt on the server, only when the data reaches the server in plain text anyway:
+  `EncryptedDataService.encrypt()` returns the `dataId` and the ciphertext.
+- Decrypt: the endpoint of the feature returns the ciphertext with
+  `EncryptedDataService.getItemKeys()`, which only contains the wraps of the keys the administrator
+  can unlock in the scope of the request. The browser gets those keys from
+  `GET /encryption-keys/unlock-data`, asks the PRF output of one of them and unlocks it.
+
 ## Algorithms
 
 Every key has an algorithm id, and every wrapped key has the id it was made with. Both are stored in
