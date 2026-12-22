@@ -139,6 +139,10 @@
             {{ $t('%aDs') }}
         </Checkbox>
 
+        <STCheckbox v-if="$isPlatform" :model-value="getFeatureFlag(responsibilityPermissionsStepFeatureFlag)" @update:model-value="setFeatureFlag(responsibilityPermissionsStepFeatureFlag, $event)">
+            {{ $t('Vlagmoment om de toegangsrechten van functies na te kijken') }}
+        </STCheckbox>
+
         <Checkbox v-model="onlyAdminCanChangeOrganizationName">
             {{ $t('%Zyq') }}
         </Checkbox>
@@ -163,7 +167,8 @@ import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
-import { judicialRecordFeatureFlag, LoginMethod, LoginMethodConfig, LoginProviderType, PlatformConfig, PlatformPrivateConfig } from '@stamhoofd/structures';
+import { judicialRecordFeatureFlag, LoginMethod, LoginMethodConfig, LoginProviderType, PlatformConfig, PlatformPrivateConfig, responsibilityPermissionsStepFeatureFlag } from '@stamhoofd/structures';
+import STCheckbox from '@stamhoofd/ui/inputs/STCheckbox.vue';
 import { computed, ref } from 'vue';
 
 const patchPlatform = usePatchPlatform();

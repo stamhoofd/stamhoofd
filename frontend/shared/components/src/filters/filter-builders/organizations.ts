@@ -1,5 +1,5 @@
 import type { StamhoofdFilter } from '@stamhoofd/structures';
-import { CountryHelper, FilterWrapperMarker, OrganizationType, OrganizationTypeHelper, SetupStepType, STPackageType, STPackageTypeHelper, UmbrellaOrganization, UmbrellaOrganizationHelper } from '@stamhoofd/structures';
+import { CountryHelper, FilterWrapperMarker, OrganizationType, OrganizationTypeHelper, responsibilityPermissionsStepFeatureFlag, SetupStepType, STPackageType, STPackageTypeHelper, UmbrellaOrganization, UmbrellaOrganizationHelper } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
@@ -73,6 +73,7 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
 
     const setupStepFilterNameMap: Record<SetupStepType, string> = {
         [SetupStepType.Responsibilities]: $t('%7D'),
+        [SetupStepType.ResponsibilityPermissions]: $t('Toegangsrechten van functies'),
         [SetupStepType.Companies]: $t('%6b'),
         [SetupStepType.Groups]: $t('%P4'),
         [SetupStepType.Premises]: $t('%6c'),
@@ -188,13 +189,15 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                             mode: MultipleChoiceUIFilterMode.And,
                             showOptionSelectAll: true,
                         },
-                        options: Object.entries(setupStepFilterNameMap).map(
-                            ([k, v]) =>
-                                new MultipleChoiceUIFilterOption(
-                                    v,
-                                    k as SetupStepType,
-                                ),
-                        ),
+                        options: Object.entries(setupStepFilterNameMap)
+                            .filter(([k]) => k !== SetupStepType.ResponsibilityPermissions || platform.value.config.featureFlags.includes(responsibilityPermissionsStepFeatureFlag))
+                            .map(
+                                ([k, v]) =>
+                                    new MultipleChoiceUIFilterOption(
+                                        v,
+                                        k as SetupStepType,
+                                    ),
+                            ),
                         wrapFilter: (f: StamhoofdFilter) => {
                             const choices = Array.isArray(f) ? f : [f];
 

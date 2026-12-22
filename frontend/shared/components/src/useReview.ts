@@ -40,11 +40,11 @@ export function useReview(type: SetupStepType): UseReview {
     const $organization = useOrganization();
     const $context = useContext();
     const $step = computed(() => $organization.value?.period.setupSteps.get(type));
-    let originalCheckboxValue = !!$step.value?.isReviewed;
+    const originalCheckboxValue = ref(!!$step.value?.isReviewed);
 
-    const $checkboxValue = ref(originalCheckboxValue);
+    const $checkboxValue = ref(originalCheckboxValue.value);
     const isSaving = ref(false);
-    const hasChanges = computed(() => originalCheckboxValue !== $checkboxValue.value);
+    const hasChanges = computed(() => originalCheckboxValue.value !== $checkboxValue.value);
     const overrideIsDone = ref<boolean | null>(null);
     const $isDone = computed(() => overrideIsDone.value !== null ? overrideIsDone.value : !!$step.value?.isDone);
 
@@ -98,7 +98,7 @@ export function useReview(type: SetupStepType): UseReview {
         const isReviewed = $checkboxValue.value;
         const isSuccess = await updateReviewedAt(isReviewed);
         if (isSuccess) {
-            originalCheckboxValue = isReviewed;
+            originalCheckboxValue.value = isReviewed;
         }
         return isSuccess;
     };

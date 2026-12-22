@@ -76,6 +76,7 @@ enum Routes {
     Premises = 'lokalen',
     Groups = 'leeftijdsgroepen',
     Responsibilities = 'functies',
+    ResponsibilityPermissions = 'toegangsrechten',
     Companies = 'companies',
     Emails = 'emails',
     Payment = 'payment',
@@ -113,6 +114,12 @@ defineRoutes([
         defaultProperties: paramToPropsFactory(),
     },
     {
+        url: Routes.ResponsibilityPermissions,
+        present: 'popup',
+        component: async () => (await import('@stamhoofd/components/responsibilities/EditResponsibilitiesView.vue')).default,
+        defaultProperties: paramToPropsFactory({ isReview: true }),
+    },
+    {
         url: Routes.Emails,
         present: 'popup',
         component: async () => (await import('@stamhoofd/components/email/EmailSettingsView.vue')).default,
@@ -136,6 +143,10 @@ async function onClickStep(type: SetupStepType) {
         }
         case SetupStepType.Responsibilities: {
             await $navigate(Routes.Responsibilities);
+            break;
+        }
+        case SetupStepType.ResponsibilityPermissions: {
+            await $navigate(Routes.ResponsibilityPermissions);
             break;
         }
         case SetupStepType.Companies: {

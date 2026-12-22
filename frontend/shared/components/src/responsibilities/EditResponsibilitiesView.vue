@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="!hasChanges" @save="save">
+    <SaveView :title="title" :loading="saving || isSavingReview" :disabled="!hasSomeChanges" @save="save">
         <template #buttons>
             <button v-tooltip="$t('%A1')" class="button icon add" type="button" @click="addResponsibility" />
         </template>
@@ -12,6 +12,10 @@
         <p class="info-box icon trial">
             {{ $t('%Zml') }}
         </p>
+
+        <div v-if="review" class="container">
+            <ReviewCheckbox :data="review.reviewCheckboxData.value" />
+        </div>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -76,8 +80,11 @@
 import { useAuth } from '#hooks/useAuth.ts';
 import { useDraggableArray } from '#hooks/useDraggableArray.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
+import { useSetupStepTranslations } from '#hooks/useSetupStepTranslations.ts';
 import ArrayInput from '#inputs/ArrayInput.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
+import ReviewCheckbox from '#ReviewCheckbox.vue';
+import { useReview } from '#useReview.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
@@ -85,13 +92,20 @@ import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { Group } from '@stamhoofd/structures/Group.js';
 import type { PermissionRoleForResponsibility } from '@stamhoofd/structures';
-import { MemberResponsibility, Platform, PlatformConfig } from '@stamhoofd/structures';
+import { MemberResponsibility, Platform, PlatformConfig, SetupStepType } from '@stamhoofd/structures';
 import { computed } from 'vue';
 
 import { useLoadAdmins } from '../admins/hooks/useLoadAdmins';
 import { usePatchRoles } from '../admins/hooks/useRoles';
 import InheritedResponsibilityRow from './components/InheritedResponsibilityRow.vue';
 import ResponsibilityRow from './components/ResponsibilityRow.vue';
+
+const props = withDefaults(defineProps<{
+    /** Shows the checkbox to confirm the setup step. Needs an organization. */
+    isReview?: boolean;
+}>(), {
+    isReview: false,
+});
 
 const pop = usePop();
 const present = usePresent();
@@ -102,6 +116,10 @@ const { load } = useLoadAdmins();
 const auth = useAuth();
 
 const { saving, errors, save: rawSave, hasChanges, createInheritedResponsibilityRolePatchArray, responsibilities, inheritedResponsibilitiesWithGroup, patchResponsibilities, patchInheritedResponsibilityRoles, platformPatch, patchedPlatform } = usePatchRoles();
+
+const review = props.isReview ? useReview(SetupStepType.ResponsibilityPermissions) : null;
+const isSavingReview = computed(() => review?.isSaving.value ?? false);
+const hasSomeChanges = computed(() => hasChanges.value || (review?.hasChanges.value ?? false));
 
 const responsibilityEmailDomains = computed({
     get: () => patchedPlatform.value.config.responsibilityEmailDomains,
@@ -155,7 +173,7 @@ const groupedDraggableResponsibilites = computed(() => {
     });
 });
 
-const title = $t('%3p');
+const title = props.isReview ? useSetupStepTranslations().getReviewTitle(SetupStepType.ResponsibilityPermissions) : $t('%3p');
 
 async function addResponsibility() {
     const arr: PatchableArrayAutoEncoder<MemberResponsibility> = new PatchableArray();
@@ -238,6 +256,10 @@ async function editInheritedResponsibility(responsibility: MemberResponsibility,
 }
 
 async function save() {
+    if (review && !await review.save()) {
+        return;
+    }
+
     await rawSave(async () => {
         await load();
         new Toast($t('%HA'), 'success green').show();
@@ -246,7 +268,7 @@ async function save() {
 }
 
 const shouldNavigateAway = async () => {
-    if (!hasChanges.value) {
+    if (!hasSomeChanges.value) {
         return true;
     }
     return await CenteredMessage.confirm({

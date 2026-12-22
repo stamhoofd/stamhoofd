@@ -1,0 +1,85 @@
+import { MemberResponsibility, Organization, OrganizationRegistrationPeriod, Platform, PlatformConfig, RegistrationPeriod, SetupSteps, SetupStepType } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
+import { afterEach, expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import STErrorsDefault from '#errors/STErrorsDefault.vue';
+import Checkbox from '#inputs/Checkbox.vue';
+import STList from '#layout/STList.vue';
+import STListItem from '#layout/STListItem.vue';
+import LoadingButton from '#navigation/LoadingButton.vue';
+import SaveView from '#navigation/SaveView.vue';
+import STNavigationBar from '#navigation/STNavigationBar.vue';
+import STToolbar from '#navigation/STToolbar.vue';
+import { CenteredMessage } from '#overlays/CenteredMessage.ts';
+import EditResponsibilitiesView from './EditResponsibilitiesView.vue';
+
+function renderReview() {
+    const setupSteps = SetupSteps.create({});
+    setupSteps.update(SetupStepType.ResponsibilityPermissions, { finishedSteps: 0, totalSteps: 0 });
+
+    const period = OrganizationRegistrationPeriod.create({ period: RegistrationPeriod.create({}), setupSteps });
+    const organization = Organization.create({ name: 'Scouts Demo', period });
+    const platform = Platform.create({
+        config: PlatformConfig.create({ responsibilities: [MemberResponsibility.create({ name: 'Kassier' })] }),
+    });
+    const request = vi.fn().mockResolvedValue({ data: period });
+
+    render(EditResponsibilitiesView, {
+        props: { isReview: true },
+        global: {
+            components: { Checkbox, LoadingButton, SaveView, STErrorsDefault, STList, STListItem, STNavigationBar, STToolbar },
+            provide: {
+                $context: { platform, organization, authenticatedServer: { request }, auth: { hasPlatformFullAccess: () => false } },
+                $organizationManager: {},
+                stamhoofd_app: 'dashboard',
+                reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_dismiss: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_present: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_push: vi.fn().mockResolvedValue(undefined),
+            },
+            config: {
+                globalProperties: {
+                    $t: (globalThis as any).$t,
+                    STAMHOOFD: (globalThis as any).STAMHOOFD,
+                    $isMobile: false,
+                    $isPhone: false,
+                    capitalizeFirstLetter: Formatter.capitalizeFirstLetter.bind(Formatter),
+                } as any,
+            },
+            directives: { tooltip: {}, longPress: {} },
+        },
+    });
+
+    return { request };
+}
+
+async function confirmStep() {
+    document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    const saveButton = document.querySelector<HTMLButtonElement>('[data-testid="save-button"]')!;
+    await vi.waitFor(() => expect(saveButton.disabled).toBe(false));
+    saveButton.click();
+}
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+test('confirming the setup step marks it as reviewed', async () => {
+    vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const { request } = renderReview();
+    await confirmStep();
+
+    await vi.waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
+        method: 'POST',
+        body: { type: SetupStepType.ResponsibilityPermissions, isReviewed: true },
+    })));
+});
+
+test('nothing is saved when the confirmation is cancelled', async () => {
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(false);
+    const { request } = renderReview();
+    await confirmStep();
+
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(request).not.toHaveBeenCalled();
+});

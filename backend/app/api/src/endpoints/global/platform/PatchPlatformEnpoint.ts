@@ -9,7 +9,11 @@ import type {
     MemberResponsibility,
     PlatformPremiseType,
 } from '@stamhoofd/structures';
-import { Platform as PlatformStruct, PlatformConfig } from '@stamhoofd/structures';
+import {
+    Platform as PlatformStruct,
+    PlatformConfig,
+    responsibilityPermissionsStepFeatureFlag,
+} from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
@@ -142,7 +146,8 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
             // Update config
             if (newConfig) {
                 const oldConfig: PlatformConfig = platform.config.clone();
-                const shouldCheckSteps = newConfig.premiseTypes || newConfig.responsibilities;
+                const shouldCheckSteps =
+                    newConfig.premiseTypes || newConfig.responsibilities || newConfig.featureFlags;
                 if (shouldCheckSteps) {
                     platform.config = patchObject(platform.config, newConfig);
                     const currentConfig: PlatformConfig = platform.config;
@@ -389,6 +394,13 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
             !shouldUpdate &&
             newConfig.responsibilities &&
             this.shouldUpdateSetupStepFunctions(responsibilities, oldConfig.responsibilities)
+        ) {
+            shouldUpdate = true;
+        }
+
+        if (
+            currentConfig.featureFlags.includes(responsibilityPermissionsStepFeatureFlag) !==
+            oldConfig.featureFlags.includes(responsibilityPermissionsStepFeatureFlag)
         ) {
             shouldUpdate = true;
         }
