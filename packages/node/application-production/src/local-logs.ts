@@ -1,5 +1,5 @@
 import { SeverityNumber } from '@opentelemetry/api';
-import type { LogRecordProcessor, ReadableLogRecord } from '@opentelemetry/sdk-logs';
+import type { LogRecordProcessor } from '@opentelemetry/sdk-logs';
 import { formatApplicationLog } from '@stamhoofd/node-opentelemetry-terminal/application-logs';
 import { setImmediate } from 'node:timers/promises';
 
@@ -19,7 +19,7 @@ async function writeBatch(text: string) {
 
 /** Keep at most one pending stdout write. A blocked PM2 pipe must not hold up callers. */
 export function localLogs(commandWritesFatalDiagnostics = false): LogRecordProcessor {
-    const pending: ReadableLogRecord[] = [];
+    const pending: string[] = [];
     let skipped = 0;
     let draining: Promise<void> | undefined;
 
@@ -27,7 +27,7 @@ export function localLogs(commandWritesFatalDiagnostics = false): LogRecordProce
         try {
             while (pending.length) {
                 await setImmediate();
-                const lines = pending.splice(0, 64).map(formatApplicationLog);
+                const lines = pending.splice(0, 64);
                 if (skipped) {
                     lines.push(`WARN Skipped ${skipped} local log records while output was busy\n`);
                     skipped = 0;
@@ -59,7 +59,8 @@ export function localLogs(commandWritesFatalDiagnostics = false): LogRecordProce
                 skipped++;
                 return;
             }
-            pending.push(record);
+            // Later processors change the record for export, so format it right away.
+            pending.push(formatApplicationLog(record));
             draining ??= drain().catch(() => {});
         },
         forceFlush: flush,

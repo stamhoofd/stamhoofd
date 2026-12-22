@@ -37,7 +37,7 @@ type ExceptionSubscriber = (boundary: string, error: unknown) => void | Promise<
 const subscribers = new Set<ExceptionSubscriber>();
 let reporter: ExceptionReporter | undefined;
 let flushReporter: FlushReporter | undefined;
-let reported = new WeakMap<Error, { eventId?: string; fatal: boolean }>();
+let reported = new WeakMap<Error, { eventId?: string; message?: string; fatal: boolean }>();
 
 /** Observe reports, including non-Error throws. Each subscriber owns its filtering and redaction. */
 export function subscribeToExceptions(subscriber: ExceptionSubscriber): () => void {
@@ -65,11 +65,15 @@ function safeMessage(error: Error, boundary: string): string | undefined {
     }
 }
 
-function exceptionAttributes(boundary: string, error: Error, eventId?: string) {
+function exceptionAttributes(
+    boundary: string,
+    error: Error,
+    { eventId, message }: { eventId?: string; message?: string },
+) {
     return {
         'exception.boundary': boundary,
         'exception.type': errorDiagnostics(error).errorType,
-        'exception.message': safeMessage(error, boundary),
+        'exception.message': message,
         'exception.event_id': eventId,
     };
 }
@@ -135,7 +139,9 @@ export function reportException({
         if (previous && (!fatal || previous.fatal)) {
             return pending.length ? Promise.allSettled(pending).then(() => {}) : undefined;
         }
-        const report = { fatal, eventId: previous?.eventId };
+        // The message depends on the boundary, so keep the one that was sent when a report escalates.
+        const message = previous ? previous.message : safeMessage(error, boundary);
+        const report = { fatal, message, eventId: previous?.eventId };
         reported.set(error, report);
         try {
             if (!previous) {
@@ -152,7 +158,7 @@ export function reportException({
         try {
             const fields = {
                 ...attributes,
-                ...exceptionAttributes(boundary, error, report.eventId),
+                ...exceptionAttributes(boundary, error, report),
             };
             delete fields['event.name'];
             logger.emit({ eventName, severityNumber, body, attributes: fields });
