@@ -8,8 +8,8 @@ import { useTableSelection } from '@stamhoofd/components/tables/useTableSelectio
 import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, mergeFilters, OrderStatus, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import type { PrivateOrderWithTickets, StamhoofdFilter } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, mergeFilters, OrderStatus, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, WebshopPreview, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
 import { Formatter, StringCompare } from '@stamhoofd/utility';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -85,6 +85,38 @@ it.each([
     } finally {
         reads.mockRestore();
     }
+});
+
+const dateFilters: { comparison: string; filter: StamhoofdFilter; count: number }[] = [
+    { comparison: 'before', filter: { $lt: new Date('2026-01-02') }, count: 2 },
+    { comparison: 'from', filter: { $gte: new Date('2026-01-02') }, count: 1 },
+    { comparison: 'missing', filter: { $eq: null }, count: 1 },
+];
+
+it.each(dateFilters.flatMap(test => ['validAt', 'timeSlotDate'].map(key => ({ ...test, key }))))('counts hidden orders by date without reading their records ($key, $comparison)', async ({ key, filter, count }) => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    const orders = [order(1, OrderStatus.Created), order(2, OrderStatus.Created), order(3, OrderStatus.Created)];
+    orders[0].validAt = null;
+    for (const [index, item] of orders.slice(1).entries()) {
+        const date = new Date(Date.UTC(2026, 0, index + 1));
+        if (key === 'validAt') {
+            item.validAt = date;
+        } else {
+            item.data.timeSlot = WebshopTimeSlot.create({ date, startTime: 540 });
+        }
+    }
+    await store.putAll(orders);
+    const reads = vi.spyOn(IDBObjectStore.prototype, 'get');
+    onTestFinished(() => reads.mockRestore());
+    table.baseFilter = { [key]: filter };
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount).toBe(count);
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(count);
+    expect(table.visibleCount).toBe(0);
+    expect(decodedIds()).toEqual([]);
+    expect(reads.mock.contexts.filter(store => (store as IDBObjectStore).name === OrdersStore.storeName)).toHaveLength(0);
 });
 
 it('only visits group keys near exact phone matches in a large collapsed group', async () => {

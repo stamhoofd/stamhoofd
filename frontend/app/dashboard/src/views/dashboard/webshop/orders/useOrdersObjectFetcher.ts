@@ -106,7 +106,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
     // Both counts and all pages share a signal until the table resets. Start tracking each
     // store before the first read that depends on it, including the unfiltered count.
     const versions = new WeakMap<AbortSignal, { orders: Promise<string>; tickets?: Promise<string | undefined> }>();
-    const ticketMatches = new WeakMap<AbortSignal, { key: string; result: Promise<Set<string>> }>();
+    const ticketMatches = new WeakMap<AbortSignal, { key: string; result: Promise<Set<string>>; ids?: ReadonlySet<string> }>();
     let total: { orders?: string; count: number } | undefined;
 
     async function readVersion(signal: AbortSignal | undefined, needsTickets: boolean) {
@@ -143,7 +143,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             ticketMatches.set(versionSignal, shared);
         }
         try {
-            return await shared.result;
+            const ids = await shared.result;
+            shared.ids = ids;
+            return ids;
         } catch (error) {
             if (ticketMatches.get(versionSignal) === shared) {
                 ticketMatches.delete(versionSignal);
@@ -394,6 +396,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         },
         get preserveExplicitSelection() {
             return featureEnabled('table-list-view') ? 'local' as const : undefined;
+        },
+        getCachedSelectionIds(signal: AbortSignal) {
+            return ticketMatches.get(signal)?.ids;
         },
         getBulkSort(list: SortList) {
             return list.length === 3 && featureEnabled('table-list-view') ? groupedSort(list) : undefined;
@@ -872,7 +877,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             // Only a table load can share a version. Standalone counts still stop on close.
             const signal = loadSignal ?? actionSignal;
             const listEnabled = featureEnabled('table-list-view');
-            const countTotal = !onMatch && !data.search && data.filter && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter);
+            const countTotal = (!onMatch || listEnabled) && !data.search && data.filter && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter);
             if (listEnabled && countTotal) {
                 await refreshBeforeFiltering(null, signal);
                 signal.throwIfAborted();
@@ -882,6 +887,16 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 : undefined;
             signal.throwIfAborted();
             if (countTotal) {
+                if (onMatch) {
+                    const ids = await manager.orders.getIndexedOrderIds(signal);
+                    signal?.throwIfAborted();
+                    let count = 0;
+                    for (const id of ids) {
+                        onMatch(id);
+                        count++;
+                    }
+                    return count;
+                }
                 if (version && total?.orders === version.orders) {
                     return total.count;
                 }

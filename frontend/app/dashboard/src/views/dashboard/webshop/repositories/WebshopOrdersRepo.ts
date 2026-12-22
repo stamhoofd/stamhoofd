@@ -12,7 +12,7 @@ import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderSt
 import { toRaw } from 'vue';
 import { IndexBoxDecoder } from '../IndexBox';
 import type { OrderIndexKey, OrderIndexLookup, OrderSortItem } from '../ordersIndexedDBSorters';
-import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getGroupIndexLookup, getIndexKeysOfFilter, getMethodRanks, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, nullableGroupIndexes, OrderIndexedDBIndex, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
+import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getGroupIndexLookup, getIndexKeysOfFilter, getMethodRanks, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, nullableDateIndexes, nullableGroupIndexes, OrderIndexedDBIndex, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
 import type { UnsavedPaymentUpdate, WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress, withSyncRequest } from './syncProgress';
@@ -914,6 +914,10 @@ export class WebshopOrdersRepo {
     async countAll() {
         return await this.store.countAll();
     }
+
+    getIndexedOrderIds(signal?: AbortSignal) {
+        return this.store.getIndexedOrderIds(signal);
+    }
 }
 
 function requestResult<T>(request: IDBRequest): Promise<T> {
@@ -1299,7 +1303,9 @@ export class OrdersStore {
             indexes.id = id;
             for (const [i, key] of indexKeys.entries()) {
                 const value = keyValues[i].get(id);
-                indexes[key] = value === '' && nullableGroupIndexes.has(key) ? null : value ?? null;
+                // Older records may omit a key that the index encoder now stores with its default value.
+                const missing = (value === '' && nullableGroupIndexes.has(key)) || (value === 0 && nullableDateIndexes.has(key));
+                indexes[key] = missing ? null : value ?? null;
             }
             if (compiledIndexFilter(indexes)) {
                 candidates.add(id);

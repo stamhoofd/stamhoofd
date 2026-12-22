@@ -413,6 +413,24 @@ it.each(['send', 'sync'])('limits %s to selected hidden orders when another orde
     expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1']);
 });
 
+it.each(['send', 'sync'])('collects unfiltered %s recipients without decoding collapsed orders', async (action) => {
+    const { manager, table, grouping, selection, order } = await useTicketTable(true, OrderStatus.Prepared);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
+    onTestFinished(() => decode.mockRestore());
+    selection.isAllSelected.value = true;
+    const menu = (await selection.buildMenuSelection())!;
+    const filter = await recipientFilter(manager, menu.selection, action);
+    const onServer = [order(1), order(2, OrderStatus.Prepared), order(3)];
+    expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1', '2']);
+    expect(decode.mock.results.map(result => (result.value as PrivateOrder).id)).not.toContain('1');
+});
+
 async function recipientFilter(manager: WebshopManager, selection: TableActionSelection<PrivateOrderWithTickets>, action: string) {
     const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({ mailchimp: MailchimpSettings.create({ audienceId: 'test' }) }) });
     const context = { organization, auth: { hasFullAccess: () => true } } as unknown as SessionContext;
@@ -493,7 +511,7 @@ it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].ma
     }
 });
 
-it.each([false, true])('checks hidden exclusions after a ticket sync while collapsing offline (swap: %s)', async (swap) => {
+it.each([true, false].flatMap(exclude => [false, true].map(swap => ({ exclude, swap }))))('checks hidden exclusions after a ticket sync while collapsing offline (exclude: $exclude, swap: $swap)', async ({ exclude, swap }) => {
     const { manager, table, orders, order, grouping, selection, ticket, sync, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
     const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
     const tickets = new WebshopTicketsStore({ database: manager.database });
@@ -511,11 +529,13 @@ it.each([false, true])('checks hidden exclusions after a ticket sync while colla
     await expect.poll(() => table.fetchingData).toBe(false);
     expect(fetcher.isOffline).toBe(true);
     selection.isAllSelected.value = true;
-    const excluded = new VisibleRow<PrivateOrderWithTickets>();
-    excluded.currentIndex = 0;
-    excluded.value = table.objects[0];
-    selection.toggleRow(excluded, false);
-    expect(selection.getExpectedSelectionLength()).toBe(1);
+    if (exclude) {
+        const excluded = new VisibleRow<PrivateOrderWithTickets>();
+        excluded.currentIndex = 0;
+        excluded.value = table.objects[0];
+        selection.toggleRow(excluded, false);
+    }
+    expect(selection.getExpectedSelectionLength()).toBe(exclude ? 1 : 2);
     const original = table.firstPageVersionCheck;
     sync.mockImplementationOnce(async () => {
         const changes = [ticket.clone(), replacement.clone()];
@@ -538,7 +558,7 @@ it.each([false, true])('checks hidden exclusions after a ticket sync while colla
     });
     const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
     await builder.getStatusActions()[0].handle(menu.selection);
-    expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual(swap ? [] : [['1']]);
+    expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual(swap ? [] : [exclude ? ['1'] : ['1', '2']]);
     if (swap) {
         expect(menu.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
         await menu.actions![0].handle(menu.selection);
@@ -1535,7 +1555,9 @@ it('refreshes an offline hidden menu after another tab removes its only match', 
     expect(await selection.buildMenuSelection()).toBeUndefined();
     expect(reset).toHaveBeenCalledOnce();
     await expect.poll(() => table.totalFilteredCount).toBe(0);
-    expect(await selection.buildMenuSelection()).toBeDefined();
+    const menu = await selection.buildMenuSelection();
+    expect(menu?.selection.markedRowsAreSelected).toBe(true);
+    expect(menu?.selection.markedRows.size).toBe(0);
     expect(reset).toHaveBeenCalledOnce();
 });
 

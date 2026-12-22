@@ -160,13 +160,14 @@ export const compileOrderIdFilter: InMemoryFilterCompiler = (filter, parent, key
 
 // For these two group keys only, '' in IndexBox.indexes unambiguously means null on the order.
 export const nullableGroupIndexes: ReadonlySet<string> = new Set([OrderIndexedDBIndex.CheckoutMethod, OrderIndexedDBIndex.TimeSlotTime]);
+export const nullableDateIndexes: ReadonlySet<string> = new Set([OrderIndexedDBIndex.ValidAt, OrderIndexedDBIndex.TimeSlotDate]);
 
 /**
  * Compilers for filtering on the index values stored alongside each order (IndexBox.indexes), plus its id.
  */
 export const orderIndexesInMemoryFilterCompilers: InMemoryFilterDefinitions = new Map([
     ...baseInMemoryFilterCompilers,
-    ...[...filterableIndexKeys, ...nullableGroupIndexes].map(key => [key, key === 'id' ? compileOrderIdFilter : createInMemoryFilterCompiler(key)] as const),
+    ...[...filterableIndexKeys, ...nullableGroupIndexes, ...nullableDateIndexes].map(key => [key, key === 'id' ? compileOrderIdFilter : createInMemoryFilterCompiler(key)] as const),
 ]);
 
 const logicalOperators = ['$and', '$or', '$not'];
@@ -219,7 +220,8 @@ export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupF
                 return collect(value as StamhoofdFilter, allowGroups && key !== '$or');
             }
             const group = allowGroups && nullableGroupIndexes.has(key) && isGroupEquality(value);
-            if (!group && !(filterableIndexKeys as string[]).includes(key)) {
+            const date = allowGroupFilters && nullableDateIndexes.has(key);
+            if (!group && !date && !(filterableIndexKeys as string[]).includes(key)) {
                 return false;
             }
             keys.add(key as OrderIndexKey);

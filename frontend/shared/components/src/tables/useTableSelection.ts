@@ -93,7 +93,7 @@ export function useTableSelection<Value extends TableListable>(
     // A bulk read may reset the page before it can report a stale selection.
     // Only a new choice or query should detach that check from the current selection.
     let selectionRevision = 0;
-    let resolvedIds: Set<string> | undefined;
+    let resolvedIds: ReadonlySet<string> | undefined;
     // A sync can replace the entire page while the filter and exclusions stay the same.
     let exclusionPage: (() => Promise<boolean>) | undefined;
     watch(() => props.tableObjectFetcher.staleSelectionGeneration, () => {
@@ -165,11 +165,12 @@ export function useTableSelection<Value extends TableListable>(
         retainedSortPage = undefined;
         resetMarkedCount();
         const snapshot = resolvedIds;
-        if ((!grouped.value && !selectedInGroup.value) || (!markedRows.size && !snapshot)) {
+        const table = props.tableObjectFetcher;
+        const localSelectAll = !markedRowsAreSelected.value && table.objectFetcher.preserveExplicitSelection === 'local';
+        if ((!grouped.value && !selectedInGroup.value) || (!markedRows.size && !snapshot && !exclusionPage)) {
             return;
         }
 
-        const table = props.tableObjectFetcher;
         const ids = [...markedRows.value.keys()];
         const checkExclusions = exclusionPage;
         if (!snapshot && !checkExclusions && table.totalFilteredCount === values.value.length) {
@@ -225,6 +226,9 @@ export function useTableSelection<Value extends TableListable>(
                     }
                     count = matchedExclusions;
                     resolvedIds = remaining;
+                } else if (!ids.length) {
+                    // Even without exclusions, a sync can replace a hidden match without changing the total.
+                    count = 0;
                 } else {
                     count = outside
                         ? await table.fetchGroupCount({ id: { $in: ids } }, signal, id => outside.delete(id))
@@ -290,7 +294,7 @@ export function useTableSelection<Value extends TableListable>(
                     return;
                 }
                 // A filter change clears the old page. Keep the newly validated membership across later syncs.
-                if (!signal.aborted && (snapshot || (validate && markedRows.size && table.objectFetcher.preserveExplicitSelection === 'local'))) {
+                if (!signal.aborted && (snapshot || (validate && localSelectAll))) {
                     exclusionPage = validate;
                 }
             }
@@ -517,9 +521,19 @@ export function useTableSelection<Value extends TableListable>(
         if (supportsGrouping?.value || grouped.value) {
             resetRange();
         }
-        exclusionPage = undefined;
+        const table = props.tableObjectFetcher;
+        exclusionPage = selected && table.objectFetcher.preserveExplicitSelection === 'local' ? table.selectionVersionCheck : undefined;
         selectionRevision++;
         resolvedIds = undefined;
+        if (exclusionPage) {
+            // A scan can remove a match without replacing it. Reuse IDs already known at selection time.
+            const cached = table.objectFetcher.getCachedSelectionIds?.(table.loadSignal);
+            if (cached && cached.size === table.totalFilteredCount) {
+                resolvedIds = cached;
+            } else if (values.value.length === table.totalFilteredCount) {
+                resolvedIds = new Set(values.value.map(row => row.id));
+            }
+        }
         staleExclusions.value = false;
         resetMarkedCount();
         markedRowsAreSelected.value = !selected;
@@ -955,6 +969,10 @@ export function useTableSelection<Value extends TableListable>(
                 })],
             };
         }
+        // A confirmed empty query has no hidden rows to verify, even if its offline page is retrying.
+        if (selectedInGroup.value && !markedRowsAreSelected.value && props.tableObjectFetcher.totalFilteredCount === 0) {
+            return { selection: buildSelectionObject([], true) };
+        }
         if (checkingSelection.value) {
             return resolveHiddenSelection(selection, includeSingle);
         }
@@ -1146,7 +1164,7 @@ export function useTableSelection<Value extends TableListable>(
         }
 
         const hasChoices = !markedRowsAreSelected.value || markedRows.size > 0;
-        if (!markedRows.size || markedRowsAreSelected.value) {
+        if (markedRowsAreSelected.value) {
             exclusionPage = undefined;
         } else if (props.tableObjectFetcher.objectFetcher.preserveExplicitSelection === 'local') {
             exclusionPage ??= props.tableObjectFetcher.selectionVersionCheck;

@@ -10,7 +10,7 @@ import { getOrdersXlsxTransformerSheets } from './getOrdersXlsxTransformerSheets
  * Which sheets and columns are included is determined by the passed workbook filter
  * (built with the workbook of `getSelectableWorkbook`).
  */
-export async function exportOrdersToExcel({ webshop, orders, sheets, filter }: {
+export async function exportOrdersToExcel({ webshop, orders, sheets, filter, assertAccess }: {
     webshop: Webshop;
     orders: PrivateOrderWithTickets[];
     sheets: ReturnType<typeof getOrdersSelectableXlsxTransformerSheets>;

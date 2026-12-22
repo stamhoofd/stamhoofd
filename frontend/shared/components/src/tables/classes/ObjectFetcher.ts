@@ -20,6 +20,8 @@ export interface ObjectFetcher<O> {
     requiredFilter?: StamhoofdFilter | null | undefined;
     /** Keep explicit IDs separate from select-all. Verify them against the local store or the server before acting. */
     preserveExplicitSelection?: 'local' | 'server';
+    /** Complete membership already collected for this page's filter, including collapsed groups. */
+    getCachedSelectionIds?(signal: AbortSignal): ReadonlySet<string> | undefined;
     /**
      * signal is aborted when the result is no longer needed (e.g. the search query changed).
      * Implementations may ignore it, but long running local work should stop on it.

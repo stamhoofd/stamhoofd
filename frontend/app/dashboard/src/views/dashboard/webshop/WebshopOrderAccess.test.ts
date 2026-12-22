@@ -408,7 +408,7 @@ test.each(['Excel menu', 'mail menu', 'Excel dialog'])('blocks a classic action 
     row.currentIndex = 0;
     row.value = table.objects[0];
     selection.toggleRow(row);
-    const snapshot = selection.buildMenuSelection().selection;
+    const snapshot = (await selection.buildMenuSelection())!.selection;
     expect(snapshot.markedRows.size).toBe(1);
     const builder = new OrderActionBuilder({
         webshopManager: manager,

@@ -597,7 +597,8 @@ export class OrderActionBuilder {
                 sheet.withCategoryRow = false;
             }
 
-            await exportOrdersToExcel({ webshop, orders: await currentOrders(), sheets, filter: workbook.getFilter() });
+            await assertAccess();
+            await exportOrdersToExcel({ webshop, orders: await currentOrders(), sheets, filter: workbook.getFilter(), assertAccess });
             return;
         }
 
@@ -609,7 +610,8 @@ export class OrderActionBuilder {
                         configurationId: 'webshop-orders-' + webshop.id,
                         localExporter: async (workbookFilter: ExcelWorkbookFilter) => {
                             const { exportOrdersToExcel } = await import('./excel/exportOrdersToExcel');
-                            await exportOrdersToExcel({ webshop, orders: await currentOrders(), sheets, filter: workbookFilter });
+                            await assertAccess();
+                            await exportOrdersToExcel({ webshop, orders: await currentOrders(), sheets, filter: workbookFilter, assertAccess });
                         },
                     }),
                 }),

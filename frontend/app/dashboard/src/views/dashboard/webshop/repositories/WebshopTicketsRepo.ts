@@ -278,13 +278,7 @@ export class WebshopTicketsRepo {
         signal.throwIfAborted();
         const transaction = await this.ticketReadTransaction(db);
         const tickets = transaction.objectStore(WebshopTicketsStore.storeName).getAll();
-        const [patches] = await Promise.all([
-            this.patchesStore.getAll(transaction),
-            new Promise<void>((resolve, reject) => {
-                transaction.oncomplete = () => resolve();
-                transaction.onabort = () => reject(transaction.error ?? new Error('Ticket refresh aborted'));
-            }),
-        ]);
+        const patches = await this.patchesStore.getAll(transaction);
         signal.throwIfAborted();
         const byOrder = new Map(orders.map(order => [order.id, [] as TicketPrivate[]]));
         const pending = new Map(patches.map(patch => [patch.secret, patch]));
@@ -810,10 +804,14 @@ export class WebshopTicketPatchesStore {
         const transaction = openTransaction ?? (await this.database.get()).transaction([WebshopTicketPatchesStore.storeName], 'readonly');
         const request = transaction.objectStore(WebshopTicketPatchesStore.storeName).getAll();
         await new Promise<void>((resolve, reject) => {
-            request.onerror = () => reject(request.error);
-            request.onsuccess = () => resolve();
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error ?? new Error('Ticket patch read aborted'));
         });
-        return new ArrayDecoder(TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>).decode(new ObjectData(request.result, { version: Version }));
+
+        // Decode outside the IndexedDB callback so a corrupt record rejects the
+        // read and releases the cross-tab lock held by the writer.
+        const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
+        return new ArrayDecoder(decoder).decode(new ObjectData(request.result, { version: Version }));
     }
 
     private async checkScanStatus(transaction: IDBTransaction, patch: AutoEncoderPatchType<TicketPrivate>, expected: Date | null) {
