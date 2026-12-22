@@ -28,7 +28,7 @@
 
                 <template #right>
                     <span v-if="isFull(slot)" class="style-tag error">{{ $t('%Um') }}</span>
-                    <span v-else-if="slot.listedRemainingStock" class="style-tag">{{ $t('%Un') }} {{ slot.listedRemainingStock }} {{ slot.remainingPersons !== null ? (slot.listedRemainingStock === 1 ? "persoon" : "personen") : (slot.listedRemainingStock === 1 ? "plaats" : "plaatsen") }}</span>
+                    <span v-else-if="slot.listedRemainingStock" class="style-tag">{{ timeSlotStockText(slot) }}</span>
                 </template>
             </STListItem>
         </STList>
@@ -37,6 +37,7 @@
 
 <script lang="ts" setup>
 import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
+import { timeSlotStockText } from '@stamhoofd/components/helpers/timeSlotStockText.ts';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import Radio from '@stamhoofd/components/inputs/Radio.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';

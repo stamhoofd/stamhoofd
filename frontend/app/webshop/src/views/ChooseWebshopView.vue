@@ -70,7 +70,7 @@ function getWebshopUrl(webshop: WebshopPreview) {
 }
 
 useMetaInfo({
-    title: props.organization.name + ' - Webshops',
+    title: props.organization.name + ' - ' + $t('%1Pd'),
     options: {
         key: MetaKey.Routing,
     },

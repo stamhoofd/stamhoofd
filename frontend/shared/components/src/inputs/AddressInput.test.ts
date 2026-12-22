@@ -267,3 +267,19 @@ test('uses the server validated address during final validation', async () => {
     }));
     expect(getLastModelValue(result)).toBe(validatedAddress);
 });
+
+test('translates the placeholders of the street and postal code fields', () => {
+    render(AddressInput, {
+        props: { modelValue: null },
+        global: {
+            config: {
+                globalProperties: {
+                    $t: (text: string) => 'translated: ' + text,
+                } as any,
+            },
+        },
+    });
+
+    expect(getInput('street-address').placeholder).toMatch(/^translated: /);
+    expect(getInput('postal-code').placeholder).toMatch(/^translated: /);
+});

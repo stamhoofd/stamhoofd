@@ -13,7 +13,7 @@
                 </template>
 
                 <h4 class="style-title-list">
-                    {{ option.name || 'Naamloos' }}
+                    {{ option.name || $t('%CL') }}
                 </h4>
 
                 <p v-if="getOptionStockText(option)" class="style-description-small">

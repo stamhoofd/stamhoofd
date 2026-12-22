@@ -16,12 +16,12 @@
                     {{ checkoutMethod.description || (checkoutMethod as any).address || "" }}
                 </p>
                 <p v-if="checkoutMethod.timeSlots.timeSlots.length === 1" class="style-description-small">
-                    {{ capitalizeFirstLetter(formatDate(checkoutMethod.timeSlots.timeSlots[0].date)) }} tussen {{ formatMinutes(checkoutMethod.timeSlots.timeSlots[0].startTime) }} - {{ formatMinutes(checkoutMethod.timeSlots.timeSlots[0].endTime) }}
+                    {{ capitalizeFirstLetter(formatDate(checkoutMethod.timeSlots.timeSlots[0].date)) }} {{ $t('%ZpQ') }} {{ formatMinutes(checkoutMethod.timeSlots.timeSlots[0].startTime) }} - {{ formatMinutes(checkoutMethod.timeSlots.timeSlots[0].endTime) }}
                 </p>
 
                 <template v-if="checkoutMethod.timeSlots.timeSlots.length === 1" #right>
                     <span v-if="isFull(checkoutMethod)" class="style-tag error">{{ $t('%Um') }}</span>
-                    <span v-else-if="checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock" class="style-tag">{{ $t('%Un') }} {{ checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock }} {{ checkoutMethod.timeSlots.timeSlots[0].remainingPersons !== null ? (checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock === 1 ? "persoon" : "personen") : (checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock === 1 ? "plaats" : "plaatsen") }}</span>
+                    <span v-else-if="checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock" class="style-tag">{{ timeSlotStockText(checkoutMethod.timeSlots.timeSlots[0]) }}</span>
                 </template>
             </STListItem>
         </STList>
@@ -30,6 +30,7 @@
 
 <script lang="ts" setup>
 import { reportBrowserException } from '@stamhoofd/components/errors/reportCaughtException';
+import { timeSlotStockText } from '@stamhoofd/components/helpers/timeSlotStockText.ts';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';

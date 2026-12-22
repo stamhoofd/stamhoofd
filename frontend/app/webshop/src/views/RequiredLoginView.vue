@@ -102,7 +102,7 @@ async function login() {
 }
 
 useMetaInfo({
-    title: organization.value.name + ' - Inloggen',
+    title: organization.value.name + ' - ' + $t('%Qg'),
     options: {
         key: MetaKey.Routing,
     },
