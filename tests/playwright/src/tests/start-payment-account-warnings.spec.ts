@@ -39,6 +39,7 @@ test.describe('Payment account warnings on Start', () => {
 
     let stripeMocker: StripeMocker;
     let organization: Organization;
+    let stripeAccountId: string;
 
     test.beforeAll(() => {
         TestUtils.setPermanentEnvironment('userMode', 'platform');
@@ -57,6 +58,7 @@ test.describe('Payment account warnings on Start', () => {
         await organization.save();
 
         const account = await stripeMocker.createStripeAccount(organization.id);
+        stripeAccountId = account.id;
         account.meta.requirements.current_deadline = deadline;
         await account.save();
         stripeMocker.accountChanges.set(account.accountId, {
@@ -98,6 +100,27 @@ test.describe('Payment account warnings on Start', () => {
         await stripeWarning.click();
         await expect(page).toHaveURL(/\/start\/betaal-accounts$/);
         await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toBeVisible();
+    });
+
+    test('Coming back from Stripe on the payment accounts opened from Start refreshes the account', async ({
+        page,
+    }) => {
+        const user = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        await loginAs({ page, user });
+
+        await page.goto(
+            domain
+                + '/beheerders/'
+                + organization.uri
+                + '/start/betaal-accounts?recheck-stripe-account='
+                + stripeAccountId,
+        );
+
+        await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toBeVisible();
+        await expect.poll(() => stripeMocker.accountRetrievals).toBeGreaterThanOrEqual(1);
     });
 
     test('Other administrators see no payment account problems', async ({ page }) => {

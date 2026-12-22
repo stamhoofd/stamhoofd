@@ -1,11 +1,13 @@
 import { Request } from '@stamhoofd/node-endpoints';
-import { OrganizationFactory, StripeAccount, UserFactory } from '@stamhoofd/models';
+import { AuditLog, OrganizationFactory, StripeAccount, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Permissions } from '@stamhoofd/structures';
+import { AuditLogType, Permissions } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 
 import { StripeMocker } from '../../../../../tests/helpers/StripeMocker.js';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
+import '../../../../audit-logs/init.js';
+import { AuditLogService } from '../../../../services/AuditLogService.js';
 import { SessionService } from '../../../../services/SessionService.js';
 import { GetStripeAccountLinkEndpoint } from './GetStripeAccountLinkEndpoint.js';
 
@@ -14,6 +16,7 @@ describe('Endpoint.GetStripeAccountLink', () => {
     let stripeMocker: StripeMocker;
 
     beforeAll(() => {
+        AuditLogService.listen();
         stripeMocker = new StripeMocker();
         stripeMocker.start();
     });
@@ -55,6 +58,12 @@ describe('Endpoint.GetStripeAccountLink', () => {
             expect(response.body.url).toMatch(/^https:/);
             const model = await StripeAccount.getByID(account.id);
             expect(model?.sentToStripeAt?.getTime()).toBeGreaterThanOrEqual(before);
+
+            const logs = await AuditLog.where({
+                organizationId: organization.id,
+                type: AuditLogType.StripeAccountEdited,
+            });
+            expect(logs).toHaveLength(0);
         },
     );
 
