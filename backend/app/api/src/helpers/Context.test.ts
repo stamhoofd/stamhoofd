@@ -12,6 +12,7 @@ import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
 import { Context, ContextInstance } from './Context.js';
 import { ContextMiddleware } from '../middleware/ContextMiddleware.js';
+import { ExceptionIdentityMiddleware } from '../middleware/ExceptionIdentityMiddleware.js';
 
 describe('Context', () => {
     beforeEach(() => {
@@ -20,22 +21,27 @@ describe('Context', () => {
         });
     });
 
-    test('request errors retain the acting user and organization after middleware unwinds', async () => {
+    test('exception reports of a request know the acting user and organization', async () => {
         const organization = await new OrganizationFactory({}).create();
         const user = await new UserFactory({ organization }).create();
         const request = Request.get({ path: '/', host: organization.getApiHost() });
-        await exceptionRequest.run({}, async () => {
-            await expect(
-                ContextMiddleware.wrapRun!(async () => {
-                    await Context.setManualOrganizationScope(organization);
-                    await Context.insecurelyAuthenticateAs(user);
-                    throw new Error('request failed');
-                }, request),
-            ).rejects.toThrow('request failed');
-            expect(exceptionRequest.getStore()?.getIdentity?.()).toMatchObject({
-                userId: user.id,
-                organizationId: organization.id,
-            });
+        let getIdentity: (() => unknown) | undefined;
+        await expect(
+            ExceptionIdentityMiddleware.wrapRun!(
+                () =>
+                    ContextMiddleware.wrapRun!(async () => {
+                        getIdentity = exceptionRequest.getStore()?.getIdentity;
+                        await Context.setManualOrganizationScope(organization);
+                        await Context.insecurelyAuthenticateAs(user);
+                        throw new Error('request failed');
+                    }, request),
+                request,
+            ),
+        ).rejects.toThrow('request failed');
+        // Read after the request failed, like the router's error handler does.
+        expect(getIdentity?.()).toMatchObject({
+            userId: user.id,
+            organizationId: organization.id,
         });
         expect(exceptionRequest.getStore()).toBeUndefined();
     });

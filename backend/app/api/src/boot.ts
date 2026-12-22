@@ -30,6 +30,7 @@ import { GlobalHelper } from './helpers/GlobalHelper.js';
 import { waitUntilDeadline } from './helpers/waitUntilDeadline.js';
 import { SetupStepUpdater } from './helpers/SetupStepUpdater.js';
 import { ContextMiddleware } from './middleware/ContextMiddleware.js';
+import { ExceptionIdentityMiddleware } from './middleware/ExceptionIdentityMiddleware.js';
 import { HumanErrorMessageMiddleware } from './middleware/HumanErrorMessageMiddleware.js';
 import { TenantScopeMiddleware } from './middleware/TenantScopeMiddleware.js';
 import { AuditLogService } from './services/AuditLogService.js';
@@ -166,6 +167,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
     // Contexts
     routerServer.addRequestMiddleware(ContextMiddleware);
+    routerServer.addRequestMiddleware(ExceptionIdentityMiddleware);
 
     // After ContextMiddleware on purpose: the last registered wrapRun is the outermost, and the
     // tenant has to be in scope before the context that reads it.
