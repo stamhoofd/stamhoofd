@@ -15,6 +15,7 @@ import { useContext } from '#hooks/useContext.ts';
 import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
+import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
 import { StripeAccount } from '@stamhoofd/structures';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { computed, ref } from 'vue';
@@ -33,6 +34,9 @@ const stripeWarnings = computed(() => {
 });
 
 loadStripeAccounts().catch(reportCaughtException('browser.components.stripe_warning_box'));
+
+// The account can be fixed in the payment accounts that open on top of this view, or in another tab
+useVisibilityChange(loadStripeAccounts, undefined, false, { onFocusChange: true });
 
 /**
  * Only reads the stored accounts: Stripe webhooks keep those up to date, and the payment accounts view refreshes them.

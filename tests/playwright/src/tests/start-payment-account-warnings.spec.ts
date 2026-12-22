@@ -7,7 +7,7 @@ import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { StripeMocker } from '@stamhoofd/backend/tests/helpers';
 import type { Organization, User } from '@stamhoofd/models';
-import { OrganizationFactory, UserFactory } from '@stamhoofd/models';
+import { OrganizationFactory, StripeAccount, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     MollieOnboarding,
@@ -100,6 +100,16 @@ test.describe('Payment account warnings on Start', () => {
         await stripeWarning.click();
         await expect(page).toHaveURL(/\/start\/betaal-accounts$/);
         await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toBeVisible();
+
+        await test.step('the warning disappears from Start once the account is fixed', async () => {
+            // The webhook of Stripe stores the fixed account
+            const account = (await StripeAccount.getByID(stripeAccountId))!;
+            account.meta.requirements.current_deadline = null;
+            await account.save();
+
+            await page.locator('[data-testid="close-button"]:visible').click();
+            await expect(stripeWarning).toHaveCount(0);
+        });
     });
 
     test('Coming back from Stripe on the payment accounts opened from Start refreshes the account', async ({

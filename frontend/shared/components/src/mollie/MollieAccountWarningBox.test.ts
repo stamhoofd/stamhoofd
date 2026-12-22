@@ -50,6 +50,16 @@ test.each([
     expect(onOpen).toHaveBeenCalledOnce();
 });
 
+test('During the review the button only offers to look at the account', async () => {
+    const screen = renderBox({ onboarding: MollieOnboarding.create({ ...healthy, canReceivePayments: false, status: MollieStatus.InReview }) });
+    await expect.element(screen.getByRole('button', { name: 'Bekijken' })).toBeVisible();
+});
+
+test('When data is needed the button offers to check the account', async () => {
+    const screen = renderBox({ onboarding: MollieOnboarding.create({ ...healthy, canReceivePayments: false, status: MollieStatus.NeedsData }) });
+    await expect.element(screen.getByRole('button', { name: 'Nakijken' })).toBeVisible();
+});
+
 test('Nothing is shown for a Mollie account without problems', () => {
     const screen = renderBox({ onboarding: MollieOnboarding.create(healthy) });
     expect(screen.container.querySelector('p')).toBeNull();
