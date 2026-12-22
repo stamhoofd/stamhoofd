@@ -267,6 +267,8 @@ export class ContextInstance {
         });
 
         this.organization = organization;
+        // Later logs of this request, and its span, carry the organization id.
+        setRequestAttribute('organization.id', organization.id);
         this.i18n.switchToLocale({ country: organization.address.country });
 
         return organization;
@@ -274,6 +276,8 @@ export class ContextInstance {
 
     async setManualOrganizationScope(organization: Organization) {
         this.organization = organization;
+        // Later logs of this request, and its span, carry the organization id.
+        setRequestAttribute('organization.id', organization.id);
         this.i18n.switchToLocale({ country: organization.address.country });
         return organization;
     }
