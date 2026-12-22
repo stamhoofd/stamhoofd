@@ -26,8 +26,20 @@ const requests = new WeakMap<IncomingMessage, RequestLog>();
 /** Ids handed out by the request wrapper, before the middleware sees the request. */
 const requestIds = new WeakMap<IncomingMessage, number>();
 
-const secretKey = /password|secret|token/i;
+const secretKey = /password|secret|token|key|signature|^code$/i;
+/** The same keys inside text that could not be parsed, as `"key":"value"` or `key=value`. */
+const secretInText =
+    /("?[\w.-]*(?:password|secret|token|key|signature|\bcode)[\w.-]*"?\s*[:=]\s*)("(?:[^"\\]|\\.)*"?|[^&\s,}]*)/gi;
 const maxLoggedBodyLength = 100_000;
+/** Larger bodies are not read for logging, so a failed request cannot fill the memory. */
+const maxReadBodyBytes = 1_000_000;
+/** Refusals that happen all the time and are not worth a request dump. */
+const expectedRefusals = [
+    'expired_access_token',
+    'unknown_domain',
+    'unknown_webshop',
+    'too_big_attachments',
+];
 
 function maskSecrets(value: unknown): void {
     if (typeof value !== 'object' || value === null) return;
@@ -83,9 +95,16 @@ function writeFailedRequest(request: Request, error: Error, id: number): void {
     }
     process.stderr.write(lines.join('\n') + '\n');
 
-    const contentType = request.headers['content-type'] ?? '';
+    const contentType = (request.headers['content-type'] ?? '').toLowerCase();
     // File uploads are binary and can be large.
     if (contentType.includes('multipart/')) return;
+    const length = Number(request.headers['content-length']);
+    if (!(length <= maxReadBodyBytes)) {
+        process.stderr.write(
+            `${prefix} Request body not logged (${Number.isNaN(length) ? 'unknown' : length} bytes)\n`,
+        );
+        return;
+    }
     let body: Promise<string>;
     try {
         body = request.body;
@@ -97,7 +116,7 @@ function writeFailedRequest(request: Request, error: Error, id: number): void {
         const parsed = parseBody(text, contentType);
         if (parsed === undefined) {
             process.stderr.write(
-                `${prefix} Request body was not JSON ${truncate(JSON.stringify(text))}\n`,
+                `${prefix} Request body was not JSON ${truncate(JSON.stringify(text.replace(secretInText, '$1*******')))}\n`,
             );
             return;
         }
@@ -108,12 +127,17 @@ function writeFailedRequest(request: Request, error: Error, id: number): void {
     });
 }
 
+function clientAddress(request: IncomingMessage): { 'client.address'?: string } {
+    const ips = Request.getIPsFromHttp(request);
+    return ips.length > 0 ? { 'client.address': ips.join(', ') } : {};
+}
+
 /** The path of a request that matched no endpoint, without its query. */
-function unmatchedPath(request: IncomingMessage): string | undefined {
+function unmatchedPath(request: IncomingMessage): string {
     try {
-        return new URL(request.url ?? '', 'http://localhost').pathname.slice(0, 200);
+        return decodeURI((request.url ?? '').split('?')[0]).slice(0, 200);
     } catch {
-        return undefined;
+        return (request.url ?? '').split('?')[0].slice(0, 200);
     }
 }
 
@@ -126,12 +150,7 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         const current = requests.get(request.request);
         if (!current) return;
         if (isSimpleError(error) || isSimpleErrors(error)) {
-            if (
-                !error.hasCode('expired_access_token') &&
-                !error.hasCode('unknown_domain') &&
-                !error.hasCode('unknown_webshop') &&
-                !error.hasCode('too_big_attachments')
-            ) {
+            if (!expectedRefusals.some((code) => error.hasCode(code))) {
                 writeFailedRequest(request, error, current.id);
             }
             return;
@@ -145,11 +164,10 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         requests.set(request, diagnostics);
         const start = performance.now();
         const captured = context.active();
-        const ips = Request.getIPsFromHttp(request);
         const requestFields = {
             [requestIdAttribute]: diagnostics.id,
             'http.request.method': boundedHttpMethod(request.method),
-            ...(ips.length > 0 && { 'client.address': ips.join(', ') }),
+            ...clientAddress(request),
         };
         responseLogger.emit({
             eventName: 'http.request.started',
@@ -205,8 +223,9 @@ export function registerHttpRequestLogs(
     server.wrapHttpRequest = (incoming, responseWriter, handle) => {
         const id = ++nextRequestId;
         requestIds.set(incoming, id);
-        return withRequestLogAttributes({ [requestIdAttribute]: id }, () =>
-            traceRequest ? traceRequest(incoming, responseWriter, handle) : handle(),
+        return withRequestLogAttributes(
+            { [requestIdAttribute]: id, ...clientAddress(incoming) },
+            () => (traceRequest ? traceRequest(incoming, responseWriter, handle) : handle()),
         );
     };
 }

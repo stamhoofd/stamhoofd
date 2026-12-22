@@ -144,6 +144,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
         expect(warning.attributes['http.request.id']).toBe(
             failedResponse.attributes['http.request.id'],
         );
+        expect(warning.attributes['client.address']).toBe('127.0.0.1');
         expect(warning.attributes['http.request.id']).not.toBe(
             abortedResponse.attributes['http.request.id'],
         );

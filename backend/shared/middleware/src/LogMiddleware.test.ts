@@ -288,7 +288,9 @@ it('writes failed request bodies to stderr with secrets masked and skips expecte
     router.addRequestMiddleware({
         handleRequest(request) {
             throw new SimpleError({
-                code: request.url === '/expired' ? 'expired_access_token' : 'invalid_field',
+                code: request.url.startsWith('/refused/')
+                    ? request.url.slice('/refused/'.length)
+                    : 'invalid_field',
                 message: 'Refused',
                 statusCode: 400,
             });
@@ -311,18 +313,21 @@ it('writes failed request bodies to stderr with secrets masked and skips expecte
             email: 'kept',
             password: 'hidden-1',
             nested: [{ clientSecret: 'hidden-2', refresh_token: 'hidden-3' }],
+            apiKey: 'hidden-5',
+            code: 'hidden-6',
+            postalCode: 'kept',
         });
         expect((await post('/json', json, 'application/json')).status).toBe(400);
         await expect
             .poll(written)
             .toContain(
-                'Request body was {"email":"kept","password":"*******","nested":[{"clientSecret":"*******","refresh_token":"*******"}]}\n',
+                'Request body was {"email":"kept","password":"*******","nested":[{"clientSecret":"*******","refresh_token":"*******"}],"apiKey":"*******","code":"*******","postalCode":"kept"}\n',
             );
         expect(written()).toContain('Request failed: POST "/json"');
         expect(written()).toContain('invalid_field');
 
         const form = 'username=kept&password=hidden-4';
-        expect((await post('/form', form, 'application/x-www-form-urlencoded')).status).toBe(400);
+        expect((await post('/form', form, 'Application/X-WWW-Form-Urlencoded')).status).toBe(400);
         await expect
             .poll(written)
             .toContain('Request body was {"username":"kept","password":"*******"}\n');
@@ -339,15 +344,39 @@ it('writes failed request bodies to stderr with secrets masked and skips expecte
         ).toBe(400);
         await expect.poll(written).toContain('… (truncated, 200002 characters)\n');
 
+        // A body that cannot be parsed still has its secrets masked.
+        const broken = '{"email":"kept","password":"hidden-7"';
+        expect((await post('/broken', broken, 'application/json')).status).toBe(400);
+        await expect
+            .poll(written)
+            .toContain(
+                `Request body was not JSON ${JSON.stringify('{"email":"kept","password":*******')}\n`,
+            );
+        const untyped = 'user=kept&password=hidden-8&x=1';
+        expect((await post('/untyped', untyped, 'text/plain')).status).toBe(400);
+        await expect
+            .poll(written)
+            .toContain('Request body was not JSON "user=kept&password=*******&x=1"\n');
+
+        expect((await post('/huge', 'x'.repeat(1_000_001), 'application/json')).status).toBe(400);
+        await expect.poll(written).toContain('Request body not logged (1000001 bytes)\n');
+
         const before = written();
-        expect((await post('/upload', 'binary', 'multipart/form-data; boundary=x')).status).toBe(
+        expect((await post('/upload', 'binary', 'Multipart/Form-Data; boundary=x')).status).toBe(
             400,
         );
-        expect((await post('/expired', json, 'application/json')).status).toBe(400);
-        await expect.poll(() => emit.mock.calls.length).toBe(12);
+        for (const code of [
+            'expired_access_token',
+            'unknown_domain',
+            'unknown_webshop',
+            'too_big_attachments',
+        ]) {
+            expect((await post(`/refused/${code}`, json, 'application/json')).status).toBe(400);
+        }
+        await expect.poll(() => emit.mock.calls.length).toBe(24);
         expect(written().slice(before.length)).toContain('Request failed: POST "/upload"');
-        expect(written().slice(before.length)).not.toContain('Request body was');
-        expect(written().slice(before.length)).not.toContain('/expired');
+        expect(written().slice(before.length)).not.toContain('Request body');
+        expect(written().slice(before.length)).not.toContain('/refused/');
         expect(written()).not.toContain('hidden-');
         expect(JSON.stringify(emit.mock.calls)).not.toContain('kept');
     } finally {
