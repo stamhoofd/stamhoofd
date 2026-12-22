@@ -238,8 +238,8 @@ function getLiveCartItem(product: Product): CartItem {
         try {
             // Only refresh it against the webshop: a half filled in item is kept as is
             existing.validate(webshop.value, Cart.create({}), { refresh: true, admin: false, validateSeats: false, validateDetails: false });
-            saveLiveCartItem(existing);
             checkChosenSeats(existing);
+            saveLiveCartItem(existing);
             return existing;
         } catch (e) {
             reportBrowserException('browser.webshop.modern_webshop_view', e);
@@ -606,6 +606,10 @@ onMounted(() => {
             url: path.join('/'),
         }).catch(reportCaughtException('browser.navigation.show'));
     } else if (path.length >= 2 && path[0] === 'checkout') {
+        // E.g. a link to a checkout step that someone shared: this visitor first has to choose the seats
+        if (orderMode.value === WebshopOrderMode.Single && !CheckoutStepsManager.for(checkoutManager).allSeatsChosen) {
+            return;
+        }
         resumeStep('/' + path.join('/'), false).catch((e) => {
             reportBrowserException('browser.webshop.modern_webshop_view', e);
             console.error(e);
@@ -618,11 +622,6 @@ onMounted(() => {
 });
 
 async function resumeStep(destination: string, animated = true) {
-    // E.g. a link to a checkout step that someone shared: this visitor first has to choose the seats
-    if (orderMode.value === WebshopOrderMode.Single && !CheckoutStepsManager.for(checkoutManager).allSeatsChosen) {
-        return;
-    }
-
     // Quickly recreate all steps
     let step: CheckoutStep | undefined = undefined;
     const waitingComponents: Promise<ComponentWithProperties>[] = [];
