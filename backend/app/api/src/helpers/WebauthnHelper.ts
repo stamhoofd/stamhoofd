@@ -138,11 +138,47 @@ export const WebauthnHelper = {
     },
 
     /**
+     * Registration options for a security key that protects encrypted data.
+     *
+     * Differs from a passkey on purpose:
+     * - No user id is passed, so the library generates a random one. An authenticator keeps
+     *   one discoverable credential per user id and RP ID: with the id of the user, a
+     *   security key would replace the login passkey of that user on the same authenticator.
+     * - User verification (PIN or biometrics) is required. The PRF output differs with and
+     *   without it, so every ceremony of a security key has to ask for it in the same way,
+     *   or the private key no longer opens. 'required' is the only value browsers and
+     *   authenticators apply the same way every time.
+     * - The credential does not have to be discoverable: it is always requested by its
+     *   credential id.
+     * - No attestation: nothing depends on the make of the authenticator.
+     */
+    async generateEncryptionKeyRegistration(
+        userName: string,
+        existingCredentials: { credentialId: string; transports: string[] }[],
+    ) {
+        return await generateRegistrationOptions({
+            rpName: RP_NAME,
+            rpID: getRpID(),
+            userName,
+            attestationType: 'none',
+            excludeCredentials: existingCredentials.map((c) => ({
+                id: c.credentialId,
+                transports: coerceTransports(c.transports),
+            })),
+            authenticatorSelection: {
+                residentKey: 'discouraged',
+                userVerification: 'required',
+            },
+        });
+    },
+
+    /**
      * @returns the verified credential info to persist, or null when verification failed.
      */
     async verifyRegistration(
         credential: WebauthnRegistrationCredential,
         expectedChallenge: string,
+        { requireUserVerification = false }: { requireUserVerification?: boolean } = {},
     ) {
         const response: RegistrationResponseJSON = {
             id: credential.id,
@@ -169,7 +205,7 @@ export const WebauthnHelper = {
                 expectedChallenge,
                 expectedOrigin,
                 expectedRPID: rpId,
-                requireUserVerification: false,
+                requireUserVerification,
             });
         } catch (e) {
             // Malformed / tampered input makes the library throw; treat as a failed
