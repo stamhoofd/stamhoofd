@@ -402,8 +402,10 @@ test.describe('Modern webshop view @webshop-modern', () => {
         const toast = page.locator('.toast-view').first();
         await expect(toast).toContainText('nog maar 2 stuks beschikbaar', { timeout: 15000 });
         await toast.click();
-        await expect(amountInput).toHaveValue(/^2/);
+        await expect(form.locator('.error-box')).toContainText('nog maar 2 stuks beschikbaar');
         await expect(badgeInput).toHaveValue('Jan');
+        await amountInput.fill('2');
+        await amountInput.press('Tab');
 
         // Only one per order anymore: the amount can't be chosen in the form, so it is lowered with a message
         webshop.products[0].maxPerOrder = 1;
