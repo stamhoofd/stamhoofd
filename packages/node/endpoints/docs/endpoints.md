@@ -36,13 +36,15 @@ flowchart TD
     encode --> write
 ```
 
-Hooks of the same kind run in registration order, except `wrapRun`: the last wrapper registered is the outermost. Use `wrapRun` for request-scoped async context. Returning from `run()` means encoding has completed, not that the reply has been written.
+Hooks of the same kind run in registration order, except `wrapRun`: the last wrapper registered is the outermost. Use `wrapRun` for request-scoped async context. Returning from `run()` means encoding has completed, not that the reply has been written. `RouterServer` writes the reply and handles a thrown error afterwards in the same async context, so the context of a `wrapRun` middleware covers the request from after parsing until the reply is written. An error still passes through the wrappers first, so a wrapper can inspect it.
+
+`handleRouteMatch(request, endpointName)` runs as soon as an endpoint is chosen, before its query and body are decoded.
 
 Use `handleResponse` to set a header or change the reply. If encoding or writing fails, `RouterServer` can call it again with an error response and the thrown error. To record the **actual outcome** once, subscribe to the Node writer in `onHttpRequestStart`, before dispatch; [LogMiddleware](../../../../backend/shared/middleware/README.md) does this.
 
 `TestServer` starts with a Stamhoofd `Request` and invokes the dispatch hooks in memory. Use a real `RouterServer` to test HTTP start, final status, streaming or disconnects.
 
-For context that needs to cover parsing through the response write, set `routerServer.wrapHttpRequest`. The wrapper must invoke `handle()`. It can pass a callback `(endpointName)` to `handle` to receive a matched endpoint's class name before the query and body decoders run. Without a match, the callback is not called.
+For context that also needs to cover parsing, set `routerServer.wrapHttpRequest`. There is one such wrapper per server; prefer `wrapRun` where the parsed request is enough. The wrapper must invoke `handle()`. It can pass a callback `(endpointName)` to `handle` to receive a matched endpoint's class name before the query and body decoders run. Without a match, the callback is not called.
 
 When observing completion, `matchedEndpointName(responseWriter)` reads the same class name from the Node response, including with no wrapper installed. It returns `undefined` if no endpoint matched.
 

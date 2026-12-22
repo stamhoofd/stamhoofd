@@ -71,8 +71,7 @@ export function traceHttpRequest(
             return (state.work = { span, active: trace.setSpan(scope, span) });
         },
     };
-    // Inherits the caller's context values, such as the request's log attributes, but never its span.
-    const scope = trace.deleteSpan(context.active()).setValue(requestTraceKey, state);
+    const scope = ROOT_CONTEXT.setValue(requestTraceKey, state);
     onHttpResponseEnd(res, ({ status, aborted }) => {
         const { span } = state.work ?? state.start();
         state.completed = true;
@@ -98,11 +97,12 @@ export function traceHttpRequest(
 export function continueHttpRequest<T>(parent: SpanContext | undefined, handle: () => T): T {
     const state = context.active().getValue(requestTraceKey) as RequestTrace | undefined;
     if (!state || state.completed || state.work) return handle();
-    return context.with(state.start(parent).active, handle);
+    // Keep the other values of the request's context, such as its log attributes.
+    return context.with(trace.setSpan(context.active(), state.start(parent).span), handle);
 }
 
 /** Resolves the server span in a captured context, including spans started after authentication. */
 export function responseLogContext(captured: Context): Context {
     const state = captured.getValue(requestTraceKey) as RequestTrace | undefined;
-    return state?.work?.active ?? captured;
+    return state?.work ? trace.setSpan(captured, state.work.span) : captured;
 }

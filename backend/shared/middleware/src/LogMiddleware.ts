@@ -1,4 +1,5 @@
 import { context, logs, SeverityNumber, trace } from '@opentelemetry/api';
+import type { Context } from '@opentelemetry/api';
 import { errorDiagnostics, isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import {
     setRequestLogAttribute,
@@ -23,10 +24,10 @@ type RequestLog = {
     failure?: ReturnType<typeof errorDiagnostics>;
     /** Logs the start line once. Missing after it was logged. */
     logStart?: (endpointName?: string) => void;
+    /** The context of the request once its log attributes are set. */
+    scope?: Context;
 };
 const requests = new WeakMap<IncomingMessage, RequestLog>();
-/** Ids handed out by the request wrapper, before the middleware sees the request. */
-const requestIds = new WeakMap<IncomingMessage, number>();
 
 const secretKey = /password|secret|token|key|signature|^code$/i;
 /** The same keys inside text that could not be parsed, as `"key":"value"` or `key=value`. */
@@ -144,6 +145,23 @@ function unmatchedPath(request: IncomingMessage): string {
 }
 
 export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
+    /** Every log emitted while the request is handled gets its id and client address. */
+    wrapRun(run, request) {
+        const current = request.request && requests.get(request.request);
+        if (!current) return run();
+        return withRequestLogAttributes(
+            { [requestIdAttribute]: current.id, ...clientAddress(request.request!) },
+            () => {
+                current.scope = context.active();
+                return run();
+            },
+        );
+    },
+    /** Names the endpoint as soon as the route is chosen, so every later log of the request has it. */
+    handleRouteMatch(request, endpointName) {
+        setRequestLogAttribute('stamhoofd.endpoint.name', endpointName);
+        if (request.request) requests.get(request.request)?.logStart?.(endpointName);
+    },
     handleResponse(request, _response, error) {
         if (!error || !request.request) return;
         const current = requests.get(request.request);
@@ -159,7 +177,7 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
     },
     onHttpRequestStart(request, responseWriter) {
         if (request.method === 'OPTIONS') return;
-        const diagnostics: RequestLog = { id: requestIds.get(request) ?? ++nextRequestId };
+        const diagnostics: RequestLog = { id: ++nextRequestId };
         requests.set(request, diagnostics);
         const start = performance.now();
         const captured = context.active();
@@ -183,7 +201,7 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         onHttpResponseEnd(responseWriter, ({ status, aborted }) => {
             requests.delete(request);
             const endpointName = matchedEndpointName(responseWriter);
-            context.with(responseLogContext(captured), () => {
+            context.with(responseLogContext(diagnostics.scope ?? captured), () => {
                 // No endpoint was chosen, so the start line was not logged yet.
                 diagnostics.logStart?.(endpointName);
                 const fields = {
@@ -228,19 +246,5 @@ export function registerHttpRequestLogs(
 ): void {
     server.addRequestMiddleware(LogMiddleware);
     server.addResponseMiddleware(LogMiddleware);
-    server.wrapHttpRequest = (incoming, responseWriter, handle) => {
-        const id = ++nextRequestId;
-        requestIds.set(incoming, id);
-        // Name the endpoint as soon as the route is chosen, so every later log of the request has it.
-        const named: typeof handle = (onRouteMatch) =>
-            handle((name) => {
-                setRequestLogAttribute('stamhoofd.endpoint.name', name);
-                requests.get(incoming)?.logStart?.(name);
-                onRouteMatch?.(name);
-            });
-        return withRequestLogAttributes(
-            { [requestIdAttribute]: id, ...clientAddress(incoming) },
-            () => (traceRequest ? traceRequest(incoming, responseWriter, named) : named()),
-        );
-    };
+    if (traceRequest) server.wrapHttpRequest = traceRequest;
 }

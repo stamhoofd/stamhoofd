@@ -1,6 +1,8 @@
 import { SeverityNumber } from '@opentelemetry/api';
 import type { LogRecord } from '@opentelemetry/api';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createServer } from 'node:http';
+import { Readable } from 'node:stream';
 import { once } from 'node:events';
 import { SimpleError, subscribeToExceptions } from '@stamhoofd/common-errors';
 import { expect, it, vi } from 'vitest';
@@ -418,6 +420,60 @@ it('logs the forwarded client addresses only behind a trusted proxy', async () =
         ]);
     } finally {
         Request.trustedProxyAddresses = trusted;
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+});
+
+it('keeps the wrapRun context while the router handles an error and writes the reply', async () => {
+    const storage = new AsyncLocalStorage<string>();
+    const seen: Record<string, string | undefined> = {};
+    class StreamEndpoint extends Endpoint<NoParams, undefined, undefined, undefined> {
+        protected doesMatch(request: Request): [true, NoParams] | [false] {
+            return request.url === '/stream' ? [true, {}] : [false];
+        }
+        async handle() {
+            const stream = Readable.from(
+                (function* () {
+                    seen.write = storage.getStore();
+                    yield 'done';
+                })(),
+            );
+            return new Response(stream, 200, { 'content-type': 'text/plain' });
+        }
+    }
+    const router = new RouterServer(new Router());
+    router.router.endpoints.push(new StreamEndpoint());
+    router.addRequestMiddleware({
+        async wrapRun(run) {
+            try {
+                return await storage.run('request', run);
+            } catch (error) {
+                // The error still passes through the wrappers before it is handled.
+                seen.thrown = (error as Error).message;
+                throw error;
+            }
+        },
+        handleRequest(request) {
+            if (request.url === '/fail') throw new Error('failed');
+        },
+    });
+    router.addResponseMiddleware({
+        handleResponse(_request, _response, error) {
+            if (error) seen.error = storage.getStore();
+        },
+    });
+    const server = createServer(router.requestListener.bind(router)).listen(0, '127.0.0.1');
+    try {
+        await once(server, 'listening');
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
+        const url = `http://127.0.0.1:${address.port}/v1`;
+        expect((await fetch(`${url}/fail`)).status).toBe(500);
+        expect(await (await fetch(`${url}/stream`)).text()).toBe('done');
+        expect(seen).toEqual({ thrown: 'failed', error: 'request', write: 'request' });
+        expect(storage.getStore()).toBeUndefined();
+    } finally {
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));
     }

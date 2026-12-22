@@ -11,6 +11,7 @@ import {
 import http from 'http';
 import https from 'https';
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { pipeline } from 'node:stream/promises';
 import type { OnRouteMatch } from './Endpoint.js';
 import { EncodedResponse } from './EncodedResponse.js';
@@ -259,6 +260,12 @@ export class RouterServer {
                 return;
             }
 
+            // Writing the reply and handling an error happen after the wrapRun middlewares
+            // return. They still run in the async context those middlewares set up.
+            let requestContext: (<R>(run: () => R) => R) | undefined;
+            const inRequestContext = <R>(work: () => R): R =>
+                requestContext ? requestContext(work) : work();
+
             try {
                 if (this.verbose) {
                     logger.emit({
@@ -268,6 +275,8 @@ export class RouterServer {
                 }
 
                 let run = async () => {
+                    requestContext = AsyncLocalStorage.snapshot();
+
                     // Process response middlewares
                     for (const middleware of this.requestMiddlewares) {
                         if (middleware.handleRequest) {
@@ -277,6 +286,9 @@ export class RouterServer {
 
                     const decoded = await this.router.decode(request, res, (name) => {
                         matchedEndpoints.set(res, name);
+                        for (const middleware of this.requestMiddlewares) {
+                            middleware.handleRouteMatch?.(request, name);
+                        }
                         onRouteMatch?.(name);
                     });
                     let response: Response;
@@ -334,35 +346,37 @@ export class RouterServer {
 
                 const encodedResponse = await run();
 
-                // Write to client
-                this.setHead(res, encodedResponse);
+                await inRequestContext(async () => {
+                    // Write to client
+                    this.setHead(res, encodedResponse);
 
-                if (isReadableStream(encodedResponse.body)) {
-                    const stream = encodedResponse.body;
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Streaming data to client',
-                    });
+                    if (isReadableStream(encodedResponse.body)) {
+                        const stream = encodedResponse.body;
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'Streaming data to client',
+                        });
 
-                    await pipeline(stream, res);
+                        await pipeline(stream, res);
 
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Successfully streamed data to client',
-                    });
-                } else {
-                    res.end(encodedResponse.body);
-                }
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'Successfully streamed data to client',
+                        });
+                    } else {
+                        res.end(encodedResponse.body);
+                    }
 
-                // Write to logs
-                if (this.verbose) {
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Finished writing HTTP response',
-                    });
-                }
+                    // Write to logs
+                    if (this.verbose) {
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'Finished writing HTTP response',
+                        });
+                    }
+                });
             } catch (e) {
-                await this.processError(res, e, request);
+                await inRequestContext(() => this.processError(res, e, request));
                 return;
             }
         } catch (error) {
