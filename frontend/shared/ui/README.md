@@ -76,7 +76,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                                                                  |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button`                                                |
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                                                               |
-| `inputs/STRadio.vue`                         | `Radio`, moved from `@stamhoofd/components`: now reachable with the keyboard, with a focus ring and a larger circle on touch screens         |
+| `inputs/STRadio.vue`                         | `Radio`, which remains a deprecated wrapper with an untyped model in `@stamhoofd/components`: now reachable with the keyboard                |
 | `inputs/STRadioGroup.vue`                    | `RadioGroup`, moved from `@stamhoofd/components`: radios with a label next to each other, as one `radiogroup` with a shared name             |
 | `inputs/STRadioListItem.vue`                 | `RadioListItem` and an `STListItem` label with a `Radio`: an `STRadio`, title, description, content when selected and a footer               |
 | `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus                                                   |
@@ -113,7 +113,8 @@ and is no extra tab stop. On touch screens its rows are at least 44 px high. Lik
 its gray background after an arrow key, typing on a hardware keyboard or a mouse hover. A touch hides it again, while Enter
 still chooses the selected row. After Enter, the next view of the sheet shows its selected row right away.
 
-`STRadio` keeps the markup of `Radio` and compares its `value` with the model like a native radio with `v-model`. The
+`STRadio` keeps the markup of `Radio` and compares its `value` with the model like a native radio with `v-model`. Its
+`value` must have the type of the model, which the `Radio` wrapper does not check for existing views. The
 input is no longer hidden, so it is reachable with Tab, selects with space and shows the same focus ring as
 `STCheckbox`. On touch screens the circle is 22 px instead of 18 px. Give the radios of one question the same `name`,
 or put them in an `STRadioGroup`, which names them (and is a `radiogroup` when it gets a `label`): Tab then stops once at the question and the arrow keys move the
