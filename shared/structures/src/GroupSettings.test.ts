@@ -10,8 +10,29 @@ import {
     GroupSettings,
     WaitingListType,
 } from './GroupSettings.js';
+import { MemberDetails } from './members/MemberDetails.js';
+import { MembersBlob, MemberWithRegistrationsBlob } from './members/MemberWithRegistrationsBlob.js';
+import { PlatformFamily } from './members/PlatformMember.js';
+import { RegisterItem } from './members/checkout/RegisterItem.js';
+import { Organization } from './Organization.js';
+import { Platform } from './Platform.js';
 import { StockReservation } from './StockReservation.js';
 import { TranslatedString } from './TranslatedString.js';
+
+describe('GroupSettings import order', () => {
+    it('can patch a group when GroupSettings was loaded before Group', async () => {
+        // The order only matters the first time the modules load, so start without loaded modules.
+        vi.resetModules();
+        const { GroupSettings } = await import('./GroupSettings.js');
+        const { Group } = await import('./Group.js');
+
+        const patch = Group.patch({
+            settings: GroupSettings.patch({ maxMembers: 5 }),
+        });
+
+        expect(Group.create({}).patch(patch).settings.maxMembers).toBe(5);
+    });
+});
 
 describe('GroupSettings v73 → v75 upgrade', () => {
     it('should remove max members if not used', () => {
@@ -95,6 +116,47 @@ describe('GroupSettings stock', () => {
 
         return Group.create({ settings, stockReservations });
     }
+
+    it('only counts the items in the cart for a register item, not for a group', () => {
+        const price = GroupPrice.create({ stock: 2 });
+        const option = GroupOption.create({ stock: 2 });
+        const group = buildGroup({
+            maxMembers: 2,
+            prices: [price],
+            optionMenus: [GroupOptionMenu.create({ options: [option] })],
+            usedPriceStock: { [price.id]: 1 },
+            usedOptionStock: { [option.id]: 1 },
+        });
+        const organization = Organization.create({ id: group.organizationId });
+        const family = PlatformFamily.create(
+            MembersBlob.create({
+                members: ['Alice', 'Bob'].map((firstName) =>
+                    MemberWithRegistrationsBlob.create({
+                        details: MemberDetails.create({ firstName }),
+                    }),
+                ),
+                organizations: [organization],
+            }),
+            { platform: Platform.create({}) },
+        );
+        const [firstItem, secondItem] = family.members.map((member) =>
+            RegisterItem.defaultFor(member, group, organization),
+        );
+        family.checkout.cart.add(firstItem);
+
+        for (const [name, limit] of [
+            ['group', group.settings],
+            ['price', price],
+            ['option', option],
+        ] as const) {
+            expect(limit.getRemainingStock(group), name).toBe(1);
+            expect(limit.isSoldOut(group), name).toBe(false);
+            expect(limit.getRemainingStock(firstItem), name).toBe(1);
+            expect(limit.isSoldOut(firstItem), name).toBe(false);
+            expect(limit.getRemainingStock(secondItem), name).toBe(0);
+            expect(limit.isSoldOut(secondItem), name).toBe(true);
+        }
+    });
 
     describe('getTotalRemainingPricesStock', () => {
         it('returns null when no price has a stock limit', () => {
