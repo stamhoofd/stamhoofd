@@ -120,7 +120,12 @@ export class RouterServer {
     }
 
     async processError(res: http.ServerResponse, e: Error, request: Request) {
-        void reportException({ error: e, boundary: 'backend.request', logger });
+        void reportException({
+            error: e,
+            boundary: 'backend.request',
+            logger,
+            body: [request.method, matchedEndpointName(res)].filter(Boolean).join(' '),
+        });
         const response = this.errorToResponse(e);
 
         // Process response middlewares

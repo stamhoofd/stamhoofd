@@ -86,6 +86,9 @@ it('records the final wire status once without request or error details', async 
                 { status: 204, endpoint: 'MatchedEndpoint' },
             ].map(({ status, endpoint }) => ({
                 eventName: 'http.response',
+                body: expect.stringMatching(
+                    new RegExp(`^GET${endpoint ? ' ' + endpoint : ''} → ${status} \\(\\d+ ms\\)$`),
+                ),
                 severityNumber: status === 500 ? SeverityNumber.ERROR : SeverityNumber.INFO,
                 attributes: {
                     'http.request.method': 'GET',
@@ -108,6 +111,7 @@ it('records the final wire status once without request or error details', async 
         await expect.poll(() => responses().length).toBe(5);
         expect(emit.mock.lastCall?.[0]).toEqual({
             eventName: 'http.response',
+            body: expect.stringMatching(/^HTTP → aborted \(\d+ ms\)$/),
             severityNumber: SeverityNumber.INFO,
             attributes: {
                 'http.request.method': '_OTHER',

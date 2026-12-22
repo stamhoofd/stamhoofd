@@ -22,6 +22,15 @@ export type ExceptionDeployment = {
 /** Look up an exact SDK frame filename and return its release debug ID, or omit the frame. */
 export type ExceptionArtifacts = (file: string) => string | undefined;
 
+/** The error message as sent to Better Stack, without the values and addresses that some libraries add. */
+export function exceptionMessage(error: Error, boundary: string): string {
+    // MySQL includes SQL fragments and conflicting values in the exception message.
+    if ('sqlMessage' in error || 'sql' in error || 'sqlState' in error) {
+        return errorDiagnostics(error).code ?? 'Database operation failed';
+    }
+    return safeMessages.get(boundary) ?? error.message;
+}
+
 function isGeneratedPosition(value: number | undefined): value is number {
     return value !== undefined && Number.isSafeInteger(value) && value > 0;
 }
@@ -107,11 +116,6 @@ export class ExceptionDelivery {
         // Window handlers also catch third-party errors, so require a frame from our build.
         if (!site && boundary === 'browser.global') return null;
         const { brand, environment, release, service } = deployment;
-        // MySQL includes SQL fragments and conflicting values in the exception message.
-        const message =
-            'sqlMessage' in error || 'sql' in error || 'sqlState' in error
-                ? (errorDiagnostics(error).code ?? 'Database operation failed')
-                : (safeMessages.get(boundary) ?? error.message);
         const safe: ErrorEvent = {
             type: undefined,
             event_id: event.event_id,
@@ -142,7 +146,7 @@ export class ExceptionDelivery {
                 values: [
                     {
                         type,
-                        value: message,
+                        value: exceptionMessage(error, boundary),
                         stacktrace: site ? { frames } : undefined,
                     },
                 ],

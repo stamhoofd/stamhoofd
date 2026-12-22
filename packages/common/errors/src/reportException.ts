@@ -1,6 +1,7 @@
 import { SeverityNumber } from '@opentelemetry/api';
 import type { Logger, LogRecord } from '@opentelemetry/api';
 import { errorDiagnostics } from './errorDiagnostics.js';
+import { exceptionMessage } from './exception-event.js';
 import { isSimpleError } from './SimpleError.js';
 import { isModuleImportError } from './isModuleImportError.js';
 import { isSimpleErrors, SimpleErrors } from './SimpleErrors.js';
@@ -56,10 +57,19 @@ export function setExceptionReporter(
     reported = new WeakMap();
 }
 
+function safeMessage(error: Error, boundary: string): string | undefined {
+    try {
+        return exceptionMessage(error, boundary) || undefined;
+    } catch {
+        // A throwing accessor must not suppress the log.
+    }
+}
+
 function exceptionAttributes(boundary: string, error: Error, eventId?: string) {
     return {
         'exception.boundary': boundary,
         'exception.type': errorDiagnostics(error).errorType,
+        'exception.message': safeMessage(error, boundary),
         'exception.event_id': eventId,
     };
 }
@@ -84,7 +94,8 @@ export interface ReportExceptionOptions extends Pick<LogRecord, 'eventName' | 'b
 
 /**
  * Report an unexpected failure once and emit a log in the active trace.
- * Only provide safe log fields: the raw exception is reserved for the SDK.
+ * The log carries the same `exception.message` as the exception report. Only provide safe log
+ * fields: the raw exception is reserved for the SDK.
  * Use [`void`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/void)
  * for fire-and-forget reporting, or await delivery before exiting the process.
  *

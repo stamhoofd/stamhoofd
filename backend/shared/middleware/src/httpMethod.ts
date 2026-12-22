@@ -14,3 +14,8 @@ const httpMethods = new Set([
 export function boundedHttpMethod(method: string | undefined): string {
     return method && httpMethods.has(method) ? method : '_OTHER';
 }
+
+/** Names a request after its method and endpoint class, such as `POST CreateTokenEndpoint`. */
+export function requestName(method: string, endpointName: string | undefined): string {
+    return [method === '_OTHER' ? 'HTTP' : method, endpointName].filter(Boolean).join(' ');
+}

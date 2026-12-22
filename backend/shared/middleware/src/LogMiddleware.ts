@@ -7,7 +7,7 @@ import type {
     RouterServer,
 } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
-import { boundedHttpMethod } from './httpMethod.js';
+import { boundedHttpMethod, requestName } from './httpMethod.js';
 import { onHttpResponseEnd } from './onHttpResponseEnd.js';
 import { responseLogContext } from './traceHttpRequest.js';
 
@@ -54,8 +54,11 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
                         attributes: { ...fields, ...diagnostics.failure },
                     });
                 }
+                const elapsedMs = Math.round(performance.now() - start);
+                const outcome = [status, aborted && 'aborted'].filter(Boolean).join(' ');
                 responseLogger.emit({
                     eventName: 'http.response',
+                    body: `${requestName(requestFields['http.request.method'], endpointName)} → ${outcome} (${elapsedMs} ms)`,
                     severityNumber:
                         status !== undefined && status >= 500
                             ? // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Access logs record all 5xx responses, including those without an exception.
@@ -65,7 +68,7 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
                         ...fields,
                         ...(status !== undefined && { 'http.response.status_code': status }),
                         ...(aborted && { aborted: true }),
-                        elapsedMs: Math.round(performance.now() - start),
+                        elapsedMs,
                     },
                 });
             });
