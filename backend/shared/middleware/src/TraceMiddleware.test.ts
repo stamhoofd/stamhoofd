@@ -129,7 +129,7 @@ it('traces the whole response with the matched endpoint name and scoped asynchro
         ]);
         events.emit('release');
         expect(await streamed.text()).toBe('partial done');
-        expect((await fetch(`${url}/unmatched/private`)).status).toBe(404);
+        expect((await fetch(`${url}/unmatched/private?token=secret`)).status).toBe(404);
         expect((await fetch(`${url}/invalid/private?token=secret`)).status).toBe(500);
         await new Promise<void>((resolve, reject) => {
             get(`${url}/stream/abort`, (res) => {
@@ -156,13 +156,14 @@ it('traces the whole response with the matched endpoint name and scoped asynchro
         expect(serverSpans.map((span) => span.attributes)).toEqual(
             [
                 { status: 200, endpointName: 'StreamEndpoint' },
-                { status: 404 },
+                { status: 404, path: '/v1/unmatched/private' },
                 { status: 500, endpointName: 'InvalidEndpoint' },
                 { status: 200, endpointName: 'StreamEndpoint' },
-            ].map(({ status, endpointName }) => ({
+            ].map(({ status, endpointName, path }) => ({
                 'http.request.method': 'GET',
                 'http.response.status_code': status,
                 ...(endpointName && { 'stamhoofd.endpoint.name': endpointName }),
+                ...(path && { 'url.path': path }),
             })),
         );
         expect(serverSpans.map((span) => span.status.code)).toEqual([
@@ -183,6 +184,35 @@ it('traces the whole response with the matched endpoint name and scoped asynchro
     } finally {
         events.emit('release');
         events.emit('disconnect');
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+});
+
+it('records a bounded path when no endpoint was selected, but not for OPTIONS', async () => {
+    const routerServer = new RouterServer(new Router());
+    routerServer.addRequestMiddleware(TraceMiddleware);
+    const server = createServer(routerServer.requestListener.bind(routerServer)).listen(
+        0,
+        '127.0.0.1',
+    );
+    try {
+        await once(server, 'listening');
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('Expected a TCP listener');
+        const url = `http://127.0.0.1:${address.port}`;
+        await fetch(`${url}/v1/caf%C3%A9?token=secret`);
+        await fetch(`${url}/v1/%E0?token=secret`);
+        await fetch(`${url}/v1/${'a'.repeat(500)}`);
+        await fetch(`${url}/v1/preflight`, { method: 'OPTIONS' });
+        await expect.poll(() => exporter.getFinishedSpans().length).toBe(4);
+        expect(exporter.getFinishedSpans().map((span) => span.attributes['url.path'])).toEqual([
+            '/v1/café',
+            '/v1/%E0',
+            `/v1/${'a'.repeat(196)}`,
+            undefined,
+        ]);
+    } finally {
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));
     }
