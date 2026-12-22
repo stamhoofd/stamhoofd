@@ -7,6 +7,7 @@ import {
     AuditLogType,
     EncryptionKey as EncryptionKeyStruct,
     EncryptionKeyType,
+    EncryptionKeyUnlockData,
     EncryptionKeyUser,
     SessionLoginMethod,
 } from '@stamhoofd/structures';
@@ -209,6 +210,24 @@ export class EncryptionKeyService {
             keys.push(...(await EncryptionKey.getForLevel(level)).filter((k) => k.isActive));
         }
         return keys;
+    }
+
+    static getUnlockData(keys: EncryptionKey[]): EncryptionKeyUnlockData[] {
+        return keys.map((key) =>
+            EncryptionKeyUnlockData.create({
+                id: key.id,
+                organizationId: key.organizationId,
+                name: key.name,
+                type: key.type,
+                algorithm: key.algorithm,
+                publicKey: key.publicKey,
+                encryptedPrivateKey: key.encryptedPrivateKey,
+                prfSalt: key.prfSalt,
+                credentialId: key.credentialId,
+                transports: key.transports,
+                rpId: key.rpId,
+            }),
+        );
     }
 
     static async getStructures(keys: EncryptionKey[]): Promise<EncryptionKeyStruct[]> {
