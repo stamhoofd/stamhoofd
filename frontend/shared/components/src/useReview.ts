@@ -45,18 +45,16 @@ export function useReview(type: SetupStepType): UseReview {
     const $organization = useOrganization();
     const $context = useContext();
     const $step = computed(() => $organization.value?.period.setupSteps.get(type));
-    let originalCheckboxValue = !!$step.value?.isReviewed;
-
-    let confirmedCheckboxValue = originalCheckboxValue;
-
-    const $checkboxValue = ref(originalCheckboxValue);
+    const $originalCheckboxValue = ref(!!$step.value?.isReviewed);
+    const $checkboxValue = ref($originalCheckboxValue.value);
+    let confirmedCheckboxValue = $checkboxValue.value;
     const isSaving = ref(false);
-    const hasChanges = computed(() => originalCheckboxValue !== $checkboxValue.value);
+    const hasChanges = computed(() => $originalCheckboxValue.value !== $checkboxValue.value);
     const overrideIsDone = ref<boolean | null>(null);
     const $isDone = computed(() => overrideIsDone.value !== null ? overrideIsDone.value : !!$step.value?.isDone);
 
     const updateReviewedAt = async (isReviewed: boolean): Promise<boolean> => {
-        if (isReviewed === originalCheckboxValue) return true;
+        if (isReviewed === $originalCheckboxValue.value) return true;
 
         const periodId = $organization.value?.period.id;
         if (!periodId) {
@@ -106,7 +104,7 @@ export function useReview(type: SetupStepType): UseReview {
         const isReviewed = confirmedCheckboxValue;
         const isSuccess = await updateReviewedAt(isReviewed);
         if (isSuccess) {
-            originalCheckboxValue = isReviewed;
+            $originalCheckboxValue.value = isReviewed;
         }
         return isSuccess;
     };

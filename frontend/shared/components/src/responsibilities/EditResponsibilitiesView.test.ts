@@ -3,6 +3,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Formatter } from '@stamhoofd/utility';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
+import { h, ref } from 'vue';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import Checkbox from '#inputs/Checkbox.vue';
 import STList from '#layout/STList.vue';
@@ -19,7 +20,7 @@ vi.mock('#containers/AsyncComponent.ts', () => ({
     AsyncComponent: (_loader: unknown, properties: unknown) => ({ properties }),
 }));
 
-function renderView({ isReview = true, patchFails = false, failingReviews = 0 } = {}) {
+function renderView({ isReview = true, patchFails = false, failingReviews = 0, adminsRequest = Promise.resolve() }: { isReview?: boolean; patchFails?: boolean; failingReviews?: number; adminsRequest?: Promise<void> } = {}) {
     const setupSteps = SetupSteps.create({});
     setupSteps.update(SetupStepType.ResponsibilityPermissions, { finishedSteps: 0, totalSteps: 0 });
 
@@ -36,7 +37,7 @@ function renderView({ isReview = true, patchFails = false, failingReviews = 0 } 
             return Promise.resolve({ data: organization });
         }
         if (path === '/organization/admins') {
-            return Promise.resolve({ data: OrganizationAdmins.create({ users: [] }) });
+            return adminsRequest.then(() => ({ data: OrganizationAdmins.create({ users: [] }) }));
         }
         if (failingReviews > 0) {
             failingReviews--;
@@ -47,8 +48,8 @@ function renderView({ isReview = true, patchFails = false, failingReviews = 0 } 
     const present = vi.fn().mockResolvedValue(undefined);
     const pop = vi.fn().mockResolvedValue(undefined);
 
-    render(EditResponsibilitiesView, {
-        props: { isReview },
+    const view = ref<InstanceType<typeof EditResponsibilitiesView> | null>(null);
+    render(() => h(EditResponsibilitiesView, { isReview, ref: view }), {
         global: {
             components: { Checkbox, LoadingButton, SaveView, STErrorsDefault, STList, STListItem, STNavigationBar, STToolbar },
             provide: {
@@ -75,6 +76,7 @@ function renderView({ isReview = true, patchFails = false, failingReviews = 0 } 
 
     return {
         pop,
+        shouldNavigateAway: () => view.value!.shouldNavigateAway(),
         getRequests: () => request.mock.calls.map(([{ method, path }]) => `${method} ${path}`),
         async changePermissions() {
             document.querySelector<HTMLElement>('.st-list-item .icon.arrow-right-small')!.click();
@@ -132,7 +134,7 @@ test('the step is not reviewed when saving the permissions fails', async () => {
 });
 
 test('only the review is sent again when it failed after saving the permissions', async () => {
-    vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
     const { getRequests, pop, reviewRequest, changePermissions } = renderView({ failingReviews: 1 });
     await changePermissions();
     await confirmStep();
@@ -144,9 +146,21 @@ test('only the review is sent again when it failed after saving the permissions'
     // Saving is ignored until the first attempt is finished
     await vi.waitFor(async () => {
         await save();
-        expect(pop).toHaveBeenCalled();
+        expect(confirm).toHaveBeenCalledTimes(2);
     });
+    await vi.waitFor(() => expect(pop).toHaveBeenCalled());
     expect(getRequests()).toEqual([...firstRequests, reviewRequest]);
+});
+
+test('the view can be closed without a warning once everything is saved', async () => {
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const { getRequests, changePermissions, shouldNavigateAway } = renderView({ adminsRequest: new Promise(() => {}) });
+    await changePermissions();
+    await confirmStep();
+
+    await vi.waitFor(() => expect(getRequests()).toContain('GET /organization/admins'));
+    expect(await shouldNavigateAway()).toBe(true);
+    expect(confirm).toHaveBeenCalledOnce();
 });
 
 test('nothing is saved when the confirmation is cancelled', async () => {
