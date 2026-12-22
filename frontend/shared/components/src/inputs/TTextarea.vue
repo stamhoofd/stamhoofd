@@ -28,21 +28,19 @@
 <script setup lang="ts">
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import type { TranslatedString } from '@stamhoofd/structures';
-import { Language } from '@stamhoofd/types/Language';
+import type { Language } from '@stamhoofd/types/Language';
 import STTextarea from '@stamhoofd/ui/inputs/STTextarea.vue';
 import { computed } from 'vue';
 import { useSwitchLanguage } from '../views/hooks/useSwitchLanguage';
 import { registerTranslateableComponent } from './hooks/useEditorContext';
-import { useEditorLanguage } from './hooks/useEditorLanguage';
 import TInputButton from './TInputButton.vue';
 
 const value = defineModel<TranslatedString>({ required: true });
 
 if (typeof value.value === 'string') {
-    throw new Error('TInput must be used with a TranslatedString');
+    throw new Error('TTextarea must be used with a TranslatedString');
 }
 
-const editorLanguage = useEditorLanguage();
 const { hasLanguages } = useSwitchLanguage();
 registerTranslateableComponent(value);
 
@@ -84,11 +82,4 @@ function setForLanguage(val: string, lang: Language | null) {
         [lang]: val || null,
     });
 }
-
-const textValue = computed({
-    get: () => getForLanguage(editorLanguage.value ?? Language.English),
-    set: (val: string) => {
-        setForLanguage(val, editorLanguage.value ?? Language.English);
-    },
-});
 </script>
