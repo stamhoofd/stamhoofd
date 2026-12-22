@@ -129,7 +129,9 @@ export class SetupSteps extends AutoEncoder {
         ...NextVersion,
         // Older clients fail to decode the whole organization when they receive a step they don't know
         downgrade: (steps: Map<SetupStepType, SetupStep>) =>
-            new Map([...steps].filter(([type]) => type !== SetupStepType.ResponsibilityPermissions)),
+            new Map(
+                [...steps].filter(([type]) => type !== SetupStepType.ResponsibilityPermissions),
+            ),
     })
     steps: Map<SetupStepType, SetupStep> = new Map();
 

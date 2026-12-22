@@ -592,22 +592,10 @@ export class SetupStepUpdater {
 
     private static updateStepResponsibilityPermissions(
         setupSteps: SetupSteps,
-        organization: Organization,
+        _organization: Organization,
         platform: PlatformStruct,
     ) {
         if (!platform.config.featureFlags.includes(responsibilityPermissionsStepFeatureFlag)) {
-            setupSteps.remove(SetupStepType.ResponsibilityPermissions);
-            return;
-        }
-
-        const hasResponsibilities = platform.config.responsibilities.some(
-            (r) =>
-                r.organizationBased &&
-                (r.organizationTagIds === null ||
-                    organization.meta.matchTags(r.organizationTagIds)),
-        );
-
-        if (!hasResponsibilities) {
             setupSteps.remove(SetupStepType.ResponsibilityPermissions);
             return;
         }

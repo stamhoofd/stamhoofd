@@ -3,6 +3,12 @@ import { SetupSteps } from './SetupSteps.js';
 import { SetupStepType } from './SetupStepType.js';
 import { Version } from './Version.js';
 
+// Read from the field itself: the release rewrites `...NextVersion` into a fixed version and bumps ReleasedVersion
+function getVersionBeforeResponsibilityPermissions() {
+    const versions = SetupSteps.fields.filter((f) => f.property === 'steps').map((f) => f.version);
+    return Math.max(...versions) - 1;
+}
+
 describe('SetupSteps', () => {
     function createSteps() {
         const setupSteps = SetupSteps.create({});
@@ -20,7 +26,7 @@ describe('SetupSteps', () => {
     }
 
     test('Older clients do not receive the responsibility permissions step', () => {
-        const decoded = encodeAndDecode(Version - 1);
+        const decoded = encodeAndDecode(getVersionBeforeResponsibilityPermissions());
         expect([...decoded.steps.keys()]).toEqual([SetupStepType.Groups]);
     });
 

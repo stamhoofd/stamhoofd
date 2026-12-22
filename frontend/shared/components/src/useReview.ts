@@ -25,7 +25,12 @@ export type ReviewCheckboxData = {
 
 export type UseReview = {
     readonly step: ComputedRef<SetupStep | undefined>;
+    /** Asks for confirmation and saves the review. */
     readonly save: () => Promise<boolean>;
+    /** Only asks for confirmation. Use this with `saveConfirmed` to save other changes in between. */
+    readonly confirm: () => Promise<boolean>;
+    /** Saves the review without asking for confirmation. */
+    readonly saveConfirmed: () => Promise<boolean>;
     readonly forceUpdate: () => Promise<void>;
     readonly isSaving: Ref<boolean>;
     readonly hasChanges: ComputedRef<boolean>;
@@ -40,11 +45,11 @@ export function useReview(type: SetupStepType): UseReview {
     const $organization = useOrganization();
     const $context = useContext();
     const $step = computed(() => $organization.value?.period.setupSteps.get(type));
-    const originalCheckboxValue = ref(!!$step.value?.isReviewed);
+    let originalCheckboxValue = !!$step.value?.isReviewed;
 
-    const $checkboxValue = ref(originalCheckboxValue.value);
+    const $checkboxValue = ref(originalCheckboxValue);
     const isSaving = ref(false);
-    const hasChanges = computed(() => originalCheckboxValue.value !== $checkboxValue.value);
+    const hasChanges = computed(() => originalCheckboxValue !== $checkboxValue.value);
     const overrideIsDone = ref<boolean | null>(null);
     const $isDone = computed(() => overrideIsDone.value !== null ? overrideIsDone.value : !!$step.value?.isDone);
 
@@ -80,10 +85,10 @@ export function useReview(type: SetupStepType): UseReview {
         return true;
     };
 
-    const save = async () => {
+    const confirm = async () => {
         if (!hasChanges.value) return true;
 
-        const isConfirm = $checkboxValue.value
+        return $checkboxValue.value
             ? await CenteredMessage.confirm({
                     title: $t('%jh'),
                     confirmText: $t('%jC'),
@@ -92,15 +97,21 @@ export function useReview(type: SetupStepType): UseReview {
                     title: $t('%ji'),
                     confirmText: $t('%wo'),
                 });
+    };
 
-        if (!isConfirm) return false;
-
+    const saveConfirmed = async () => {
         const isReviewed = $checkboxValue.value;
         const isSuccess = await updateReviewedAt(isReviewed);
         if (isSuccess) {
-            originalCheckboxValue.value = isReviewed;
+            originalCheckboxValue = isReviewed;
         }
         return isSuccess;
+    };
+
+    const save = async () => {
+        if (!await confirm()) return false;
+
+        return await saveConfirmed();
     };
 
     const setValue = (value: boolean) => {
@@ -122,6 +133,8 @@ export function useReview(type: SetupStepType): UseReview {
     return {
         step: $step,
         save,
+        confirm,
+        saveConfirmed,
         forceUpdate,
         isSaving: readonly(isSaving),
         hasChanges: hasChanges,

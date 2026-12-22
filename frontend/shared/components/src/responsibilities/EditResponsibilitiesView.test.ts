@@ -1,4 +1,5 @@
-import { MemberResponsibility, Organization, OrganizationRegistrationPeriod, Platform, PlatformConfig, RegistrationPeriod, SetupSteps, SetupStepType } from '@stamhoofd/structures';
+import { MemberResponsibility, Organization, OrganizationAdmins, OrganizationRegistrationPeriod, PermissionRoleForResponsibility, Platform, PlatformConfig, RegistrationPeriod, SetupSteps, SetupStepType } from '@stamhoofd/structures';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Formatter } from '@stamhoofd/utility';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -13,7 +14,12 @@ import STToolbar from '#navigation/STToolbar.vue';
 import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import EditResponsibilitiesView from './EditResponsibilitiesView.vue';
 
-function renderReview() {
+// The view presents the editor of a role lazily: keep its properties, so a test can save a role without opening it
+vi.mock('#containers/AsyncComponent.ts', () => ({
+    AsyncComponent: (_loader: unknown, properties: unknown) => ({ properties }),
+}));
+
+function renderReview({ patchFails = false } = {}) {
     const setupSteps = SetupSteps.create({});
     setupSteps.update(SetupStepType.ResponsibilityPermissions, { finishedSteps: 0, totalSteps: 0 });
 
@@ -22,19 +28,32 @@ function renderReview() {
     const platform = Platform.create({
         config: PlatformConfig.create({ responsibilities: [MemberResponsibility.create({ name: 'Kassier' })] }),
     });
-    const request = vi.fn().mockResolvedValue({ data: period });
+    const request = vi.fn().mockImplementation(({ path }: { path: string }) => {
+        if (path === '/organization' && patchFails) {
+            return Promise.reject(new Error('Patch failed'));
+        }
+        if (path === '/organization') {
+            return Promise.resolve({ data: organization });
+        }
+        if (path === '/organization/admins') {
+            return Promise.resolve({ data: OrganizationAdmins.create({ users: [] }) });
+        }
+        return Promise.resolve({ data: period });
+    });
+    const present = vi.fn().mockResolvedValue(undefined);
+    const pop = vi.fn().mockResolvedValue(undefined);
 
     render(EditResponsibilitiesView, {
         props: { isReview: true },
         global: {
             components: { Checkbox, LoadingButton, SaveView, STErrorsDefault, STList, STListItem, STNavigationBar, STToolbar },
             provide: {
-                $context: { platform, organization, authenticatedServer: { request }, auth: { hasPlatformFullAccess: () => false } },
+                $context: { platform, organization, authenticatedServer: { request }, updateOrganization: vi.fn(), auth: { hasPlatformFullAccess: () => false } },
                 $organizationManager: {},
                 stamhoofd_app: 'dashboard',
-                reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_pop: pop,
                 reactive_navigation_dismiss: vi.fn().mockResolvedValue(undefined),
-                reactive_navigation_present: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_present: present,
                 reactive_navigation_push: vi.fn().mockResolvedValue(undefined),
             },
             config: {
@@ -50,7 +69,17 @@ function renderReview() {
         },
     });
 
-    return { request };
+    return {
+        pop,
+        getRequests: () => request.mock.calls.map(([{ method, path }]) => `${method} ${path}`),
+        async changePermissions() {
+            document.querySelector<HTMLElement>('.st-list-item .icon.arrow-right-small')!.click();
+            await vi.waitFor(() => expect(present).toHaveBeenCalledOnce());
+            const { role, saveHandler } = present.mock.calls[0][0].components[0].properties;
+            saveHandler(PermissionRoleForResponsibility.patch({ id: role.id, level: PermissionLevel.Read }));
+        },
+        reviewRequest: `POST /organization/registration-period/${period.id}/setup-steps/review`,
+    };
 }
 
 async function confirmStep() {
@@ -64,22 +93,43 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-test('confirming the setup step marks it as reviewed', async () => {
+test('confirming the setup step only saves the review', async () => {
     vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
-    const { request } = renderReview();
+    const { getRequests, pop, reviewRequest } = renderReview();
     await confirmStep();
 
-    await vi.waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
-        method: 'POST',
-        body: { type: SetupStepType.ResponsibilityPermissions, isReviewed: true },
-    })));
+    await vi.waitFor(() => expect(pop).toHaveBeenCalled());
+    expect(getRequests()).toEqual([reviewRequest]);
+});
+
+test('changed permissions are saved before the review', async () => {
+    vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const { getRequests, pop, reviewRequest, changePermissions } = renderReview();
+    await changePermissions();
+    await confirmStep();
+
+    await vi.waitFor(() => expect(pop).toHaveBeenCalled());
+    expect(getRequests()).toEqual(['PATCH /organization', 'GET /organization/admins', reviewRequest]);
+});
+
+test('the step is not reviewed when saving the permissions fails', async () => {
+    vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const { getRequests, pop, changePermissions } = renderReview({ patchFails: true });
+    await changePermissions();
+    await confirmStep();
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Patch failed'));
+    expect(getRequests()).toEqual(['PATCH /organization']);
+    expect(pop).not.toHaveBeenCalled();
 });
 
 test('nothing is saved when the confirmation is cancelled', async () => {
     const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(false);
-    const { request } = renderReview();
+    const { getRequests, pop, changePermissions } = renderReview();
+    await changePermissions();
     await confirmStep();
 
     await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
-    expect(request).not.toHaveBeenCalled();
+    expect(getRequests()).toEqual([]);
+    expect(pop).not.toHaveBeenCalled();
 });

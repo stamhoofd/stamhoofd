@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving || isSavingReview" :disabled="!hasSomeChanges" @save="save">
+    <SaveView :title="title" :loading="isSubmitting" :disabled="!hasSomeChanges" @save="save">
         <template #buttons>
             <button v-tooltip="$t('%A1')" class="button icon add" type="button" @click="addResponsibility" />
         </template>
@@ -7,7 +7,12 @@
         <h1 class="larger">
             {{ title }}
         </h1>
-        <p>{{ $t('%1dj') }}</p>
+        <p v-if="isReview">
+            {{ $t('Overloop alle functies hieronder en kijk na waartoe ze toegang geven. Klik op een functie om de toegangsrechten te bekijken of aan te passen.') }}
+        </p>
+        <p v-else>
+            {{ $t('%1dj') }}
+        </p>
 
         <p class="info-box icon trial">
             {{ $t('%Zml') }}
@@ -92,8 +97,8 @@ import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { Group } from '@stamhoofd/structures/Group.js';
 import type { PermissionRoleForResponsibility } from '@stamhoofd/structures';
-import { MemberResponsibility, Platform, PlatformConfig, SetupStepType } from '@stamhoofd/structures';
-import { computed } from 'vue';
+import { MemberResponsibility, Organization, Platform, PlatformConfig, SetupStepType } from '@stamhoofd/structures';
+import { computed, ref } from 'vue';
 
 import { useLoadAdmins } from '../admins/hooks/useLoadAdmins';
 import { usePatchRoles } from '../admins/hooks/useRoles';
@@ -115,10 +120,10 @@ const { load } = useLoadAdmins();
 
 const auth = useAuth();
 
-const { saving, errors, save: rawSave, hasChanges, createInheritedResponsibilityRolePatchArray, responsibilities, inheritedResponsibilitiesWithGroup, patchResponsibilities, patchInheritedResponsibilityRoles, platformPatch, patchedPlatform } = usePatchRoles();
+const { errors, save: rawSave, hasChanges, createInheritedResponsibilityRolePatchArray, responsibilities, inheritedResponsibilitiesWithGroup, patchResponsibilities, patchInheritedResponsibilityRoles, organizationPatch, platformPatch, patchedPlatform } = usePatchRoles();
 
 const review = props.isReview ? useReview(SetupStepType.ResponsibilityPermissions) : null;
-const isSavingReview = computed(() => review?.isSaving.value ?? false);
+const isSubmitting = ref(false);
 const hasSomeChanges = computed(() => hasChanges.value || (review?.hasChanges.value ?? false));
 
 const responsibilityEmailDomains = computed({
@@ -256,15 +261,39 @@ async function editInheritedResponsibility(responsibility: MemberResponsibility,
 }
 
 async function save() {
-    if (review && !await review.save()) {
+    if (isSubmitting.value) {
+        return;
+    }
+    isSubmitting.value = true;
+
+    try {
+        if (review && !await review.confirm()) {
+            return;
+        }
+
+        if (!hasChanges.value) {
+            await saveReviewAndClose();
+            return;
+        }
+
+        await rawSave(async () => {
+            // The view stays open when saving the review fails: don't send these changes again on retry
+            organizationPatch.value = Organization.patch({});
+            await load();
+            await saveReviewAndClose();
+        });
+    } finally {
+        isSubmitting.value = false;
+    }
+}
+
+async function saveReviewAndClose() {
+    if (review && !await review.saveConfirmed()) {
         return;
     }
 
-    await rawSave(async () => {
-        await load();
-        new Toast($t('%HA'), 'success green').show();
-        await pop({ force: true });
-    });
+    new Toast($t('%HA'), 'success green').show();
+    await pop({ force: true });
 }
 
 const shouldNavigateAway = async () => {
