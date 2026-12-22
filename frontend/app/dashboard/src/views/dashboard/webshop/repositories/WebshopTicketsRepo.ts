@@ -627,6 +627,7 @@ export class WebshopTicketsStore {
                         }
                         if (rejected) {
                             tickets.delete(ticket.secret);
+                            secrets.add(ticket.secret);
                             settings.put(next, [key, ticket.id]);
                             ticket.deletedAt = new Date();
                             accepted.push(ticket);

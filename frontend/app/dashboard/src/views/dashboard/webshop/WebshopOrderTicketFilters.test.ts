@@ -4,6 +4,7 @@ import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { getWebshopOrderUIFilterBuilders } from '@stamhoofd/components/filters/filter-builders/orders';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Column } from '@stamhoofd/components/tables/classes/Column';
+import type { TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import { useTableViewPreferences } from '@stamhoofd/components/tables/hooks/useTableViewPreferences';
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
@@ -26,7 +27,7 @@ import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { createPrivateOrderIndexBox, OrderIndexedDBIndex, orderIndexesInMemoryFilterCompilers } from './ordersIndexedDBSorters';
-import { OrdersStore } from './repositories/WebshopOrdersRepo';
+import { compileOrderFilter, OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { createScannerContext, useTicketOrders, useTicketTable, pause } from './webshopOrderTestHelpers';
@@ -65,6 +66,51 @@ it.each([false, true])('checks a local scan on an earlier hidden bulk page befor
     expect(pages.slice(0, 2)).toEqual([['1'], ['2']]);
     expect(patches.mock.calls.at(-1)![0].map(patch => patch.secret)).toEqual([undo ? ticket.secret : other.secret]);
     expect(!!(await manager.tickets.get(ticket.secret))?.scannedAt).toBe(!undo);
+});
+
+it.each([false, true])('checks hidden orders before scanning tickets across pages (deleted: %s)', async (deleted) => {
+    const { manager, table, grouping, fetcher, selection, ticket, other } = await useTicketTable();
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    for (const [index, item] of table.objects.entries()) {
+        const row = new VisibleRow<PrivateOrderWithTickets>();
+        row.currentIndex = index;
+        row.value = item;
+        selection.toggleRow(row, true);
+    }
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    await expect.poll(() => table.visibleCount).toBe(0);
+    const menu = (await selection.buildMenuSelection())!;
+    menu.selection.filter.limit = 1;
+    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
+    onTestFinished(() => second.closeDatabase());
+    const fetch = fetcher.fetch.bind(fetcher);
+    const pages: string[][] = [];
+    vi.spyOn(fetcher, 'fetch').mockImplementation(async (request, options) => {
+        const page = await fetch(request, options);
+        if (options?.bulk) {
+            pages.push(page.results.map(order => order.id));
+            if (deleted && pages.length === 1) {
+                await new OrdersStore({ database: second.database }).delete('1');
+            }
+        }
+        return page;
+    });
+    const patches = vi.spyOn(manager.tickets, 'putPatches').mockResolvedValue();
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
+    });
+    const action = builder.getTicketStatusActions()[0].handle(menu.selection);
+    if (deleted) {
+        await expect(action).rejects.toMatchObject({ code: 'ticket_selection_changed' });
+        expect(patches).not.toHaveBeenCalled();
+    } else {
+        await action;
+        expect(patches.mock.calls[0][0].map(patch => patch.secret)).toEqual([ticket.secret, other.secret]);
+    }
+    expect(pages.slice(0, 2)).toEqual([['1'], ['2']]);
 });
 
 it.each(['undo', 'export', 'repeated'])('rechecks hidden scans during a bulk ticket action (%s)', async (mode) => {
@@ -341,22 +387,46 @@ it.each(['send', 'sync'].flatMap(action => [false, true].map(explicit => ({ acti
     }
     const menu = (await selection.buildMenuSelection())!;
     expect(menu.selection.markedRowsAreSelected).toBe(explicit ? false : null);
+    const filter = await recipientFilter(manager, menu.selection, action);
+    expect(filter).toEqual({ $and: [
+        { webshopId: manager.preview.id, status: { $neq: OrderStatus.Deleted } },
+        { id: { $in: ['2'] } },
+    ] });
+});
+
+it.each(['send', 'sync'])('limits %s to selected hidden orders when another order arrives on the server', async (action) => {
+    const { manager, table, grouping, selection, order } = await useTicketTable(true, OrderStatus.Prepared);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PrivateOrderWithTickets>();
+    excluded.currentIndex = 0;
+    excluded.value = table.objects[0];
+    selection.toggleRow(excluded, false);
+    const menu = (await selection.buildMenuSelection())!;
+    const filter = await recipientFilter(manager, menu.selection, action);
+    const onServer = [order(1), order(2, OrderStatus.Prepared), order(3)];
+    expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1']);
+});
+
+async function recipientFilter(manager: WebshopManager, selection: TableActionSelection<PrivateOrderWithTickets>, action: string) {
     const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({ mailchimp: MailchimpSettings.create({ audienceId: 'test' }) }) });
     const context = { organization, auth: { hasFullAccess: () => true } } as unknown as SessionContext;
     const platform = Platform.create({});
     platform.config.featureFlags.push('mailchimp', 'table-list-view');
     const present = vi.fn();
     const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
-    await builder.getActions().find(item => item.icon === action)!.handle(menu.selection);
+    await builder.getActions().find(item => item.icon === action)!.handle(selection);
     expect(present).toHaveBeenCalledOnce();
     const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
     const dialog: ComponentWithProperties = await root.properties.promise();
-    const request = action === 'send' ? dialog.properties.recipientFilterOptions[0].options[0].value[0] : dialog.properties.request;
-    expect(request.filter).toEqual({ $and: [
-        { webshopId: manager.preview.id, status: { $neq: OrderStatus.Deleted } },
-        { id: { $in: ['2'] } },
-    ] });
-});
+    const request: LimitedFilteredRequest = action === 'send' ? dialog.properties.recipientFilterOptions[0].options[0].value[0] : dialog.properties.request;
+    return request.filter;
+}
 
 it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].map(swap => ({ action, swap }))))('keeps the original ticket selection for $action (swap: $swap)', async ({ action, swap }) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
@@ -603,7 +673,7 @@ it.each([false, true])('stops Excel when another tab loses access during column 
         selection.isAllSelected.value = true;
     }
     const selected = (await selection.buildMenuSelection())!.selection;
-    const context = { user: UserWithMembers.create({ email: 'manager@example.com' }), organization: Organization.create({}) } as SessionContext;
+    const context = { ...createScannerContext(), user: UserWithMembers.create({ email: 'manager@example.com' }), organization: Organization.create({}) } as SessionContext;
     const manager = new WebshopManager(context, preview);
     manager.webshop = PrivateWebshop.create({ id: preview.id });
     const second = new WebshopManager(context, preview);
@@ -1239,7 +1309,7 @@ it('bounds exact empty group searches across 10,000 orders', { timeout: 30_000 }
     expect(visited + fetched + first.mock.calls.length).toBeLessThanOrEqual(20);
 });
 
-it.each(['legacy scans', 'mixed batch', 'external columns', 'external detail', 'external detail before', 'external 10,000', 'external 10,000 unscanned', 'local', 'external', 'retry', 'external retry', 'external visible', 'local then external', 'external then local', 'external then local filtered'])('updates the ticket sheet after scanning visible and hidden orders during column selection (%s)', { timeout: 60_000 }, async (mode) => {
+it.each(['legacy scans', 'mixed batch', 'mixed batch with newer scan', 'external columns', 'external detail', 'external detail before', 'external 10,000', 'external 10,000 unscanned', 'local', 'external', 'retry', 'external retry', 'external visible', 'local then external', 'external then local', 'external then local filtered'])('updates the ticket sheet after scanning visible and hidden orders during column selection (%s)', { timeout: 60_000 }, async (mode) => {
     const filteredLarge = mode === 'external 10,000 unscanned';
     const { manager, table, grouping, selection, ticket, other, orders, order, request } = await useTicketTable(true, filteredLarge ? OrderStatus.Created : OrderStatus.Prepared);
     const large = filteredLarge || mode === 'external 10,000';
@@ -1327,8 +1397,11 @@ it.each(['legacy scans', 'mixed batch', 'external columns', 'external detail', '
     }));
     if (before) {
         await owner.tickets.putPatch(patches[0]);
-    } else if (mode === 'mixed batch') {
+    } else if (mode.startsWith('mixed batch')) {
         await manager.tickets.putPatches(patches);
+        if (mode === 'mixed batch with newer scan') {
+            await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt, scannedBy: 'Scanner 3' }));
+        }
     }
     await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
     const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
@@ -1348,6 +1421,11 @@ it.each(['legacy scans', 'mixed batch', 'external columns', 'external detail', '
             transaction.objectStore(WebshopTicketPatchesStore.storeName).put(patch.encode({ version: Version - 1 }));
         }
         await manager.tickets.recoverLegacyScans(manager.syncSignal, async () => true);
+    } else if (mode === 'mixed batch with newer scan') {
+        const db = await manager.database.get();
+        await new WebshopTicketsStore({ database: manager.database }).confirmPartialBatch({ db, patches }, 0, new Set([ticket.id]));
+        const pending = await new WebshopTicketPatchesStore({ database: manager.database }).get(ticket.secret);
+        expect(pending?.scannedBy).toBe('Scanner 3');
     } else if (mode === 'mixed batch') {
         const missing = new SimpleErrors(new SimpleError({ code: 'ticket_not_found', field: ticket.id, message: 'Missing ticket' }));
         request.mockRejectedValueOnce(missing);
@@ -1397,8 +1475,8 @@ it.each(['legacy scans', 'mixed batch', 'external columns', 'external detail', '
     }
     await dialog.properties.localExporter(workbook.getFilter());
     expect(close).toHaveBeenCalledOnce();
-    if (mode === 'mixed batch') {
-        expect(rows.mock.calls.slice(2).map(([, values]) => values.map(cell => cell.value))).toEqual([['', ''], [scannedAt, 'Scanner 2']]);
+    if (mode.startsWith('mixed batch')) {
+        expect(rows.mock.calls.slice(2).map(([, values]) => values.map(cell => cell.value))).toEqual([[scannedAt, 'Scanner 2']]);
         return;
     }
     if (columns || detail) {

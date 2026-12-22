@@ -104,7 +104,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         const checkMembership = matches !== null && selection.markedRowsAreSelected === false;
         const readVersion = () => Promise.all([
             tickets.getChangeToken(checkMembership && needsTickets),
-            this.allowAutoSelectAll ? webshopManager.orders.getChangeToken() : undefined,
+            webshopManager.orders.getChangeToken(),
         ]);
         let [version, orderVersion] = await readVersion();
         const result = await super.getSelection(selection, options);
@@ -423,33 +423,28 @@ export class OrderActionBuilder {
     }
 
     private async getRecipients(selection: TableActionSelection<PrivateOrder>) {
-        const pin = filterNeedsTickets(selection.filter.filter);
-        if (selection.fetcher.preserveExplicitSelection !== 'local' || (!pin && selection.markedRowsAreSelected !== false)) {
+        const pin = selection.markedRowsAreSelected === false || filterNeedsTickets(selection.filter.filter);
+        if (selection.fetcher.preserveExplicitSelection !== 'local' || !pin) {
             return selection;
         }
         if (selection.isPageCurrent === null) {
             return;
         }
-        // The server can still be waiting for local scans. Resolve ticket filters on this device.
+        // The server may have new orders or still be waiting for local scans.
         const ids: string[] = [];
-        if (pin) {
-            const signal = this.webshopManager.syncSignal;
-            const count = await selection.fetcher.fetchCount(selection.filter, {
-                signal, versionSignal: new AbortController().signal, uncollapsedQuery: selection.filter,
-                onMatch: id => ids.push(id),
-            });
-            signal.throwIfAborted();
-            if (count !== ids.length) {
-                return;
-            }
+        const signal = this.webshopManager.syncSignal;
+        const count = await selection.fetcher.fetchCount(selection.filter, {
+            signal, versionSignal: new AbortController().signal, uncollapsedQuery: selection.filter,
+            onMatch: id => ids.push(id),
+        });
+        signal.throwIfAborted();
+        if (count !== ids.length) {
+            return;
         }
         if (selection.isPageCurrent && !await selection.isPageCurrent()) {
             selection.onStaleSelection?.();
             selection.invalidateQuery?.(true);
             return;
-        }
-        if (!pin) {
-            return selection;
         }
         if (!ids.length) {
             return;

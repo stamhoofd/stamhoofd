@@ -123,6 +123,7 @@ describe('Local webshop order sorting', () => {
     it.each(['status', 'paymentMethod', 'checkoutMethod', 'timeSlotTime'])('intersects exact lookups with %s groups before decoding', async (key) => {
         const preview = WebshopPreview.create({ id: crypto.randomUUID() });
         const manager = new WebshopManager({} as SessionContext, preview);
+        vi.spyOn(manager, 'hasRead', 'get').mockReturnValue(true);
         vi.spyOn(manager, 'syncAll').mockResolvedValue();
         const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
         try {

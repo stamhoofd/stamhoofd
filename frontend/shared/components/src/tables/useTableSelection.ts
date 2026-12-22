@@ -445,12 +445,15 @@ export function useTableSelection<Value extends TableListable>(
                 verifiedRemaining.value = { count: remaining, single };
                 lastExclusion.value = null;
             }
-            // The column view may have recycled rows while this check blocked the selection.
-            for (const row of visibleRows.value) {
-                row.cachedSelectionValue = getSelectionValue(row);
-            }
         }
     }
+
+    // Columns can recycle rows while verification is pending, even if a new choice cancels it.
+    watch([lastExclusion, staleExclusions], () => {
+        for (const row of visibleRows.value) {
+            row.cachedSelectionValue = getSelectionValue(row);
+        }
+    });
 
     // A row that matched this query stays confirmed when its group is collapsed,
     // even if the separate selection count failed.
