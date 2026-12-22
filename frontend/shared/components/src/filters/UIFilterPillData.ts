@@ -34,18 +34,30 @@ export type UIFilterPillData = {
  * otherwise one pill for the whole filter.
  */
 export function getUIFilterPills(filter: StamhoofdFilter, builder: UIFilterBuilder): UIFilterPillData[] {
+    const filters = readPillFilters(filter, builder);
+    if (!filters) {
+        return [{ name: $t('%bn'), visuals: [], interactive: [] }];
+    }
+    return filters.map(getUIFilterPill);
+}
+
+/**
+ * The filters of a stored filter that each get a pill: the filters of the main group when it combines its filters
+ * with “en”, otherwise the whole filter. Null when the builder cannot read the filter.
+ */
+export function readPillFilters(filter: StamhoofdFilter, builder: UIFilterBuilder): UIFilter[] | null {
     const uiFilter = builder.fromFilter(filter);
     if (!uiFilter) {
-        return [{ name: $t('%bn'), visuals: [], interactive: [] }];
+        return null;
     }
     const flattened = uiFilter.flatten();
     if (!flattened) {
         return [];
     }
     if (flattened instanceof GroupUIFilter && !flattened.builder.isRelation && !flattened.isInverted && flattened.mode === GroupUIFilterMode.And) {
-        return flattened.filters.map(getUIFilterPill);
+        return flattened.filters;
     }
-    return [getUIFilterPill(flattened)];
+    return [flattened];
 }
 
 /**
