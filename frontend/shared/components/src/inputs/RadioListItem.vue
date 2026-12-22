@@ -22,6 +22,9 @@
 <script lang="ts" setup generic="T">
 import Radio from './Radio.vue';
 
+/** @deprecated Use `@stamhoofd/ui/inputs/STRadioListItem.vue` in new views: `title` replaces `label`, and extra lines go in `description`. */
+defineOptions({ name: 'RadioListItem' });
+
 withDefaults(defineProps<{
     disabled?: boolean;
     label: string;
