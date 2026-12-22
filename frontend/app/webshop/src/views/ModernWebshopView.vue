@@ -593,8 +593,8 @@ onMounted(() => {
             url: path.join('/'),
         }).catch(reportCaughtException('browser.navigation.show'));
     } else if (path.length >= 2 && path[0] === 'checkout') {
-        // E.g. a link to a checkout step that someone shared: this visitor first has to choose the seats
-        if (orderMode.value === WebshopOrderMode.Single && !CheckoutStepsManager.for(checkoutManager).allSeatsChosen) {
+        // E.g. a link to a checkout step that someone shared: this visitor first has to choose a product and the seats
+        if (orderMode.value === WebshopOrderMode.Single && (cartCount.value === 0 || !CheckoutStepsManager.for(checkoutManager).allSeatsChosen)) {
             return;
         }
         resumeStep('/' + path.join('/'), false).catch((e) => {

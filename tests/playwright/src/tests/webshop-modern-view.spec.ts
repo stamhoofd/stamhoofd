@@ -382,7 +382,18 @@ test.describe('Modern webshop view @webshop-modern', () => {
             await expect(amountInput).toHaveValue(/^2/, { timeout: 15000 });
             await expect(form.locator('.error-box')).toHaveCount(0);
         }
-        await form.locator('.field-box input').fill('Jan');
+        const badgeInput = form.locator('.field-box input');
+        await badgeInput.fill('Jan');
+        await amountInput.fill('3');
+        await amountInput.press('Tab');
+
+        // Fewer left than chosen: the form lowers the amount and keeps the rest
+        webshop.products[0].stock = 2;
+        await webshop.save();
+        await page.reload();
+        await expect(amountInput).toHaveValue(/^2/, { timeout: 15000 });
+        await expect(form).toContainText('nog maar 2 stuks beschikbaar');
+        await expect(badgeInput).toHaveValue('Jan');
         await form.getByTestId('save-button').click();
 
         await flow.goToCheckout();
@@ -447,11 +458,13 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await webshop.save();
 
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
-        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        // A link to the checkout that someone shared opens the webshop, without an error about an empty cart
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/checkout/customer');
 
         // One product, no cart and two descriptions: the page has a single order button instead of a product list
         const orderButton = page.getByTestId('single-order-button');
         await expect(orderButton).toBeVisible({ timeout: 15000 });
+        await expect(page.locator('.toast-view')).toHaveCount(0);
         await orderButton.click();
         const cartItemView = page.getByTestId('cart-item-view');
         await expect(cartItemView).toBeVisible();

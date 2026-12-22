@@ -318,8 +318,9 @@ export class CheckoutStepsManager {
         // Bulk: options, fields and customers are collected in the details step, so don't require them before it
         const detailsPending = bulk && (stepId === undefined || stepId.startsWith(CheckoutStepsManager.seatsStepPrefix));
 
-        // Bulk: seats are checked as soon as every unit has one, so a taken seat is found when leaving the last seats step
-        const validateSeats = !bulk || this.allSeatsChosen;
+        // Bulk: seats are checked as soon as every unit has one, so a taken seat is found when leaving the last seats step.
+        // Not before the first step: a taken seat can only be replaced in the seats step.
+        const validateSeats = !bulk || (stepId !== undefined && this.allSeatsChosen);
 
         try {
             this.$checkoutManager.checkout.validateCart(this.$webshopManager.webshop, this.$webshopManager.organization.meta, false, { validateSeats, validateDetails: !detailsPending });
@@ -360,7 +361,12 @@ export class CheckoutStepsManager {
      * the visitor still has to choose them.
      */
     get allSeatsChosen() {
-        return this.$checkoutManager.cart.items.every(i => !i.product.seatingPlanId || i.seats.length === i.amount);
+        const products = this.$webshopManager.webshop.products;
+        return this.$checkoutManager.cart.items.every((item) => {
+            // The product in a stored cart can be from before it got a seating plan
+            const product = products.find(p => p.id === item.product.id) ?? item.product;
+            return !product.seatingPlanId || item.seats.length === item.amount;
+        });
     }
 
     /**
