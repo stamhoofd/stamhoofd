@@ -2,6 +2,7 @@ import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
 import { Column } from '@stamhoofd/components/tables/classes/Column';
+import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction';
 import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import { useTableGroupCounts } from '@stamhoofd/components/tables/hooks/useTableGroupCounts';
 import { useTableSelection, VisibleRow } from '@stamhoofd/components/tables/useTableSelection';
@@ -9,8 +10,8 @@ import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListF
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import type { ExcelWorkbookFilter, PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, Platform, PrivateOrder, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
+import type { ExcelWorkbookFilter } from '@stamhoofd/structures';
+import { CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, Platform, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -19,6 +20,7 @@ import { WebshopManager } from './WebshopManager';
 import { exportOrdersToExcel } from './orders/excel/exportOrdersToExcel';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
+import OrderView from './orders/OrderView.vue';
 import WebshopOrdersView from './orders/WebshopOrdersView.vue';
 import WebshopSeatingView from './orders/WebshopSeatingView.vue';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
@@ -481,4 +483,53 @@ test.each(['write', 'retry'])('blocks a scanner %s after another tab lost access
     }
     expect.soft(request).not.toHaveBeenCalled();
     expect(await pending.getAll()).toHaveLength(step === 'retry' ? 1 : 0);
+});
+
+test.each(['copy', 'edit', 'close'])('blocks %s from an order detail menu opened before losing access or closing', async (step) => {
+    const { manager, context, revokeInAnotherTab } = await openShop();
+    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
+    const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const edit = vi.spyOn(OrderActionBuilder.prototype, 'editOrder').mockResolvedValue();
+    onTestFinished(() => {
+        copy.mockRestore();
+        edit.mockRestore();
+    });
+    const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: manager.preview.id });
+    const view = render(OrderView, {
+        props: { webshopManager: manager, initialOrder: order, openTicketHandler: vi.fn() },
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                reactive_navigation_present: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
+            },
+            config: { globalProperties: { formatPrice: String, formatDate: String, formatDateTime: String, $t: (globalThis as any).$t } as any },
+            stubs: {
+                STNavigationBar: defineComponent({
+                    setup(_, { slots }) {
+                        return () => slots.right?.();
+                    },
+                }),
+                PriceBreakdownBox: true,
+            },
+        },
+    });
+    const menuButton = () => view.container.querySelector<HTMLElement>('button.more');
+    await expect.poll(menuButton).not.toBeNull();
+    menuButton()!.click();
+    const menu = vi.mocked(AsyncComponent).mock.lastCall![1] as {
+        actions: TableAction<PrivateOrderWithTickets>[];
+        selection: TableActionSelection<PrivateOrderWithTickets>;
+    };
+    const action = menu.actions.find(item => item.icon === (step === 'edit' ? 'edit' : 'copy'))!;
+    if (step === 'close') {
+        manager.closeDatabase();
+        await expect(action.handle(menu.selection)).rejects.toMatchObject({ name: 'AbortError' });
+    } else {
+        await revokeInAnotherTab();
+        await expect(action.handle(menu.selection)).rejects.toMatchObject({ code: 'permission_denied' });
+    }
+    expect(copy).not.toHaveBeenCalled();
+    expect(edit).not.toHaveBeenCalled();
 });

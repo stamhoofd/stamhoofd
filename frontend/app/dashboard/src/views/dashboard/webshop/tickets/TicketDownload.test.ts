@@ -607,3 +607,42 @@ test('an offline scanner warns about an unclaimed legacy scan instead of admitti
     expect(await manager.database.getItemFromStore({ storeName: 'ticketPatches', id: ticket.secret })).toEqual(patch.encode({ version: Version - 1 }));
     expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
 });
+
+test.each([true, false])('an offline scanner checks for an unsent scan on another account (same ticket: %s)', async (sameTicket) => {
+    const { context, manager, listen, toasts } = setupNativeScanner(true);
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    const previous = new SessionContext(context.organization, context.platform);
+    previous.user = UserWithMembers.create({ email: 'previous@example.com' });
+    vi.spyOn(previous.auth, 'canAccessWebshop').mockReturnValue(true);
+    vi.spyOn(previous.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    const owner = new WebshopManager(previous, manager.preview);
+    vi.spyOn(owner.tickets, 'trySavePatches').mockResolvedValue();
+    const warning = vi.spyOn(AppManager.shared, 'hapticWarning').mockImplementation(() => {});
+    const success = vi.spyOn(AppManager.shared, 'hapticSuccess').mockImplementation(() => {});
+    onTestFinished(() => {
+        warning.mockRestore();
+        success.mockRestore();
+        owner.closeDatabase();
+    });
+    const ticket = TicketPrivate.create({ secret: 'shared', orderId: '1', index: 1, total: 1 });
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({ id: ticket.orderId, number: 1, webshopId: manager.preview.id })]);
+    const scannedAt = new Date();
+    const other = TicketPrivate.create({ secret: 'another', orderId: '2', index: 1, total: 1 });
+    await owner.tickets.putPatch(TicketPrivate.patch({ secret: other.secret, id: other.id, scannedAt }));
+    if (sameTicket) {
+        await owner.tickets.putPatch(TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt, scannedBy: 'Previous scanner' }));
+    }
+    await expect.poll(() => listen.mock.calls.length).toBe(1);
+    listen.mock.calls[0][1]({ value: 'https://example.com/tickets/shared' });
+    await expect.poll(() => warning.mock.calls.length + success.mock.calls.length).toBe(1);
+    if (!sameTicket) {
+        expect(success).toHaveBeenCalledOnce();
+        return;
+    }
+    expect(success).not.toHaveBeenCalled();
+    expect(toasts.at(-1)?.message).not.toContain('Previous scanner');
+    expect((await manager.tickets.get(ticket.secret))?.scannedAt).toBeNull();
+    expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
+    expect((await owner.tickets.get(ticket.secret))?.scannedAt).toEqual(scannedAt);
+});
