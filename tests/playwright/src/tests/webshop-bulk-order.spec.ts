@@ -269,7 +269,13 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
             orderMode: WebshopOrderMode.Bulk,
             withSeatingPlan: true,
             paymentMethods: [PaymentMethod.PointOfSale],
-            buildProducts: () => [
+            buildProducts: ({ seatingPlanId }) => [
+                Product.create({
+                    name: 'Matinee',
+                    type: ProductType.Ticket,
+                    prices: [ProductPrice.create({ name: 'Standaard', price: 10_00_00 })],
+                    seatingPlanId,
+                }),
                 Product.create({
                     name: 'Voorstelling',
                     type: ProductType.Ticket,
@@ -280,23 +286,28 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
 
         const flow = new WebshopOrderFlow(page, { orderMode: WebshopOrderMode.Bulk });
         await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
-        await expect(flow.bulkAmount('Voorstelling')).toHaveValue('1');
+        await flow.setBulkAmount('Matinee', 1);
+        await flow.setBulkAmount('Voorstelling', 1);
 
         // The product gets a seating plan while it is already in the stored cart: the seats are chosen later
-        webshop.products[0].seatingPlanId = TestWebshops.seatingPlanOf(webshop).id;
+        webshop.products[1].seatingPlanId = TestWebshops.seatingPlanOf(webshop).id;
         await webshop.save();
         await page.reload();
         await expect(flow.bulkAmount('Voorstelling')).toHaveValue('1', { timeout: 15000 });
         await expect(page.locator('.error-box')).toHaveCount(0);
         await flow.startBulkOrder();
+        await flow.chooseBulkSeats('Matinee', 1);
         await flow.chooseBulkSeats('Voorstelling', 1);
         await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
 
-        // Someone else takes the chosen seat (A1): the order button leads to the seats step to choose another one
-        await TestWebshops.takeFirstSeat(webshop);
+        // Someone else takes the chosen seat (A1) of the second product: its seats step tells it, to choose another one
+        await TestWebshops.takeFirstSeat(webshop, 1);
         await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
         await expect(page.locator('.error-box')).toContainText('niet meer beschikbaar', { timeout: 15000 });
         await flow.startBulkOrder();
+        await flow.chooseBulkSeats('Matinee', 0);
+        await expect(page.getByTestId('bulk-seats-view')).toContainText('Voorstelling');
+        await expect(page.getByTestId('bulk-seats-view').locator('.error-box')).toContainText('niet meer beschikbaar');
         await flow.chooseBulkSeats('Voorstelling', 1);
         await flow.fillCustomer();
         await flow.confirmPayment();
@@ -304,7 +315,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
 
         const orders = await fetchOrders(webshop.id);
         expect(orders).toHaveLength(1);
-        expect(orders[0].data.cart.items[0].seats.map(s => s.row + s.seat)).toEqual(['A2']);
+        expect(orders[0].data.cart.items.map(i => i.product.name + ':' + i.seats.map(s => s.row + s.seat).join())).toEqual(['Matinee:A1', 'Voorstelling:A2']);
     });
 
     test('Stays on the seats step when a seat got taken before confirming it, without a details step', async ({ page }) => {

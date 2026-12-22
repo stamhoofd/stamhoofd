@@ -360,7 +360,8 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await webshop.save();
 
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
-        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        // A link to the checkout that someone shared opens the webshop, without an error about the form
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/checkout/customer');
 
         // The form replaces the order button and shows the description of the product, but not its name: the page
         // already has the title of the webshop.
@@ -371,7 +372,11 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(view.getByTestId('single-order-button')).toHaveCount(0);
         await expect(view.getByRole('heading', { level: 1 })).toHaveText(`Modern inline ${WorkerData.id}`);
         await expect(form).toContainText('Toegang tot het hele weekend');
+        await expect(page.locator('.toast-view')).toHaveCount(0);
         await expect(form.getByRole('heading', { name: 'Inkomticket' })).toHaveCount(0);
+
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await expect(form).toBeVisible({ timeout: 15000 });
 
         // Changes are saved right away, so they survive reloads, also while the required field is still empty
         const amountInput = form.getByTestId('amount-number-input').locator('input');
@@ -394,6 +399,13 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(amountInput).toHaveValue(/^2/, { timeout: 15000 });
         await expect(form).toContainText('nog maar 2 stuks beschikbaar');
         await expect(badgeInput).toHaveValue('Jan');
+
+        // Only one per order anymore: the amount can't be chosen, so it is lowered too
+        webshop.products[0].maxPerOrder = 1;
+        await webshop.save();
+        await page.reload();
+        await expect(badgeInput).toHaveValue('Jan', { timeout: 15000 });
+        await expect(amountInput).toHaveCount(0);
         await form.getByTestId('save-button').click();
 
         await flow.goToCheckout();
@@ -403,7 +415,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
 
         const orders = await fetchOrders(webshop.id);
         expect(orders).toHaveLength(1);
-        expect(orders[0].data.cart.items.map(i => i.amount)).toEqual([2]);
+        expect(orders[0].data.cart.items.map(i => i.amount)).toEqual([1]);
     });
 
     test('Continues to the checkout from the product form of a free webshop', async ({ page }) => {

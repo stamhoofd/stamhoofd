@@ -180,12 +180,12 @@ export class TestWebshops {
     }
 
     /**
-     * Someone else takes the first seat (A1) of the first product
+     * Someone else takes the first seat (A1) of a product
      */
-    static async takeFirstSeat(webshop: Webshop) {
+    static async takeFirstSeat(webshop: Webshop, productIndex = 0) {
         const section = this.seatingPlanOf(webshop).sections[0];
         const model = (await Webshop.getByID(webshop.id))!;
-        model.products[0].reservedSeats.push(ReservedSeat.create({
+        model.products[productIndex].reservedSeats.push(ReservedSeat.create({
             section: section.id,
             row: section.rows[0].label,
             seat: section.rows[0].seats[0].label,

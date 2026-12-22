@@ -110,6 +110,8 @@ const webshop = computed(() => webshopManager.webshop);
 const orderMode = computed(() => webshop.value.orderMode);
 const cartEnabled = computed(() => webshop.value.shouldEnableCart);
 const cartCount = computed(() => checkoutManager.cart.count);
+// Before the form on the page adds its item to the cart
+const startedWithEmptyCart = checkoutManager.cart.count === 0;
 const showCartButton = computed(() => cartEnabled.value && cartCount.value > 0);
 const webshopLayout = computed(() => webshop.value.meta.layout);
 // Whether the ordering part fits next to the content
@@ -245,7 +247,11 @@ function getLiveCartItem(product: Product): CartItem {
             console.error(e);
 
             if (isSimpleError(e) && (e.meta as any)?.recoverable) {
-                // E.g. a chosen seat that got taken: keep the item, the form shows the error
+                // E.g. a chosen seat that got taken, or fewer left than chosen: keep the item, the form shows the error
+                const maximum = existing.getMaximumRemaining(existing, checkoutManager.cart, webshop.value, false);
+                if (maximum !== null && existing.amount > maximum) {
+                    existing.amount = maximum;
+                }
                 existing.cartError = e;
                 saveLiveCartItem(existing);
                 return existing;
@@ -593,8 +599,12 @@ onMounted(() => {
             url: path.join('/'),
         }).catch(reportCaughtException('browser.navigation.show'));
     } else if (path.length >= 2 && path[0] === 'checkout') {
-        // E.g. a link to a checkout step that someone shared: this visitor first has to choose a product and the seats
-        if (orderMode.value === WebshopOrderMode.Single && (cartCount.value === 0 || !CheckoutStepsManager.for(checkoutManager).allSeatsChosen)) {
+        // E.g. a link to a checkout step that someone shared: this visitor first has to choose what to order
+        if (startedWithEmptyCart && !cartEnabled.value) {
+            return;
+        }
+        // Single: the seats are chosen before the checkout
+        if (orderMode.value === WebshopOrderMode.Single && !CheckoutStepsManager.for(checkoutManager).allSeatsChosen) {
             return;
         }
         resumeStep('/' + path.join('/'), false).catch((e) => {
