@@ -3,7 +3,7 @@ import { logs, SeverityNumber } from '@opentelemetry/api';
 import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import type { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { matchedEndpointName, Router, RouterServer } from '@stamhoofd/node-endpoints';
-import { registerHttpRequestLogs } from '@stamhoofd/backend-middleware';
+import { LogMiddleware } from '@stamhoofd/backend-middleware';
 import { Country } from '@stamhoofd/types/Country';
 import { Geolocator } from './classes/Geolocator.js';
 
@@ -35,7 +35,8 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     observeHttpServer(routerServer.server, matchedEndpointName);
 
     // Send the app version along
-    registerHttpRequestLogs(routerServer);
+    routerServer.addRequestMiddleware(LogMiddleware);
+    routerServer.addResponseMiddleware(LogMiddleware);
 
     let shuttingDown = false;
     const shutdown = async () => {

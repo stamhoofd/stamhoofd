@@ -9,7 +9,7 @@ import {
     Router,
     RouterServer,
 } from '@stamhoofd/node-endpoints';
-import { CORSMiddleware, registerHttpRequestLogs } from '@stamhoofd/backend-middleware';
+import { CORSMiddleware, LogMiddleware } from '@stamhoofd/backend-middleware';
 import { startCrons, stopCrons, waitForCrons } from '@stamhoofd/crons';
 import { cleanBackups, refreshLastBinaryBackup } from './helpers/backup.js';
 
@@ -34,7 +34,8 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     routerServer.verbose = false;
 
     // Send the app version along
-    registerHttpRequestLogs(routerServer);
+    routerServer.addRequestMiddleware(LogMiddleware);
+    routerServer.addResponseMiddleware(LogMiddleware);
 
     // Add CORS headers
     routerServer.addResponseMiddleware(CORSMiddleware);

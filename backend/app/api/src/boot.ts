@@ -9,7 +9,8 @@ import {
 } from '@stamhoofd/node-endpoints';
 import {
     CORSMiddleware,
-    registerHttpRequestLogs,
+    LogMiddleware,
+    TraceMiddleware,
     VersionMiddleware,
 } from '@stamhoofd/backend-middleware';
 import { checkReadOnly } from '@stamhoofd/crons';
@@ -151,7 +152,11 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
 
-    registerHttpRequestLogs(routerServer, { trace: true });
+    routerServer.addRequestMiddleware(LogMiddleware);
+    routerServer.addResponseMiddleware(LogMiddleware);
+    // After LogMiddleware on purpose: the last registered wrapRun is the outermost, and the span
+    // has to be active before the request attributes are set so they are copied to it.
+    routerServer.addRequestMiddleware(TraceMiddleware);
 
     routerServer.addResponseMiddleware(FileSignService);
     routerServer.addRequestMiddleware(FileSignService);

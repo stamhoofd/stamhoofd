@@ -14,7 +14,8 @@ import {
     RouterServer,
     Response,
 } from '@stamhoofd/node-endpoints';
-import { registerHttpRequestLogs } from './LogMiddleware.js';
+import { LogMiddleware } from './LogMiddleware.js';
+import { TraceMiddleware } from './TraceMiddleware.js';
 
 const emit = vi.hoisted(() => vi.fn<(record: LogRecord) => void>());
 type NoParams = Record<string, never>;
@@ -68,7 +69,8 @@ it('logs a failed request once with its wire status and nothing for a successful
         const matched = `${base}/matched/private-id?token=private-query`;
         expect((await fetch(url)).status).toBe(500);
         expect(emit).not.toHaveBeenCalled();
-        registerHttpRequestLogs(router);
+        router.addRequestMiddleware(LogMiddleware);
+        router.addResponseMiddleware(LogMiddleware);
         expect((await fetch(url)).status).toBe(500);
         expect((await fetch(matched)).status).toBe(500);
         router.responseMiddlewares.length = 0;
@@ -129,7 +131,9 @@ it.each([false, true])(
         }
         const router = new RouterServer(new Router());
         router.router.endpoints.push(new FailingEndpoint());
-        registerHttpRequestLogs(router, { trace: traced });
+        router.addRequestMiddleware(LogMiddleware);
+        router.addResponseMiddleware(LogMiddleware);
+        if (traced) router.addRequestMiddleware(TraceMiddleware);
         const server = createServer(router.requestListener.bind(router)).listen(0, '127.0.0.1');
         try {
             await once(server, 'listening');
@@ -188,7 +192,8 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
     }
     const router = new RouterServer(new Router());
     router.router.endpoints.push(new OkEndpoint());
-    registerHttpRequestLogs(router);
+    router.addRequestMiddleware(LogMiddleware);
+    router.addResponseMiddleware(LogMiddleware);
     router.addRequestMiddleware({
         handleRequest(request) {
             if (request.url === '/refused') {
@@ -251,7 +256,8 @@ it('writes failed request bodies to stderr with secrets masked and skips expecte
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     const written = () => stderr.mock.calls.map(([text]) => String(text)).join('');
     const router = new RouterServer(new Router());
-    registerHttpRequestLogs(router);
+    router.addRequestMiddleware(LogMiddleware);
+    router.addResponseMiddleware(LogMiddleware);
     router.addRequestMiddleware({
         handleRequest(request) {
             throw new SimpleError({
@@ -356,7 +362,8 @@ it('writes failed request bodies to stderr with secrets masked and skips expecte
 it('logs the forwarded client addresses only behind a trusted proxy', async () => {
     emit.mockClear();
     const router = new RouterServer(new Router());
-    registerHttpRequestLogs(router);
+    router.addRequestMiddleware(LogMiddleware);
+    router.addResponseMiddleware(LogMiddleware);
     const server = createServer(router.requestListener.bind(router)).listen(0, '127.0.0.1');
     const trusted = Request.trustedProxyAddresses;
     try {

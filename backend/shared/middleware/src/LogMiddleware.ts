@@ -6,14 +6,9 @@ import {
 } from '@stamhoofd/node-application/request-attributes';
 import { boundedMethod } from '@stamhoofd/node-application/http-method';
 import { matchedEndpointName, Request } from '@stamhoofd/node-endpoints';
-import type {
-    RequestMiddleware,
-    ResponseMiddleware,
-    RouterServer,
-} from '@stamhoofd/node-endpoints';
+import type { RequestMiddleware, ResponseMiddleware } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
 import { isRoutineRefusal, writeFailedRequest } from './failedRequestOutput.js';
-import { TraceMiddleware } from './TraceMiddleware.js';
 
 const responseLogger = logs.getLogger('@stamhoofd/backend-middleware');
 const requestIdAttribute = 'http.request.id';
@@ -118,15 +113,3 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         });
     },
 };
-
-/**
- * Registers request logging on a server, and request tracing with `trace: true`.
- * Every log emitted while handling a request gets the same `http.request.id`.
- */
-export function registerHttpRequestLogs(server: RouterServer, options?: { trace?: boolean }): void {
-    server.addRequestMiddleware(LogMiddleware);
-    server.addResponseMiddleware(LogMiddleware);
-    // After the logs on purpose: the last registered wrapRun is the outermost, and the span has
-    // to be active before the request attributes are set so they are copied to it.
-    if (options?.trace) server.addRequestMiddleware(TraceMiddleware);
-}

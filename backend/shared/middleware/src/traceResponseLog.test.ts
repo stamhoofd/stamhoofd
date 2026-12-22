@@ -20,7 +20,8 @@ import type { Request } from '@stamhoofd/node-endpoints';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, it } from 'vitest';
-import { registerHttpRequestLogs } from './LogMiddleware.js';
+import { LogMiddleware } from './LogMiddleware.js';
+import { TraceMiddleware } from './TraceMiddleware.js';
 
 it('correlates overlapping responses and keeps warnings from unsampled spans', async () => {
     const traces = new TracerProvider({ sampler: new AlwaysOffSampler() });
@@ -59,7 +60,9 @@ it('correlates overlapping responses and keeps warnings from unsampled spans', a
     const router = new Router();
     router.endpoints.push(new FailureEndpoint());
     const routerServer = new RouterServer(router);
-    registerHttpRequestLogs(routerServer, { trace: true });
+    routerServer.addRequestMiddleware(LogMiddleware);
+    routerServer.addResponseMiddleware(LogMiddleware);
+    routerServer.addRequestMiddleware(TraceMiddleware);
     routerServer.addRequestMiddleware({
         /** Releases the waiting abort handler on disconnect. */
         onHttpRequestStart(req, res) {

@@ -13,7 +13,7 @@ import { createServer, get } from 'node:http';
 import { Readable } from 'node:stream';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { setRequestAttribute } from '@stamhoofd/node-application/request-attributes';
-import { registerHttpRequestLogs } from './LogMiddleware.js';
+import { LogMiddleware } from './LogMiddleware.js';
 import { TraceMiddleware } from './TraceMiddleware.js';
 
 const exporter = new InMemorySpanExporter();
@@ -199,7 +199,9 @@ it('puts the request id, client, endpoint and user of the request logs on the sp
     const router = new Router();
     router.endpoints.push(new AccountEndpoint());
     const routerServer = new RouterServer(router);
-    registerHttpRequestLogs(routerServer, { trace: true });
+    routerServer.addRequestMiddleware(LogMiddleware);
+    routerServer.addResponseMiddleware(LogMiddleware);
+    routerServer.addRequestMiddleware(TraceMiddleware);
     const server = createServer(routerServer.requestListener.bind(routerServer)).listen(
         0,
         '127.0.0.1',
