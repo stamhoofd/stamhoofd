@@ -82,10 +82,10 @@ const selectedProduct = computed({
     },
 });
 
-let canShowOrders = false;
+const canShowOrders = ref(false);
 
 const onNewOrders = async (updates: PrivateOrder[]) => {
-    if (!canShowOrders) {
+    if (!canShowOrders.value) {
         return;
     }
     const signal = props.webshopManager.syncSignal;
@@ -167,9 +167,11 @@ function created() {
     loadOrders().catch(reportCaughtException('browser.dashboard.webshop_seating_view'));
 }
 
+const unsubscribeAccess = props.webshopManager.onOrderAccessDenied(clearOrders);
 created();
 
 onBeforeUnmount(() => {
+    unsubscribeAccess();
     props.webshopManager.orders.eventBus.removeListener(requestOwner);
     props.webshopManager.tickets.eventBus.removeListener(requestOwner);
     props.webshopManager.tickets.patchesEventBus.removeListener(requestOwner);
@@ -192,7 +194,7 @@ const sections = computed(() => {
 });
 
 const reservedSeats = computed(() => {
-    return selectedProduct.value?.reservedSeats ?? [];
+    return canShowOrders.value ? selectedProduct.value?.reservedSeats ?? [] : [];
 });
 
 const duplicateSeats = computed(() => {
@@ -324,7 +326,7 @@ async function loadOrders() {
     try {
         await props.webshopManager.checkOrderAccess();
         signal.throwIfAborted();
-        canShowOrders = true;
+        canShowOrders.value = true;
     } catch (error) {
         isLoadingOrders.value = false;
         if (!isSyncCancelled(signal, error)) {
@@ -356,7 +358,7 @@ async function loadOrders() {
 const hasTickets = computed(() => preview.value.hasTickets);
 
 function clearOrders() {
-    canShowOrders = false;
+    canShowOrders.value = false;
     orders.value = [];
     highlightedSeats.value = [];
     isLoadingOrders.value = false;
@@ -368,7 +370,7 @@ async function refresh(signal: AbortSignal) {
             return false;
         }
         clearOrders();
-        await props.webshopManager.rememberOrderDenial(signal);
+        await props.webshopManager.rememberOrderDenial(signal, error);
         return true;
     }
 

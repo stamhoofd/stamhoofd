@@ -97,8 +97,10 @@ export class WebshopManager {
         const settingsStore = new WebshopSettingsStore(database);
         this.settings = settingsStore;
         this.webshopApiClient = new WebshopApiClient({ context, webshopId });
-        this.tickets = new WebshopTicketsRepo({ database, context, settingsStore, webshopId, getSyncSignal: () => this.syncSignal });
-        this.orders = new WebshopOrdersRepo({ database, context, settingsStore, webshopId, tickets: this.tickets, getSyncSignal: () => this.syncSignal });
+        // Direct reads by the scanner and payment recovery can run outside syncAll.
+        const read: typeof withSyncRequest = (signal, request) => this.trackOrderAccess(withSyncRequest(signal, request), this.syncSignal);
+        this.tickets = new WebshopTicketsRepo({ database, context, settingsStore, webshopId, getSyncSignal: () => this.syncSignal }, read);
+        this.orders = new WebshopOrdersRepo({ database, context, settingsStore, webshopId, tickets: this.tickets, getSyncSignal: () => this.syncSignal }, read);
     }
 
     /**
@@ -138,7 +140,7 @@ export class WebshopManager {
         }
     }
 
-    /** An open detail can outlive its list and may never receive another ticket update. */
+    /** Open views must clear their data even if they never receive another update. */
     onOrderAccessDenied(listener: () => void) {
         WebshopManager.orderDenials.addListener(listener, this.denialKey, listener);
         const channel = this.openDenialChannel();
@@ -151,8 +153,17 @@ export class WebshopManager {
         };
     }
 
-    async rememberOrderDenial(signal: AbortSignal) {
+    private readonly recordedDenials = new WeakSet<object>();
+
+    async rememberOrderDenial(signal: AbortSignal, error?: object) {
         signal.throwIfAborted();
+        // A failed request can also reach the shared sync and its caller.
+        if (error) {
+            if (this.recordedDenials.has(error)) {
+                return;
+            }
+            this.recordedDenials.add(error);
+        }
         void WebshopManager.orderDenials.sendEvent(this.denialKey, undefined).catch(error => reportException({ error, boundary: 'browser.dashboard.webshop_order_access', logger }));
         if (this.orderAccessKey) {
             const token = crypto.randomUUID();
@@ -181,7 +192,7 @@ export class WebshopManager {
         signal.throwIfAborted();
         const stored = this.orderAccessKey && await this.settings.get<string | boolean>(this.orderAccessKey);
         this.assertSameUser();
-        if (stored || WebshopManager.unsavedDenials.has(this.denialKey)) {
+        if (!this.hasRead || stored || WebshopManager.unsavedDenials.has(this.denialKey)) {
             throw this.orderAccessError();
         }
         signal.throwIfAborted();
@@ -189,12 +200,12 @@ export class WebshopManager {
 
     // Record a refusal as soon as its request finishes. Other downloads may still be
     // running when the user closes this webshop.
-    private async trackOrderAccess(request: Promise<void>, signal: AbortSignal) {
+    private async trackOrderAccess<T>(request: Promise<T>, signal: AbortSignal) {
         try {
-            await request;
+            return await request;
         } catch (error) {
             if (isSyncAccessDenied(error) && !signal.aborted) {
-                await this.rememberOrderDenial(signal);
+                await this.rememberOrderDenial(signal, error);
             }
             throw error;
         }
@@ -522,6 +533,9 @@ export class WebshopManager {
                 const recovered = !error.invalidation && await this.orders.acceptRecoveredPayment(error.orderId, options.signal);
                 options.signal?.throwIfAborted();
                 const fresh = recovered || await this.orders.recoverPayment(error.orderId, error.invalidation, options.signal).catch((e) => {
+                    if (isSyncAccessDenied(e)) {
+                        throw e;
+                    }
                     options.signal?.throwIfAborted();
                     void reportException({ error: e, boundary: 'browser.dashboard.webshop_orders_repo', logger });
                 });

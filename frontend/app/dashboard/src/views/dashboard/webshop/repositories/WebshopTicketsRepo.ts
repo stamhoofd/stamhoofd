@@ -13,8 +13,8 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { v4 as uuidv4 } from 'uuid';
 import type { WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
-import type { ProgressListener, SyncProgress } from './syncProgress';
-import { countSyncItems, finishPageDownload, getNewItemsFilter, SharedSync, SINGLE_FETCH_TIMEOUT_MS, withSyncRequest } from './syncProgress';
+import type { ProgressListener, SyncProgress, withSyncRequest } from './syncProgress';
+import { countSyncItems, finishPageDownload, getNewItemsFilter, SharedSync, SINGLE_FETCH_TIMEOUT_MS } from './syncProgress';
 import { SyncState } from './SyncState';
 import { withTicketPatchLock } from './withTicketPatchLock';
 
@@ -56,11 +56,11 @@ export class WebshopTicketsRepo {
 
     private readonly getSyncSignal?: () => AbortSignal;
 
-    constructor({ database, context, settingsStore, webshopId, getSyncSignal }: { database: WebshopDatabase; context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string; getSyncSignal?: () => AbortSignal }) {
+    constructor({ database, context, settingsStore, webshopId, getSyncSignal }: { database: WebshopDatabase; context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string; getSyncSignal?: () => AbortSignal }, read: typeof withSyncRequest) {
         this.database = database;
         this.getSyncSignal = getSyncSignal;
         this.settingsStore = settingsStore;
-        this.apiClient = new WebshopTicketsApiClient({ context, settingsStore, webshopId });
+        this.apiClient = new WebshopTicketsApiClient({ context, settingsStore, webshopId }, read);
         this.store = new WebshopTicketsStore({ database });
         this.patchesStore = new WebshopTicketPatchesStore({ database });
     }
@@ -367,8 +367,9 @@ export class WebshopTicketsRepo {
         } catch (e) {
             // The endpoint reports missing IDs only after saving every valid ticket.
             // Never replay those successful scans on the next connection.
-            if (isSimpleErrors(e) && e.errors.every(error => error.hasCode('ticket_not_found') && error.field)) {
-                const missing = new Set(e.errors.map(error => error.field));
+            const errors = isSimpleErrors(e) ? e.errors : e instanceof SimpleError ? [e] : [];
+            if (errors.length && errors.every(error => error.hasCode('ticket_not_found') && error.field)) {
+                const missing = new Set(errors.map(error => error.field));
                 const { accepted, conflicts } = await this.store.confirmPartialBatch(confirmation, revision, missing);
                 if (!signal?.aborted) {
                     if (accepted.length) {
@@ -513,18 +514,25 @@ export class WebshopTicketsStore {
                 const next = (latest.result ?? 0) + 1;
                 settings.put(next, key);
                 for (const patch of patches) {
-                    if (missing.has(patch.id)) {
-                        continue;
-                    }
+                    const rejected = missing.has(patch.id);
                     const written = settings.get([key, patch.id]);
                     const read = tickets.get(patch.secret!);
                     read.onsuccess = () => {
                         if (!read.result) {
-                            conflicts.set(patch.secret!, undefined);
+                            if (!rejected) {
+                                conflicts.set(patch.secret!, undefined);
+                            }
                             return;
                         }
                         const ticket = TicketPrivate.decode(new ObjectData(read.result, { version: Version }));
                         if (ticket.id !== patch.id) {
+                            return;
+                        }
+                        if (rejected) {
+                            tickets.delete(ticket.secret);
+                            settings.put(next, [key, ticket.id]);
+                            ticket.deletedAt = new Date();
+                            accepted.push(ticket);
                             return;
                         }
                         const updated = ticket.patch(patch);
@@ -837,7 +845,7 @@ class WebshopTicketsApiClient {
         return this._isFetching;
     }
 
-    constructor({ context, settingsStore, webshopId }: { context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string }) {
+    constructor({ context, settingsStore, webshopId }: { context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string }, private readonly read: typeof withSyncRequest) {
         this.context = context;
         this.settingsStore = settingsStore;
         this.webshopId = webshopId;
@@ -898,7 +906,7 @@ class WebshopTicketsApiClient {
             fetch: async (data: LimitedFilteredRequest) => {
                 signal?.throwIfAborted();
                 pageRevision = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision) ?? 0;
-                const response = await withSyncRequest(signal, bag => this.context.authenticatedServer.request({
+                const response = await this.read(signal, bag => this.context.authenticatedServer.request({
                     method: 'GET',
                     path: '/webshop/tickets/private',
                     decoder: new PaginatedResponseDecoder(new ArrayDecoder(TicketPrivate as Decoder<TicketPrivate>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
@@ -910,7 +918,7 @@ class WebshopTicketsApiClient {
                 return response.data;
             },
             fetchCount: async (data: CountFilteredRequest): Promise<number> => {
-                const response = await withSyncRequest(signal, bag => this.context.authenticatedServer.request({
+                const response = await this.read(signal, bag => this.context.authenticatedServer.request({
                     method: 'GET',
                     path: '/webshop/tickets/private/count',
                     decoder: CountResponse as Decoder<CountResponse>,
@@ -939,7 +947,7 @@ class WebshopTicketsApiClient {
     }
 
     async getBySecrets(secrets: string[], signal?: AbortSignal): Promise<TicketPrivate[]> {
-        const response = await withSyncRequest(signal, bag => this.context.authenticatedServer.request({
+        const response = await this.read(signal, bag => this.context.authenticatedServer.request({
             method: 'GET',
             path: '/webshop/tickets/private',
             decoder: new PaginatedResponseDecoder(new ArrayDecoder(TicketPrivate as Decoder<TicketPrivate>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),

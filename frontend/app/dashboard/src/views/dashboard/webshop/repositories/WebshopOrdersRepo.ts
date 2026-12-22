@@ -15,8 +15,8 @@ import type { OrderIndexedDBIndex, OrderIndexKey, OrderIndexLookup, OrderSortIte
 import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getGroupIndexLookup, getIndexKeysOfFilter, getMethodRanks, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, nullableGroupIndexes, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
 import type { UnsavedPaymentUpdate, WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
-import type { ProgressListener, SyncProgress } from './syncProgress';
-import { countSyncItems, finishPageDownload, getNewItemsFilter, isSyncCancelled, SharedSync, SINGLE_FETCH_TIMEOUT_MS, throwSyncFailures, withSyncRequest } from './syncProgress';
+import type { ProgressListener, SyncProgress, withSyncRequest } from './syncProgress';
+import { countSyncItems, finishPageDownload, getNewItemsFilter, isSyncAccessDenied, isSyncCancelled, SharedSync, SINGLE_FETCH_TIMEOUT_MS, throwSyncFailures } from './syncProgress';
 import { SyncState } from './SyncState';
 import { v4 as uuidv4 } from 'uuid';
 import type { WebshopTicketsRepo } from './WebshopTicketsRepo';
@@ -93,10 +93,10 @@ export class WebshopOrdersRepo {
 
     private readonly getSyncSignal: () => AbortSignal;
 
-    constructor({ database, context, settingsStore, webshopId, tickets, getSyncSignal }: { database: WebshopDatabase; context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string; tickets: WebshopTicketsRepo; getSyncSignal: () => AbortSignal }) {
+    constructor({ database, context, settingsStore, webshopId, tickets, getSyncSignal }: { database: WebshopDatabase; context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string; tickets: WebshopTicketsRepo; getSyncSignal: () => AbortSignal }, read: typeof withSyncRequest) {
         this.getSyncSignal = getSyncSignal;
         this.database = database;
-        this.apiClient = new WebshopOrdersApiClient({ context, settingsStore, webshopId });
+        this.apiClient = new WebshopOrdersApiClient({ context, settingsStore, webshopId }, read);
         this.store = new OrdersStore({ database });
         this.tickets = tickets;
     }
@@ -751,6 +751,9 @@ export class WebshopOrdersRepo {
         if (markers.size === 1) {
             const [id, marker] = [...markers][0];
             const fresh = await this.recoverPayment(id, marker, signal).catch((error) => {
+                if (isSyncAccessDenied(error)) {
+                    throw error;
+                }
                 signal?.throwIfAborted();
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
             });
@@ -780,6 +783,9 @@ export class WebshopOrdersRepo {
         const snapshot = await this.store.paymentSnapshot({ orderIds: new Set(), signal });
         // Existing markers may have been cleared by another tab. A failed read must not recreate them.
         await this.verifyBatches(markers, accepted, undefined, signal).catch((error) => {
+            if (isSyncAccessDenied(error)) {
+                throw error;
+            }
             signal?.throwIfAborted();
             reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
         });
@@ -2586,7 +2592,7 @@ class WebshopOrdersApiClient {
         return this._isFetching;
     }
 
-    constructor({ context, settingsStore, webshopId }: { context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string }) {
+    constructor({ context, settingsStore, webshopId }: { context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string }, private readonly read: typeof withSyncRequest) {
         this.context = context;
         this.settingsStore = settingsStore;
         this.webshopId = webshopId;
@@ -2649,7 +2655,7 @@ class WebshopOrdersApiClient {
                 ];
             },
             fetch: async (data: LimitedFilteredRequest) => {
-                const response = await withSyncRequest(signal, bag => this.context.authenticatedServer.request({
+                const response = await this.read(signal, bag => this.context.authenticatedServer.request({
                     method: 'GET',
                     path: '/webshop/orders',
                     decoder: new PaginatedResponseDecoder(new ArrayDecoder(PrivateOrder as Decoder<PrivateOrder>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),
@@ -2661,7 +2667,7 @@ class WebshopOrdersApiClient {
                 return response.data;
             },
             fetchCount: async (data: CountFilteredRequest): Promise<number> => {
-                const response = await withSyncRequest(signal, bag => this.context.authenticatedServer.request({
+                const response = await this.read(signal, bag => this.context.authenticatedServer.request({
                     method: 'GET',
                     path: '/webshop/orders/count',
                     decoder: CountResponse as Decoder<CountResponse>,
@@ -2690,7 +2696,7 @@ class WebshopOrdersApiClient {
     }
 
     async getByIds(ids: string[], signal?: AbortSignal): Promise<PrivateOrder[]> {
-        const response = await withSyncRequest(signal, bag => this.context.authenticatedServer.request({
+        const response = await this.read(signal, bag => this.context.authenticatedServer.request({
             method: 'GET',
             path: '/webshop/orders',
             decoder: new PaginatedResponseDecoder(new ArrayDecoder(PrivateOrder as Decoder<PrivateOrder>), LimitedFilteredRequest as Decoder<LimitedFilteredRequest>),

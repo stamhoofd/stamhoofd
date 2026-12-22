@@ -610,7 +610,7 @@ function created() {
                     return;
                 }
                 if (isSyncAccessDenied(error)) {
-                    await props.webshopManager.rememberOrderDenial(signal);
+                    await props.webshopManager.rememberOrderDenial(signal, error);
                     return;
                 }
                 throw error;
@@ -741,7 +741,7 @@ function downloadNewTickets() {
             return;
         }
         if (isSyncAccessDenied(e)) {
-            return props.webshopManager.rememberOrderDenial(signal);
+            return props.webshopManager.rememberOrderDenial(signal, e);
         }
         if (tickets.value.length === 0) {
             if (Request.isNetworkError(e)) {

@@ -206,8 +206,7 @@ async function createGroupedChart(range: DateOption, dataGenerator: (callback: (
         await props.webshopManager.assertCachedOrderAccess(signal);
     } catch (error) {
         if (isSyncAccessDenied(error)) {
-            statistics.value = undefined;
-            ticketStatistics.value = undefined;
+            clearStatistics();
         }
         throw error;
     }
@@ -408,6 +407,17 @@ const ticketStatistics = shallowRef<{
 }>();
 
 let reviewTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearStatistics() {
+    statistics.value = undefined;
+    ticketStatistics.value = undefined;
+    if (reviewTimer) {
+        clearTimeout(reviewTimer);
+        reviewTimer = null;
+    }
+}
+
+const unsubscribeAccess = props.webshopManager.onOrderAccessDenied(clearStatistics);
 
 onMounted(() => {
     reload().catch(reportCaughtException('browser.dashboard.webshop_statistics_view'));
@@ -622,9 +632,8 @@ async function reload() {
     } catch (error) {
         if (!isSyncCancelled(signal, error)) {
             if (isSyncAccessDenied(error)) {
-                statistics.value = undefined;
-                ticketStatistics.value = undefined;
-                await props.webshopManager.rememberOrderDenial(signal);
+                clearStatistics();
+                await props.webshopManager.rememberOrderDenial(signal, error);
                 if (signal.aborted) {
                     return;
                 }
@@ -636,6 +645,7 @@ async function reload() {
 }
 
 onBeforeUnmount(() => {
+    unsubscribeAccess();
     if (reviewTimer) {
         clearTimeout(reviewTimer);
     }

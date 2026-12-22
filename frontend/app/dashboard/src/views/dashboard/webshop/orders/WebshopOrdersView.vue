@@ -612,9 +612,12 @@ function created() {
     });
 }
 
+const unsubscribeAccess = props.webshopManager.onOrderAccessDenied(() => objectFetcher.onAccessDenied(tableObjectFetcher));
 created();
 
 onBeforeUnmount(() => {
+    unsubscribeAccess();
+    GlobalEventBus.removeListener(requestOwner);
     props.webshopManager.orders.eventBus.removeListener(requestOwner);
     props.webshopManager.tickets.eventBus.removeListener(requestOwner);
     props.webshopManager.tickets.patchesEventBus.removeListener(requestOwner);

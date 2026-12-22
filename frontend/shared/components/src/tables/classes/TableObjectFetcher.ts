@@ -174,17 +174,18 @@ export class TableObjectFetcher<O extends { id: string }> {
         this._abortController = new AbortController();
     }
 
-    reset(total = false, filteredCount = false) {
+    reset(total = false, filteredCount = false, error: Error | null = null) {
         console.info('Reset');
         this.groupedIds?.clear();
         this.recoveringGroupedPages = false;
 
         this.abortRunningFetches();
 
-        // Save current objects in cache
-        for (const o of this.objects) {
-            if (o instanceof AutoEncoder) {
-                if (!this._objectReferenceCache.has(o.id)) {
+        if (error) {
+            this._objectReferenceCache.clear();
+        } else {
+            for (const o of this.objects) {
+                if (o instanceof AutoEncoder && !this._objectReferenceCache.has(o.id)) {
                     this._objectReferenceCache.set(o.id, o);
                 }
             }
@@ -194,7 +195,7 @@ export class TableObjectFetcher<O extends { id: string }> {
 
         this.resetCounts(total, filteredCount);
         this.fetchingData = false;
-        this.errorState = null;
+        this.errorState = error;
         this.resetRetryCount();
         this.cancelRetry();
 

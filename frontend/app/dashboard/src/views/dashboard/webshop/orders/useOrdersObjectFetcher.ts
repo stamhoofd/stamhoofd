@@ -84,6 +84,7 @@ type OrdersObjectFetcher = ObjectFetcher<ObjectType> & {
     isWaitingForInternet: boolean;
     onNewTickets: (table: TableObjectFetcher<ObjectType>, tickets: TicketPrivate[]) => Promise<void>;
     onNewTicketPatches: (table: TableObjectFetcher<ObjectType>, patches: AutoEncoderPatchType<TicketPrivate>[]) => void;
+    onAccessDenied: (table: TableObjectFetcher<ObjectType>) => void;
     onOrdersChanged: (table: TableObjectFetcher<ObjectType>, updated?: PrivateOrder[]) => void;
 };
 
@@ -220,7 +221,15 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         isGroupRefreshPending(loadSignal: AbortSignal) {
             return externalRefresh === loadSignal || pendingSync?.ticketRefresh?.signal === loadSignal;
         },
+        onAccessDenied(table: TableObjectFetcher<ObjectType>) {
+            this.reset();
+            accessDenied = manager.orderAccessError();
+            table.reset(true, true, accessDenied);
+        },
         async onNewTickets(table: TableObjectFetcher<ObjectType>, tickets: TicketPrivate[]) {
+            if (isSyncAccessDenied(table.errorState)) {
+                return;
+            }
             ticketRevision++;
             receivedUpdates = true;
             const listEnabled = featureEnabled('table-list-view');
@@ -259,6 +268,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             }
         },
         onNewTicketPatches(table: TableObjectFetcher<ObjectType>, patches: AutoEncoderPatchType<TicketPrivate>[]) {
+            if (isSyncAccessDenied(table.errorState)) {
+                return;
+            }
             ticketRevision++;
             if (resetForTicketFilter(table)) {
                 return;
@@ -287,6 +299,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             }
         },
         onOrdersChanged(table: TableObjectFetcher<ObjectType>, updated: PrivateOrder[] = []) {
+            if (isSyncAccessDenied(table.errorState)) {
+                return;
+            }
             receivedUpdates = true;
             receivedOrders = true;
             // Search and filter changes reload the rows but reuse the previous total.
