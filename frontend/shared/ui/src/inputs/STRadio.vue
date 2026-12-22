@@ -169,6 +169,15 @@ defineExpose({
         // Larger on touch screens, like STCheckbox
         @media (pointer: coarse) {
             --st-radio-size: 22px;
+
+            // The circle is taller than a line of text now: keeps the first line in the middle of it
+            &.with-text > input + div > div:last-child {
+                padding-top: calc((var(--st-radio-size) - 1.3em) / 2);
+
+                @supports (height: 1lh) {
+                    padding-top: calc((var(--st-radio-size) - 1lh) / 2);
+                }
+            }
         }
     }
 </style>
