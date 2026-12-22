@@ -1,32 +1,53 @@
 <template>
-    <div class="toast-view-container">
-        <component :is="!toast.button || !toast.forceButtonClick ? 'div' : (toast.button.href ? 'a' : 'button')" class="toast-view" :class="(toast.icon ?? '') + (toast.button && toast.forceButtonClick ? ' button' : '')" :href="toast.forceButtonClick ? (toast.button?.href ?? undefined) : undefined" :download="toast.forceButtonClick ? (toast.button?.download ?? undefined) : undefined" :data-testid="toast.testId" @click="clicked" @mousedown.prevent>
-            <div v-if="toast.progress !== null" class="progress" :style="{ width: toast.progress * 100 + '%' }" :class="{ hide: toast.progress >= 1 }" />
-            <Spinner v-if="toast.icon === 'spinner'" />
-            <span v-else-if="toast.icon" class="first icon" :class="toast.icon" />
-            <div>
-                <div>{{ message }}</div>
-                <component :is="toast.forceButtonClick ? 'span' : (toast.button.href ? 'a' : 'button')" v-if="toast.button" :href="toast.button.href ?? undefined" :download="toast.button.download ?? undefined" class="button text increase-click-area" type="button" @click.stop="clickedButton">
-                    <span v-if="toast.button.icon" :class="'icon ' + toast.button.icon" />
-                    <span>{{ toast.button.text }}</span>
-                </component>
-            </div>
-            <span v-if="toast.action" class="icon arrow-right" />
-        </component>
+    <div class="toast-view-container" :class="[look.themes, { 'toast-view-selectable': selectable }]" @focusin="stopAutohide" @focusout="startAutohide">
+        <STToast
+            class="toast-view"
+            :label="toast.message"
+            :variant="look.variant"
+            :icon="look.icon"
+            :loading="look.loading"
+            :progress="toast.progress ?? undefined"
+            :selectable="selectable"
+            :close-label="$t('%9b')"
+            :data-testid="toast.testId ?? undefined"
+            @click="clicked"
+            @close="close"
+            @mousedown.prevent
+        >
+            <template v-if="toast.button" #actions>
+                <!-- increase-click-area: STButton has no prop yet for the larger click area of a text button (STA-1905) -->
+                <STButton
+                    ref="button"
+                    class="increase-click-area"
+                    variant="text"
+                    :icon="toast.button.icon ?? undefined"
+                    :href="toast.button.href ?? undefined"
+                    v-bind="downloadAttributes"
+                    @click.stop="clickedButton"
+                >
+                    {{ toast.button.text }}
+                </STButton>
+            </template>
+            <template v-if="toast.action" #right>
+                <STIcon name="arrow-right" />
+            </template>
+        </STToast>
     </div>
 </template>
 
 <script lang="ts" setup>
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { usePop } from '@stamhoofd/browser-navigation';
-import { computed, onMounted, ref } from 'vue';
-
-import Spinner from '../Spinner.vue';
 import type { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STToast from '@stamhoofd/ui/feedback/STToast.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 
 /**
- * This component will automatically show the root if we have a valid token. If the user logs out, we'll automatically show the login view
-*/
+ * Shows a Toast of `@stamhoofd/frontend-notifications` as an STToast, and closes it on click, after its delay or when
+ * the toast is hidden.
+ */
 
 const props = withDefaults(defineProps<{
     toast: Toast;
@@ -37,23 +58,65 @@ const props = withDefaults(defineProps<{
 
 const pop = usePop();
 
-const message = computed(() => props.toast.message);
 const isClosing = ref(false);
+const button = useTemplateRef('button');
 
-onMounted(() => {
-    if (props.toast.autohideAfter) {
-        window.setTimeout(() => {
+const variants = { green: 'success', red: 'error', yellow: 'warning' } as const;
+
+/** Icon colors that have no variant: those toasts stay neutral, with their icon in the primary color. */
+const neutralColors = ['primary', 'gray'];
+
+/**
+ * A Toast describes its look with the classes of a legacy icon, such as 'success green' or 'wand theme-secundary':
+ * the icon, a color for the variant and a theme class.
+ */
+const look = computed(() => {
+    const names = (props.toast.icon ?? '').split(' ').filter(name => name !== '');
+    const color = names.find(name => name in variants) as keyof typeof variants | undefined;
+    return {
+        variant: color ? variants[color] : undefined,
+        loading: names.includes('spinner'),
+        themes: names.filter(name => name.startsWith('theme-')),
+        icon: names.find(name => !(name in variants) && name !== 'spinner' && !name.startsWith('theme-') && !neutralColors.includes(name)),
+    };
+});
+
+/** With forceButtonClick, a click anywhere on the toast uses its button. */
+const selectable = computed(() => props.toast.forceButtonClick && props.toast.button !== null);
+
+/** STButton has no prop for it: a toast is the only place where a link button can download. */
+const downloadAttributes = computed((): Record<string, string> => props.toast.button?.download ? { download: props.toast.button.download } : {});
+
+let autohideTimer: number | undefined;
+
+/** Not while the keyboard focus is in the toast: its buttons would disappear while they are being used. */
+function startAutohide() {
+    stopAutohide();
+    if (props.toast.autohideAfter && !isClosing.value) {
+        autohideTimer = window.setTimeout(() => {
             close().catch(reportCaughtException('browser.components.toast_view'));
         }, props.toast.autohideAfter);
     }
+}
+
+function stopAutohide() {
+    window.clearTimeout(autohideTimer);
+}
+
+onMounted(() => {
+    startAutohide();
     props.toast.doHide = () => {
         close().catch(reportCaughtException('browser.components.toast_view'));
     };
 });
 
+onBeforeUnmount(stopAutohide);
+
 async function clicked() {
-    if (props.toast.forceButtonClick) {
-        return clickedButton();
+    if (selectable.value) {
+        // A real click on the button, so a link also opens or downloads
+        (button.value?.$el as HTMLElement | undefined)?.click();
+        return;
     }
 
     await close();
@@ -78,136 +141,11 @@ async function clickedButton() {
 </script>
 
 <style lang="scss">
-@use '@stamhoofd/scss/base/variables' as *;
-@use '@stamhoofd/scss/base/text-styles' as *;
-
 .toast-view-container {
     padding: 5px 0;
 
     @media (max-width: 550px) {
         padding: 2.5px 0;
-    }
-}
-
-.toast-view {
-    touch-action: manipulation;
-    user-select: none;
-    cursor: pointer;
-    padding: 15px;
-    width: 450px;
-    max-width: 100%;
-
-    @media (max-width: 550px) {
-        padding: 15px 10px;
-        width: 100%;
-    }
-
-    box-sizing: border-box;
-    @extend %style-input-shadow;
-    background: $color-primary-background;
-    border-radius: $border-radius-modals;
-    pointer-events:all;
-
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: flex-start;
-
-    font-size: 16px;
-    line-height: 1.4;
-    font-weight: $font-weight-semibold;
-    color: $color-primary;
-
-    @media (max-width: 700px) {
-        font-size: 14px;
-    }
-
-    div, .icon.dark {
-        color: $color-dark;
-    }
-
-    position: relative;
-    overflow: hidden;
-
-    .progress {
-        position: absolute;
-        left: 0;
-        top: 0;
-        height: 2px;
-        pointer-events: none;
-        background: $color-primary;
-        border-top-right-radius: 1px;
-        border-bottom-right-radius: 1px;
-        width: 0;
-        opacity: 1;
-        transition: width 0.3s, opacity 0.3s;
-
-        &.hide {
-            transition: width 0.3s, opacity 0.2s 0.3s;
-            opacity: 0;
-        }
-    }
-
-    .icon {
-        flex-shrink: 0;
-    }
-
-    .icon.first {
-        margin-left: 5px;
-        margin-right: 15px;
-
-        @media (max-width: 700px) {
-            margin-left: 0px;
-            margin-right: 10px;
-        }
-    }
-
-    &.green {
-        background-color: $color-success-background;
-        color: $color-success-dark;
-
-        .progress {
-            background: $color-success;
-        }
-    }
-
-    &.red {
-        background-color: $color-error-background;
-        color: $color-error-dark;;
-
-        .progress {
-            background: $color-error;
-        }
-    }
-
-    &.yellow {
-        background-color: $color-warning-background;
-        color: $color-warning-dark;;
-
-        .progress {
-            background: $color-warning;
-        }
-
-        .button {
-            color: $color-warning-dark;
-        }
-    }
-
-    &.button {
-        &:hover {
-            background: $color-primary-light;
-
-            .button:hover {
-                opacity: 1;
-            }
-        }
-    }
-    &> .spinner-container {
-        margin-right: 75px - 30px - 28px;
-    }
-
-    .button {
-        margin-top: 5px;
     }
 }
 </style>

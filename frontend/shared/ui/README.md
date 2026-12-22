@@ -101,6 +101,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                                                                     |
 | `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `text` or `icon`; `outline` replaces `secundary overlay` with the look of `STDropdown` |
 | `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                                                                |
+| `feedback/STToast.vue`                       | The look of `ToastView`: message, variant, icon, spinner, progress line and button; `ToastView` stays the wrapper that shows a `Toast`       |
+| `overlays/STTooltip.vue`                     | The balloon of `Tooltip` and its place in the window; `v-tooltip` and `Tooltip` stay the wrappers that show and hide it                      |
 | `overlays/STBottomSheet.vue`                 | new: the surface of `modalDisplayStyle: 'bottom-sheet'` on phones                                                                            |
 | `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                                                                 |
 | `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                                                                              |
@@ -198,6 +200,13 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   metadata and statuses. Use it for `style-tag` only when the outlined design with a 14 px icon fits.
   The whole tag is 24 px high and at most 280 px wide (200 px for viewports up to 550 px).
   Overflowing text ends in an ellipsis. Keep filled, branded and discount tags when their appearance matters.
+- [Feedback/STToast](http://localhost:6006/?path=/docs/feedback-sttoast--docs) is what `ToastView` renders for a
+  `Toast`. Keep showing toasts with `Toast.success(…).show()`: the class, its queue (`ToastBox`), the timer and the
+  position stay in the apps. The legacy icon classes of a `Toast` map to props: `green`, `red` and `yellow` to
+  `variant`, `spinner` to `loading`, and the icon name to `icon`. A toast is a live region for screen readers (`role="alert"` for
+  errors, `role="status"` for the others), and the keyboard reaches its button and a close button.
+- [Overlays/STTooltip](http://localhost:6006/?path=/docs/overlays-sttooltip--docs) is what `v-tooltip` shows. Keep
+  using the directive: it now also shows the tooltip while the element has keyboard focus, and hides it on Escape.
 - [Actions/STButton](http://localhost:6006/?path=/docs/actions-stbutton--docs) replaces `<button class="button ...">`
   and `<a class="button ...">` with the classes in the table of its Docs tab. Replace `LoadingButton` around a
   button with the `loading` prop: the spinner shows inside the button instead of over a faded button. Modifiers without a prop (`selected`, `danger`, `limit-space`...) stay on the

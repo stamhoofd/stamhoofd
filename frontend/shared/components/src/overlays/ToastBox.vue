@@ -1,5 +1,5 @@
 <template>
-    <div class="toast-box" :class="{ withOffset: withOffset }" data-testid="toast-box">
+    <div class="toast-box" :class="{ withOffset: withOffset }" data-testid="toast-box" aria-live="polite">
         <transition-group name="move" tag="div">
             <div
                 v-for="(component, index) in components"
@@ -24,8 +24,8 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import ToastView from './ToastView.vue';
 
 /**
- * This component will automatically show the root if we have a valid token. If the user logs out, we'll automatically show the login view
-*/
+ * Stacks the toasts that are shown with the Toast class in the corner of the window.
+ */
 
 // Cast away UnwrapRef so the array elements keep their ComponentWithProperties type
 const components = ref<ComponentWithProperties[]>([]) as unknown as Ref<ComponentWithProperties[]>;
@@ -161,17 +161,25 @@ defineExpose({ hide, show });
         cursor: pointer;
         touch-action: manipulation;
 
-        &:hover:not(:has(button:hover)):not(:has(a:hover)) {
-            transform: scale(0.98, 0.98) translateY(5px);
+        // Not for a toast that is one button as a whole: it lights up instead
+        &:hover:not(:has(button:hover)):not(:has(a:hover)):not(:has(.toast-view-selectable)) {
             opacity: 0.8;
+
+            @media (prefers-reduced-motion: no-preference) {
+                transform: scale(0.98, 0.98) translateY(5px);
+            }
         }
     }
 
     .move-enter-from, .move-leave-to
         /* .list-complete-leave-active below version 2.1.8 */ {
         opacity: 0;
-        transform: scale(0.9, 0.9) translateY(100%);
-        transform-origin: center center;
+
+        // With reduced motion, toasts only fade
+        @media (prefers-reduced-motion: no-preference) {
+            transform: scale(0.9, 0.9) translateY(100%);
+            transform-origin: center center;
+        }
     }
 
     .move-leave-active {
