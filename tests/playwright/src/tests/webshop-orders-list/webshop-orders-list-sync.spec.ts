@@ -41,8 +41,10 @@ test.describe('Orders list changes @webshop-orders-list', () => {
      */
     async function syncNow(page: Page, table: OrdersTable) {
         await page.waitForTimeout(5_500);
+        const synced = Promise.all(['/webshop/orders', '/webshop/tickets/private'].map(path => page.waitForResponse(response => response.request().method() === 'GET' && new URL(response.url()).pathname.endsWith(path))));
         await table.search('-');
         await table.search('');
+        await synced;
     }
 
     test('Changes and deletes in one tab are stored and show up in another tab', async ({ browser }) => {
