@@ -1,12 +1,13 @@
 <template>
     <span v-if="count !== null">{{ formatInteger(count) }}</span>
-    <span v-else class="style-placeholder-skeleton" />
+    <STSkeleton v-else />
 </template>
 
 <script lang="ts" setup>
 import { Request } from '@stamhoofd/common-networking';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { CountFilteredRequest, mergeFilters } from '@stamhoofd/structures';
+import STSkeleton from '@stamhoofd/ui/feedback/STSkeleton.vue';
 import { ref, watch } from 'vue';
 import { useRegistrationsObjectFetcher } from '../../fetchers/useRegistrationsObjectFetcher';
 

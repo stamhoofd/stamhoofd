@@ -1,14 +1,15 @@
 <template>
     <STTableRow aria-hidden="true">
         <div class="st-table-row-skeleton">
-            <span class="style-placeholder-skeleton heading" />
-            <span class="style-placeholder-skeleton value" />
-            <span v-for="line in details" :key="line" class="style-placeholder-skeleton detail" />
+            <STSkeleton class="heading" />
+            <STSkeleton class="value" />
+            <STSkeleton v-for="line in details" :key="line" class="detail" />
         </div>
     </STTableRow>
 </template>
 
 <script setup lang="ts">
+import STSkeleton from '../feedback/STSkeleton.vue';
 import STTableRow from './STTableRow.vue';
 
 withDefaults(defineProps<{
@@ -26,27 +27,20 @@ withDefaults(defineProps<{
     font-size: 14px;
 
     .heading {
-        width: min(80%, 180px);
+        --st-skeleton-width: min(80%, 180px);
     }
 
     .value {
-        width: 100%;
+        --st-skeleton-width: 100%;
     }
 
     .detail {
+        --st-skeleton-width: min(90%, 360px);
+        --st-skeleton-height: 12px;
         grid-column: 1 / -1;
-        width: min(90%, 360px);
-        height: 12px;
 
         &:last-child {
-            width: min(65%, 240px);
-        }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-        .style-placeholder-skeleton {
-            animation: none;
-            background-image: none;
+            --st-skeleton-width: min(65%, 240px);
         }
     }
 }
