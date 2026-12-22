@@ -1,9 +1,0 @@
-{
-    "compilerOptions": {
-        "outDir": "dist",
-        "rootDir": "src"
-    },
-    "extends": "../../tsconfig.test.json",
-    "include": ["../stamhoofd.d.ts", "./src/**/*.test.ts", "./src/*.json"],
-    "references": [{ "path": "./tsconfig.types.json" }]
-}

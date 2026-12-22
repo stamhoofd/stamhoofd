@@ -1,9 +1,0 @@
-{
-    "name": "@stamhoofd/scss",
-    "version": "1.0.0",
-    "description": "Deprecated: global styles that move to @stamhoofd/ui. Do not add new styles here, see README.md.",
-    "private": true,
-    "dependencies": {
-        "@stamhoofd/assets": "workspace:*"
-    }
-}
