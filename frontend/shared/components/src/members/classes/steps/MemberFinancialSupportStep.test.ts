@@ -1,5 +1,6 @@
-import { BooleanStatus, MemberDetails, MemberWithRegistrationsBlob, OrganizationRecordsConfiguration, Platform, PlatformConfig, PlatformFamily, PlatformMember, PropertyFilter } from '@stamhoofd/structures';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { FinancialSupportAnswer } from '../../testing/createFinancialSupportFamily';
+import { createFinancialSupportFamily } from '../../testing/createFinancialSupportFamily';
 import type { MemberStepManager } from '../MemberStepManager';
 import { getAllMemberSteps } from './getAllMemberSteps';
 import { MemberFinancialSupportStep } from './MemberFinancialSupportStep';
@@ -13,32 +14,10 @@ const ELEVEN_MONTHS_AGO = new Date('2025-07-15T12:00:00.000Z');
 const JUST_UNDER_A_YEAR_AGO = new Date('2025-06-15T12:00:01.000Z');
 const JUST_OVER_A_YEAR_AGO = new Date('2025-06-15T11:59:59.000Z');
 const TWO_YEARS_AGO = new Date('2024-06-15T12:00:00.000Z');
+const THREE_YEARS = 60 * 1000 * 60 * 24 * 365 * 3;
 
-type Answer = { value: boolean; date: Date } | null;
-
-/** A platform member (userMode platform) where the platform asks for financial support and the UiTPAS number */
-function createManager(answer: Answer, uitpasReviewedAt?: Date) {
-    const platform = Platform.create({
-        config: PlatformConfig.create({
-            recordsConfiguration: OrganizationRecordsConfiguration.create({
-                financialSupport: true,
-                uitpasNumber: PropertyFilter.createDefault(),
-            }),
-        }),
-    });
-    const family = new PlatformFamily({ platform, contextOrganization: null });
-
-    const member = new PlatformMember({
-        family,
-        member: MemberWithRegistrationsBlob.create({
-            details: MemberDetails.create({
-                firstName: 'Jan',
-                lastName: 'Peeters',
-                requiresFinancialSupport: answer ? BooleanStatus.create(answer) : null,
-            }),
-        }),
-    });
-    family.add(member);
+function createManager(answer: FinancialSupportAnswer, uitpasReviewedAt?: Date) {
+    const { members: [member] } = createFinancialSupportFamily([answer]);
 
     if (uitpasReviewedAt) {
         member.patchedMember.details.reviewTimes.markReviewed('uitpasNumber', uitpasReviewedAt);
@@ -47,7 +26,7 @@ function createManager(answer: Answer, uitpasReviewedAt?: Date) {
     return { member, context: { user: null } } as unknown as MemberStepManager;
 }
 
-function isEnabled(answer: Answer, outdatedTime: number | null = THREE_MONTHS) {
+function isEnabled(answer: FinancialSupportAnswer, outdatedTime: number | null = THREE_MONTHS) {
     return new MemberFinancialSupportStep({ outdatedTime }).isEnabled(createManager(answer));
 }
 
@@ -80,6 +59,10 @@ describe('MemberFinancialSupportStep.isEnabled', () => {
         test('asked again when the answer is older than a year', () => {
             expect(isEnabled({ value: false, date: JUST_OVER_A_YEAR_AGO })).toBe(true);
             expect(isEnabled({ value: false, date: TWO_YEARS_AGO })).toBe(true);
+        });
+
+        test('a longer outdated time is kept', () => {
+            expect(isEnabled({ value: false, date: TWO_YEARS_AGO }, THREE_YEARS)).toBe(false);
         });
 
         test('never asked again for administrators', () => {

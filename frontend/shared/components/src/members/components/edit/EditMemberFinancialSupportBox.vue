@@ -89,8 +89,9 @@ useValidation(props.validator, async () => {
         }
     }
 
-    if (props.willMarkReviewed && !props.member.patchedMember.details.requiresFinancialSupport) {
-        // Make sure we save an answer
+    if (props.willMarkReviewed && props.member.patchedMember.details.requiresFinancialSupport?.value !== true) {
+        // Force saving: increase saved date + make sure it is not null
+        // Not for members with financial support: they are never asked again, and might not be allowed to set it themselves
         requiresFinancialSupport.value = requiresFinancialSupport.value as any;
         await nextTick();
     }
@@ -105,7 +106,16 @@ useValidation(props.validator, async () => {
             if (member.id !== props.member.patchedMember.id) {
                 const expectedValue = member.isPropertyEnabled('financialSupport') ? (props.member.patchedMember.details.requiresFinancialSupport ?? null) : null;
 
-                if (expectedValue !== null && expectedValue.value !== (member.patchedMember.details.requiresFinancialSupport?.value ?? null)) {
+                if (expectedValue === null) {
+                    continue;
+                }
+
+                if (expectedValue.value !== (member.patchedMember.details.requiresFinancialSupport?.value ?? null)) {
+                    member.addDetailsPatch({
+                        requiresFinancialSupport: expectedValue,
+                    });
+                } else if (props.willMarkReviewed && expectedValue.value === false) {
+                    // Same answer: also increase the saved date, so the question is not repeated for this member
                     member.addDetailsPatch({
                         requiresFinancialSupport: expectedValue,
                     });
