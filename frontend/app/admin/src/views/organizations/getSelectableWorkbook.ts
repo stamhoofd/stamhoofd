@@ -15,6 +15,7 @@ export function getSelectableWorkbook(_platform: Platform, auth: ContextPermissi
     const canReadAllMembers = auth.hasResourceAccess(PermissionsResourceType.OrganizationTags, PermissionsResourceKey.All, PermissionLevel.Read);
     const canReadAllPremises = auth.hasResourceAccess(PermissionsResourceType.OrganizationTags, PermissionsResourceKey.All, PermissionLevel.Full);
     const canReadSomePremises = auth.hasAccessForSomeResourceOfType(PermissionsResourceType.OrganizationTags, PermissionLevel.Full);
+    const isLimited = !canReadAllMembers || (canReadSomePremises && !canReadAllPremises);
 
     const categories = _platform.config.organizationLevelRecordsConfiguration.recordCategories;
     const flattenedCategories = RecordCategory.flattenCategoriesWith(categories, r => r.excelColumns.length > 0);
@@ -24,7 +25,7 @@ export function getSelectableWorkbook(_platform: Platform, auth: ContextPermissi
             new SelectableSheet({
                 id: 'organizations',
                 name: $t('%wP'),
-                description: canReadAllMembers ? undefined : $t('Het tabblad Functies bevat enkel personen waarvan je de gegevens mag bekijken.'),
+                description: isLimited ? $t('De export bevat enkel gegevens die je mag bekijken.') : undefined,
                 columns: [
                     new SelectableColumn({
                         id: 'id',
