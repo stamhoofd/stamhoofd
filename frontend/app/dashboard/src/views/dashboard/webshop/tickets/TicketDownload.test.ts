@@ -437,3 +437,37 @@ test('the scanner setup only recovers legacy scans after explicit confirmation b
     expect(await manager.database.getItemFromStore({ storeName: 'ticketPatches', id: ticket.secret })).toBeUndefined();
     expect(manager.tickets.trySavePatches).toHaveBeenCalledOnce();
 });
+
+test.each(['background check', 'payment refresh'])('hides an open order without tickets after access loss during a %s', async (step) => {
+    const { manager, preview, global, context, toasts } = setup(UserWithMembers.create({ email: 'orders@example.com' }));
+    preview.meta.ticketType = WebshopTicketType.None;
+    const second = new WebshopManager(context, preview);
+    onTestFinished(async () => {
+        second.closeDatabase();
+        await manager.database.delete();
+    });
+    const payment = PrivatePayment.create({ id: crypto.randomUUID(), method: PaymentMethod.PointOfSale, price: 100 });
+    const order = PrivateOrderWithTickets.create({
+        id: 'a', number: 1, webshopId: preview.id,
+        balanceItems: [BalanceItemWithPrivatePayments.create({
+            payments: [BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment })],
+        })],
+    });
+    const view = render(OrderView, {
+        props: { initialOrder: order, webshopManager: manager, openTicketHandler: vi.fn() },
+        global,
+    });
+    const detail = () => view.container.querySelector('[data-testid="order-view"]');
+    await expect.poll(detail).not.toBeNull();
+    expect(manager.tickets.getForOrder).not.toHaveBeenCalled();
+    if (step === 'background check') {
+        vi.spyOn(second, 'verifyOrderAccess').mockRejectedValue(second.orderAccessError());
+        await expect(second.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+    } else {
+        vi.spyOn(manager.orders, 'fetchAllUpdated').mockRejectedValue(manager.orderAccessError());
+        await GlobalEventBus.sendEvent('paymentPatch', payment);
+    }
+    await expect.poll(detail).toBeNull();
+    await expect(second.assertCachedOrderAccess(second.syncSignal)).rejects.toMatchObject({ code: 'permission_denied' });
+    expect(toasts.map(toast => toast.message)).toEqual([Toast.fromError(manager.orderAccessError()).message]);
+});

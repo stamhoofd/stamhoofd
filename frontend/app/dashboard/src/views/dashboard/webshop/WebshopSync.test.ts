@@ -7,7 +7,7 @@ import { LimitedFilteredRequest, OrderStatus, PrivateOrder, SortItemDirection } 
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { WebshopManager } from './WebshopManager';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
-import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
+import { WebshopSettingsKeys, WebshopSettingsStore } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { getTicketOrder } from './tickets/getTicketOrder';
 import { useTicketOrders, pause } from './webshopOrderTestHelpers';
@@ -733,4 +733,24 @@ it.each(['orders', 'tickets'] as const)('preserves a denied second page when sto
     });
     await expect(manager[part].fetchAllUpdated()).rejects.toBe(denied);
     expect(storage).toHaveBeenCalledOnce();
+});
+
+it.each([WebshopSettingsStore.storeName, WebshopTicketPatchesStore.storeName])('rejects a write aborted after put succeeded in %s', async (storeName) => {
+    const { manager, scan, ticket } = await useTicketOrders();
+    const original = IDBObjectStore.prototype.put;
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+        const request = original.apply(this, args);
+        if (this.name === storeName) {
+            request.addEventListener('success', () => this.transaction.abort());
+        }
+        return request;
+    });
+    onTestFinished(() => put.mockRestore());
+    const write = vi.fn(() => storeName === WebshopSettingsStore.storeName
+        ? manager.settings.set('orderAccessDenied:scanner', true)
+        : scan(ticket, 'patched'));
+    const result = write().catch((error: unknown) => error);
+    await expect.poll(() => write.mock.settledResults[0]?.type).toBe('rejected');
+    expect(await result).toBeInstanceOf(Error);
+    expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
 });

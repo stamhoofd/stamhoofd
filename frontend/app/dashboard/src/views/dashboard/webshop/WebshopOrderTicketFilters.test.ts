@@ -2160,3 +2160,38 @@ it('retries a slow first page locally when a sync repeatedly returns the same ti
     expect(stream.mock.calls.filter(([options]) => options.withTickets !== false)).toHaveLength(2);
     expect(sync).toHaveBeenCalledOnce();
 });
+
+it('shows a cached grouped search and visible counts while reconnecting', async () => {
+    const { table, counts, fetcher, grouping, sync, order, receiveOrders } = await useTicketTable();
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.length).toBe(2);
+    expect(fetcher.isOffline).toBe(true);
+    const pending = pause();
+    sync.mockImplementationOnce(async () => {
+        await pending.pending;
+        await receiveOrders([order(3)]);
+    });
+    fetcher.prepareOnlineRetry!();
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    const read = table.fetchIfNeeded();
+    try {
+        await expect.poll(() => sync.mock.calls.length).toBe(2);
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+        await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([2, 2]);
+        const count = counts.requestGroupCount(OrderStatus.Created);
+        await expect.poll(() => counts.groupCounts.get(OrderStatus.Created)).toBe(2);
+        await count;
+    } finally {
+        pending.resume();
+        await read;
+    }
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
+    await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([3, 3]);
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(3);
+    expect(sync).toHaveBeenCalledTimes(2);
+});

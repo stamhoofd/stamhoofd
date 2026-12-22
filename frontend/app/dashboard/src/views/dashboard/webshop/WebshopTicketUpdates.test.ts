@@ -602,7 +602,7 @@ it.each([true, false])('serializes a delayed scan and a correction from another 
     }
 });
 
-it('does not replay a successful scan after a mixed batch reported a missing ticket', async () => {
+it.each(['no overlap', 'old download', 'verification offline', 'newer correction'])('does not replay a successful scan after a mixed batch reported a missing ticket (%s)', async (scenario) => {
     const { manager, ticket, other, request } = await useTicketOrders();
     const scannedAt = new Date();
     const patches = [ticket, other].map(value => TicketPrivate.patch({ id: value.id, secret: value.secret, scannedAt }));
@@ -612,12 +612,22 @@ it('does not replay a successful scan after a mixed batch reported a missing tic
     const saved = ticket.patch(patches[0]);
     const corrected = ticket.clone();
     corrected.updatedAt = new Date(saved.updatedAt.getTime() + 2_000);
-    request.mockRejectedValueOnce(missing).mockImplementation(async ({ method }) => {
-        return { data: method === 'PATCH' ? [saved] : { results: [saved], next: null } };
+    const store = new WebshopTicketsStore({ database: manager.database });
+    request.mockImplementationOnce(async () => {
+        if (scenario !== 'no overlap') {
+            await store.putAll([ticket]);
+        }
+        throw missing;
+    }).mockImplementation(async () => {
+        if (scenario === 'verification offline') {
+            throw new SimpleError({ code: 'network_error', message: 'Offline' });
+        }
+        return { data: { results: [scenario === 'newer correction' ? corrected : saved], next: null } };
     });
     await expect(manager.tickets.trySavePatches()).rejects.toBe(missing);
-    expect.soft((await manager.tickets.get(ticket.secret))?.scannedAt).toEqual(scannedAt);
-    await new WebshopTicketsStore({ database: manager.database }).putAll([corrected]);
+    expect.soft((await manager.tickets.get(ticket.secret))?.scannedAt).toEqual(scenario === 'newer correction' ? null : scannedAt);
+    expect.soft(request.mock.calls.map(([options]) => options.method)).toEqual(scenario === 'no overlap' ? ['PATCH'] : ['PATCH', 'GET']);
+    await store.putAll([corrected]);
     await manager.tickets.trySavePatches();
     expect(request.mock.calls.filter(([options]) => options.method === 'PATCH')).toHaveLength(1);
     expect((await manager.tickets.get(ticket.secret))?.scannedAt).toBeNull();

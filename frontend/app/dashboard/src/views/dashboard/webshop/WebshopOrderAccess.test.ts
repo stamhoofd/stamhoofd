@@ -1,4 +1,4 @@
-import { SimpleError } from '@stamhoofd/common-errors';
+import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
@@ -291,4 +291,14 @@ test.each([
     if (view === 'statistics') {
         await expect.element(page.getByTestId('statistics-orders-count')).toHaveTextContent('-');
     }
+});
+
+test('keeps a decoded invalid_scope refusal when reopening offline', async () => {
+    const { manager, second, request } = await openShop();
+    const denied = new SimpleErrors(new SimpleError({ code: 'invalid_scope', message: 'Missing organization context' }));
+    request.mockRejectedValueOnce(denied);
+    await expect(manager.checkOrderAccess()).rejects.toBe(denied);
+    manager.closeDatabase();
+    request.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    await expect(second.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
 });
