@@ -43,6 +43,7 @@ import { clearOrderReservations } from '../../../../helpers/clearOrderReservatio
 import { ServiceFeeHelper } from '../../../../helpers/ServiceFeeHelper.js';
 import { AuditLogService } from '../../../../services/AuditLogService.js';
 import { BalanceItemService } from '../../../../services/BalanceItemService.js';
+import { OrderDeletionService } from '../../../../services/OrderDeletionService.js';
 import { OrderService } from '../../../../services/OrderService.js';
 import { PaymentService } from '../../../../services/PaymentService.js';
 import {
@@ -381,18 +382,16 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
                         model.data.removePersonalData();
 
                         if (model.number !== null) {
-                            model.number =
-                                Math.floor(Math.random() * 1000000000000) + 1000000000000;
+                            model.number = OrderService.createDeletedNumber();
                         }
                         clearNumbers = true;
                     }
 
-                    if (
-                        model.status === OrderStatus.Deleted ||
-                        model.status === OrderStatus.Canceled
-                    ) {
+                    if (model.status === OrderStatus.Deleted) {
+                        // The balance items are updated after the queue, see below
                         model.markUpdated();
-                        // Cancel payment if still pending
+                    } else if (model.status === OrderStatus.Canceled) {
+                        model.markUpdated();
                         await BalanceItem.deleteForDeletedOrders([model.id]);
                     } else {
                         if (
@@ -405,8 +404,12 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
                         }
                     }
 
-                    // Update balance item prices for this order if price has changed
-                    if (previousToPay !== model.totalToPay) {
+                    // Update balance item prices for this order if price has changed.
+                    // The balance items of a deleted order are updated after the queue instead.
+                    if (
+                        model.status !== OrderStatus.Deleted &&
+                        previousToPay !== model.totalToPay
+                    ) {
                         const items = await BalanceItem.where({ orderId: model.id });
                         if (items.length >= 1) {
                             model.markUpdated();
@@ -416,20 +419,25 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
                                     (i) => i.status === BalanceItemStatus.Due && i.pricePaid !== 0,
                                 ) ?? items[0];
 
-                            paidItem.unitPrice = model.data.totalPrice;
-                            paidItem.amount = 1;
+                            BalanceItemService.setFullOrderPrice(paidItem, model);
 
                             if (model.isDue) {
                                 paidItem.status = BalanceItemStatus.Due;
                             } else {
                                 paidItem.status = BalanceItemStatus.Canceled;
                             }
-                            paidItem.name = model.generateBalanceDescription(webshop);
+                            // Never put the random number a deleted order got in the name
+                            if (!OrderService.hasDeletedNumber(model)) {
+                                paidItem.name = model.generateBalanceDescription(webshop);
+                            }
                             await paidItem.save();
 
                             // Zero out the other items
                             const otherItems = items.filter((i) => i.id !== paidItem.id);
                             await BalanceItem.deleteItems(otherItems);
+
+                            // priceOpen is only updated by this query
+                            await BalanceItemService.updatePaidAndPending(items);
                         } else if (items.length === 0 && model.totalToPay > 0) {
                             model.markUpdated();
                             const balanceItem = new BalanceItem();
@@ -460,6 +468,15 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
                 return mapped;
             },
         });
+
+        // Payment updates run in the payments queue, which can take the webshop-stock queue in turn.
+        // Running them inside the webshop-stock queue above could deadlock.
+        // This runs again on every patch of a deleted order, so a failed attempt is retried.
+        for (const order of orders) {
+            if (order.status === OrderStatus.Deleted) {
+                await OrderDeletionService.updateBalanceForDeletedOrder(order, organization);
+            }
+        }
 
         if (clearNumbers) {
             await WebshopCounter.resetNumbers(request.params.id);

@@ -28,6 +28,20 @@ export type OrderWithWebshop = Order & { webshop: Webshop & { organization: Orga
  */
 export class OrderService {
     /**
+     * Deleting an order frees its number by replacing it with a random number from this value on.
+     * Real order numbers stay far below it, also in webshops with random numbering.
+     */
+    static readonly deletedNumberStart = 1_000_000_000_000;
+
+    static createDeletedNumber() {
+        return Math.floor(Math.random() * this.deletedNumberStart) + this.deletedNumberStart;
+    }
+
+    static hasDeletedNumber(order: Order) {
+        return order.number !== null && order.number >= this.deletedNumberStart;
+    }
+
+    /**
      * Only call this once! Make sure you use the queues correctly
      */
     static async markPaid(

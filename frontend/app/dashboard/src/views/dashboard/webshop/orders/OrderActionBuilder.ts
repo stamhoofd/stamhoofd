@@ -532,21 +532,6 @@ export class OrderActionBuilder {
     }
 
     async deleteOrders(orders: PrivateOrder[]) {
-        const isSomePaid = orders.some(order => order.payments.some(payment => payment.status === PaymentStatus.Succeeded));
-        if (isSomePaid) {
-            const text = orders.length > 1 ? $t('%1Ne') : $t('%1Na');
-            const description = orders.length > 1 ? $t('%1Nf') : $t('%1Nd');
-            const isConfirm = await CenteredMessage.confirm({
-                title: text,
-                confirmText: $t('%1Nc'),
-                description,
-                destructive: false,
-            });
-            if (!isConfirm) {
-                return;
-            }
-        }
-
         const confirmText = $t('%CJ');
         if (!await CenteredMessage.confirm({
             title: orders.length === 1
