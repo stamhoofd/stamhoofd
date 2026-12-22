@@ -2,7 +2,7 @@
     <div
         v-if="prefix || suffix"
         class="input st-input affixed"
-        :class="{ borderless: variant === 'borderless', error: invalid, disabled }"
+        :class="{ borderless: variant === 'borderless', error: invalid, disabled, ios: isIOS }"
         @mousedown.self.prevent="focus()"
     >
         <span v-if="prefix" :id="prefixId" class="affix">{{ prefix }}</span>
@@ -14,9 +14,9 @@
             :placeholder="placeholder"
             :aria-label="label"
             :aria-invalid="invalid || undefined"
-            :aria-describedby="describedBy"
             :disabled="disabled"
             v-bind="$attrs"
+            :aria-describedby="describedBy"
         >
         <span v-if="suffix" :id="suffixId" class="affix suffix">{{ suffix }}</span>
     </div>
@@ -37,9 +37,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, useId, useTemplateRef } from 'vue';
+import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
+import { computed, useAttrs, useId, useTemplateRef } from 'vue';
 
-// With a prefix or suffix, an element wraps the input. The attributes and listeners still go to the input.
+// With a prefix or suffix, an element wraps the input. The attributes, listeners and a class still go to the input.
 defineOptions({ inheritAttrs: false });
 
 const props = withDefaults(defineProps<{
@@ -55,7 +56,10 @@ const props = withDefaults(defineProps<{
     disabled?: boolean;
     /** Shows the error border. The parent shows the error message. A borderless field has no border to color, so the surface around it shows the error. */
     invalid?: boolean;
-    /** Fixed text before the value that is not part of it, e.g. `stamhoofd.shop/`. Directly followed by the value: end it with a space to separate them. */
+    /**
+     * Fixed text before the value that is not part of it, e.g. `stamhoofd.shop/`. Directly followed by the value: end it with a space to separate them.
+     * Adding or removing all fixed text replaces the input element, which loses the focus.
+     */
     prefix?: string;
     /** Fixed text at the end of the field that is not part of the value, e.g. a unit or a language. */
     suffix?: string;
@@ -73,12 +77,14 @@ const props = withDefaults(defineProps<{
 
 const model = defineModel<string>({ default: '' });
 const input = useTemplateRef<HTMLInputElement>('input');
+const attrs = useAttrs();
+const isIOS = useIsIOS();
 const id = useId();
 const prefixId = `${id}-prefix`;
 const suffixId = `${id}-suffix`;
 
-// Screen readers read the fixed text after the name of the field
-const describedBy = computed(() => [props.prefix ? prefixId : null, props.suffix ? suffixId : null].filter(part => part !== null).join(' '));
+// Screen readers read the fixed text after the name of the field, and after a description of the parent
+const describedBy = computed(() => [attrs['aria-describedby'], props.prefix ? prefixId : null, props.suffix ? suffixId : null].filter(part => !!part).join(' '));
 
 function focus(options?: FocusOptions) {
     input.value?.focus(options);
@@ -116,6 +122,12 @@ defineExpose({ focus });
 
     &.disabled {
         cursor: not-allowed;
+    }
+
+    // Same as .input:focus on iOS, which does not reach the input inside the field: without it, iOS scrolls the body
+    // to a focused input when that is not allowed
+    &.ios > input:focus {
+        animation: st-input-focus-without-scroll 0.01s;
     }
 
     > .affix {
@@ -158,6 +170,16 @@ defineExpose({ focus });
             -webkit-text-fill-color: $color-gray-1;
             opacity: 1; /* required on iOS */
         }
+    }
+}
+
+@keyframes st-input-focus-without-scroll {
+    0% {
+        opacity: 0;
+    }
+
+    100% {
+        opacity: 1;
     }
 }
 </style>
