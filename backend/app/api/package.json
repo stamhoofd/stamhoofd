@@ -125,6 +125,7 @@
         "openai": "4.104.0",
         "openid-client": "5.7.1",
         "otplib": "12.0.1",
+        "parse5": "8.1.1",
         "stripe": "16.12.0",
         "uuid": "14.0.3",
         "@stamhoofd/node-application": "workspace:*",

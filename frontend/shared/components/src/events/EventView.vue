@@ -13,7 +13,7 @@
                     {{ title }}
                 </h1>
 
-                <div v-if="event.meta.description.html" class="description style-wysiwyg gray large" v-html="event.meta.description.html" />
+                <div v-if="event.meta.description.html" class="description style-wysiwyg gray large" v-rich-text-html="event.meta.description.html" />
 
                 <p v-if="differentOrganization" class="info-box icon basket">
                     {{ $t('%XD') }}
@@ -72,6 +72,7 @@
 </template>
 
 <script setup lang="ts">
+import { RichTextHtmlDirective as vRichTextHtml } from '#directives/RichTextHtmlDirective.ts';
 import { reportBrowserException, reportCaughtException } from '#errors/reportCaughtException';
 import ExternalOrganizationContainer from '#containers/ExternalOrganizationContainer.vue';
 import EventInfoTable from '#events/components/EventInfoTable.vue';

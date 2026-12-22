@@ -47,6 +47,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from
 import type { Ref } from 'vue';
 
 import { ColorHelper } from '../ColorHelper';
+import { RichTextLink } from '../editor/EditorRichTextLink';
 import { WarningBox } from '../editor/EditorWarningBox';
 import STList from '../layout/STList.vue';
 import STListItem from '../layout/STListItem.vue';
@@ -128,11 +129,9 @@ function buildEditor() {
                 heading: {
                     levels: [props.headingStartLevel as any, props.headingStartLevel + 1 as any],
                 },
-                link: {
-                    openOnClick: false,
-                    protocols: ['mailto'],
-                },
+                link: false,
             }),
+            RichTextLink,
             Placeholder.configure({
                 placeholder: props.placeholder,
             }),

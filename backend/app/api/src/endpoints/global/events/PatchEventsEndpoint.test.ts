@@ -31,6 +31,7 @@ import {
     Permissions,
     PermissionsResourceKey,
     ResourcePermissions,
+    RichText,
     TranslatedString,
 } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
@@ -1142,5 +1143,220 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 STExpect.simpleError({ code: 'permission_denied' }),
             );
         });
+    });
+
+    describe('description html', () => {
+        const maliciousHtml =
+            '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>';
+        const sanitizedHtml =
+            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>';
+
+        test('The description of a new event is stored sanitized', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: minimumUserPermissions,
+            }).create();
+
+            const body: Body = new PatchableArray();
+            body.addPut(
+                Event.create({
+                    organizationId: organization.id,
+                    typeId: (await new PlatformEventTypeFactory({}).create()).id,
+                    name: 'test event',
+                    startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
+                    endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+                    meta: EventMeta.create({
+                        description: RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                    }),
+                }),
+            );
+
+            const result = await TestRequest.patch({ body, user, organization });
+            expect(result.status).toBe(200);
+            expect(result.body[0].meta.description.html).toBe(sanitizedHtml);
+            expect(result.body[0].meta.description.text).toBe('Welkom klik');
+
+            const stored = await EventModel.getByID(result.body[0].id);
+            expect(stored!.meta.description.html).toBe(sanitizedHtml);
+        });
+
+        test('A patched description is stored sanitized', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: minimumUserPermissions,
+            }).create();
+            const event = await new EventFactory({ organization }).create();
+
+            const body: Body = new PatchableArray();
+            body.addPatch(
+                Event.patch({
+                    id: event.id,
+                    meta: EventMeta.patch({
+                        description: RichText.create({ html: maliciousHtml, text: 'Welkom klik' }),
+                    }),
+                }),
+            );
+
+            const result = await TestRequest.patch({ body, user, organization });
+            expect(result.status).toBe(200);
+            expect(result.body[0].meta.description.html).toBe(sanitizedHtml);
+
+            const stored = await EventModel.getByID(event.id);
+            expect(stored!.meta.description.html).toBe(sanitizedHtml);
+        });
+
+        test('A description written by the editor is stored unchanged', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: minimumUserPermissions,
+            }).create();
+            const event = await new EventFactory({ organization }).create();
+            const html =
+                '<h2>Titel</h2><p class="warning-box">Opgelet</p><p><strong>Vet</strong> en <a target="_blank" rel="noopener noreferrer nofollow" href="https://www.stamhoofd.be">een link</a></p><ul><li><p>Een</p></li></ul>';
+
+            const body: Body = new PatchableArray();
+            body.addPatch(
+                Event.patch({
+                    id: event.id,
+                    meta: EventMeta.patch({
+                        description: RichText.create({ html, text: 'Titel' }),
+                    }),
+                }),
+            );
+
+            const result = await TestRequest.patch({ body, user, organization });
+            expect(result.body[0].meta.description.html).toBe(html);
+        });
+    });
+
+    test('A patch without a description leaves a stored description untouched', async () => {
+        const legacyHtml = '<p>Oud</p><img src="x" onerror="alert(1)"><div>tekst</div>';
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({
+            organization,
+            permissions: minimumUserPermissions,
+        }).create();
+        const event = await new EventFactory({
+            organization,
+            meta: EventMeta.create({
+                description: RichText.create({ html: legacyHtml, text: 'Oud' }),
+            }),
+        }).create();
+
+        const body: Body = new PatchableArray();
+        body.addPatch(
+            Event.patch({
+                id: event.id,
+                name: 'Nieuwe naam',
+                endDate: new Date(Date.now() + 9 * 24 * 60 * 60 * 1000),
+                meta: EventMeta.patch({ visible: false }),
+            }),
+        );
+
+        const result = await TestRequest.patch({ body, user, organization });
+        expect(result.status).toBe(200);
+        expect(result.body[0].name).toBe('Nieuwe naam');
+
+        const stored = await EventModel.getByID(event.id);
+        expect(stored!.meta.description.html).toBe(legacyHtml);
+    });
+
+    test('A patch of only the html of a description is stored sanitized', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({
+            organization,
+            permissions: minimumUserPermissions,
+        }).create();
+        const event = await new EventFactory({
+            organization,
+            meta: EventMeta.create({
+                description: RichText.create({ html: '<p>Oud</p>', text: 'Oud' }),
+            }),
+        }).create();
+
+        const body: Body = new PatchableArray();
+        body.addPatch(
+            Event.patch({
+                id: event.id,
+                meta: EventMeta.patch({
+                    description: RichText.patch({
+                        html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
+                    }),
+                }),
+            }),
+        );
+
+        const result = await TestRequest.patch({ body, user, organization });
+        expect(result.body[0].meta.description.html).toBe(
+            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
+        );
+        expect(result.body[0].meta.description.text).toBe('Oud');
+
+        const stored = await EventModel.getByID(event.id);
+        expect(stored!.meta.description.html).toBe(
+            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
+        );
+    });
+
+    test('A description that is too long or too complex is refused', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({
+            organization,
+            permissions: minimumUserPermissions,
+        }).create();
+        const typeId = (await new PlatformEventTypeFactory({}).create()).id;
+
+        // Every <p> makes the parser create all open <b> elements again
+        let growing = '';
+        for (let index = 0; index < 3000; index++) {
+            growing += `<b a${index}><p>`;
+        }
+
+        for (const [html, message] of [
+            [growing, 'Rich text has too many elements'],
+            ['<p>' + 'a'.repeat(200_001) + '</p>', 'Rich text is too long'],
+        ]) {
+            const body: Body = new PatchableArray();
+            body.addPut(
+                Event.create({
+                    organizationId: organization.id,
+                    typeId,
+                    name: 'test event',
+                    startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
+                    endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+                    meta: EventMeta.create({ description: RichText.create({ html }) }),
+                }),
+            );
+
+            await expect(TestRequest.patch({ body, user, organization })).rejects.toThrow(
+                STExpect.simpleError({ code: 'invalid_field', message }),
+            );
+        }
+    });
+
+    test('The description of a new event is not parsed for a user without access', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({ organization }).create();
+
+        const body: Body = new PatchableArray();
+        body.addPut(
+            Event.create({
+                organizationId: organization.id,
+                typeId: (await new PlatformEventTypeFactory({}).create()).id,
+                name: 'test event',
+                startDate: new Date(Date.now() + 5 * 24 * 60 * 60 * 1000),
+                endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+                meta: EventMeta.create({
+                    description: RichText.create({ html: '<p>' + 'a'.repeat(200_001) + '</p>' }),
+                }),
+            }),
+        );
+
+        await expect(TestRequest.patch({ body, user, organization })).rejects.toThrow(
+            STExpect.errorWithCode('permission_denied'),
+        );
     });
 });

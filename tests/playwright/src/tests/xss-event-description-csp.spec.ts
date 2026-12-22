@@ -22,23 +22,22 @@ import { TestUtils } from '@stamhoofd/test-utils';
 import { DashboardTab, WorkerData } from '../helpers/index.js';
 
 /**
- * The event description is rich text stored as raw HTML and rendered with Vue's
- * v-html (the dashboard EventOverview and the public member-portal EventView share
- * this exact render path). v-html does NOT sanitize, so a malicious description
- * that ends up in the database is inserted verbatim into the DOM.
+ * The event description is rich text stored as HTML. The API sanitizes it on write,
+ * and the v-rich-text-html directive only renders allowlisted elements (the dashboard
+ * EventOverview and the public member-portal EventView share this render path).
  *
  * Our last line of defense is the Content-Security-Policy in the web-app's
  * index.html: `script-src 'self' 'sha256-...'` (no 'unsafe-inline'). It blocks
- * inline event handlers such as `<img onerror>`, so even a stored XSS payload
- * never executes.
+ * inline event handlers such as `<img onerror>`, so even a payload that would
+ * reach the DOM never executes.
  *
- * This test injects such a payload straight into the database (bypassing any
- * input-side sanitisation), opens the event in the dashboard, and verifies:
- *  - the payload reaches the DOM verbatim, so the browser really tried to run it
+ * This test injects such a payload straight into the database (bypassing the
+ * sanitizer of the API), opens the event in the dashboard, and verifies:
+ *  - the safe part of the description is shown, the payload is not rendered
+ *  - the same payload inserted into the DOM as raw HTML is blocked by the CSP
  *  - the inline handler never executes (the marker flag stays false)
- *  - the CSP reports a script-src violation for the blocked handler
  */
-test.describe('Stored XSS in event description is blocked by CSP @xss', () => {
+test.describe('Stored XSS in event description is not rendered and blocked by CSP @xss', () => {
     const password = 'testAbc123456';
 
     test.afterEach(async () => {
@@ -56,7 +55,7 @@ test.describe('Stored XSS in event description is blocked by CSP @xss', () => {
         const descriptionText = `Safe description ${marker}`;
 
         // A realistic stored-XSS payload: an image whose load fails, triggering an
-        // inline onerror handler. Without CSP this handler would run arbitrary JS.
+        // inline onerror handler. Rendered without CSP this handler would run arbitrary JS.
         const descriptionHtml = `<p>${descriptionText}</p>`
             + `<img src="/missing-${marker}.png" onerror="window.__xssExecuted = true; document.title = 'XSS-EXECUTED';">`;
 
@@ -100,17 +99,17 @@ test.describe('Stored XSS in event description is blocked by CSP @xss', () => {
             }),
         }).create();
 
-        return { organizationUri, email, eventName, descriptionText, marker };
+        return { organizationUri, email, eventName, descriptionText, descriptionHtml, marker };
     }
 
-    test('injected inline event handler does not execute and triggers a CSP violation', async ({ page, pages }) => {
+    test('injected inline event handler is not rendered, and is blocked by the CSP when inserted as raw HTML', async ({ page, pages }) => {
         const scenario = await seedEventWithXss({ seedId: 'event-description' });
 
         // Capture CSP violations reported to the console (a stable, engine-level
         // signal that the browser refused to run something because of the policy).
         const cspConsoleMessages: string[] = [];
         page.on('console', (msg) => {
-            if (/content security policy/i.test(msg.text())) {
+            if (/content security policy/i.test(msg.text()) && /script-src/i.test(msg.text())) {
                 cspConsoleMessages.push(msg.text());
             }
         });
@@ -140,7 +139,7 @@ test.describe('Stored XSS in event description is blocked by CSP @xss', () => {
         await pages.dashboard.openTab(DashboardTab.Events);
         await expect(page.locator('#settings-view')).toBeVisible();
 
-        // Open the event so its description is rendered through v-html.
+        // Open the event so its description is rendered.
         await page.locator('#settings-view .st-list-item:visible h3 span')
             .filter({ hasText: scenario.eventName })
             .click();
@@ -148,18 +147,29 @@ test.describe('Stored XSS in event description is blocked by CSP @xss', () => {
         const overview = page.locator('.event-overview:visible');
         await expect(overview).toBeVisible();
 
-        // The payload reaches the DOM verbatim: the safe text is shown and the
-        // malicious <img onerror> element is present (CSP only blocks execution, it
-        // does not strip the attribute).
+        // The safe text is shown, the malicious <img onerror> element is not rendered.
         await expect(overview.locator('.description')).toContainText(scenario.descriptionText);
-        await expect(overview.locator(`img[src*="missing-${scenario.marker}"]`)).toHaveCount(1);
+        await expect(overview.locator('.description img')).toHaveCount(0);
+        await expect(overview.locator('.description [onerror]')).toHaveCount(0);
+
+        // Insert the payload as raw HTML, like a render path without sanitizing would do.
+        // Only violations from this point on count as proof.
+        cspConsoleMessages.length = 0;
+        await page.evaluate((html) => {
+            (window as unknown as { __cspViolations: unknown[] }).__cspViolations.length = 0;
+            const container = document.createElement('div');
+            document.body.appendChild(container);
+            // eslint-disable-next-line no-unsanitized/property -- The test checks that the CSP blocks this payload.
+            container.innerHTML = html;
+        }, scenario.descriptionHtml);
+        await expect(page.locator(`img[src*="missing-${scenario.marker}"]`)).toHaveCount(1);
 
         // The browser tried to run the inline handler and the CSP blocked it. Accept
-        // either the DOM violation event or the console violation as proof.
+        // either the DOM script-src violation event or the console violation as proof.
         await expect.poll(async () => {
             const domViolation = await page.evaluate(() => {
                 const violations = (window as unknown as { __cspViolations: { violatedDirective: string; effectiveDirective: string }[] }).__cspViolations;
-                return violations.some(v => `${v.violatedDirective} ${v.effectiveDirective}`.includes('script-src'));
+                return violations.some(v => v.violatedDirective.startsWith('script-src') || v.effectiveDirective.startsWith('script-src'));
             });
             return domViolation || cspConsoleMessages.length > 0;
         }, { message: 'Expected a CSP violation for the blocked inline event handler' }).toBe(true);

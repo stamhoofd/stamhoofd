@@ -1,7 +1,7 @@
 import { Request } from '@stamhoofd/node-endpoints';
 import { OrganizationFactory, UserFactory, Webshop, WebshopFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Permissions, PrivateWebshop, WebshopMetaData } from '@stamhoofd/structures';
+import { Permissions, PrivateWebshop, RichText, WebshopMetaData } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { SessionService } from '../../../../services/SessionService.js';
 
@@ -244,5 +244,31 @@ describe('Endpoint.CreateWebshop', () => {
             const reloaded = await Webshop.getByID(response.body.id);
             expect(reloaded?.meta.noServiceFees).toBe(false);
         });
+    });
+
+    test('The description is stored sanitized', async () => {
+        const { organization, token } = await createAdminContext();
+        const body = PrivateWebshop.create({
+            meta: WebshopMetaData.create({
+                name: 'Promo',
+                description: RichText.create({
+                    html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
+                    text: 'Welkom klik',
+                }),
+            }),
+        });
+        const request = Request.buildJson('POST', '/webshop', organization.getApiHost(), body);
+        request.headers.authorization = 'Bearer ' + token.accessToken;
+
+        const response = await testServer.test(endpoint, request);
+        expect(response.body.meta.description.html).toBe(
+            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
+        );
+        expect(response.body.meta.description.text).toBe('Welkom klik');
+
+        const stored = await Webshop.getByID(response.body.id);
+        expect(stored!.meta.description.html).toBe(
+            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
+        );
     });
 });

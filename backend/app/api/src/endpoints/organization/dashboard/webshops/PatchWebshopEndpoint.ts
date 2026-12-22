@@ -16,6 +16,7 @@ import { Formatter, isReservedWebshopPathSegment } from '@stamhoofd/utility';
 
 import { Context } from '../../../../helpers/Context.js';
 import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
+import { sanitizeRichText } from '../../../../helpers/RichTextSanitizer.js';
 import { WebshopCrowdfundingService } from '../../../../services/WebshopCrowdfundingService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
@@ -94,6 +95,9 @@ export class PatchWebshopEndpoint extends Endpoint<Params, Query, Body, Response
                 );
 
                 webshop.meta.patchOrPut(request.body.meta);
+                if (request.body.meta.description !== undefined) {
+                    sanitizeRichText(webshop.meta.description);
+                }
             }
 
             if (request.body.privateMeta) {

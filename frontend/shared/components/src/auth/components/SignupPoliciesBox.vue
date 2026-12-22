@@ -2,7 +2,7 @@
     <STErrorsDefault :error-box="errors.errorBox" />
 
     <Checkbox v-for="policy of requiredPolicies" :key="policy.id" :model-value="isAccepted(policy)" class="long-text" @update:model-value="setAccepted(policy, $event)">
-        <div v-if="policy.richText.html" class="style-wysiwyg" v-html="policy.richText.html" /><span v-else>{{ policy.name }}</span>
+        <div v-if="policy.richText.html" class="style-wysiwyg" v-rich-text-html="policy.richText.html" /><span v-else>{{ policy.name }}</span>
     </Checkbox>
 
     <footer v-if="$slots.default" class="signup-policies-footer">
@@ -11,13 +11,14 @@
 
     <div v-if="policies.filter(p => !p.checkbox).length > 0" class="signup-policies-footer-suffix">
         <p v-for="policy of policies.filter(p => !p.checkbox)" :key="policy.id" class="style-description-block">
-            <span v-if="policy.richText.html" class="style-wysiwyg gray" v-html="policy.richText.html" />
+            <span v-if="policy.richText.html" class="style-wysiwyg gray" v-rich-text-html="policy.richText.html" />
             <span v-else>{{ policy.name }}</span>
         </p>
     </div>
 </template>
 
 <script setup lang="ts">
+import { RichTextHtmlDirective as vRichTextHtml } from '#directives/RichTextHtmlDirective.ts';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { PlatformPolicy, RichText } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';

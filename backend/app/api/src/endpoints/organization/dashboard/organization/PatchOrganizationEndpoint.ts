@@ -48,6 +48,7 @@ import { OrganizationAnonymizationService } from '../../../../services/Organizat
 import { Context } from '../../../../helpers/Context.js';
 import { MemberUserSyncer } from '../../../../helpers/MemberUserSyncer.js';
 import { RecordAnswerHelper } from '../../../../helpers/RecordAnswerHelper.js';
+import { sanitizeRichText } from '../../../../helpers/RichTextSanitizer.js';
 import { SetupStepUpdater } from '../../../../helpers/SetupStepUpdater.js';
 import { TagHelper } from '../../../../helpers/TagHelper.js';
 import { ViesService } from '@stamhoofd/vies';
@@ -934,6 +935,9 @@ export class PatchOrganizationEndpoint extends Endpoint<Params, Query, Body, Res
 
             if (struct.meta) {
                 model.meta.patchOrPut(struct.meta);
+                if (struct.meta.description !== undefined) {
+                    sanitizeRichText(model.meta.description);
+                }
             }
 
             if (struct.privateMeta) {

@@ -30,7 +30,7 @@
                 </div>
             </aside>
             <template v-if="!hidePlatformFooter">
-                <div v-if="STAMHOOFD.platformName !== 'stamhoofd'" class="style-wysiwyg gray no-underline-links" v-html="platform.config.shopFooterText.html" />
+                <div v-if="STAMHOOFD.platformName !== 'stamhoofd'" class="style-wysiwyg gray no-underline-links" v-rich-text-html="platform.config.shopFooterText.html" />
                 <div v-else>
                     <a v-if="isWebshop" :href="'https://'+ LocalizedDomains.marketing +'?utm_medium=webshop'">{{ $t('%Zkw') }} <Logo /></a>
                     <a v-else :href="'https://'+ LocalizedDomains.marketing +'/ledenadministratie?utm_medium=ledenportaal'">{{ $t('%XC') }} <Logo /></a>
@@ -41,6 +41,7 @@
 </template>
 
 <script lang="ts" setup>
+import { RichTextHtmlDirective as vRichTextHtml } from '#directives/RichTextHtmlDirective.ts';
 import type { Company, Organization, Webshop, WebshopPreview } from '@stamhoofd/structures';
 import { LanguageHelper } from '@stamhoofd/structures';
 

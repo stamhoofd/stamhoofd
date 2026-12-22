@@ -10,6 +10,7 @@ import {
     RecordCategory,
     RecordSettings,
     RecordType,
+    RichText,
     TranslatedString,
     WebshopMetaData,
 } from '@stamhoofd/structures';
@@ -475,5 +476,65 @@ describe('Endpoint.PatchWebshop', () => {
                 RecordType.Checkbox,
             );
         });
+    });
+
+    test('A patched description is stored sanitized', async () => {
+        const { organization, token } = await createAdminContext();
+        const webshop = await new WebshopFactory({ organizationId: organization.id }).create();
+
+        const patch = PrivateWebshop.patch({
+            meta: WebshopMetaData.patch({
+                description: RichText.create({
+                    html: '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>',
+                    text: 'Welkom klik',
+                }),
+            }),
+        });
+        const request = Request.buildJson(
+            'PATCH',
+            '/webshop/' + webshop.id,
+            organization.getApiHost(),
+            patch,
+        );
+        request.headers.authorization = 'Bearer ' + token.accessToken;
+
+        const response = await testServer.test(endpoint, request);
+        expect(response.body.meta.description.html).toBe(
+            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
+        );
+        expect(response.body.meta.description.text).toBe('Welkom klik');
+
+        const stored = await Webshop.getByID(webshop.id);
+        expect(stored!.meta.description.html).toBe(
+            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
+        );
+    });
+
+    test('A patch without a description leaves a stored description untouched', async () => {
+        const legacyHtml = '<p>Oud</p><img src="x" onerror="alert(1)"><div>tekst</div>';
+        const { organization, token } = await createAdminContext();
+        const webshop = await new WebshopFactory({
+            organizationId: organization.id,
+            meta: WebshopMetaData.patch({
+                description: RichText.create({ html: legacyHtml, text: 'Oud' }),
+            }),
+        }).create();
+
+        const patch = PrivateWebshop.patch({
+            meta: WebshopMetaData.patch({ title: 'Nieuwe titel' }),
+        });
+        const request = Request.buildJson(
+            'PATCH',
+            '/webshop/' + webshop.id,
+            organization.getApiHost(),
+            patch,
+        );
+        request.headers.authorization = 'Bearer ' + token.accessToken;
+
+        const response = await testServer.test(endpoint, request);
+        expect(response.body.meta.title).toBe('Nieuwe titel');
+
+        const stored = await Webshop.getByID(webshop.id);
+        expect(stored!.meta.description.html).toBe(legacyHtml);
     });
 });
