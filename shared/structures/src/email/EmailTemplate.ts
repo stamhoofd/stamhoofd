@@ -178,6 +178,11 @@ export enum EmailTemplateType {
     JudicialRecordReminder = 'JudicialRecordReminder',
 
     /**
+     * E-mail sent when a reviewer temporarily rejected the extract, with the comment of the reviewer.
+     */
+    JudicialRecordRejected = 'JudicialRecordRejected',
+
+    /**
      * Invoices
      */
     InvoiceGenerationErrors = 'InvoiceGenerationErrors',
@@ -484,6 +489,8 @@ export class EmailTemplate extends AutoEncoder {
                 return $t('Uittreksel uit het strafregister vereist');
             case EmailTemplateType.JudicialRecordReminder:
                 return $t('Herinnering uittreksel uit het strafregister');
+            case EmailTemplateType.JudicialRecordRejected:
+                return $t('%aDM');
 
             case EmailTemplateType.InvoiceGenerationErrors:
                 return $t('%1Sm');
@@ -600,6 +607,7 @@ export class EmailTemplate extends AutoEncoder {
 
             case EmailTemplateType.JudicialRecordRequired:
             case EmailTemplateType.JudicialRecordReminder:
+            case EmailTemplateType.JudicialRecordRejected:
                 return $t('%aEG');
 
             case EmailTemplateType.InvoiceGenerationErrors:
@@ -642,6 +650,7 @@ export class EmailTemplate extends AutoEncoder {
                 return platform.config.featureFlags.includes('event-notifications');
             case EmailTemplateType.JudicialRecordRequired:
             case EmailTemplateType.JudicialRecordReminder:
+            case EmailTemplateType.JudicialRecordRejected:
                 // In organization mode the organizations start from the platform template
                 return (
                     STAMHOOFD.userMode === 'organization' ||
@@ -712,6 +721,8 @@ export class EmailTemplate extends AutoEncoder {
                 return true;
             case EmailTemplateType.JudicialRecordReminder:
                 return true;
+            case EmailTemplateType.JudicialRecordRejected:
+                return true;
         }
 
         return false;
@@ -745,6 +756,7 @@ export class EmailTemplate extends AutoEncoder {
                 );
             case EmailTemplateType.JudicialRecordRequired:
             case EmailTemplateType.JudicialRecordReminder:
+            case EmailTemplateType.JudicialRecordRejected:
                 // In platform mode the platform sends these emails
                 return (
                     STAMHOOFD.userMode === 'organization' &&
@@ -903,6 +915,10 @@ export class EmailTemplate extends AutoEncoder {
                 return $t(
                     'Elke maand naar leden (en ouders met toegang) die al een e-mail kregen, maar nog geen uittreksel uit het strafregister geüpload hebben.',
                 );
+            case EmailTemplateType.JudicialRecordRejected:
+                return $t(
+                    'Naar het lid (en ouders met toegang) wanneer een uittreksel uit het strafregister tijdelijk afgekeurd werd. Bevat de opmerking van de beoordelaar.',
+                );
 
             case EmailTemplateType.ChargebackPayingOrganization:
                 return $t('%1VU');
@@ -956,6 +972,7 @@ export class EmailTemplate extends AutoEncoder {
             [
                 EmailTemplateType.JudicialRecordRequired,
                 EmailTemplateType.JudicialRecordReminder,
+                EmailTemplateType.JudicialRecordRejected,
             ].includes(type)
         ) {
             return [
@@ -963,6 +980,9 @@ export class EmailTemplate extends AutoEncoder {
                 ExampleReplacements.all.firstNameMember,
                 ExampleReplacements.all.lastNameMember,
                 ExampleReplacements.all.judicialRecordUrl,
+                ...(type === EmailTemplateType.JudicialRecordRejected
+                    ? [ExampleReplacements.all.feedbackText]
+                    : []),
             ];
         }
 

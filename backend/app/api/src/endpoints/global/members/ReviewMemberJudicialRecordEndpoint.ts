@@ -3,9 +3,10 @@ import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { Member } from '@stamhoofd/models';
 import type { MembersBlob } from '@stamhoofd/structures';
-import { JudicialRecordReviewRequest } from '@stamhoofd/structures';
+import { JudicialRecordReviewDecision, JudicialRecordReviewRequest } from '@stamhoofd/structures';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../helpers/Context.js';
+import { JudicialRecordEmailService } from '../../../services/judicial-record/JudicialRecordEmailService.js';
 import { JudicialRecordService } from '../../../services/judicial-record/JudicialRecordService.js';
 
 type Params = { id: string };
@@ -67,6 +68,10 @@ export class ReviewMemberJudicialRecordEndpoint extends Endpoint<
                 organizationId: Context.auth.organization?.id ?? null,
             },
         });
+
+        if (request.body.reviewDecision === JudicialRecordReviewDecision.TemporarilyRejected) {
+            await JudicialRecordEmailService.sendRejection(member, request.body.comment ?? '');
+        }
 
         return new Response(await AuthenticatedStructures.membersBlob([member]));
     }

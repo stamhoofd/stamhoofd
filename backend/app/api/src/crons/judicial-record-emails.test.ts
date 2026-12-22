@@ -252,6 +252,31 @@ describe('cron.judicial-record-emails', () => {
                 }
             });
 
+            test('a member with a rejected extract is reminded a month after the rejection', async () => {
+                const member = await createMember(await createOrganization());
+
+                const record = new JudicialRecord();
+                record.memberId = member.id;
+                record.identityHash = member.identityHash!;
+                record.reviewDecision = JudicialRecordReviewDecision.TemporarilyRejected;
+                record.reviewedAt = firstRun;
+                await record.save();
+
+                await sendJudicialRecordEmails(new Date('2026-02-14T09:00:00Z'));
+                expect(await getSentEmails()).toHaveLength(0);
+
+                const secondRun = new Date('2026-02-15T09:00:00Z');
+                await sendJudicialRecordEmails(secondRun);
+                await setEmailedAt(member, secondRun);
+                await sendJudicialRecordEmails(new Date('2026-02-16T09:00:00Z'));
+                expect((await getSentEmails()).map((email) => email.subject)).toEqual([
+                    EmailTemplateType.JudicialRecordReminder,
+                ]);
+
+                await sendJudicialRecordEmails(new Date('2026-03-15T09:00:00Z'));
+                expect(await getSentEmails()).toHaveLength(2);
+            });
+
             test('no reminder is sent once the extract is uploaded', async () => {
                 const member = await createMember(await createOrganization());
                 await sendJudicialRecordEmails(firstRun);

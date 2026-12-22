@@ -1,5 +1,8 @@
 import { Request } from '@stamhoofd/node-endpoints';
+import { EmailMocker } from '@stamhoofd/email';
 import {
+    EmailRecipient,
+    EmailTemplateFactory,
     Image,
     JudicialRecord,
     MemberFactory,
@@ -10,6 +13,7 @@ import {
     UserFactory,
 } from '@stamhoofd/models';
 import {
+    EmailTemplateType,
     JudicialRecordReviewDecision,
     MemberDetails,
     PermissionRoleDetailed,
@@ -163,6 +167,39 @@ describe('Endpoint.ReviewMemberJudicialRecord', () => {
         expect(records[0].reviewDetails?.userId).toBe(user.id);
         expect(records[0].reviewDetails?.comment).toBe('Dit is het verkeerde model.');
         expect(objects.has(key)).toBe(false);
+    });
+
+    test.each([
+        { reviewDecision: JudicialRecordReviewDecision.TemporarilyRejected, sent: 1 },
+        { reviewDecision: JudicialRecordReviewDecision.Ok, sent: 0 },
+    ])('sends $sent emails to the member on $reviewDecision', async ({ reviewDecision, sent }) => {
+        await new EmailTemplateFactory({ type: EmailTemplateType.JudicialRecordRejected }).create();
+        const { organization, member } = await setup();
+        member.details.email = 'nora@example.com';
+        await member.save();
+        const { token } = await createReviewer(organization);
+
+        await testServer.test(
+            reviewEndpoint,
+            reviewRequest({
+                token,
+                host: organization.getApiHost(),
+                memberId: member.id,
+                body: { reviewDecision, comment: 'Verkeerd model <b>596.1</b>' },
+            }),
+        );
+
+        const emails = await EmailMocker.transactional.getSucceededEmails();
+        expect(emails).toHaveLength(sent);
+
+        for (const email of emails) {
+            expect(email.to).toContain('nora@example.com');
+            expect(email.html).toContain('Verkeerd model &lt;b&gt;596.1&lt;/b&gt;');
+            expect(email.html).toContain(`/start/strafregister/${member.id}`);
+        }
+
+        // The comment is not readable for everyone with access to the sent emails
+        expect(await EmailRecipient.select().where('memberId', member.id).fetch()).toHaveLength(0);
     });
 
     test.each([JudicialRecordReviewDecision.TemporarilyRejected])(
