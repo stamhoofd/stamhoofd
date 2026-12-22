@@ -4,11 +4,14 @@ import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { CORSPreflightEndpoint, matchedEndpointName, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import type { ApplicationLifecycle } from '@stamhoofd/node-application';
 import { I18n } from '@stamhoofd/backend-i18n';
-import { CORSMiddleware, registerHttpRequestLogs } from '@stamhoofd/backend-middleware';
+import {
+    CORSMiddleware,
+    registerHttpRequestLogs,
+    TraceMiddleware,
+} from '@stamhoofd/backend-middleware';
 import { CpuService } from '@stamhoofd/logging/CpuService';
 import { MemoryService } from '@stamhoofd/logging/MemoryService';
 import { TrustedIPWhitelist } from './classes/TrustedIPWhitelist.js';
-import { traceRendererHttpRequests } from './helpers/traceRendererHttpRequest.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
@@ -38,7 +41,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
 
-    registerHttpRequestLogs(routerServer, traceRendererHttpRequests);
+    registerHttpRequestLogs(routerServer, TraceMiddleware);
 
     // Add CORS headers
     routerServer.addResponseMiddleware(CORSMiddleware);

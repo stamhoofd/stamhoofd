@@ -366,7 +366,7 @@ export class InvoicePdfService {
                 await invoice.save();
             } else {
                 const url = rendererPostUrl(STAMHOOFD);
-                const buffer = await requestRenderedPdf(url, form, grant, controller.signal);
+                const buffer = await requestRenderedPdf(url, form, controller.signal);
                 invoice.pdf = await this.uploadPdf(invoice, buffer);
                 await withSpan('invoice.persist', () => invoice.save(), { tracer });
             }

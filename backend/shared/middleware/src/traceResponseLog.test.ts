@@ -21,9 +21,9 @@ import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, it } from 'vitest';
 import { registerHttpRequestLogs } from './LogMiddleware.js';
-import { continueHttpRequest, traceHttpRequests } from './traceHttpRequest.js';
+import { TraceMiddleware } from './traceHttpRequest.js';
 
-it('correlates overlapping deferred responses and keeps warnings from unsampled spans', async () => {
+it('correlates overlapping responses and keeps warnings from unsampled spans', async () => {
     const traces = new TracerProvider({ sampler: new AlwaysOffSampler() });
     const exporter = new InMemoryLogRecordExporter();
     const provider = new LoggerProvider({
@@ -34,12 +34,6 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
     context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
     const tracer = trace.getTracer('test');
     const logger = logs.getLogger('test');
-    const parent: SpanContext = {
-        traceId: 'a'.repeat(32),
-        spanId: 'b'.repeat(16),
-        traceFlags: TraceFlags.NONE,
-        isRemote: true,
-    };
     const events = new EventEmitter();
     const verified = once(events, 'verified');
     const pending = once(events, 'pending');
@@ -66,10 +60,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
     const router = new Router();
     router.endpoints.push(new FailureEndpoint());
     const routerServer = new RouterServer(router);
-    registerHttpRequestLogs(
-        routerServer,
-        traceHttpRequests({ defer: (request) => request.method === 'POST' }),
-    );
+    registerHttpRequestLogs(routerServer, TraceMiddleware);
     routerServer.addRequestMiddleware({
         /** Releases the waiting abort handler on disconnect. */
         onHttpRequestStart(req, res) {
@@ -82,22 +73,20 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
                 await release;
                 return;
             }
-            await continueHttpRequest(parent, async () => {
-                failureSpan = trace.getActiveSpan()?.spanContext();
-                await tracer.startActiveSpan('test.operation', async (span) => {
-                    try {
-                        await Promise.resolve();
-                        logger.emit({
-                            eventName: 'test.warning',
-                            severityNumber: SeverityNumber.WARN,
-                        });
-                    } finally {
-                        span.end();
-                    }
-                });
-                events.emit('verified');
-                await release;
+            failureSpan = trace.getActiveSpan()?.spanContext();
+            await tracer.startActiveSpan('test.operation', async (span) => {
+                try {
+                    await Promise.resolve();
+                    logger.emit({
+                        eventName: 'test.warning',
+                        severityNumber: SeverityNumber.WARN,
+                    });
+                } finally {
+                    span.end();
+                }
             });
+            events.emit('verified');
+            await release;
         },
     });
     routerServer.addResponseMiddleware({
@@ -137,7 +126,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
         expect(warning.eventName).toBe('test.warning');
         expect(warning.severityNumber).toBe(SeverityNumber.WARN);
         expect(warning.spanContext).toMatchObject({
-            traceId: parent.traceId,
+            traceId: failureSpan?.traceId,
             traceFlags: TraceFlags.NONE,
         });
         expect(warning.spanContext?.spanId).not.toBe(failureSpan?.spanId);
@@ -170,7 +159,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
         expect(abortedResponse.spanContext && isSpanContextValid(abortedResponse.spanContext)).toBe(
             true,
         );
-        expect(abortedResponse.spanContext?.traceId).not.toBe(parent.traceId);
+        expect(abortedResponse.spanContext?.traceId).not.toBe(failureSpan?.traceId);
         expect(failedResponse.eventName).toBe('http.response');
         expect(failedResponse.attributes).toEqual({
             'http.request.id': expect.any(Number),

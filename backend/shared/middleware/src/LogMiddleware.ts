@@ -5,6 +5,8 @@ import {
     setRequestLogAttribute,
     withRequestLogAttributes,
 } from '@stamhoofd/node-application/request-log';
+import { boundedMethod } from '@stamhoofd/node-application/http-method';
+import { observeResponseEnd } from '@stamhoofd/node-application/http-response';
 import { matchedEndpointName, Request } from '@stamhoofd/node-endpoints';
 import type {
     RequestMiddleware,
@@ -12,10 +14,7 @@ import type {
     RouterServer,
 } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
-import { boundedHttpMethod } from './httpMethod.js';
-import { onHttpResponseEnd } from './onHttpResponseEnd.js';
-import { responseLogContext } from './traceHttpRequest.js';
-import type { traceHttpRequests } from './traceHttpRequest.js';
+import type { TraceMiddleware } from './traceHttpRequest.js';
 
 const responseLogger = logs.getLogger('@stamhoofd/backend-middleware');
 const requestIdAttribute = 'http.request.id';
@@ -181,10 +180,9 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         const diagnostics: RequestLog = { id: ++nextRequestId };
         requests.set(request, diagnostics);
         const start = performance.now();
-        const captured = context.active();
         const requestFields = {
             [requestIdAttribute]: diagnostics.id,
-            'http.request.method': boundedHttpMethod(request.method),
+            'http.request.method': boundedMethod(request.method),
             ...clientAddress(request),
         };
         // The start line waits for the route, so it names the endpoint like the other logs.
@@ -199,10 +197,12 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
                 },
             });
         };
-        onHttpResponseEnd(responseWriter, ({ status, aborted }) => {
+        observeResponseEnd(responseWriter, (completion) => {
+            const { aborted } = completion;
+            const status = completion.headersSent ? completion.status : undefined;
             requests.delete(request);
             const endpointName = matchedEndpointName(responseWriter);
-            context.with(responseLogContext(diagnostics.scope ?? captured), () => {
+            context.with(diagnostics.scope ?? context.active(), () => {
                 // No endpoint was chosen, so the start line was not logged yet.
                 diagnostics.logStart?.(endpointName);
                 const fields = {
@@ -238,7 +238,7 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
 };
 
 /**
- * Register access logs, optionally with request tracing ({@link traceHttpRequests}).
+ * Register access logs, optionally with request tracing ({@link TraceMiddleware}).
  * Every log emitted while handling a request gets the same `http.request.id`.
  */
 export function registerHttpRequestLogs(server: RouterServer, tracing?: RequestMiddleware): void {

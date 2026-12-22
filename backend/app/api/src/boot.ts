@@ -10,7 +10,7 @@ import {
 import {
     CORSMiddleware,
     registerHttpRequestLogs,
-    traceHttpRequests,
+    TraceMiddleware,
     VersionMiddleware,
 } from '@stamhoofd/backend-middleware';
 import { checkReadOnly } from '@stamhoofd/crons';
@@ -152,7 +152,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
 
-    registerHttpRequestLogs(routerServer, traceHttpRequests());
+    registerHttpRequestLogs(routerServer, TraceMiddleware);
 
     routerServer.addResponseMiddleware(FileSignService);
     routerServer.addRequestMiddleware(FileSignService);

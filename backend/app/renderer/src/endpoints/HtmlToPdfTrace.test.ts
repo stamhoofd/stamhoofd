@@ -4,6 +4,7 @@ import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-tr
 import { signInternal } from '@stamhoofd/backend-env';
 import { setExceptionReporter } from '@stamhoofd/common-errors';
 import { initializeTelemetry } from '@stamhoofd/node-application';
+import { TraceMiddleware } from '@stamhoofd/backend-middleware';
 import { Router, RouterServer } from '@stamhoofd/node-endpoints';
 import { Version } from '@stamhoofd/structures';
 import { randomUUID } from 'node:crypto';
@@ -12,12 +13,11 @@ import { rm } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { join } from 'node:path';
 import type { Browser, Page } from 'puppeteer';
-import { traceRendererHttpRequests } from '../helpers/traceRendererHttpRequest.js';
 import { FileCache } from '../helpers/FileCache.js';
 import { BrowserPool } from '../classes/BrowserPool.js';
 import { HtmlToPdfEndpoint } from './HtmlToPdfEndpoint.js';
 
-describe('render request trace parentage', () => {
+describe('render request tracing', () => {
     const traceId = '12345678901234567890123456789012';
     const spanId = '1234567890123456';
     const sampledParent = `00-${traceId}-${spanId}-01`;
@@ -26,7 +26,7 @@ describe('render request trace parentage', () => {
     const router = new Router();
     router.endpoints.push(endpoint);
     const app = new RouterServer(router);
-    app.addRequestMiddleware(traceRendererHttpRequests);
+    app.addRequestMiddleware(TraceMiddleware);
     const server = createServer((req, res) => void app.requestListener(req, res));
     let url: string;
     let telemetry: ReturnType<typeof initializeTelemetry>;
@@ -65,70 +65,56 @@ describe('render request trace parentage', () => {
         vi.restoreAllMocks();
     });
 
-    test.each([
-        'valid parent',
-        'missing proof',
-        'different parent',
-        'different grant',
-        'record-only parent',
-        'invalid trace ID',
-        'expired grant',
-        'malformed multipart',
-    ])('handles a render request with %s', async (mode) => {
-        const html = '<html>Private document content</html>';
-        const cacheId = 'private-cache-key';
-        const timestamp = '2000';
-        const expires = String(Date.now() + (mode === 'expired grant' ? -1000 : 50_000));
-        const grant = signInternal('html-to-pdf', cacheId, timestamp, expires, html);
-        let parent = sampledParent;
-        if (mode === 'record-only parent') parent = `00-${traceId}-${spanId}-00`;
-        if (mode === 'invalid trace ID') parent = `00-${'0'.repeat(32)}-${spanId}-01`;
-        const proof = signInternal(
-            'renderer-trace-v1',
-            mode === 'different grant' ? 'other-grant' : grant,
-            mode === 'different parent' ? `00-${traceId}-f${spanId.slice(1)}-01` : parent,
-        );
-        const headers = new Headers({
-            traceparent: parent,
-            tracestate: 'vendor=private',
-            baggage: 'private=detail',
-        });
-        if (mode !== 'missing proof') headers.set('x-stam-render-trace', proof);
+    test.each(['valid grant', 'expired grant', 'malformed multipart'])(
+        'traces a render request with a %s in its own trace',
+        async (mode) => {
+            const html = '<html>Private document content</html>';
+            const cacheId = 'private-cache-key';
+            const timestamp = '2000';
+            const expires = String(Date.now() + (mode === 'expired grant' ? -1000 : 50_000));
+            const grant = signInternal('html-to-pdf', cacheId, timestamp, expires, html);
+            // Trace headers of the caller are never used.
+            const headers = new Headers({
+                traceparent: sampledParent,
+                tracestate: 'vendor=private',
+                baggage: 'private=detail',
+            });
 
-        const render = vi.spyOn(endpoint, 'htmlToPdf').mockImplementation(async () => {
-            expect(trace.getActiveSpan()?.spanContext().traceId === traceId).toBe(mode === 'valid parent');
-            expect(trace.getActiveSpan()?.spanContext().traceState).toBeUndefined();
-            expect(propagation.getActiveBaggage()).toBeUndefined();
-            return Buffer.from('PDF');
-        });
-        vi.spyOn(FileCache, 'write').mockResolvedValue();
-        if (mode === 'malformed multipart') headers.set('content-type', 'multipart/form-data');
-        const response = await fetch(url, {
-            method: 'POST',
-            body: renderForm(html, cacheId, timestamp, expires, grant),
-            headers,
-        });
-        const body = await response.text();
-        if (mode === 'expired grant' || mode === 'malformed multipart') {
-            expect(response.ok).toBe(false);
-            expect(render).not.toHaveBeenCalled();
-        } else {
-            expect(response.status).toBe(200);
-            expect(body).toBe('PDF');
-            expect(render).toHaveBeenCalledTimes(1);
-        }
+            const render = vi.spyOn(endpoint, 'htmlToPdf').mockImplementation(async () => {
+                expect(trace.getActiveSpan()?.spanContext().traceId).not.toBe(traceId);
+                expect(trace.getActiveSpan()?.spanContext().traceState).toBeUndefined();
+                expect(propagation.getActiveBaggage()).toBeUndefined();
+                return Buffer.from('PDF');
+            });
+            vi.spyOn(FileCache, 'write').mockResolvedValue();
+            if (mode === 'malformed multipart') headers.set('content-type', 'multipart/form-data');
+            const response = await fetch(url, {
+                method: 'POST',
+                body: renderForm(html, cacheId, timestamp, expires, grant),
+                headers,
+            });
+            const body = await response.text();
+            if (mode === 'valid grant') {
+                expect(response.status).toBe(200);
+                expect(body).toBe('PDF');
+                expect(render).toHaveBeenCalledTimes(1);
+            } else {
+                expect(response.ok).toBe(false);
+                expect(render).not.toHaveBeenCalled();
+            }
 
-        await expect.poll(() => exporter.getFinishedSpans().length).toBe(1);
-        const [span] = exporter.getFinishedSpans();
-        expect(span!.name).toBe('http.server.request');
-        expect(span!.parentSpanContext?.spanId).toBe(mode === 'valid parent' ? spanId : undefined);
-        expect(span!.spanContext().traceId === traceId).toBe(mode === 'valid parent');
-        expect(span!.attributes).toMatchObject({
-            'stamhoofd.endpoint.name': 'HtmlToPdfEndpoint',
-            'http.response.status_code': response.status,
-        });
-        expect(JSON.stringify(span!.attributes)).not.toContain('private');
-    });
+            await expect.poll(() => exporter.getFinishedSpans().length).toBe(1);
+            const [span] = exporter.getFinishedSpans();
+            expect(span!.name).toBe('http.server.request');
+            expect(span!.parentSpanContext).toBeUndefined();
+            expect(span!.spanContext().traceId).not.toBe(traceId);
+            expect(span!.attributes).toMatchObject({
+                'stamhoofd.endpoint.name': 'HtmlToPdfEndpoint',
+                'http.response.status_code': response.status,
+            });
+            expect(JSON.stringify(span!.attributes)).not.toContain('private');
+        },
+    );
 
     test('ends an independent server span when the client aborts during multipart parsing', async () => {
         const started = once(server, 'request');
@@ -138,7 +124,6 @@ describe('render request trace parentage', () => {
                 'content-type': 'multipart/form-data; boundary=renderer-test',
                 'content-length': '4096',
                 'traceparent': sampledParent,
-                'x-stam-render-trace': signInternal('renderer-trace-v1', 'incomplete-grant', sampledParent),
             },
         });
         client.on('error', () => {});
@@ -154,7 +139,7 @@ describe('render request trace parentage', () => {
         expect(span!.status.code).toBe(SpanStatusCode.ERROR);
     });
 
-    test('records the failed render attempt and its retry under the authenticated request', async () => {
+    test('records the failed render attempt and its retry under the request', async () => {
         const report = vi.fn();
         setExceptionReporter(report);
         const pdf = vi.fn<Page['pdf']>().mockRejectedValueOnce(new Error('private browser error')).mockResolvedValueOnce(Buffer.from('PDF'));
@@ -179,10 +164,6 @@ describe('render request trace parentage', () => {
         const response = await fetch(url, {
             method: 'POST',
             body: renderForm(html, cacheId, timestamp, expires, grant),
-            headers: {
-                'traceparent': sampledParent,
-                'x-stam-render-trace': signInternal('renderer-trace-v1', grant, sampledParent),
-            },
         });
         expect(response.status).toBe(200);
         expect(await response.text()).toBe('PDF');
@@ -193,7 +174,7 @@ describe('render request trace parentage', () => {
         const spans = exporter.getFinishedSpans();
         const requestSpan = spans.find(span => span.name === 'http.server.request')!;
         const attempts = spans.filter(span => span.name === 'pdf.render');
-        expect(requestSpan.parentSpanContext?.spanId).toBe(spanId);
+        expect(requestSpan.parentSpanContext).toBeUndefined();
         for (const attempt of attempts) {
             expect(attempt.parentSpanContext?.spanId).toBe(requestSpan.spanContext().spanId);
         }
