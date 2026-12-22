@@ -119,10 +119,6 @@
             {{ $t('%ZzT') }}
         </Checkbox>
 
-        <Checkbox :model-value="getFeatureFlag('notifications')" @update:model-value="setFeatureFlag('notifications', !!$event)">
-            {{ $t('%Zta') }}
-        </Checkbox>
-
         <Checkbox :model-value="getFeatureFlag('impersonation')" @update:model-value="setFeatureFlag('impersonation', !!$event)">
             {{ $t('%ZnQ') }}
         </Checkbox>

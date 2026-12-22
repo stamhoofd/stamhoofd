@@ -35,13 +35,11 @@ async function loginAs({ page, user }: { page: Page; user: User }) {
     }, { organizationId, tokenString });
 }
 
-async function createAdmin({ featureFlags }: { featureFlags: string[] }) {
+async function createAdmin() {
     const organization = await new OrganizationFactory({
         packages: [STPackageBundle.Members],
     }).create();
     await STPackageService.updateOrganizationPackages(organization.id);
-    organization.privateMeta.featureFlags = featureFlags;
-    await organization.save();
 
     const admin = await new UserFactory({
         organization,
@@ -88,7 +86,7 @@ test.describe('Notifications @notifications', () => {
     });
 
     test('an administrator reads notifications and manages which ones they receive', async ({ page }) => {
-        const { organization, admin } = await createAdmin({ featureFlags: ['notifications'] });
+        const { organization, admin } = await createAdmin();
         await sendRegistrationNotification(organization, admin, 'Jan Peeters');
         await sendRegistrationNotification(organization, admin, 'Sarah Janssens');
 
@@ -149,21 +147,64 @@ test.describe('Notifications @notifications', () => {
             await expect(row).toBeVisible();
 
             const inApp = row.getByTestId('notification-preference-' + NotificationChannel.InApp);
-            const push = row.getByTestId('notification-preference-' + NotificationChannel.Push);
             await expect(inApp.locator('input')).not.toBeChecked();
-            await expect(push.locator('input')).not.toBeChecked();
+            // Push notifications are not available yet
+            await expect(row.getByTestId('notification-preference-' + NotificationChannel.Push).locator('input')).not.toBeChecked();
 
-            await push.click();
-            await expect(push.locator('input')).toBeChecked();
+            await inApp.click();
+            await expect(inApp.locator('input')).toBeChecked();
             await expect.poll(() => getPreferences(admin)).toEqual({
-                [NotificationChannel.InApp]: false,
-                [NotificationChannel.Push]: true,
+                [NotificationChannel.InApp]: true,
+                [NotificationChannel.Push]: false,
             });
         });
     });
 
+    test.describe('push notifications are not available yet', () => {
+        async function clickPush(page: Page) {
+            const { organization, admin } = await createAdmin();
+            await loginAs({ page, user: admin });
+            await page.goto(dashboardUrl(organization));
+
+            await page.getByTestId('notifications-button').click();
+            await page.getByTestId('notifications-view').getByTestId('notifications-more-button').click();
+            await chooseMenuItem(page, 'Instellingen voor meldingen');
+
+            const push = page.getByTestId('notification-settings-view').getByTestId('notification-preference-' + NotificationChannel.Push).first();
+            await push.click();
+            return { admin, push, toast: page.getByTestId('push-toast') };
+        }
+
+        test('a push checkbox asks to vote for it when there is a feedback board', async ({ page }) => {
+            TestUtils.setEnvironment('NOLT_URL' as any, 'feedback.example.com');
+            await page.context().route('https://feedback.stamhoofd.app/**', route => route.fulfill({ contentType: 'text/html', body: 'Feedback' }));
+
+            const { admin, push, toast } = await clickPush(page);
+            await expect(toast).toContainText('Wil je ook een pushmelding op je gsm?');
+            await expect(push.locator('input')).not.toBeChecked();
+
+            // Replaces the first toast
+            await push.click();
+            await expect(toast).toHaveCount(1);
+            await expect(push.locator('input')).not.toBeChecked();
+
+            const popup = page.waitForEvent('popup');
+            await toast.getByText('Stemmen').click();
+            expect((await popup).url()).toBe('https://feedback.stamhoofd.app/5');
+            expect(await getPreferences(admin)).toEqual({});
+        });
+
+        test('a push checkbox only announces it without a feedback board', async ({ page }) => {
+            const { admin, push, toast } = await clickPush(page);
+            await expect(toast).toContainText('We maken het binnenkort mogelijk om ook pushmeldingen op jouw gsm te ontvangen!');
+            await expect(toast.getByText('Stemmen')).toHaveCount(0);
+            await expect(push.locator('input')).not.toBeChecked();
+            expect(await getPreferences(admin)).toEqual({});
+        });
+    });
+
     test('clicking a registration notification marks it as read and opens the registrations of its group, event or waiting list', async ({ page }) => {
-        const { organization, admin } = await createAdmin({ featureFlags: ['notifications'] });
+        const { organization, admin } = await createAdmin();
 
         const waitingList = await new GroupFactory({ organization, type: GroupType.WaitingList, name: new TranslatedString('Wachtlijst Kapoenen') }).create();
         const group = await new GroupFactory({ organization, name: new TranslatedString('Kapoenen'), waitingListId: waitingList.id }).create();
@@ -228,7 +269,7 @@ test.describe('Notifications @notifications', () => {
     });
 
     test('the unread count reloads when the window gets focus again, but not right after the last reload', async ({ page }) => {
-        const { organization, admin } = await createAdmin({ featureFlags: ['notifications'] });
+        const { organization, admin } = await createAdmin();
         await sendRegistrationNotification(organization, admin, 'Jan Peeters');
 
         let countRequests = 0;
@@ -271,7 +312,7 @@ test.describe('Notifications @notifications', () => {
 
     test.describe('saving preferences on a bad network', () => {
         async function openSettings(page: Page) {
-            const { organization, admin } = await createAdmin({ featureFlags: ['notifications'] });
+            const { organization, admin } = await createAdmin();
             await loginAs({ page, user: admin });
             await page.goto(dashboardUrl(organization));
 
@@ -281,51 +322,48 @@ test.describe('Notifications @notifications', () => {
 
             const row = page.getByTestId('notification-settings-view').locator(`[data-testid="notification-preference-row"][data-type="${NotificationType.RegistrationCreated}"]`);
             const inApp = row.getByTestId('notification-preference-' + NotificationChannel.InApp);
-            const push = row.getByTestId('notification-preference-' + NotificationChannel.Push);
             await expect(inApp.locator('input')).toBeChecked({ timeout: 20_000 });
-            return { admin, inApp, push };
+            return { admin, inApp };
         }
 
         test('a failed save restores the checkbox, also when the connection is gone', async ({ page }) => {
-            const { admin, push } = await openSettings(page);
+            const { admin, inApp } = await openSettings(page);
 
             await page.route('**/notifications/preferences**', route => route.abort('internetdisconnected'));
-            await push.click();
+            await inApp.click();
 
             await expect(page.getByTestId('toast-box')).toBeVisible();
-            await expect(push.locator('input')).toBeChecked();
+            await expect(inApp.locator('input')).toBeChecked();
             expect(await getPreferences(admin)).toEqual({});
         });
 
         test('a slow save completes after closing the settings, and quick changes are all stored in order', async ({ page }) => {
-            const { admin, inApp, push } = await openSettings(page);
+            const { admin, inApp } = await openSettings(page);
 
             await page.route('**/notifications/preferences**', async (route) => {
                 await new Promise(resolve => setTimeout(resolve, 1_000));
                 await route.continue().catch(() => {});
             });
 
+            // Only the second change is stored as enabled, so it has to arrive after the slow first one
             await inApp.click();
-            await push.click();
-            await push.click();
-            await push.click();
             await expect(inApp.locator('input')).not.toBeChecked();
-            await expect(push.locator('input')).not.toBeChecked();
+            await inApp.click();
+            await expect(inApp.locator('input')).toBeChecked();
 
             await page.keyboard.press('Escape');
             await page.keyboard.press('Escape');
             await expect(page.getByTestId('notification-settings-view')).toBeHidden();
 
             await expect.poll(() => getPreferences(admin), { timeout: 15_000 }).toEqual({
-                [NotificationChannel.InApp]: false,
-                [NotificationChannel.Push]: false,
+                [NotificationChannel.InApp]: true,
             });
         });
     });
 
     test('notifications are also available in the navigation bar on mobile', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        const { organization, admin } = await createAdmin({ featureFlags: ['notifications'] });
+        const { organization, admin } = await createAdmin();
         await sendRegistrationNotification(organization, admin, 'Jan Peeters');
 
         await loginAs({ page, user: admin });
@@ -340,12 +378,15 @@ test.describe('Notifications @notifications', () => {
         await expect(view.getByTestId('notification-row')).toContainText('Jan Peeters');
     });
 
-    test('the notifications button is hidden without the feature flag', async ({ page }) => {
-        const { organization, admin } = await createAdmin({ featureFlags: [] });
-        await sendRegistrationNotification(organization, admin, 'Jan Peeters');
+    test('the notifications button is hidden for users that can not receive any notification', async ({ page }) => {
+        const { organization } = await createAdmin();
+        const user = await new UserFactory({
+            organization,
+            email: `notifications-${Math.random().toString(36).slice(2)}@example.com`,
+        }).create();
 
-        await loginAs({ page, user: admin });
-        await page.goto(dashboardUrl(organization));
+        await loginAs({ page, user });
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('registration')}/${organization.uri}`);
 
         await expect(page.locator('.account-switcher')).toBeVisible({ timeout: 20_000 });
         await expect(page.getByTestId('notifications-button')).toBeHidden();

@@ -222,6 +222,6 @@ describe('StripeWebhookEndpoint performance', () => {
     test('A paid registration', async () => {
         const { snapshot, sharedQueries } = await recordWebhook(prepareRegistrationPayment);
         expect(snapshot).toMatchSnapshot();
-        expect(sharedQueries).toBeLessThanOrEqual(45);
+        expect(sharedQueries).toBeLessThanOrEqual(48);
     });
 });
