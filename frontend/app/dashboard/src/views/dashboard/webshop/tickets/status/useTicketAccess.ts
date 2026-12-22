@@ -48,7 +48,7 @@ export function useTicketAccess(manager: WebshopManager) {
         }
     }
 
-    void checkAccess().then(allowed => {
+    void checkAccess().then((allowed) => {
         visible.value = allowed && active && !signal.aborted;
     });
     return { visible, checkAccess };

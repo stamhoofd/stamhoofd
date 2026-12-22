@@ -809,7 +809,9 @@ it.each(['tickets', 'patches'])('rejects errors from the ticket cursor callback 
     const { manager, scan, ticket } = await useTicketOrders();
     await scan(ticket, 'patched');
     const error = new Error('Failed to process ticket');
-    const callback = () => { throw error; };
+    const callback = () => {
+        throw error;
+    };
     const read = vi.fn(() => source === 'tickets' ? manager.tickets.streamAll(callback) : manager.tickets.streamAllPatches(callback));
     const result = read().catch((error: unknown) => error);
     await expect.poll(() => read.mock.settledResults[0]?.type).toBe('rejected');
