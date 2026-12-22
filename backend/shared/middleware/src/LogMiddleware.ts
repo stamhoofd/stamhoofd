@@ -21,6 +21,8 @@ let nextRequestId = 0;
 type RequestLog = {
     id: number;
     failure?: ReturnType<typeof errorDiagnostics>;
+    /** Logs the start line once. Missing after it was logged. */
+    logStart?: (endpointName?: string) => void;
 };
 const requests = new WeakMap<IncomingMessage, RequestLog>();
 /** Ids handed out by the request wrapper, before the middleware sees the request. */
@@ -142,9 +144,6 @@ function unmatchedPath(request: IncomingMessage): string {
 }
 
 export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
-    handleDecodedRequest(_request, endpoint) {
-        setRequestLogAttribute('stamhoofd.endpoint.name', endpoint.constructor.name);
-    },
     handleResponse(request, _response, error) {
         if (!error || !request.request) return;
         const current = requests.get(request.request);
@@ -169,15 +168,24 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
             'http.request.method': boundedHttpMethod(request.method),
             ...clientAddress(request),
         };
-        responseLogger.emit({
-            eventName: 'http.request.started',
-            severityNumber: SeverityNumber.INFO,
-            attributes: requestFields,
-        });
+        // The start line waits for the route, so it names the endpoint like the other logs.
+        diagnostics.logStart = (endpointName) => {
+            diagnostics.logStart = undefined;
+            responseLogger.emit({
+                eventName: 'http.request.started',
+                severityNumber: SeverityNumber.INFO,
+                attributes: {
+                    ...requestFields,
+                    ...(endpointName && { 'stamhoofd.endpoint.name': endpointName }),
+                },
+            });
+        };
         onHttpResponseEnd(responseWriter, ({ status, aborted }) => {
             requests.delete(request);
             const endpointName = matchedEndpointName(responseWriter);
             context.with(responseLogContext(captured), () => {
+                // No endpoint was chosen, so the start line was not logged yet.
+                diagnostics.logStart?.(endpointName);
                 const fields = {
                     ...requestFields,
                     ...(endpointName
@@ -223,10 +231,11 @@ export function registerHttpRequestLogs(
     server.wrapHttpRequest = (incoming, responseWriter, handle) => {
         const id = ++nextRequestId;
         requestIds.set(incoming, id);
-        // Name the endpoint as soon as the route is chosen, so a log about a failed decode has it too.
+        // Name the endpoint as soon as the route is chosen, so every later log of the request has it.
         const named: typeof handle = (onRouteMatch) =>
             handle((name) => {
                 setRequestLogAttribute('stamhoofd.endpoint.name', name);
+                requests.get(incoming)?.logStart?.(name);
                 onRouteMatch?.(name);
             });
         return withRequestLogAttributes(

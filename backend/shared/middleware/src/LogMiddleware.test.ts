@@ -162,6 +162,11 @@ it.each([false, true])(
                 id,
                 id,
             ]);
+            // The start line waits for the route, so it names the endpoint too.
+            expect(records[0]).toMatchObject({
+                eventName: 'http.request.started',
+                attributes: { 'stamhoofd.endpoint.name': 'FailingEndpoint' },
+            });
             expect(records[1]).toMatchObject({
                 eventName: 'http.request.failed',
                 attributes: {

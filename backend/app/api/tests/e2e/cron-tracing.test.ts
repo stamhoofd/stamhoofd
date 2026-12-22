@@ -6,6 +6,7 @@ import {
     SpanStatusCode,
     trace,
 } from '@opentelemetry/api';
+import { reportException } from '@stamhoofd/common-errors';
 import { registerCron, startCrons, stopCrons } from '@stamhoofd/crons';
 import { initializeTelemetry } from '@stamhoofd/node-application';
 import { Database } from '@stamhoofd/node-database';
@@ -15,11 +16,15 @@ it('runs a scheduled job in an independent trace, names it on its logs and recor
     let completed: unknown;
     const databaseSpans: { name: string; parentSpanId?: string }[] = [];
     const jobLogs: unknown[] = [];
+    const failureLogs: unknown[] = [];
     const telemetry = initializeTelemetry('cron-test', {
         logs: [
             () => ({
                 onEmit(record) {
                     if (record.body === 'Logged by the job') jobLogs.push(record.attributes);
+                    if (record.attributes['exception.boundary']) {
+                        failureLogs.push(record.attributes);
+                    }
                 },
                 async forceFlush() {},
                 async shutdown() {},
@@ -61,6 +66,12 @@ it('runs a scheduled job in an independent trace, names it on its logs and recor
                 severityNumber: SeverityNumber.WARN,
                 body: 'Logged by the job',
             });
+            // An error the job handles itself is named after the job too.
+            void reportException({
+                error: new Error('handled inside the job'),
+                boundary: 'backend.test.handled',
+                logger: logs.getLogger('cron-test'),
+            });
             activeSpanId = trace.getActiveSpan()?.spanContext().spanId;
             throw new Error('private cron error');
         });
@@ -82,6 +93,16 @@ it('runs a scheduled job in an independent trace, names it on its logs and recor
                 events: [],
             });
             expect(jobLogs).toEqual([{ worker: 'test_worker' }]);
+            expect(failureLogs).toEqual([
+                expect.objectContaining({
+                    worker: 'test_worker',
+                    'exception.boundary': 'backend.test.handled',
+                }),
+                expect.objectContaining({
+                    worker: 'test_worker',
+                    'exception.boundary': 'backend.cron.execute',
+                }),
+            ]);
             expect(databaseSpans.filter((span) => span.parentSpanId === activeSpanId)).toEqual([
                 { name: 'mysql.acquire', parentSpanId: activeSpanId },
                 { name: 'mysql.execute', parentSpanId: activeSpanId },
