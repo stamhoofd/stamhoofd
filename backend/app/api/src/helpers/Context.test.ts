@@ -46,7 +46,7 @@ describe('Context', () => {
         expect(exceptionRequest.getStore()).toBeUndefined();
     });
 
-    test('adds the acting and impersonated user id to the logs of the request', async () => {
+    test('adds the organization, acting and impersonated user id to the logs of the request', async () => {
         const organization = await new OrganizationFactory({}).create();
         const user = await new UserFactory({ organization }).create();
         const impersonated = await new UserFactory({ organization }).create();
@@ -55,15 +55,37 @@ describe('Context', () => {
         try {
             await withRequestAttributes({ 'http.request.id': 1 }, async () => {
                 await ContextMiddleware.wrapRun!(async () => {
-                    await Context.setManualOrganizationScope(organization);
                     expect(requestAttributes()).toEqual({ 'http.request.id': 1 });
+                    await Context.setManualOrganizationScope(organization);
+                    expect(requestAttributes()).toEqual({
+                        'http.request.id': 1,
+                        'organization.id': organization.id,
+                    });
                     await Context.insecurelyAuthenticateAs(user, impersonated);
                 }, request);
                 expect(requestAttributes()).toEqual({
                     'http.request.id': 1,
+                    'organization.id': organization.id,
                     'user.id': user.id,
                     'stamhoofd.impersonated_user.id': impersonated.id,
                 });
+            });
+        } finally {
+            context.disable();
+        }
+    });
+
+    test('background work for an organization does not change the attributes of its cron job', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await new UserFactory({ organization }).create();
+        context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+        try {
+            await withRequestAttributes({ worker: 'test_worker' }, async () => {
+                await ContextInstance.startForUser(user, organization, async () => {
+                    expect(Context.organization?.id).toBe(organization.id);
+                });
+                // A job handles several organizations, so none of them is put on its logs.
+                expect(requestAttributes()).toEqual({ worker: 'test_worker' });
             });
         } finally {
             context.disable();
