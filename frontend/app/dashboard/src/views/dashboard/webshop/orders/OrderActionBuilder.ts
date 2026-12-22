@@ -52,7 +52,8 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         const readVersion = () => Promise.all([orders.getChangeToken(), tickets.getChangeToken(true)]);
         let [orderToken, ticketToken] = await readVersion();
         const current = selection.isPageCurrent && await selection.isPageCurrent();
-        let items = current ? selection.cachedAllValues?.slice() : undefined;
+        // A page without a ticket filter only checks the order version. Its scans may be stale.
+        let items = current && filterNeedsTickets(selection.filter.filter) ? selection.cachedAllValues?.slice() : undefined;
         let fetched = false;
         const refresh = async (progress?: FetchAllOptions<PrivateOrderWithTickets>) => {
             for (let attempt = 0; attempt <= 2; attempt++) {
@@ -88,12 +89,13 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
             return super.getSelection(selection, options);
         }
 
-        const filter = getOrderQueryFilter(selection.filter);
-        const matches = filter && filterNeedsTickets(filter) ? compileOrderFilter(filter) : null;
-        if (matches && selection.markedRowsAreSelected === null && this.allowAutoSelectAll) {
+        if (selection.markedRowsAreSelected === null && this.allowAutoSelectAll) {
             return this.getFilteredExport(selection, options);
         }
 
+        const filter = getOrderQueryFilter(selection.filter);
+        const needsTickets = filterNeedsTickets(filter);
+        const matches = filter && (needsTickets || this.allowAutoSelectAll) ? compileOrderFilter(filter) : null;
         // Local scans update visible rows in place, but can miss a hidden order from an earlier page.
         const { tickets, syncSignal } = webshopManager;
         const db = await webshopManager.database.get();
@@ -101,7 +103,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         // A local undo can add a match outside the original set, even if none of its tickets changed.
         const checkMembership = matches !== null && selection.markedRowsAreSelected === false;
         const readVersion = () => Promise.all([
-            tickets.getChangeToken(checkMembership),
+            tickets.getChangeToken(checkMembership && needsTickets),
             this.allowAutoSelectAll ? webshopManager.orders.getChangeToken() : undefined,
         ]);
         let [version, orderVersion] = await readVersion();
@@ -129,9 +131,9 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                     break;
                 }
                 const next = tickets.captureLocalVersion(db);
-                if (orderChanged || (matches && current !== version)) {
+                if (orderChanged || (needsTickets && current !== version)) {
                     if (checkMembership && selection.onStaleSelection) {
-                        // Removing scanned orders is safe. A later action must not inherit new matches.
+                        // Removing orders is safe. A later action must not inherit new matches.
                         const original = new Set(orders.map(order => order.id));
                         let retained = 0;
                         const count = await selection.fetcher.fetchCount(selection.filter, {

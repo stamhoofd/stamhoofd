@@ -628,13 +628,22 @@ it.each([false, true])('stops Excel when another tab loses access during column 
     expect(rows).not.toHaveBeenCalled();
 });
 
-it.each(['before', 'during', 'unchanged', 'order in columns', 'order in collapsed group'])('exports the current automatic ticket filter after a swap (%s)', async (timing) => {
+it.each(['before', 'during', 'unchanged', 'order in columns', 'order in collapsed group', 'status only', 'search only'])('exports the current automatic filter after a swap (%s)', async (timing) => {
     const { manager, table, selection, ticket, other, setTicketFilter, grouping, order } = await useTicketTable(true, OrderStatus.Prepared);
     manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
-    const collapsed = timing === 'order in collapsed group';
-    const orderOnly = timing.startsWith('order in');
+    const collapsed = timing === 'order in collapsed group' || timing === 'status only';
+    const orderOnly = timing.startsWith('order in') || timing.endsWith('only');
     if (orderOnly) {
-        table.setFilter({ ticketScanStatus: { $in: ['none'] }, status: { $eq: OrderStatus.Created } });
+        if (timing === 'search only') {
+            const renamed = order(2, OrderStatus.Prepared);
+            renamed.data.customer.firstName = 'Bob';
+            await new OrdersStore({ database: manager.database }).putAll([renamed]);
+            table.setSearchQuery('Anne');
+        } else if (timing === 'status only') {
+            table.setFilter({ status: { $eq: OrderStatus.Created } });
+        } else {
+            table.setFilter({ ticketScanStatus: { $in: ['none'] }, status: { $eq: OrderStatus.Created } });
+        }
         table.setSort([{ key: 'number', order: SortItemDirection.ASC }], collapsed ? grouping : null);
         if (collapsed) {
             table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
@@ -684,6 +693,10 @@ it.each(['before', 'during', 'unchanged', 'order in columns', 'order in collapse
     }
     if (timing === 'during') {
         await swap();
+    } else if (timing === 'search only') {
+        const renamed = order(1);
+        renamed.data.customer.firstName = 'Bob';
+        await new OrdersStore({ database: second.database }).putAll([renamed, order(2, OrderStatus.Prepared)]);
     } else if (orderOnly) {
         await new OrdersStore({ database: second.database }).putAll([order(1, OrderStatus.Prepared), order(2)]);
     }
@@ -747,6 +760,8 @@ it.each([
     { source: 'cancel', exclude: true, swap: false },
     { source: 'search', exclude: false, swap: false },
     { source: 'search', exclude: true, swap: false },
+    { source: 'status', exclude: false, swap: true },
+    { source: 'status', exclude: true, swap: true },
 ])('keeps the selected sheets and protects the next status action when a variant leaves the ticket filter ($source, exclude: $exclude, swap: $swap)', async ({ source, exclude, swap }) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
@@ -756,14 +771,16 @@ it.each([
     variant.data.cart.items = [CartItem.create({ product, productPrice: product.prices[0] })];
     const drink = Product.create({ name: 'Water' });
     plain.data.cart.items = [CartItem.create({ product: drink, productPrice: drink.prices[0] })];
-    await orders.putAll([variant, order(3), plain]);
+    await orders.putAll([variant, order(3, source === 'status' ? OrderStatus.Completed : OrderStatus.Created), plain]);
     const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
     const remaining = TicketPrivate.create({ orderId: '4', secret: 'ticket-4', index: 1, total: 1 });
     await new WebshopTicketsStore({ database: manager.database }).putAll([replacement, remaining]);
     if (source === 'search') {
         table.setSearchQuery('Anne');
     }
-    table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    table.setFilter(source === 'status'
+        ? { status: { $in: [OrderStatus.Created, OrderStatus.Prepared] } }
+        : { ticketScanStatus: { $in: ['none'] } });
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
@@ -805,12 +822,18 @@ it.each([
         changes.push(replacement.clone());
         changes[1].scannedAt = null;
     }
-    if (source === 'search') {
+    if (source === 'status' || source === 'search') {
         const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
         onTestFinished(() => second.closeDatabase());
-        const renamed = variant.clone();
-        renamed.data.customer.firstName = 'Bob';
-        await new OrdersStore({ database: second.database }).putAll([renamed]);
+        const updated = variant.clone();
+        const store = new OrdersStore({ database: second.database });
+        if (source === 'status') {
+            updated.status = OrderStatus.Completed;
+            await store.putAll([updated, order(3)]);
+        } else {
+            updated.data.customer.firstName = 'Bob';
+            await store.putAll([updated]);
+        }
     } else if (source === 'download' || source === 'cancel') {
         await new WebshopTicketsStore({ database: manager.database }).putAll(changes);
         await manager.tickets.eventBus.sendEvent('fetched', changes);
@@ -1177,9 +1200,9 @@ it('bounds exact empty group searches across 10,000 orders', { timeout: 30_000 }
     expect(visited + fetched + first.mock.calls.length).toBeLessThanOrEqual(20);
 });
 
-it.each(['external columns', 'external detail', 'external detail before', 'external 10,000', 'external 10,000 unscanned', 'local', 'external', 'retry', 'external retry', 'external visible', 'local then external', 'external then local', 'external then local filtered'])('updates the ticket sheet after scanning visible and hidden orders during column selection (%s)', { timeout: 60_000 }, async (mode) => {
+it.each(['legacy scans', 'mixed batch', 'external columns', 'external detail', 'external detail before', 'external 10,000', 'external 10,000 unscanned', 'local', 'external', 'retry', 'external retry', 'external visible', 'local then external', 'external then local', 'external then local filtered'])('updates the ticket sheet after scanning visible and hidden orders during column selection (%s)', { timeout: 60_000 }, async (mode) => {
     const filteredLarge = mode === 'external 10,000 unscanned';
-    const { manager, table, grouping, selection, ticket, other, orders, order } = await useTicketTable(true, filteredLarge ? OrderStatus.Created : OrderStatus.Prepared);
+    const { manager, table, grouping, selection, ticket, other, orders, order, request } = await useTicketTable(true, filteredLarge ? OrderStatus.Created : OrderStatus.Prepared);
     const large = filteredLarge || mode === 'external 10,000';
     if (large) {
         table.maxLimit = 500;
@@ -1265,6 +1288,8 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
     }));
     if (before) {
         await owner.tickets.putPatch(patches[0]);
+    } else if (mode === 'mixed batch') {
+        await manager.tickets.putPatches(patches);
     }
     await builder.getActions().find(action => action.icon === 'download')!.handle(selected);
     const root: ComponentWithProperties = present.mock.calls[0][0].components[0].properties.root;
@@ -1277,7 +1302,19 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
             ? column.id === 'secret'
             : column.id === 'scannedAt' || column.id === 'scannedBy';
     }
-    if (separate) {
+    if (mode === 'legacy scans') {
+        const db = await manager.database.get();
+        const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readwrite');
+        for (const patch of patches) {
+            transaction.objectStore(WebshopTicketPatchesStore.storeName).put(patch.encode({ version: Version - 1 }));
+        }
+        await manager.tickets.recoverLegacyScans(manager.syncSignal, async () => true);
+    } else if (mode === 'mixed batch') {
+        const missing = new SimpleErrors(new SimpleError({ code: 'ticket_not_found', field: ticket.id, message: 'Missing ticket' }));
+        request.mockRejectedValueOnce(missing);
+        vi.mocked(manager.tickets.trySavePatches).mockRestore();
+        await expect(manager.tickets.trySavePatches()).rejects.toBe(missing);
+    } else if (separate) {
         const writers = mode === 'local then external' ? [manager, owner] : [owner, manager];
         await writers[0].tickets.putPatch(patches[0]);
         await writers[1].tickets.putPatch(patches[1]);
@@ -1321,6 +1358,10 @@ it.each(['external columns', 'external detail', 'external detail before', 'exter
     }
     await dialog.properties.localExporter(workbook.getFilter());
     expect(close).toHaveBeenCalledOnce();
+    if (mode === 'mixed batch') {
+        expect(rows.mock.calls.slice(2).map(([, values]) => values.map(cell => cell.value))).toEqual([['', ''], [scannedAt, 'Scanner 2']]);
+        return;
+    }
     if (columns || detail) {
         expect.soft(rows.mock.calls.slice(2).map(([, values]) => values.map(cell => cell.value))).toEqual([[scannedAt, 'Scanner 1']]);
         if (before) {
