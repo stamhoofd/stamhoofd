@@ -31,7 +31,7 @@ test.each([
     [400, 35, 0],
     [351, 35, 0],
     [350, 30, 0],
-])('matches the legacy illustration of a list at a width of %i px', async (viewportWidth, size, space) => {
+])('has the size and position of the legacy illustration at %i px, without its margin', async (viewportWidth, size, legacyMargin) => {
     await page.viewport(viewportWidth, 600);
     const row = (left: () => unknown) => h(STListItem, { leftAlign: 'center' }, { left, default: () => 'Groepen' });
     const { container } = render(() => [
@@ -50,10 +50,10 @@ test.each([
     expect(image.getBoundingClientRect().top - list.getBoundingClientRect().top).toBe(legacyImage.getBoundingClientRect().top - legacy.getBoundingClientRect().top);
     expect(list.getBoundingClientRect().height).toBe(legacy.getBoundingClientRect().height);
 
-    // The text starts at the same place
+    // The row decides the room before the text, like for an icon or a thumbnail: the legacy margin is gone
     const textLeft = (element: Element) => element.querySelector('.middle')!.getBoundingClientRect().left;
-    expect(textLeft(list)).toBe(textLeft(legacy));
-    expect(textLeft(list) - image.getBoundingClientRect().left).toBe(size + space + 15);
+    expect(textLeft(list) - image.getBoundingClientRect().left).toBe(size + 15);
+    expect(textLeft(legacy) - textLeft(list)).toBe(legacyMargin);
 });
 
 test('has no margin, also inside a legacy illustration list', async () => {
@@ -66,5 +66,5 @@ test('has no margin, also inside a legacy illustration list', async () => {
 
     expect(getComputedStyle(legacyImage).marginRight).toBe('5px');
     expect(getComputedStyle(image).margin).toBe('0px');
-    expect(image.getBoundingClientRect().width).toBe(37);
+    expect(image.getBoundingClientRect().width).toBe(32);
 });
