@@ -35,6 +35,7 @@
         "@stamhoofd/browser-navigation": "workspace:*",
         "@simplewebauthn/browser": "13.3.0",
         "@stamhoofd/assets": "workspace:*",
+        "@stamhoofd/encryption": "workspace:*",
         "@stamhoofd/frontend-excel-export": "workspace:*",
         "@stamhoofd/frontend-i18n": "workspace:*",
         "@stamhoofd/frontend-pdf-builder": "workspace:*",

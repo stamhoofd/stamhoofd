@@ -42,6 +42,17 @@
             </STList>
         </template>
 
+        <template v-if="auth.hasFullAccess()">
+            <hr>
+            <STTitle :level="2">
+                {{ $t('Versleuteling') }}
+            </STTitle>
+
+            <STList>
+                <SecurityKeysListItem />
+            </STList>
+        </template>
+
         <hr>
         <h2>{{ $t('%NN') }}</h2>
 
@@ -389,6 +400,7 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import SecurityKeysListItem from '@stamhoofd/components/security-keys/SecurityKeysListItem.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { useTwoFactorEnabled } from '@stamhoofd/components/hooks/useTwoFactorEnabled.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -396,6 +408,7 @@ import { usePatchOrganization } from '@stamhoofd/components/organizations/usePat
 import { judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPrivateMetaData, PrivatePaymentConfiguration, Version } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import useIsStamhoofd from '../../../composables/useIsStamhoofd.ts';
