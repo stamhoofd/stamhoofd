@@ -43,7 +43,6 @@ const operationLabels: Record<string, string> = {
     'organization.period_groups': 'Load periods and groups',
     'organization.webshop_previews': 'Load webshop previews',
     'http.client.renderer': 'Call renderer',
-    'mysql.acquire': 'MySQL pool checkout',
     'queue.wait': 'Queue wait',
     'queue.execute': 'Queue execution',
     'pdf.render': 'Render PDF',
@@ -60,10 +59,8 @@ function operation(span: DevSpan) {
     if (isStatisticsJob(span)) return 'Sync platform statistics';
     if (span.name === 'http.server.request')
         return `${span.method ?? 'HTTP'} ${span.route ?? span.endpoint ?? '(route not recorded)'}`;
-    if (span.name === 'mysql.execute')
-        return ['SQL', (span.operation ?? 'statement').toUpperCase(), span.tables?.join(', ')]
-            .filter(Boolean)
-            .join(' ');
+    // Only queries have an operation. Their name holds the first table, so list the others too.
+    if (span.operation) return [`SQL ${span.name}`, ...(span.tables?.slice(1) ?? [])].join(', ');
     return Object.hasOwn(operationLabels, span.name) ? operationLabels[span.name] : span.name;
 }
 

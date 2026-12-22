@@ -286,7 +286,7 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
                 logger.emit({ severityNumber: SeverityNumber.INFO, body: 'private output' });
                 logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Migration diagnostic' });
                 logger.emit({ eventName: 'migration.progress', severityNumber: SeverityNumber.INFO, attributes: { elapsedMs: 30000 } });
-                trace.getTracer('test').startSpan('mysql.execute').end();
+                trace.getTracer('test').startSpan('SELECT payments').end();
                 if (${exitCode}) throw new TypeError('private failure');
             });
         `,
@@ -328,7 +328,7 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
     expect(logs).not.toContain('private');
     expect(traces).toContain('api-migrations');
     expect(traces).toContain('migration.run');
-    expect(traces).toContain('mysql.execute');
+    expect(traces).toContain('SELECT payments');
     expect(traces).not.toContain('private');
     const envelopes = requests.filter(({ path }) => path.startsWith('/api/123/envelope/'));
     expect(envelopes).toHaveLength(exitCode);

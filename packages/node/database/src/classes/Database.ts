@@ -1,13 +1,14 @@
 import { logs, SeverityNumber, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { errorDiagnostics, reportException, shouldReportError } from '@stamhoofd/common-errors';
 import { durationOptions, onApplicationMeter } from '@stamhoofd/node-application/metrics';
-import type { Histogram } from '@opentelemetry/api';
+import type { Histogram, Span } from '@opentelemetry/api';
 import fs from 'fs';
 import { AsyncLocalStorage } from 'async_hooks';
 import mysql from 'mysql2/promise';
 import { DatabasePoolMetrics } from './DatabasePoolMetrics.js';
 import type { PoolRole } from './DatabasePoolMetrics.js';
 import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
+import { describeQuery } from './describeQuery.js';
 
 const logger = logs.getLogger('@stamhoofd/node-database');
 const tracer = trace.getTracer('@stamhoofd/node-database');
@@ -34,6 +35,13 @@ type SelectOptions = {
 /** Reads structured table names lazily so unsampled queries skip metadata collection. */
 type TraceTables = () => readonly string[];
 type QueryOperation = 'select' | 'insert' | 'update' | 'delete' | 'statement';
+
+/** A MySQL or network error code, such as ER_LOCK_DEADLOCK. Unlike the message, it never contains values. */
+function errorCode(error: unknown): string | undefined {
+    if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
+        return /^[A-Z][A-Z0-9_]{1,63}$/.test(error.code) ? error.code : undefined;
+    }
+}
 
 export type PoolOptions = {
     debug?: boolean;
@@ -224,23 +232,26 @@ export class DatabaseInstance {
         return metrics.callerLease(connection);
     }
 
-    private acquireConnection(): Promise<mysql.PoolConnection> {
-        const pool = this.pool;
+    /** Measured with metrics only: a span for every checkout would drown out the queries in a trace. */
+    private async acquireConnection(): Promise<mysql.PoolConnection> {
         const metrics = this.poolMetrics;
-        return this.traceOperation(
-            'acquire',
-            async () => {
-                const finish = metrics.startPending();
-                try {
-                    return await pool.getConnection();
-                } finally {
-                    finish?.();
-                }
-            },
-            checkoutDuration,
-            undefined,
-            metrics.role,
-        );
+        const histogram = checkoutDuration;
+        const start = histogram ? performance.now() : 0;
+        const finish = metrics.startPending();
+        let outcome = 'success';
+        try {
+            return await this.pool.getConnection();
+        } catch (error) {
+            outcome = 'error';
+            if (error instanceof Error) {
+                // Point to the caller instead of mysql2, see traceOperation
+                Error.captureStackTrace(error);
+            }
+            throw error;
+        } finally {
+            finish?.();
+            histogram?.record(performance.now() - start, { outcome, pool_role: metrics.role });
+        }
     }
 
     /// Returns the connection of the transaction that is running in the current async context, if any.
@@ -454,49 +465,46 @@ export class DatabaseInstance {
     /// Without the trace option of mysql2 (see createPool), a mysql2 error has the stack of mysql2
     /// itself. Capturing it again here gives the stack of the code that called mysql2: async stack
     /// traces include the callers that are awaiting it.
-    /** Measures pool checkout or driver work without recording statement text or bound values. */
+    /**
+     * Measures driver work. The span is named after the operation and its first table, such as
+     * `SELECT payments`, and carries the query text without bound values or string literals.
+     */
     private async traceOperation<T>(
-        operation: QueryOperation | 'acquire' | 'begin' | 'commit' | 'rollback',
+        operation: QueryOperation | 'begin' | 'commit' | 'rollback',
         run: () => Promise<T>,
-        histogram?: Histogram,
-        traceTables?: TraceTables,
-        poolRole?: PoolRole,
+        query?: { sql: string; traceTables?: TraceTables; poolRole?: PoolRole },
     ): Promise<T> {
         try {
-            const acquire = operation === 'acquire';
             return await tracer.startActiveSpan(
-                acquire ? 'mysql.acquire' : 'mysql.execute',
+                operation.toUpperCase(),
                 {
                     kind: SpanKind.CLIENT,
                     attributes: { 'db.system.name': 'mysql', 'db.operation.name': operation },
                 },
                 async (span) => {
+                    if (query && span.isRecording()) {
+                        try {
+                            this.describeSpan(span, operation, query);
+                        } catch {
+                            // Optional trace metadata must not affect query execution.
+                        }
+                    }
+                    const histogram = query ? executionDuration : undefined;
                     const start = histogram ? performance.now() : 0;
                     let outcome = 'success';
                     try {
-                        if (traceTables && span.isRecording()) {
-                            try {
-                                const tables = traceTables();
-                                if (tables.length > 0) {
-                                    span.setAttribute('stamhoofd.db.tables', tables);
-                                }
-                            } catch {
-                                // Optional trace metadata must not affect query execution.
-                            }
-                        }
                         return await run();
                     } catch (error) {
                         outcome = 'error';
-                        span.setAttribute('error.type', acquire ? 'pool' : 'execution');
+                        span.setAttribute('error.type', errorCode(error) ?? 'execution');
                         span.setStatus({ code: SpanStatusCode.ERROR });
                         throw error;
                     } finally {
-                        histogram?.record(
-                            performance.now() - start,
-                            acquire
-                                ? { outcome, pool_role: poolRole }
-                                : { operation, outcome, pool_role: poolRole },
-                        );
+                        histogram?.record(performance.now() - start, {
+                            operation,
+                            outcome,
+                            pool_role: query?.poolRole,
+                        });
                         span.end();
                     }
                 },
@@ -507,6 +515,24 @@ export class DatabaseInstance {
             }
             throw error;
         }
+    }
+
+    private describeSpan(
+        span: Span,
+        operation: string,
+        { sql, traceTables }: { sql: string; traceTables?: TraceTables },
+    ) {
+        const { text, verb, table } = describeQuery(sql);
+        span.setAttribute('db.query.text', text);
+
+        const tables = traceTables?.() ?? [];
+        if (tables.length > 0) {
+            span.setAttribute('stamhoofd.db.tables', [...tables]);
+        }
+
+        // Not every query matches its method: SHOW and EXPLAIN also run through select()
+        const name = verb ?? operation.toUpperCase();
+        span.updateName([name, tables[0] ?? table].filter(Boolean).join(' '));
     }
 
     /**
@@ -524,13 +550,11 @@ export class DatabaseInstance {
         const connection = borrowed ?? (await this.acquireConnection());
         const finish = borrowed ? undefined : metrics.startCheckout();
         try {
-            return await this.traceOperation(
-                operation,
-                () => connection.query(options),
-                executionDuration,
+            return await this.traceOperation(operation, () => connection.query(options), {
+                sql: options.sql,
                 traceTables,
-                borrowed ? DatabasePoolMetrics.roleOf(connection) : metrics.role,
-            );
+                poolRole: borrowed ? DatabasePoolMetrics.roleOf(connection) : metrics.role,
+            });
         } finally {
             if (!borrowed) {
                 try {

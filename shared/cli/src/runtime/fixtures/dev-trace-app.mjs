@@ -41,7 +41,7 @@ export default {
                 },
                 parent,
                 async (root) => {
-                    await tracer.startActiveSpan('mysql.execute', async (span) => {
+                    await tracer.startActiveSpan('SELECT invoices', async (span) => {
                         span.setAttribute('db.operation.name', 'SELECT');
                         span.setAttribute('stamhoofd.db.tables', ['invoices']);
                         span.setAttribute('db.query.text', 'private-query');

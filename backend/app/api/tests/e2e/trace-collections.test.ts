@@ -11,18 +11,18 @@ import {
 } from '@stamhoofd/node-sql';
 import { expect, it } from 'vitest';
 
-it('records structured table names on builder execution spans', async () => {
-    const spans: { name: string; traceId: string; tables: unknown }[] = [];
+it('records table names and the query text without values on query spans', async () => {
+    const spans: { name: string; traceId: string; tables: unknown; text: unknown }[] = [];
     const runtime = initializeTelemetry('sql-collections-test', {
         traces: () => ({
             /** Captures completed spans only. */
             onStart() {},
-            /** Snapshots table attributes and trace IDs so the test can distinguish checkout from execution. */
             onEnd(span) {
                 spans.push({
                     name: span.name,
                     traceId: span.spanContext().traceId,
                     tables: span.attributes['stamhoofd.db.tables'],
+                    text: span.attributes['db.query.text'],
                 });
             },
             /** Nothing is buffered: completed spans are recorded synchronously. */
@@ -107,11 +107,16 @@ it('records structured table names on builder execution spans', async () => {
                         const own = spans.filter(
                             (span) => span.traceId === caller.spanContext().traceId,
                         );
-                        expect(
-                            own
-                                .filter((span) => span.name === 'mysql.execute')
-                                .map((span) => span.tables),
-                        ).toEqual([
+                        expect(own.map((span) => span.name)).toEqual([
+                            `SELECT ${model.table}`,
+                            'SELECT invoices',
+                            'SELECT invoices',
+                            'SELECT invoices',
+                            'SELECT invoices',
+                            'SELECT information_schema.TABLES',
+                            'SELECT missing_trace_test_table',
+                        ]);
+                        expect(own.map((span) => span.tables)).toEqual([
                             [model.table],
                             ['invoices'],
                             ['invoices', 'users'],
@@ -122,12 +127,8 @@ it('records structured table names on builder execution spans', async () => {
                             ['information_schema.TABLES'],
                             ['missing_trace_test_table'],
                         ]);
-                        expect(
-                            own
-                                .filter((span) => span.name === 'mysql.acquire')
-                                .map((span) => span.tables),
-                        ).toEqual(Array.from({ length: 7 }));
-                        expect(JSON.stringify(own)).not.toContain('canary');
+                        expect(own[4].text).toBe('SELECT ? AS canary_column FROM invoices');
+                        expect(JSON.stringify(own)).not.toContain('canary_bind');
                     } finally {
                         caller.end();
                     }
