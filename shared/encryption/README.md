@@ -27,6 +27,8 @@ import {
 const prfSalt = generatePrfSalt();
 const stored = await createKeyPair(prfOutput, EncryptionAlgorithm.P521HkdfSha512Aes256Gcm);
 // The server stores prfSalt and stored: { algorithm, publicKey, encryptedPrivateKey }.
+// It first checks the public key with validatePublicKey(publicKey, algorithm), so a broken key
+// cannot make every later encryption for its level fail.
 
 // 2. Encrypt (browser or server), for every active public key of the level.
 const { ciphertext, wrappedKeys } = await encryptItem({

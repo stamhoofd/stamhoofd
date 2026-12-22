@@ -2,6 +2,7 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
+import { EncryptionError, validatePublicKey } from '@stamhoofd/encryption';
 import {
     EncryptionKey,
     WebauthnChallenge,
@@ -73,6 +74,7 @@ export class AddEncryptionKeyEndpoint extends Endpoint<Params, Query, Body, Resp
         // Validate before the challenge is consumed, so a typo does not cost a new touch
         const name = request.body.name.trim();
         this.validate(request.body, name);
+        await this.validatePublicKey(request.body);
 
         const challenge = await WebauthnChallenge.consumeForUser(
             user.id,
@@ -153,6 +155,26 @@ export class AddEncryptionKeyEndpoint extends Endpoint<Params, Query, Body, Resp
 
         const [struct] = await EncryptionKeyService.getStructures([key]);
         return new Response(struct);
+    }
+
+    /**
+     * A public key that cannot be encrypted for would break every later encryption for the
+     * level. Whether it belongs to the encrypted private key cannot be checked here: only the
+     * security key can open that.
+     */
+    private async validatePublicKey(body: AddEncryptionKeyRequest) {
+        try {
+            await validatePublicKey(body.publicKey, body.algorithm);
+        } catch (error) {
+            if (error instanceof EncryptionError) {
+                throw invalidField(
+                    error.code === 'unsupported_algorithm' ? 'algorithm' : 'publicKey',
+                    error.message,
+                    $t('De beveiligingssleutel is ongeldig. Probeer opnieuw.'),
+                );
+            }
+            throw error;
+        }
     }
 
     private validate(body: AddEncryptionKeyRequest, name: string) {
