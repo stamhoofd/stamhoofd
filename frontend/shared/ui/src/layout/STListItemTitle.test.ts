@@ -1,0 +1,133 @@
+import '../../.storybook/preview.scss';
+import { expect, test } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { page } from 'vitest/browser';
+import { h } from 'vue';
+import type { VNode } from 'vue';
+import STSecondaryText from '../typography/STSecondaryText.vue';
+import STListItem from './STListItem.vue';
+import STListItemTitle from './STListItemTitle.vue';
+
+/** Legacy markup of the text of a row, as views write it today. */
+function legacyText(description: string) {
+    return [
+        h('p', { class: 'style-title-prefix-list' }, 'Groep'),
+        h('h3', { class: 'style-title-list' }, 'Kapoenen'),
+        h('p', { class: 'style-description-small' }, description),
+    ];
+}
+
+/** Every row in its own container, so each one is the last row and has no divider. */
+function rows(items: VNode[]) {
+    return items.map(item => h('div', null, [item]));
+}
+
+test('renders the markup and classes of the legacy title, so existing styles keep working', () => {
+    const { container } = render(STListItemTitle, { props: { title: 'Kapoenen', prefix: 'Groep' } });
+
+    const prefix = container.querySelector('p.style-title-prefix-list')!;
+    expect(prefix.textContent?.trim()).toBe('Groep');
+    const title = prefix.nextElementSibling!;
+    expect(title.tagName).toBe('H3');
+    expect(title.classList.contains('style-title-list')).toBe(true);
+    expect(title.textContent?.trim()).toBe('Kapoenen');
+});
+
+test('renders no prefix, suffix or modifier classes when they are not set', () => {
+    const { container } = render(STListItemTitle, { props: { title: 'Kapoenen' } });
+
+    expect(container.querySelector('.style-title-prefix-list, .title-suffix')).toBeNull();
+    expect(container.querySelector('h3')!.className).toBe('style-title-list st-list-item-title');
+});
+
+test('uses the heading level, and passes attributes to the heading', () => {
+    const { container } = render(STListItemTitle, { props: { title: 'Kapoenen', prefix: 'Groep', level: 2 }, attrs: { 'data-testid': 'group-title' } });
+
+    expect(container.querySelector('h2')?.getAttribute('data-testid')).toBe('group-title');
+    expect(container.querySelector('p')?.hasAttribute('data-testid')).toBe(false);
+});
+
+test.each([
+    [{ size: 'large' }, 'larger'],
+    [{ bold: true }, 'bolder'],
+] as const)('maps %o to the legacy class %s', (props, className) => {
+    const { container } = render(STListItemTitle, { props: { title: 'Kapoenen', ...props } });
+    const title = container.querySelector('h3')!;
+    const plain = document.createElement('h3');
+    plain.className = 'style-title-list';
+    const legacy = document.createElement('h3');
+    legacy.className = 'style-title-list ' + className;
+    container.append(plain, legacy);
+
+    expect(title.classList.contains(className)).toBe(true);
+    expect(getComputedStyle(title).fontSize).toBe(getComputedStyle(legacy).fontSize);
+    expect(getComputedStyle(title).fontWeight).toBe(getComputedStyle(legacy).fontWeight);
+    expect([getComputedStyle(title).fontSize, getComputedStyle(title).fontWeight]).not.toEqual([getComputedStyle(plain).fontSize, getComputedStyle(plain).fontWeight]);
+});
+
+test('shows the suffix after the title in secondary text, with a gap', () => {
+    const { container } = render(STListItemTitle, { props: { title: 'Kapoenen', suffix: '2026-2027' } });
+    const title = container.querySelector('h3')!;
+    const suffix = title.querySelector('.title-suffix')!;
+
+    expect(suffix.textContent).toBe('2026-2027');
+    expect(getComputedStyle(suffix).fontSize).toBe('13px');
+    const text = document.createRange();
+    text.selectNodeContents([...title.childNodes].find(node => node.textContent === 'Kapoenen')!);
+    expect(suffix.getBoundingClientRect().left - text.getBoundingClientRect().right).toBeCloseTo(5, 0);
+});
+
+test('keeps a tag in the suffix slot next to a title that wraps', () => {
+    const { container } = render(STListItemTitle, {
+        props: { title: 'Een lange naam voor een leeftijdsgroep op een smal scherm' },
+        slots: { suffix: () => h('span', { class: 'tag', style: 'flex-shrink: 0' }, 'Standaard') },
+    });
+    container.style.width = '220px';
+    const title = container.querySelector('h3')!;
+    const text = title.querySelector(':scope > span:first-child')!.getBoundingClientRect();
+    const tag = title.querySelector('.tag')!.getBoundingClientRect();
+
+    expect(title.querySelector('.title-suffix')).toBeNull();
+    expect(text.height).toBeGreaterThan(30);
+    expect(tag.left - text.right).toBeCloseTo(7, 0);
+    expect(tag.right).toBeLessThanOrEqual(container.getBoundingClientRect().right);
+    // Centered on the wrapped title
+    expect(tag.top + tag.height / 2).toBeCloseTo(text.top + text.height / 2, 0);
+});
+
+test.each([
+    ['medium', 320],
+    ['large', 800],
+    ['large', 320],
+] as const)('leaves the same space above an STSecondaryText as the legacy markup above a description (%s, %i px)', async (size, width) => {
+    await page.viewport(width, 600);
+    const { container } = render(() => rows([
+        h(STListItem, null, { default: () => [h(STListItemTitle, { title: 'Kapoenen', prefix: 'Groep', size }), h(STSecondaryText, { label: '6 - 8 jaar' })] }),
+        h(STListItem, null, { default: () => [
+            h('p', { class: 'style-title-prefix-list' }, 'Groep'),
+            h('h3', { class: ['style-title-list', { larger: size === 'large' }] }, 'Kapoenen'),
+            h('p', { class: 'style-description-small' }, '6 - 8 jaar'),
+        ] }),
+    ]));
+
+    const [row, legacy] = container.querySelectorAll('.st-list-item');
+    expect(row.getBoundingClientRect().height).toBeGreaterThan(40);
+    expect(row.getBoundingClientRect().height).toBe(legacy.getBoundingClientRect().height);
+    const description = row.querySelector('.st-secondary-text')!.getBoundingClientRect();
+    const legacyDescription = legacy.querySelector('.style-description-small')!;
+    const legacyRow = legacy.getBoundingClientRect();
+    expect(description.bottom - row.getBoundingClientRect().top).toBe(legacyDescription.getBoundingClientRect().bottom - legacyRow.top);
+});
+
+test('adds no extra space above a legacy description, or below a title without description', () => {
+    const { container } = render(() => rows([
+        h(STListItem, null, { default: () => [h(STListItemTitle, { title: 'Kapoenen', prefix: 'Groep' }), h('p', { class: 'style-description-small' }, '6 - 8 jaar')] }),
+        h(STListItem, null, { default: () => legacyText('6 - 8 jaar') }),
+        h(STListItem, null, { default: () => h(STListItemTitle, { title: 'Kapoenen' }) }),
+        h(STListItem, null, { default: () => h('h3', { class: 'style-title-list' }, 'Kapoenen') }),
+    ]));
+    const [mixed, legacy, titleOnly, legacyTitleOnly] = [...container.querySelectorAll('.st-list-item')].map(row => row.getBoundingClientRect().height);
+
+    expect(mixed).toBe(legacy);
+    expect(titleOnly).toBe(legacyTitleOnly);
+});
