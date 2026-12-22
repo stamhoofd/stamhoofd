@@ -46,14 +46,20 @@ it('blames the running query when a lost connection also fails the waiting ones'
             code: 'PROTOCOL_CONNECTION_LOST',
         });
         vi.spyOn(connection, 'query').mockRejectedValue(lost);
-        const runFirst = () => Database.statement('SELECT 1 FROM running', [], connection);
-        const runSecond = () => Database.statement('SELECT 1 FROM waiting', [], connection);
+        const runFirst = async () => {
+            await Database.statement('SELECT 1 FROM running', [], connection);
+        };
+        const runSecond = async () => {
+            await Database.statement('SELECT 1 FROM waiting', [], connection);
+        };
         const results = await Promise.allSettled([runFirst(), runSecond()]);
         expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected']);
 
         const payload = await report(lost);
         expect(payload).toContain('Connection lost: SELECT 1 FROM running');
         expect(payload).not.toContain('waiting');
+        expect(lost.stack).toContain('runFirst');
+        expect(lost.stack).not.toContain('runSecond');
     } finally {
         vi.restoreAllMocks();
         connection.release();
