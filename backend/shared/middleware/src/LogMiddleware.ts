@@ -71,7 +71,8 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         current.routine = isRoutineRefusal(error);
         if (isSimpleError(error) || isSimpleErrors(error)) {
             const first = isSimpleError(error) ? error : error.errors[0];
-            current.failure = { code: first?.code, field: first?.field };
+            // The field can hold keys from the request, so the logged copy is kept short.
+            current.failure = { code: first?.code, field: first?.field?.slice(0, 200) };
         } else {
             current.failure = errorDiagnostics(error);
         }

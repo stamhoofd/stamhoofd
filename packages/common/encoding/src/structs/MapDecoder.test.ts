@@ -428,15 +428,17 @@ describe('MapDecoder', () => {
         };
 
         // The key of a map comes from the decoded data.
-        const long = decode({ ['k'.repeat(500)]: { color: 1, name: 'cat' } });
-        expect(long).toHaveLength(200);
+        const long = decode({ ['k'.repeat(5000)]: { color: 1, name: 'cat' } });
+        expect(long).toHaveLength(2000);
         expect(long?.startsWith('friends.kkk')).toBe(true);
 
-        // A normal path is kept as it is.
+        // A normal path is kept as it is, also with long keys.
         expect(decode({ felix: { color: 1, name: 'cat' } })).toBe('friends.felix.color');
+        const uuids = 'a2b0c8d4-3f1e-4b6a-9c7d-5e8f0a1b2c3d.'.repeat(10) + 'x';
+        expect(decode({ [uuids]: { color: 1, name: 'cat' } })).toBe(`friends.${uuids}.color`);
 
         let path: string | undefined;
-        for (let depth = 0; depth < 50; depth++) path = addPropertyField(path, 'a');
-        expect(path?.split('.')).toHaveLength(20);
+        for (let depth = 0; depth < 150; depth++) path = addPropertyField(path, 'a');
+        expect(path?.split('.')).toHaveLength(100);
     });
 });

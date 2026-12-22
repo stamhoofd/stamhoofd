@@ -12,11 +12,11 @@ import { DecodedType, Decoder } from './Decoder.js';
 import { EncodeContext } from './EncodeContext.js';
 
 /**
- * A field path is sent back in errors and written to logs, and its parts can come from the
- * decoded data, for example the keys of a map. So its length and depth are limited.
+ * A field path is sent back in errors, and its parts can come from the decoded data, for
+ * example the keys of a map. The limits are far above any real path and only stop abuse.
  */
-const maxFieldLength = 200;
-const maxFieldDepth = 20;
+const maxFieldLength = 2000;
+const maxFieldDepth = 100;
 
 /** Adds a part to a field path. A path that is at its limit is returned unchanged. */
 function addFieldPart(field: string | undefined, part: string): string {

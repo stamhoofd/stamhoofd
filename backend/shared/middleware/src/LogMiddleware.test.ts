@@ -205,6 +205,14 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
                     statusCode: 400,
                 });
             }
+            if (request.url === '/long-field') {
+                throw new SimpleError({
+                    code: 'invalid_field',
+                    message: 'Invalid',
+                    field: 'f'.repeat(500),
+                    statusCode: 400,
+                });
+            }
             if (request.url === '/expired') {
                 throw new SimpleError({
                     code: 'expired_access_token',
@@ -223,7 +231,8 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
         expect((await fetch(`${url}/ok`)).status).toBe(200);
         expect((await fetch(`${url}/refused`)).status).toBe(400);
         expect((await fetch(`${url}/expired`)).status).toBe(401);
-        await expect.poll(() => emit.mock.calls.length).toBe(2);
+        expect((await fetch(`${url}/long-field`)).status).toBe(400);
+        await expect.poll(() => emit.mock.calls.length).toBe(3);
         expect(emit.mock.calls.map(([record]) => record)).toMatchObject([
             {
                 eventName: 'http.request.failed',
@@ -242,6 +251,7 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
                     code: 'expired_access_token',
                 },
             },
+            { attributes: { field: 'f'.repeat(200) } },
         ]);
         // Messages can hold user data, so only the code and field are logged.
         expect(JSON.stringify(emit.mock.calls)).not.toContain('private-');
