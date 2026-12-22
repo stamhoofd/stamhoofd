@@ -291,7 +291,7 @@ test('PrefixInput and SuffixInput retain attributes and emit focus state', async
 
 test('RadioGroup, STInputBox, and SegmentedControl preserve slots and selection', async () => {
     renderInput(RadioGroup, {}, { default: '<span>Choices</span>' });
-    expect(document.querySelector('.radio-group')?.textContent).toContain('Choices');
+    expect(document.querySelector('.st-radio-group')?.textContent).toContain('Choices');
 
     const inputBox = renderInput(STInputBox, { title: 'Titel', indent: true }, {
         default: '<input>',
