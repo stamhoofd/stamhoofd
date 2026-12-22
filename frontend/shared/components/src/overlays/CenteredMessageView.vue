@@ -66,7 +66,7 @@ const isChecked = ref(false);
 let focusTimer: number;
 
 function isDisabled(button: CenteredMessageButton) {
-    return isClosing.value || button.disabled || (button.requireAcceptCheckbox && !isChecked.value);
+    return button.disabled || (button.requireAcceptCheckbox && !isChecked.value);
 }
 
 onBeforeUnmount(() => {
@@ -96,6 +96,10 @@ function onClickOutside() {
 }
 
 async function onClickButton(button: CenteredMessageButton) {
+    // Not part of isDisabled: a link would lose its href before the browser follows it
+    if (isClosing.value) {
+        return;
+    }
     if (isDisabled(button) || button.loading || isWaiting(button.availableAt)) {
         return;
     }
