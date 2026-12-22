@@ -94,6 +94,7 @@ export function useTableSelection<Value extends TableListable>(
     // Only a new choice or query should detach that check from the current selection.
     let selectionRevision = 0;
     let resolvedIds: ReadonlySet<string> | undefined;
+    let awaitingSelectionPage = false;
     // A sync can replace the entire page while the filter and exclusions stay the same.
     let exclusionPage: (() => Promise<boolean>) | undefined;
     watch(() => props.tableObjectFetcher.staleSelectionGeneration, () => {
@@ -124,6 +125,11 @@ export function useTableSelection<Value extends TableListable>(
         retainedSortPage = props.tableObjectFetcher.selectionVersionCheck;
     }, { flush: 'sync' });
     watch(() => props.tableObjectFetcher.groupCountGeneration, () => {
+        if (awaitingSelectionPage && !resolvedIds && !exclusionPage) {
+            // Recovery interrupted the only page that could confirm this count.
+            staleExclusions.value = true;
+        }
+        awaitingSelectionPage = false;
         beforeRefresh = undefined;
         const validate = props.tableObjectFetcher.selectionVersionCheck;
         if (validate && markedRowsAreSelected.value && markedRows.size) {
@@ -137,6 +143,7 @@ export function useTableSelection<Value extends TableListable>(
         selectionRevision++;
         exclusionPage = undefined;
         resolvedIds = undefined;
+        awaitingSelectionPage = false;
         if (!markedRowsAreSelected.value && markedRows.size && !lastExclusion.value) {
             marksOutsideFilter.value = null;
         }
@@ -519,22 +526,44 @@ export function useTableSelection<Value extends TableListable>(
         && (marksOutsideFilter.value !== null || matchingMarkedRows.value !== null));
 
     let pendingMenu: AbortController | undefined;
+    function rememberAllMatches() {
+        const table = props.tableObjectFetcher;
+        if (table.objectFetcher.preserveExplicitSelection !== 'local') {
+            return;
+        }
+        // The count can supply the original ticket matches before the first page is validated.
+        exclusionPage ??= table.selectionVersionCheck;
+        awaitingSelectionPage = false;
+        if (resolvedIds || !table.totalFilteredCount) {
+            return;
+        }
+        const cached = table.objectFetcher.getCachedSelectionIds?.(table.loadSignal);
+        if (cached && cached.size === table.totalFilteredCount) {
+            resolvedIds = cached;
+        } else if (exclusionPage && values.value.length === table.totalFilteredCount) {
+            resolvedIds = new Set(values.value.map(row => row.id));
+        } else if (!exclusionPage) {
+            awaitingSelectionPage = true;
+        }
+    }
+
+    watch([() => props.tableObjectFetcher.selectionVersionCheck, () => props.tableObjectFetcher.totalFilteredCount], () => {
+        // A new query keeps select-all but needs its own baseline before the next sync.
+        if (!markedRowsAreSelected.value && !markedRows.size && !staleExclusions.value && !countController.value && !exclusionPage) {
+            rememberAllMatches();
+        }
+    });
+
     function setAllSelected(selected: boolean) {
         if (supportsGrouping?.value || grouped.value) {
             resetRange();
         }
-        const table = props.tableObjectFetcher;
-        exclusionPage = selected && table.objectFetcher.preserveExplicitSelection === 'local' ? table.selectionVersionCheck : undefined;
+        exclusionPage = undefined;
+        awaitingSelectionPage = false;
         selectionRevision++;
         resolvedIds = undefined;
-        if (exclusionPage) {
-            // A scan can remove a match without replacing it. Reuse IDs already known at selection time.
-            const cached = table.objectFetcher.getCachedSelectionIds?.(table.loadSignal);
-            if (cached && cached.size === table.totalFilteredCount) {
-                resolvedIds = cached;
-            } else if (values.value.length === table.totalFilteredCount) {
-                resolvedIds = new Set(values.value.map(row => row.id));
-            }
+        if (selected) {
+            rememberAllMatches();
         }
         staleExclusions.value = false;
         resetMarkedCount();

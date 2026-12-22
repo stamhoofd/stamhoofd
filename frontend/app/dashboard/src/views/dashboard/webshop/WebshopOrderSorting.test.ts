@@ -971,6 +971,15 @@ describe('Local webshop order sorting', () => {
             if (step === 'during menu') {
                 expect(await opening).toBeUndefined();
                 expect(reset).toHaveBeenCalledOnce();
+                await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
+                const recovery = (await selection.buildMenuSelection())!;
+                expect(recovery.actions?.map(action => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+                const change = new InMemoryTableAction<PrivateOrderWithTickets>({ allowAutoSelectAll: false, handler: vi.fn() });
+                await change.handle(recovery.selection);
+                expect(change.handler).not.toHaveBeenCalled();
+                await recovery.actions![0].handle(recovery.selection);
+                await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
+                selection.isAllSelected.value = true;
             }
             await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
             await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);

@@ -95,7 +95,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
 
         const filter = getOrderQueryFilter(selection.filter);
         const needsTickets = filterNeedsTickets(filter);
-        const matches = filter && (needsTickets || this.allowAutoSelectAll) ? compileOrderFilter(filter) : null;
+        const matches = filter ? compileOrderFilter(filter) : null;
         // Local scans update visible rows in place, but can miss a hidden order from an earlier page.
         const { tickets, syncSignal } = webshopManager;
         const db = await webshopManager.database.get();

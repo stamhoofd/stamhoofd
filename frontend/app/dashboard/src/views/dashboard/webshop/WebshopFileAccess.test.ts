@@ -49,8 +49,8 @@ test.each(['PDF', 'Excel'])('checks access before saving a real %s file after ge
             ready.mockRestore();
             abort.mockRestore();
         });
-        const filter = getSelectableWorkbook(webshop, [order], organization).getFilter();
-        await expect(exportOrdersToExcel({ webshop, orders: [order], organization, filter, assertAccess })).rejects.toMatchObject({ code: 'permission_denied' });
+        const { workbook, sheets } = getSelectableWorkbook(webshop, [order], organization);
+        await expect(exportOrdersToExcel({ webshop, orders: [order], sheets, filter: workbook.getFilter(), assertAccess })).rejects.toMatchObject({ code: 'permission_denied' });
         expect(abort).toHaveBeenCalledOnce();
     }
     expect(save).not.toHaveBeenCalled();

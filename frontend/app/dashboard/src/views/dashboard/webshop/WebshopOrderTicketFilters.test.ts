@@ -68,8 +68,9 @@ it.each([false, true])('checks a local scan on an earlier hidden bulk page befor
     expect(!!(await manager.tickets.get(ticket.secret))?.scannedAt).toBe(!undo);
 });
 
-it.each([false, true])('checks hidden orders before scanning tickets across pages (deleted: %s)', async (deleted) => {
-    const { manager, table, grouping, fetcher, selection, ticket, other } = await useTicketTable();
+it.each(['unchanged', 'deleted', 'canceled'])('checks hidden orders before scanning tickets across pages (%s)', async (change) => {
+    const { manager, table, grouping, fetcher, selection, ticket, other, order } = await useTicketTable();
+    table.setFilter({ status: { $eq: OrderStatus.Created } });
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
@@ -92,8 +93,13 @@ it.each([false, true])('checks hidden orders before scanning tickets across page
         const page = await fetch(request, options);
         if (options?.bulk) {
             pages.push(page.results.map(order => order.id));
-            if (deleted && pages.length === 1) {
-                await new OrdersStore({ database: second.database }).delete('1');
+            if (pages.length === 1) {
+                const store = new OrdersStore({ database: second.database });
+                if (change === 'deleted') {
+                    await store.delete('1');
+                } else if (change === 'canceled') {
+                    await store.putAll([order(1, OrderStatus.Canceled)]);
+                }
             }
         }
         return page;
@@ -103,12 +109,12 @@ it.each([false, true])('checks hidden orders before scanning tickets across page
         webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
     });
     const action = builder.getTicketStatusActions()[0].handle(menu.selection);
-    if (deleted) {
+    if (change === 'deleted') {
         await expect(action).rejects.toMatchObject({ code: 'ticket_selection_changed' });
         expect(patches).not.toHaveBeenCalled();
     } else {
         await action;
-        expect(patches.mock.calls[0][0].map(patch => patch.secret)).toEqual([ticket.secret, other.secret]);
+        expect(patches.mock.calls[0][0].map(patch => patch.secret)).toEqual(change === 'canceled' ? [other.secret] : [ticket.secret, other.secret]);
     }
     expect(pages.slice(0, 2)).toEqual([['1'], ['2']]);
 });
@@ -511,12 +517,27 @@ it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].ma
     }
 });
 
-it.each([true, false].flatMap(exclude => [false, true].map(swap => ({ exclude, swap }))))('checks hidden exclusions after a ticket sync while collapsing offline (exclude: $exclude, swap: $swap)', async ({ exclude, swap }) => {
+it.each([false, true].flatMap(swap => [
+    { exclude: true, changeFilter: false, swap },
+    { exclude: false, changeFilter: false, swap },
+    { exclude: false, changeFilter: true, swap },
+]))('checks hidden exclusions after a ticket sync while collapsing offline (exclude: $exclude, change filter: $changeFilter, swap: $swap)', async ({ exclude, changeFilter, swap }) => {
     const { manager, table, orders, order, grouping, selection, ticket, sync, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
     const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
     const tickets = new WebshopTicketsStore({ database: manager.database });
     await orders.putAll([order(3)]);
     await tickets.putAll([replacement]);
+    if (changeFilter) {
+        table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+        table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 9);
+        await expect.poll(() => table.totalFilteredCount).toBe(3);
+        await expect.poll(() => table.fetchingData).toBe(false);
+        selection.isAllSelected.value = true;
+        fetcher.reset();
+        sync.mockClear();
+    }
     sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
     table.setFilter({ ticketScanStatus: { $in: ['none'] } });
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
@@ -528,7 +549,9 @@ it.each([true, false].flatMap(exclude => [false, true].map(swap => ({ exclude, s
     await expect.poll(() => table.totalFilteredCount).toBe(2);
     await expect.poll(() => table.fetchingData).toBe(false);
     expect(fetcher.isOffline).toBe(true);
-    selection.isAllSelected.value = true;
+    if (!changeFilter) {
+        selection.isAllSelected.value = true;
+    }
     if (exclude) {
         const excluded = new VisibleRow<PrivateOrderWithTickets>();
         excluded.currentIndex = 0;
@@ -1739,14 +1762,23 @@ it('does not reopen the database for a group without a ticket filter after closi
     expect(open).not.toHaveBeenCalled();
 });
 
-it('blocks cancellation while two hidden matches have counts but no first page version', async () => {
+it.each([false, true].flatMap(swap => [
+    { grouped: true, cached: true, swap },
+    { grouped: true, cached: false, swap },
+    { grouped: false, cached: false, swap },
+]))('blocks cancellation while two matches have counts but no first page version (grouped: $grouped, cached: $cached, swap: $swap)', async ({ grouped, cached, swap }) => {
     const { table, manager, fetcher, selection, setTicketFilter, ticket, order, orders } = await useTicketTable(true, OrderStatus.Prepared);
+    if (!cached) {
+        vi.spyOn(fetcher, 'getCachedSelectionIds').mockReturnValue(undefined);
+    }
     const tickets = new WebshopTicketsStore({ database: manager.database });
     const extra = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
     await orders.putAll([order(3)]);
     await tickets.putAll([extra]);
-    setTicketFilter('none');
-    table.setCollapsedFilter({ $not: { status: { $in: [OrderStatus.Prepared, OrderStatus.Created] } } });
+    setTicketFilter('none', grouped);
+    if (grouped) {
+        table.setCollapsedFilter({ $not: { status: { $in: [OrderStatus.Prepared, OrderStatus.Created] } } });
+    }
     const delayed = pause();
     const pageReady = pause();
     const fetch = fetcher.fetch.bind(fetcher);
@@ -1760,19 +1792,35 @@ it('blocks cancellation while two hidden matches have counts but no first page v
     try {
         await pageReady.pending;
         await expect.poll(() => table.totalFilteredCount).toBe(2);
-        await expect.poll(() => table.visibleCount).toBe(0);
+        await expect.poll(() => table.visibleCount).toBe(grouped ? 0 : 2);
         expect(table.firstPageVersionCheck).toBeUndefined();
         selection.isAllSelected.value = true;
         const menu = await selection.buildMenuSelection();
         expect(menu?.selection.markedRowsAreSelected).toBe(false);
-        const first = ticket.clone();
-        first.scannedAt = new Date();
-        extra.scannedAt = null;
-        await tickets.putAll([first, extra]);
+        if (swap) {
+            const first = ticket.clone();
+            first.scannedAt = new Date();
+            extra.scannedAt = null;
+            await tickets.putAll([first, extra]);
+        }
         const cancel = new InMemoryTableAction<PrivateOrderWithTickets>({ allowAutoSelectAll: false, destructive: true, handler: vi.fn() });
         expect.soft(cancel.isDisabled(true, menu!.selection)).toBe(true);
         await cancel.handle(menu!.selection);
         expect(cancel.handler).not.toHaveBeenCalled();
+
+        delayed.resume();
+        await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
+        await expect.poll(() => table.fetchingData).toBe(false);
+        await expect.poll(() => table.totalFilteredCount).toBe(2);
+        const reopened = (await selection.buildMenuSelection())!;
+        await cancel.handle(reopened.selection);
+        if (swap) {
+            expect(cancel.handler).not.toHaveBeenCalled();
+            expect(reopened.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+        } else {
+            expect(cancel.handler).toHaveBeenCalledOnce();
+            expect(vi.mocked(cancel.handler).mock.calls[0][0].map(item => item.id)).toEqual(['1', '2']);
+        }
     } finally {
         delayed.resume();
     }
