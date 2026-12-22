@@ -1,4 +1,4 @@
-import { EmergencyContact, PropertyFilter } from '@stamhoofd/structures';
+import { EmergencyContact, Parent, PropertyFilter } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import STErrorsDefault from '../../../errors/STErrorsDefault.vue';
@@ -9,8 +9,8 @@ import EditEmergencyContactView from './EditEmergencyContactView.vue';
 
 const parentWarning = 'Voeg geen ouders toe als noodcontactpersoon';
 
-function renderView({ parentsEnabled }: { parentsEnabled: boolean }) {
-    const { member, organization } = createTaxCertificateMember({ taxCertificates: false });
+function renderView({ parentsEnabled, parents }: { parentsEnabled: boolean; parents?: Parent[] }) {
+    const { member, organization } = createTaxCertificateMember({ taxCertificates: false, parents });
     organization.meta.recordsConfiguration.parents = parentsEnabled ? PropertyFilter.createDefault() : null;
 
     render(EditEmergencyContactView, {
@@ -60,4 +60,11 @@ test('suggests the parents when they are not asked separately', () => {
 
     expect(document.body.textContent).not.toContain(parentWarning);
     expect(suggestedRelations()).toEqual(expect.arrayContaining(['Vader', 'Moeder', 'Ouder', 'Buurvrouw']));
+});
+
+test('does not suggest the parents when the member already has parents', () => {
+    renderView({ parentsEnabled: false, parents: [Parent.create({ firstName: 'An', lastName: 'Peeters' })] });
+
+    expect(suggestedRelations()).toContain('Buurvrouw');
+    expect(suggestedRelations()).not.toContain('Moeder');
 });
