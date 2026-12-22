@@ -5,8 +5,11 @@ import { Version } from './Version.js';
 
 // Read from the field itself: the release rewrites `...NextVersion` into a fixed version and bumps ReleasedVersion
 function getVersionBeforeResponsibilityPermissions() {
-    const versions = SetupSteps.fields.filter((f) => f.property === 'steps').map((f) => f.version);
-    return Math.max(...versions) - 1;
+    const field = SetupSteps.fields.find((f) => f.property === 'steps' && f.downgrade);
+    if (!field) {
+        throw new Error('SetupSteps has no steps field with a downgrade');
+    }
+    return field.version - 1;
 }
 
 describe('SetupSteps', () => {

@@ -20,6 +20,7 @@
 
         <div v-if="review" class="container">
             <ReviewCheckbox :data="review.reviewCheckboxData.value" />
+            <hr v-if="!inheritedResponsibilitiesWithGroup.length">
         </div>
 
         <STErrorsDefault :error-box="errors.errorBox" />

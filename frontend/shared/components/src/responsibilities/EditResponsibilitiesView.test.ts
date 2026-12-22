@@ -19,7 +19,7 @@ vi.mock('#containers/AsyncComponent.ts', () => ({
     AsyncComponent: (_loader: unknown, properties: unknown) => ({ properties }),
 }));
 
-function renderReview({ patchFails = false } = {}) {
+function renderView({ isReview = true, patchFails = false } = {}) {
     const setupSteps = SetupSteps.create({});
     setupSteps.update(SetupStepType.ResponsibilityPermissions, { finishedSteps: 0, totalSteps: 0 });
 
@@ -44,7 +44,7 @@ function renderReview({ patchFails = false } = {}) {
     const pop = vi.fn().mockResolvedValue(undefined);
 
     render(EditResponsibilitiesView, {
-        props: { isReview: true },
+        props: { isReview },
         global: {
             components: { Checkbox, LoadingButton, SaveView, STErrorsDefault, STList, STListItem, STNavigationBar, STToolbar },
             provide: {
@@ -84,6 +84,10 @@ function renderReview({ patchFails = false } = {}) {
 
 async function confirmStep() {
     document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click();
+    await save();
+}
+
+async function save() {
     const saveButton = document.querySelector<HTMLButtonElement>('[data-testid="save-button"]')!;
     await vi.waitFor(() => expect(saveButton.disabled).toBe(false));
     saveButton.click();
@@ -95,7 +99,7 @@ afterEach(() => {
 
 test('confirming the setup step only saves the review', async () => {
     vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
-    const { getRequests, pop, reviewRequest } = renderReview();
+    const { getRequests, pop, reviewRequest } = renderView();
     await confirmStep();
 
     await vi.waitFor(() => expect(pop).toHaveBeenCalled());
@@ -104,7 +108,7 @@ test('confirming the setup step only saves the review', async () => {
 
 test('changed permissions are saved before the review', async () => {
     vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
-    const { getRequests, pop, reviewRequest, changePermissions } = renderReview();
+    const { getRequests, pop, reviewRequest, changePermissions } = renderView();
     await changePermissions();
     await confirmStep();
 
@@ -114,7 +118,7 @@ test('changed permissions are saved before the review', async () => {
 
 test('the step is not reviewed when saving the permissions fails', async () => {
     vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
-    const { getRequests, pop, changePermissions } = renderReview({ patchFails: true });
+    const { getRequests, pop, changePermissions } = renderView({ patchFails: true });
     await changePermissions();
     await confirmStep();
 
@@ -125,11 +129,21 @@ test('the step is not reviewed when saving the permissions fails', async () => {
 
 test('nothing is saved when the confirmation is cancelled', async () => {
     const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(false);
-    const { getRequests, pop, changePermissions } = renderReview();
+    const { getRequests, pop, changePermissions } = renderView();
     await changePermissions();
     await confirmStep();
 
     await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
     expect(getRequests()).toEqual([]);
     expect(pop).not.toHaveBeenCalled();
+});
+
+test('outside of the setup step only the permissions are saved', async () => {
+    const { getRequests, pop, changePermissions } = renderView({ isReview: false });
+    expect(document.querySelector('input[type="checkbox"]')).toBeNull();
+    await changePermissions();
+    await save();
+
+    await vi.waitFor(() => expect(pop).toHaveBeenCalled());
+    expect(getRequests()).toEqual(['PATCH /organization', 'GET /organization/admins']);
 });
