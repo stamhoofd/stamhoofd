@@ -24,7 +24,7 @@ logger.emit({
 });
 ```
 
-Leave SQL, bindings and user data out of both forms. A message-only log is not inherently local: [backend output configuration](../packages/node/observability/README.md#otlp-configuration) determines where records appear.
+Leave SQL, bindings and user data out of both forms. Request logs are the exception for two identifiers: they carry the client address and the id of the authenticated user (never an email address or name), so a request can be traced back to an account. A message-only log is not inherently local: [backend output configuration](../packages/node/observability/README.md#otlp-configuration) determines where records appear.
 
 Use a fixed `eventName` when the identity of the event matters to a consumer or
 query, such as filtering slow database queries. For routine progress and

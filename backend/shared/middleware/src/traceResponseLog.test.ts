@@ -152,6 +152,7 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
             'http.request.id': expect.any(Number),
             'http.request.method': 'POST',
             'client.address': '127.0.0.1',
+            'url.path': '/v1/abort',
             aborted: true,
             elapsedMs: expect.any(Number),
         });

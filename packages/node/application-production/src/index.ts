@@ -22,6 +22,10 @@ function collectorLogs(): LogRecordProcessor | undefined {
     if (!process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT) return;
     const batch = new BatchLogRecordProcessor({
         exporter: new OTLPLogExporter({ timeoutMillis: 1500 }),
+        // INFO adds several records per request. A full queue drops records silently,
+        // warnings and errors included, so leave room for a traffic peak.
+        maxQueueSize: 16384,
+        maxExportBatchSize: 2048,
     });
     return {
         onEmit(record) {

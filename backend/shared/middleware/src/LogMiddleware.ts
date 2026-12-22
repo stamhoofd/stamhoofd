@@ -1,7 +1,6 @@
 import { context, logs, SeverityNumber, trace } from '@opentelemetry/api';
 import { errorDiagnostics, isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import {
-    requestLogAttributes,
     setRequestLogAttribute,
     withRequestLogAttributes,
 } from '@stamhoofd/node-application/request-log';
@@ -24,12 +23,17 @@ type RequestLog = {
     failure?: ReturnType<typeof errorDiagnostics>;
 };
 const requests = new WeakMap<IncomingMessage, RequestLog>();
+/** Ids handed out by the request wrapper, before the middleware sees the request. */
+const requestIds = new WeakMap<IncomingMessage, number>();
+
+const secretKey = /password|secret|token/i;
+const maxLoggedBodyLength = 100_000;
 
 function maskSecrets(value: unknown): void {
     if (typeof value !== 'object' || value === null) return;
     const object = value as Record<string, unknown>;
     for (const key of Object.keys(object)) {
-        if (key === 'password' || key === 'clientSecret') {
+        if (secretKey.test(key)) {
             object[key] = '*******';
         } else {
             maskSecrets(object[key]);
@@ -37,25 +41,51 @@ function maskSecrets(value: unknown): void {
     }
 }
 
+/** Parses a JSON or form-encoded body so its secrets can be masked. */
+function parseBody(text: string, contentType: string): unknown {
+    if (contentType.includes('application/x-www-form-urlencoded')) {
+        return Object.fromEntries(new URLSearchParams(text));
+    }
+    try {
+        return JSON.parse(text);
+    } catch {
+        return undefined;
+    }
+}
+
+function truncate(text: string): string {
+    if (text.length <= maxLoggedBodyLength) return text;
+    return `${text.slice(0, maxLoggedBodyLength)}… (truncated, ${text.length} characters)`;
+}
+
 /**
  * Writes the failed request to stderr only: the query and body can contain personal
  * data, so they stay on the server and are not sent to the remote log collector.
+ * Each value is written as JSON, so a request cannot add lines of its own.
  */
 function writeFailedRequest(request: Request, error: Error, id: number): void {
     const span = trace.getSpanContext(context.active());
     const prefix = `${requestIdAttribute}=${id}`;
     const lines = [
-        `${prefix} Request failed: ${request.method} ${request.url}` +
+        `${prefix} Request failed: ${request.method} ${JSON.stringify(request.url)}` +
             (span && trace.isSpanContextValid(span) ? ` trace=${span.traceId}` : ''),
-        `${prefix} ${isSimpleError(error) || isSimpleErrors(error) ? String(error) : (error.stack ?? String(error))}`,
+        ...(isSimpleError(error) || isSimpleErrors(error)
+            ? String(error)
+            : (error.stack ?? String(error))
+        )
+            .split('\n')
+            .map((line) => `${prefix} ${line}`),
     ];
     if (Object.keys(request.query).length) {
         const query: Record<string, unknown> = { ...request.query };
         maskSecrets(query);
-        lines.push(`${prefix} Request query was ${JSON.stringify(query)}`);
+        lines.push(`${prefix} Request query was ${truncate(JSON.stringify(query))}`);
     }
     process.stderr.write(lines.join('\n') + '\n');
 
+    const contentType = request.headers['content-type'] ?? '';
+    // File uploads are binary and can be large.
+    if (contentType.includes('multipart/')) return;
     let body: Promise<string>;
     try {
         body = request.body;
@@ -64,18 +94,27 @@ function writeFailedRequest(request: Request, error: Error, id: number): void {
     }
     body.then((text) => {
         if (!text) return;
-        let json: unknown;
-        try {
-            json = JSON.parse(text);
-        } catch {
-            process.stderr.write(`${prefix} Request body was invalid JSON ${text}\n`);
+        const parsed = parseBody(text, contentType);
+        if (parsed === undefined) {
+            process.stderr.write(
+                `${prefix} Request body was not JSON ${truncate(JSON.stringify(text))}\n`,
+            );
             return;
         }
-        maskSecrets(json);
-        process.stderr.write(`${prefix} Request body was ${JSON.stringify(json)}\n`);
+        maskSecrets(parsed);
+        process.stderr.write(`${prefix} Request body was ${truncate(JSON.stringify(parsed))}\n`);
     }).catch(() => {
         // The body could not be read, so there is nothing to log.
     });
+}
+
+/** The path of a request that matched no endpoint, without its query. */
+function unmatchedPath(request: IncomingMessage): string | undefined {
+    try {
+        return new URL(request.url ?? '', 'http://localhost').pathname.slice(0, 200);
+    } catch {
+        return undefined;
+    }
 }
 
 export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
@@ -102,10 +141,7 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
     },
     onHttpRequestStart(request, responseWriter) {
         if (request.method === 'OPTIONS') return;
-        const scoped = requestLogAttributes()?.[requestIdAttribute];
-        const diagnostics: RequestLog = {
-            id: typeof scoped === 'number' ? scoped : ++nextRequestId,
-        };
+        const diagnostics: RequestLog = { id: requestIds.get(request) ?? ++nextRequestId };
         requests.set(request, diagnostics);
         const start = performance.now();
         const captured = context.active();
@@ -126,7 +162,9 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
             context.with(responseLogContext(captured), () => {
                 const fields = {
                     ...requestFields,
-                    ...(endpointName && { 'stamhoofd.endpoint.name': endpointName }),
+                    ...(endpointName
+                        ? { 'stamhoofd.endpoint.name': endpointName }
+                        : { 'url.path': unmatchedPath(request) }),
                 };
                 if (diagnostics.failure) {
                     responseLogger.emit({
@@ -164,8 +202,11 @@ export function registerHttpRequestLogs(
 ): void {
     server.addRequestMiddleware(LogMiddleware);
     server.addResponseMiddleware(LogMiddleware);
-    server.wrapHttpRequest = (incoming, responseWriter, handle) =>
-        withRequestLogAttributes({ [requestIdAttribute]: ++nextRequestId }, () =>
+    server.wrapHttpRequest = (incoming, responseWriter, handle) => {
+        const id = ++nextRequestId;
+        requestIds.set(incoming, id);
+        return withRequestLogAttributes({ [requestIdAttribute]: id }, () =>
             traceRequest ? traceRequest(incoming, responseWriter, handle) : handle(),
         );
+    };
 }

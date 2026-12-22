@@ -80,11 +80,11 @@ it('records the final wire status once without request or error details', async 
                 .filter((record) => record.eventName === 'http.response');
         expect(responses()).toEqual(
             [
-                { status: 500 },
+                { status: 500, path: '/v1/private-path' },
                 { status: 500, endpoint: 'MatchedEndpoint' },
-                { status: 404 },
+                { status: 404, path: '/v1/private-path' },
                 { status: 204, endpoint: 'MatchedEndpoint' },
-            ].map(({ status, endpoint }) => ({
+            ].map(({ status, endpoint, path }) => ({
                 eventName: 'http.response',
                 severityNumber: status === 500 ? SeverityNumber.ERROR : SeverityNumber.INFO,
                 attributes: {
@@ -93,6 +93,7 @@ it('records the final wire status once without request or error details', async 
                     'client.address': '127.0.0.1',
                     'http.response.status_code': status,
                     ...(endpoint && { 'stamhoofd.endpoint.name': endpoint }),
+                    ...(path && { 'url.path': path }),
                     elapsedMs: expect.any(Number),
                 },
             })),
@@ -114,6 +115,7 @@ it('records the final wire status once without request or error details', async 
                 'http.request.method': '_OTHER',
                 'http.request.id': expect.any(Number),
                 'client.address': '127.0.0.1',
+                'url.path': '/v1/private-path',
                 aborted: true,
                 elapsedMs: expect.any(Number),
             },
@@ -175,10 +177,14 @@ it.each([false, true])(
             const prefix = `http.request.id=${String(id)} `;
             await expect
                 .poll(written)
-                .toContain(`${prefix}Request body was invalid JSON private-body\n`);
-            expect(written()).toContain(`${prefix}Request failed: POST /private-path`);
+                .toContain(`${prefix}Request body was not JSON "private-body"\n`);
+            expect(written()).toContain(`${prefix}Request failed: POST "/private-path"`);
             expect(written()).toContain(`${prefix}TypeError: private-error-marker`);
-            expect(written()).toContain(`${prefix}Request query was {"token":"private-query"}\n`);
+            expect(written()).toContain(`${prefix}Request query was {"token":"*******"}\n`);
+            // Every written line belongs to the request.
+            for (const line of written().trimEnd().split('\n')) {
+                expect(line.startsWith(prefix)).toBe(true);
+            }
         } finally {
             stderr.mockRestore();
             server.closeAllConnections();
@@ -268,6 +274,116 @@ it('logs a pending request before it finishes and gives expected refusals only a
         expect(JSON.stringify(records)).not.toContain('private-validation');
     } finally {
         release();
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+});
+
+it('writes failed request bodies to stderr with secrets masked and skips expected refusals', async () => {
+    emit.mockClear();
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const written = () => stderr.mock.calls.map(([text]) => String(text)).join('');
+    const router = new RouterServer(new Router());
+    registerHttpRequestLogs(router);
+    router.addRequestMiddleware({
+        handleRequest(request) {
+            throw new SimpleError({
+                code: request.url === '/expired' ? 'expired_access_token' : 'invalid_field',
+                message: 'Refused',
+                statusCode: 400,
+            });
+        },
+    });
+    const server = createServer(router.requestListener.bind(router)).listen(0, '127.0.0.1');
+    try {
+        await once(server, 'listening');
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
+        const url = `http://127.0.0.1:${address.port}/v1`;
+        const post = (path: string, body: string, contentType: string) =>
+            fetch(`${url}${path}`, {
+                method: 'POST',
+                body,
+                headers: { 'content-type': contentType },
+            });
+
+        const json = JSON.stringify({
+            email: 'kept',
+            password: 'hidden-1',
+            nested: [{ clientSecret: 'hidden-2', refresh_token: 'hidden-3' }],
+        });
+        expect((await post('/json', json, 'application/json')).status).toBe(400);
+        await expect
+            .poll(written)
+            .toContain(
+                'Request body was {"email":"kept","password":"*******","nested":[{"clientSecret":"*******","refresh_token":"*******"}]}\n',
+            );
+        expect(written()).toContain('Request failed: POST "/json"');
+        expect(written()).toContain('invalid_field');
+
+        const form = 'username=kept&password=hidden-4';
+        expect((await post('/form', form, 'application/x-www-form-urlencoded')).status).toBe(400);
+        await expect
+            .poll(written)
+            .toContain('Request body was {"username":"kept","password":"*******"}\n');
+
+        expect((await post('/text', 'first\nhttp.request.id=1 forged', 'text/plain')).status).toBe(
+            400,
+        );
+        await expect
+            .poll(written)
+            .toContain('Request body was not JSON "first\\nhttp.request.id=1 forged"\n');
+
+        expect(
+            (await post('/long', JSON.stringify('x'.repeat(200_000)), 'application/json')).status,
+        ).toBe(400);
+        await expect.poll(written).toContain('… (truncated, 200002 characters)\n');
+
+        const before = written();
+        expect((await post('/upload', 'binary', 'multipart/form-data; boundary=x')).status).toBe(
+            400,
+        );
+        expect((await post('/expired', json, 'application/json')).status).toBe(400);
+        await expect.poll(() => emit.mock.calls.length).toBe(12);
+        expect(written().slice(before.length)).toContain('Request failed: POST "/upload"');
+        expect(written().slice(before.length)).not.toContain('Request body was');
+        expect(written().slice(before.length)).not.toContain('/expired');
+        expect(written()).not.toContain('hidden-');
+        expect(JSON.stringify(emit.mock.calls)).not.toContain('kept');
+    } finally {
+        stderr.mockRestore();
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+});
+
+it('logs the forwarded client addresses only behind a trusted proxy', async () => {
+    emit.mockClear();
+    const router = new RouterServer(new Router());
+    registerHttpRequestLogs(router);
+    const server = createServer(router.requestListener.bind(router)).listen(0, '127.0.0.1');
+    const trusted = Request.trustedProxyAddresses;
+    try {
+        await once(server, 'listening');
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
+        const request = () =>
+            fetch(`http://127.0.0.1:${address.port}/v1/any`, {
+                headers: { 'x-forwarded-for': '203.0.113.7, 10.0.0.2' },
+            });
+        Request.trustedProxyAddresses = new Set();
+        await request();
+        Request.trustedProxyAddresses = new Set(['127.0.0.1']);
+        await request();
+        await expect.poll(() => emit.mock.calls.length).toBe(4);
+        expect(emit.mock.calls.map(([record]) => record.attributes?.['client.address'])).toEqual([
+            '127.0.0.1',
+            '127.0.0.1',
+            '203.0.113.7, 10.0.0.2',
+            '203.0.113.7, 10.0.0.2',
+        ]);
+    } finally {
+        Request.trustedProxyAddresses = trusted;
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));
     }

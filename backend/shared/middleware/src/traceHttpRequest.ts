@@ -71,7 +71,7 @@ export function traceHttpRequest(
             return (state.work = { span, active: trace.setSpan(scope, span) });
         },
     };
-    // Keeps the request's log attributes, but never an ambient span.
+    // Inherits the caller's context values, such as the request's log attributes, but never its span.
     const scope = trace.deleteSpan(context.active()).setValue(requestTraceKey, state);
     onHttpResponseEnd(res, ({ status, aborted }) => {
         const { span } = state.work ?? state.start();

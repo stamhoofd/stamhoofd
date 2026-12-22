@@ -448,11 +448,6 @@ export class ContextInstance {
         // Load member of user
         await this.insecurelyAuthenticateAs(user, impersonatedUser);
 
-        // Later logs of this request carry the user id too.
-        setRequestLogAttribute('user.id', user.id);
-        if (impersonatedUser) {
-            setRequestLogAttribute('stamhoofd.impersonated_user.id', impersonatedUser.id);
-        }
         logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Authenticated user' });
         return { user, token };
     }
@@ -651,6 +646,12 @@ export class ContextInstance {
 
         this.user = user;
         this.impersonatedUser = impersonatedUser ?? undefined;
+
+        // Later logs of this request carry the user id.
+        setRequestLogAttribute('user.id', user.id);
+        if (impersonatedUser) {
+            setRequestLogAttribute('stamhoofd.impersonated_user.id', impersonatedUser.id);
+        }
 
         this.#auth = impersonatedUser
             ? new AdminPermissionChecker(impersonatedUser, platform, this.organization)
