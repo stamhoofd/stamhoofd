@@ -4,11 +4,9 @@
             {{ $t('%17H') }}
         </h1>
 
-        <ScrollableSegmentedControl v-model="visibleDocument" :items="sheets">
-            <template #item="{item}">
-                <span>{{ item.name }}</span>
-
-                <span v-if="item.enabledCount === 0" class="icon disabled small" v-tooltip="$t('%17I')" />
+        <ScrollableSegmentedControl v-model="visibleDocument" :items="sheets" :labels="sheets.map(sheet => sheet.name)">
+            <template #suffix="{item}">
+                <STIcon v-if="item.enabledCount === 0" v-tooltip="$t('%17I')" name="disabled" size="medium" :label="$t('%17I')" />
             </template>
         </ScrollableSegmentedControl>
 
@@ -28,6 +26,7 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { ObjectData, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import ScrollableSegmentedControl from '#inputs/ScrollableSegmentedControl.vue';
+import STIcon from '@stamhoofd/ui/typography/STIcon.vue';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useErrors } from '#errors/useErrors.ts';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
