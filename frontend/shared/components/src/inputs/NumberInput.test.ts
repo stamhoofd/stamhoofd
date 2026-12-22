@@ -389,7 +389,8 @@ describe('NumberInput', () => {
             inputValue: '5.34999999999',
             expected: {
                 afterInput: {
-                    modelValue: null,
+                    // While typing, "5.349" is read as 5349: the model keeps that last valid value until blur
+                    modelValue: 534900,
                     inputValue: '5.34999999999',
                 },
                 afterChange: {

@@ -46,6 +46,56 @@ test('stores euros in 1/10,000 euro, like Formatter.price', async () => {
     expect(value.value).toBe(-3_2500);
 });
 
+test('reads a dot before three digits as thousands separator', async () => {
+    const { value, input } = renderPriceInput();
+
+    await type(input, '1.250');
+    expect(value.value).toBe(1250_0000);
+    await expect.element(input).toHaveValue('1250');
+
+    await type(input, '1.250,50');
+    expect(value.value).toBe(1250_5000);
+
+    await type(input, '12.50');
+    expect(value.value).toBe(12_5000);
+});
+
+test('reads every dot of a number typed with several thousands separators', async () => {
+    const { value, input } = renderPriceInput();
+
+    await userEvent.click(input);
+    await userEvent.keyboard('1.250');
+    expect(value.value).toBe(1250_0000);
+    await userEvent.click(document.body);
+    expect(value.value).toBe(1250_0000);
+
+    await userEvent.click(input);
+    await userEvent.clear(input);
+    await userEvent.keyboard('1.250.000');
+    await userEvent.click(document.body);
+    expect(value.value).toBe(1_250_000_0000);
+});
+
+test('reads a pasted amount with a trailing space', async () => {
+    const { value, input } = renderPriceInput();
+
+    await userEvent.click(input);
+    await userEvent.fill(input, '1.250 ');
+    await userEvent.click(document.body);
+    expect(value.value).toBe(1250_0000);
+});
+
+test('does not read a stored amount with three decimals as thousands', async () => {
+    const { value, input } = renderPriceInput({}, 1_2340);
+
+    await expect.element(input).toHaveValue(`1${decimalSeparator}23`);
+    expect(value.value).toBe(1_2300);
+
+    await userEvent.click(input);
+    await userEvent.click(document.body);
+    expect(value.value).toBe(1_2300);
+});
+
 test('rounds to cents', async () => {
     const { value, input } = renderPriceInput();
 

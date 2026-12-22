@@ -1,5 +1,6 @@
 import type { ComputedRef, Ref, ShallowRef } from 'vue';
 import { computed, ref, watch } from 'vue';
+import { normalizeNumberText } from './normalizeNumberText.ts';
 
 export type UseNumberInputOptions = {
     required: boolean;
@@ -26,6 +27,10 @@ export type UseNumberInputTextOptions = UseNumberInputOptions & {
  */
 export function useNumberInput(options: ComputedRef<UseNumberInputOptions>) {
     const multipier = computed(() => Math.pow(10, options.value.fractionDigits));
+    const maxDecimals = computed(() => {
+        const { roundFractionDigits, fractionDigits } = options.value;
+        return Math.min(roundFractionDigits ?? fractionDigits, fractionDigits);
+    });
 
     const roundFractions = (v: number) => {
         const { roundFractionDigits, fractionDigits } = options.value;
@@ -44,6 +49,21 @@ export function useNumberInput(options: ComputedRef<UseNumberInputOptions>) {
         return Math.round(v / roundMultiplier) * roundMultiplier;
     };
 
+    const normalizeText = (text: string): string => {
+        const normalized = normalizeNumberText(text, { maxDecimals: maxDecimals.value });
+        const { max } = options.value;
+
+        if (max !== null && parseFloat(normalized) * multipier.value > max) {
+            // "1.250" in a percentage of at most 100 can only be 1,25
+            const decimalReading = normalizeNumberText(text, { maxDecimals: Infinity });
+            if (parseFloat(decimalReading) * multipier.value <= max) {
+                return decimalReading;
+            }
+        }
+
+        return normalized;
+    };
+
     const validateText = (value: string, { valueIfNaN }: { valueIfNaN: number | null }): { isValid: boolean; value: number | null } => {
         const { required } = options.value;
 
@@ -60,10 +80,7 @@ export function useNumberInput(options: ComputedRef<UseNumberInputOptions>) {
             };
         }
 
-        if (!value.includes('.')) {
-            // We do this for all locales since some browsers report the language locale instead of the formatting locale
-            value = value.replace(',', '.');
-        }
+        value = normalizeText(value);
 
         if (isNaN(parseInt(value))) {
             return {
@@ -136,6 +153,9 @@ export function useNumberInput(options: ComputedRef<UseNumberInputOptions>) {
             return valueIfNaN;
         }
 
+        // The text is parsed again later: more decimals than the field accepts could then be read as thousands
+        value = roundFractions(value);
+
         // Check if has decimals
         const float = value / multipier.value;
         const decimals = float % 1;
@@ -174,10 +194,7 @@ export function useNumberInput(options: ComputedRef<UseNumberInputOptions>) {
             return null;
         }
 
-        if (!value.includes('.')) {
-            // We do this for all locales since some browsers report the language locale instead of the formatting locale
-            value = value.replace(',', '.');
-        }
+        value = normalizeText(value);
 
         // todo: check whether this is necessary
         if (isNaN(parseInt(value))) {
