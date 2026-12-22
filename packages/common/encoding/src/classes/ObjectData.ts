@@ -11,18 +11,33 @@ import { Data } from './Data.js';
 import { DecodedType, Decoder } from './Decoder.js';
 import { EncodeContext } from './EncodeContext.js';
 
-export function addIndexField(field: string | undefined, index: number) {
+/**
+ * A field path is sent back in errors and written to logs, and its parts can come from the
+ * decoded data, for example the keys of a map. So its length and depth are limited.
+ */
+const maxFieldLength = 200;
+const maxFieldDepth = 20;
+
+/** Adds a part to a field path. A path that is at its limit is returned unchanged. */
+function addFieldPart(field: string | undefined, part: string): string {
     if (!field) {
-        return index + '';
+        return part.slice(0, maxFieldLength);
     }
-    return field + '.' + index;
+    // A path of the maximum depth is at least this long, so shorter paths skip the count.
+    if (field.length >= maxFieldDepth * 2 - 1) {
+        if (field.length >= maxFieldLength || field.split('.').length >= maxFieldDepth) {
+            return field;
+        }
+    }
+    return (field + '.' + part).slice(0, maxFieldLength);
+}
+
+export function addIndexField(field: string | undefined, index: number) {
+    return addFieldPart(field, index + '');
 }
 
 export function addPropertyField(field: string | undefined, property: string) {
-    if (!field) {
-        return property;
-    }
-    return field + '.' + property;
+    return addFieldPart(field, property);
 }
 
 export function addToField(field: string | undefined, b: string | number) {

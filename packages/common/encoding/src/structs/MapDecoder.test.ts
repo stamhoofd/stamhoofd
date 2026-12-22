@@ -1,5 +1,5 @@
 import { AutoEncoder } from '../classes/AutoEncoder.js';
-import { ObjectData } from '../classes/ObjectData.js';
+import { addPropertyField, ObjectData } from '../classes/ObjectData.js';
 import { AutoEncoderPatchType, PatchMap } from '../classes/Patchable.js';
 import { field } from '../decorators/Field.js';
 import { MapDecoder } from './MapDecoder.js';
@@ -415,5 +415,28 @@ describe('MapDecoder', () => {
         const patchedDog = dog.patch(combinedPatch);
 
         expect(patchedDog.friends.size).toEqual(0);
+    });
+
+    test('it limits the length and depth of the field in a decode error', () => {
+        const decode = (friends: unknown) => {
+            try {
+                Dog.decode(new ObjectData({ id: 'dog', friends }, { version: 1 }));
+            } catch (error) {
+                return (error as { field?: string }).field;
+            }
+            return undefined;
+        };
+
+        // The key of a map comes from the decoded data.
+        const long = decode({ ['k'.repeat(500)]: { color: 1, name: 'cat' } });
+        expect(long).toHaveLength(200);
+        expect(long?.startsWith('friends.kkk')).toBe(true);
+
+        // A normal path is kept as it is.
+        expect(decode({ felix: { color: 1, name: 'cat' } })).toBe('friends.felix.color');
+
+        let path: string | undefined;
+        for (let depth = 0; depth < 50; depth++) path = addPropertyField(path, 'a');
+        expect(path?.split('.')).toHaveLength(20);
     });
 });
