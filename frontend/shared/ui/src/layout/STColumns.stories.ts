@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { ref } from 'vue';
 import STDropdown from '../inputs/STDropdown.vue';
 import STInput from '../inputs/STInput.vue';
 import STColumns from './STColumns.vue';
@@ -27,17 +26,14 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// Stands in for the room of a field with a label, until the input box lives in this package
-const field = { padding: '10px 0' };
-
+// The div around each field stands in for the room of a field with a label, until the input box lives in this package
 export const TwoColumns: Story = {
     render: () => ({
         components: { STColumns, STInput },
-        setup: () => ({ field, firstName: ref('Lotte'), lastName: ref('Peeters') }),
         template: `
             <STColumns>
-                <div :style="field"><STInput v-model="firstName" label="Voornaam" placeholder="Voornaam" /></div>
-                <div :style="field"><STInput v-model="lastName" label="Achternaam" placeholder="Achternaam" /></div>
+                <div style="padding: 10px 0"><STInput model-value="Lotte" label="Voornaam" placeholder="Voornaam" /></div>
+                <div style="padding: 10px 0"><STInput model-value="Peeters" label="Achternaam" placeholder="Achternaam" /></div>
             </STColumns>`,
     }),
 };
@@ -45,13 +41,12 @@ export const TwoColumns: Story = {
 export const ThreeColumns: Story = {
     render: () => ({
         components: { STColumns, STInput, STDropdown },
-        setup: () => ({ field, street: ref('Kerkstraat 12'), postalCode: ref('9000'), country: ref('BE') }),
         template: `
             <STColumns>
-                <div :style="field"><STInput v-model="street" label="Straat en huisnummer" placeholder="Straat en huisnummer" /></div>
-                <div :style="field"><STInput v-model="postalCode" label="Postcode" placeholder="Postcode" inputmode="numeric" /></div>
-                <div :style="field">
-                    <STDropdown v-model="country" label="Land" width="full">
+                <div style="padding: 10px 0"><STInput model-value="Kerkstraat 12" label="Straat en huisnummer" placeholder="Straat en huisnummer" /></div>
+                <div style="padding: 10px 0"><STInput model-value="9000" label="Postcode" placeholder="Postcode" inputmode="numeric" /></div>
+                <div style="padding: 10px 0">
+                    <STDropdown model-value="BE" label="Land" width="full">
                         <option value="BE">België</option>
                         <option value="NL">Nederland</option>
                     </STDropdown>
