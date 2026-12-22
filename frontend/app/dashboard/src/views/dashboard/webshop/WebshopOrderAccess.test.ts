@@ -591,7 +591,11 @@ test.each(['status', 'payment'])('the valid ticket %s menu checks its single ord
     expect(menu.selection.markedRows.get(order.id)?.id).toBe(order.id);
     expect(present).toHaveBeenCalledOnce();
     // The builder used by the first click must have the same navigation context as the view.
-    await selection.mock.contexts[0].present(present.mock.calls[0][0]);
+    const builder = selection.mock.contexts[0];
+    if (!(builder instanceof OrderActionBuilder)) {
+        throw new Error('Expected the ticket menu to use the order action builder');
+    }
+    await builder.present(present.mock.calls[0][0]);
     expect(present).toHaveBeenCalledTimes(2);
     await revokeInAnotherTab();
     await expect(menu.actions[0].handle(menu.selection)).rejects.toMatchObject({ code: 'permission_denied' });
@@ -632,7 +636,11 @@ test.each(['open', 'scan', 'undo'])('rechecks a ticket row changed while its win
     });
     onTestFinished(() => show.mockRestore());
     row()!.querySelector<HTMLElement>('button.text')!.click();
-    const item = show.mock.contexts[0].items[0][step === 'scan' ? 0 : 1];
+    const menu = show.mock.contexts[0];
+    if (!(menu instanceof ContextMenu)) {
+        throw new Error('Expected the ticket row to open the scan menu');
+    }
+    const item = menu.items[0][step === 'scan' ? 0 : 1];
     const other = otherScanner(context, manager.preview);
     vi.spyOn(other.tickets, 'trySavePatches').mockResolvedValue();
     await other.tickets.putPatch(patch);
