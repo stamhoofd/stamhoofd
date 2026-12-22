@@ -1,11 +1,5 @@
 import { logs, SeverityNumber, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
-import {
-    databaseErrorCode,
-    errorDiagnostics,
-    reportException,
-    setFailedQuery,
-    shouldReportError,
-} from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, shouldReportError } from '@stamhoofd/common-errors';
 import { durationOptions, onApplicationMeter } from '@stamhoofd/node-application/metrics';
 import type { Histogram, Span } from '@opentelemetry/api';
 import fs from 'fs';
@@ -14,6 +8,7 @@ import mysql from 'mysql2/promise';
 import { DatabasePoolMetrics } from './DatabasePoolMetrics.js';
 import type { PoolRole } from './DatabasePoolMetrics.js';
 import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
+import { DatabaseError, databaseErrorCode } from './DatabaseError.js';
 import { describeQuery } from './describeQuery.js';
 
 const logger = logs.getLogger('@stamhoofd/node-database');
@@ -41,9 +36,6 @@ type SelectOptions = {
 /** Reads structured table names lazily so unsampled queries skip metadata collection. */
 type TraceTables = () => readonly string[];
 type QueryOperation = 'select' | 'insert' | 'update' | 'delete' | 'statement';
-
-/** Errors that already point to the query that caused them. */
-const failedErrors = new WeakSet<Error>();
 
 export type PoolOptions = {
     debug?: boolean;
@@ -158,7 +150,7 @@ export class DatabaseInstance {
             port: settings.port,
             database: settings.database ?? undefined,
             waitForConnections: true,
-            // Capturing the stack for every query is slow: query() only does it when a query fails
+            // Capturing the stack for every query is slow: a DatabaseError only does it when a query fails
             trace: false,
             connectionLimit: settings.connectionLimit,
             queueLimit: 0,
@@ -246,7 +238,7 @@ export class DatabaseInstance {
         } catch (error) {
             outcome = 'error';
             if (error instanceof Error) {
-                // Point to the caller instead of mysql2, see traceOperation
+                // Point to the caller instead of mysql2, as a DatabaseError does for queries
                 Error.captureStackTrace(error);
             }
             throw error;
@@ -464,12 +456,13 @@ export class DatabaseInstance {
         }
     }
 
-    /// Without the trace option of mysql2 (see createPool), a mysql2 error has the stack of mysql2
-    /// itself. Capturing it again here gives the stack of the code that called mysql2: async stack
-    /// traces include the callers that are awaiting it.
     /**
      * Measures driver work. The span is named after the operation and its first table, such as
      * `SELECT payments`, and carries the query text without bound values or string literals.
+     *
+     * A failure throws a {@link DatabaseError}. Without the trace option of mysql2 (see createPool),
+     * a mysql2 error has the stack of mysql2 itself. The new error has the stack of the code that ran
+     * the query: async stack traces include the callers that are awaiting it.
      */
     private async traceOperation<T>(
         operation: QueryOperation | 'begin' | 'commit' | 'rollback',
@@ -512,19 +505,10 @@ export class DatabaseInstance {
                 },
             );
         } catch (error) {
-            // A lost connection rejects the running query first, then the waiting ones with the same error
-            if (error instanceof Error && !failedErrors.has(error)) {
-                failedErrors.add(error);
-                Error.captureStackTrace(error);
-                if (query) {
-                    try {
-                        setFailedQuery(error, describeQuery(query.sql).text);
-                    } catch {
-                        // Keep the original error when its query can't be described.
-                    }
-                }
-            }
-            throw error;
+            throw new DatabaseError(
+                query ? describeQuery(query.sql).text : operation.toUpperCase(),
+                error,
+            );
         }
     }
 

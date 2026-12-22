@@ -170,13 +170,12 @@ export class PatchOrganizationMembersEndpoint extends Endpoint<Params, Query, Bo
 
     private static throwDuplicateMemberNumberError(error: unknown): never {
         if (
-            error &&
-            typeof error === 'object' &&
+            error instanceof Error &&
             'code' in error &&
             error.code === 'ER_DUP_ENTRY' &&
-            'message' in error &&
-            typeof error.message === 'string' &&
-            error.message.includes('memberNumber')
+            // Only the original MySQL error names the index
+            error.cause instanceof Error &&
+            error.cause.message.includes('memberNumber')
         ) {
             throw new SimpleError({
                 code: 'invalid_field',

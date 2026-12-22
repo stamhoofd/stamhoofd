@@ -68,7 +68,7 @@ function withCaller<T>(run: () => Promise<T>): Promise<T> {
     });
 }
 
-it('marks a failed query and preserves its error', async () => {
+it('marks a failed query and keeps the driver error as its cause', async () => {
     const connection = await Database.getConnection();
     const error = new Error('private driver details');
     try {
@@ -76,7 +76,7 @@ it('marks a failed query and preserves its error', async () => {
         vi.spyOn(connection, 'query').mockRejectedValueOnce(error);
         await expect(
             withCaller(() => Database.statement('SELECT private', [], connection)),
-        ).rejects.toBe(error);
+        ).rejects.toHaveProperty('cause', error);
         expect(exporter.getFinishedSpans().slice(0, -1)).toMatchObject([
             {
                 name: 'SELECT',

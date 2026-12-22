@@ -641,7 +641,7 @@ describe('Database.beginTransaction', () => {
                         released = true;
                     });
                 }),
-            ).rejects.toThrow('Commit failed');
+            ).rejects.toThrow('Commit failed: COMMIT');
 
             await later;
             expect(ran).toBe(false);
@@ -715,9 +715,9 @@ describe('Database.beginTransaction', () => {
             expect(released).toBe(false);
             expect(report).toHaveBeenCalledExactlyOnceWith(
                 'backend.database.rollback',
-                rollbackError,
+                expect.objectContaining({ message: 'Rollback failed: ROLLBACK' }),
             );
-            expect(report.mock.calls[0][1]).toBe(rollbackError);
+            expect(report.mock.calls[0][1]).toHaveProperty('cause', rollbackError);
         });
 
         test('afterCommit runs right away outside a transaction', async () => {

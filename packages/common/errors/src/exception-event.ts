@@ -1,17 +1,7 @@
 import type { ErrorEvent, StackFrame, Transport } from '@sentry/core';
+import { errorDiagnostics } from './errorDiagnostics.js';
 
 const MAX_EXCEPTION_FRAMES = 20;
-const MAX_QUERY_LENGTH = 1000;
-
-const failedQueries = new WeakMap<Error, string>();
-
-/**
- * Show the query that caused an error in its exception report. The text is sent as written, so
- * leave out all values. Never pass the `sql` property of a MySQL error: it contains them.
- */
-export function setFailedQuery(error: Error, text: string): void {
-    failedQueries.set(error, text);
-}
 
 // SMTP and browser diagnostics can contain recipient addresses and complete URLs.
 const safeMessages = new Map([
@@ -31,13 +21,6 @@ export type ExceptionDeployment = {
 };
 /** Look up an exact SDK frame filename and return its release debug ID, or omit the frame. */
 export type ExceptionArtifacts = (file: string) => string | undefined;
-
-/** A MySQL or network error code, such as ER_LOCK_DEADLOCK. Unlike the message, it never contains values. */
-export function databaseErrorCode(error: unknown): string | undefined {
-    if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
-        return /^[A-Z][A-Z0-9_]{1,63}$/.test(error.code) ? error.code : undefined;
-    }
-}
 
 function isGeneratedPosition(value: number | undefined): value is number {
     return value !== undefined && Number.isSafeInteger(value) && value > 0;
@@ -127,12 +110,8 @@ export class ExceptionDelivery {
         // MySQL includes SQL fragments and conflicting values in the exception message.
         const message =
             'sqlMessage' in error || 'sql' in error || 'sqlState' in error
-                ? (databaseErrorCode(error) ?? 'Database operation failed')
+                ? (errorDiagnostics(error).code ?? 'Database operation failed')
                 : (safeMessages.get(boundary) ?? error.message);
-        let query = failedQueries.get(error);
-        if (query && query.length > MAX_QUERY_LENGTH) {
-            query = query.slice(0, MAX_QUERY_LENGTH) + '...';
-        }
         const safe: ErrorEvent = {
             type: undefined,
             event_id: event.event_id,
@@ -163,7 +142,7 @@ export class ExceptionDelivery {
                 values: [
                     {
                         type,
-                        value: query ? `${message}: ${query}` : message,
+                        value: message,
                         stacktrace: site ? { frames } : undefined,
                     },
                 ],

@@ -122,9 +122,8 @@ values. JSON paths such as `"$.name"` and numbers stay readable, so pass sensiti
 numbers as a parameter. Lists of five or more placeholders are shortened and text
 stops after 10,000 characters. Comments are left out, except optimizer hints such
 as `MAX_EXECUTION_TIME`. The `error.type` of a failed query is the MySQL or network
-error code, or `execution` when there is none. Its
-[exception report](../../common/errors/README.md) shows the same query text.
-Connection details and error messages are left out.
+error code, or `execution` when there is none. Connection details and error
+messages are left out.
 Queries from the SQL builder include all their physical table names.
 
 Waiting for a pool connection has no span. When the application enables metrics,
@@ -133,6 +132,14 @@ Neither depends on a recording span. Transaction control calls do not count as
 queries.
 See [SQL builder tracing](../sql/README.md#tracing-built-queries) and
 the [observability guide](../../../contributing/observability.md#traces-which-operation-took-time).
+
+## Failed queries
+
+A failed query throws a `DatabaseError`. Its message is the error code and the query
+without values, such as `ER_DUP_ENTRY: INSERT INTO users SET ?`, so it is safe to
+report. Check `error.code` to handle a specific failure. MySQL's own error is in
+`error.cause`. It can contain values, so never log or report it. When no connection
+could be opened there is no query to show, and the driver's error is thrown as is.
 
 ## Pool saturation metrics
 
