@@ -565,19 +565,20 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await page.reload();
         await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
 
-        // The visitor wants one more ticket, but someone else takes the chosen seat before the second one is chosen
+        // Someone else takes the chosen seat
+        await TestWebshops.takeFirstSeat(webshop);
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await expect(form.locator('.error-box')).toContainText('niet meer beschikbaar', { timeout: 15000 });
+
+        // With one more ticket, seats still have to be chosen: not an error
         const amountInput = form.getByTestId('amount-number-input').locator('input');
         await amountInput.fill('2');
         await amountInput.press('Tab');
         await page.reload();
         await expect(amountInput).toHaveValue(/^2/, { timeout: 15000 });
         await expect(form.locator('.error-box')).toHaveCount(0);
-        await TestWebshops.takeFirstSeat(webshop);
-        await page.reload();
-        await expect(form.locator('.error-box')).toContainText('niet meer beschikbaar', { timeout: 15000 });
 
-        // Other seats can be chosen
+        // The taken seat is no longer selected, so two other seats can be chosen
         await form.getByTestId('save-button').click();
         await seatsView.getByTestId('seat-button').nth(1).click();
         await seatsView.getByTestId('seat-button').nth(2).click();

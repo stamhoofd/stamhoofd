@@ -237,35 +237,24 @@ function getLiveCartItem(product: Product): CartItem {
     if (existing) {
         try {
             // Only refresh it against the webshop: a half filled in item is kept as is
-            existing.validate(webshop.value, Cart.create({}), { refresh: true, admin: false, validateSeats: false, validateDetails: false });
-            checkChosenSeats(existing);
+            existing.validate(webshop.value, Cart.create({}), { refresh: true, admin: false, validateSeats: CheckoutStepsManager.for(checkoutManager).allSeatsChosen, validateDetails: false });
             saveLiveCartItem(existing);
             return existing;
         } catch (e) {
             reportBrowserException('browser.webshop.modern_webshop_view', e);
             console.error(e);
+
+            if (isSimpleError(e) && (e.meta as any)?.recoverable) {
+                // E.g. a chosen seat that got taken: keep the item, the form shows the error
+                existing.cartError = e;
+                saveLiveCartItem(existing);
+                return existing;
+            }
         }
     }
     const item = CartItem.createDefault(product, checkoutManager.cart, webshop.value, { admin: false });
     saveLiveCartItem(item);
     return item;
-}
-
-/**
- * Single mode: the form shows it when a chosen seat was taken in the meantime. Missing seats are not an error yet: they are
- * only chosen after the form.
- */
-function checkChosenSeats(item: CartItem) {
-    try {
-        item.validate(webshop.value, Cart.create({}), { refresh: false, admin: false, validateSeats: true, validateDetails: false });
-    } catch (e) {
-        if (!isSimpleError(e)) {
-            throw e;
-        }
-        if (e.code !== 'invalid_seats') {
-            item.cartError = e;
-        }
-    }
 }
 
 function saveLiveCartItem(item: CartItem) {
@@ -511,11 +500,9 @@ async function check() {
             }
         }
         // Only the items in a cart are always complete. Bulk collects the seats and details during the checkout, and single
-        // edits the item with the form, before the seats are chosen.
-        cart.value.validate(webshopManager.webshop, false, { validateSeats: cartEnabled.value, validateDetails: cartEnabled.value });
-        if (webshop.value.orderMode === WebshopOrderMode.Single) {
-            cart.value.items.forEach(checkChosenSeats);
-        }
+        // edits the item with the form, before the seats are chosen. Once all seats are chosen, one can be taken by someone else.
+        const validateSeats = cartEnabled.value || CheckoutStepsManager.for(checkoutManager).allSeatsChosen;
+        cart.value.validate(webshopManager.webshop, false, { validateSeats, validateDetails: cartEnabled.value });
     } catch (e) {
         reportBrowserException('browser.webshop.modern_webshop_view', e);
         console.error(e);
