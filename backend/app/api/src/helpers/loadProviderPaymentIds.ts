@@ -3,7 +3,8 @@ import { MolliePayment, StripePaymentIntent } from '@stamhoofd/models';
 import { PaymentProvider } from '@stamhoofd/structures';
 
 /**
- * Loads the id that Mollie or Stripe gave to each payment (e.g. `tr_…` or `pi_…`), by payment id.
+ * Loads the id that Mollie or Stripe gave to each payment, by payment id: `tr_…` for a Mollie
+ * payment, `re_…` for a Mollie refund and `pi_…` for a Stripe payment intent.
  * Payments without such an id are missing from the result.
  */
 export async function loadProviderPaymentIds(payments: Payment[]): Promise<Map<string, string>> {
