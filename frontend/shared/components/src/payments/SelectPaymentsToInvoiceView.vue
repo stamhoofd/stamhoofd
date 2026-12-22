@@ -39,7 +39,7 @@
                 </p>
 
                 <template #right>
-                    <span class="style-price-base" :class="{negative: payment.price < 0}">{{ formatPrice(payment.price) }}</span>
+                    <STPrice :label="formatPrice(payment.price)" :variant="payment.price < 0 ? 'negative' : undefined" />
                 </template>
             </STListItem>
         </STList>
@@ -62,6 +62,7 @@ import PriceBreakdownBox from '#views/PriceBreakdownBox.vue';
 import { useShow } from '@stamhoofd/browser-navigation';
 import type { PaymentGeneral } from '@stamhoofd/structures';
 import { Invoice, PaymentCustomer, PaymentType, PaymentTypeHelper } from '@stamhoofd/structures';
+import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
 import { Sorter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
