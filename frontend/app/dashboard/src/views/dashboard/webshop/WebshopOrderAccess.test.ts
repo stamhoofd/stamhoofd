@@ -1,27 +1,34 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
 import { Column } from '@stamhoofd/components/tables/classes/Column';
 import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import { useTableGroupCounts } from '@stamhoofd/components/tables/hooks/useTableGroupCounts';
+import { useTableSelection, VisibleRow } from '@stamhoofd/components/tables/useTableSelection';
 import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
+import type { ExcelWorkbookFilter, PrivateOrderWithTickets } from '@stamhoofd/structures';
 import { CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, Platform, PrivateOrder, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { defineComponent, reactive } from 'vue';
+import { defineComponent, reactive, ref } from 'vue';
 import { WebshopManager } from './WebshopManager';
+import { exportOrdersToExcel } from './orders/excel/exportOrdersToExcel';
+import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
 import WebshopOrdersView from './orders/WebshopOrdersView.vue';
 import WebshopSeatingView from './orders/WebshopSeatingView.vue';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
-import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
+import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import WebshopStatisticsView from './statistics/WebshopStatisticsView.vue';
 import { pause } from './webshopOrderTestHelpers';
+
+vi.mock('@stamhoofd/components/containers/AsyncComponent', { spy: true });
+vi.mock('./orders/excel/exportOrdersToExcel', () => ({ exportOrdersToExcel: vi.fn() }));
 
 async function openShop() {
     const context = new SessionContext(Organization.create({}), Platform.create({}));
@@ -362,14 +369,20 @@ test('clears loaded statistics without interaction when another tab loses access
     await expect.element(count).toHaveTextContent('-');
 });
 
-test('clears rows and totals without interaction when another tab loses access', async () => {
-    const { manager, context, revokeInAnotherTab } = await openShop();
+async function openOrderList(grouped: boolean) {
+    const shop = await openShop();
+    const { manager, context } = shop;
+    let selection!: ReturnType<typeof useTableSelection<PrivateOrderWithTickets>>;
     let table!: TableObjectFetcher<PrivateOrderWithTickets>;
     let counts!: ReturnType<typeof useTableGroupCounts<PrivateOrderWithTickets>>;
     const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
     const column = getOrderListFields([status]).find(field => field.id === 'status')!;
     const grouping = { column, direction: SortItemDirection.ASC };
-    context.platform.config.featureFlags.push('table-list-view');
+    if (grouped) {
+        context.platform.config.featureFlags.push('table-list-view');
+    } else {
+        await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({ id: 'b', number: 2, webshopId: manager.preview.id })]);
+    }
     const props = { webshopManager: manager };
     render(WebshopOrdersView, {
         props,
@@ -386,6 +399,7 @@ test('clears rows and totals without interaction when another tab loses access',
                     props: ['tableObjectFetcher'],
                     setup(options) {
                         table = options.tableObjectFetcher;
+                        selection = useTableSelection({ tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(), ref(grouped));
                         counts = useTableGroupCounts(() => table, () => grouping);
                         return () => null;
                     },
@@ -393,10 +407,16 @@ test('clears rows and totals without interaction when another tab loses access',
             },
         },
     });
-    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouped ? grouping : null);
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => [table.objects.length, table.totalCount]).toEqual([1, 1]);
+    const expected = grouped ? 1 : 2;
+    await expect.poll(() => [table.objects.length, table.totalCount]).toEqual([expected, expected]);
+    return { ...shop, table, counts, selection };
+}
+
+test('clears rows and totals without interaction when another tab loses access', async () => {
+    const { table, counts, revokeInAnotherTab } = await openOrderList(true);
     await counts.requestGroupCount(OrderStatus.Created);
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
     const previous = table.loadSignal;
@@ -404,4 +424,60 @@ test('clears rows and totals without interaction when another tab loses access',
     await expect.poll(() => [previous.aborted, table.objects.length, table.totalCount, table.totalFilteredCount]).toEqual([true, 0, null, null]);
     expect(counts.groupCounts.size).toBe(0);
     expect(table.errorState).toMatchObject({ code: 'permission_denied' });
+});
+
+test.each(['Excel menu', 'mail menu', 'Excel dialog'])('blocks a classic action left open in the %s after access loss', async (step) => {
+    const { manager, context, table, selection, revokeInAnotherTab } = await openOrderList(false);
+    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
+    const row = new VisibleRow<PrivateOrderWithTickets>();
+    row.currentIndex = 0;
+    row.value = table.objects[0];
+    selection.toggleRow(row);
+    const snapshot = selection.buildMenuSelection().selection;
+    expect(snapshot.markedRows.size).toBe(1);
+    const builder = new OrderActionBuilder({
+        webshopManager: manager,
+        organizationManager: new OrganizationManager(context),
+        platform: context.platform,
+        present: vi.fn(),
+    });
+    const mail = vi.spyOn(builder, 'openMail').mockResolvedValue();
+    const action = builder.getActions().find(item => item.icon === (step === 'mail menu' ? 'send' : 'download'))!;
+    vi.mocked(exportOrdersToExcel).mockClear();
+    if (step === 'Excel dialog') {
+        context.platform.config.featureFlags.push('webshop-orders-excel-export-ui');
+        await action.handle(snapshot);
+        const dialog = vi.mocked(AsyncComponent).mock.lastCall![1] as { localExporter: (filter: ExcelWorkbookFilter) => Promise<void>; workbook: { getFilter: () => ExcelWorkbookFilter } };
+        expect(dialog.localExporter).toBeTypeOf('function');
+        await revokeInAnotherTab();
+        await expect.soft(dialog.localExporter(dialog.workbook.getFilter())).rejects.toMatchObject({ code: 'permission_denied' });
+    } else {
+        await revokeInAnotherTab();
+        await expect.soft(action.handle(snapshot)).rejects.toMatchObject({ code: 'permission_denied' });
+    }
+    expect.soft(mail).not.toHaveBeenCalled();
+    expect.soft(exportOrdersToExcel).not.toHaveBeenCalled();
+    expect(selection.hasSelection.value).toBe(false);
+    expect(selection.buildSelectionObject().markedRows.size).toBe(0);
+});
+
+test.each(['write', 'retry'])('blocks a scanner %s after another tab lost access', async (step) => {
+    const { manager, request, context, revokeInAnotherTab } = await openShop();
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    const pending = new WebshopTicketPatchesStore({ database: manager.database });
+    const ticket = TicketPrivate.create({ orderId: 'a', secret: 'offline', index: 1, total: 1 });
+    const patch = TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() });
+    if (step === 'retry') {
+        await manager.tickets.putPatch(patch);
+        vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    }
+    await revokeInAnotherTab();
+    request.mockClear().mockResolvedValue({ data: [ticket.patch(patch)] });
+    if (step === 'write') {
+        await expect.soft(manager.tickets.putPatch(patch)).rejects.toMatchObject({ code: 'permission_denied' });
+    } else {
+        await expect.soft(manager.tickets.trySavePatches()).rejects.toMatchObject({ code: 'permission_denied' });
+    }
+    expect.soft(request).not.toHaveBeenCalled();
+    expect(await pending.getAll()).toHaveLength(step === 'retry' ? 1 : 0);
 });

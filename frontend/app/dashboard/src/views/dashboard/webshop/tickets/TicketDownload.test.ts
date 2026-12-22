@@ -1,6 +1,7 @@
 import type { RequestBag } from '@stamhoofd/common-networking';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
+import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -15,6 +16,8 @@ import OrderView from '../orders/OrderView.vue';
 import WebshopSeatingView from '../orders/WebshopSeatingView.vue';
 import { OrdersStore } from '../repositories/WebshopOrdersRepo';
 import { WebshopTicketsStore } from '../repositories/WebshopTicketsRepo';
+import TicketAlreadyScannedView from './status/TicketAlreadyScannedView.vue';
+import ValidTicketView from './status/ValidTicketView.vue';
 import TicketScannerSetupView from './TicketScannerSetupView.vue';
 import TicketScannerView from './TicketScannerView.vue';
 
@@ -247,7 +250,7 @@ test('the order detail keeps a pending local scan when an older download arrives
 });
 
 test.each([false, true, 'revoked'])('the seating plan highlights a newly downloaded scan without reopening (ticket first: %s)', async (ticketFirst) => {
-    const { manager, preview, global, context } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
+    const { manager, preview, global, context, toasts } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
     vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
     const plan = SeatingPlan.create({});
     const product = Product.create({ type: ProductType.Ticket, seatingPlanId: plan.id });
@@ -274,7 +277,12 @@ test.each([false, true, 'revoked'])('the seating plan highlights a newly downloa
             stubs: {
                 ...global.stubs,
                 LoadingViewTransition: { template: '<slot />' },
-                SeatSelectionBox: { props: ['highlightSeats'], template: '<span data-testid="scanned">{{ highlightSeats.map(s => s.seat).join() }}</span>' },
+                SeatSelectionBox: {
+                    props: ['highlightSeats', 'onClickSeat'],
+                    setup(options) {
+                        return () => h('button', { 'data-testid': 'scanned', 'onClick': () => options.onClickSeat(seat) }, options.highlightSeats.map((s: CartReservedSeat) => s.seat).join());
+                    },
+                },
             },
         },
     });
@@ -296,6 +304,9 @@ test.each([false, true, 'revoked'])('the seating plan highlights a newly downloa
         try {
             await second.rememberOrderDenial(second.syncSignal);
             await expect.poll(highlighted).toBe('');
+            const before = toasts.length;
+            view.container.querySelector<HTMLElement>('[data-testid=scanned]')!.click();
+            expect(toasts).toHaveLength(before);
             await manager.orders.eventBus.sendEvent('fetched', [order]);
             expect(highlighted()).toBe('');
         } finally {
@@ -483,4 +494,30 @@ test.each(['background check', 'payment refresh'])('hides an open order without 
     await expect.poll(detail).toBeNull();
     await expect(second.assertCachedOrderAccess(second.syncSignal)).rejects.toMatchObject({ code: 'permission_denied' });
     expect(toasts.map(toast => toast.message)).toEqual([Toast.fromError(manager.orderAccessError()).message]);
+});
+
+test.each([false, true])('closes the visible ticket after access loss in another tab (scanned: %s)', async (scanned) => {
+    const { manager, preview, context, global } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
+    const second = new WebshopManager(context, preview);
+    onTestFinished(async () => {
+        second.closeDatabase();
+        await manager.database.delete();
+    });
+    const pop = vi.fn().mockResolvedValue(undefined);
+    const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: preview.id });
+    const ticket = TicketPrivate.create({ orderId: order.id, secret: 'private-ticket', index: 1, total: 1, scannedAt: scanned ? new Date() : null });
+    const options = {
+        props: { webshopManager: manager, order, ticket, openTicketHandler: vi.fn() },
+        global: {
+            ...global,
+            provide: { ...global.provide, $organizationManager: new OrganizationManager(context), reactive_navigation_pop: pop },
+            stubs: { ...global.stubs, STToolbar: true },
+        },
+    };
+    const screen = scanned ? render(TicketAlreadyScannedView, options) : render(ValidTicketView, options);
+    const visible = () => !!screen.container.querySelector('[data-testid$="ticket-view"], [data-testid="ticket-already-scanned-view"]');
+    await expect.poll(visible).toBe(true);
+    await second.rememberOrderDenial(second.syncSignal);
+    await expect.poll(visible).toBe(false);
+    expect(pop).toHaveBeenCalledOnce();
 });

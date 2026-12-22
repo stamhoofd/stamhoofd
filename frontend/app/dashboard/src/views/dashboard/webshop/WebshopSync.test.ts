@@ -754,3 +754,35 @@ it.each([WebshopSettingsStore.storeName, WebshopTicketPatchesStore.storeName])('
     expect(await result).toBeInstanceOf(Error);
     expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
 });
+
+it.each(['corrupt', 'aborted'])('rejects a failed offline scan read and releases the writer (%s)', async (failure) => {
+    const { manager, ticket, request } = await useTicketOrders();
+    const db = await manager.database.get();
+    const name = WebshopTicketPatchesStore.storeName;
+    if (failure === 'corrupt') {
+        const transaction = db.transaction(name, 'readwrite');
+        transaction.objectStore(name).put({ secret: [manager.database.userId, ticket.secret], patch: null });
+        await new Promise<void>((resolve, reject) => {
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error);
+        });
+    } else {
+        const original = IDBObjectStore.prototype.getAll;
+        const read = vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (this: IDBObjectStore, ...args) {
+            const result = original.apply(this, args);
+            if (this.name === name) {
+                result.addEventListener('success', () => this.transaction.abort());
+            }
+            return result;
+        });
+        onTestFinished(() => read.mockRestore());
+    }
+    vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    const save = vi.fn(() => manager.tickets.trySavePatches());
+    const result = save().catch((error: unknown) => error);
+    await expect.poll(() => save.mock.settledResults[0]?.type).toBe('rejected');
+    expect(await result).toBeInstanceOf(Error);
+    expect(request).not.toHaveBeenCalled();
+    const locks = await navigator.locks.query();
+    expect(locks.held?.some(lock => lock.name?.includes(manager.preview.id))).toBe(false);
+});
