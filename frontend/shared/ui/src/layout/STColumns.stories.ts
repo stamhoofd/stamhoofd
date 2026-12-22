@@ -26,10 +26,13 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+// With all attributes of an input, the type of STInput is too complex for TypeScript to compare with the type of `components`
+const components: Record<string, any> = { STColumns, STInput, STDropdown };
+
 // The div around each field stands in for the room of a field with a label, until the input box lives in this package
 export const TwoColumns: Story = {
     render: () => ({
-        components: { STColumns, STInput },
+        components,
         template: `
             <STColumns>
                 <div style="padding: 10px 0"><STInput model-value="Lotte" label="Voornaam" placeholder="Voornaam" /></div>
@@ -40,7 +43,7 @@ export const TwoColumns: Story = {
 
 export const ThreeColumns: Story = {
     render: () => ({
-        components: { STColumns, STInput, STDropdown },
+        components,
         template: `
             <STColumns>
                 <div style="padding: 10px 0"><STInput model-value="Kerkstraat 12" label="Straat en huisnummer" placeholder="Straat en huisnummer" /></div>

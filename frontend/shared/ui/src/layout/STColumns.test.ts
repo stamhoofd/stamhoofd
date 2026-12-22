@@ -3,14 +3,13 @@ import { expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
-import STInput from '../inputs/STInput.vue';
 import STColumns from './STColumns.vue';
 
 function renderColumns(count: number, width: number) {
     const screen = render(() => h('div', { style: `width: ${width}px` }, [
-        h(STColumns, () => Array.from({ length: count }, (_, index) => h(STInput, { label: `Veld ${index + 1}` }))),
+        h(STColumns, () => Array.from({ length: count }, (_, index) => h('div', { class: 'field', style: 'height: 40px' }, `Veld ${index + 1}`))),
     ]));
-    return screen.container.querySelectorAll('input');
+    return screen.container.querySelectorAll('.field');
 }
 
 async function withViewport(width: number, run: () => void) {
