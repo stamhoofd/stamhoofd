@@ -321,7 +321,7 @@ export class CheckoutStepsManager {
         // Bulk: a taken seat can only be replaced in the seats step of its product, so the seats are checked when leaving the
         // last seats step
         const seatsStepIds = this.getSteps().map(s => s.id).filter(id => id.startsWith(CheckoutStepsManager.seatsStepPrefix));
-        const seatsPending = bulk && (stepId === undefined || seatsStepIds.slice(0, -1).includes(stepId));
+        const seatsPending = stepId === undefined || seatsStepIds.slice(0, -1).includes(stepId);
         const validateSeats = !bulk || (!seatsPending && this.allSeatsChosen);
 
         try {
