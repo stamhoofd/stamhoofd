@@ -166,32 +166,26 @@ export class MemberManager {
     }
 
     async updateBalances(checkout: RegisterCheckout, options?: { owner?: any }) {
-        try {
-            let balanceItems: BalanceItem[] = [];
-            console.log('owner', options);
-            if (!checkout.cart.isEmpty) {
-                const response = await this.$context.getAuthenticatedServerForOrganization(checkout.singleOrganizationId).request({
-                    method: 'GET',
-                    path: '/user/payable-balance/detailed',
-                    decoder: DetailedPayableBalanceCollection as Decoder<DetailedPayableBalanceCollection>,
-                    shouldRetry: true,
-                    owner: options?.owner ?? this,
-                    timeout: 60 * 1000,
-                });
+        let balanceItems: BalanceItem[] = [];
+        console.log('owner', options);
+        if (!checkout.cart.isEmpty) {
+            const response = await this.$context.getAuthenticatedServerForOrganization(checkout.singleOrganizationId).request({
+                method: 'GET',
+                path: '/user/payable-balance/detailed',
+                decoder: DetailedPayableBalanceCollection as Decoder<DetailedPayableBalanceCollection>,
+                shouldRetry: true,
+                owner: options?.owner ?? this,
+                timeout: 60 * 1000,
+            });
 
-                const payableBalanceCollection = response.data;
-                balanceItems = payableBalanceCollection.organizations.flatMap(o => o.balanceItems);
-            } else {
-                console.log('No balance items in cart');
-            }
-
-            console.log('Applying maximum discount', balanceItems);
-            checkout.updateBalances(balanceItems);
-        } catch (e) {
-            // Invalid cehckout
-            void reportException({ error: e, boundary: 'browser.member_checkout.update_balances', logger });
-            console.error('Error applying maximum discount', e);
+            const payableBalanceCollection = response.data;
+            balanceItems = payableBalanceCollection.organizations.flatMap(o => o.balanceItems);
+        } else {
+            console.log('No balance items in cart');
         }
+
+        console.log('Applying maximum discount', balanceItems);
+        checkout.updateBalances(balanceItems);
     }
 
     async saveCheckout() {

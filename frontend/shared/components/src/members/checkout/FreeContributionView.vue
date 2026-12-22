@@ -16,7 +16,7 @@
             </Radio>
 
             <Radio v-model="amountOption" :value="null">
-                {{ amounts.length === 0 ? 'Bedrag kiezen' : 'Ander bedrag kiezen' }}
+                {{ amounts.length === 0 ? $t('Bedrag kiezen') : $t('Ander bedrag kiezen') }}
             </Radio>
 
             <div v-if="amountOption === null" class="textarea-container">
@@ -97,10 +97,19 @@ watchEffect(() => {
 });
 
 async function goNext() {
+    if (loading.value) {
+        return;
+    }
+
+    loading.value = true;
+    errors.errorBox = null;
+
     try {
         await props.saveHandler(navigate);
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
+    } finally {
+        loading.value = false;
     }
 }
 
