@@ -4,7 +4,6 @@ import nock from 'nock';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { ContextMiddleware } from './ContextMiddleware.js';
-import { ExceptionIdentityMiddleware } from './ExceptionIdentityMiddleware.js';
 
 type NoParams = Record<string, never>;
 
@@ -22,7 +21,6 @@ test('the exception reporter knows who made the request while the router handles
     router.endpoints.push(new FailingEndpoint());
     const routerServer = new RouterServer(router);
     routerServer.addRequestMiddleware(ContextMiddleware);
-    routerServer.addRequestMiddleware(ExceptionIdentityMiddleware);
     let identity: unknown;
     routerServer.addResponseMiddleware({
         handleResponse(_request, _response, error) {
