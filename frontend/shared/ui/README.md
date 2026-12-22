@@ -88,6 +88,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                                                                     |
 | `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `text` or `icon`; `outline` replaces `secundary overlay` with the look of `STDropdown` |
 | `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                                                                |
+| `feedback/STProgressOutline.vue`             | `ProgressOutline`, moved from `@stamhoofd/components`                                                                                        |
 | `overlays/STBottomSheet.vue`                 | new: the surface of `modalDisplayStyle: 'bottom-sheet'` on phones                                                                            |
 | `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                                                                 |
 | `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                                                                              |
@@ -98,6 +99,9 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `overlays/STMenuSection.vue`                 | New: a group of items in an `STMenu`, with an optional title                                                                                 |
 | `overlays/STMenuItem.vue`                    | New: a row of at least 32 px in an `STMenu`, with an optional description line, based on the rows of `ContextMenuView`                       |
 | `inputs/STConditionList.vue`                 | New: the conditions of a relation or filter group, with en/of and an add button                                                              |
+| `typography/STSecondaryText.vue`             | `<p class="style-description-small">` and `style-description` (13 px instead of 14 px); also the lines below a row title                     |
+| `feedback/STMessageBox.vue`                  | `<p class="info-box">`, `warning-box`, `error-box` and `success-box`                                                                         |
+| `inputs/STInputBox.vue`                      | The label and error around a field; `STInputBox` of `@stamhoofd/components` wraps it for `ErrorBox`                                          |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
 legacy row and menu buttons as the sole focus targets. A direct re-export would add nested focusable inputs,
