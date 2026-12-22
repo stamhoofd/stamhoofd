@@ -29,6 +29,7 @@ const owner = useRequestOwner();
 const auth = useAuth();
 
 const stripeAccounts = ref([]) as Ref<StripeAccount[]>;
+let lastLoad = 0;
 const stripeWarnings = computed(() => {
     return stripeAccounts.value.flatMap(a => a.warning ? [a.warning] : []);
 });
@@ -44,6 +45,9 @@ useVisibilityChange(loadStripeAccounts, undefined, false, { onFocusChange: true 
 async function loadStripeAccounts() {
     if (!auth.hasFullAccess()) return;
 
+    // Loads can overlap: only the answer to the last one counts
+    const load = ++lastLoad;
+
     try {
         const response = await context.value.authenticatedServer.request({
             method: 'GET',
@@ -51,6 +55,9 @@ async function loadStripeAccounts() {
             decoder: new ArrayDecoder(StripeAccount as Decoder<StripeAccount>),
             owner,
         });
+        if (load !== lastLoad) {
+            return;
+        }
         stripeAccounts.value = response.data;
     } catch (e) {
         reportBrowserException('browser.components.stripe_warning_box', e);

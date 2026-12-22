@@ -48,6 +48,17 @@ test('A full administrator sees the warning of a Stripe account and can open the
     expect(request.mock.calls[0][0]).toMatchObject({ method: 'GET', path: '/stripe/accounts' });
 });
 
+test('The warning disappears when the account is fixed while the administrator was away', async () => {
+    const { screen, request } = renderBox({ fullAccess: true, accounts: [accountWithDeadline] });
+    await expect.poll(() => screen.container.querySelector('.error-box')).not.toBeNull();
+
+    request.mockResolvedValue({ data: [] });
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+
+    await expect.poll(() => screen.container.querySelector('.error-box')).toBeNull();
+});
+
 test('Nothing is shown when the Stripe accounts are fine', async () => {
     const healthy = StripeAccount.create({
         id: 'healthy-account',

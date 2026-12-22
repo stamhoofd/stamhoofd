@@ -102,8 +102,13 @@ test.describe('Payment account warnings on Start', () => {
         await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toBeVisible();
 
         await test.step('the warning disappears from Start once the account is fixed', async () => {
+            // The payment accounts refresh the account when they open
+            await expect.poll(() => stripeMocker.accountRetrievals).toBe(1);
+            await page.waitForLoadState('networkidle');
+
             // The webhook of Stripe stores the fixed account
             const account = (await StripeAccount.getByID(stripeAccountId))!;
+            stripeMocker.accountChanges.delete(account.accountId);
             account.meta.requirements.current_deadline = null;
             await account.save();
 
