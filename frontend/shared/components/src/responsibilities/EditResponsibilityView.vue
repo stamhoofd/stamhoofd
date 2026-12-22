@@ -49,6 +49,9 @@
                         </template>
                     </I18nComponent>
                 </p>
+                <p class="style-description-small">
+                    {{ $t('Leden zonder geldig uittreksel krijgen daarvoor automatisch een e-mail, en elke maand een herinnering.') }}
+                </p>
             </STListItem>
         </STList>
 
