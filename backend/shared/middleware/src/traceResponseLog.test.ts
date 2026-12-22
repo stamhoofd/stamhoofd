@@ -21,7 +21,7 @@ import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, it } from 'vitest';
 import { registerHttpRequestLogs } from './LogMiddleware.js';
-import { continueHttpRequest, traceHttpRequest } from './traceHttpRequest.js';
+import { continueHttpRequest, traceHttpRequests } from './traceHttpRequest.js';
 
 it('correlates overlapping deferred responses and keeps warnings from unsampled spans', async () => {
     const traces = new TracerProvider({ sampler: new AlwaysOffSampler() });
@@ -66,8 +66,9 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
     const router = new Router();
     router.endpoints.push(new FailureEndpoint());
     const routerServer = new RouterServer(router);
-    registerHttpRequestLogs(routerServer, (req, res, handle) =>
-        traceHttpRequest(req, res, handle, { defer: (request) => request.method === 'POST' }),
+    registerHttpRequestLogs(
+        routerServer,
+        traceHttpRequests({ defer: (request) => request.method === 'POST' }),
     );
     routerServer.addRequestMiddleware({
         /** Releases the waiting abort handler on disconnect. */

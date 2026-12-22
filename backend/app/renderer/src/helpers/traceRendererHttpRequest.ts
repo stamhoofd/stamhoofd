@@ -1,10 +1,8 @@
-import { traceHttpRequest } from '@stamhoofd/backend-middleware';
-import type { RouterServer } from '@stamhoofd/node-endpoints';
+import { traceHttpRequests } from '@stamhoofd/backend-middleware';
 
 export const htmlToPdfRoute = '/html-to-pdf';
 
-/** Defers the PDF POST span until grant verification; all other requests start tracing on arrival. */
-export const traceRendererHttpRequest: NonNullable<RouterServer['wrapHttpRequest']> = (req, res, handle) =>
-    traceHttpRequest(req, res, handle, {
-        defer: request => request.method === 'POST' && request.url === htmlToPdfRoute,
-    });
+/** Defers the PDF POST span until grant verification; all other requests start tracing on dispatch. */
+export const traceRendererHttpRequests = traceHttpRequests({
+    defer: request => request.method === 'POST' && request.url === htmlToPdfRoute,
+});

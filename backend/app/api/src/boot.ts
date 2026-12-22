@@ -1,10 +1,6 @@
 import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { Column, Database, Migration } from '@stamhoofd/node-database';
-import {
-    ApplicationLifecycle,
-    exceptionRequest,
-    traceMigrationRun,
-} from '@stamhoofd/node-application';
+import { ApplicationLifecycle, traceMigrationRun } from '@stamhoofd/node-application';
 import {
     CORSPreflightEndpoint,
     matchedEndpointName,
@@ -14,7 +10,7 @@ import {
 import {
     CORSMiddleware,
     registerHttpRequestLogs,
-    traceHttpRequest,
+    traceHttpRequests,
     VersionMiddleware,
 } from '@stamhoofd/backend-middleware';
 import { checkReadOnly } from '@stamhoofd/crons';
@@ -156,9 +152,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
 
-    registerHttpRequestLogs(routerServer, (req, res, handle) =>
-        exceptionRequest.run({}, () => traceHttpRequest(req, res, handle)),
-    );
+    registerHttpRequestLogs(routerServer, traceHttpRequests());
 
     routerServer.addResponseMiddleware(FileSignService);
     routerServer.addRequestMiddleware(FileSignService);

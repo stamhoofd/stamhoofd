@@ -8,17 +8,22 @@ import { ContextInstance } from '../helpers/Context.js';
  */
 export const ContextMiddleware: RequestMiddleware = {
     wrapRun<T>(run: () => Promise<T>, request: Request) {
-        const scope = exceptionRequest.getStore();
-        if (scope) {
-            const context = ContextInstance.getContextFromRequest(request);
-            scope.getIdentity = () => ({
+        const context = ContextInstance.getContextFromRequest(request);
+        // The exception reporter reads who made the request, also while the router handles the error.
+        const identity = {
+            getIdentity: () => ({
                 userId: context.user?.id,
                 organizationId: context.organization?.id,
                 ip: context.user ? undefined : request.getIP(),
                 userAgent: request.headers['user-agent'],
-            });
+            }),
+        };
+        const scope = exceptionRequest.getStore();
+        if (scope) {
+            Object.assign(scope, identity);
+            return ContextInstance.start(request, run);
         }
-        return ContextInstance.start(request, run);
+        return exceptionRequest.run(identity, () => ContextInstance.start(request, run));
     },
 
     handleRequest() {

@@ -12,8 +12,9 @@ import { EventEmitter, once } from 'node:events';
 import { createServer, get } from 'node:http';
 import { Readable } from 'node:stream';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { continueHttpRequest, traceHttpRequest } from './traceHttpRequest.js';
+import { continueHttpRequest, traceHttpRequests } from './traceHttpRequest.js';
 
+type NoParams = Record<string, never>;
 const exporter = new InMemorySpanExporter();
 const provider = new TracerProvider({
     spanProcessors: [new SimpleSpanProcessor({ exporter })],
@@ -103,7 +104,7 @@ it('traces the whole response with the matched endpoint name and scoped asynchro
     const router = new Router();
     router.endpoints.push(new StreamEndpoint(), new InvalidEndpoint());
     const routerServer = new RouterServer(router);
-    routerServer.wrapHttpRequest = traceHttpRequest;
+    routerServer.addRequestMiddleware(traceHttpRequests());
     routerServer.addRequestMiddleware({
         /** Unblocks the stream fixture when the client disconnects. */
         onHttpRequestStart(req, res) {
@@ -195,32 +196,50 @@ it('starts a single deferred span with the verified parent or falls back on comp
     const activeOnArrival: (SpanContext | undefined)[] = [];
     let activeAfterVerification: SpanContext | undefined;
     let beforeVerification = 0;
-    const server = createServer((req, res) => {
-        void traceHttpRequest(
-            req,
-            res,
-            async (onMatch) => {
-                onMatch?.('RenderEndpoint');
-                activeOnArrival.push(trace.getActiveSpan()?.spanContext());
-                if (req.url?.endsWith('?abort')) {
-                    res.once('close', () => events.emit('disconnected'));
-                    events.emit('arrived');
-                    await disconnected;
-                    continueHttpRequest(parent, () => events.emit('resumed'));
-                } else if (req.url?.endsWith('?verified')) {
-                    beforeVerification = Date.now();
-                    await continueHttpRequest(parent, async () => {
-                        await Promise.resolve();
-                        activeAfterVerification = trace.getActiveSpan()?.spanContext();
-                        res.end();
-                    });
-                } else {
-                    res.writeHead(403).end();
-                }
-            },
-            { defer: (request) => request.method === 'POST' && request.url === '/render' },
-        );
-    }).listen(0, '127.0.0.1');
+    class RenderEndpoint extends Endpoint<NoParams, undefined, undefined, undefined> {
+        protected doesMatch(request: Request): [true, NoParams] | [false] {
+            return request.url === '/render' ? [true, {}] : [false];
+        }
+
+        async handle(request: DecodedRequest<NoParams, undefined, undefined>) {
+            activeOnArrival.push(trace.getActiveSpan()?.spanContext());
+            const url = request.request.request?.url ?? '';
+            if (url.endsWith('?abort')) {
+                events.emit('arrived');
+                await disconnected;
+                continueHttpRequest(parent, () => events.emit('resumed'));
+                return new Response(undefined);
+            }
+            if (url.endsWith('?verified')) {
+                beforeVerification = Date.now();
+                return continueHttpRequest(parent, async () => {
+                    await Promise.resolve();
+                    activeAfterVerification = trace.getActiveSpan()?.spanContext();
+                    return new Response(undefined);
+                });
+            }
+            return new Response(undefined, 403);
+        }
+    }
+    const router = new Router();
+    router.endpoints.push(new RenderEndpoint());
+    const routerServer = new RouterServer(router);
+    routerServer.addRequestMiddleware(
+        traceHttpRequests({
+            defer: (request) => request.method === 'POST' && request.url === '/render',
+        }),
+    );
+    routerServer.addRequestMiddleware({
+        onHttpRequestStart(req, res) {
+            if (req.url?.endsWith('?abort')) {
+                res.once('close', () => events.emit('disconnected'));
+            }
+        },
+    });
+    const server = createServer(routerServer.requestListener.bind(routerServer)).listen(
+        0,
+        '127.0.0.1',
+    );
     try {
         await once(server, 'listening');
         const address = server.address();

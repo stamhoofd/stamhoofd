@@ -7,9 +7,8 @@ import {
     trace,
 } from '@opentelemetry/api';
 import type { Context, Span, SpanContext } from '@opentelemetry/api';
-import { Request } from '@stamhoofd/node-endpoints';
-import type { RouterServer } from '@stamhoofd/node-endpoints';
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Request, RequestMiddleware } from '@stamhoofd/node-endpoints';
+import type { IncomingMessage } from 'node:http';
 import { boundedHttpMethod } from './httpMethod.js';
 import { onHttpResponseEnd } from './onHttpResponseEnd.js';
 
@@ -20,73 +19,77 @@ const requestTraceKey = createContextKey('stamhoofd.http-request-trace');
 type RequestTrace = {
     work?: { span: Span; active: Context };
     completed: boolean;
+    endpointName?: string;
+    /** The request's context without a span. Set once the request is dispatched. */
+    scope?: Context;
     /** Starts the span at the original arrival time, optionally under a verified parent. */
     start(parent?: SpanContext): NonNullable<RequestTrace['work']>;
 };
+const traces = new WeakMap<IncomingMessage, RequestTrace>();
 
 /**
- * Scopes a Node HTTP request to a server span. Public propagation headers are ignored.
+ * Middleware that scopes each Node HTTP request to a server span. Public propagation
+ * headers are ignored. The span starts at arrival and ends when the response finishes,
+ * and is active from dispatch until the reply is written.
  * A trusted adapter can defer selected requests until it authenticates a parent.
- * The selector receives the same parsed, version-normalized path as the router.
  */
-export function traceHttpRequest(
-    req: IncomingMessage,
-    res: ServerResponse,
-    handle: Parameters<NonNullable<RouterServer['wrapHttpRequest']>>[2],
-    options?: { defer?: (request: Request) => boolean },
-): Promise<void> {
-    const startTime = Date.now();
-    const method = boundedHttpMethod(req.method);
-    let defer = false;
-    if (options?.defer) {
-        let request: Request | undefined;
-        try {
-            request = Request.fromHttp(req);
-        } catch {
-            // The router handles the malformed request and writes its response.
-        }
-        defer = request !== undefined && options.defer(request);
-    }
-
-    let endpointName: string | undefined;
-    const state: RequestTrace = {
-        completed: false,
-        /** Stores the active context so deferred work and response logs use the same span. */
-        start(parent) {
-            const parentContext = parent
-                ? trace.setSpanContext(ROOT_CONTEXT, parent)
-                : ROOT_CONTEXT;
-            const span = tracer.startSpan(
-                'http.server.request',
-                {
-                    kind: SpanKind.SERVER,
-                    startTime,
-                    attributes: {
-                        'http.request.method': method,
-                        'stamhoofd.endpoint.name': endpointName,
-                    },
+export function traceHttpRequests(options?: {
+    defer?: (request: Request) => boolean;
+}): RequestMiddleware {
+    return {
+        onHttpRequestStart(incoming, responseWriter) {
+            const startTime = Date.now();
+            const method = boundedHttpMethod(incoming.method);
+            const state: RequestTrace = {
+                completed: false,
+                /** Stores the active context so deferred work and response logs use the same span. */
+                start(parent) {
+                    const span = tracer.startSpan(
+                        'http.server.request',
+                        {
+                            kind: SpanKind.SERVER,
+                            startTime,
+                            attributes: {
+                                'http.request.method': method,
+                                'stamhoofd.endpoint.name': state.endpointName,
+                            },
+                        },
+                        parent ? trace.setSpanContext(ROOT_CONTEXT, parent) : ROOT_CONTEXT,
+                    );
+                    return (state.work = {
+                        span,
+                        active: trace.setSpan(state.scope ?? ROOT_CONTEXT, span),
+                    });
                 },
-                parentContext,
+            };
+            traces.set(incoming, state);
+            onHttpResponseEnd(responseWriter, ({ status, aborted }) => {
+                const { span } = state.work ?? state.start();
+                state.completed = true;
+                if (status !== undefined) span.setAttribute('http.response.status_code', status);
+                if (aborted || (status !== undefined && status >= 500)) {
+                    span.setStatus({ code: SpanStatusCode.ERROR });
+                }
+                span.end();
+            });
+        },
+        wrapRun(run, request) {
+            const state = request.request && traces.get(request.request);
+            if (!state) return run();
+            // Keep the values of the surrounding context, but never an ambient span.
+            state.scope = trace.deleteSpan(context.active()).setValue(requestTraceKey, state);
+            return context.with(
+                options?.defer?.(request) ? state.scope : state.start().active,
+                run,
             );
-            return (state.work = { span, active: trace.setSpan(scope, span) });
+        },
+        handleRouteMatch(request, endpointName) {
+            const state = request.request && traces.get(request.request);
+            if (!state) return;
+            state.endpointName = endpointName;
+            state.work?.span.setAttribute('stamhoofd.endpoint.name', endpointName);
         },
     };
-    const scope = ROOT_CONTEXT.setValue(requestTraceKey, state);
-    onHttpResponseEnd(res, ({ status, aborted }) => {
-        const { span } = state.work ?? state.start();
-        state.completed = true;
-        if (status !== undefined) span.setAttribute('http.response.status_code', status);
-        if (aborted || (status !== undefined && status >= 500)) {
-            span.setStatus({ code: SpanStatusCode.ERROR });
-        }
-        span.end();
-    });
-    return context.with(defer ? scope : state.start().active, () =>
-        handle((name) => {
-            endpointName = name;
-            state.work?.span.setAttribute('stamhoofd.endpoint.name', name);
-        }),
-    );
 }
 
 /**
@@ -101,8 +104,11 @@ export function continueHttpRequest<T>(parent: SpanContext | undefined, handle: 
     return context.with(trace.setSpan(context.active(), state.start(parent).span), handle);
 }
 
-/** Resolves the server span in a captured context, including spans started after authentication. */
+/**
+ * Resolves the server span for a response log, in the context captured during the request.
+ * Called when the response ended: a deferred span that was never continued starts here.
+ */
 export function responseLogContext(captured: Context): Context {
     const state = captured.getValue(requestTraceKey) as RequestTrace | undefined;
-    return state?.work ? trace.setSpan(captured, state.work.span) : captured;
+    return state ? trace.setSpan(captured, (state.work ?? state.start()).span) : captured;
 }

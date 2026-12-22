@@ -15,6 +15,7 @@ import type { IncomingMessage } from 'node:http';
 import { boundedHttpMethod } from './httpMethod.js';
 import { onHttpResponseEnd } from './onHttpResponseEnd.js';
 import { responseLogContext } from './traceHttpRequest.js';
+import type { traceHttpRequests } from './traceHttpRequest.js';
 
 const responseLogger = logs.getLogger('@stamhoofd/backend-middleware');
 const requestIdAttribute = 'http.request.id';
@@ -237,14 +238,12 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
 };
 
 /**
- * Register access logs independently of the optional request tracing wrapper.
+ * Register access logs, optionally with request tracing ({@link traceHttpRequests}).
  * Every log emitted while handling a request gets the same `http.request.id`.
  */
-export function registerHttpRequestLogs(
-    server: RouterServer,
-    traceRequest?: RouterServer['wrapHttpRequest'],
-): void {
+export function registerHttpRequestLogs(server: RouterServer, tracing?: RequestMiddleware): void {
     server.addRequestMiddleware(LogMiddleware);
     server.addResponseMiddleware(LogMiddleware);
-    if (traceRequest) server.wrapHttpRequest = traceRequest;
+    // Registered after the logs, so the span is active around the request's log context.
+    if (tracing) server.addRequestMiddleware(tracing);
 }

@@ -13,7 +13,6 @@ import https from 'https';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { pipeline } from 'node:stream/promises';
-import type { OnRouteMatch } from './Endpoint.js';
 import { EncodedResponse } from './EncodedResponse.js';
 import { isReadableStream } from './isReadableStream.js';
 import { Request } from './Request.js';
@@ -29,7 +28,6 @@ type HttpsOptions = {
     cert: Buffer;
 };
 
-type HandleHttpRequest = (onRouteMatch?: OnRouteMatch) => Promise<void>;
 const matchedEndpoints = new WeakMap<http.ServerResponse, string>();
 
 function reportResponseFailure({
@@ -71,12 +69,6 @@ export class RouterServer {
     defaultHeaders: http.OutgoingHttpHeaders = {};
     verbose = false;
     httpsOptions: HttpsOptions | null;
-    /** Wraps parsing, middleware, dispatch and writing. The handler can report a static route match. */
-    wrapHttpRequest?: (
-        incoming: http.IncomingMessage,
-        responseWriter: http.ServerResponse,
-        handle: HandleHttpRequest,
-    ) => Promise<void>;
 
     requestMiddlewares: RequestMiddleware[] = [];
     responseMiddlewares: ResponseMiddleware[] = [];
@@ -220,18 +212,6 @@ export class RouterServer {
     }
 
     async requestListener(req: http.IncomingMessage, res: http.ServerResponse) {
-        /** Continues dispatch with the optional match observer supplied by the request wrapper. */
-        const handle: HandleHttpRequest = (onRouteMatch) =>
-            this.handleHttpRequest(req, res, onRouteMatch);
-        return this.wrapHttpRequest ? this.wrapHttpRequest(req, res, handle) : handle();
-    }
-
-    /** Dispatches the request inside the wrapper’s context and reports a matched endpoint before decoding its payload. */
-    private async handleHttpRequest(
-        req: http.IncomingMessage,
-        res: http.ServerResponse,
-        onRouteMatch?: OnRouteMatch,
-    ) {
         try {
             let request: Request;
             let parsingIncomingRequest = false;
@@ -289,7 +269,6 @@ export class RouterServer {
                         for (const middleware of this.requestMiddlewares) {
                             middleware.handleRouteMatch?.(request, name);
                         }
-                        onRouteMatch?.(name);
                     });
                     let response: Response;
 

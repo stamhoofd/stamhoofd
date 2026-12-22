@@ -15,7 +15,7 @@ import {
     Response,
 } from '@stamhoofd/node-endpoints';
 import { registerHttpRequestLogs } from './LogMiddleware.js';
-import { traceHttpRequest } from './traceHttpRequest.js';
+import { traceHttpRequests } from './traceHttpRequest.js';
 
 const emit = vi.hoisted(() => vi.fn<(record: LogRecord) => void>());
 type NoParams = Record<string, never>;
@@ -145,7 +145,7 @@ it.each([false, true])(
         }
         const router = new RouterServer(new Router());
         router.router.endpoints.push(new FailingEndpoint());
-        registerHttpRequestLogs(router, traced ? traceHttpRequest : undefined);
+        registerHttpRequestLogs(router, traced ? traceHttpRequests() : undefined);
         const server = createServer(router.requestListener.bind(router)).listen(0, '127.0.0.1');
         try {
             await once(server, 'listening');

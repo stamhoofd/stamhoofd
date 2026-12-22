@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 /**
- * Keep the identity lookup alive through the router's error handler, after request
- * middleware unwinds. Only the exception reporter should read these raw values.
+ * Who made the current request. The API's context middleware sets it for the whole
+ * request, including the router's error handler. Only the exception reporter should
+ * read these raw values.
  */
 export const exceptionRequest = new AsyncLocalStorage<{
     getIdentity?: () => {

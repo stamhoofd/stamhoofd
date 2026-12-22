@@ -12,7 +12,7 @@ import { rm } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { join } from 'node:path';
 import type { Browser, Page } from 'puppeteer';
-import { traceRendererHttpRequest } from '../helpers/traceRendererHttpRequest.js';
+import { traceRendererHttpRequests } from '../helpers/traceRendererHttpRequest.js';
 import { FileCache } from '../helpers/FileCache.js';
 import { BrowserPool } from '../classes/BrowserPool.js';
 import { HtmlToPdfEndpoint } from './HtmlToPdfEndpoint.js';
@@ -26,7 +26,7 @@ describe('render request trace parentage', () => {
     const router = new Router();
     router.endpoints.push(endpoint);
     const app = new RouterServer(router);
-    app.wrapHttpRequest = traceRendererHttpRequest;
+    app.addRequestMiddleware(traceRendererHttpRequests);
     const server = createServer((req, res) => void app.requestListener(req, res));
     let url: string;
     let telemetry: ReturnType<typeof initializeTelemetry>;

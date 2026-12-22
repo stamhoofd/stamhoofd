@@ -44,7 +44,7 @@ Use `handleResponse` to set a header or change the reply. If encoding or writing
 
 `TestServer` starts with a Stamhoofd `Request` and invokes the dispatch hooks in memory. Use a real `RouterServer` to test HTTP start, final status, streaming or disconnects.
 
-For context that also needs to cover parsing, set `routerServer.wrapHttpRequest`. There is one such wrapper per server; prefer `wrapRun` where the parsed request is enough. The wrapper must invoke `handle()`. It can pass a callback `(endpointName)` to `handle` to receive a matched endpoint's class name before the query and body decoders run. Without a match, the callback is not called.
+A middleware that needs the arrival time or the Node response, such as request tracing, records them in `onHttpRequestStart` and enters its context in `wrapRun`.
 
 When observing completion, `matchedEndpointName(responseWriter)` reads the same class name from the Node response, including with no wrapper installed. It returns `undefined` if no endpoint matched.
 

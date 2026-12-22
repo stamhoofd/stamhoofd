@@ -8,7 +8,7 @@ import { CORSMiddleware, registerHttpRequestLogs } from '@stamhoofd/backend-midd
 import { CpuService } from '@stamhoofd/logging/CpuService';
 import { MemoryService } from '@stamhoofd/logging/MemoryService';
 import { TrustedIPWhitelist } from './classes/TrustedIPWhitelist.js';
-import { traceRendererHttpRequest } from './helpers/traceRendererHttpRequest.js';
+import { traceRendererHttpRequests } from './helpers/traceRendererHttpRequest.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
@@ -38,7 +38,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
 
-    registerHttpRequestLogs(routerServer, traceRendererHttpRequest);
+    registerHttpRequestLogs(routerServer, traceRendererHttpRequests);
 
     // Add CORS headers
     routerServer.addResponseMiddleware(CORSMiddleware);
