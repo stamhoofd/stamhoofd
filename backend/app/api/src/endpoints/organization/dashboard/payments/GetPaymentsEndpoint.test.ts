@@ -1,3 +1,4 @@
+import { Database } from '@stamhoofd/node-database';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization, User, BalanceItem } from '@stamhoofd/models';
 import {
@@ -24,6 +25,7 @@ import {
     Permissions,
     TranslatedString,
 } from '@stamhoofd/structures';
+import { STExpect } from '@stamhoofd/test-utils';
 import { v4 as uuidv4 } from 'uuid';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import { SettlementService } from '../../../../services/SettlementService.js';
@@ -91,6 +93,36 @@ describe('Endpoint.GetPaymentsEndpoint', () => {
 
         return payment;
     };
+
+    test('explains that the query took too long when MySQL stops it', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const user = await createFinanceUser(organization);
+
+        const connection = await Database.getConnection();
+        const prototype = Object.getPrototypeOf(connection) as typeof connection;
+        connection.release();
+        const query = prototype.query;
+        const spy = vi.spyOn(prototype, 'query').mockImplementation(function (
+            this: typeof connection,
+            options: any,
+        ) {
+            if (options.sql?.includes('MAX_EXECUTION_TIME')) {
+                return Promise.reject(
+                    Object.assign(new Error('Query execution was interrupted'), {
+                        code: 'ER_QUERY_TIMEOUT',
+                    }),
+                );
+            }
+            return query.call(this, options) as any;
+        });
+        try {
+            await expect(getPayments({ filter: null, organization, user })).rejects.toThrow(
+                STExpect.errorWithCode('timeout'),
+            );
+        } finally {
+            spy.mockRestore();
+        }
+    });
 
     describe('Filtering on the balance item of a payment', () => {
         test('only returns payments whose balance item is linked to an order of the given webshop', async () => {

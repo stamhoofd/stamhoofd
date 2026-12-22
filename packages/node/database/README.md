@@ -133,6 +133,14 @@ queries.
 See [SQL builder tracing](../sql/README.md#tracing-built-queries) and
 the [observability guide](../../../contributing/observability.md#traces-which-operation-took-time).
 
+## Failed queries
+
+A failed query throws a `DatabaseError`. Its message is the error code and the query
+without values, such as `ER_DUP_ENTRY: INSERT INTO users SET ?`, so it is safe to
+report. Check `error.code` to handle a specific failure. MySQL's own error is in
+`error.cause`. It can contain values, so never log or report it. When no connection
+could be opened there is no query to show, and the driver's error is thrown as is.
+
 ## Pool saturation metrics
 
 When application metrics are enabled, the checkout and query duration

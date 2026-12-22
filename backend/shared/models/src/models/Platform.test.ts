@@ -218,7 +218,10 @@ describe('Model.Platform', () => {
             other.periodId = existing.periodId;
             other.uri = 'first-tenant';
 
-            await expect(other.save()).rejects.toThrow(/uri/i);
+            await expect(other.save()).rejects.toHaveProperty(
+                'cause.message',
+                expect.stringMatching(/uri/i),
+            );
         });
 
         test('two tenants cannot share a domain', async () => {
@@ -231,7 +234,10 @@ describe('Model.Platform', () => {
             other.periodId = existing.periodId;
             other.domain = 'shared.example.com';
 
-            await expect(other.save()).rejects.toThrow(/domain/i);
+            await expect(other.save()).rejects.toHaveProperty(
+                'cause.message',
+                expect.stringMatching(/domain/i),
+            );
         });
 
         test('a second tenant with its own uri and domain saves fine', async () => {

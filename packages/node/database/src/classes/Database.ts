@@ -8,6 +8,7 @@ import mysql from 'mysql2/promise';
 import { DatabasePoolMetrics } from './DatabasePoolMetrics.js';
 import type { PoolRole } from './DatabasePoolMetrics.js';
 import type { DatabaseStoredValue } from './DatabaseStoredValue.js';
+import { DatabaseError, databaseErrorCode } from './DatabaseError.js';
 import { describeQuery } from './describeQuery.js';
 
 const logger = logs.getLogger('@stamhoofd/node-database');
@@ -35,13 +36,6 @@ type SelectOptions = {
 /** Reads structured table names lazily so unsampled queries skip metadata collection. */
 type TraceTables = () => readonly string[];
 type QueryOperation = 'select' | 'insert' | 'update' | 'delete' | 'statement';
-
-/** A MySQL or network error code, such as ER_LOCK_DEADLOCK. Unlike the message, it never contains values. */
-function errorCode(error: unknown): string | undefined {
-    if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
-        return /^[A-Z][A-Z0-9_]{1,63}$/.test(error.code) ? error.code : undefined;
-    }
-}
 
 export type PoolOptions = {
     debug?: boolean;
@@ -156,7 +150,7 @@ export class DatabaseInstance {
             port: settings.port,
             database: settings.database ?? undefined,
             waitForConnections: true,
-            // Capturing the stack for every query is slow: query() only does it when a query fails
+            // Capturing the stack for every query is slow: a DatabaseError only does it when a query fails
             trace: false,
             connectionLimit: settings.connectionLimit,
             queueLimit: 0,
@@ -244,7 +238,7 @@ export class DatabaseInstance {
         } catch (error) {
             outcome = 'error';
             if (error instanceof Error) {
-                // Point to the caller instead of mysql2, see traceOperation
+                // Point to the caller instead of mysql2, as a DatabaseError does for queries
                 Error.captureStackTrace(error);
             }
             throw error;
@@ -462,12 +456,13 @@ export class DatabaseInstance {
         }
     }
 
-    /// Without the trace option of mysql2 (see createPool), a mysql2 error has the stack of mysql2
-    /// itself. Capturing it again here gives the stack of the code that called mysql2: async stack
-    /// traces include the callers that are awaiting it.
     /**
      * Measures driver work. The span is named after the operation and its first table, such as
      * `SELECT payments`, and carries the query text without bound values or string literals.
+     *
+     * A failure throws a {@link DatabaseError}. Without the trace option of mysql2 (see createPool),
+     * a mysql2 error has the stack of mysql2 itself. The new error has the stack of the code that ran
+     * the query: async stack traces include the callers that are awaiting it.
      */
     private async traceOperation<T>(
         operation: QueryOperation | 'begin' | 'commit' | 'rollback',
@@ -496,7 +491,7 @@ export class DatabaseInstance {
                         return await run();
                     } catch (error) {
                         outcome = 'error';
-                        span.setAttribute('error.type', errorCode(error) ?? 'execution');
+                        span.setAttribute('error.type', databaseErrorCode(error) ?? 'execution');
                         span.setStatus({ code: SpanStatusCode.ERROR });
                         throw error;
                     } finally {
@@ -510,10 +505,10 @@ export class DatabaseInstance {
                 },
             );
         } catch (error) {
-            if (error instanceof Error) {
-                Error.captureStackTrace(error);
-            }
-            throw error;
+            throw new DatabaseError(
+                query ? describeQuery(query.sql).text : operation.toUpperCase(),
+                error,
+            );
         }
     }
 
