@@ -19,6 +19,18 @@ function addressBar() {
 }
 
 describe('HistoryManager.setUrl', () => {
+    test('resets the address bar when returning to a first view without a URL of its own', async () => {
+        const rootIndex = HistoryManager.returnToHistoryIndex(0);
+        // A view that opens without its own browser history entry, such as when the page loads on its URL
+        HistoryManager.pushState(null, null, { adjustHistory: false });
+        HistoryManager.setUrl(new ReactiveUrl({ url: 'product' }));
+        await expect.poll(addressBar).toBe('/product');
+
+        HistoryManager.returnToHistoryIndex(rootIndex);
+        HistoryManager.setUrl(null, undefined, rootIndex);
+        await expect.poll(addressBar).toBe('/');
+    });
+
     test('writes the URL of an earlier state in the address bar while a view without a URL of its own is on top', async () => {
         const tableUrl = new ReactiveUrl({ url: 'leden' });
         HistoryManager.pushState(tableUrl, null);
