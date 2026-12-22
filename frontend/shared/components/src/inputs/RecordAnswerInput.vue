@@ -37,7 +37,7 @@
             <input v-model="textValue" :placeholder="inputPlaceholder.toString()" class="input">
         </STInputBox>
         <STInputBox v-else-if="answer.settings.type === RecordType.Textarea" :title="label.toString()" class="max" error-fields="input" :error-box="errors.errorBox">
-            <textarea v-model="textValue" :placeholder="inputPlaceholder.toString()" class="input" />
+            <STTextarea v-model="textValue" :label="label.toString()" :placeholder="inputPlaceholder.toString()" />
         </STInputBox>
         <AddressInput v-else-if="answer.settings.type === RecordType.Address" v-model="addressValue" :title="label.toString()" :required="required" :validator="errors.validator" :nullable="true" />
         <PhoneInput v-else-if="answer.settings.type === RecordType.Phone" v-model="textValue" :placeholder="inputPlaceholder.toString()" :title="label.toString()" :required="required" :validator="errors.validator" :nullable="true" />
@@ -55,7 +55,7 @@
         </p>
 
         <div v-if="answer.settings.type === RecordType.Checkbox && selected && answer.settings.askComments" class="textarea-container">
-            <textarea v-model="comments" class="input small" :placeholder="inputPlaceholder.toString()" />
+            <STTextarea v-model="comments" size="small" :label="label.toString()" :placeholder="inputPlaceholder.toString()" />
             <p v-if="answer.settings.commentsDescription.length" class="info-box style-wysiwyg">
                 <span class="pre-wrap" v-html="linkText(answer.settings.commentsDescription.toString())" />
             </p>
@@ -72,6 +72,7 @@ import { FileType, RecordAddressAnswer, RecordAnswer, RecordAnswerDecoder, Recor
 
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { PatchMap } from '@stamhoofd/common-encoding';
+import STTextarea from '@stamhoofd/ui/inputs/STTextarea.vue';
 import { computed, onMounted } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
