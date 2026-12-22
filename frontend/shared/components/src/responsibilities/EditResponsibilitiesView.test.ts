@@ -139,7 +139,7 @@ test('only the review is sent again when it failed after saving the permissions'
     await changePermissions();
     await confirmStep();
 
-    const firstRequests = ['PATCH /organization', reviewRequest, 'GET /organization/admins'];
+    const firstRequests = ['PATCH /organization', reviewRequest];
     await vi.waitFor(() => expect(getRequests()).toEqual(firstRequests));
     expect(pop).not.toHaveBeenCalled();
 

@@ -32,16 +32,20 @@ describe('Endpoint.SetupStepReview', () => {
         await organizationPeriod.save();
     });
 
-    async function review(level: PermissionLevel, isReviewed: boolean) {
+    async function review(
+        level: PermissionLevel,
+        isReviewed: boolean,
+        userOrganization = organization,
+    ) {
         const user = await new UserFactory({
-            organization,
+            organization: userOrganization,
             permissions: Permissions.create({ level }),
         }).create();
         const token = await SessionService.createSession(user);
         const request = Request.buildJson(
             'POST',
             `/v${Version}/organization/registration-period/${organizationPeriod.id}/setup-steps/review`,
-            organization.getApiHost(),
+            userOrganization.getApiHost(),
             { type, isReviewed },
         );
         request.headers.authorization = 'Bearer ' + token.accessToken;
@@ -58,6 +62,15 @@ describe('Endpoint.SetupStepReview', () => {
         expect(await isReviewed()).toBe(true);
 
         await review(PermissionLevel.Full, false);
+        expect(await isReviewed()).toBe(false);
+    });
+
+    test('A full admin of another organization cannot confirm a step', async () => {
+        const otherOrganization = await new OrganizationFactory({}).create();
+
+        await expect(review(PermissionLevel.Full, true, otherOrganization)).rejects.toThrow(
+            STExpect.simpleError({ code: 'not_found' }),
+        );
         expect(await isReviewed()).toBe(false);
     });
 

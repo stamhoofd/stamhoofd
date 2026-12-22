@@ -282,12 +282,12 @@ async function save() {
         await rawSave(async () => {
             // The view stays open when saving the review fails: don't send these changes again on retry
             organizationPatch.value = Organization.patch({});
-            const isReviewSaved = await saveReview();
+            if (!await saveReview()) {
+                return;
+            }
             // Closes the view itself when it fails, so it has to come after saving the review
             await load();
-            if (isReviewSaved) {
-                await close();
-            }
+            await close();
         });
     } finally {
         isSubmitting.value = false;
