@@ -29,7 +29,7 @@ export type UseReview = {
     readonly save: () => Promise<boolean>;
     /** Only asks for confirmation. Use this with `saveConfirmed` to save other changes in between. */
     readonly confirm: () => Promise<boolean>;
-    /** Saves the review without asking for confirmation. */
+    /** Saves the value of the checkbox at the time of the last `confirm`. */
     readonly saveConfirmed: () => Promise<boolean>;
     readonly forceUpdate: () => Promise<void>;
     readonly isSaving: Ref<boolean>;
@@ -47,6 +47,8 @@ export function useReview(type: SetupStepType): UseReview {
     const $step = computed(() => $organization.value?.period.setupSteps.get(type));
     let originalCheckboxValue = !!$step.value?.isReviewed;
 
+    let confirmedCheckboxValue = originalCheckboxValue;
+
     const $checkboxValue = ref(originalCheckboxValue);
     const isSaving = ref(false);
     const hasChanges = computed(() => originalCheckboxValue !== $checkboxValue.value);
@@ -54,7 +56,7 @@ export function useReview(type: SetupStepType): UseReview {
     const $isDone = computed(() => overrideIsDone.value !== null ? overrideIsDone.value : !!$step.value?.isDone);
 
     const updateReviewedAt = async (isReviewed: boolean): Promise<boolean> => {
-        if (!hasChanges.value) return true;
+        if (isReviewed === originalCheckboxValue) return true;
 
         const periodId = $organization.value?.period.id;
         if (!periodId) {
@@ -86,6 +88,7 @@ export function useReview(type: SetupStepType): UseReview {
     };
 
     const confirm = async () => {
+        confirmedCheckboxValue = $checkboxValue.value;
         if (!hasChanges.value) return true;
 
         return $checkboxValue.value
@@ -100,7 +103,7 @@ export function useReview(type: SetupStepType): UseReview {
     };
 
     const saveConfirmed = async () => {
-        const isReviewed = $checkboxValue.value;
+        const isReviewed = confirmedCheckboxValue;
         const isSuccess = await updateReviewedAt(isReviewed);
         if (isSuccess) {
             originalCheckboxValue = isReviewed;

@@ -19,7 +19,7 @@ vi.mock('#containers/AsyncComponent.ts', () => ({
     AsyncComponent: (_loader: unknown, properties: unknown) => ({ properties }),
 }));
 
-function renderView({ isReview = true, patchFails = false } = {}) {
+function renderView({ isReview = true, patchFails = false, failingReviews = 0 } = {}) {
     const setupSteps = SetupSteps.create({});
     setupSteps.update(SetupStepType.ResponsibilityPermissions, { finishedSteps: 0, totalSteps: 0 });
 
@@ -37,6 +37,10 @@ function renderView({ isReview = true, patchFails = false } = {}) {
         }
         if (path === '/organization/admins') {
             return Promise.resolve({ data: OrganizationAdmins.create({ users: [] }) });
+        }
+        if (failingReviews > 0) {
+            failingReviews--;
+            return Promise.reject(new Error('Review failed'));
         }
         return Promise.resolve({ data: period });
     });
@@ -113,7 +117,7 @@ test('changed permissions are saved before the review', async () => {
     await confirmStep();
 
     await vi.waitFor(() => expect(pop).toHaveBeenCalled());
-    expect(getRequests()).toEqual(['PATCH /organization', 'GET /organization/admins', reviewRequest]);
+    expect(getRequests()).toEqual(['PATCH /organization', reviewRequest, 'GET /organization/admins']);
 });
 
 test('the step is not reviewed when saving the permissions fails', async () => {
@@ -125,6 +129,24 @@ test('the step is not reviewed when saving the permissions fails', async () => {
     await vi.waitFor(() => expect(document.body.textContent).toContain('Patch failed'));
     expect(getRequests()).toEqual(['PATCH /organization']);
     expect(pop).not.toHaveBeenCalled();
+});
+
+test('only the review is sent again when it failed after saving the permissions', async () => {
+    vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    const { getRequests, pop, reviewRequest, changePermissions } = renderView({ failingReviews: 1 });
+    await changePermissions();
+    await confirmStep();
+
+    const firstRequests = ['PATCH /organization', reviewRequest, 'GET /organization/admins'];
+    await vi.waitFor(() => expect(getRequests()).toEqual(firstRequests));
+    expect(pop).not.toHaveBeenCalled();
+
+    // Saving is ignored until the first attempt is finished
+    await vi.waitFor(async () => {
+        await save();
+        expect(pop).toHaveBeenCalled();
+    });
+    expect(getRequests()).toEqual([...firstRequests, reviewRequest]);
 });
 
 test('nothing is saved when the confirmation is cancelled', async () => {

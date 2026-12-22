@@ -189,15 +189,9 @@ export function useGetOrganizationUIFilterBuilders(options: { onlyBaseFilters?: 
                             mode: MultipleChoiceUIFilterMode.And,
                             showOptionSelectAll: true,
                         },
-                        options: Object.entries(setupStepFilterNameMap)
-                            .filter(([k]) => k !== SetupStepType.ResponsibilityPermissions || platform.value.config.featureFlags.includes(responsibilityPermissionsStepFeatureFlag))
-                            .map(
-                                ([k, v]) =>
-                                    new MultipleChoiceUIFilterOption(
-                                        v,
-                                        k as SetupStepType,
-                                    ),
-                            ),
+                        options: Object.values(SetupStepType)
+                            .filter(type => type !== SetupStepType.ResponsibilityPermissions || platform.value.config.featureFlags.includes(responsibilityPermissionsStepFeatureFlag))
+                            .map(type => new MultipleChoiceUIFilterOption(setupStepFilterNameMap[type], type)),
                         wrapFilter: (f: StamhoofdFilter) => {
                             const choices = Array.isArray(f) ? f : [f];
 

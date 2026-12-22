@@ -31,7 +31,7 @@
             <p>{{ $t('%A2') }}</p>
 
             <STList>
-                <InheritedResponsibilityRow v-for="{group, responsibility, role} of inheritedResponsibilitiesWithGroup" :key="responsibility.id" :responsibility="responsibility" :group="group" :role="role" @click="editInheritedResponsibility(responsibility, group, role)" />
+                <InheritedResponsibilityRow v-for="{group, responsibility, role} of inheritedResponsibilitiesWithGroup" :key="responsibility.id + (group?.id ?? '')" :responsibility="responsibility" :group="group" :role="role" @click="editInheritedResponsibility(responsibility, group, role)" />
             </STList>
         </template>
 
@@ -273,26 +273,32 @@ async function save() {
         }
 
         if (!hasChanges.value) {
-            await saveReviewAndClose();
+            if (await saveReview()) {
+                await close();
+            }
             return;
         }
 
         await rawSave(async () => {
             // The view stays open when saving the review fails: don't send these changes again on retry
             organizationPatch.value = Organization.patch({});
+            const isReviewSaved = await saveReview();
+            // Closes the view itself when it fails, so it has to come after saving the review
             await load();
-            await saveReviewAndClose();
+            if (isReviewSaved) {
+                await close();
+            }
         });
     } finally {
         isSubmitting.value = false;
     }
 }
 
-async function saveReviewAndClose() {
-    if (review && !await review.saveConfirmed()) {
-        return;
-    }
+async function saveReview() {
+    return !review || await review.saveConfirmed();
+}
 
+async function close() {
     new Toast($t('%HA'), 'success green').show();
     await pop({ force: true });
 }

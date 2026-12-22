@@ -140,7 +140,7 @@
         </Checkbox>
 
         <STCheckbox v-if="$isPlatform" :model-value="getFeatureFlag(responsibilityPermissionsStepFeatureFlag)" @update:model-value="setFeatureFlag(responsibilityPermissionsStepFeatureFlag, $event)">
-            {{ $t('Vlagmoment om de toegangsrechten van functies na te kijken (uitschakelen wist alle bevestigingen)') }}
+            {{ $t('Vlagmoment om de toegangsrechten van functies na te kijken (uitschakelen wist de bevestigingen van dit vlagmoment)') }}
         </STCheckbox>
 
         <Checkbox v-model="onlyAdminCanChangeOrganizationName">
