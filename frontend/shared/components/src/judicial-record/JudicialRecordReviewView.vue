@@ -116,10 +116,6 @@
                             </template>
                         </STListItem>
                     </STList>
-
-                    <p class="style-description-small">
-                        {{ $t('%aB9') }}
-                    </p>
                 </template>
             </main>
         </div>
