@@ -2,9 +2,9 @@ import { exceptionRequest } from '@stamhoofd/node-application';
 import { context } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import {
-    requestLogAttributes,
-    withRequestLogAttributes,
-} from '@stamhoofd/node-application/request-log';
+    requestAttributes,
+    withRequestAttributes,
+} from '@stamhoofd/node-application/request-attributes';
 import { Request } from '@stamhoofd/node-endpoints';
 import { OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { TestUtils } from '@stamhoofd/test-utils';
@@ -47,13 +47,13 @@ describe('Context', () => {
         const request = Request.get({ path: '/', host: organization.getApiHost() });
         context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
         try {
-            await withRequestLogAttributes({ 'http.request.id': 1 }, async () => {
+            await withRequestAttributes({ 'http.request.id': 1 }, async () => {
                 await ContextMiddleware.wrapRun!(async () => {
                     await Context.setManualOrganizationScope(organization);
-                    expect(requestLogAttributes()).toEqual({ 'http.request.id': 1 });
+                    expect(requestAttributes()).toEqual({ 'http.request.id': 1 });
                     await Context.insecurelyAuthenticateAs(user, impersonated);
                 }, request);
-                expect(requestLogAttributes()).toEqual({
+                expect(requestAttributes()).toEqual({
                     'http.request.id': 1,
                     'user.id': user.id,
                     'stamhoofd.impersonated_user.id': impersonated.id,

@@ -14,20 +14,19 @@ import {
     SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
 import { AlwaysOffSampler, TracerProvider } from '@opentelemetry/sdk-trace';
-import { requestLogProcessor } from '@stamhoofd/node-application/request-log';
+import { requestAttributesProcessor } from '@stamhoofd/node-application/request-attributes';
 import { Endpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import type { Request } from '@stamhoofd/node-endpoints';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, it } from 'vitest';
 import { registerHttpRequestLogs } from './LogMiddleware.js';
-import { TraceMiddleware } from './traceHttpRequest.js';
 
 it('correlates overlapping responses and keeps warnings from unsampled spans', async () => {
     const traces = new TracerProvider({ sampler: new AlwaysOffSampler() });
     const exporter = new InMemoryLogRecordExporter();
     const provider = new LoggerProvider({
-        processors: [requestLogProcessor, new SimpleLogRecordProcessor({ exporter })],
+        processors: [requestAttributesProcessor, new SimpleLogRecordProcessor({ exporter })],
     });
     trace.setGlobalTracerProvider(traces);
     logs.setGlobalLoggerProvider(provider);
@@ -60,7 +59,7 @@ it('correlates overlapping responses and keeps warnings from unsampled spans', a
     const router = new Router();
     router.endpoints.push(new FailureEndpoint());
     const routerServer = new RouterServer(router);
-    registerHttpRequestLogs(routerServer, TraceMiddleware);
+    registerHttpRequestLogs(routerServer, { trace: true });
     routerServer.addRequestMiddleware({
         /** Releases the waiting abort handler on disconnect. */
         onHttpRequestStart(req, res) {

@@ -12,7 +12,9 @@ import { EventEmitter, once } from 'node:events';
 import { createServer, get } from 'node:http';
 import { Readable } from 'node:stream';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { TraceMiddleware } from './traceHttpRequest.js';
+import { setRequestAttribute } from '@stamhoofd/node-application/request-attributes';
+import { registerHttpRequestLogs } from './LogMiddleware.js';
+import { TraceMiddleware } from './TraceMiddleware.js';
 
 const exporter = new InMemorySpanExporter();
 const provider = new TracerProvider({
@@ -176,6 +178,47 @@ it('traces the whole response with the matched endpoint name and scoped asynchro
     } finally {
         events.emit('release');
         events.emit('disconnect');
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+});
+
+it('puts the request id, client, endpoint and user of the request logs on the span', async () => {
+    type NoParams = Record<string, never>;
+    class AccountEndpoint extends Endpoint<NoParams, undefined, undefined, undefined> {
+        protected doesMatch(): [true, NoParams] {
+            return [true, {}];
+        }
+
+        async handle() {
+            // The API does this when the request is authenticated.
+            setRequestAttribute('user.id', 'user-1');
+            return new Response(undefined);
+        }
+    }
+    const router = new Router();
+    router.endpoints.push(new AccountEndpoint());
+    const routerServer = new RouterServer(router);
+    registerHttpRequestLogs(routerServer, { trace: true });
+    const server = createServer(routerServer.requestListener.bind(routerServer)).listen(
+        0,
+        '127.0.0.1',
+    );
+    try {
+        await once(server, 'listening');
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('Expected a TCP listener');
+        expect((await fetch(`http://127.0.0.1:${address.port}/v1/account`)).status).toBe(200);
+        await expect.poll(() => exporter.getFinishedSpans().length).toBe(1);
+        expect(exporter.getFinishedSpans()[0].attributes).toEqual({
+            'http.request.method': 'GET',
+            'http.request.id': expect.any(Number),
+            'client.address': '127.0.0.1',
+            'stamhoofd.endpoint.name': 'AccountEndpoint',
+            'user.id': 'user-1',
+            'http.response.status_code': 200,
+        });
+    } finally {
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));
     }

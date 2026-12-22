@@ -36,9 +36,9 @@
             "types": "./dist-types/WorkerMetrics.d.ts",
             "default": "./dist/WorkerMetrics.js"
         },
-        "./request-log": {
-            "types": "./dist-types/request-log.d.ts",
-            "default": "./dist/request-log.js"
+        "./request-attributes": {
+            "types": "./dist-types/request-attributes.d.ts",
+            "default": "./dist/request-attributes.js"
         },
         "./metrics": {
             "types": "./dist-types/metrics.d.ts",

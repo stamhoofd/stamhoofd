@@ -1,5 +1,5 @@
 import { logs, SeverityNumber, trace } from '@opentelemetry/api';
-import { setRequestLogAttribute } from '@stamhoofd/node-application/request-log';
+import { setRequestAttribute } from '@stamhoofd/node-application/request-attributes';
 import { instrument } from '@stamhoofd/common-opentelemetry-decorators';
 import { Request } from '@stamhoofd/node-endpoints';
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
@@ -648,9 +648,9 @@ export class ContextInstance {
         this.impersonatedUser = impersonatedUser ?? undefined;
 
         // Later logs of this request carry the user id.
-        setRequestLogAttribute('user.id', user.id);
+        setRequestAttribute('user.id', user.id);
         if (impersonatedUser) {
-            setRequestLogAttribute('stamhoofd.impersonated_user.id', impersonatedUser.id);
+            setRequestAttribute('stamhoofd.impersonated_user.id', impersonatedUser.id);
         }
 
         this.#auth = impersonatedUser
