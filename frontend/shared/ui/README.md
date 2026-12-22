@@ -74,7 +74,11 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STThumbnail.vue`                 | New: image, initials or icon of a value or resource; `large` replaces `GroupAvatar`, `OrganizationAvatar`, `MemberIcon`, `IconContainer`     |
 | `typography/STCountBadge.vue`                | `style-bubble`: a count on a colored background; `small` in the corner of an `STThumbnail` (`count`)                                         |
 | `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                                                                  |
+| `typography/STIllustration.vue`              | `<img>` in an `illustration-list` and `<img class="style-illustration-img">`: a 32 px illustration before the text of a list row             |
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button`                                                |
+| `layout/STListItemTitle.vue`                 | `<h3 class="style-title-list">` and `<p class="style-title-prefix-list">` in an `STListItem`; `larger`, `bolder` and `.title-suffix`         |
+| `layout/STListItemArrow.vue`                 | `<span class="icon arrow-right-small gray">` in the right slot of a selectable `STListItem`                                                  |
+| `leftAlign`, `rightLayout` on `STListItem`   | the `left-center` and `right-stack` classes                                                                                                  |
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                                                               |
 | `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus                                                   |
 | `inputs/STDateInput.vue`                     | The field of `DateSelection`; `DateSelection` stays the wrapper with a `Date` and the calendar                                               |
@@ -161,6 +165,20 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   with the same `items`, `labels`, `icons` and `v-model`. It has no vertical margin: the parent sets the spacing. The
   `item` slot became `suffix`, which only holds what follows the text. Use `STSegmentedControl` for a fixed choice
   between a few short options, and `STTabs` when the number of views can grow.
+- [Layout/STListItemTitle](http://localhost:6006/?path=/docs/layout-stlistitemtitle--docs) replaces the raw text of a
+  row. `<p class="style-title-prefix-list">` becomes `prefix`, `<h3 class="style-title-list">` becomes `title` (`:level="2"`
+  for an `h2`), `larger` becomes `size="large"`, `bolder` becomes `bold`, and a `.title-suffix` becomes `suffix`. A tag
+  inside the title goes in the `suffix` slot as an `STTag`. Each `<p class="style-description-small">` below it becomes
+  an `STSecondaryText`. Titles with an icon or button inside, the `smaller`, `large` and `red` modifiers, and titles
+  that are no `h2` or `h3` (`h1`, `h4`, `p`, `span`) stay on the legacy markup. The title adds the space above the
+  description (3 px) before any next element that is not a `<p>`. It renders the prefix and the heading as two elements:
+  attributes and classes go to the heading, and `v-show` needs an element around it.
+- On `STListItem`, `class="left-center"` becomes `left-align="center"` and `class="right-stack"` becomes
+  `right-layout="stack"`. The arrow of a selectable row becomes `STListItemArrow`. An `<img>` in an
+  `<STList class="illustration-list">` or with `class="style-illustration-img"` becomes
+  `<STIllustration :src="..." />` in the left slot, with the illustration imported in the script. The class on the list can stay while other rows still have an
+  `<img>`. The classes keep working, and other classes (`right-description`,
+  `no-padding`, `smartphone-wrap`...) have no prop yet.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.

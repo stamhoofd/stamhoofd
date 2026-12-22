@@ -16,3 +16,12 @@ export const weekendCover = 'data:image/svg+xml,' + encodeURIComponent('<svg xml
 
 /** A fictional 24 px logo of a payment method, with transparent corners like the partner logos in @stamhoofd/assets. */
 export const paymentLogo = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3" fill="#1d4ed8"/><circle cx="9" cy="12" r="4" fill="#f59e0b"/><circle cx="15" cy="12" r="4" fill="#ffffff" fill-opacity="0.8"/></svg>');
+
+/** A fictional line illustration, like the ones in @stamhoofd/assets/images/illustrations. */
+function sampleIllustration(shape: string) {
+    return 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#0053ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${shape}</svg>`);
+}
+
+export const groupIllustration = sampleIllustration('<circle cx="22" cy="22" r="9"/><circle cx="44" cy="26" r="7"/><path d="M6 54c0-10 7-16 16-16s16 6 16 16M40 40c9-2 18 3 18 14"/>');
+export const paymentIllustration = sampleIllustration('<rect x="6" y="14" width="52" height="36" rx="6"/><path d="M6 26h52M16 40h12"/>');
+export const emailIllustration = sampleIllustration('<rect x="6" y="14" width="52" height="36" rx="6"/><path d="m8 18 24 18 24-18"/>');

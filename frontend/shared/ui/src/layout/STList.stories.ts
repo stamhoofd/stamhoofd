@@ -1,7 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
+import { IllustrationListExample } from '../../tests/illustrationListExample.ts';
+import STIcon from '../typography/STIcon.vue';
+import STSecondaryText from '../typography/STSecondaryText.vue';
 import STList from './STList.vue';
 import STListItem from './STListItem.vue';
+import STListItemArrow from './STListItemArrow.vue';
+import STListItemTitle from './STListItemTitle.vue';
 
 const meta = {
     title: 'Layout/STList',
@@ -18,16 +23,16 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
     render: () => ({
-        components: { STList, STListItem },
+        components: { STList, STListItem, STListItemTitle, STSecondaryText },
         template: `
             <STList>
                 <STListItem>
-                    <h3 class="style-title-list">Kapoenen</h3>
-                    <p class="style-description-small">6 - 8 jaar</p>
+                    <STListItemTitle title="Kapoenen" />
+                    <STSecondaryText label="6 - 8 jaar" />
                 </STListItem>
                 <STListItem>
-                    <h3 class="style-title-list">Welpen</h3>
-                    <p class="style-description-small">8 - 11 jaar</p>
+                    <STListItemTitle title="Welpen" />
+                    <STSecondaryText label="8 - 11 jaar" />
                 </STListItem>
             </STList>`,
     }),
@@ -35,20 +40,20 @@ export const Default: Story = {
 
 export const Selectable: Story = {
     render: () => ({
-        components: { STList, STListItem },
+        components: { STIcon, STList, STListItem, STListItemArrow, STListItemTitle, STSecondaryText },
         template: `
             <STList>
                 <STListItem :selectable="true">
-                    <template #left><span class="icon group" /></template>
-                    <h3 class="style-title-list">Groepen</h3>
-                    <p class="style-description-small">Leeftijdsgroepen en inschrijvingen</p>
-                    <template #right><span class="icon arrow-right-small gray" /></template>
+                    <template #left><STIcon name="group" /></template>
+                    <STListItemTitle title="Groepen" />
+                    <STSecondaryText label="Leeftijdsgroepen en inschrijvingen" />
+                    <template #right><STListItemArrow /></template>
                 </STListItem>
                 <STListItem :selectable="true" :disabled="true">
-                    <template #left><span class="icon lock" /></template>
-                    <h3 class="style-title-list">Betaalmethodes</h3>
-                    <p class="style-description-small">Geen toegang</p>
-                    <template #right><span class="icon arrow-right-small gray" /></template>
+                    <template #left><STIcon name="lock" /></template>
+                    <STListItemTitle title="Betaalmethodes" />
+                    <STSecondaryText label="Geen toegang" />
+                    <template #right><STListItemArrow /></template>
                 </STListItem>
             </STList>`,
     }),
@@ -56,7 +61,7 @@ export const Selectable: Story = {
 
 export const Draggable: Story = {
     render: () => ({
-        components: { STList, STListItem },
+        components: { STList, STListItem, STListItemTitle },
         setup: () => ({
             items: ref([
                 { id: '1', name: 'Kapoenen' },
@@ -67,11 +72,19 @@ export const Draggable: Story = {
         template: `
             <STList v-model="items" :draggable="true">
                 <template #item="{ item }">
-                    <STListItem class="right-stack">
-                        <h3 class="style-title-list">{{ item.name }}</h3>
+                    <STListItem right-layout="stack">
+                        <STListItemTitle :title="item.name" />
                         <template #right><span class="button icon drag gray" aria-label="Verslepen" @click.stop /></template>
                     </STListItem>
                 </template>
             </STList>`,
     }),
+};
+
+/**
+ * An overview of settings or choices, with an `STIllustration` in the left slot; center it with `leftAlign="center"`
+ * on the rows. Replaces the `illustration-list` class with an `<img>` in the rows.
+ */
+export const Illustration: Story = {
+    render: () => IllustrationListExample,
 };
