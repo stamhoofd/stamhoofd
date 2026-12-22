@@ -2996,7 +2996,12 @@ test('does not auto-select all orders when the hidden exclusion count failed', a
     expect(exported).not.toHaveBeenCalled();
 });
 
-test.each([true, false])('reuses confirmed hidden selections after sorting only while the original page is current (%s)', async (current) => {
+test.each([
+    { sort: true, current: true },
+    { sort: true, current: false },
+    { sort: false, current: true },
+    { sort: false, current: false },
+])('reuses confirmed hidden selections after a refresh only while the original page is current (sort: $sort, current: $current)', async ({ sort, current }) => {
     const { fetcher, selection, orders, find, collapseSecondGroup, grouping } = await mountOrderGroups(3);
     const validate = vi.fn(async () => current);
     vi.spyOn(fetcher, 'firstPageVersionCheck', 'get').mockReturnValue(validate);
@@ -3014,7 +3019,11 @@ test.each([true, false])('reuses confirmed hidden selections after sorting only 
         }
         return count(request, options);
     };
-    fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping.value);
+    if (sort) {
+        fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping.value);
+    } else {
+        fetcher.reset(true, true);
+    }
     await expect.poll(() => failed.mock.calls.length).toBe(1);
     await expect.poll(() => fetcher.objects.map(item => item.id)).toEqual(['0', '4']);
     const menu = (await selection.buildMenuSelection())!;

@@ -536,9 +536,10 @@ export class TableObjectFetcher<O extends { id: string }> {
         console.info('Started fetching');
         this.cancelRetry();
 
-        // Without a page version we cannot validate offline totals after a reconnect.
-        // Request all counts alongside the first page so they wait for the same sync.
-        const offlineRetry = this.objectFetcher.isOffline && (this.retryCount > 0 || (this.groupedIds && !this.isFirstPageCurrent)) && !this.objects.length;
+        // A new search can show cached rows and counts while reconnecting.
+        // A retry or an unversioned group without a search must wait for the same sync.
+        const offlineRetry = this.objectFetcher.isOffline && !this.objects.length
+            && (this.retryCount > 0 || (this.groupedIds && !this.searchQuery && !this.isFirstPageCurrent));
         if (offlineRetry) {
             this.abortRunningFetches();
             this.groupCountGeneration++;

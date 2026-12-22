@@ -3,7 +3,6 @@ import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
 import { AsyncTableAction, getSelectionIdFilter } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
-import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { ComponentWithProperties, useFocused, usePresent } from '@stamhoofd/browser-navigation';
 import { CountFilteredRequest, isEqualFilter, LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
 import { sleep } from '@stamhoofd/utility';
@@ -114,23 +113,22 @@ export function useTableSelection<Value extends TableListable>(
         excludedExplicitIds.value = null;
     }
 
-    // setSort replaces the first page synchronously. Capture only IDs already
-    // confirmed for this query before it discards the original version check.
-    let beforeSort: {
-        filter: StamhoofdFilter | null;
-        search: string;
+    // Both sorting and refreshing replace the first page synchronously.
+    // Capture only confirmed IDs before reset discards the original version check.
+    let beforeRefresh: {
         validate: () => Promise<boolean>;
         ids: Set<string>;
     } | undefined;
     let retainedSortPage: (() => Promise<boolean>) | undefined;
     watch(() => props.tableObjectFetcher.sort, () => {
-        beforeSort = undefined;
-        const table = props.tableObjectFetcher;
-        const validate = table.selectionVersionCheck;
-        retainedSortPage = validate;
+        retainedSortPage = props.tableObjectFetcher.selectionVersionCheck;
+    }, { flush: 'sync' });
+    watch(() => props.tableObjectFetcher.groupCountGeneration, () => {
+        beforeRefresh = undefined;
+        const validate = props.tableObjectFetcher.selectionVersionCheck;
         if (validate && markedRowsAreSelected.value && markedRows.size) {
             const ids = new Set([...markedRows.value.keys()].filter(id => !excludedExplicitIds.value?.has(id)));
-            beforeSort = { filter: table.filter, search: table.searchQuery, validate, ids };
+            beforeRefresh = { validate, ids };
         }
     }, { flush: 'sync' });
 
@@ -148,7 +146,10 @@ export function useTableSelection<Value extends TableListable>(
         () => props.tableObjectFetcher.groupCountGeneration,
         () => props.tableObjectFetcher.filter,
         () => props.tableObjectFetcher.searchQuery,
-    ], () => {
+    ], ([, filter, search], [, oldFilter, oldSearch]) => {
+        if (search !== oldSearch || !isEqualFilter(filter, oldFilter)) {
+            beforeRefresh = undefined;
+        }
         // A wider search must not revive an inverse selection while its last exclusion is unconfirmed.
         if (lastExclusion.value) {
             lastExclusion.value.queryChanged = true;
@@ -158,8 +159,8 @@ export function useTableSelection<Value extends TableListable>(
     });
 
     function refreshMarkedCount() {
-        const previous = beforeSort;
-        beforeSort = undefined;
+        const previous = beforeRefresh;
+        beforeRefresh = undefined;
         const retained = retainedSortPage;
         retainedSortPage = undefined;
         resetMarkedCount();
@@ -195,7 +196,7 @@ export function useTableSelection<Value extends TableListable>(
                 }
             }
             const originalPage = table.selectionVersionCheck;
-            let count: number;
+            let count: number | undefined;
             try {
                 // Reloading after a stale exclusion count could select a replacement order.
                 // Validate inverse selections against the original page below.
@@ -204,12 +205,12 @@ export function useTableSelection<Value extends TableListable>(
                     const query = new CountFilteredRequest({ filter: table.filter, search: table.searchQuery });
                     const remaining = new Set<string>();
                     const exclusions = new Set(ids);
-                    count = 0;
+                    let matchedExclusions = 0;
                     const total = await table.objectFetcher.fetchCount(query, {
                         signal, versionSignal: table.loadSignal, uncollapsedQuery: query,
                         onMatch: (id) => {
                             if (exclusions.has(id)) {
-                                count++;
+                                matchedExclusions++;
                             } else if (snapshot.has(id)) {
                                 remaining.add(id);
                             }
@@ -218,10 +219,11 @@ export function useTableSelection<Value extends TableListable>(
                     if (signal.aborted || snapshot !== resolvedIds) {
                         return;
                     }
-                    if (total !== remaining.size + count) {
+                    if (total !== remaining.size + matchedExclusions) {
                         staleExclusions.value = true;
                         return;
                     }
+                    count = matchedExclusions;
                     resolvedIds = remaining;
                 } else {
                     count = outside
@@ -232,18 +234,17 @@ export function useTableSelection<Value extends TableListable>(
                 if (snapshot && !signal.aborted && snapshot === resolvedIds) {
                     staleExclusions.value = true;
                 }
-                if (outside && previous && !signal.aborted && previous.search === table.searchQuery
-                    && isEqualFilter(previous.filter, table.filter) && await previous.validate() && !signal.aborted) {
+                if (outside && previous && !signal.aborted && await previous.validate() && !signal.aborted) {
                     const unknown = excludedExplicitIds.value;
                     if (unknown) {
                         excludedExplicitIds.value = new Set([...unknown].filter(id => !previous.ids.has(id)));
                     }
                 }
-                // A last deselection made while counting is waiting for this check.
-                if (!signal.aborted && lastExclusion.value?.validate) {
-                    await verifyLastExclusion(signal);
+                if (outside || snapshot || signal.aborted) {
+                    throw error;
                 }
-                throw error;
+                // The fallback may probe the new page only after checking the original selection.
+                reportCaughtException('browser.table.group_count')(error);
             }
             if (signal.aborted) {
                 return;
@@ -252,7 +253,12 @@ export function useTableSelection<Value extends TableListable>(
             // one of its matches without changing the total.
             if (!outside) {
                 if (!snapshot && checkExclusions && checkExclusions !== table.selectionVersionCheck) {
-                    const current = await checkExclusions();
+                    const current = await checkExclusions().catch((error: unknown) => {
+                        if (!signal.aborted) {
+                            reportCaughtException('browser.table.hidden_selection')(error);
+                        }
+                        return false;
+                    });
                     if (signal.aborted || checkExclusions !== exclusionPage) {
                         return;
                     }
@@ -287,6 +293,12 @@ export function useTableSelection<Value extends TableListable>(
                 if (!signal.aborted && (snapshot || (validate && markedRows.size && table.objectFetcher.preserveExplicitSelection === 'local'))) {
                     exclusionPage = validate;
                 }
+            }
+            if (count === undefined) {
+                if (lastExclusion.value?.validate) {
+                    await verifyLastExclusion(signal);
+                }
+                return;
             }
             marksOutsideFilter.value = ids.length - count;
             if (outside && count === ids.length) {
@@ -803,7 +815,8 @@ export function useTableSelection<Value extends TableListable>(
         }
         return !!countController.value && (
             !!excludedExplicitIds.value?.size || lastExclusion.value !== null
-            || (!markedRowsAreSelected.value && !countConfirmed.value)
+            // All replacement rows can be visible before the original membership is checked.
+            || (!markedRowsAreSelected.value && (!countConfirmed.value || !!exclusionPage || !!resolvedIds))
         );
     });
 

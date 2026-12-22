@@ -868,30 +868,61 @@ it.each([
     expect(next.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
 });
 
-it.each([false, true])('validates exclusions after a ticket filter settles and then syncs (swap: %s)', async (swap) => {
+it.each([
+    { swap: false, failed: false, delayed: false },
+    { swap: true, failed: false, delayed: false },
+    { swap: false, failed: true, delayed: false },
+    { swap: true, failed: true, delayed: false },
+    { swap: true, failed: false, delayed: true },
+    { swap: true, failed: true, delayed: true },
+])('validates exclusions after a ticket filter settles and then syncs (swap: $swap, failed count: $failed, delayed: $delayed)', async ({ swap, failed, delayed }) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
     const tickets = new WebshopTicketsStore({ database: manager.database });
-    await orders.putAll([order(3), order(4)]);
-    await tickets.putAll([replacement, TicketPrivate.create({ orderId: '4', secret: 'ticket-4', index: 1, total: 1 })]);
+    if (delayed) {
+        await orders.putAll([order(3, OrderStatus.Prepared)]);
+        await tickets.putAll([replacement]);
+        table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    } else {
+        await orders.putAll([order(3), order(4)]);
+        await tickets.putAll([replacement, TicketPrivate.create({ orderId: '4', secret: 'ticket-4', index: 1, total: 1 })]);
+    }
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
     table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
     await waitForRows(table, () => table.objects.map(item => item.id), ['2']);
-    await expect.poll(() => table.totalFilteredCount).toBe(4);
+    await expect.poll(() => table.totalFilteredCount).toBe(delayed ? 2 : 4);
     selection.isAllSelected.value = true;
     const excluded = new VisibleRow<PrivateOrderWithTickets>();
     excluded.currentIndex = 0;
     excluded.value = table.objects[0];
     selection.toggleRow(excluded, false);
-    table.setFilter({ ticketScanStatus: { $in: ['none'] } });
-    await expect.poll(() => table.totalFilteredCount).toBe(3);
-    await expect.poll(() => table.fetchingData).toBe(false);
-    expect((await selection.buildMenuSelection())!.selection.markedRowsAreSelected).toBe(false);
-    expect(selection.getExpectedSelectionLength()).toBe(2);
+    if (!delayed) {
+        table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+        await expect.poll(() => table.totalFilteredCount).toBe(3);
+        await expect.poll(() => table.fetchingData).toBe(false);
+        expect((await selection.buildMenuSelection())!.selection.markedRowsAreSelected).toBe(false);
+    }
+    expect(selection.getExpectedSelectionLength()).toBe(delayed ? 1 : 2);
 
     const version = table.selectionVersionCheck;
+    const fetchGroupCount = table.fetchGroupCount.bind(table);
+    const recount = vi.spyOn(table, 'fetchGroupCount');
+    const gate = pause();
+    if (failed || delayed) {
+        recount.mockImplementation(async (...args) => {
+            if (args[3] === 'preserve-selection') {
+                if (delayed) {
+                    await gate.pending;
+                }
+                if (failed) {
+                    throw new Error('Selection count unavailable');
+                }
+            }
+            return fetchGroupCount(...args);
+        });
+    }
     const changes = [ticket.clone(), replacement.clone()];
     if (swap) {
         changes[0].scannedAt = new Date();
@@ -901,8 +932,16 @@ it.each([false, true])('validates exclusions after a ticket filter settles and t
     await manager.tickets.eventBus.sendEvent('fetched', changes);
     await expect.poll(() => table.selectionVersionCheck).not.toBe(version);
     await expect.poll(() => table.fetchingData).toBe(false);
-    await expect.poll(() => table.totalFilteredCount).toBe(3);
-    const menu = (await selection.buildMenuSelection())!;
+    await expect.poll(() => table.totalFilteredCount).toBe(delayed ? 2 : 3);
+    if (delayed) {
+        expect(table.objects.map(item => item.id)).toEqual(['2', '3']);
+    }
+    const pending = selection.buildMenuSelection();
+    gate.resume();
+    const menu = (await pending)!;
+    if (failed || delayed) {
+        expect(recount).toHaveBeenCalledWith({ id: { $in: ['2'] } }, expect.any(AbortSignal), undefined, 'preserve-selection');
+    }
     const builder = new OrderActionBuilder({
         webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform: Platform.create({}), present: vi.fn(),
     });
