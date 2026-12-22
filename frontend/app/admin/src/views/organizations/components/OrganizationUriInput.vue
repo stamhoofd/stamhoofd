@@ -1,7 +1,7 @@
 <template>
     <div>
         <STErrorsDefault :error-box="errors.errorBox" />
-        <STInput v-model="uri" :prefix="prefix" :placeholder="$t(`%Gz`)" :spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="none" @blur="onBlur" />
+        <STInput v-model="uri" :label="$t('%5')" :prefix="prefix" :placeholder="$t(`%Gz`)" :spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="none" @blur="onBlur" />
         <template v-if="errors.errorBox === null && (checkingAvailability || (isAvailable !== null)) ">
             <p v-if="checkingAvailability" class="loading-box">
                 <Spinner />
