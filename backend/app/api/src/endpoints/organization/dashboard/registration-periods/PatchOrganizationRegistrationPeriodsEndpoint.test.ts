@@ -10,6 +10,7 @@ import {
     RegistrationFactory,
     RegistrationPeriod,
     RegistrationPeriodFactory,
+    User,
     UserFactory,
 } from '@stamhoofd/models';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
@@ -555,4 +556,349 @@ describe('Endpoint.PatchOrganizationRegistrationPeriods', () => {
             });
         });
     });
+
+    describe.each(['platform', 'organization'] as const)(
+        'The right to create groups in a category in userMode %s',
+        (userMode) => {
+            beforeEach(() => {
+                TestUtils.setEnvironment('userMode', userMode);
+            });
+
+            async function init() {
+                const organization = await new OrganizationFactory({}).create();
+                const period = await new RegistrationPeriodFactory({
+                    startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
+                    endDate: new Date(Date.now() + 300 * 24 * 60 * 60 * 1000),
+                    organization: userMode === 'organization' ? organization : undefined,
+                }).create();
+                organization.periodId = period.id;
+                await organization.save();
+
+                const ownGroup = await new GroupFactory({ organization, period }).create();
+                const otherGroup = await new GroupFactory({ organization, period }).create();
+                const ownCategory = GroupCategory.create({ groupIds: [ownGroup.id] });
+                const otherCategory = GroupCategory.create({ groupIds: [otherGroup.id] });
+                const root = GroupCategory.create({
+                    // The first category wins when a group is in multiple categories
+                    categoryIds: [ownCategory.id, otherCategory.id],
+                });
+                const organizationPeriod = await new OrganizationRegistrationPeriodFactory({
+                    organization,
+                    period,
+                }).create();
+                organizationPeriod.settings.categories = [root, ownCategory, otherCategory];
+                organizationPeriod.settings.rootCategoryId = root.id;
+                await organizationPeriod.save();
+
+                const createUser = async (fullAccessGroup?: Group) =>
+                    await new UserFactory({
+                        organization,
+                        permissions: Permissions.create({
+                            resources: new Map([
+                                [
+                                    PermissionsResourceType.GroupCategories,
+                                    new Map([
+                                        [
+                                            ownCategory.id,
+                                            ResourcePermissions.create({
+                                                accessRights: [
+                                                    AccessRight.OrganizationCreateGroups,
+                                                ],
+                                            }),
+                                        ],
+                                    ]),
+                                ],
+                                [
+                                    PermissionsResourceType.Groups,
+                                    new Map(
+                                        fullAccessGroup
+                                            ? [
+                                                  [
+                                                      fullAccessGroup.id,
+                                                      ResourcePermissions.create({
+                                                          level: PermissionLevel.Full,
+                                                      }),
+                                                  ],
+                                              ]
+                                            : [],
+                                    ),
+                                ],
+                            ]),
+                        }),
+                    }).create();
+
+                const save = async (
+                    user: User,
+                    options: {
+                        categories?: AutoEncoderPatchType<GroupCategory>[];
+                        puts?: GroupStruct[];
+                    },
+                ) => {
+                    const categories: PatchableArrayAutoEncoder<GroupCategory> =
+                        new PatchableArray();
+                    for (const category of options.categories ?? []) {
+                        categories.addPatch(category);
+                    }
+                    const groups: PatchableArrayAutoEncoder<GroupStruct> = new PatchableArray();
+                    for (const group of options.puts ?? []) {
+                        groups.addPut(group);
+                    }
+                    const patch: PatchableArrayAutoEncoder<OrganizationRegistrationPeriodStruct> =
+                        new PatchableArray();
+                    patch.addPatch(
+                        OrganizationRegistrationPeriodStruct.patch({
+                            id: organizationPeriod.id,
+                            settings: OrganizationRegistrationPeriodSettings.patch({ categories }),
+                            groups,
+                        }),
+                    );
+                    return await patchOrganizationRegistrationPeriods({
+                        patch,
+                        organization,
+                        token: await SessionService.createSession(user),
+                    });
+                };
+
+                const getGroupIds = async (category: GroupCategory) => {
+                    const saved = await OrganizationRegistrationPeriod.getByID(
+                        organizationPeriod.id,
+                    );
+                    return saved!.settings.categories.find((c) => c.id === category.id)!.groupIds;
+                };
+
+                return {
+                    organization,
+                    period,
+                    ownGroup,
+                    otherGroup,
+                    ownCategory,
+                    otherCategory,
+                    createUser,
+                    save,
+                    getGroupIds,
+                    addToOwnCategory: (id: string) => {
+                        const category = GroupCategory.patch({ id: ownCategory.id });
+                        category.groupIds.addPut(id);
+                        return category;
+                    },
+                    expectCategoriesUnchanged: async () => {
+                        expect(await getGroupIds(ownCategory)).toEqual([ownGroup.id]);
+                        expect(await getGroupIds(otherCategory)).toEqual([otherGroup.id]);
+                    },
+                };
+            }
+
+            const newGroup = (options: { id?: string; waitingList?: GroupStruct } = {}) =>
+                GroupStruct.create({
+                    ...options,
+                    settings: GroupSettings.create({ name: TranslatedString.create('New group') }),
+                });
+
+            const getGroupPermission = async (
+                user: User,
+                organization: Organization,
+                groupId: string,
+            ) => {
+                const saved = await User.getByID(user.id);
+                return saved!.permissions?.organizationPermissions
+                    .get(organization.id)
+                    ?.resources.get(PermissionsResourceType.Groups)
+                    ?.get(groupId);
+            };
+
+            const getMembers = async (user: User, organization: Organization, groupId: string) =>
+                await testServer.test(
+                    new GetMembersEndpoint(),
+                    Request.get({
+                        path: '/members',
+                        host: organization.getApiHost(),
+                        query: new LimitedFilteredRequest({
+                            filter: { registrations: { $elemMatch: { groupId } } },
+                            limit: 10,
+                        }),
+                        headers: {
+                            authorization:
+                                'Bearer ' + (await SessionService.createSession(user)).accessToken,
+                        },
+                    }),
+                );
+
+            /** Groups the user has no access to */
+            const createExistingGroup = {
+                'another category': async ({ otherGroup }: Awaited<ReturnType<typeof init>>) =>
+                    otherGroup,
+                'the same category': async ({ ownGroup }: Awaited<ReturnType<typeof init>>) =>
+                    ownGroup,
+                'another organization': async () => {
+                    const organization = await new OrganizationFactory({}).create();
+                    return await new GroupFactory({ organization }).create();
+                },
+                'another period': async ({ organization }: Awaited<ReturnType<typeof init>>) => {
+                    const period = await new RegistrationPeriodFactory({
+                        startDate: new Date(2010, 0, 1),
+                        endDate: new Date(2010, 11, 31),
+                        organization: userMode === 'organization' ? organization : undefined,
+                    }).create();
+                    return await new GroupFactory({ organization, period }).create();
+                },
+                'the trash': async ({ organization, period }: Awaited<ReturnType<typeof init>>) => {
+                    const group = await new GroupFactory({ organization, period }).create();
+                    group.deletedAt = new Date();
+                    await group.save();
+                    return group;
+                },
+            };
+            const existingGroups = Object.keys(
+                createExistingGroup,
+            ) as (keyof typeof createExistingGroup)[];
+
+            test.each(existingGroups)(
+                'Does not allow creating a group with the id of a group in %s',
+                async (source) => {
+                    const base = await init();
+                    const { organization, createUser, save, addToOwnCategory } = base;
+                    const group = await createExistingGroup[source](base);
+                    const member = await new MemberFactory({ organization }).create();
+                    await new RegistrationFactory({ member, group }).create();
+                    const user = await createUser();
+                    await expect(getMembers(user, organization, group.id)).rejects.toThrow(
+                        STExpect.simpleError({ code: 'permission_denied' }),
+                    );
+
+                    await expect(
+                        save(user, {
+                            categories: [addToOwnCategory(group.id)],
+                            puts: [newGroup({ id: group.id })],
+                        }),
+                    ).rejects.toThrow(STExpect.simpleError({ code: 'group_already_exists' }));
+
+                    await base.expectCategoriesUnchanged();
+                    expect(await getGroupPermission(user, organization, group.id)).toBeUndefined();
+                    expect((await Group.getByID(group.id))!.settings.name.toString()).toBe(
+                        group.settings.name.toString(),
+                    );
+                    await expect(getMembers(user, organization, group.id)).rejects.toThrow(
+                        STExpect.simpleError({ code: 'permission_denied' }),
+                    );
+                },
+            );
+
+            test.each(existingGroups)(
+                'Does not allow adding a group from %s to the category without access to the group',
+                async (source) => {
+                    const base = await init();
+                    const group = await createExistingGroup[source](base);
+
+                    await expect(
+                        base.save(await base.createUser(), {
+                            categories: [base.addToOwnCategory(group.id)],
+                        }),
+                    ).rejects.toThrow(
+                        STExpect.simpleError({
+                            code:
+                                source === 'another organization'
+                                    ? 'not_found'
+                                    : 'permission_denied',
+                        }),
+                    );
+                    await base.expectCategoriesUnchanged();
+                },
+            );
+
+            test('Allows creating a group and gives the author full access to it', async () => {
+                const {
+                    organization,
+                    ownGroup,
+                    ownCategory,
+                    createUser,
+                    save,
+                    addToOwnCategory,
+                    getGroupIds,
+                } = await init();
+                const user = await createUser();
+                const group = newGroup();
+
+                await save(user, { categories: [addToOwnCategory(group.id)], puts: [group] });
+
+                expect((await Group.getByID(group.id))!.organizationId).toBe(organization.id);
+                expect(await getGroupIds(ownCategory)).toIncludeSameMembers([
+                    ownGroup.id,
+                    group.id,
+                ]);
+                expect((await getGroupPermission(user, organization, group.id))?.level).toBe(
+                    PermissionLevel.Full,
+                );
+            });
+
+            test('Saves nothing when one of the new groups is refused', async () => {
+                const base = await init();
+                const { organization, ownGroup, createUser, save, addToOwnCategory } = base;
+                const user = await createUser();
+                const valid = newGroup();
+                const invalid = newGroup({ waitingList: ownGroup.getStructure() });
+
+                await expect(
+                    save(user, {
+                        categories: [addToOwnCategory(valid.id), addToOwnCategory(invalid.id)],
+                        puts: [valid, invalid],
+                    }),
+                ).rejects.toThrow(
+                    STExpect.simpleError({ code: 'invalid_field', field: 'waitingList' }),
+                );
+
+                await base.expectCategoriesUnchanged();
+                for (const group of [valid, invalid]) {
+                    expect(await Group.getByID(group.id)).toBeUndefined();
+                    expect(await getGroupPermission(user, organization, group.id)).toBeUndefined();
+                }
+            });
+
+            test('Allows moving a group with full access to that group', async () => {
+                const base = await init();
+                const { ownGroup, otherGroup, ownCategory, otherCategory, getGroupIds } = base;
+
+                await base.save(await base.createUser(otherGroup), {
+                    categories: [base.addToOwnCategory(otherGroup.id)],
+                });
+
+                expect(await getGroupIds(ownCategory)).toIncludeSameMembers([
+                    ownGroup.id,
+                    otherGroup.id,
+                ]);
+                expect(await getGroupIds(otherCategory)).toEqual([]);
+            });
+
+            test('A full admin can move and duplicate groups', async () => {
+                const base = await init();
+                const { ownGroup, otherGroup, ownCategory, otherCategory, getGroupIds } = base;
+                const fullAdmin = await new UserFactory({
+                    organization: base.organization,
+                    permissions: Permissions.create({ level: PermissionLevel.Full }),
+                }).create();
+
+                const target = GroupCategory.patch({ id: otherCategory.id });
+                target.groupIds.addPut(ownGroup.id);
+                const source = GroupCategory.patch({ id: ownCategory.id });
+                source.groupIds.addDelete(ownGroup.id);
+                await base.save(fullAdmin, { categories: [target, source] });
+                expect(await getGroupIds(ownCategory)).toEqual([]);
+                expect(await getGroupIds(otherCategory)).toIncludeSameMembers([
+                    ownGroup.id,
+                    otherGroup.id,
+                ]);
+
+                const duplicate = GroupStruct.create({ ...ownGroup.getStructure(), id: undefined });
+                const category = GroupCategory.patch({ id: otherCategory.id });
+                category.groupIds.addPut(duplicate.id, ownGroup.id);
+                await base.save(fullAdmin, { categories: [category], puts: [duplicate] });
+                const ids = await getGroupIds(otherCategory);
+                expect(ids.indexOf(duplicate.id)).toBe(ids.indexOf(ownGroup.id) + 1);
+
+                const reorder = GroupCategory.patch({ id: otherCategory.id });
+                reorder.groupIds.addMove(duplicate.id, null);
+                await base.save(fullAdmin, { categories: [reorder] });
+                expect((await getGroupIds(otherCategory))[0]).toBe(duplicate.id);
+            });
+        },
+    );
 });

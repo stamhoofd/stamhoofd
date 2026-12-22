@@ -29,6 +29,7 @@ import {
     RegistrationInvitation,
     RegistrationPeriod,
 } from '@stamhoofd/models';
+import { Database } from '@stamhoofd/node-database';
 import { SQL } from '@stamhoofd/node-sql';
 import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../../helpers/Context.js';
@@ -141,6 +142,12 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
                 });
             }
 
+            // Check this before anything is saved
+            const newGroupIds = patch.groups.getPuts().map(({ put }) => put.id);
+            for (const id of newGroupIds) {
+                await PatchOrganizationRegistrationPeriodsEndpoint.throwIfGroupExists(id);
+            }
+
             let deleteUnreachable = false;
             const allowedIds: string[] = [];
             let wasInvalid = false;
@@ -193,12 +200,18 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
 
                             // Only process puts
                             const ids = pp.groupIds.getPuts().map((p) => p.put);
-                            allowedIds.push(...ids);
-                            category.groupIds.push(...ids);
-                        }
-
-                        if (allowedIds.length > 0) {
-                            deleteUnreachable = true;
+                            for (const id of ids) {
+                                if (newGroupIds.includes(id)) {
+                                    allowedIds.push(id);
+                                } else {
+                                    await PatchOrganizationRegistrationPeriodsEndpoint.checkCanMoveGroup(
+                                        id,
+                                        organization.id,
+                                    );
+                                }
+                                category.groupIds.push(id);
+                                deleteUnreachable = true;
+                            }
                         }
                     }
                 }
@@ -267,39 +280,43 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
             }
             // #endregion
 
-            await organizationPeriod.save();
             let shouldUpdateSetupSteps = false;
 
-            // Check changes to groups
-            const deleteGroups = patch.groups.getDeletes();
-            if (deleteGroups.length > 0) {
-                shouldUpdateSetupSteps = true;
-                for (const id of deleteGroups) {
-                    await PatchOrganizationRegistrationPeriodsEndpoint.deleteGroup(id);
+            // A group, its place in the categories and the permissions of its author are saved together
+            await Database.beginTransaction(async () => {
+                await organizationPeriod.save();
+
+                // Check changes to groups
+                const deleteGroups = patch.groups.getDeletes();
+                if (deleteGroups.length > 0) {
+                    shouldUpdateSetupSteps = true;
+                    for (const id of deleteGroups) {
+                        await PatchOrganizationRegistrationPeriodsEndpoint.deleteGroup(id);
+                        deleteUnreachable = true;
+                    }
+                }
+
+                for (const groupPut of patch.groups.getPuts()) {
+                    shouldUpdateSetupSteps = true;
+                    groupPut.put.settings.throwIfInvalidPrices();
+                    if (groupPut.put.type === GroupType.EventRegistration) {
+                        throw new SimpleError({
+                            code: 'invalid_group_type',
+                            message: 'Cannot create groups for events via this endpoint',
+                            human: $t('%1HF'),
+                        });
+                    }
+
+                    const group = await PatchOrganizationRegistrationPeriodsEndpoint.createGroup(
+                        groupPut.put,
+                        organization.id,
+                        period,
+                        { allowedIds },
+                    );
                     deleteUnreachable = true;
+                    forceGroupIds.push(group.id);
                 }
-            }
-
-            for (const groupPut of patch.groups.getPuts()) {
-                shouldUpdateSetupSteps = true;
-                groupPut.put.settings.throwIfInvalidPrices();
-                if (groupPut.put.type === GroupType.EventRegistration) {
-                    throw new SimpleError({
-                        code: 'invalid_group_type',
-                        message: 'Cannot create groups for events via this endpoint',
-                        human: $t('%1HF'),
-                    });
-                }
-
-                const group = await PatchOrganizationRegistrationPeriodsEndpoint.createGroup(
-                    groupPut.put,
-                    organization.id,
-                    period,
-                    { allowedIds },
-                );
-                deleteUnreachable = true;
-                forceGroupIds.push(group.id);
-            }
+            });
 
             for (const struct of patch.groups.getPatches()) {
                 const group = await PatchOrganizationRegistrationPeriodsEndpoint.patchGroup(
@@ -904,6 +921,40 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
     }
 
     /**
+     * The author of a new group gets full access to it, so the id of an existing group can never be used.
+     */
+    private static async throwIfGroupExists(id: string) {
+        const existing = await Group.getByID(id);
+        if (existing) {
+            throw new SimpleError({
+                code: 'group_already_exists',
+                field: 'id',
+                message: 'A group with this id already exists',
+                human: $t('Deze groep bestaat al'),
+            });
+        }
+    }
+
+    /**
+     * A category gives access to its groups, so moving an existing group to it requires full access to that group.
+     */
+    private static async checkCanMoveGroup(id: string, organizationId: string) {
+        const group = await Group.getByID(id);
+        if (!group || group.organizationId !== organizationId) {
+            throw new SimpleError({
+                code: 'not_found',
+                message: 'Group not found',
+                human: $t('%ZtX'),
+                statusCode: 404,
+            });
+        }
+
+        if (!(await Context.auth.canAccessGroup(group, PermissionLevel.Full))) {
+            throw Context.auth.error($t('%F7'));
+        }
+    }
+
+    /**
      * Without this, an unlinked waiting list would still be deleted together with the event.
      */
     private static async clearEventOfUnlinkedWaitingList(waitingListId: string, eventId: string) {
@@ -964,6 +1015,8 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
             await this.getOrganizationPeriodOrThrow(organizationId, period);
         }
 
+        await this.throwIfGroupExists(struct.id);
+
         const user = Context.auth.user;
 
         const model = new Group();
@@ -995,6 +1048,13 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
 
         model.settings.registeredMembers = 0;
         model.settings.reservedMembers = 0;
+
+        if (struct.waitingList) {
+            const existing = await this.getWaitingListToLink(struct.waitingList.id, model);
+            model.waitingListId = existing.id;
+        }
+
+        await model.save();
 
         if (
             struct.type !== GroupType.EventRegistration &&
@@ -1035,12 +1095,6 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
             }
         }
 
-        if (struct.waitingList) {
-            const existing = await this.getWaitingListToLink(struct.waitingList.id, model);
-            model.waitingListId = existing.id;
-        }
-
-        await model.save();
         return model;
     }
 }
