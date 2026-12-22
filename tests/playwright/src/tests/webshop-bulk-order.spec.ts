@@ -9,7 +9,7 @@ import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
 import { Order, Organization, OrganizationFactory, UserFactory, Webshop, WebshopDiscountCode } from '@stamhoofd/models';
-import { Discount, GeneralDiscount, Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, ReservedSeat, STPackageBundle, Token as TokenStruct, Version, WebshopField, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { Discount, GeneralDiscount, Option, OptionMenu, PaymentMethod, Permissions, Product, ProductPrice, ProductType, STPackageBundle, Token as TokenStruct, Version, WebshopField, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -237,14 +237,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         await expect(page.getByTestId('payment-step')).toBeVisible({ timeout: 15000 });
 
         // Someone else takes the first seat (A1) while this visitor is at the payment step
-        const seatingPlan = TestWebshops.seatingPlanOf(webshop);
-        const model = (await Webshop.getByID(webshop.id))!;
-        model.products[0].reservedSeats.push(ReservedSeat.create({
-            section: seatingPlan.sections[0].id,
-            row: seatingPlan.sections[0].rows[0].label,
-            seat: seatingPlan.sections[0].rows[0].seats[0].label,
-        }));
-        await model.save();
+        await TestWebshops.takeFirstSeat(webshop);
 
         await flow.confirmPayment();
 
@@ -296,14 +289,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         await seatsView.getByTestId('seat-button').first().click();
 
         // Someone else takes the selected seat (A1) before the visitor confirms it
-        const seatingPlan = TestWebshops.seatingPlanOf(webshop);
-        const model = (await Webshop.getByID(webshop.id))!;
-        model.products[0].reservedSeats.push(ReservedSeat.create({
-            section: seatingPlan.sections[0].id,
-            row: seatingPlan.sections[0].rows[0].label,
-            seat: seatingPlan.sections[0].rows[0].seats[0].label,
-        }));
-        await model.save();
+        await TestWebshops.takeFirstSeat(webshop);
 
         // There is no details step that checks the seats later: the seats step itself does, before the contact details
         await seatsView.getByTestId('confirm-seats-button').click();

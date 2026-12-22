@@ -6,8 +6,8 @@ setup();
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
-import { Order, Organization, OrganizationFactory, Webshop } from '@stamhoofd/models';
-import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, ReservedSeat, RichText, STPackageBundle, WebshopField, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { Order, Organization, OrganizationFactory } from '@stamhoofd/models';
+import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, RichText, STPackageBundle, WebshopField, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -43,20 +43,6 @@ async function waitForNavigationTransition(page: Page) {
 
 async function fetchOrders(webshopId: string) {
     return await Order.select().where('webshopId', webshopId).fetch();
-}
-
-/**
- * Someone else takes the first seat (A1)
- */
-async function takeFirstSeat(webshop: Webshop) {
-    const section = TestWebshops.seatingPlanOf(webshop).sections[0];
-    const model = (await Webshop.getByID(webshop.id))!;
-    model.products[0].reservedSeats.push(ReservedSeat.create({
-        section: section.id,
-        row: section.rows[0].label,
-        seat: section.rows[0].seats[0].label,
-    }));
-    await model.save();
 }
 
 /**
@@ -461,11 +447,13 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await webshop.save();
 
         const flow = new WebshopOrderFlow(page, { cartEnabled: false });
-        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        // A link to a checkout step that someone shared: nothing is chosen yet, so it shows the webshop without an error
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/checkout/customer');
 
         // One product, no cart and two descriptions: the page has a single order button instead of a product list
         const orderButton = page.getByTestId('single-order-button');
         await expect(orderButton).toBeVisible({ timeout: 15000 });
+        await expect(page.locator('.toast-view')).toHaveCount(0);
         await orderButton.click();
         const cartItemView = page.getByTestId('cart-item-view');
         await expect(cartItemView).toBeVisible();
@@ -520,7 +508,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
 
         // The form tells it when the chosen seat was taken before this visitor returns
-        await takeFirstSeat(webshop);
+        await TestWebshops.takeFirstSeat(webshop);
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
         await page.getByTestId('single-order-button').click();
         await expect(form.locator('.error-box')).toContainText('niet meer beschikbaar');
@@ -573,7 +561,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
 
         // Someone else takes the chosen seat before this visitor returns to the webshop
-        await takeFirstSeat(webshop);
+        await TestWebshops.takeFirstSeat(webshop);
         await page.goto(WorkerData.urls.webshopUri(webshop.uri));
         await expect(form.locator('.error-box')).toContainText('niet meer beschikbaar', { timeout: 15000 });
 
