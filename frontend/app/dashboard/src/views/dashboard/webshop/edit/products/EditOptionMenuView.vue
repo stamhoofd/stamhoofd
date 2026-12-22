@@ -9,7 +9,7 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
         <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-            <input ref="firstInput" v-model="name" class="input" type="text" autocomplete="off" :placeholder="$t(`%TM`)">
+            <input v-model="name" v-autofocus="isNew" class="input" type="text" autocomplete="off" :placeholder="$t(`%TM`)">
         </STInputBox>
 
         <STList>
@@ -68,11 +68,13 @@
 <script lang="ts" setup>
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
@@ -146,6 +148,14 @@ function addOption() {
 }
 
 function save() {
+    if (patchedOptionMenu.value.options.some(option => option.name.trim().length === 0)) {
+        errors.errorBox = new ErrorBox(new SimpleError({
+            code: 'invalid_field',
+            message: 'Option name is empty',
+            human: $t('Vul een naam in voor elke keuze'),
+        }));
+        return;
+    }
     props.saveHandler(patch.value);
     pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }

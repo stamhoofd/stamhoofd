@@ -9,7 +9,7 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
         <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-            <input ref="firstInput" v-model="name" class="input" type="text" autocomplete="off" :placeholder="$t(`%Sk`)">
+            <input v-model="name" v-autofocus="isNew" class="input" type="text" autocomplete="off" :placeholder="$t(`%Sk`)">
         </STInputBox>
 
         <PriceInputBox v-model="price" error-fields="price" :error-box="errors.errorBox" :title="$t(`%TQ`)" :validator="errors.validator" :min="null" :placeholder="$t(`%2f`)" />
@@ -51,7 +51,9 @@
 <script lang="ts" setup>
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { usePop } from '@stamhoofd/browser-navigation';
+import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
@@ -124,6 +126,15 @@ function addOptionPatch(patch: AutoEncoderPatchType<Option>) {
 }
 
 async function save() {
+    if (name.value.trim().length === 0) {
+        errors.errorBox = new ErrorBox(new SimpleError({
+            code: 'invalid_field',
+            message: 'Name is empty',
+            human: $t('%11M'),
+            field: 'name',
+        }));
+        return;
+    }
     if (!await errors.validator.validate()) {
         return;
     }

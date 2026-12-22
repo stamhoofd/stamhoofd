@@ -4,7 +4,7 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
         <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-            <input ref="firstInput" v-model="name" class="input" type="text" :placeholder="$t(`%QD`)" autocomplete="off">
+            <input v-model="name" v-autofocus="isNew" class="input" type="text" :placeholder="$t(`%QD`)" autocomplete="off">
         </STInputBox>
 
         <STInputBox class="max" :title="$t(`%QE`)">
@@ -82,6 +82,15 @@ const file = computed({
 });
 
 function validate() {
+    if (name.value.trim().length === 0) {
+        throw new SimpleError({
+            code: 'invalid_field',
+            message: 'Name is empty',
+            human: $t('%11M'),
+            field: 'name',
+        });
+    }
+
     if (selectedType.value === 'file') {
         // The url has priority over the file. Keep the file when a url is chosen, so it doesn't need a new upload when switching back
         url.value = null;

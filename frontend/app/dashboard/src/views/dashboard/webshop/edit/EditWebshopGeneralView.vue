@@ -5,7 +5,7 @@
 
         <!-- name -->
         <STInputBox error-fields="meta.name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-            <input v-model="name" class="input" type="text" autocomplete="off" :placeholder="namePlaceholder">
+            <input v-model="name" v-autofocus="isNew" class="input" type="text" autocomplete="off" :placeholder="namePlaceholder">
         </STInputBox>
 
         <p v-if="name.length > 30 && isNew" class="style-description-small">

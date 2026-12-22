@@ -10,7 +10,7 @@
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%Sv`)">
-            <input ref="firstInput" v-model="name" class="input" type="text" :placeholder="$t('%2w')" autocomplete="off">
+            <input v-model="name" v-autofocus="isNew" class="input" type="text" :placeholder="$t('%2w')" autocomplete="off">
         </STInputBox>
 
         <STInputBox error-fields="description" :error-box="errors.errorBox" class="max" :title="$t(`%6o`)">

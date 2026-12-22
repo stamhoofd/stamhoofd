@@ -12,7 +12,7 @@
         <div class="split-inputs">
             <div>
                 <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%T2`)">
-                    <input ref="firstInput" v-model="name" class="input" type="text" autocomplete="off" :placeholder="$t(`%T3`)">
+                    <input v-model="name" v-autofocus="isNew" class="input" type="text" autocomplete="off" :placeholder="$t(`%T3`)">
                 </STInputBox>
 
                 <STInputBox error-fields="description" :error-box="errors.errorBox" class="max" :title="$t(`%6o`)">
