@@ -5,9 +5,9 @@
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <STList>
-            <STListItem v-for="checkoutMethod in checkoutMethods" :key="checkoutMethod.id" :selectable="true" element-name="label" class="right-stack left-center">
+            <STListItem v-for="checkoutMethod in checkoutMethods" :key="checkoutMethod.id" :selectable="!isFull(checkoutMethod)" :disabled="isFull(checkoutMethod)" element-name="label" class="right-stack left-center">
                 <template #left>
-                    <Radio v-model="selectedMethod" name="choose-checkout-method" :value="checkoutMethod" />
+                    <Radio v-model="selectedMethod" name="choose-checkout-method" :value="checkoutMethod" :disabled="isFull(checkoutMethod)" />
                 </template>
                 <h2 class="style-title-list">
                     {{ getTypeName(checkoutMethod.type) }}: {{ checkoutMethod.name }}
@@ -20,8 +20,8 @@
                 </p>
 
                 <template v-if="checkoutMethod.timeSlots.timeSlots.length === 1" #right>
-                    <span v-if="checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock === 0" class="style-tag error">{{ $t('%Um') }}</span>
-                    <span v-else-if="checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock !== null" class="style-tag">{{ $t('%Un') }} {{ checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock }} {{ checkoutMethod.timeSlots.timeSlots[0].remainingPersons !== null ? (checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock === 1 ? "persoon" : "personen") : (checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock === 1 ? "plaats" : "plaatsen") }}</span>
+                    <span v-if="isFull(checkoutMethod)" class="style-tag error">{{ $t('%Um') }}</span>
+                    <span v-else-if="checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock" class="style-tag">{{ $t('%Un') }} {{ checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock }} {{ checkoutMethod.timeSlots.timeSlots[0].remainingPersons !== null ? (checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock === 1 ? "persoon" : "personen") : (checkoutMethod.timeSlots.timeSlots[0].listedRemainingStock === 1 ? "plaats" : "plaatsen") }}</span>
                 </template>
             </STListItem>
         </STList>
@@ -34,13 +34,15 @@ import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 import { useNavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
+import { SimpleError } from '@stamhoofd/common-errors';
 import type { CheckoutMethod } from '@stamhoofd/structures';
 import { CheckoutMethodType } from '@stamhoofd/structures';
 
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useCheckoutManager } from '../../composables/useCheckoutManager';
 import { useCheckoutContinue } from '../../composables/useCheckoutContinue';
 import { useWebshopManager } from '../../composables/useWebshopManager';
+import { isTimeSlotFull } from './isTimeSlotFull';
 
 const props = defineProps<{
     continueCheckout: (navigate: NavigationActions) => Promise<void>;
@@ -54,23 +56,30 @@ const webshopManager = useWebshopManager();
 const checkoutManager = useCheckoutManager();
 const webshop = computed(() => webshopManager.webshop);
 const checkoutMethods = computed(() => webshop.value.meta.checkoutMethods);
+const availableMethods = computed(() => checkoutMethods.value.filter(method => !isFull(method)));
 const selectedMethod = computed({
     get: () => {
         if (checkoutManager.checkout.checkoutMethod) {
             const search = checkoutManager.checkout.checkoutMethod.id;
-            const f = webshop.value.meta.checkoutMethods.find(c => c.id === search);
+            const f = availableMethods.value.find(c => c.id === search);
             if (f) {
                 return f;
             }
         }
-        return webshop.value.meta.checkoutMethods[0];
+        return availableMethods.value[0] ?? null;
     },
-    set: (method: CheckoutMethod) => {
+    set: (method: CheckoutMethod | null) => {
         checkoutManager.checkout.checkoutMethod = method;
         checkoutManager.saveCheckout();
     },
 },
 );
+
+// The time step is skipped for a method with one time slot, so a full slot can only be refused here
+function isFull(method: CheckoutMethod) {
+    const timeSlots = method.timeSlots.timeSlots;
+    return timeSlots.length === 1 && isTimeSlotFull(timeSlots[0], checkoutManager.checkout);
+}
 
 function getTypeName(type: CheckoutMethodType) {
     switch (type) {
@@ -83,7 +92,7 @@ function getTypeName(type: CheckoutMethodType) {
 useCheckoutContinue(goNext);
 
 async function goNext() {
-    if (loading.value || !selectedMethod.value) {
+    if (loading.value) {
         return;
     }
     // Force checkout save
@@ -93,6 +102,14 @@ async function goNext() {
     errors.errorBox = null;
 
     try {
+        if (!selectedMethod.value) {
+            throw new SimpleError({
+                code: 'timeslot_full',
+                message: 'All checkout methods are full',
+                human: $t('%sf'),
+                field: 'timeSlot',
+            });
+        }
         await props.continueCheckout(navigationActions);
     } catch (e) {
         reportBrowserException('browser.webshop.checkout_method_selection_view', e);
@@ -101,4 +118,9 @@ async function goNext() {
     }
     loading.value = false;
 }
+
+onMounted(() => {
+    // The progress steps are built from the saved method: save what the radio shows
+    selectedMethod.value = selectedMethod.value as any;
+});
 </script>
