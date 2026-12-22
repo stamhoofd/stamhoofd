@@ -483,23 +483,23 @@ function onAddEmbeddedItem(cartItem: CartItem, oldItem: CartItem | null, compone
 */
 async function check() {
     try {
-        // Bulk: seats and details are only collected during the checkout
-        const bulk = webshop.value.orderMode === WebshopOrderMode.Bulk;
-        let validateSeats = !bulk;
-        if (bulk) {
+        // Items only have all their details and seats from the start when they are added to a cart. Bulk collects them during
+        // the checkout, and single edits the item in the cart while the form is filled in and chooses the seats after it.
+        const usesCart = webshop.value.orderMode === WebshopOrderMode.Cart;
+        let validateSeats = usesCart;
+        if (webshop.value.orderMode === WebshopOrderMode.Bulk) {
             cart.value.splitIntoUnits();
-        } else if (webshop.value.orderMode === WebshopOrderMode.Cart) {
+        } else if (webshop.value.orderMode === WebshopOrderMode.Single) {
+            // Chosen seats are checked, so the visitor sees when one was taken in the meantime
+            validateSeats = CheckoutStepsManager.for(checkoutManager).allSeatsChosen;
+        } else {
             // Combine the units of a cart that was saved in bulk mode again, like adding them to the cart one by one
             const grouped = cart.value.grouped();
             if (grouped.items.length !== cart.value.items.length) {
                 cart.value.items = grouped.items;
             }
-        } else if (webshop.value.orderMode === WebshopOrderMode.Single) {
-            // The form on the page edits the item in the cart, and seats are only chosen after that form: missing seats
-            // are not an error yet. Chosen seats are checked, so the visitor sees when one was taken in the meantime.
-            validateSeats = CheckoutStepsManager.for(checkoutManager).allSeatsChosen;
         }
-        cart.value.validate(webshopManager.webshop, false, { validateSeats, validateDetails: !bulk });
+        cart.value.validate(webshopManager.webshop, false, { validateSeats, validateDetails: usesCart });
     } catch (e) {
         reportBrowserException('browser.webshop.modern_webshop_view', e);
         console.error(e);

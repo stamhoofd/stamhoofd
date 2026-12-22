@@ -7,7 +7,7 @@ import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { Order, Organization, OrganizationFactory, Webshop } from '@stamhoofd/models';
-import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, ReservedSeat, RichText, STPackageBundle, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, ReservedSeat, RichText, STPackageBundle, WebshopField, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -352,6 +352,7 @@ test.describe('Modern webshop view @webshop-modern', () => {
                 prices: [ProductPrice.create({ price: 1500 })],
                 // Like the existing webshops that order one at a time: the amount can still be chosen
                 allowMultiple: true,
+                customFields: [WebshopField.create({ name: 'Naam op badge', required: true })],
             })],
         });
         // A description that was cleared in the editor leaves empty html behind
@@ -372,12 +373,16 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await expect(form).toContainText('Toegang tot het hele weekend');
         await expect(form.getByRole('heading', { name: 'Inkomticket' })).toHaveCount(0);
 
-        // Changes are saved right away, so they survive a reload
+        // Changes are saved right away, so they survive reloads, also while the required field is still empty
         const amountInput = form.getByTestId('amount-number-input').locator('input');
         await amountInput.fill('2');
         await amountInput.press('Tab');
-        await page.reload();
-        await expect(amountInput).toHaveValue(/^2/, { timeout: 15000 });
+        for (let i = 0; i < 2; i++) {
+            await page.reload();
+            await expect(amountInput).toHaveValue(/^2/, { timeout: 15000 });
+            await expect(form.locator('.error-box')).toHaveCount(0);
+        }
+        await form.locator('.field-box input').fill('Jan');
         await form.getByTestId('save-button').click();
 
         await flow.goToCheckout();
