@@ -34,10 +34,15 @@ function clientAddress(request: IncomingMessage): { 'client.address'?: string } 
     return ips.length > 0 ? { 'client.address': ips.join(', ') } : {};
 }
 
+/** Escapes line breaks and other control characters, so a request cannot add log lines of its own. */
+function singleLine(text: string, maxLength: number): string {
+    return text.replace(/\p{C}/gu, encodeURIComponent).slice(0, maxLength);
+}
+
 /** The path of a request that matched no endpoint, without its query. */
 function unmatchedPath(request: IncomingMessage): string {
     try {
-        return decodeURI((request.url ?? '').split('?')[0]).slice(0, 200);
+        return singleLine(decodeURI((request.url ?? '').split('?')[0]), 200);
     } catch {
         return (request.url ?? '').split('?')[0].slice(0, 200);
     }
@@ -100,7 +105,7 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
             eventName: 'http.request.failed',
             body:
                 `${requestName(request.method, endpointName ?? path)} → ${status} (${elapsedMs} ms)` +
-                (code ? `: ${code}` : ''),
+                (code ? `: ${singleLine(code, 100)}` : ''),
             severityNumber:
                 status >= 500
                     ? // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Records every 5xx response, including those without an exception.

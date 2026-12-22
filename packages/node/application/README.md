@@ -81,8 +81,8 @@ For exported logs, the production runner fills missing `severityText` from
 `severityNumber` (`INFO`, `WARN`, `ERROR` or `FATAL`) and preserves the numeric severity.
 It exports `eventName` only as the searchable `event.name` attribute in Better Stack.
 The message column shows the log body, followed by the `exception.message` of a reported exception,
-for example `POST OpenIDConnectCallbackEndpoint: Missing session`. A record without a body shows its
-event name.
+for example `POST OpenIDConnectCallbackEndpoint: Missing session`. Without a body, the
+event name takes its place, except for the default `exception.reported`, which shows only the message.
 
 The standalone API and statistics migration commands use `runMigrationCommand` to
 trace the entire run, including environment loading, and flush before exiting.

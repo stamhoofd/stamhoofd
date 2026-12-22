@@ -268,6 +268,40 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
     }
 });
 
+it('keeps an unknown path or error code with control characters on one line', async () => {
+    emit.mockClear();
+    const router = new RouterServer(new Router());
+    router.addRequestMiddleware(LogMiddleware);
+    router.addResponseMiddleware(LogMiddleware);
+    router.addRequestMiddleware({
+        handleRequest(request) {
+            if (request.url === '/refused') {
+                throw new SimpleError({ code: 'external\ncode', message: 'Invalid' });
+            }
+        },
+    });
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const server = createServer(router.requestListener.bind(router)).listen(0, '127.0.0.1');
+    try {
+        await once(server, 'listening');
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
+        const url = `http://127.0.0.1:${address.port}/v1`;
+        expect((await fetch(`${url}/caf%C3%A9%0AERROR%1B%20fake`)).status).toBe(404);
+        expect((await fetch(`${url}/refused`)).status).toBe(400);
+        await expect.poll(() => emit.mock.calls.length).toBe(2);
+        const [unknown, refused] = emit.mock.calls.map(([record]) => record);
+        const path = '/v1/café%0AERROR%1B fake';
+        expect(unknown.attributes?.['url.path']).toBe(path);
+        expect(unknown.body).toContain(`GET ${path} → 404`);
+        expect(refused.body).toMatch(/: external%0Acode$/);
+    } finally {
+        stderr.mockRestore();
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+});
+
 it('writes failed request bodies to stderr with secrets masked and skips expected refusals', async () => {
     emit.mockClear();
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
