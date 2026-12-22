@@ -160,6 +160,12 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
         });
         expect(failedResponse.severityNumber).toBe(SeverityNumber.ERROR);
         expect(failedResponse.spanContext).toEqual(failureSpan);
+
+        const failure = exporter
+            .getFinishedLogRecords()
+            .find((record) => record.eventName === 'exception.reported');
+        expect(failure?.body).toBe('POST FailureEndpoint');
+        expect(failure?.attributes['exception.message']).toBe('private decoder error');
     } finally {
         events.emit('release');
         server.closeAllConnections();
