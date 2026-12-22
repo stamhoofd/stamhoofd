@@ -1,9 +1,16 @@
-import { expect, test, vi } from 'vitest';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
+import { h, KeepAlive, nextTick } from 'vue';
 import Checkbox from '../inputs/Checkbox.vue';
 import { CenteredMessage, CenteredMessageButton } from './CenteredMessage';
 import CenteredMessageView from './CenteredMessageView.vue';
+
+enableAutoUnmount(afterEach);
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 
 test('a link button only works after accepting the checkbox', async () => {
     const action = vi.fn().mockResolvedValue(undefined);
@@ -31,5 +38,59 @@ test('a link button only works after accepting the checkbox', async () => {
     await expect.element(link).not.toHaveClass('disabled');
     await expect.element(link).toHaveAttribute('href', '#centered-message-link');
     await userEvent.click(link);
+    expect(action).toHaveBeenCalledOnce();
+});
+
+function keydown(key: string) {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true, bubbles: true }));
+}
+
+function renderMessage(button: CenteredMessageButton) {
+    const message = new CenteredMessage('Bevestigen');
+    message.addButton(button);
+    if (button.requireAcceptCheckbox) {
+        message.addCheckbox({ text: 'Akkoord' });
+    }
+    const pop = vi.fn();
+    const wrapper = mount({
+        render: () => h(KeepAlive, () => h(CenteredMessageView, { centeredMessage: message })),
+    }, {
+        attachTo: document.body,
+        global: { components: { Checkbox }, mocks: { $t }, provide: { reactive_navigation_pop: pop } },
+    });
+    return { wrapper, pop };
+}
+
+test('Enter and Escape respect a delayed message action', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(10000);
+    const action = vi.fn().mockResolvedValue(undefined);
+    const button = new CenteredMessageButton('Sluiten', { type: 'secundary', action });
+    button.availableAt = 12000;
+    const { wrapper, pop } = renderMessage(button);
+    const element = wrapper.get<HTMLButtonElement>('[data-testid="centered-message-button"]').element;
+    expect(element.disabled).toBe(true);
+    keydown('Enter');
+    keydown('Escape');
+    await flushPromises();
+    expect(action).not.toHaveBeenCalled();
+    expect(pop).not.toHaveBeenCalled();
+    now.mockReturnValue(12000);
+    await expect.poll(() => element.disabled).toBe(false);
+    keydown('Escape');
+    await flushPromises();
+    expect(action).toHaveBeenCalledOnce();
+    expect(pop).toHaveBeenCalledOnce();
+});
+
+test('Enter cannot skip the confirmation checkbox', async () => {
+    const action = vi.fn().mockResolvedValue(undefined);
+    const button = new CenteredMessageButton('Bevestigen', { action, requireAcceptCheckbox: true });
+    const { wrapper } = renderMessage(button);
+    keydown('Enter');
+    await nextTick();
+    expect(action).not.toHaveBeenCalled();
+    wrapper.getComponent(Checkbox).vm.$emit('update:modelValue', true);
+    await nextTick();
+    await wrapper.get('[data-testid="centered-message-button"]').trigger('click');
     expect(action).toHaveBeenCalledOnce();
 });

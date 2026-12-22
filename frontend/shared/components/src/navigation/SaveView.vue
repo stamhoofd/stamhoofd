@@ -100,8 +100,8 @@ const saveVariant = computed(() => {
     }
     return props.saveButtonClass === 'secundary' || props.saveButtonClass === 'secondary' ? 'secondary' : 'primary';
 });
-const isNative = useIsIOS() || useIsAndroid();
-const mobileIcon = computed(() => props.saveIconMobile || (isNative ? props.saveIcon ?? 'success' : undefined));
+const isIOSOrAndroid = useIsIOS() || useIsAndroid();
+const mobileIcon = computed(() => props.saveIconMobile || (isIOSOrAndroid ? props.saveIcon ?? 'success' : undefined));
 
 const canDismiss = useCanDismiss();
 const canPop = useCanPop();
