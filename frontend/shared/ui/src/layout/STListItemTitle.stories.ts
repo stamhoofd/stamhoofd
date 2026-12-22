@@ -53,7 +53,7 @@ export const WithSuffix: Story = {
     },
 };
 
-/** The suffix slot keeps a tag next to the title, also when the title wraps. */
+/** The suffix slot shows a tag next to the title. */
 export const WithTag: Story = {
     render: args => ({
         components: { STList, STListItem, STListItemTitle, STTag },
@@ -65,6 +65,14 @@ export const WithTag: Story = {
                 </STListItemTitle>
             </STListItem></STList>`,
     }),
+};
+
+/** A long title wraps beside the tag, which keeps its width. */
+export const LongTitleWithTag: Story = {
+    args: {
+        title: 'Kookatelier voor kinderen en hun grootouders in het ontmoetingscentrum naast de bibliotheek',
+    },
+    render: WithTag.render,
 };
 
 /** Descriptions go below the title as STSecondaryText. The title adds the space above the first one. */

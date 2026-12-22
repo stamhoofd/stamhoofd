@@ -5,7 +5,9 @@
     <component :is="tag" v-bind="$attrs" class="style-title-list st-list-item-title" :class="{ larger: size === 'large', bolder: bold, flex: !!$slots.suffix }">
         <template v-if="$slots.suffix">
             <span>{{ title }}</span>
-            <slot name="suffix" />
+            <span class="st-list-item-title-suffix">
+                <slot name="suffix" />
+            </span>
         </template>
         <template v-else>
             {{ title }}<span v-if="suffix" class="title-suffix">{{ suffix }}</span>
@@ -42,7 +44,7 @@ const props = withDefaults(defineProps<{
 });
 
 defineSlots<{
-    /** A tag after the title that stays on the first line, such as an STTag with a status. Replaces the suffix prop. */
+    /** A tag next to the title, such as an STTag with a status. It keeps its width while a long title wraps beside it. Replaces the suffix prop. */
     suffix?(): any;
 }>();
 
@@ -52,6 +54,13 @@ const tag = computed(() => `h${props.level}` as const);
 <style scoped lang="scss">
 .title-suffix {
     margin-inline-start: 5px;
+}
+
+// The tag keeps its width, and a long title wraps in the space that is left
+.st-list-item-title-suffix {
+    display: flex;
+    flex-shrink: 0;
+    max-width: 50%;
 }
 
 // The space the legacy `.style-title-list + p` rule adds above a description. A <p> below the title still gets it

@@ -1,10 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { ref } from 'vue';
+import STIcon from '../typography/STIcon.vue';
+import STSecondaryText from '../typography/STSecondaryText.vue';
 import STList from './STList.vue';
 import STListItem from './STListItem.vue';
 import STListItemArrow from './STListItemArrow.vue';
 import STListItemTitle from './STListItemTitle.vue';
-import STSecondaryText from '../typography/STSecondaryText.vue';
 
 /** A fictional illustration, like the ones in @stamhoofd/assets. */
 function sampleIllustration(shape: string) {
@@ -30,7 +31,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {
     render: () => ({
-        components: { STList, STListItem, STListItemArrow, STListItemTitle, STSecondaryText },
+        components: { STList, STListItem, STListItemTitle, STSecondaryText },
         template: `
             <STList>
                 <STListItem>
@@ -47,17 +48,17 @@ export const Default: Story = {
 
 export const Selectable: Story = {
     render: () => ({
-        components: { STList, STListItem, STListItemArrow, STListItemTitle, STSecondaryText },
+        components: { STIcon, STList, STListItem, STListItemArrow, STListItemTitle, STSecondaryText },
         template: `
             <STList>
                 <STListItem :selectable="true">
-                    <template #left><span class="icon group" /></template>
+                    <template #left><STIcon name="group" /></template>
                     <STListItemTitle title="Groepen" />
                     <STSecondaryText label="Leeftijdsgroepen en inschrijvingen" />
                     <template #right><STListItemArrow /></template>
                 </STListItem>
                 <STListItem :selectable="true" :disabled="true">
-                    <template #left><span class="icon lock" /></template>
+                    <template #left><STIcon name="lock" /></template>
                     <STListItemTitle title="Betaalmethodes" />
                     <STSecondaryText label="Geen toegang" />
                     <template #right><STListItemArrow /></template>
@@ -68,7 +69,7 @@ export const Selectable: Story = {
 
 export const Draggable: Story = {
     render: () => ({
-        components: { STList, STListItem, STListItemArrow, STListItemTitle, STSecondaryText },
+        components: { STList, STListItem, STListItemTitle },
         setup: () => ({
             items: ref([
                 { id: '1', name: 'Kapoenen' },
