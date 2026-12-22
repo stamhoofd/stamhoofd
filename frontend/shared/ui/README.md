@@ -77,6 +77,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STTitle.vue`                     | `<h1>`, `<h2>`, `<aside class="style-title-prefix">`, `.title-suffix`, `h2.style-with-button`                                                |
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                                                               |
 | `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus                                                   |
+| `inputs/STInput.vue` with `prefix`, `suffix` | Fixed text in a field that is not part of the value: `PrefixInput`, `SuffixInput`                                                            |
+| `inputs/STTextarea.vue`                      | `<textarea class="input">`; the classes `small` and `large` become `size`                                                                    |
 | `inputs/STDateInput.vue`                     | The field of `DateSelection`; `DateSelection` stays the wrapper with a `Date` and the calendar                                               |
 | `inputs/STNumberInput.vue`                   | `FloatInput`, moved from `@stamhoofd/components`; `ignoreArrowKeys` in an `STMenuField`                                                      |
 | `inputs/STPriceInput.vue`                    | `PriceInput`, moved from `@stamhoofd/components`: amounts in 1/10,000 euro                                                                   |
@@ -156,6 +158,15 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   and `<a class="button ...">` with the classes in the table of its Docs tab. Replace `LoadingButton` around a
   button with the `loading` prop: the spinner shows inside the button instead of over a faded button. Modifiers without a prop (`selected`, `danger`, `limit-space`...) stay on the
   legacy markup until the component gets a variant for them.
+- [Inputs/STTextarea](http://localhost:6006/?path=/docs/inputs-sttextarea--docs) replaces `<textarea class="input">`.
+  Pass `size="small"` or `size="large"` instead of those classes. `maxlength`, `autocomplete`, `enterkeyhint`, `id` and
+  native listeners stay on the tag: they go to the `<textarea>`. The field keeps its fixed height and scrolls.
+- [Inputs/STInput](http://localhost:6006/?path=/story/inputs-stinput--prefix-and-suffix) with `prefix` or `suffix`
+  replaces a plain `PrefixInput` or `SuffixInput`. The fixed text is always gray, and the input is then wrapped in the
+  element that draws the box. Attributes, listeners and a class still go to the `<input>`. `PrefixInput` set
+  `spellcheck`, `autocorrect`, `autocomplete` and `autocapitalize` itself: pass the ones the field needs. Its
+  `placeholder` never showed, and now does. Keep `PrefixInput` for `focusPrefix` or `:fade-prefix="false"`, and
+  `SuffixInput` for `autofocus`.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.
