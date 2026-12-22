@@ -6,8 +6,8 @@ setup();
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
-import { Order, Organization, OrganizationFactory } from '@stamhoofd/models';
-import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, RichText, STPackageBundle, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
+import { Order, Organization, OrganizationFactory, Webshop } from '@stamhoofd/models';
+import { File, Image, PaymentMethod, Product, ProductPrice, ProductType, ReservedSeat, RichText, STPackageBundle, WebshopLayout, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
@@ -505,6 +505,60 @@ test.describe('Modern webshop view @webshop-modern', () => {
         const orders = await fetchOrders(webshop.id);
         expect(orders).toHaveLength(1);
         expect(orders[0].data.cart.items[0].seats).toHaveLength(1);
+    });
+
+    test('Only shows a seat error in the form on the page when a chosen seat got taken', async ({ page }) => {
+        const organization = await createOrganization();
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Modern inline seats ${WorkerData.id}`,
+            ticketType: WebshopTicketType.Tickets,
+            productCount: 1,
+            cartEnabled: false,
+            withSeatingPlan: true,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+
+        const flow = new WebshopOrderFlow(page, { cartEnabled: false });
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+
+        // The seats are only chosen after the form: missing seats are not an error yet
+        const form = page.locator('.modern-webshop-view').getByTestId('cart-item-view');
+        await expect(form.getByTestId('save-button')).toContainText('Kies plaatsen', { timeout: 15000 });
+        await expect(form.locator('.error-box')).toHaveCount(0);
+
+        await form.getByTestId('save-button').click();
+        const seatsView = page.getByTestId('choose-seats-view');
+        // Continuing without a seat is not possible
+        await expect(seatsView.getByTestId('confirm-seats-button')).toBeDisabled();
+        await seatsView.getByTestId('seat-button').first().click();
+        await seatsView.getByTestId('confirm-seats-button').click();
+        await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
+
+        // Someone else takes the chosen seat (A1) before this visitor returns to the webshop
+        const section = TestWebshops.seatingPlanOf(webshop).sections[0];
+        const model = (await Webshop.getByID(webshop.id))!;
+        model.products[0].reservedSeats.push(ReservedSeat.create({
+            section: section.id,
+            row: section.rows[0].label,
+            seat: section.rows[0].seats[0].label,
+        }));
+        await model.save();
+
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await expect(form.locator('.error-box')).toContainText('niet meer beschikbaar', { timeout: 15000 });
+
+        // Another seat can be chosen
+        await form.getByTestId('save-button').click();
+        await seatsView.getByTestId('seat-button').nth(1).click();
+        await seatsView.getByTestId('confirm-seats-button').click();
+        await flow.fillCustomer();
+        await flow.confirmPayment();
+        await flow.expectOrderConfirmed();
+
+        const orders = await fetchOrders(webshop.id);
+        expect(orders).toHaveLength(1);
+        expect(orders[0].data.cart.items[0].seats.map(s => s.row + s.seat)).toEqual(['A2']);
     });
 
     test('Shows the products next to the content in the split layout @extra', async ({ page }) => {

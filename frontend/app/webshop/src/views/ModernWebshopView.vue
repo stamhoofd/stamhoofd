@@ -485,6 +485,7 @@ async function check() {
     try {
         // Bulk: seats and details are only collected during the checkout
         const bulk = webshop.value.orderMode === WebshopOrderMode.Bulk;
+        let validateSeats = !bulk;
         if (bulk) {
             cart.value.splitIntoUnits();
         } else if (webshop.value.orderMode === WebshopOrderMode.Cart) {
@@ -493,8 +494,12 @@ async function check() {
             if (grouped.items.length !== cart.value.items.length) {
                 cart.value.items = grouped.items;
             }
+        } else if (webshop.value.orderMode === WebshopOrderMode.Single) {
+            // The form on the page edits the item in the cart, and seats are only chosen after that form: missing seats
+            // are not an error yet. Chosen seats are checked, so the visitor sees when one was taken in the meantime.
+            validateSeats = CheckoutStepsManager.for(checkoutManager).allSeatsChosen;
         }
-        cart.value.validate(webshopManager.webshop, false, { validateSeats: !bulk, validateDetails: !bulk });
+        cart.value.validate(webshopManager.webshop, false, { validateSeats, validateDetails: !bulk });
     } catch (e) {
         reportBrowserException('browser.webshop.modern_webshop_view', e);
         console.error(e);
