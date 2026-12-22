@@ -4,7 +4,6 @@ import type { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { reportException } from '@stamhoofd/common-errors';
 import { Checkout, DiscountCode, Version } from '@stamhoofd/structures';
 
-import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { logger } from '../logger';
 import type { WebshopManager } from './WebshopManager';
 
@@ -61,32 +60,22 @@ export class CheckoutManager {
         }
     }
 
+    /**
+     * @returns whether the code is valid
+     */
     async applyCode(code: string) {
-        const toast = new Toast($t('%NX'), 'spinner').setHide(null).show();
+        const response = await this.$webshopManager.optionalAuthenticatedServer.request({
+            method: 'POST',
+            path: '/webshop/' + this.$webshopManager.webshop.id + '/discount-codes',
+            body: [...this.checkout.discountCodes.map(c => c.code), code],
+            decoder: new ArrayDecoder(DiscountCode as Decoder<DiscountCode>),
+        });
 
-        try {
-            // Validate code
-            const response = await this.$webshopManager.optionalAuthenticatedServer.request({
-                method: 'POST',
-                path: '/webshop/' + this.$webshopManager.webshop.id + '/discount-codes',
-                body: [...this.checkout.discountCodes.map(c => c.code), code],
-                decoder: new ArrayDecoder(DiscountCode as Decoder<DiscountCode>),
-            });
+        this.checkout.discountCodes = response.data;
+        this.checkout.update(this.$webshopManager.webshop);
+        this.saveCheckout();
 
-            this.checkout.discountCodes = response.data;
-            this.checkout.update(this.$webshopManager.webshop);
-            this.saveCheckout();
-
-            if (this.checkout.discountCodes.find(c => c.code === code)) {
-                new Toast($t('%Xd'), 'success primary').setHide(10 * 1000).show();
-                return true;
-            } else {
-                new Toast($t('%Xe') + ' ' + code, 'red error').setHide(10 * 1000).show();
-                return false;
-            }
-        } finally {
-            toast.hide();
-        }
+        return !!this.checkout.discountCodes.find(c => c.code === code);
     }
 
     removeCode(discountCode: DiscountCode) {

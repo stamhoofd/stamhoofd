@@ -509,6 +509,23 @@ async function check() {
     }
 }
 
+/**
+ * Unlike the cart, a link has no input that shows the progress and the result
+ */
+async function applyCodeFromLink(code: string) {
+    const toast = new Toast($t('%NX'), 'spinner').setHide(null).show();
+
+    try {
+        if (await checkoutManager.applyCode(code)) {
+            new Toast($t('%Xd'), 'success primary').setHide(10 * 1000).show();
+        } else {
+            new Toast($t('%Xe') + ' ' + code, 'red error').setHide(10 * 1000).show();
+        }
+    } finally {
+        toast.hide();
+    }
+}
+
 onMounted(() => {
     const path = UrlHelper.shared.getParts();
     const params = UrlHelper.shared.getSearchParams();
@@ -522,7 +539,7 @@ onMounted(() => {
         }
 
         const code = path[1];
-        checkoutManager.applyCode(code).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
+        applyCodeFromLink(code).catch(reportCaughtException('browser.webshop.modern_webshop_view'));
     } else if (path.length === 2 && path[0] === 'order') {
         const orderId = path[1];
         show({

@@ -14,7 +14,6 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
 import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
-import { dismissToasts } from '../helpers/page/Toasts.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
 let organizationCounter = 0;
@@ -55,6 +54,15 @@ function mealMenu() {
         autoSelectFirst: false,
         options: [Option.create({ name: 'Vegetarisch' }), Option.create({ name: 'Vlees', price: 2_00_00 })],
     });
+}
+
+async function createDiscountCode(webshop: Webshop, code: string) {
+    const discountCode = new WebshopDiscountCode();
+    discountCode.organizationId = webshop.organizationId;
+    discountCode.webshopId = webshop.id;
+    discountCode.code = code;
+    discountCode.discounts = [Discount.create({ orderDiscount: GeneralDiscount.create({ fixedDiscount: 5_0000 }) })];
+    await discountCode.save();
 }
 
 async function fetchOrders(webshopId: string) {
@@ -517,12 +525,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         webshop.meta.allowDiscountCodeEntry = true;
         await webshop.save();
 
-        const code = new WebshopDiscountCode();
-        code.organizationId = organization.id;
-        code.webshopId = webshop.id;
-        code.code = 'BULK5';
-        code.discounts = [Discount.create({ orderDiscount: GeneralDiscount.create({ fixedDiscount: 5_0000 }) })];
-        await code.save();
+        await createDiscountCode(webshop, 'BULK5');
 
         const flow = new WebshopOrderFlow(page, { orderMode: WebshopOrderMode.Bulk });
         await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
@@ -537,19 +540,43 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
 
         const preview = page.getByTestId('cart-preview');
         await preview.getByRole('button', { name: 'Kortingscode inwisselen' }).click();
+        const redeemButton = preview.getByRole('button', { name: 'Inwisselen', exact: true });
+        await preview.getByPlaceholder('Vul hier je kortingscode in').fill('ONBEKEND');
+        await redeemButton.click();
+        await expect(preview.getByText($t('%12O'))).toBeVisible();
+
         await preview.getByPlaceholder('Vul hier je kortingscode in').fill('BULK5');
-        await preview.getByRole('button', { name: 'Inwisselen', exact: true }).click();
+        await redeemButton.click();
         await expect(preview.locator('.discount-box')).toContainText('BULK5');
         await expect(preview).toContainText('€ 10');
 
-        // The confirmation of the discount code covers the button to confirm the order
-        await dismissToasts(page);
+        // The preview already shows the result: a message would cover the button to confirm the order
+        await expect(page.locator('.toast-view')).toHaveCount(0);
         await flow.confirmPayment();
         await flow.expectOrderConfirmed();
 
         const orders = await fetchOrders(webshop.id);
         expect(orders).toHaveLength(1);
         expect(orders[0].data.totalPrice).toBe(15_0000 - 5_0000);
+    });
+
+    test('Tells whether the discount code of a link is valid', async ({ page }) => {
+        const organization = await createOrganization({ modernWebshop: true });
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Bulk discount link ${WorkerData.id}`,
+            orderMode: WebshopOrderMode.Bulk,
+            productCount: 1,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+        await createDiscountCode(webshop, 'LINK5');
+
+        // There is no input for the code on this page, so only the message shows the result
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/code/ONBEKEND');
+        await expect(page.locator('.toast-view').filter({ hasText: $t('%Xe') + ' ONBEKEND' })).toBeVisible();
+
+        await page.goto(WorkerData.urls.webshopUri(webshop.uri) + '/code/LINK5');
+        await expect(page.locator('.toast-view').filter({ hasText: $t('%Xd') })).toBeVisible();
     });
 
     test('The order button sticks to the bottom of a small screen once a unit is chosen', async ({ page }) => {
