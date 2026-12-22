@@ -646,3 +646,28 @@ test.each([true, false])('an offline scanner checks for an unsent scan on anothe
     expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
     expect((await owner.tickets.get(ticket.secret))?.scannedAt).toEqual(scannedAt);
 });
+
+test('the order detail loads local and downloaded tickets while the webshop is loading', async () => {
+    const { manager, preview, global } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
+    const shop = manager.webshop!;
+    manager.webshop = null;
+    const pending = pause();
+    vi.mocked(manager.loadWebshopIfNeeded).mockImplementation(async () => {
+        await pending.pending;
+        manager.webshop = shop;
+        return shop;
+    });
+    const ticket = TicketPrivate.create({ secret: 'offline', orderId: 'a', index: 1, total: 1 });
+    vi.mocked(manager.tickets.getForOrder).mockResolvedValue([ticket]);
+    const download = vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    onTestFinished(async () => {
+        await manager.database.delete();
+    });
+    const order = PrivateOrderWithTickets.create({ id: ticket.orderId, number: 1, webshopId: preview.id });
+    render(OrderView, { props: { initialOrder: order, webshopManager: manager, openTicketHandler: vi.fn() }, global });
+    await expect.poll(() => vi.mocked(manager.loadWebshopIfNeeded).mock.calls.length).toBe(1);
+    pending.resume();
+    await expect.poll(() => order.tickets.map(t => t.secret)).toEqual([ticket.secret]);
+    expect(manager.tickets.getForOrder).toHaveBeenCalledOnce();
+    await expect.poll(() => download.mock.calls.length).toBe(1);
+});

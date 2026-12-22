@@ -2195,3 +2195,37 @@ it('shows a cached grouped search and visible counts while reconnecting', async 
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(3);
     expect(sync).toHaveBeenCalledTimes(2);
 });
+
+it('refreshes a cached grouped search after another tab scans during reconnect', async () => {
+    const { manager, table, counts, fetcher, sync, setTicketFilter, ticket } = await useTicketTable();
+    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.length).toBe(2);
+    expect(fetcher.isOffline).toBe(true);
+    const pending = pause();
+    sync.mockImplementationOnce(() => pending.pending);
+    fetcher.prepareOnlineRetry!();
+    table.setSearchQuery('Anne');
+    table.delayFetchUntil = null;
+    const read = table.fetchIfNeeded();
+    try {
+        await expect.poll(() => sync.mock.calls.length).toBe(2);
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+        await counts.requestGroupCount(OrderStatus.Created);
+        expect(counts.groupCounts.get(OrderStatus.Created)).toBe(2);
+
+        // A separate tab writes the scanned ticket without sending this manager a fetched event.
+        const scanned = ticket.clone();
+        scanned.scannedAt = new Date();
+        await new WebshopTicketsStore({ database: manager.database }).putAll([scanned]);
+    } finally {
+        pending.resume();
+        await read;
+    }
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => [table.totalCount, table.totalFilteredCount]).toEqual([2, 1]);
+    await counts.requestGroupCount(OrderStatus.Created);
+    expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
+    expect(sync).toHaveBeenCalledTimes(2);
+});

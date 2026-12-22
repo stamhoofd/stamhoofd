@@ -155,6 +155,56 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
     });
 
+    test('blocks an open Excel dialog when another tab cannot persist a refusal', async ({ page }) => {
+        const organization = await createWebshopOrganization('ExcelAccess');
+        await enableExcelExportUi(organization);
+        const { webshop } = await TestWebshops.create({ organization });
+        await TestOrders.create(webshop, [{ number: 1, firstName: 'Anne', lastName: 'Peeters' }]);
+        const admin = await createAdmin(organization);
+        await loginAs({ page, user: admin });
+        await openWebshopOrders(page, organization, webshop.meta.name);
+        const table = new TableHelper(page);
+        await table.waitForFirstRow();
+        const order = page.getByTestId('table-row').filter({ hasText: 'Anne Peeters' });
+        await expect(order).toBeVisible();
+        await table.toggleSelectAllRows();
+        await table.clickAction('Exporteer naar Excel');
+        const dialog = page.getByTestId('save-view');
+        await expect(dialog.getByTestId('save-button')).toBeVisible();
+
+        const second = await page.context().newPage();
+        try {
+            await second.addInitScript(() => {
+                const put = IDBObjectStore.prototype.put;
+                IDBObjectStore.prototype.put = function (...args) {
+                    const request = put.apply(this, args);
+                    const key = args[1];
+                    if (this.name === 'settings' && typeof key === 'string' && key.startsWith('orderAccessDenied:')) {
+                        request.addEventListener('success', () => {
+                            this.transaction.abort();
+                            document.documentElement.dataset.denialWrite = 'failed';
+                        });
+                    }
+                    return request;
+                };
+            });
+            await second.route(/\/webshop\/orders(\?|$)/, route => route.fulfill({
+                status: 403,
+                json: { errors: [{ code: 'permission_denied', message: 'Access denied' }] },
+            }));
+            await openWebshopOrders(second, organization, webshop.meta.name);
+            await expect(second.locator('html')).toHaveAttribute('data-denial-write', 'failed');
+            await expect(order).toHaveCount(0);
+            const downloads: Download[] = [];
+            page.on('download', file => downloads.push(file));
+            await dialog.getByTestId('save-button').click();
+            await expect(dialog).toContainText('Je hebt geen toegang tot de bestellingen van deze webshop.');
+            expect(downloads).toHaveLength(0);
+        } finally {
+            await second.close();
+        }
+    });
+
     test('exports the selected orders with the selected sheets and columns', async ({ browser }) => {
         const organization = await createWebshopOrganization('ExcelExport');
         await enableExcelExportUi(organization);

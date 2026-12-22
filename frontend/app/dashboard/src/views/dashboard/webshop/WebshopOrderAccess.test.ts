@@ -11,7 +11,7 @@ import { OrganizationManager } from '@stamhoofd/frontend-application/Organizatio
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { ExcelWorkbookFilter } from '@stamhoofd/structures';
-import { CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, Platform, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -27,6 +27,7 @@ import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import WebshopStatisticsView from './statistics/WebshopStatisticsView.vue';
+import ValidTicketView from './tickets/status/ValidTicketView.vue';
 import { pause } from './webshopOrderTestHelpers';
 
 vi.mock('@stamhoofd/components/containers/AsyncComponent', { spy: true });
@@ -534,4 +535,51 @@ test.each(['copy', 'edit', 'close'])('blocks %s from an order detail menu opened
     }
     expect(copy).not.toHaveBeenCalled();
     expect(edit).not.toHaveBeenCalled();
+});
+
+test.each(['status', 'payment'])('the valid ticket %s menu checks its single order after access loss', async (step) => {
+    const { manager, context, revokeInAnotherTab } = await openShop();
+    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
+    const payment = PrivatePayment.create({ id: crypto.randomUUID(), method: PaymentMethod.PointOfSale, price: 100 });
+    const order = PrivateOrder.create({
+        id: 'a', number: 1, webshopId: manager.preview.id,
+        balanceItems: [BalanceItemWithPrivatePayments.create({
+            payments: [BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment })],
+        })],
+    });
+    const ticket = TicketPrivate.create({ secret: 'valid', orderId: order.id, index: 1, total: 1 });
+    const markAs = vi.spyOn(OrderActionBuilder.prototype, 'markAs').mockResolvedValue();
+    const markPaid = vi.spyOn(OrderActionBuilder.prototype, 'markPaid').mockResolvedValue();
+    onTestFinished(() => {
+        markAs.mockRestore();
+        markPaid.mockRestore();
+    });
+    const view = render(ValidTicketView, {
+        props: { webshopManager: manager, order, ticket, openTicketHandler: vi.fn() },
+        global: {
+            provide: {
+                $context: context,
+                $organizationManager: new OrganizationManager(context),
+                reactive_navigation_present: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
+            },
+            config: { globalProperties: { $organization: context.organization, formatPrice: String, formatDate: String, formatDateTime: String, $t: (globalThis as any).$t } as any },
+            directives: { copyable: {}, longPress: {}, tooltip: {} },
+            stubs: { STNavigationBar: true, STToolbar: true },
+        },
+    });
+    const button = () => view.container.querySelector<HTMLElement>(step === 'status' ? '.right-description.right-stack' : '.right-description:not(.right-stack)');
+    await expect.poll(button).not.toBeNull();
+    vi.mocked(AsyncComponent).mockClear();
+    button()!.dispatchEvent(new MouseEvent(step === 'status' ? 'click' : 'contextmenu', { bubbles: true }));
+    const menu = vi.mocked(AsyncComponent).mock.lastCall![1] as {
+        actions: TableAction<PrivateOrder>[];
+        selection: TableActionSelection<PrivateOrder>;
+    };
+    expect(menu.selection.markedRows.size).toBe(1);
+    expect(menu.selection.markedRows.get(order.id)?.id).toBe(order.id);
+    await revokeInAnotherTab();
+    await expect(menu.actions[0].handle(menu.selection)).rejects.toMatchObject({ code: 'permission_denied' });
+    expect(markAs).not.toHaveBeenCalled();
+    expect(markPaid).not.toHaveBeenCalled();
 });
