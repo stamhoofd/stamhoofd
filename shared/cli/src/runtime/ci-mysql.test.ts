@@ -158,7 +158,7 @@ if (args[0] === 'exec' && !fs.existsSync(file('queried'))) {
         expect(job.indexOf('ci-mysql.mjs start')).toBeLessThan(
             job.indexOf('uses: ./.github/actions/setup'),
         );
-        expect(job.indexOf('name: Compile API test helpers')).toBeLessThan(
+        expect(job.indexOf('name: Download Playwright build output')).toBeLessThan(
             job.indexOf('ci-mysql.mjs wait'),
         );
         expect(job.indexOf('ci-mysql.mjs wait')).toBeLessThan(

@@ -6,8 +6,8 @@
     "scripts": {
         "build": "tsc --build",
         "lint": "eslint --quiet",
-        "test": "pnpm run build && NODE_OPTIONS=--use-system-ca NODE_ENV=test STAMHOOFD_ENV=playwright DEBUG=pw:browser* playwright test -c dist",
-        "test:extra": "PLAYWRIGHT_INCLUDE_EXTRA=1 pnpm run test --grep @extra",
+        "test": "pnpm run build && pnpm run test:compiled",
+        "test:compiled": "NODE_OPTIONS=--use-system-ca NODE_ENV=test STAMHOOFD_ENV=playwright DEBUG=pw:browser* playwright test -c dist",
         "test:trace": "pnpm run test --trace on",
         "merge-reports": "playwright merge-reports --config merge.config.ts blob-report"
     },
