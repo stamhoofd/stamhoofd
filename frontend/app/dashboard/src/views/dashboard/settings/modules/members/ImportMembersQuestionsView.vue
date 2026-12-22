@@ -161,7 +161,7 @@
                         </p>
 
                         <Dropdown v-model="defaultGroup">
-                            <option v-for="group in groups" :key="group.id" :value="group">
+                            <option v-for="group in assignableGroups" :key="group.id" :value="group">
                                 {{ group.settings.name }}
                             </option>
                         </Dropdown>
@@ -177,7 +177,7 @@
                 <template v-else-if="!skipUnmatchedGroups">
                     <STInputBox error-fields="group" :error-box="errors.errorBox" class="max" :title="$t(`%19H`)">
                         <Dropdown v-model="defaultGroup">
-                            <option v-for="group in groups" :key="group.id" :value="group">
+                            <option v-for="group in assignableGroups" :key="group.id" :value="group">
                                 {{ group.settings.name }}
                             </option>
                         </Dropdown>
@@ -205,7 +205,9 @@
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { usePop, usePresent, useShow } from '@stamhoofd/browser-navigation';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
+import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
@@ -229,6 +231,7 @@ import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import type { ImportMemberResult } from '../../../../../classes/import/ImportMemberResult';
 
+import { getAssignableGroups } from './getAssignableGroups';
 import { MemberImporter } from './MemberImporter';
 
 const props = defineProps<{
@@ -248,8 +251,9 @@ const isWaitingList = ref(false);
 const autoAssign = ref(true);
 const skipUnmatchedGroups = ref(false);
 const groups = props.period.groups;
-const defaultGroup = ref(groups[0]) as unknown as Ref<Group>;
-const multipleGroups = ref(calculateMultipleGroups(groups)) as unknown as Ref<Group[]>;
+const assignableGroups = getAssignableGroups(props.period);
+const defaultGroup = ref(assignableGroups[0] ?? null) as unknown as Ref<Group | null>;
+const multipleGroups = ref(calculateMultipleGroups(assignableGroups)) as unknown as Ref<Group[]>;
 const owner = useRequestOwner();
 const context = useContext();
 const show = useShow();
@@ -357,14 +361,14 @@ function shouldAssignRegistrationToMember(m: ImportMemberResult) {
 
 const membersWithMultipleGroups = computed(() => {
     return membersNeedingAssignment.value.filter((m) => {
-        const matchedGroups = m.patchedDetails.getMatchingGroups(groups);
+        const matchedGroups = m.patchedDetails.getMatchingGroups(assignableGroups);
         return (matchedGroups.length > 1);
     });
 });
 
 const membersWithoutMatchingGroups = computed(() => {
     return membersNeedingAssignment.value.filter((m) => {
-        const matchedGroups = m.patchedDetails.getMatchingGroups(groups);
+        const matchedGroups = m.patchedDetails.getMatchingGroups(assignableGroups);
         return (matchedGroups.length === 0);
     });
 });
@@ -373,14 +377,13 @@ const membersWithoutMatchingGroups = computed(() => {
  * Groups for which we need to set a priority, because some members fit in more than one of them
  */
 function calculateMultipleGroups(groups: Group[]) {
-    const filteredGroups = groups.filter(g => g.type === GroupType.Membership);
     const multipleGroups = new Map<string, Group>();
 
     for (const member of props.importMemberResults) {
         if (member.importRegistrationResult.group !== null) {
             continue;
         }
-        const g = member.patchedDetails.getMatchingGroups(filteredGroups);
+        const g = member.patchedDetails.getMatchingGroups(groups);
         if (g.length > 1) {
             for (const gg of g) {
                 multipleGroups.set(gg.id, gg);
@@ -411,7 +414,7 @@ function autoAssignMembers(members: ImportMemberResult[]) {
             continue;
         }
 
-        const g = member.patchedDetails.getMatchingGroups(groups);
+        const g = member.patchedDetails.getMatchingGroups(assignableGroups);
         if (g.length === 0) {
             member.importRegistrationResult.autoAssignedGroup = defaultGroup.value;
         } else if (g.length === 1) {
@@ -463,7 +466,7 @@ function openPriorityAssignedToGroup(group: Group) {
             }
 
             if (m.importRegistrationResult.autoAssignedGroup?.id === group.id) {
-                const matchingGroups = m.patchedDetails.getMatchingGroups(groups);
+                const matchingGroups = m.patchedDetails.getMatchingGroups(assignableGroups);
                 return [{
                     name: m.patchedDetails.name,
                     description: matchingGroups.map(g => g.settings.name).join(', '),
@@ -484,7 +487,7 @@ function openMultipleGroups() {
                 return [];
             }
 
-            const matchingGroups = m.patchedDetails.getMatchingGroups(groups);
+            const matchingGroups = m.patchedDetails.getMatchingGroups(assignableGroups);
             return [{
                 name: m.patchedDetails.name,
                 description: matchingGroups.map(g => g.settings.name).join(', '),
@@ -701,6 +704,17 @@ function openWithoutMatchingGroups() {
 
 async function goNext() {
     if (saving.value) {
+        return;
+    }
+
+    errors.errorBox = null;
+
+    if (!skipUnmatchedGroups.value && defaultGroup.value === null && membersNeedingAssignment.value.length > 0) {
+        errors.errorBox = new ErrorBox(new SimpleError({
+            code: 'no_group',
+            message: 'No group to register the members in',
+            human: $t('Er zijn geen inschrijvingsgroepen waarin we deze leden kunnen inschrijven. Maak eerst een inschrijvingsgroep aan.'),
+        }));
         return;
     }
 
