@@ -463,7 +463,7 @@ function getName(paymentMethod: PaymentMethod): string {
 }
 
 const actionBuilder = computed(() => new OrderActionBuilder({
-    present: usePresent(),
+    present,
     organizationManager: organizationManager.value,
     webshopManager: props.webshopManager,
     platform: platform.value,

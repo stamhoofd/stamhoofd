@@ -431,6 +431,7 @@ export class OrderActionBuilder {
     }
 
     async markAs(orders: PrivateOrder[], status: OrderStatus) {
+        const signal = this.webshopManager.syncSignal;
         try {
             const wasCanceledOrDeleted = !!orders.find(o => o.status === OrderStatus.Canceled || o.status === OrderStatus.Deleted);
             const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
@@ -456,6 +457,10 @@ export class OrderActionBuilder {
                 originals.get(order.id)?.order.set(order);
             }
 
+            if (signal.aborted) {
+                return;
+            }
+
             if (refreshFailed) {
                 new Toast($t('De status is opgeslagen. Vernieuw de bestellingen om de wijzigingen op dit toestel te zien.'), 'warning yellow').setHide(10000).show();
             } else if (status === OrderStatus.Deleted) {
@@ -471,7 +476,9 @@ export class OrderActionBuilder {
                 this.webshopManager.backgroundReloadWebshop();
             }
         } catch (e) {
-            Toast.fromError(e).show();
+            if (!signal.aborted) {
+                Toast.fromError(e).show();
+            }
         }
     }
 

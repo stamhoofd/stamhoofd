@@ -493,7 +493,6 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 });
                 lifetime.throwIfAborted();
                 accessDenied = undefined;
-                const reconnected = this.isOffline;
                 // A scan PATCH can fail independently of an otherwise successful download.
                 manager.tickets.trySavePatches().catch((error: unknown) => {
                     if (!isSyncCancelled(lifetime, error)) {
@@ -503,7 +502,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 this.isOffline = false;
                 this.lastInternetLoad = Date.now();
                 throttle = true;
-                if (reconnected && background && !receivedOrders && !destroyed) {
+                if (background && !receivedOrders && !destroyed) {
                     // This search may already have published a local page and counts.
                     const current = await manager.settings.get<string>(WebshopSettingsKeys.OrdersChangeToken);
                     lifetime.throwIfAborted();
