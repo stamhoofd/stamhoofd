@@ -96,6 +96,7 @@ describe('EditMemberFinancialSupportBox', () => {
         });
     });
 
+    // Administrators do not mark the data as reviewed
     describe('saved by an administrator', () => {
         test('keeps an unchanged answer untouched', async () => {
             const [answer, sibling] = await save([{ value: false, date: TWO_YEARS_AGO }, { value: false, date: TWO_YEARS_AGO }], { app: 'dashboard', willMarkReviewed: false });

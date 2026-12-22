@@ -7,6 +7,7 @@ import { MemberFinancialSupportStep } from './MemberFinancialSupportStep';
 import { MemberUitpasStep } from './MemberUitpasStep';
 
 const THREE_MONTHS = 60 * 1000 * 60 * 24 * 31 * 3;
+const THREE_YEARS = 60 * 1000 * 60 * 24 * 365 * 3;
 
 const NOW = new Date('2026-06-15T12:00:00.000Z');
 const FOUR_MONTHS_AGO = new Date('2026-02-15T12:00:00.000Z');
@@ -14,7 +15,6 @@ const ELEVEN_MONTHS_AGO = new Date('2025-07-15T12:00:00.000Z');
 const JUST_UNDER_A_YEAR_AGO = new Date('2025-06-15T12:00:01.000Z');
 const JUST_OVER_A_YEAR_AGO = new Date('2025-06-15T11:59:59.000Z');
 const TWO_YEARS_AGO = new Date('2024-06-15T12:00:00.000Z');
-const THREE_YEARS = 60 * 1000 * 60 * 24 * 365 * 3;
 
 function createManager(answer: FinancialSupportAnswer, uitpasReviewedAt?: Date) {
     const { members: [member] } = createFinancialSupportFamily([answer]);
