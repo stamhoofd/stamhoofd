@@ -15,6 +15,8 @@ import { Context } from '../helpers/Context.js';
 import {
     memberCachedBalanceForOrganizationJoin,
     registrationCachedBalanceJoin,
+    registrationPriceExpression,
+    registrationToPayExpression,
 } from '../helpers/outstandingBalanceJoin.js';
 import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
 import { StamhoofdFilterAccessHelper } from '../helpers/StamhoofdFilterAccessHelper.js';
@@ -263,10 +265,7 @@ export const baseRegistrationFilterCompilers: SQLFilterDefinitions = new Map([
                 [
                     'toPay',
                     createColumnFilter({
-                        expression: new SQLIfNull(
-                            SQL.column('registrationCachedBalance', 'toPay'),
-                            0,
-                        ),
+                        expression: registrationToPayExpression,
                         type: SQLValueType.Number,
                         nullable: false,
                     }),
@@ -274,10 +273,7 @@ export const baseRegistrationFilterCompilers: SQLFilterDefinitions = new Map([
                 [
                     'price',
                     createColumnFilter({
-                        expression: new SQLIfNull(
-                            SQL.column('registrationCachedBalance', 'price'),
-                            0,
-                        ),
+                        expression: registrationPriceExpression,
                         type: SQLValueType.Number,
                         nullable: false,
                     }),

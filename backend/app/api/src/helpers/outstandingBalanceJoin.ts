@@ -1,27 +1,24 @@
 import { CachedBalance, Member, Registration } from '@stamhoofd/models';
-import type { SQLNamedExpression } from '@stamhoofd/node-sql';
-import { SQL, SQLAlias, SQLSelectAs, SQLSum } from '@stamhoofd/node-sql';
+import { SQL, SQLSafeValue } from '@stamhoofd/node-sql';
+import { ReceivableBalanceType } from '@stamhoofd/structures';
+
+/*
+ * The joins in this file use the balances directly, without grouping them in a subquery: MySQL would group
+ * the balances of all organizations again for every page. Grouping is not needed, because
+ * (organizationId, objectId, objectType) is unique.
+ */
 
 type SQLJoin = ReturnType<typeof SQL.leftJoin>;
 
 const memberCachedBalanceJoinCache = new Map<string, SQLJoin>();
 
+/** Joins the outstanding balance the member of a registration has at the organization of that registration. */
 export const memberCachedBalanceForOrganizationJoin = SQL.leftJoin(
-    SQL.select(
-        'objectId',
-        'organizationId',
-        new SQLSelectAs(new SQLSum(SQL.column('amountOpen')), new SQLAlias('amountOpen')),
-    )
-        .from(CachedBalance.table)
-        .where(SQL.column(CachedBalance.table, 'objectType'), 'member')
-        .groupBy(
-            SQL.column(CachedBalance.table, 'objectId'),
-            SQL.column(CachedBalance.table, 'organizationId'),
-        )
-        .as('memberCachedBalance') as SQLNamedExpression,
+    CachedBalance.table,
     'memberCachedBalance',
 )
     .where(SQL.column('objectId'), SQL.column(Registration.table, 'memberId'))
+    .andWhere(SQL.column('objectType'), ReceivableBalanceType.member)
     .andWhere(SQL.column('organizationId'), SQL.column(Registration.table, 'organizationId'));
 
 /**
@@ -35,39 +32,38 @@ export function memberCachedBalanceJoinForOrganization(organizationId: string): 
         return cached;
     }
 
-    // (organizationId, objectId, objectType) is unique, so this yields at most one row per member
     const join = SQL.leftJoin(CachedBalance.table, 'memberCachedBalance')
         .where(SQL.column('objectId'), SQL.column(Member.table, 'id'))
-        .andWhere(SQL.column('objectType'), 'member')
+        .andWhere(SQL.column('objectType'), ReceivableBalanceType.member)
         .andWhere(SQL.column('organizationId'), organizationId);
 
     memberCachedBalanceJoinCache.set(organizationId, join);
     return join;
 }
 
+/**
+ * Joins the balance of a registration. The balance items of a registration all belong to one organization,
+ * so there is at most one row.
+ */
 export const registrationCachedBalanceJoin = SQL.leftJoin(
-    SQL.select(
-        'objectId',
-        'organizationId',
-        new SQLSelectAs(
-            new SQLSum(SQL.calculation(SQL.column('amountOpen')).add(SQL.column('amountPending'))),
-            new SQLAlias('toPay'),
-        ),
-        new SQLSelectAs(
-            new SQLSum(
-                SQL.calculation(SQL.column('amountOpen'))
-                    .add(SQL.column('amountPaid'))
-                    .add(SQL.column('amountPending')),
-            ),
-            new SQLAlias('price'),
-        ),
-    )
-        .from(CachedBalance.table)
-        .where(SQL.column(CachedBalance.table, 'objectType'), 'registration')
-        .groupBy(
-            SQL.column(CachedBalance.table, 'objectId'),
-            SQL.column(CachedBalance.table, 'organizationId'),
-        )
-        .as('registrationCachedBalance') as SQLNamedExpression,
+    CachedBalance.table,
     'registrationCachedBalance',
-).where(SQL.column('objectId'), SQL.column(Registration.table, 'id'));
+)
+    .where(SQL.column('objectId'), SQL.column(Registration.table, 'id'))
+    .andWhere(SQL.column('objectType'), ReceivableBalanceType.registration);
+
+/** What still has to be paid for a registration. Needs `registrationCachedBalanceJoin`. */
+export const registrationToPayExpression = SQL.coalesce(
+    SQL.calculation(SQL.column('registrationCachedBalance', 'amountOpen')).add(
+        SQL.column('registrationCachedBalance', 'amountPending'),
+    ),
+    new SQLSafeValue(0),
+);
+
+/** The total price of a registration. Needs `registrationCachedBalanceJoin`. */
+export const registrationPriceExpression = SQL.coalesce(
+    SQL.calculation(SQL.column('registrationCachedBalance', 'amountOpen'))
+        .add(SQL.column('registrationCachedBalance', 'amountPaid'))
+        .add(SQL.column('registrationCachedBalance', 'amountPending')),
+    new SQLSafeValue(0),
+);
