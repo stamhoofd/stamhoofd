@@ -8,6 +8,7 @@ import { CORSMiddleware, LogMiddleware, TraceMiddleware } from '@stamhoofd/backe
 import { CpuService } from '@stamhoofd/logging/CpuService';
 import { MemoryService } from '@stamhoofd/logging/MemoryService';
 import { TrustedIPWhitelist } from './classes/TrustedIPWhitelist.js';
+import { PrerenderEndpoint } from './endpoints/PrerenderEndpoint.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
@@ -29,6 +30,7 @@ export const boot = async (lifecycle: ApplicationLifecycle) => {
     // Load the trusted IP whitelist that guards the /prerender endpoint (no-op when not configured).
     await TrustedIPWhitelist.shared.load();
     TrustedIPWhitelist.shared.startAutoRefresh();
+    PrerenderEndpoint.fileCache.startAutoPurge();
 
     const router = new Router();
     await router.loadEndpoints(import.meta.dirname + '/endpoints');

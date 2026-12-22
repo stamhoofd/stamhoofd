@@ -27,17 +27,24 @@ excluded from the span. Retry logs are warnings. When retries are exhausted,
 exception reporting receives the final PDF or prerender error and emits a single
 ERROR log under the renderer's logger. Browser launch failures still skip retries.
 
+## Prerender cache
+
+Prerendered pages are cached on disk for 12 hours, in files named after the SHA-256
+hash of the URL. The cache is cleared on boot and expired files are removed every hour.
+Failures are reported as `backend.renderer.cache_read`, `cache_write`, `cache_purge`
+and `cache_clear`, separately from render failures.
+
 ## Renderer metrics
 
 With `STAM_METRICS_PORT` configured, metrics are independent of trace sampling.
 
-| Metric                                        | Meaning                                                                                                                                                                                                                                                                                              |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stamhoofd.renderer.queue.wait`               | Milliseconds from scheduling to the start of a browser queue callback, before any browser launch. One sample per dequeued attempt, labeled `operation=pdf` or `prerender`. Cache hits do not enqueue an attempt.                                                                                     |
-| `stamhoofd.renderer.pages.active`             | Renderer-owned pages currently rendering or being closed, labeled by `operation`. A failed close ends the renderer's ownership and increments the failure counter.                                                                                                                                   |
-| `stamhoofd.renderer.browser.failures`         | Lifecycle failures by `stage`: `launch`, unexpected `disconnect`, `browser_close`, `page_open`, or `page_close`. A single Chromium failure can affect several stages.                                                                                                                                |
-| `stamhoofd.renderer.retries`                  | Repeat calls made within the existing retry budget and time window, labeled by `operation`. Launch errors propagate immediately; a prerender retry can find a cache hit.                                                                                                                             |
-| `stamhoofd.renderer.prerender.cache.outcomes` | One `outcome` per lookup (`hit`, `miss` for missing or expired entries, `invalid` for malformed JSON or missing fields, `read_error` for other filesystem failures), and one per write (`stored` or `write_error`). A miss or invalid entry proceeds to rendering; a read or write error propagates. |
+| Metric                                        | Meaning                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stamhoofd.renderer.queue.wait`               | Milliseconds from scheduling to the start of a browser queue callback, before any browser launch. One sample per dequeued attempt, labeled `operation=pdf` or `prerender`. Cache hits do not enqueue an attempt.                                                                                                                                   |
+| `stamhoofd.renderer.pages.active`             | Renderer-owned pages currently rendering or being closed, labeled by `operation`. A failed close ends the renderer's ownership and increments the failure counter.                                                                                                                                                                                 |
+| `stamhoofd.renderer.browser.failures`         | Lifecycle failures by `stage`: `launch`, unexpected `disconnect`, `browser_close`, `page_open`, or `page_close`. A single Chromium failure can affect several stages.                                                                                                                                                                              |
+| `stamhoofd.renderer.retries`                  | Repeat calls made within the existing retry budget and time window, labeled by `operation`. Launch errors propagate immediately; a prerender retry can find a cache hit.                                                                                                                                                                           |
+| `stamhoofd.renderer.prerender.cache.outcomes` | One `outcome` per lookup (`hit`, `miss` for missing or expired entries, `invalid` for malformed JSON or missing fields, `read_error` for other filesystem failures), and one per write (`stored` or `write_error`). A miss or invalid entry proceeds to rendering; a read or write error is reported, but the page is still rendered and returned. |
 
 Use queue wait to identify time spent waiting for a browser slot. It excludes
 the dequeued attempt's own browser launch, rendering and cleanup. Use

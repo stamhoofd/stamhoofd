@@ -64,7 +64,6 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                 error,
                 boundary: 'backend.renderer.prerender',
                 logger,
-                body: 'Prerender failed',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
         }
@@ -186,16 +185,23 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
     /**
      * Check the cache before each render attempt, including retries. A concurrent
      * render may have populated it since the previous attempt released its browser.
+     * A failing cache is reported, but never prevents the page from being rendered or returned.
      * Return `null` when page rendering fails and no further retry is allowed.
      */
     static async getUrlHtml(url: string, options: { retryCount: number; startDate: Date }): Promise<Data | null> {
         const existing = await this.fileCache.checkCache(url, this.CACHE_TTL_MS).catch((error: unknown) => {
             rendererMetrics.recordCacheOutcome('read_error');
-            throw error;
+            void reportException({
+                error,
+                boundary: 'backend.renderer.cache_read',
+                logger,
+                body: 'Failed to read prerender cache',
+            });
+            return undefined;
         });
         if (existing === null) {
             rendererMetrics.recordCacheOutcome('miss');
-        } else {
+        } else if (existing !== undefined) {
             try {
                 const d = JSON.parse(existing);
 
@@ -355,11 +361,18 @@ export class PrerenderEndpoint extends Endpoint<Params, Query, Body, ResponseBod
         }
 
         // Store in cache
-        await this.fileCache.cacheFile(url, JSON.stringify(response)).catch((error: unknown) => {
+        try {
+            await this.fileCache.cacheFile(url, JSON.stringify(response));
+            rendererMetrics.recordCacheOutcome('stored');
+        } catch (error) {
             rendererMetrics.recordCacheOutcome('write_error');
-            throw error;
-        });
-        rendererMetrics.recordCacheOutcome('stored');
+            void reportException({
+                error,
+                boundary: 'backend.renderer.cache_write',
+                logger,
+                body: 'Failed to write prerender cache',
+            });
+        }
         return response;
     }
 }

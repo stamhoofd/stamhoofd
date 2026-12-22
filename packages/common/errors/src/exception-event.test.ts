@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { ExceptionDelivery } from './exception-event.js';
+import { ExceptionDelivery, exceptionMessage } from './exception-event.js';
 
 it.each([
     ['backend.migration', 'ER_DUP_ENTRY'],
@@ -35,4 +35,25 @@ it.each([
     expect(payload).toContain(message);
     expect(capture()).toBeNull();
     expect(error.message).toContain('private-value');
+});
+
+it.each([
+    [
+        Object.assign(new Error("ENAMETOOLONG: name too long, stat '/cache/private-value'"), {
+            code: 'ENAMETOOLONG',
+            syscall: 'stat',
+        }),
+        'Prerender failed: ENAMETOOLONG (stat)',
+    ],
+    [
+        new Error('net::ERR_NAME_NOT_RESOLVED at https://example.com/?key=private-value'),
+        'Prerender failed: net::ERR_NAME_NOT_RESOLVED',
+    ],
+    [
+        Object.assign(new Error('Navigation to private-value timed out'), { name: 'TimeoutError' }),
+        'Prerender failed: TimeoutError',
+    ],
+    [Object.assign(new Error('private-value'), { code: 'private-value' }), 'Prerender failed'],
+])('describes why a prerender failed without its URL', (error, message) => {
+    expect(exceptionMessage(error, 'backend.renderer.prerender')).toBe(message);
 });

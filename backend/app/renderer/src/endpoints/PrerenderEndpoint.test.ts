@@ -109,6 +109,53 @@ describe('Endpoint.Prerender', () => {
         expect(await fileExists(file)).toEqual(false);
     });
 
+    describe('cache failures', () => {
+        const rendered = { html: '<!doctype html><html></html>', statusCode: 200, headers: {} };
+        const longUrl = 'https://shop.stamhoofd.be/test/?' + 'filter[]=value&'.repeat(200);
+        const get = (url: string) => testServer.test(endpoint, Request.post({ path: '/prerender', query: { url } }));
+
+        beforeEach(({ onTestFinished }) => {
+            onTestFinished(() => {
+                vi.restoreAllMocks();
+            });
+        });
+
+        test('Renders and caches a URL that is longer than a filename can be', async () => {
+            const render = vi.spyOn(BrowserPool, 'useBrowser').mockResolvedValue(rendered);
+
+            expect((await get(longUrl)).body).toBe(rendered.html);
+            expect((await get(longUrl)).body).toBe(rendered.html);
+            expect(render).toHaveBeenCalledOnce();
+
+            // A URL that only differs at the end has its own cache entry
+            await get(longUrl + 'other');
+            expect(render).toHaveBeenCalledTimes(2);
+        });
+
+        test.each(['checkCache', 'cacheFile'] as const)('Returns the page when %s fails', async (method) => {
+            await PrerenderEndpoint.fileCache.clear();
+            vi.spyOn(BrowserPool, 'useBrowser').mockResolvedValue(rendered);
+            vi.spyOn(PrerenderEndpoint.fileCache, method).mockRejectedValue(new Error('Disk failure'));
+
+            const response = await get('https://shop.stamhoofd.be/failing-cache/');
+            expect(response.status).toBe(200);
+            expect(response.body).toBe(rendered.html);
+        });
+
+        test('Purges expired files every hour', async () => {
+            vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+            const purge = vi.spyOn(PrerenderEndpoint.fileCache, 'purgeCache').mockResolvedValue();
+            try {
+                PrerenderEndpoint.fileCache.startAutoPurge();
+                vi.advanceTimersByTime(60 * 60 * 1000);
+                expect(purge).toHaveBeenCalledExactlyOnceWith(PrerenderEndpoint.CACHE_TTL_MS);
+            } finally {
+                PrerenderEndpoint.fileCache.stopAutoPurge();
+                vi.useRealTimers();
+            }
+        });
+    });
+
     test('Returns 301 when redirecting to different domain locale', async () => {
         const request = Request.post({
             path: '/prerender',

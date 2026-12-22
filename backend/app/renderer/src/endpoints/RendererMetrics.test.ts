@@ -162,20 +162,22 @@ test('distinguishes prerender cache lookups and writes without recording URLs', 
         .mockRejectedValueOnce(error);
     vi.spyOn(PrerenderEndpoint.fileCache, 'cacheFile')
         .mockResolvedValueOnce(undefined)
-        .mockRejectedValueOnce(error);
+        .mockRejectedValueOnce(error)
+        .mockResolvedValueOnce(undefined);
     const render = vi.spyOn(BrowserPool, 'useBrowser').mockResolvedValue(cached);
     const get = (): ReturnType<typeof PrerenderEndpoint.getUrlHtml> => PrerenderEndpoint.getUrlHtml(url, { retryCount: 2, startDate: new Date() });
 
     expect(await get()).toEqual(cached);
     expect(render).not.toHaveBeenCalled();
     expect(await get()).toEqual(cached);
-    await expect(get()).rejects.toBe(error);
-    await expect(get()).rejects.toBe(error);
-    expect(render).toHaveBeenCalledTimes(2);
+    expect(await get()).toEqual(cached);
+    expect(await get()).toEqual(cached);
+    expect(render).toHaveBeenCalledTimes(3);
 
     const text = await scrape();
-    for (const outcome of ['hit', 'miss', 'invalid', 'read_error', 'stored', 'write_error']) {
-        expect(sample(text, 'prerender_cache_outcomes_total', `outcome="${outcome}"`)).toBe(1);
+    const outcomes = { hit: 1, miss: 1, invalid: 1, read_error: 1, stored: 2, write_error: 1 };
+    for (const [outcome, count] of Object.entries(outcomes)) {
+        expect(sample(text, 'prerender_cache_outcomes_total', `outcome="${outcome}"`)).toBe(count);
     }
     expect(text).not.toMatch(/private|example\.test/);
 });
