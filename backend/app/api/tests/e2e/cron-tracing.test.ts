@@ -13,7 +13,7 @@ it('runs a scheduled job in an independent trace and records a bounded failure',
             onStart() {},
             /** Records the scheduled worker and its database operations for parentage assertions. */
             onEnd(span) {
-                if (span.name === 'mysql.acquire' || span.name === 'mysql.execute') {
+                if (span.attributes['db.system.name'] === 'mysql') {
                     databaseSpans.push({
                         name: span.name,
                         parentSpanId: span.parentSpanContext?.spanId,
@@ -61,8 +61,7 @@ it('runs a scheduled job in an independent trace and records a bounded failure',
                 events: [],
             });
             expect(databaseSpans.filter((span) => span.parentSpanId === activeSpanId)).toEqual([
-                { name: 'mysql.acquire', parentSpanId: activeSpanId },
-                { name: 'mysql.execute', parentSpanId: activeSpanId },
+                { name: 'SELECT', parentSpanId: activeSpanId },
             ]);
         });
     } finally {

@@ -39,8 +39,8 @@ Each file that runs through `Migration.runAll` emits `migration.started` and the
 `migration.completed` or `migration.failed`, with `migration.progress` every 30 seconds while it is still
 running. These events carry the migration filename (`migration.name`) and
 `elapsedMs`. Failures include allowlisted diagnostic fields such as the error
-type and code. Keep personal data and identifiers out of messages. Logs and spans exclude SQL,
-bindings and raw exceptions. Commands and startup seeds use `throwOnError: true`
+type and code. Keep personal data and identifiers out of messages. Logs exclude SQL,
+bindings and raw exceptions. Spans only include the [query text without values](../packages/node/database/README.md#tracing). Commands and startup seeds use `throwOnError: true`
 so [backend exception reporting](../packages/node/application/README.md#backend-exception-reporting)
 receives the original error rather than a generic failure. Startup seeds pass `kind: 'seed'` to
 `Migration.runAll`, which labels their spans and events with `migration.kind`
@@ -72,17 +72,16 @@ A span measures one operation within a trace. Keep it active while the work runs
 Use `@instrument` when a span covers a whole method and `withSpan` for a block within it. Pass the package’s tracer to preserve its instrumentation scope. See [OpenTelemetry decorators](../packages/common/opentelemetry-decorators/README.md#choose-a-span-boundary) for examples and when to manage a span’s lifetime explicitly.
 
 The [local `stam dev` waterfall](../shared/cli/README.md#development-logs-and-status)
-shows request duration and the time spent acquiring a database connection
-(`mysql.acquire`) and executing a query (`mysql.execute`). Use `--trace-detail full`
-to see all captured spans.
+shows request duration and the time spent on each query, named after its operation
+and table (`SELECT payments`). Use `--trace-detail full` to see all captured spans.
 
 A slow-query warning emitted inside an active span can carry its trace and span IDs, so someone investigating the warning can find the surrounding request. Emit the warning and record metrics even when the trace isn’t sampled.
 
 Migration runs trace migration history setup (`migration.prepare`), file and
 history discovery (`migration.discover`), and each migration that executes
 (`migration.execute`). The execution span includes the write to migration history,
-so a migration only reports completion once that write succeeds. MySQL checkout
-and query spans remain children of the active phase or execution span.
+so a migration only reports completion once that write succeeds. MySQL
+query spans remain children of the active phase or execution span.
 
 ## Metrics: how often does it happen?
 

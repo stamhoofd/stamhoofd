@@ -220,7 +220,7 @@ it.each([
         });
         send({
             ...client,
-            name: 'mysql.execute',
+            name: 'SELECT',
             operation: 'select',
             tables: ['invoices\u001b[2Jprivate'],
             status: 200,
@@ -256,15 +256,15 @@ it('renders unfamiliar operations with their name, timing, status and parentage'
     send({
         ...client,
         spanId: '4'.repeat(16),
-        name: 'mysql.execute',
+        name: 'SELECT future_model_table',
         operation: 'select',
-        tables: ['future_model_table'],
+        tables: ['future_model_table', 'future_joined_table'],
     });
     stop();
     const block = write.mock.calls[0][0];
     expect(block).toMatch(/└─ api {2}PATCH \/new\/@id +failed {2}HTTP 502 +45 ms/);
     expect(block).toMatch(/ {3}├─ constructor +failed +30 ms/);
-    expect(block).toContain('SQL SELECT future_model_table');
+    expect(block).toContain('SQL SELECT future_model_table, future_joined_table');
     expect(block).not.toContain('private future metadata');
 });
 
@@ -291,7 +291,7 @@ it('uses one root-relative waterfall scale across siblings, nested services, and
                 spanId: String(i + 4).repeat(16),
                 startMs,
                 durationMs: 10,
-                name: ['mysql.acquire', 'queue.wait', 'queue.execute'][i],
+                name: ['storage.put', 'queue.wait', 'queue.execute'][i],
             });
         stop();
         return blocks.join('');
@@ -312,7 +312,7 @@ it('uses one root-relative waterfall scale across siblings, nested services, and
         expect(line(label).slice(origin)).toBe(' '.repeat(offset) + bar);
         expect(line(label).length).toBeLessThanOrEqual(160);
     }
-    expect(line('MySQL pool checkout')).toMatch(/10 ms +—$/);
+    expect(line('Write to storage')).toMatch(/10 ms +—$/);
     const narrow = render(false, 55);
     expect(narrow).not.toMatch(/Timeline|━|▏/);
     expect(narrow).toContain('0.2 ms');
@@ -346,7 +346,7 @@ it('updates healthy timing highlights only when late spans change the summary', 
         send({ ...root, code: 0, status: 200 });
         send({
             ...client,
-            name: 'mysql.acquire',
+            name: 'storage.put',
             spanId: '4'.repeat(16),
             durationMs: 2,
             code: 0,
@@ -406,7 +406,7 @@ it('keeps concurrent traces separate, reattaches late parents, and flushes late 
         send({
             ...client,
             spanId: '4'.repeat(16),
-            name: 'mysql.execute',
+            name: 'SELECT invoices',
             operation: 'select',
             code: 0,
             status: undefined,
@@ -551,7 +551,7 @@ it.each(['summary', 'compact', 'full'] as const)(
                 ...client,
                 code: 0,
                 status: undefined,
-                name: 'mysql.execute',
+                name: 'INSERT invoices',
                 operation: 'insert',
             });
             vi.advanceTimersByTime(250);

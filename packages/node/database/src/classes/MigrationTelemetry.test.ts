@@ -96,14 +96,9 @@ test('Keeps migration progress and MySQL spans under the execution span through 
     });
     const mysqlSpans = (spanId: string) =>
         spans.filter((span) => span.parentSpanContext?.spanId === spanId).map((span) => span.name);
-    expect(mysqlSpans(prepare.spanContext().spanId)).toEqual(['mysql.acquire', 'mysql.execute']);
-    expect(mysqlSpans(discover.spanContext().spanId)).toEqual(['mysql.acquire', 'mysql.execute']);
-    expect(mysqlSpans(execute.spanContext().spanId)).toEqual([
-        'mysql.acquire',
-        'mysql.execute',
-        'mysql.acquire',
-        'mysql.execute',
-    ]);
+    expect(mysqlSpans(prepare.spanContext().spanId)).toEqual(['SELECT']);
+    expect(mysqlSpans(discover.spanContext().spanId)).toEqual(['SELECT']);
+    expect(mysqlSpans(execute.spanContext().spanId)).toEqual(['SELECT', 'SELECT']);
     expect(records.map(({ record }) => [record.eventName, record.attributes?.elapsedMs])).toEqual([
         ['migration.started', 0],
         ['migration.progress', 30_000],

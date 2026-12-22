@@ -49,7 +49,7 @@ it('captures concurrent requests from the supervised generic runner on the corre
         expect(requests).toHaveLength(2);
         for (const method of ['GET', 'PATCH']) {
             const trace = requests.find((trace) => trace.some((span) => span.method === method))!;
-            const query = trace.find((span) => span.name === 'mysql.execute');
+            const query = trace.find((span) => span.name === 'SELECT invoices');
             const root = trace.find((span) => span.name === 'http.server.request')!;
             expect(root).toMatchObject({
                 service: 'api',
@@ -60,7 +60,7 @@ it('captures concurrent requests from the supervised generic runner on the corre
                 status: method === 'GET' ? 200 : 503,
             });
             expect(query).toMatchObject({
-                name: 'mysql.execute',
+                name: 'SELECT invoices',
                 parentId: root.spanId,
                 traceId: root.traceId,
                 tables: ['invoices'],

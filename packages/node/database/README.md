@@ -112,15 +112,21 @@ for the lifecycle events and privacy rules.
 
 ## Tracing
 
-Pool checkout (`mysql.acquire`) and driver calls (`mysql.execute`) are separate
-spans. They share the active parent when there is one; otherwise each starts a
-new trace. Queries on an existing connection skip checkout.
-When the application enables metrics, checkout and driver queries also record
-separate duration histograms, including failures. Neither histogram depends on
-a recording span. Transaction control calls do not count as queries.
-Spans contain fixed MySQL operation names and failure categories, without SQL,
-bindings, connection details, or error text. Recording execution spans can
-also include distinct physical table names supplied by the SQL builder.
+Every query is a span named after its operation and first table, such as
+`SELECT payments`. It shares the active parent when there is one; otherwise it
+starts a new trace. `BEGIN`, `COMMIT` and `ROLLBACK` are spans too.
+
+`db.query.text` holds the query with its placeholders, never the bound values.
+String literals in the query are replaced by `?`, because raw queries can contain
+values. Numbers stay readable, so pass sensitive numbers as a parameter. Lists of
+five or more placeholders are shortened and text stops after 10,000 characters.
+Spans also contain failure categories, but no connection details or error text.
+Queries from the SQL builder include all their physical table names.
+
+Waiting for a pool connection has no span. When the application enables metrics,
+checkout and queries record separate duration histograms, including failures.
+Neither depends on a recording span. Transaction control calls do not count as
+queries.
 See [SQL builder tracing](../sql/README.md#tracing-built-queries) and
 the [observability guide](../../../contributing/observability.md#traces-which-operation-took-time).
 
