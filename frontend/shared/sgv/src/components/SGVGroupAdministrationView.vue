@@ -2,8 +2,6 @@
     <div class="st-view background">
         <STNavigationBar
             :title="$t('%1Xz')"
-            :dismiss="canDismiss"
-            :pop="canPop"
         />
 
         <main>
@@ -66,8 +64,6 @@
 
 <script setup lang="ts">
 import {
-    useCanDismiss,
-    useCanPop,
     usePresent,
 } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -104,8 +100,6 @@ const patchOrganization = usePatchOrganization();
 const memberManager = useMemberManager();
 const membersObjectFetcher = useMembersObjectFetcher();
 const present = usePresent();
-const canDismiss = useCanDismiss();
-const canPop = useCanPop();
 const loading = ref(false);
 const oauth = ref<SGVOAuth | null>(null);
 const isLoggedIn = computed(() => oauth.value?.hasToken ?? false);

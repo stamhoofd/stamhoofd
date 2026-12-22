@@ -3,7 +3,7 @@
         :is="expanded === null ? 'h2' : 'button'"
         class="st-table-group-header"
         :type="expanded === null ? undefined : 'button'"
-        :aria-expanded="expanded"
+        :aria-expanded="expanded ?? undefined"
         :data-variant="variant"
         @click="toggle"
     >

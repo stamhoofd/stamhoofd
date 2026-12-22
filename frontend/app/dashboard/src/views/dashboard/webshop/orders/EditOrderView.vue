@@ -8,7 +8,7 @@
 
         <template v-if="mode === 'comments'">
             <STInputBox error-fields="data.comments" :error-box="errors.errorBox" class="max">
-                <textarea v-model="comments" class="input large" type="text" autocomplete="off" :placeholder="$t(`%Ux`)" />
+                <textarea v-model="comments" class="input large" autocomplete="off" :placeholder="$t(`%Ux`)" />
             </STInputBox>
         </template>
         <template v-else>
@@ -221,7 +221,7 @@ import PriceBreakdownBox from '@stamhoofd/components/views/PriceBreakdownBox.vue
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { NetworkManager } from '@stamhoofd/networking/NetworkManager';
 import { DiscountCode } from '@stamhoofd/structures';
-import type { CartItem, CheckoutMethod, PatchAnswers, ValidatedAddress, WebshopOnSiteMethod, WebshopTakeoutMethod } from '@stamhoofd/structures';
+import type { Address, CartItem, CheckoutMethod, PatchAnswers, ValidatedAddress, WebshopOnSiteMethod, WebshopTakeoutMethod } from '@stamhoofd/structures';
 import { CheckoutMethodType, Customer, Gender, OrderData, PaymentConfiguration, PaymentMethod, PrivateOrder, RecordCategory, Version, WebshopOrderMode, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
 import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';
 import { customerFieldKeys } from '@stamhoofd/structures/webshops/CustomerSettings.js';
@@ -490,10 +490,11 @@ const server = NetworkManager.server;
 
 const address = computed({
     get: () => patchedOrder.value.data.address,
-    set: (address: ValidatedAddress | null) => {
+    set: (address: Address | ValidatedAddress | null) => {
         addPatch({
             data: OrderData.patch({
-                address,
+                // Not validated yet while typing: AddressInput replaces it with a ValidatedAddress before saving
+                address: address as ValidatedAddress | null,
             }),
         });
     },
@@ -553,10 +554,11 @@ const selectedMethod = computed({
 
 const paymentMethod = computed({
     get: () => patchedOrder.value.data.paymentMethod,
-    set: (paymentMethod: PaymentMethod) => {
+    set: (paymentMethod: PaymentMethod | null) => {
         addPatch({
             data: OrderData.patch({
-                paymentMethod,
+                // Null when no payment method is available: the backend doesn't accept that, so the order can't be saved without a method
+                paymentMethod: paymentMethod as PaymentMethod,
             }),
         });
     },

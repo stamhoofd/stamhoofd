@@ -5,7 +5,7 @@
         <STErrorsDefault :error-box="parentErrorBox" />
         <STErrorsDefault :error-box="errors.errorBox" />
         <STInputBox title="" error-fields="notes" :error-box="errors.errorBox" class="max">
-            <textarea v-model="notes" class="input" type="text" autocomplete="off" enterkeyhint="next" :maxlength="maxLength" :placeholder="$t(`%fS`)" />
+            <textarea v-model="notes" class="input" autocomplete="off" enterkeyhint="next" :maxlength="maxLength" :placeholder="$t(`%fS`)" />
         </STInputBox>
     </div>
 </template>

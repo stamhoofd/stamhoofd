@@ -1,7 +1,7 @@
 <template>
     <LoadingViewTransition>
         <div v-if="order" class="st-view full-width order-view box-shade" data-testid="order-view">
-            <STNavigationBar v-if="showNavigationBar" :large="true" :sticky="false" :left-logo="true">
+            <STNavigationBar v-if="showNavigationBar" :large="true" :left-logo="true">
                 <template #left>
                     <OrganizationLogo :organization="organization" :webshop="webshop" />
                 </template>
@@ -356,7 +356,7 @@
                             <PriceBreakdownBox :price-breakdown="order.data.priceBreakown" />
                         </template>
                     </main>
-                    <STToolbar v-if="!isCanceled && ((canShare && !hasTickets) || (!isPaid && isTransfer))" :sticky="false">
+                    <STToolbar v-if="!isCanceled && ((canShare && !hasTickets) || (!isPaid && isTransfer))">
                         <template #right>
                             <button v-if="canShare && !hasTickets" class="button secundary" type="button" @click="share">
                                 <span class="icon share" />

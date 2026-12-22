@@ -2,8 +2,6 @@
     <div class="st-view">
         <STNavigationBar
             :title="$t('%1Zi')"
-            :dismiss="canDismiss"
-            :pop="canPop"
         />
 
         <main>
@@ -57,8 +55,6 @@
 <script setup lang="ts">
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import {
-    useCanDismiss,
-    useCanPop,
     useDismiss,
 } from '@stamhoofd/browser-navigation';
 import STList from '@stamhoofd/components/layout/STList.vue';
@@ -78,8 +74,6 @@ const props = defineProps<{
 
 const didSetAction = ref(false);
 const dismiss = useDismiss();
-const canDismiss = useCanDismiss();
-const canPop = useCanPop();
 
 function setActionWrapper(action: SGVOldMemberAction) {
     if (didSetAction.value) return;

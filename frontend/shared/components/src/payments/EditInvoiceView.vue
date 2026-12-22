@@ -9,7 +9,7 @@
         <p v-if="errors.errorBox?.hasCode('cannot_invoice_balance_item')" class="error-box selectable with-button">
             {{ $t('%ZnY') }}
 
-            <LoadingButton class="button text" type="button" :loading="saving" @click="save({confirm: true})">
+            <LoadingButton class="button text" :loading="saving" @click="save({confirm: true})">
                 {{ $t('%Znc') }}
             </LoadingButton>
         </p>

@@ -185,7 +185,7 @@
                     {{ $t('%15s') }}
                 </p>
                 <STInputBox error-fields="meta.customCode" :error-box="errors.errorBox" class="max">
-                    <textarea v-model="customCode" class="input" type="text" autocomplete="off" enterkeyhint="next" :placeholder="$t('%15u')" :disabled="!hasCustomDomain" />
+                    <textarea v-model="customCode" class="input" autocomplete="off" enterkeyhint="next" :placeholder="$t('%15u')" :disabled="!hasCustomDomain" />
                 </STInputBox>
                 <p class="style-description-small">
                     {{ $t('%Zfc') }}

@@ -1,7 +1,7 @@
 import type { ObjectDirective } from 'vue';
 import { ColorHelper } from '../ColorHelper.ts';
 
-export const ColorDirective: ObjectDirective<HTMLElement, string | { id: string }> = {
+export const ColorDirective: ObjectDirective<HTMLElement, string | { id: string } | null | undefined> = {
     // called right before the element is inserted into the DOM.
     beforeMount(el, binding) {
         if (!binding.value) {

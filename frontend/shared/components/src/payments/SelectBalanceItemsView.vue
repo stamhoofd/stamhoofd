@@ -9,6 +9,7 @@
 <script setup lang="ts">
 import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import type { BalanceItem, BalanceItemPaymentDetailed } from '@stamhoofd/structures';
+import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import { useErrors } from '../errors/useErrors';
@@ -25,7 +26,7 @@ const props = defineProps<{
     openBalanceItems?: BalanceItem[] | null;
 }>();
 
-const list = ref([] as BalanceItemPaymentDetailed[]);
+const list = ref([]) as Ref<BalanceItemPaymentDetailed[]>;
 const errors = useErrors();
 const saving = ref(false);
 const navigate = useNavigationActions();

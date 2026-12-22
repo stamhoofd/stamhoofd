@@ -73,7 +73,7 @@ const helper = {
         }, 500);
     },
 
-    copyElement(event: MouseEvent, bindingValue: string | undefined) {
+    copyElement(event: MouseEvent, bindingValue: string | null | undefined) {
         if (window.getSelection() !== null && window.getSelection()!.toString().length > 0) {
             return;
         }
@@ -93,13 +93,15 @@ const helper = {
     },
 };
 
-const CopyableDirective: ObjectDirective<HTMLElement & { _copyableValue: null | string }, string> = {
+const CopyableDirective: ObjectDirective<HTMLElement & { _copyableValue: null | undefined | string }, string | null | undefined> = {
     beforeMount(el, binding) {
+        el._copyableValue = binding.value;
+
         // Add a hover listener
         el.addEventListener(
             'click',
             (event) => {
-                helper.copyElement(event, el._copyableValue ?? binding.value);
+                helper.copyElement(event, el._copyableValue);
             },
             { passive: true },
         );

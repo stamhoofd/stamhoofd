@@ -19,6 +19,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { Image, ResolutionRequest, Version } from '@stamhoofd/structures';
+import type { HTMLAttributes } from 'vue';
 import { ref } from 'vue';
 
 import type { Validator } from '../errors/Validator';
@@ -33,7 +34,7 @@ const props = withDefaults(defineProps<{
     text?: string;
     validator?: Validator | null;
     resolutions?: ResolutionRequest[] | null;
-}>(), {
+} & /* @vue-ignore */ Pick<HTMLAttributes, 'onMousedown'>>(), {
     elementName: 'label',
     text: '',
     validator: null,

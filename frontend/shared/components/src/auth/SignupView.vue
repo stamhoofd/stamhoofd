@@ -32,7 +32,7 @@
                     </STInputBox>
                 </div>
                 <div>
-                    <PasswordStrength v-model="password" />
+                    <PasswordStrength :model-value="password" />
                 </div>
             </div>
 

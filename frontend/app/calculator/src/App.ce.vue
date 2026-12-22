@@ -59,10 +59,10 @@ watch(modalStack, (modalStack) => {
     }
 
     ModalStackEventBus.addListener(owner, 'present', async (options: PushOptions | ComponentWithProperties) => {
-        if (!(options as any).components) {
-            await modalStack.present({ components: [options] });
-        } else {
+        if ('components' in options) {
             await modalStack.present(options);
+        } else {
+            await modalStack.present({ components: [options] });
         }
     });
 

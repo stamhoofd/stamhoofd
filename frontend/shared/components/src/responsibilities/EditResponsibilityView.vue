@@ -11,7 +11,7 @@
         </STInputBox>
 
         <STInputBox :title="$t('%6o')" error-fields="settings.description" :error-box="errors.errorBox" class="max">
-            <textarea v-model="description" class="input" type="text" :placeholder="$t('%14p')" autocomplete="off" />
+            <textarea v-model="description" class="input" :placeholder="$t('%14p')" autocomplete="off" />
         </STInputBox>
 
         <Checkbox v-if="app === 'admin'" v-model="notOrganizationBased">
@@ -212,7 +212,7 @@ import NumberInputBox from '../inputs/NumberInputBox.vue';
 
 const DEFAULT_JUDICIAL_RECORD_MINIMUM_AGE = 20;
 
-const ageInput = useTemplateRef<InstanceType<typeof FloatInlineInput>>('ageInput');
+const ageInput = useTemplateRef('ageInput');
 
 const errors = useErrors();
 const saving = ref(false);

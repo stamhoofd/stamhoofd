@@ -157,7 +157,7 @@ const props = withDefaults(defineProps<{
     externalOrganization: null,
 });
 
-const emit = defineEmits(['patch:price']);
+const emit = defineEmits(['patch:price', 'patch:period']);
 const { patched, addPatch } = useEmitPatch<GroupPrice>(props, emit, 'price');
 const { addPatch: addPeriodPatch } = useEmitPatch<OrganizationRegistrationPeriod>(props, emit, 'period');
 const present = usePresent();

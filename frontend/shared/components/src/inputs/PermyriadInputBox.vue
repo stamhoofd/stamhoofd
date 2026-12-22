@@ -7,6 +7,7 @@
 </template>
 
 <script lang="ts" setup generic="T extends number | null">
+import type { Ref } from 'vue';
 import type { ErrorBox } from '../errors/ErrorBox';
 import type { Validator } from '../errors/Validator';
 import FloatInputBox from './FloatInputBox.vue';
@@ -35,5 +36,6 @@ const props = withDefaults(defineProps<{
     required: true,
 });
 
-const model = defineModel<number | null>({ default: null });
+// Generic: only becomes null when the field is not required
+const model = defineModel<T>({ default: null as any }) as Ref<number | null>;
 </script>

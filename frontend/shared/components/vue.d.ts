@@ -1,4 +1,9 @@
+import type { AutofocusDirective } from '#directives/AutofocusDirective';
+import type { ColorDirective } from '#directives/ColorDirective';
+import type CopyableDirective from '#directives/Copyable';
 import type { FormatInputDirective } from '#directives/FormatInputDirective';
+import type LongPressDirective from '#directives/LongPress';
+import type TooltipDirective from '#directives/Tooltip';
 import type { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import type { MemberManager } from '@stamhoofd/frontend-application/MemberManager';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
@@ -42,23 +47,6 @@ declare module 'vue' {
         STAMHOOFD: FrontendEnvironment;
         $domains: typeof LocalizedDomains;
 
-        // Global components
-        readonly STList: typeof import('#layout/STList.vue');
-        readonly STListItem: typeof import('#layout/STListItem.vue');
-        readonly STNavigationBar: typeof import('#navigation/STNavigationBar.vue');
-        readonly STInputBox: typeof import('#inputs/STInputBox.vue');
-        readonly STErrorsDefault: typeof import('#errors/STErrorsDefault.vue');
-        readonly SaveView: typeof import('#navigation/SaveView.vue');
-        readonly Checkbox: typeof import('#inputs/Checkbox.vue');
-        readonly Radio: typeof import('#inputs/Radio.vue');
-        readonly LoadingView: typeof import('#containers/LoadingView.vue');
-        readonly Spinner: typeof import('#Spinner.vue');
-        readonly LoadingButton: typeof import('#navigation/LoadingButton.vue');
-        readonly STToolbar: typeof import('#navigation/STToolbar.vue');
-        readonly TTextarea: typeof import('#inputs/TTextarea.vue');
-        readonly TInput: typeof import('#inputs/TInput.vue');
-        readonly I18nComponent: typeof import('@stamhoofd/frontend-i18n/I18nComponent');
-
         // Formatters
         formatPrice: typeof Formatter.price;
         formatDate: typeof Formatter.date;
@@ -76,7 +64,34 @@ declare module 'vue' {
         formatFloat: typeof Formatter.float;
         formatPercentage: typeof Formatter.percentage;
         pluralText: typeof Formatter.pluralText;
+    }
 
+    // Registered in VueGlobalHelper
+    interface GlobalComponents {
+        STList: typeof import('#layout/STList.vue').default;
+        STListItem: typeof import('#layout/STListItem.vue').default;
+        STNavigationBar: typeof import('#navigation/STNavigationBar.vue').default;
+        STInputBox: typeof import('#inputs/STInputBox.vue').default;
+        STErrorsDefault: typeof import('#errors/STErrorsDefault.vue').default;
+        SaveView: typeof import('#navigation/SaveView.vue').default;
+        Checkbox: typeof import('#inputs/Checkbox.vue').default;
+        Radio: typeof import('#inputs/Radio.vue').default;
+        LoadingView: typeof import('#containers/LoadingView.vue').default;
+        Spinner: typeof import('#Spinner.vue').default;
+        LoadingButton: typeof import('#navigation/LoadingButton.vue').default;
+        STToolbar: typeof import('#navigation/STToolbar.vue').default;
+        TTextarea: typeof import('#inputs/TTextarea.vue').default;
+        TInput: typeof import('#inputs/TInput.vue').default;
+        I18nComponent: typeof import('@stamhoofd/frontend-i18n/I18nComponent').default;
+    }
+
+    // Registered in VueGlobalHelper
+    interface GlobalDirectives {
+        vAutofocus: typeof AutofocusDirective;
+        vColor: typeof ColorDirective;
+        vCopyable: typeof CopyableDirective;
         vFormatInput: typeof FormatInputDirective;
+        vLongPress: typeof LongPressDirective;
+        vTooltip: typeof TooltipDirective;
     }
 }

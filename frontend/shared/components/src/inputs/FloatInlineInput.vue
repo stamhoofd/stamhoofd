@@ -23,7 +23,8 @@
     </span>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends number | null">
+import type { Ref } from 'vue';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useNumberInputText } from './useNumberInput';
 
@@ -70,7 +71,8 @@ const props = withDefaults(defineProps<{
     label: null,
 });
 
-const model = defineModel<number | null>({ default: null });
+// Generic: never becomes null, an empty field is corrected
+const model = defineModel<T>({ default: null as any }) as Ref<number | null>;
 const inputElement = useTemplateRef<HTMLInputElement>('input');
 
 // A sentence always needs a value, so there is no empty state and no placeholder

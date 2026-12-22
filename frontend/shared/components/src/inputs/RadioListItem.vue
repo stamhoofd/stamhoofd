@@ -31,6 +31,6 @@ withDefaults(defineProps<{
     disabled: false,
     description: null,
 });
-const model = defineModel<T>();
+const model = defineModel<T>({ required: true });
 
 </script>

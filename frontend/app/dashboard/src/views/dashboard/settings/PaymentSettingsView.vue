@@ -277,7 +277,7 @@
             {{ $t('%1Yg') }} <a :href="$domains.getDocs('payconiq')" target="_blank" class="inline-link">{{ $t('%19t') }}</a>
         </p>
 
-        <a v-if="payconiqAccount && payconiqAccount.legacyApi" :selectable="true" class="warning-box" :href="$domains.getDocs('oude-payconiq-accounts')" target="_blank">
+        <a v-if="payconiqAccount && payconiqAccount.legacyApi" class="warning-box" :href="$domains.getDocs('oude-payconiq-accounts')" target="_blank">
             {{ $t('%1cW') }}
 
             <span class="button text">

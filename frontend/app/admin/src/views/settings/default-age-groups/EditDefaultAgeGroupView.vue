@@ -19,7 +19,7 @@
         </button>
 
         <STInputBox error-fields="description" :error-box="errors.errorBox" class="max" :title="$t(`%6o`)">
-            <textarea v-model="description" class="input" type="text" autocomplete="off" :placeholder="$t(`%Hl`)" />
+            <textarea v-model="description" class="input" autocomplete="off" :placeholder="$t(`%Hl`)" />
         </STInputBox>
         <p class="style-description-small">
             {{ $t('%9O') }}

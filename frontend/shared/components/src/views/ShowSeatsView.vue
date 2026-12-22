@@ -20,7 +20,7 @@
             </STList>
 
             <hr>
-            <SeatSelectionBox v-if="seatingPlan && seatingPlanSection" :allow-changes="false" :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" />
+            <SeatSelectionBox v-if="seatingPlan && seatingPlanSection" :seating-plan="seatingPlan" :seating-plan-section="seatingPlanSection" :seats="seats" :reserved-seats="reservedSeats" :highlight-seats="highlightSeats" />
         </main>
     </div>
 </template>

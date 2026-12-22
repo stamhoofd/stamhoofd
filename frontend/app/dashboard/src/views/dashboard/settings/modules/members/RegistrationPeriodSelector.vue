@@ -22,7 +22,7 @@ const props = withDefaults(defineProps<{ modelValue: OrganizationRegistrationPer
     shouldDisableLockedPeriods: false,
 });
 
-const emit = defineEmits<{ (e: 'update:modelValue', value: OrganizationRegistrationPeriod | null): void }>();
+const emit = defineEmits<{ (e: 'update:modelValue', value: OrganizationRegistrationPeriod): void }>();
 
 const organizationManager = useOrganizationManager();
 const owner = useRequestOwner();

@@ -54,7 +54,7 @@ const props = withDefaults(defineProps<{
     forMandate: false,
 });
 
-const selectedPaymentMethod = defineModel<PaymentMethod | null>();
+const selectedPaymentMethod = defineModel<PaymentMethod | null>({ required: true });
 const paymentMethods = computed(() => props.paymentConfiguration.getAvailablePaymentMethods({
     amount: props.amount,
     customer: props.customer,

@@ -50,7 +50,7 @@
             <p>{{ $t('%Iz') }}</p>
 
             <STInputBox title="" error-fields="infoDescription" :error-box="errors.errorBox" class="max">
-                <textarea v-model="infoDescription" class="input" type="text" autocomplete="off" :placeholder="$t(`%JC`)" />
+                <textarea v-model="infoDescription" class="input" autocomplete="off" :placeholder="$t(`%JC`)" />
             </STInputBox>
 
             <hr>
@@ -93,7 +93,7 @@
 
                 <div v-if="useWarning" class="split-inputs option" @click.stop.prevent>
                     <STInputBox title="" error-fields="warningText" :error-box="errors.errorBox" class="max">
-                        <textarea v-model="warningText" class="input" type="text" autocomplete="off" :placeholder="$t(`%JE`)" />
+                        <textarea v-model="warningText" class="input" autocomplete="off" :placeholder="$t(`%JE`)" />
                     </STInputBox>
                 </div>
             </STListItem>
@@ -108,7 +108,7 @@
                 </h3>
 
                 <div v-if="useWarningAmount" class="option" @click.stop.prevent>
-                    <PriceInputBox v-model="warningAmount" title="" error-fields="warningAmount" :error-box="errors.errorBox" type="text" :min="1" :validator="errors.validator" />
+                    <PriceInputBox v-model="warningAmount" title="" error-fields="warningAmount" :error-box="errors.errorBox" :min="1" :validator="errors.validator" />
                 </div>
             </STListItem>
         </STList>

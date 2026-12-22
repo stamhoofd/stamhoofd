@@ -29,7 +29,8 @@
     </div>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends number | null">
+import type { Ref } from 'vue';
 import { computed, useTemplateRef } from 'vue';
 import StepperInput from './StepperInput.vue';
 import { useNumberInputText } from './useNumberInput';
@@ -63,7 +64,8 @@ const props = withDefaults(defineProps<{
     autoFix: true,
 });
 
-const model = defineModel<number | null>({ default: null });
+// Generic: only becomes null when the field is not required
+const model = defineModel<T>({ default: null as any }) as Ref<number | null>;
 const inputElement = useTemplateRef<HTMLInputElement>('input');
 const { text, isValid, stepModelValue, updateModelValue } = useNumberInputText(computed(() => ({ ...props, fractionDigits: props.floatingPoint ? 2 : 0, roundFractionDigits: null })), model, inputElement);
 

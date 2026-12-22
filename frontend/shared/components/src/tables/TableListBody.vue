@@ -64,7 +64,7 @@ const vBlurOnReuse: ObjectDirective<HTMLElement, string> = {
 };
 
 // The directive retains its mount callback when Vue reuses a row.
-function onLongPress(event: TouchEvent) {
+function onLongPress(event: MouseEvent) {
     const element = event.currentTarget as HTMLElement;
     const row = rows.value.find(r => r.currentIndex === Number(element.dataset.index));
     if (row?.value) {

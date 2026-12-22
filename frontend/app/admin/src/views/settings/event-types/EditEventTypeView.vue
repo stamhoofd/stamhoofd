@@ -21,7 +21,6 @@
             <textarea
                 v-model="description"
                 class="input"
-                type="text"
                 :placeholder="$t('%4b')"
                 autocomplete="off"
             />

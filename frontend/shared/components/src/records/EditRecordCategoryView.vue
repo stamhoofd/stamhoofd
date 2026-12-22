@@ -148,7 +148,7 @@ const title = computed(() => {
 
 const name = computed({
     get: () => patchedCategory.value.name,
-    set: (v: string) => {
+    set: (v: TranslatedString) => {
         addPatch(
             RecordCategory.patch({
                 id: patchedCategory.value.id,
@@ -170,7 +170,7 @@ useValidation(errors.validator, () => {
 
 const description = computed({
     get: () => patchedCategory.value.description,
-    set: (v: string) => {
+    set: (v: TranslatedString) => {
         addPatch(
             RecordCategory.patch({
                 id: patchedCategory.value.id,

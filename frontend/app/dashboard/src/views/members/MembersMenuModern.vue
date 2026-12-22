@@ -25,7 +25,7 @@
                         <span>{{ action.title }}</span>
 
                         <div class="right">
-                            <span v-for="(button, btnIndex) of action.buttons" :key="btnIndex" v-tooltip="button.title" :class="'button icon gray tiny hover-show ' + button.icon" :disabled="button.loading" @click.stop="button.action($event)" />
+                            <span v-for="(button, btnIndex) of action.buttons" :key="btnIndex" v-tooltip="button.title" :class="['button icon gray tiny hover-show ' + button.icon, { disabled: button.loading.value }]" @click.stop="button.action($event)" />
                             <span v-if="action.rightText ">{{ action.rightText }}</span>
                         </div>
                     </button>
@@ -81,7 +81,7 @@ import { Organization } from '@stamhoofd/structures/Organization.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { OrganizationRegistrationPeriod, RegistrationPeriod, RegistrationPeriodList } from '@stamhoofd/structures/RegistrationPeriod.js';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onActivated, resolveComponent, watch } from 'vue';
+import { computed, onActivated, ref, resolveComponent, watch } from 'vue';
 
 import { useCreateCategoryView } from '../dashboard/settings/hooks/useCreateCategoryView';
 import { useCreateGroupView } from '../dashboard/settings/hooks/useCreateGroupView';
@@ -419,7 +419,7 @@ async function switchPeriod(event: MouseEvent) {
 class ActionButton {
     icon: string;
     title: string;
-    loading = false;
+    loading = ref(false);
     #action: (event: MouseEvent) => Promise<void> | void;
 
     constructor(options: {
@@ -433,7 +433,10 @@ class ActionButton {
     }
 
     async action(event: MouseEvent) {
-        this.loading = true;
+        if (this.loading.value) {
+            return;
+        }
+        this.loading.value = true;
         try {
             await this.#action(event);
         } catch (e) {
@@ -442,7 +445,7 @@ class ActionButton {
             }
             Toast.fromError(e).show();
         } finally {
-            this.loading = false;
+            this.loading.value = false;
         }
     }
 };

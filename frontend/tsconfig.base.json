@@ -68,5 +68,17 @@
         // Anything that uses the type modifier is dropped entirely.
         "verbatimModuleSyntax": true
     },
+    // Checks templates as strictly as Vue Language Tools v4, the version for TypeScript 7, always does
+    "vueCompilerOptions": {
+        "target": 3.5,
+        "strictVModel": true,
+        "checkUnknownProps": true,
+        "checkUnknownEvents": true,
+        "checkUnknownComponents": true,
+        "checkUnknownDirectives": true,
+        // Attributes that a component passes on to its root element are allowed
+        "fallthroughAttributes": true,
+        "dataAttributes": ["data-*"]
+    },
     "files": []
 }

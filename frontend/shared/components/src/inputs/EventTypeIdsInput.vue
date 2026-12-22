@@ -7,7 +7,8 @@
     />
 </template>
 
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends string[] | null">
+import type { Ref } from 'vue';
 import { useEventTypes } from '#hooks/useEventTypes.ts';
 import MultipleChoiceInput from './MultipleChoiceInput.vue';
 
@@ -19,7 +20,8 @@ withDefaults(
     },
 );
 
-const model = defineModel<string[] | null>({ required: true });
+// Generic: only becomes null when nullable
+const model = defineModel<T>({ required: true }) as Ref<string[] | null>;
 
 const eventTypes = useEventTypes();
 </script>

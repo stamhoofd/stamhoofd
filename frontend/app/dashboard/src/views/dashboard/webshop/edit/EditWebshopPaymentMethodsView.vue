@@ -4,7 +4,7 @@
         <p>{{ $t('%Zoo') }} <a class="inline-link" :href="$domains.getDocs('betaalmethodes-voor-webshops-instellen')" target="_blank">{{ $t('%OH') }}</a> {{ $t('%Zov') }}</p>
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <EditPaymentMethodsBox type="webshop" :organization="organization" :config="config" :private-config="privateConfig" :validator="errors.validator" @patch:config="patchConfig($event)" @patch:private-config="patchPrivateConfig($event)" />
+        <EditPaymentMethodsBox type="webshop" :config="config" :private-config="privateConfig" :validator="errors.validator" @patch:config="patchConfig($event)" @patch:private-config="patchPrivateConfig($event)" />
     </SaveView>
 </template>
 

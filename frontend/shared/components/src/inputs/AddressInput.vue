@@ -28,7 +28,7 @@
     </STInputBox>
 </template>
 
-<script lang="ts" setup>
+<script lang="ts" setup generic="T extends Address | ValidatedAddress | null">
 import { reportCaughtException } from '#errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
@@ -36,6 +36,7 @@ import type { Server } from '@stamhoofd/common-networking';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { Address, CountryHelper, ValidatedAddress } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
+import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 
 import { ErrorBox } from '../errors/ErrorBox';
@@ -44,7 +45,8 @@ import type { Validator } from '../errors/Validator';
 import Dropdown from './Dropdown.vue';
 import STInputBox from './STInputBox.vue';
 
-const model = defineModel<Address | ValidatedAddress | null>({ default: null });
+// Generic: only becomes null when the field is not required or nullable
+const model = defineModel<T>({ default: null as any }) as Ref<Address | ValidatedAddress | null>;
 
 const props = withDefaults(defineProps<{
     title?: string;

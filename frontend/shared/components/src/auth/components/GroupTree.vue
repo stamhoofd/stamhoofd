@@ -2,7 +2,7 @@
     <div class="group-tree">
         <component :is="'h'+level" v-if="level > 0 && category.settings.name.length > 0">
             <span>{{ category.settings.name }}</span>
-            <span v-if="level > 1" type="button" class="icon button triangle-down rot tiny" :class="{rot90: collapsed.isCollapsed(category.id)}" @click.stop="collapsed.toggle(category.id)" />
+            <span v-if="level > 1" class="icon button triangle-down rot tiny" :class="{rot90: collapsed.isCollapsed(category.id)}" @click.stop="collapsed.toggle(category.id)" />
         </component>
 
         <div v-if="level === 1 || !collapsed.isCollapsed(category.id)">

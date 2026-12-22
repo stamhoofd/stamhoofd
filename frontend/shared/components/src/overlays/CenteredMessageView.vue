@@ -17,7 +17,7 @@
             <STErrorsDefault :error-box="errors.errorBox" />
 
             <div v-if="centeredMessage.checkbox" class="checkbox-container">
-                <Checkbox v-model="isChecked" error-fields="isChecked">
+                <Checkbox v-model="isChecked">
                     {{ centeredMessage.checkbox.text }}
                 </Checkbox>
             </div>
@@ -25,11 +25,11 @@
             <div class="buttons" :class="{'single-button': centeredMessage.buttons.length === 1, 'multiple-buttons': centeredMessage.buttons.length > 2}">
                 <LoadingButton v-for="(button, index) in centeredMessage.buttons" :key="index" :loading="button.loading">
                     <ProgressOutline :progress="getProgress(button)" :radius="13" class="button-progress-outline" :class="button.type">
-                        <a v-if="button.href" ref="buttons" :href="button.href" class="button full" :class="button.type" data-testid="centered-message-button" :disabled="button.disabled || (button.requireAcceptCheckbox && !isChecked)" @click="onClickButton(button)">
+                        <a v-if="button.href" ref="buttons" :href="isDisabled(button) ? undefined : button.href" class="button full" :class="[button.type, { disabled: isDisabled(button) }]" data-testid="centered-message-button" @click="onClickButton(button)">
                             <span v-if="button.icon" class="icon" :class="button.icon" />
                             <span>{{ button.text }}</span>
                         </a>
-                        <button v-else ref="buttons" class="button full wrap" :class="button.type" type="button" :tabindex="0" data-testid="centered-message-button" :disabled="button.disabled || (button.requireAcceptCheckbox && !isChecked)" @click="onClickButton(button)">
+                        <button v-else ref="buttons" class="button full wrap" :class="button.type" type="button" :tabindex="0" data-testid="centered-message-button" :disabled="isDisabled(button)" @click="onClickButton(button)">
                             <span v-if="button.icon" class="icon" :class="button.icon" />
                             <span>{{ button.text }}</span>
                         </button>
@@ -130,11 +130,15 @@ function onClickOutside() {
     dismiss();
 }
 
+function isDisabled(button: CenteredMessageButton) {
+    return button.disabled || (button.requireAcceptCheckbox && !isChecked.value);
+}
+
 async function onClickButton(button: CenteredMessageButton) {
     if (isClosing.value) {
         return;
     }
-    if (button.disabled) {
+    if (isDisabled(button)) {
         return;
     }
     if (button.loading) {

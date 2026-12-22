@@ -16,7 +16,8 @@
                 <span v-if="member.member.details.gender === Gender.Female" v-tooltip="member.member.details.defaultAge >= 18 ? $t('%XM') : $t('%XN')" class="icon female pink icon-spacer" />
             </h1>
 
-            <SegmentedView :initial-tab="initialTab" :tabs="tabs" :member="member" @change="currentItem = $event" />
+            <!-- Every tab gets the member through the attributes of SegmentedView -->
+            <SegmentedView :initial-tab="initialTab" :tabs="tabs" v-bind="{ member }" @change="currentItem = $event" />
         </main>
     </div>
 </template>

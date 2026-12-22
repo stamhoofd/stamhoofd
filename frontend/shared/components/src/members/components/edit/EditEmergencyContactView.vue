@@ -8,7 +8,7 @@
         <div class="split-inputs">
             <div>
                 <STInputBox error-fields="name" :error-box="errors.errorBox" :title="$t(`%1Os`)">
-                    <input v-model="name" class="input" nmae="name" type="text" autocomplete="name" :placeholder="$t(`%1Os`)">
+                    <input v-model="name" class="input" name="name" type="text" autocomplete="name" :placeholder="$t(`%1Os`)">
                 </STInputBox>
 
                 <STInputBox error-fields="title" :error-box="errors.errorBox" :title="$t(`%f5`)+'*'">

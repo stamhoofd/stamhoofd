@@ -1,6 +1,6 @@
 <template>
     <div class="st-view detailed-ticket-view" data-testid="detailed-ticket-view">
-        <STNavigationBar :title="name" :disable-dismiss="!allowDismiss" :sticky="false" :large="logo">
+        <STNavigationBar :title="name" :disable-dismiss="!allowDismiss" :large="logo">
             <template #left>
                 <OrganizationLogo v-if="logo" :organization="organization" />
             </template>

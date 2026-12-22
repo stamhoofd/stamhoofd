@@ -21,9 +21,12 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
+// With all attributes of an input, the type of STInput is too complex for TypeScript to compare with the type of `components`
+const components: Record<string, any> = { STInput };
+
 export const Default: Story = {
     render: args => ({
-        components: { STInput },
+        components,
         setup: () => ({ args, value: ref('') }),
         template: '<STInput v-bind="args" v-model="value" />',
     }),
@@ -31,7 +34,7 @@ export const Default: Story = {
 
 export const States: Story = {
     render: () => ({
-        components: { STInput },
+        components,
         setup: () => ({ empty: ref(''), filled: ref('Lisa Peeters'), long: ref('Lisa Marie Josephine Peeters-Vandenbroucke van der Velde'), invalid: ref('lisa@') }),
         template: `
             <div style="display: grid; gap: 12px; max-width: 315px">
@@ -47,7 +50,7 @@ export const States: Story = {
 
 export const Focus: Story = {
     render: () => ({
-        components: { STInput },
+        components,
         setup() {
             const input = useTemplateRef<InstanceType<typeof STInput>>('input');
             onMounted(() => input.value?.focus({ preventScroll: true }));
@@ -59,7 +62,7 @@ export const Focus: Story = {
 
 export const Keyboards: Story = {
     render: () => ({
-        components: { STInput },
+        components,
         setup: () => ({ email: ref(''), phone: ref(''), amount: ref(''), url: ref('') }),
         template: `
             <div style="display: grid; gap: 12px; max-width: 315px">
@@ -73,7 +76,7 @@ export const Keyboards: Story = {
 
 export const Borderless: Story = {
     render: () => ({
-        components: { STInput, STIcon },
+        components: { ...components, STIcon },
         setup: () => ({ queries: ref(['', 'kapoenen']) }),
         template: `
             <div style="display: grid; gap: 12px; max-width: 315px">

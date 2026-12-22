@@ -24,7 +24,7 @@
             <p v-if="invoice.number && !invoice.pdf" class="error-box selectable with-button">
                 {{ $t('%Zgg') }}
 
-                <LoadingButton class="button text" type="button" :loading="isRetrying" @click="retrySending">
+                <LoadingButton class="button text" :loading="isRetrying" @click="retrySending">
                     {{ $t('%1EU') }}
                 </LoadingButton>
             </p>

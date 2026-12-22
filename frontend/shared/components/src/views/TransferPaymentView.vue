@@ -43,7 +43,7 @@
                         <tbody>
                             <tr>
                                 <td>{{ $t('%1JL') }}</td>
-                                <td v-copyable="payment.price/100" class="style-copyable" v-tooltip="$t('%Ip')">
+                                <td v-copyable="(Math.round(payment.price / 100) / 100).toString()" class="style-copyable" v-tooltip="$t('%Ip')">
                                     {{ formatPrice(payment.price) }}
                                 </td>
                             </tr>

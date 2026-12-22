@@ -5,7 +5,7 @@ import type { ObjectDirective, Ref } from 'vue';
 import { ref } from 'vue';
 import Tooltip from '../overlays/Tooltip.vue';
 
-const TooltipDirective: ObjectDirective<HTMLElement & { $tooltipDisplayedComponent: null | ComponentWithProperties } & { $tooltipBindingValue: Ref<string> | undefined }, string> = {
+const TooltipDirective: ObjectDirective<HTMLElement & { $tooltipDisplayedComponent: null | ComponentWithProperties } & { $tooltipBindingValue: Ref<string> | undefined }, string | null | undefined> = {
     beforeMount(el, binding) {
         let isMouseHover = false;
         const displayedComponent: ComponentWithProperties | null = el.$tooltipDisplayedComponent ?? null;
@@ -83,7 +83,7 @@ const TooltipDirective: ObjectDirective<HTMLElement & { $tooltipDisplayedCompone
 
     updated(el, binding) {
         if (el.$tooltipBindingValue) {
-            el.$tooltipBindingValue.value = binding.value;
+            el.$tooltipBindingValue.value = binding.value ?? '';
 
             if (!binding.value) {
                 if (el.$tooltipDisplayedComponent) {

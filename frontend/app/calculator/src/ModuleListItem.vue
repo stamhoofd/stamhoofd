@@ -60,5 +60,5 @@ defineProps<{
     module: ModuleType;
 }>();
 
-const model = defineModel<ModuleType>();
+const model = defineModel<ModuleType>({ required: true });
 </script>

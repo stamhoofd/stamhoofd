@@ -31,7 +31,7 @@
         </STInputBox>
 
         <STInputBox :title="$t('%CD')" error-fields="reminderText" :error-box="errors.errorBox" class="max">
-            <textarea v-model="reminderText" class="input" type="text" :placeholder="$t('%CE')" autocomplete="off" />
+            <textarea v-model="reminderText" class="input" :placeholder="$t('%CE')" autocomplete="off" />
         </STInputBox>
         <p class="style-description-small">
             {{ $t("%Hr") }}
