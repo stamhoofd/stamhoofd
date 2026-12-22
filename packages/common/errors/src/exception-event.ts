@@ -2,6 +2,17 @@ import type { ErrorEvent, StackFrame, Transport } from '@sentry/core';
 import { errorDiagnostics } from './errorDiagnostics.js';
 
 const MAX_EXCEPTION_FRAMES = 20;
+const MAX_QUERY_LENGTH = 1000;
+
+const failedQueries = new WeakMap<Error, string>();
+
+/**
+ * Show the query that caused an error in its exception report. The text is sent as written, so
+ * leave out all values. Never pass the `sql` property of a MySQL error: it contains them.
+ */
+export function setFailedQuery(error: Error, text: string): void {
+    failedQueries.set(error, text);
+}
 
 // SMTP and browser diagnostics can contain recipient addresses and complete URLs.
 const safeMessages = new Map([
@@ -112,6 +123,7 @@ export class ExceptionDelivery {
             'sqlMessage' in error || 'sql' in error || 'sqlState' in error
                 ? (errorDiagnostics(error).code ?? 'Database operation failed')
                 : (safeMessages.get(boundary) ?? error.message);
+        const query = failedQueries.get(error)?.slice(0, MAX_QUERY_LENGTH);
         const safe: ErrorEvent = {
             type: undefined,
             event_id: event.event_id,
@@ -142,7 +154,7 @@ export class ExceptionDelivery {
                 values: [
                     {
                         type,
-                        value: message,
+                        value: query ? `${message}: ${query}` : message,
                         stacktrace: site ? { frames } : undefined,
                     },
                 ],
