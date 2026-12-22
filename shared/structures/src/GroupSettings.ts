@@ -15,7 +15,9 @@ import { v4 as uuidv4 } from 'uuid';
 
 import { SimpleError } from '@stamhoofd/common-errors';
 import { BundleDiscountGroupPriceSettings } from './BundleDiscountGroupPriceSettings.js';
-import { Group } from './Group.js';
+// Keep this a type import: Group.ts uses GroupSettings while it loads, so importing it at runtime fails when this file loads first.
+// That is why the stock methods check for 'settings' instead of `instanceof Group` to tell a group from a register item.
+import type { Group } from './Group.js';
 import { GroupGenderType } from './GroupGenderType.js';
 import { OldGroupPrices } from './OldGroupPrices.js';
 import { ReduceablePrice } from './ReduceablePrice.js';
@@ -101,7 +103,7 @@ export class GroupPrice extends AutoEncoder {
         if (this.stock === null) {
             return false;
         }
-        if (item instanceof Group) {
+        if ('settings' in item) {
             return this.getUsedStock(item) >= this.stock;
         }
         return this.getUsedStock(item.group) + this.getPendingStock(item) >= this.stock;
@@ -111,7 +113,7 @@ export class GroupPrice extends AutoEncoder {
         if (this.stock === null) {
             return null;
         }
-        if (item instanceof Group) {
+        if ('settings' in item) {
             return Math.max(0, this.stock - this.getUsedStock(item));
         }
         return Math.max(0, this.stock - this.getPendingStock(item) - this.getUsedStock(item.group));
@@ -208,7 +210,7 @@ export class GroupOption extends AutoEncoder {
         if (this.stock === null) {
             return false;
         }
-        if (item instanceof Group) {
+        if ('settings' in item) {
             return this.getUsedStock(item) >= this.stock;
         }
         return this.getUsedStock(item.group) + this.getPendingStock(item) >= this.stock;
@@ -218,7 +220,7 @@ export class GroupOption extends AutoEncoder {
         if (this.stock === null) {
             return null;
         }
-        if (item instanceof Group) {
+        if ('settings' in item) {
             return Math.max(0, this.stock - this.getUsedStock(item));
         }
         return Math.max(0, this.stock - this.getPendingStock(item) - this.getUsedStock(item.group));
@@ -615,7 +617,7 @@ export class GroupSettings extends AutoEncoder {
         if (this.maxMembers === null) {
             return false;
         }
-        if (item instanceof Group) {
+        if ('settings' in item) {
             return this.getUsedStock(item) >= this.maxMembers;
         }
         return this.getUsedStock(item.group) + this.getPendingStock(item) >= this.maxMembers;
@@ -625,7 +627,7 @@ export class GroupSettings extends AutoEncoder {
         if (this.maxMembers === null) {
             return null;
         }
-        if (item instanceof Group) {
+        if ('settings' in item) {
             return Math.max(0, this.maxMembers - this.getUsedStock(item));
         }
         return Math.max(
