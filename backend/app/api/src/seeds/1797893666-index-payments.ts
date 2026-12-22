@@ -21,7 +21,8 @@ async function addPaymentIndexes() {
                 ALGORITHM=INPLACE, LOCK=NONE`,
         );
     } catch (e) {
-        // MySQL can finish the statement after a restart already stopped the seed, which then runs again
+        // The migration already added them, or MySQL finished the statement after a restart had already
+        // stopped an earlier run of this seed
         if (e.code !== 'ER_DUP_KEYNAME') {
             throw e;
         }
@@ -29,8 +30,9 @@ async function addPaymentIndexes() {
 }
 
 /**
- * A seed instead of a migration: the API is stopped while migrations run, and adding these indexes can
- * take minutes. Don't remove this seed: it is the only place that creates the indexes.
+ * Only for servers that already have payments: the API is stopped while migrations run, and adding these
+ * indexes can take minutes. New servers and tests get them from the migration `1797898072-index-payments`,
+ * so this seed can be removed once it has run on all servers.
  */
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
