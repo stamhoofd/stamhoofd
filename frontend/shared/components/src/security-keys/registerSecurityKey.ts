@@ -7,58 +7,10 @@ import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext'
 import { AddEncryptionKeyRequest, EncryptionKey, EncryptionKeyChallengeRequest, EncryptionKeyChallengeResponse, WebauthnAttestationResponseData, WebauthnRegistrationCredential } from '@stamhoofd/structures';
 
 import type { FreshAction } from '#auth/FreshAction.ts';
-import { getPasskeyDomain, getPasskeyUnavailableReason } from '#auth/passkeyAvailability.ts';
+import type { PrfResults } from './securityKeyWebauthn.ts';
+import { assertCanUseSecurityKeys, getPrfOutput, isCancelled, unsupportedError } from './securityKeyWebauthn.ts';
 
 type RegistrationResponse = Awaited<ReturnType<typeof startRegistration>>;
-
-/**
- * The part of the WebAuthn PRF extension that the types of the WebAuthn library do not know.
- */
-type PrfResults = { prf?: { enabled?: boolean; results?: { first?: unknown } } };
-
-function unsupportedError() {
-    return new SimpleError({
-        code: 'security_key_unsupported',
-        message: 'The authenticator or the browser does not support the WebAuthn PRF extension',
-        human: $t('Deze sleutel of browser kan niet versleutelen. Gebruik een recente versie van Chrome, Safari of Edge, of probeer een andere hardware key of passkey.'),
-    });
-}
-
-/**
- * Whether the user cancelled the ceremony, it timed out or the browser refused the interaction.
- */
-function isCancelled(error: unknown) {
-    return error instanceof Error && error.name === 'NotAllowedError';
-}
-
-function assertCanUseSecurityKeys() {
-    const reason = getPasskeyUnavailableReason();
-    if (reason === 'unsupported') {
-        throw unsupportedError();
-    }
-    if (reason === 'domain') {
-        throw new SimpleError({
-            code: 'security_key_wrong_domain',
-            message: 'Security keys cannot be used on this domain',
-            human: $t('Je kan hier geen beveiligingssleutel toevoegen. Open deze pagina via {domain}.', { domain: getPasskeyDomain() }),
-        });
-    }
-}
-
-/**
- * The 32 bytes of the PRF extension, or null when the response has none. A view on the memory of
- * the response, so wiping it also wipes the response.
- */
-function getPrfOutput(results: unknown): Uint8Array<ArrayBuffer> | null {
-    const first = (results as PrfResults).prf?.results?.first;
-    if (first instanceof ArrayBuffer) {
-        return new Uint8Array(first);
-    }
-    if (ArrayBuffer.isView(first)) {
-        return new Uint8Array(first.buffer as ArrayBuffer, first.byteOffset, first.byteLength);
-    }
-    return null;
-}
 
 /**
  * Most authenticators only evaluate the PRF when the credential is used, not when it is created:
@@ -142,7 +94,7 @@ async function forgetCredential(rpId: string | undefined, credentialId: string) 
  * @returns null when the user cancelled in the browser. Nothing is added then.
  */
 export async function registerSecurityKey({ context, name, runFresh, secondTouch }: { context: SessionContext; name: string; runFresh: FreshAction; secondTouch: SecondTouch }): Promise<EncryptionKey | null> {
-    assertCanUseSecurityKeys();
+    assertCanUseSecurityKeys(domain => $t('Je kan hier geen beveiligingssleutel toevoegen. Open deze pagina via {domain}.', { domain }));
 
     const challenge = await runFresh(() => context.authenticatedServer.request({
         method: 'POST',
