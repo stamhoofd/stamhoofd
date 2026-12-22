@@ -132,8 +132,9 @@ const moveItemInArray = async <T>(array: T[], from: number, to: number) => {
     }
 
     // Directly in the body of an STCard: the rows have the padding of the card, so the list moves closer to its top and
-    // bottom border. Below the header of the card, the list keeps its place.
-    &[data-card] {
+    // bottom border. Below the header of the card, the list keeps its place. The doubled .st-list keeps the specificity
+    // these rules had in STCard, so they still win over the margins that @stamhoofd/scss gives a list after other elements.
+    &.st-list[data-card] {
         --st-list-padding: 15px;
         margin-top: var(--st-card-list-margin-top, -10px);
         margin-bottom: -10px;

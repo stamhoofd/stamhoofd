@@ -47,6 +47,17 @@ test('a disabled selectable card ignores clicks and the keyboard', async () => {
     expect(onClick).not.toHaveBeenCalled();
 });
 
+test('a selectable card shows a focus ring with the keyboard', async () => {
+    const screen = render(STCard, { props: { selectable: true, title: 'Doelgroep' } });
+    const button = screen.container.querySelector('button')!;
+    expect(getComputedStyle(button).outlineStyle).toBe('none');
+
+    await userEvent.tab();
+    expect(document.activeElement).toBe(button);
+    expect(getComputedStyle(button).outlineStyle).toBe('solid');
+    expect(getComputedStyle(button).outlineWidth).toBe('2px');
+});
+
 test('a card that is not selectable still emits click', async () => {
     const onClick = vi.fn();
     const screen = render(STCard, { props: { title: 'Doelgroep', onClick } });
@@ -77,11 +88,12 @@ test('centers the text with align center', () => {
     expect(getComputedStyle(screen.container.querySelector('.st-card-main')!).textAlign).toBe('center');
 });
 
-function renderCardWithList(title: string, nested = false) {
+function renderCardWithList(title: string, nested = false, listProps: Record<string, unknown> = {}) {
     const showList = ref(true);
     const Wrapper = defineComponent({
         setup() {
-            const list = () => h(STList, { 'data-testid': 'list' }, () => [h(STListItem, null, () => 'Weekendticket')]);
+            const row = () => h(STListItem, null, () => 'Weekendticket');
+            const list = () => h(STList, { 'data-testid': 'list', ...listProps }, { default: () => [row()], item: row });
             return () => h(STCard, { title }, () => showList.value ? [nested ? h('div', null, [list()]) : list()] : ['Leeg']);
         },
     });
@@ -126,4 +138,15 @@ test('a list that appears later in the card also adapts', async () => {
     await nextTick();
     await nextTick();
     expect(getComputedStyle(screen.getByTestId('list').element()).marginTop).toBe('-10px');
+});
+
+test.each([
+    ['draggable', { draggable: true, modelValue: [{ id: 'a' }] }],
+    ['animated', { withAnimation: true }],
+])('a %s list directly in the card also adapts', async (_name, listProps) => {
+    const { screen } = renderCardWithList('', false, listProps);
+    await nextTick();
+    const style = getComputedStyle(screen.getByTestId('list').element());
+    expect(style.marginTop).toBe('-10px');
+    expect(style.marginBottom).toBe('-10px');
 });

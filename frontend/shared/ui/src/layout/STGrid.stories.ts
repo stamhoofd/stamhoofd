@@ -59,23 +59,6 @@ export const PriceGrid: Story = {
     }),
 };
 
-/** A selectable row is a button: it shows a hover and pressed state, and a focus ring with the keyboard. */
-export const Selectable: Story = {
-    render: () => ({
-        components,
-        setup: () => ({ rows }),
-        template: `
-            <STGrid>
-                <STGridItem v-for="row of rows" :key="row.title" :selectable="true" class="price-grid">
-                    <template #left><STThumbnail :icon="row.icon" variant="gray" size="large" /></template>
-                    <h3 class="style-title-list">{{ row.title }}</h3>
-                    <p class="style-description-small">{{ row.description }}</p>
-                    <template #right><p class="style-price-base">{{ row.price }}</p></template>
-                </STGridItem>
-            </STGrid>`,
-    }),
-};
-
 export const Phone: Story = {
     globals: { viewport: { value: 'phone', isRotated: false } },
     render: PriceGrid.render,

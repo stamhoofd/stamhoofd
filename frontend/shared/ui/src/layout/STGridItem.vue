@@ -39,6 +39,8 @@ import { computed, useTemplateRef } from 'vue';
 /** Attributes of the rendered element. Vue cannot derive these because `elementName` is dynamic. */
 type ElementAttributes = Pick<AnchorHTMLAttributes, 'href' | 'target' | 'rel'> & Pick<LabelHTMLAttributes, 'for'>;
 
+type ContextmenuListener = (event: MouseEvent) => void;
+
 defineOptions({
     inheritAttrs: false,
 });
@@ -50,8 +52,11 @@ const props = withDefaults(
         /** Changes the default article to a button when enabled and not disabled; explicit elementName values are preserved. */
         selectable?: boolean;
         disabled?: boolean;
-        /** Listener of `@contextmenu`. A row with a listener shows the pressed state on a right click. */
-        onContextmenu?: (event: MouseEvent) => void;
+        /**
+         * Listener of `@contextmenu`. A prop and not an emit, so the row knows whether it has a listener: only then
+         * it shows the pressed state on a right click. Vue passes an array when several listeners are merged.
+         */
+        onContextmenu?: ContextmenuListener | ContextmenuListener[];
     } & /* @vue-ignore */ ElementAttributes>(),
     {
         elementName: 'article',
@@ -92,7 +97,9 @@ function onContext(event: MouseEvent) {
         }, 250);
     }
 
-    props.onContextmenu?.(event);
+    for (const listener of [props.onContextmenu ?? []].flat()) {
+        listener(event);
+    }
 }
 </script>
 
@@ -101,18 +108,18 @@ function onContext(event: MouseEvent) {
 @use "@stamhoofd/scss/base/text-styles" as *;
 
 a.st-grid-item {
-  &,
-  &:hover,
-  &:active,
-  &:visited,
-  &:link {
-    color: inherit;
-    text-decoration: inherit;
-  }
+    &,
+    &:hover,
+    &:active,
+    &:visited,
+    &:link {
+        color: inherit;
+        text-decoration: inherit;
+    }
 }
 
 button.st-grid-item {
-  text-align: inherit;
+    text-align: inherit;
 }
 
 .st-grid-item {
@@ -143,7 +150,7 @@ button.st-grid-item {
         padding-right: var(--st-grid-horizontal-gap, 15px);
 
         > .option {
-            margin-top: 7px
+            margin-top: 7px;
         }
     }
 
@@ -196,7 +203,6 @@ button.st-grid-item {
         grid-row: 1;
         height: $border-width-thin;
         background: $color-border;
-        border-radius: $border-width-thin/2;
         position: relative;
         align-self: end;
 
@@ -209,12 +215,12 @@ button.st-grid-item {
         }
     }
 
-     &.selectable:not(.is-dragging) {
+    &.selectable:not(.is-dragging) {
         touch-action: manipulation;
         user-select: none;
         -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
         cursor: pointer;
-     }
+    }
 
     &.selectable:not(.is-dragging), &.rightClickable {
         overflow: visible;
@@ -269,7 +275,7 @@ button.st-grid-item {
         }
     }
 
-    // Primary focus ring, like STTableRow and STCheckbox, around the hover layer
+    // Primary focus ring, like STTableRow, inside the hover layer
     &.selectable:not(.is-dragging):focus-visible:after {
         opacity: 1;
         transition: none;
@@ -289,6 +295,5 @@ button.st-grid-item {
             }
         }
     }
-
 }
 </style>

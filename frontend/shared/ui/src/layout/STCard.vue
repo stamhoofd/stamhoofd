@@ -117,6 +117,13 @@ provideCard({
     &.selectable {
         cursor: pointer;
 
+        // Primary focus ring, like STTableRow
+        &:focus-visible {
+            outline: 2px solid $color-primary;
+        }
+    }
+
+    &.selectable:not(.disabled) {
         @media (hover: hover) {
             &:hover {
                 background: $color-background-shade;
@@ -125,12 +132,6 @@ provideCard({
 
         &:active {
             background: $color-background-shade-darker;
-        }
-
-        // Primary focus ring, like STTableRow and STCheckbox
-        &:focus-visible {
-            outline: 2px solid $color-primary;
-            outline-offset: 2px;
         }
     }
 
