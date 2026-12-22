@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="exporting" save-icon="download" @save="startExport">
+    <SaveView :title="$t('%Gc')" :loading="exporting" :save-text="$t('%Oy')" save-icon="download" @save="startExport">
         <h1>
             {{ $t('%Gc') }}
         </h1>
@@ -186,7 +186,7 @@ async function doExport() {
                 .setForceButtonClick()
                 .show();
         } else {
-            Toast.success('Je ontvang een e-mail met het bestand als jouw Excel export klaar is').setHide(15000).show();
+            Toast.success($t('Je ontvangt een e-mail met het bestand zodra jouw Excel export klaar is')).setHide(15000).show();
         }
 
         await pop();
