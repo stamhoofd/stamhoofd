@@ -30,9 +30,9 @@ async function addPaymentIndexes() {
 }
 
 /**
- * Only for servers that already have payments: the API is stopped while migrations run, and adding these
- * indexes can take minutes. New servers and tests get them from the migration `1797898072-index-payments`,
- * so this seed can be removed once it has run on all servers.
+ * Only for servers with 1,000 payments or more: the API is stopped while migrations run, and adding these
+ * indexes can take minutes. Other servers and tests get them from the migration
+ * `1797898072-index-payments`, so this seed can be removed once it has run on all servers.
  */
 export default new Migration(async () => {
     if (STAMHOOFD.environment === 'test') {
