@@ -149,7 +149,6 @@ it('correlates overlapping responses and keeps warnings from unsampled spans', a
             'stamhoofd.endpoint.name': 'FailureEndpoint',
             'exception.message': 'private decoder error',
         });
-        expect(reported?.body).toBe('POST FailureEndpoint');
         expect(failedRequest.attributes).toMatchObject({
             'http.request.id': expect.any(Number),
             'http.request.method': 'POST',

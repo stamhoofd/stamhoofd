@@ -95,9 +95,6 @@ it('logs a failed request once with its wire status and nothing for a successful
                 { status: 404, path: '/v1/private-path' },
             ].map(({ status, endpoint, path }) => ({
                 eventName: 'http.request.failed',
-                body: expect.stringMatching(
-                    new RegExp(`^GET ${endpoint ?? path} → ${status} \\(\\d+ ms\\)$`),
-                ),
                 severityNumber: status === 500 ? SeverityNumber.ERROR : SeverityNumber.WARN,
                 attributes: expect.objectContaining({
                     'http.request.method': 'GET',
@@ -152,7 +149,6 @@ it.each([false, true])(
             const id = record.attributes?.['http.request.id'];
             expect(record).toMatchObject({
                 eventName: 'http.request.failed',
-                body: expect.stringMatching(/^POST FailingEndpoint → 500 \(\d+ ms\)$/),
                 severityNumber: SeverityNumber.ERROR,
                 attributes: {
                     'http.request.id': expect.any(Number),
@@ -240,7 +236,7 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
         expect(emit.mock.calls.map(([record]) => record)).toMatchObject([
             {
                 eventName: 'http.request.failed',
-                body: expect.stringMatching(/ → 400 \(\d+ ms\): invalid_field$/),
+                body: 'invalid_field',
                 severityNumber: SeverityNumber.WARN,
                 attributes: {
                     'http.response.status_code': 400,
@@ -268,7 +264,7 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
     }
 });
 
-it('keeps an unknown path or error code with control characters on one line', async () => {
+it('shows the error code on one line, or the message of an expected error without a code', async () => {
     emit.mockClear();
     const router = new RouterServer(new Router());
     router.addRequestMiddleware(LogMiddleware);
@@ -277,6 +273,9 @@ it('keeps an unknown path or error code with control characters on one line', as
         handleRequest(request) {
             if (request.url === '/refused') {
                 throw new SimpleError({ code: 'external\ncode', message: 'Invalid' });
+            }
+            if (request.url === '/without-code') {
+                throw new SimpleError({ code: '', message: 'Payment method unavailable' });
             }
         },
     });
@@ -287,14 +286,13 @@ it('keeps an unknown path or error code with control characters on one line', as
         const address = server.address();
         if (!address || typeof address === 'string') throw new Error('Expected TCP listener');
         const url = `http://127.0.0.1:${address.port}/v1`;
-        expect((await fetch(`${url}/caf%C3%A9%0AERROR%1B%20fake`)).status).toBe(404);
         expect((await fetch(`${url}/refused`)).status).toBe(400);
+        expect((await fetch(`${url}/without-code`)).status).toBe(400);
         await expect.poll(() => emit.mock.calls.length).toBe(2);
-        const [unknown, refused] = emit.mock.calls.map(([record]) => record);
-        const path = '/v1/café%0AERROR%1B fake';
-        expect(unknown.attributes?.['url.path']).toBe(path);
-        expect(unknown.body).toContain(`GET ${path} → 404`);
-        expect(refused.body).toMatch(/: external%0Acode$/);
+        expect(emit.mock.calls.map(([record]) => record.body)).toEqual([
+            'external%0Acode',
+            'Payment method unavailable',
+        ]);
     } finally {
         stderr.mockRestore();
         server.closeAllConnections();

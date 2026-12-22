@@ -4,10 +4,15 @@ import { boundedMethod } from '@stamhoofd/node-application/http-method';
 import { matchedEndpointName } from '@stamhoofd/node-endpoints';
 import type { RequestMiddleware } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
-import { requestName } from './requestName.js';
 
 const tracer = trace.getTracer('@stamhoofd/backend-middleware');
 const spans = new WeakMap<IncomingMessage, Span>();
+
+/** Names a request after its method and endpoint class, such as `POST CreateTokenEndpoint`. */
+function spanName(method: string | undefined, endpointName?: string): string {
+    const known = boundedMethod(method);
+    return [known === '_OTHER' ? 'HTTP' : known, endpointName].filter(Boolean).join(' ');
+}
 
 /**
  * Gives each Node HTTP request its own server span. Incoming trace headers are ignored,
@@ -17,7 +22,7 @@ const spans = new WeakMap<IncomingMessage, Span>();
 export const TraceMiddleware: RequestMiddleware = {
     onHttpRequestStart(incoming) {
         const span = tracer.startSpan(
-            requestName(incoming.method),
+            spanName(incoming.method),
             {
                 kind: SpanKind.SERVER,
                 attributes: { 'http.request.method': boundedMethod(incoming.method) },
@@ -32,7 +37,7 @@ export const TraceMiddleware: RequestMiddleware = {
         const endpointName = matchedEndpointName(responseWriter);
         if (endpointName) {
             span.setAttribute('stamhoofd.endpoint.name', endpointName);
-            span.updateName(requestName(incoming.method, endpointName));
+            span.updateName(spanName(incoming.method, endpointName));
         }
         if (status !== undefined) span.setAttribute('http.response.status_code', status);
         if (aborted || (status !== undefined && status >= 500)) {

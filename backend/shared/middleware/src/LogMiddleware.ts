@@ -9,7 +9,6 @@ import { matchedEndpointName, Request } from '@stamhoofd/node-endpoints';
 import type { RequestMiddleware, ResponseMiddleware } from '@stamhoofd/node-endpoints';
 import type { IncomingMessage } from 'node:http';
 import { isRoutineRefusal, writeFailedRequest } from './failedRequestOutput.js';
-import { requestName } from './requestName.js';
 
 const responseLogger = logs.getLogger('@stamhoofd/backend-middleware');
 const requestIdAttribute = 'http.request.id';
@@ -18,6 +17,11 @@ type RequestLog = {
     start: number;
     /** What identifies the request on its logs and span: its id and client address. */
     attributes: Record<string, string | number>;
+    /**
+     * What went wrong, as the log message: the error code. An expected error without a code
+     * gives its message.
+     */
+    cause?: string;
     /**
      * Why the request failed. An expected error gives its code and field. An unexpected
      * error gives its type and source location. Messages are never included: they can hold
@@ -35,14 +39,14 @@ function clientAddress(request: IncomingMessage): { 'client.address'?: string } 
 }
 
 /** Escapes line breaks and other control characters, so a request cannot add log lines of its own. */
-function singleLine(text: string, maxLength: number): string {
-    return text.replace(/\p{C}/gu, encodeURIComponent).slice(0, maxLength);
+function singleLine(text: string): string {
+    return text.replace(/\p{Cc}/gu, encodeURIComponent).slice(0, 200);
 }
 
 /** The path of a request that matched no endpoint, without its query. */
 function unmatchedPath(request: IncomingMessage): string {
     try {
-        return singleLine(decodeURI((request.url ?? '').split('?')[0]), 200);
+        return decodeURI((request.url ?? '').split('?')[0]).slice(0, 200);
     } catch {
         return (request.url ?? '').split('?')[0].slice(0, 200);
     }
@@ -79,8 +83,10 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
             const first = isSimpleError(error) ? error : error.errors[0];
             // The field can hold keys from the request, so the logged copy is kept short.
             current.failure = { code: first?.code, field: first?.field?.slice(0, 200) };
+            current.cause = first?.code || first?.message;
         } else {
             current.failure = errorDiagnostics(error);
+            current.cause = current.failure.code;
         }
         writeFailedRequest(
             request,
@@ -98,14 +104,9 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
         requests.delete(request);
         if (status === undefined || status < 400) return;
         const endpointName = matchedEndpointName(responseWriter);
-        const path = endpointName ? undefined : unmatchedPath(request);
-        const elapsedMs = Math.round(performance.now() - current.start);
-        const code = current.failure?.code;
         responseLogger.emit({
             eventName: 'http.request.failed',
-            body:
-                `${requestName(request.method, endpointName ?? path)} → ${status} (${elapsedMs} ms)` +
-                (code ? `: ${singleLine(code, 100)}` : ''),
+            body: current.cause ? singleLine(current.cause) : undefined,
             severityNumber:
                 status >= 500
                     ? // oxlint-disable-next-line stamhoofd/no-direct-error-severity -- Records every 5xx response, including those without an exception.
@@ -118,9 +119,9 @@ export const LogMiddleware: RequestMiddleware & ResponseMiddleware = {
                 'http.request.method': boundedMethod(request.method),
                 ...(endpointName
                     ? { 'stamhoofd.endpoint.name': endpointName }
-                    : { 'url.path': path }),
+                    : { 'url.path': unmatchedPath(request) }),
                 'http.response.status_code': status,
-                elapsedMs,
+                elapsedMs: Math.round(performance.now() - current.start),
                 ...current.failure,
             },
         });

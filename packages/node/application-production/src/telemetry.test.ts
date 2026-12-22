@@ -170,7 +170,7 @@ async function receiveTelemetry(
                                 .catch(error => deepStrictEqual(error, failure));
                         } else if (process.env.STAM_ERRORS_ENABLED) {
                             await tracer.startActiveSpan('test.recovered', async span => {
-                                await reportException({ error: new Error('handled failure'), boundary: 'backend.request', logger, body: 'POST TestEndpoint' });
+                                await reportException({ error: new Error('handled failure'), boundary: 'backend.request', logger, body: 'Test check failed' });
                                 await reportException({ error: new Error('unnamed failure'), boundary: 'backend.request', logger });
                                 span.end();
                             });
@@ -475,7 +475,7 @@ it('marks a reported exception for tail sampling even when the operation recover
     expect(traces).toContain('stamhoofd.exception.reported');
     expect(traces).not.toContain('handled failure');
     const logs = requests.find(({ path }) => path === '/logs')?.body;
-    expect(logs).toContain('POST TestEndpoint: handled failure');
+    expect(logs).toContain('Test check failed: handled failure');
     expect(logs).not.toContain('exception.reported: unnamed failure');
     expect(logs?.match(/unnamed failure/g)).toHaveLength(2);
 });
