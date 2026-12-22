@@ -42,7 +42,7 @@
                     <STListItem v-for="parent in parents" :key="parent.id" :selectable="true" element-name="label" class="right-stack left-center" data-testid="debtor-row">
                         <template v-if="parents.length > 1 && !(coParenting && parents.length === 2)" #left>
                             <Checkbox v-if="coParenting" :model-value="isParentSelected(parent)" @update:model-value="setParentSelected(parent, $event)" />
-                            <Radio v-else :model-value="isParentSelected(parent)" :value="true" name="schuldenaar" @update:model-value="setParentSelected(parent, $event === true)" />
+                            <Radio v-else :model-value="isParentSelected(parent)" :value="true" name="schuldenaar" @update:model-value="setParentSelected(parent, $event)" />
                         </template>
 
                         <h3 class="style-title-list">
