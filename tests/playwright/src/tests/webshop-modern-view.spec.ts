@@ -392,19 +392,26 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await amountInput.fill('3');
         await amountInput.press('Tab');
 
-        // Fewer left than chosen: the form lowers the amount and keeps the rest
+        await form.getByTestId('save-button').click();
+        await expect(page.getByTestId('customer-step')).toBeVisible({ timeout: 15000 });
+
+        // Fewer left than chosen during the checkout: back to the form, which kept what was filled in
         webshop.products[0].stock = 2;
         await webshop.save();
-        await page.reload();
-        await expect(amountInput).toHaveValue(/^2/, { timeout: 15000 });
-        await expect(form).toContainText('nog maar 2 stuks beschikbaar');
+        await flow.fillCustomer();
+        const toast = page.locator('.toast-view').first();
+        await expect(toast).toContainText('nog maar 2 stuks beschikbaar', { timeout: 15000 });
+        await toast.click();
+        await expect(amountInput).toHaveValue(/^2/);
         await expect(badgeInput).toHaveValue('Jan');
 
-        // Only one per order anymore: the amount can't be chosen, so it is lowered too
+        // Only one per order anymore: the amount can't be chosen in the form, so it is lowered with a message
         webshop.products[0].maxPerOrder = 1;
         await webshop.save();
         await page.reload();
-        await expect(badgeInput).toHaveValue('Jan', { timeout: 15000 });
+        await expect(toast).toBeVisible({ timeout: 15000 });
+        await toast.click();
+        await expect(badgeInput).toHaveValue('Jan');
         await expect(amountInput).toHaveCount(0);
         await form.getByTestId('save-button').click();
 

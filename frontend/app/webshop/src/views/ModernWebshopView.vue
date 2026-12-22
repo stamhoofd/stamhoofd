@@ -248,11 +248,12 @@ function getLiveCartItem(product: Product): CartItem {
 
             if (isSimpleError(e) && (e.meta as any)?.recoverable) {
                 // E.g. a chosen seat that got taken, or fewer left than chosen: keep the item, the form shows the error
-                const maximum = existing.getMaximumRemaining(existing, checkoutManager.cart, webshop.value, false);
-                if (maximum !== null && existing.amount > maximum) {
-                    existing.amount = maximum;
-                }
                 existing.cartError = e;
+                if (existing.product.maxPerOrder === 1 && existing.amount > 1) {
+                    // The form has no field to lower the amount
+                    existing.amount = 1;
+                    Toast.fromError(e).show();
+                }
                 saveLiveCartItem(existing);
                 return existing;
             }
