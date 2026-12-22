@@ -889,7 +889,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             if (countTotal) {
                 if (onMatch) {
                     const ids = await manager.orders.getIndexedOrderIds(signal);
-                    signal?.throwIfAborted();
+                    signal.throwIfAborted();
                     let count = 0;
                     for (const id of ids) {
                         onMatch(id);

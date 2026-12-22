@@ -765,7 +765,46 @@ it('keeps the ticket refresh callback off the live column array', async () => {
     expect(exported.mock.calls[0][0].map(item => item.id)).toEqual(['1', '2']);
 });
 
-it('keeps reselected orders after a grouped export and a sync of the same orders', async () => {
+it.each([false, true])('blocks a cached ticket action after another tab deletes the hidden order (undo: %s)', async (undo) => {
+    const { manager, table, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
+    if (undo) {
+        const scanned = ticket.clone();
+        scanned.scannedAt = new Date();
+        await new WebshopTicketsStore({ database: manager.database }).putAll([scanned]);
+    }
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PrivateOrderWithTickets>();
+    excluded.currentIndex = 0;
+    excluded.value = table.objects[0];
+    selection.toggleRow(excluded, false);
+    const detail = (await selection.buildMenuSelection())!.singleSelection!.markedRows.get('1')!;
+    expect(detail.tickets[0].secret).toBe(ticket.secret);
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('table-list-view');
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform, present: vi.fn(),
+    });
+    const current = builder.getOrderSelection(detail);
+    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
+    onTestFinished(() => second.closeDatabase());
+    await new OrdersStore({ database: second.database }).delete('1');
+    expect((await manager.tickets.get(ticket.secret))?.orderId).toBe('1');
+    const patches = vi.spyOn(manager.tickets, 'putPatches').mockResolvedValue();
+    await expect(builder.getTicketStatusActions()[undo ? 1 : 0].handle(current)).rejects.toMatchObject({ code: 'ticket_selection_changed' });
+    expect(patches).not.toHaveBeenCalled();
+});
+
+it.each([
+    { toggleAgain: false, replace: false },
+    { toggleAgain: true, replace: false },
+    { toggleAgain: true, replace: true },
+])('keeps reselected orders after a grouped export and a sync (toggle again: $toggleAgain, replace: $replace)', async ({ toggleAgain, replace }) => {
     const { manager, table, orders, order, grouping, selection, receiveOrders } = await useTicketTable(true, OrderStatus.Prepared);
     await orders.putAll([order(3, OrderStatus.Prepared)]);
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
@@ -793,17 +832,33 @@ it('keeps reselected orders after a grouped export and a sync of the same orders
     const exported = vi.spyOn(builder, 'exportToExcel').mockResolvedValue();
     await builder.getActions().find(action => action.icon === 'download')!.handle((await selection.buildMenuSelection())!.selection);
     expect(exported.mock.calls[0][0].map(item => item.id)).toEqual(['1', '3']);
+    if (toggleAgain) {
+        await expect.poll(() => table.fetchingData).toBe(false);
+        await selection.buildMenuSelection();
+        selection.toggleRow(visible[1], false);
+        selection.toggleRow(visible[1], true);
+    }
     selection.toggleRow(visible[0], true);
-    table.setCollapsedFilter(null);
-    await expect.poll(() => table.objects.length).toBe(3);
-    await receiveOrders([order(1)]);
-    await expect.poll(() => table.objects.length).toBe(3);
+    if (!toggleAgain) {
+        table.setCollapsedFilter(null);
+        await expect.poll(() => table.objects.length).toBe(3);
+    }
+    if (replace) {
+        await orders.delete('1');
+    }
+    await receiveOrders([order(replace ? 4 : 1)]);
+    await expect.poll(() => table.objects.length).toBe(toggleAgain ? 2 : 3);
     await expect.poll(() => table.fetchingData).toBe(false);
     const menu = (await selection.buildMenuSelection())!;
-    expect(selection.getExpectedSelectionLength()).toBe(3);
+    expect(selection.getExpectedSelectionLength()).toBe(replace ? 0 : 3);
     const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
     await builder.getStatusActions()[0].handle(menu.selection);
-    expect(markAs.mock.calls[0][0].map(item => item.id)).toEqual(['1', '2', '3']);
+    if (replace) {
+        expect(markAs).not.toHaveBeenCalled();
+        expect(menu.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+    } else {
+        expect(markAs.mock.calls[0][0].map(item => item.id)).toEqual(['1', '2', '3']);
+    }
 });
 
 it.each([false, true])('stops Excel when another tab loses access during column selection (explicit: %s)', async (explicit) => {
@@ -1689,16 +1744,25 @@ it('refreshes a large export with only the current account’s pending scans', a
     await orders.putAll(Array.from({ length: 99 }, (_, i) => order(i + 3)));
     const selected = await manager.getAllOrdersWithPatchedTickets();
     expect(selected).toHaveLength(101);
-    const second = new WebshopManager(createScannerContext('other-scanner'), manager.preview);
-    onTestFinished(() => second.closeDatabase());
-    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
     const scannedAt = new Date();
     await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt, scannedBy: 'Anne' }));
-    await second.tickets.putPatches([ticket, other].map(item => TicketPrivate.patch({
-        id: item.id, secret: item.secret, scannedAt, scannedBy: 'Bob',
-    })));
 
-    await manager.tickets.refreshOrders(selected, await manager.database.get(), manager.syncSignal);
+    // Older versions could queue a scan of the same ticket under another account.
+    const db = await manager.database.get();
+    const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readwrite');
+    for (const item of [ticket, other]) {
+        const patch = TicketPrivate.patch({ id: item.id, secret: item.secret, scannedAt, scannedBy: 'Bob' });
+        transaction.objectStore(WebshopTicketPatchesStore.storeName).add({
+            secret: ['other-scanner', item.secret],
+            patch: patch.encode({ version: Version }),
+        });
+    }
+    await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+    });
+
+    await manager.tickets.refreshOrders(selected, db, manager.syncSignal);
     expect(selected.find(item => item.id === ticket.orderId)?.tickets[0]).toMatchObject({ scannedAt, scannedBy: 'Anne' });
     expect(selected.find(item => item.id === other.orderId)?.tickets[0].scannedAt).toBeNull();
 });

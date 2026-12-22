@@ -93,7 +93,7 @@ export function useTableSelection<Value extends TableListable>(
     // A bulk read may reset the page before it can report a stale selection.
     // Only a new choice or query should detach that check from the current selection.
     let selectionRevision = 0;
-    let resolvedIds: ReadonlySet<string> | undefined;
+    let resolvedIds: { ids: ReadonlySet<string>; verified: boolean } | undefined;
     let awaitingSelectionPage = false;
     // A sync can replace the entire page while the filter and exclusions stay the same.
     let exclusionPage: (() => Promise<boolean>) | undefined;
@@ -221,7 +221,7 @@ export function useTableSelection<Value extends TableListable>(
                             if (excluded) {
                                 matchedExclusions++;
                             }
-                            if (excluded || snapshot.has(id)) {
+                            if (excluded || snapshot.ids.has(id)) {
                                 remaining.add(id);
                             }
                         },
@@ -234,7 +234,7 @@ export function useTableSelection<Value extends TableListable>(
                         return;
                     }
                     count = matchedExclusions;
-                    resolvedIds = remaining;
+                    resolvedIds = { ids: remaining, verified: true };
                 } else if (!ids.length) {
                     // Even without exclusions, a sync can replace a hidden match without changing the total.
                     count = 0;
@@ -538,14 +538,14 @@ export function useTableSelection<Value extends TableListable>(
             return;
         }
         if (table.totalFilteredCount === 0) {
-            resolvedIds = new Set();
+            resolvedIds = { ids: new Set(), verified: false };
             return;
         }
         const cached = table.objectFetcher.getCachedSelectionIds?.(table.loadSignal);
         if (cached && cached.size === table.totalFilteredCount) {
-            resolvedIds = cached;
+            resolvedIds = { ids: cached, verified: false };
         } else if (exclusionPage && values.value.length === table.totalFilteredCount) {
-            resolvedIds = new Set(values.value.map(row => row.id));
+            resolvedIds = { ids: new Set(values.value.map(row => row.id)), verified: false };
         } else if (!exclusionPage) {
             awaitingSelectionPage = true;
         }
@@ -730,7 +730,7 @@ export function useTableSelection<Value extends TableListable>(
                     if (!markedRowsAreSelected.value && revision === selectionRevision && !staleExclusions.value) {
                         // Keep known exclusions too. Rechecking a box can restore one of them
                         // without extending the selection to orders added by a later sync.
-                        resolvedIds = new Set([...ids, ...customMarkedRows.map(row => row.id)]);
+                        resolvedIds = { ids: new Set([...ids, ...customMarkedRows.map(row => row.id)]), verified: true };
                     }
                 },
                 onStaleSelection: () => {
@@ -1170,8 +1170,8 @@ export function useTableSelection<Value extends TableListable>(
 
     function setInvisibleSelectionValue(value: Value, selected: boolean, range = false) {
         selectionRevision++;
-        // Changing a visible checkbox must not cancel the pending check of hidden matches.
-        if (!countController.value && !selected) {
+        // Exclusions change which of the verified matches are selected, not the matches themselves.
+        if (!countController.value && !selected && !resolvedIds?.verified) {
             resolvedIds = undefined;
         }
         pendingMenu?.abort();

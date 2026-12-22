@@ -153,7 +153,7 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                     }
                     selection.invalidateQuery?.(true);
                 }
-                if (orderChanged || (cached && this.allowAutoSelectAll)) {
+                if (orderChanged || cached) {
                     // A replacement ticket can refer to a new cart item. Keep the original IDs and order.
                     const refreshed: PrivateOrderWithTickets[] = [];
                     await webshopManager.streamOrdersWithPatchedTickets({
