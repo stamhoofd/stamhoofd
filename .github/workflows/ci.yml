@@ -584,7 +584,7 @@ jobs:
                   path: ~/.cache/ms-playwright
                   key: playwright-v2-${{ runner.os }}-${{ runner.arch }}-chromium-with-shell-${{ steps.playwright-version.outputs.version }}
             - name: Install Playwright Browsers
-              run: pnpm --dir tests/playwright exec playwright install --with-deps chromium
+              run: pnpm --dir tests/playwright exec playwright install chromium
             - name: Download shared build output
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
@@ -592,11 +592,72 @@ jobs:
             - name: Run frontend shared tests
               run: pnpm exec turbo run test --filter='./frontend/shared/*' --filter='./packages/browser/*' --concurrency=1 --env-mode=loose --output-logs=errors-only -- --run --bail=1 --silent=passed-only --reporter=dot
 
+    # Compiles everything the Playwright shards share, and divides the test files over them. Does not wait
+    # for the shared build, because Turbo restores most of it from the cache.
+    job_build_playwright:
+        name: 'Build Playwright tests'
+        timeout-minutes: 20
+        runs-on: ubuntu-latest
+        needs: [job_setup]
+        if: needs.job_setup.outputs.in_stack_range == 'true' && needs.job_setup.outputs.rerun_playwright == 'true'
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            - uses: ./.github/actions/setup
+            - name: Restore API Turbo tasks
+              id: api-cache
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .turbo/cache
+                  key: turbo-api-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-${{ github.job }}-${{ github.sha }}-${{ github.run_attempt }}
+                  restore-keys: |
+                      turbo-api-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-
+                      turbo-shared-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-
+            - name: Build API and shared packages
+              run: >-
+                  pnpm exec turbo run build --output-logs=errors-only
+                  --filter=@stamhoofd/backend --filter='./shared/*' --filter='./backend/shared/*'
+                  --filter='./packages/common/*' --filter='./packages/node/*' --filter='./packages/browser/*'
+            - name: Save API Turbo tasks
+              if: steps.api-cache.outputs.cache-hit != 'true'
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .turbo/cache
+                  key: ${{ steps.api-cache.outputs.cache-primary-key }}
+            - name: Build frontends and tests
+              run: |
+                  pnpm exec turbo run build:playwright --filter=@stamhoofd/web-app --filter=@stamhoofd/webshop --output-logs=errors-only &
+                  frontends=$!
+                  pnpm --dir backend/app/api exec tsc --build tsconfig.test.build.json
+                  pnpm --dir tests/playwright run build
+                  wait "$frontends"
+            - name: Restore test durations
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .cache/playwright-timings.json
+                  key: playwright-timings-v1-${{ github.run_id }}-${{ github.run_attempt }}
+                  restore-keys: playwright-timings-v1-
+            - name: Divide the tests over the shards
+              run: >-
+                  node shared/cli/bin/ci-playwright-shards.mjs plan
+                  tests/playwright/src/tests .cache/playwright-timings.json 6 tests/playwright/dist/shards.json
+                  ${{ needs.job_setup.outputs.extra_only == 'true' && '@extra' || '' }}
+            - name: Upload Playwright build output
+              uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+              with:
+                  name: playwright-dist
+                  retention-days: 1
+                  if-no-files-found: error
+                  path: |
+                      backend/app/api/dist
+                      frontend/app/web-app/dist-playwright
+                      frontend/app/webshop/dist-playwright
+                      tests/playwright/dist
+
     job_test_playwright_shards:
         name: 'Playwright Tests (shard ${{ matrix.shard }}/${{ strategy.job-total }})'
         timeout-minutes: 60
         runs-on: ubuntu-latest
-        needs: [job_setup, job_build_shared]
+        needs: [job_setup, job_build_shared, job_build_playwright]
         if: needs.job_setup.outputs.in_stack_range == 'true' && needs.job_setup.outputs.rerun_playwright == 'true'
         strategy:
             fail-fast: false
@@ -614,15 +675,17 @@ jobs:
               id: mysql
               run: node shared/cli/bin/ci-mysql.mjs start
             - uses: ./.github/actions/setup
-            - name: Restore API Turbo tasks
-              id: api-cache
-              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+            - name: Download shared build output
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
-                  path: .turbo/cache
-                  key: turbo-api-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-${{ github.job }}-${{ github.sha }}-${{ github.run_attempt }}
-                  restore-keys: |
-                      turbo-api-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-
-                      turbo-shared-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.nvmrc') }}-
+                  name: shared-dist
+            - name: Download Playwright build output
+              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+              with:
+                  name: playwright-dist
+            - name: Select the tests of this shard
+              id: tests
+              run: node shared/cli/bin/ci-playwright-shards.mjs shard tests/playwright/dist/shards.json ${{ matrix.shard }}/${{ strategy.job-total }}
             - name: Restore CoreDNS cache
               id: cache-coredns
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -683,7 +746,7 @@ jobs:
                     echo "✅ DNS check passed!"
             # Now Caddy certificates are trusted by the system. Now we need to add it to Chromium as well.
             - name: Install libnss3-tools
-              run: sudo apt-get update && sudo apt-get install -y libnss3-tools
+              run: command -v certutil || (sudo apt-get update && sudo apt-get install -y libnss3-tools)
             - name: Determine Playwright version
               id: playwright-version
               run: |
@@ -693,10 +756,26 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cache/ms-playwright
-                  key: playwright-v2-${{ runner.os }}-${{ runner.arch }}-chromium-no-shell-webkit-${{ steps.playwright-version.outputs.version }}
-            # WebKit runs the phone tests (*.phone.spec.ts), see playwright.config.ts
+                  key: playwright-v2-${{ runner.os }}-${{ runner.arch }}-chromium-no-shell${{ steps.tests.outputs.webkit == 'true' && '-webkit' || '' }}-${{ steps.playwright-version.outputs.version }}
+            # WebKit runs the phone tests (*.phone.spec.ts), which are all in one shard. It needs 140 MB of system
+            # packages. Keep them between runs: the Ubuntu mirror sometimes takes more than 10 minutes.
+            - name: Keep downloaded system packages
+              id: system-packages
+              if: steps.tests.outputs.webkit == 'true'
+              run: |
+                  mkdir -p "$HOME/.cache/webkit-packages/partial"
+                  printf 'Dir::Cache::archives "%s";\nAPT::Keep-Downloaded-Packages "true";\n' "$HOME/.cache/webkit-packages" |
+                      sudo tee /etc/apt/apt.conf.d/99webkit-packages
+                  echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+            - name: Cache WebKit system packages
+              if: steps.tests.outputs.webkit == 'true'
+              uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: ~/.cache/webkit-packages/*.deb
+                  key: webkit-packages-v1-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}-${{ steps.system-packages.outputs.image }}
+                  restore-keys: webkit-packages-v1-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}-
             - name: Install Playwright Browsers
-              run: pnpm --dir tests/playwright exec playwright install --with-deps --no-shell chromium webkit
+              run: pnpm --dir tests/playwright exec playwright install --no-shell ${{ steps.tests.outputs.webkit == 'true' && '--with-deps chromium webkit' || 'chromium' }}
             - name: Cache Caddy
               id: caddy-cache
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -737,24 +816,18 @@ jobs:
             # Keep the tag in sync with keycloakImage in shared/cli/src/config/shared-service-config.ts.
             - name: Pull SSO server image
               run: docker pull quay.io/keycloak/keycloak:26.0.7
-            - name: Download shared build output
-              uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-              with:
-                  name: shared-dist
-            - name: Build API
-              run: pnpm exec turbo run build --filter=@stamhoofd/backend --output-logs=errors-only
-            - name: Save API Turbo tasks
-              if: matrix.shard == 1 && steps.api-cache.outputs.cache-hit != 'true'
-              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-              with:
-                  path: .turbo/cache
-                  key: ${{ steps.api-cache.outputs.cache-primary-key }}
-            - name: Compile API test helpers
-              run: pnpm --dir backend/app/api exec tsc --build tsconfig.test.build.json
             - name: Wait for MySQL
               run: node shared/cli/bin/ci-mysql.mjs wait
             - name: Run Playwright tests
-              run: pnpm --dir tests/playwright run ${{ needs.job_setup.outputs.extra_only == 'true' && 'test:extra' || 'test' }} --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+              env:
+                  PLAYWRIGHT_INCLUDE_EXTRA: ${{ needs.job_setup.outputs.extra_only == 'true' && '1' || '' }}
+                  # Without --shard, every shard would give its report the same name.
+                  PLAYWRIGHT_BLOB_OUTPUT_NAME: report-${{ matrix.shard }}.zip
+                  STAMHOOFD_SKIP_FRONTEND_BUILD: 'true'
+              run: >-
+                  pnpm --dir tests/playwright run test:compiled
+                  ${{ needs.job_setup.outputs.extra_only == 'true' && '--grep @extra' || '' }}
+                  ${{ steps.tests.outputs.files }}
             - name: Restore runner DNS
               if: always()
               run: |
@@ -792,21 +865,24 @@ jobs:
     job_test_playwright:
         name: 'Playwright Tests'
         runs-on: ubuntu-latest
-        needs: [job_setup, job_test_playwright_shards]
+        needs: [job_setup, job_build_playwright, job_test_playwright_shards]
         if: >-
             !cancelled() &&
             needs.job_setup.outputs.in_stack_range == 'true' &&
             needs.job_setup.outputs.rerun_playwright == 'true' &&
-            needs.job_test_playwright_shards.result != 'skipped'
+            (needs.job_build_playwright.result != 'success' || needs.job_test_playwright_shards.result != 'skipped')
         permissions:
             contents: read
             pull-requests: write
         env:
             SPACES_CI_BUCKET: stamhoofd-ci-traces
             SPACES_CI_REGION: ams3
+            # Merging needs all dependencies, and nobody reads the report of a green run.
+            MERGE_REPORTS: ${{ needs.job_test_playwright_shards.result != 'success' && needs.job_test_playwright_shards.result != 'skipped' }}
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             - uses: ./.github/actions/setup
+              if: env.MERGE_REPORTS == 'true'
             - name: Download Playwright blob reports
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
@@ -814,16 +890,16 @@ jobs:
                   path: tests/playwright/blob-report
                   merge-multiple: true
             - name: Download Playwright failure artifacts
-              if: ${{ !cancelled() && needs.job_test_playwright_shards.result != 'success' }}
+              if: ${{ !cancelled() && env.MERGE_REPORTS == 'true' }}
               uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
               with:
                   pattern: playwright-traces-${{ github.run_attempt }}-*
                   path: tests/playwright/test-results
             - name: Merge Playwright reports
-              if: ${{ !cancelled() }}
+              if: ${{ !cancelled() && env.MERGE_REPORTS == 'true' }}
               run: pnpm --dir tests/playwright run merge-reports
             - name: Upload combined Playwright report
-              if: ${{ !cancelled() }}
+              if: ${{ !cancelled() && env.MERGE_REPORTS == 'true' }}
               uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
               with:
                   name: playwright-traces
@@ -846,6 +922,29 @@ jobs:
                       echo "Expected 6 shard reports, found $count"
                       exit 1
                   fi
+            # The next runs use these durations to divide the tests. They still work without them, only less evenly.
+            - name: Restore test durations
+              if: needs.job_setup.outputs.extra_only != 'true'
+              continue-on-error: true
+              uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .cache/playwright-timings.json
+                  key: playwright-timings-v1-${{ github.run_id }}-${{ github.run_attempt }}
+                  restore-keys: playwright-timings-v1-
+            - name: Measure test durations
+              id: timings
+              if: needs.job_setup.outputs.extra_only != 'true'
+              continue-on-error: true
+              run: >-
+                  node shared/cli/bin/ci-playwright-shards.mjs timings
+                  tests/playwright/blob-report tests/playwright/src/tests .cache/playwright-timings.json
+            - name: Save test durations
+              if: steps.timings.outcome == 'success'
+              continue-on-error: true
+              uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              with:
+                  path: .cache/playwright-timings.json
+                  key: playwright-timings-v1-${{ github.run_id }}-${{ github.run_attempt }}
             - name: Publish traces to Spaces & build notifications
               id: publish_traces
               if: failure()
