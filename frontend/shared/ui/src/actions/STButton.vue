@@ -1,34 +1,45 @@
 <template>
-    <component
-        :is="href === undefined ? 'button' : 'a'"
-        class="button st-button"
-        :class="classes"
-        :type="href === undefined ? type : undefined"
-        :href="href !== undefined && !disabled ? href : undefined"
-        :disabled="href === undefined ? disabled : undefined"
-        :aria-disabled="href !== undefined && disabled ? 'true' : undefined"
-        :role="href !== undefined && disabled ? 'link' : undefined"
-        :aria-busy="loading ? 'true' : undefined"
-        :aria-label="label || undefined"
-        :data-size="size"
-        :data-touch-area="touchAreaStyle ? '' : undefined"
-        :style="touchAreaStyle"
-        @click="onClick"
-    >
-        <template v-if="variant !== 'icon'">
-            <STIcon v-if="icon" :name="icon" :size="iconSize" />
-            <span v-if="$slots.default"><slot /></span>
-        </template>
-        <span v-if="loading" class="st-button-spinner">
-            <STSpinner />
-        </span>
+    <component :is="wrapper" v-bind="wrapperProps">
+        <component
+            :is="href === undefined ? 'button' : 'a'"
+            class="button st-button"
+            v-bind="$attrs"
+            :class="classes"
+            :type="href === undefined ? type : undefined"
+            :href="href !== undefined && !inactive ? href : undefined"
+            :disabled="href === undefined ? inactive : undefined"
+            :aria-disabled="href !== undefined && inactive ? 'true' : undefined"
+            :role="href !== undefined && inactive ? 'link' : undefined"
+            :aria-busy="loading ? 'true' : undefined"
+            :aria-label="label || undefined"
+            :data-size="size"
+            :data-touch-area="touchAreaStyle ? '' : undefined"
+            :style="touchAreaStyle"
+            @click="onClick"
+        >
+            <template v-if="variant !== 'icon'">
+                <STIcon v-if="icon" :name="icon" :size="iconSize" />
+                <span v-if="$slots.default"><slot /></span>
+                <slot name="trailing" />
+            </template>
+            <span v-if="loading" class="st-button-spinner">
+                <STSpinner />
+            </span>
+        </component>
     </component>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import type { FunctionalComponent } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import STProgressOutline from '../feedback/STProgressOutline.vue';
 import STSpinner from '../feedback/STSpinner.vue';
 import STIcon from '../typography/STIcon.vue';
+import { isWaiting } from './isWaiting';
+
+defineOptions({
+    inheritAttrs: false,
+});
 
 const props = withDefaults(defineProps<{
     /**
@@ -62,6 +73,15 @@ const props = withDefaults(defineProps<{
      * Assumes the plain icon button, whose size is the size of its icon.
      */
     touchArea?: { top?: number; right?: number; bottom?: number; left?: number };
+    /**
+     * Time (`Date.now()` plus a wait) until which the button stays disabled, with an outline that fills up.
+     * For an action that cannot be undone, so the user does not confirm it by reflex.
+     *
+     * The view that owns the action sets it, e.g. when it opens a dialog, and passes the same time to every
+     * button of that action. The button only blocks its own click: check `isWaiting(availableAt)` in the
+     * handler as well when the action also starts from a shortcut or a form submit.
+     */
+    availableAt?: number;
 }>(), {
     variant: 'secondary',
     size: 'medium',
@@ -72,16 +92,74 @@ const props = withDefaults(defineProps<{
     loading: false,
     type: 'button',
     href: undefined,
+    availableAt: undefined,
 });
 
 defineSlots<{
     /** The text of the button. Not shown for icon buttons. */
     default?: () => unknown;
+    /** A trailing icon or badge beside the label. */
+    trailing?: () => unknown;
 }>();
 
 const emit = defineEmits<{
     click: [event: MouseEvent];
 }>();
+
+// Below this the outline would only flash, so the button waits without it
+const MIN_ANIMATED_WAIT = 100;
+
+const now = ref(Date.now());
+// The outline fills up from the moment the button gets the time, so a button that appears later starts empty
+const since = ref(now.value);
+const outlined = ref(false);
+let frame: number | undefined;
+
+function tick() {
+    now.value = Date.now();
+    frame = isWaiting(props.availableAt, now.value) ? requestAnimationFrame(tick) : undefined;
+}
+
+watch(() => props.availableAt, (availableAt) => {
+    now.value = Date.now();
+    since.value = now.value;
+    if (availableAt === undefined || availableAt <= now.value) {
+        return;
+    }
+    // The outline stays once it was shown: removing it would mount the button again and lose the focus
+    if (availableAt - now.value >= MIN_ANIMATED_WAIT) {
+        outlined.value = true;
+    }
+    if (frame === undefined) {
+        frame = requestAnimationFrame(tick);
+    }
+}, { immediate: true });
+
+onBeforeUnmount(() => {
+    if (frame !== undefined) {
+        cancelAnimationFrame(frame);
+    }
+});
+
+const waiting = computed(() => isWaiting(props.availableAt, now.value));
+
+const progress = computed(() => {
+    if (!waiting.value || props.availableAt === undefined || props.availableAt - since.value < MIN_ANIMATED_WAIT) {
+        return 100;
+    }
+    const elapsed = Math.min(1, Math.max(0, (now.value - since.value) / (props.availableAt - since.value)));
+    // Ease out
+    return (1 - Math.pow(1 - elapsed, 3)) * 100;
+});
+
+const inactive = computed(() => props.disabled || waiting.value);
+
+// Without an outline the button stays the root element, so a parent can focus it through `$el` and style it
+const WithoutOutline: FunctionalComponent = (_, { slots }) => slots.default?.()[0];
+const wrapper = computed(() => outlined.value ? STProgressOutline : WithoutOutline);
+const wrapperProps = computed(() => outlined.value
+    ? { 'progress': progress.value, 'radius': 13, 'class': 'st-button-delay', 'data-variant': props.variant, 'data-width': props.width }
+    : {});
 
 // The classes of @stamhoofd/scss, so existing styles keep working
 const variantClasses = {
@@ -99,7 +177,7 @@ const classes = computed(() => [
     {
         small: props.size === 'small',
         full: props.width === 'full',
-        disabled: props.disabled && props.href !== undefined,
+        disabled: inactive.value && props.href !== undefined,
     },
 ]);
 
@@ -142,7 +220,7 @@ const touchAreaStyle = computed(() => {
 });
 
 function onClick(event: MouseEvent) {
-    if (props.disabled || props.loading) {
+    if (inactive.value || props.loading) {
         event.preventDefault();
         return;
     }
@@ -194,6 +272,33 @@ function onClick(event: MouseEvent) {
 
     &[data-size='large'] {
         height: 40px;
+    }
+}
+
+// The colors of a disabled button
+.st-button-delay {
+    display: inline-flex;
+    // The toolbar can stretch a single action, including its outline.
+    flex-grow: var(--st-toolbar-action-grow, 0);
+    width: var(--st-toolbar-action-width, auto);
+    color: $color-gray-2;
+
+    // The button fills the outline when a parent stretches it, e.g. in a column of buttons
+    > .st-button {
+        flex-grow: 1;
+    }
+
+    &[data-width='full'] {
+        display: flex;
+        width: 100%;
+    }
+
+    &[data-variant='destructive'] {
+        color: $color-error;
+
+        :deep(.progress-outline-svg > rect.bar) {
+            opacity: 0.4;
+        }
     }
 }
 

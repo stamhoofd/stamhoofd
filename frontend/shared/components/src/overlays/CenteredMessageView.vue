@@ -22,19 +22,22 @@
                 </Checkbox>
             </div>
 
-            <div class="buttons" :class="{'single-button': centeredMessage.buttons.length === 1, 'multiple-buttons': centeredMessage.buttons.length > 2}">
-                <LoadingButton v-for="(button, index) in centeredMessage.buttons" :key="index" :loading="button.loading">
-                    <ProgressOutline :progress="getProgress(button)" :radius="13" class="button-progress-outline" :class="button.type">
-                        <a v-if="button.href" ref="buttons" :href="isDisabled(button) ? undefined : button.href" class="button full" :class="[button.type, { disabled: isDisabled(button) }]" data-testid="centered-message-button" @click="onClickButton(button)">
-                            <span v-if="button.icon" class="icon" :class="button.icon" />
-                            <span>{{ button.text }}</span>
-                        </a>
-                        <button v-else ref="buttons" class="button full wrap" :class="button.type" type="button" :tabindex="0" data-testid="centered-message-button" :disabled="isDisabled(button)" @click="onClickButton(button)">
-                            <span v-if="button.icon" class="icon" :class="button.icon" />
-                            <span>{{ button.text }}</span>
-                        </button>
-                    </ProgressOutline>
-                </LoadingButton>
+            <div ref="buttons" class="buttons" :class="{'single-button': centeredMessage.buttons.length === 1, 'multiple-buttons': centeredMessage.buttons.length > 2}">
+                <STButton
+                    v-for="(button, index) in centeredMessage.buttons"
+                    :key="index"
+                    :variant="button.type === 'secundary' ? 'secondary' : button.type"
+                    :href="button.href"
+                    :icon="button.icon ?? undefined"
+                    :disabled="isDisabled(button)"
+                    :loading="button.loading"
+                    :available-at="button.requireAcceptCheckbox && !isChecked ? undefined : button.availableAt"
+                    class="wrap"
+                    data-testid="centered-message-button"
+                    @click="onClickButton(button)"
+                >
+                    {{ button.text }}
+                </STButton>
             </div>
         </div>
     </form>
@@ -43,14 +46,13 @@
 <script lang="ts" setup>
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { usePop } from '@stamhoofd/browser-navigation';
-
+import { isWaiting } from '@stamhoofd/ui/actions/isWaiting';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
-import LoadingButton from '../navigation/LoadingButton.vue';
-import ProgressOutline from '../ProgressOutline.vue';
 import Spinner from '../Spinner.vue';
 import type { CenteredMessage, CenteredMessageButton } from './CenteredMessage';
-import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, useTemplateRef } from 'vue';
 import { useErrors } from '../errors/useErrors';
 
 const props = defineProps<{
@@ -59,54 +61,17 @@ const props = defineProps<{
 const isClosing = ref(false);
 const errors = useErrors();
 const pop = usePop();
-const buttonsRef = useTemplateRef<HTMLButtonElement[] | HTMLButtonElement | null>('buttons');
+const buttonsRef = useTemplateRef<HTMLDivElement>('buttons');
 const isChecked = ref(false);
-const now = ref(Date.now());
-let animationFrame: number | null = null;
+let focusTimer: number;
 
-function tick() {
-    now.value = Date.now();
-    if (props.centeredMessage.buttons.some(b => b.availableAt && b.availableAt > now.value)) {
-        animationFrame = requestAnimationFrame(tick);
-    } else {
-        animationFrame = null;
-    }
+function isDisabled(button: CenteredMessageButton) {
+    return isClosing.value || button.disabled || (button.requireAcceptCheckbox && !isChecked.value);
 }
-
-const outlineShownSince = new Map<CenteredMessageButton, number>();
-const catchUpDuration = 400;
-
-function easeOut(t: number) {
-    return 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
-}
-
-function getProgress(button: CenteredMessageButton) {
-    if (!button.availableAt || !button.availabilityDelay || (button.requireAcceptCheckbox && !isChecked.value)) {
-        outlineShownSince.delete(button);
-        return 100;
-    }
-    let shownSince = outlineShownSince.get(button);
-    if (shownSince === undefined) {
-        shownSince = now.value;
-        outlineShownSince.set(button, shownSince);
-    }
-    const progress = easeOut(1 - (button.availableAt - now.value) / button.availabilityDelay);
-
-    // When the outline appears mid-delay, ramp up from 0 to the real progress instead of jumping
-    const catchUp = easeOut((now.value - shownSince) / Math.min(catchUpDuration, button.availableAt - shownSince));
-    return progress * catchUp * 100;
-}
-
-watch(() => props.centeredMessage.buttons.map(b => b.availableAt), () => {
-    if (animationFrame === null) {
-        tick();
-    }
-}, { immediate: true });
 
 onBeforeUnmount(() => {
-    if (animationFrame !== null) {
-        cancelAnimationFrame(animationFrame);
-    }
+    clearTimeout(focusTimer);
+    document.removeEventListener('keydown', onKey);
 });
 
 onMounted(() => {
@@ -117,7 +82,7 @@ onMounted(() => {
     if (document.activeElement && (document.activeElement as any).blur) {
         (document.activeElement as any).blur();
     }
-    setTimeout(() => {
+    focusTimer = window.setTimeout(() => {
         focusNextButton();
     }, 200);
 });
@@ -130,18 +95,8 @@ function onClickOutside() {
     dismiss();
 }
 
-function isDisabled(button: CenteredMessageButton) {
-    return button.disabled || (button.requireAcceptCheckbox && !isChecked.value);
-}
-
 async function onClickButton(button: CenteredMessageButton) {
-    if (isClosing.value) {
-        return;
-    }
-    if (isDisabled(button)) {
-        return;
-    }
-    if (button.loading) {
+    if (isDisabled(button) || button.loading || isWaiting(button.availableAt)) {
         return;
     }
     if (button.action) {
@@ -185,16 +140,7 @@ onDeactivated(() => {
 });
 
 function getButtons() {
-    let buttons = buttonsRef.value;
-
-    if (!buttons) {
-        return [];
-    }
-
-    if (!Array.isArray(buttons)) {
-        buttons = [buttons];
-    }
-    return buttons;
+    return Array.from(buttonsRef.value?.querySelectorAll<HTMLElement>('button, a') ?? []);
 }
 
 function focusNextButton() {
@@ -204,10 +150,10 @@ function focusNextButton() {
     }
 
     // Find first focused button and select the next one or first one if it is the last one
-    let focusedButton = buttons.findIndex((b: any) => b === document.activeElement);
+    let focusedButton = buttons.findIndex(b => b === document.activeElement);
 
     if (focusedButton === -1) {
-        focusedButton = buttons.findIndex((b: any) => b.classList.contains('focus-visible'));
+        focusedButton = buttons.findIndex(b => b.classList.contains('focus-visible'));
     }
 
     let button = buttons[0];
@@ -258,7 +204,7 @@ function onKey(event: KeyboardEvent) {
     }
 
     if (key === 'Enter' || key === 13) {
-        const focusedButton = getButtons().find((b: any) => b === document.activeElement);
+        const focusedButton = getButtons().find(b => b === document.activeElement);
         if (focusedButton) {
             // Browser default
             return;
@@ -306,21 +252,6 @@ function onKey(event: KeyboardEvent) {
 
     .checkbox-container {
         padding-top: 15px;
-    }
-
-    // Matches the colors of a disabled button
-    .button-progress-outline {
-        &.primary, &.secundary {
-            color: $color-gray-2;
-        }
-
-        &.destructive {
-            color: $color-error;
-
-            .progress-outline-svg > rect.bar {
-                opacity: 0.4;
-            }
-        }
     }
 
     &.few-buttons {
@@ -385,10 +316,6 @@ function onKey(event: KeyboardEvent) {
     > img.center, > .icon.center {
         display: block;
         margin: 0 auto;
-    }
-
-    > .loading-button {
-        display: block;
     }
 
     > h1 {

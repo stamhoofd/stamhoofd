@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { ref } from 'vue';
 import STButton from './STButton.vue';
 
 const variants = ['primary', 'secondary', 'destructive', 'outline', 'text'] as const;
@@ -118,6 +119,13 @@ export const FullWidth: Story = {
     }),
 };
 
+export const TrailingContent: Story = {
+    render: () => ({
+        components: { STButton },
+        template: '<STButton variant="primary">Verder<template #trailing><span class="bubble">3</span></template></STButton>',
+    }),
+};
+
 export const Link: Story = {
     render: () => ({
         components: { STButton },
@@ -126,6 +134,31 @@ export const Link: Story = {
                 <STButton variant="primary" href="https://www.stamhoofd.be" target="_blank">Website</STButton>
                 <STButton variant="text" icon="external" href="https://www.stamhoofd.be" target="_blank">Documentatie</STButton>
                 <STButton variant="text" href="https://www.stamhoofd.be" disabled>Uitgeschakeld</STButton>
+            </div>`,
+    }),
+};
+
+/**
+ * The button is disabled until `availableAt`, with an outline that fills up. Buttons with the same time become
+ * available together. A wait below 100 ms shows no outline.
+ */
+export const AvailableAt: Story = {
+    name: 'Available at a time',
+    render: () => ({
+        components: { STButton },
+        setup: () => {
+            const availableAt = ref(Date.now() + 2000);
+            return { availableAt, restart: () => availableAt.value = Date.now() + 2000 };
+        },
+        template: `
+            <div style="display: flex; flex-direction: column; gap: 20px; align-items: flex-start; max-width: 320px;">
+                <STButton variant="text" icon="retry" @click="restart">Opnieuw</STButton>
+                <div style="display: flex; gap: 15px; align-items: center; flex-wrap: wrap;">
+                    <STButton variant="destructive" :available-at="availableAt">Verwijderen</STButton>
+                    <STButton variant="primary" :available-at="availableAt">Bevestigen</STButton>
+                    <STButton variant="secondary" :available-at="availableAt">Doorgaan</STButton>
+                </div>
+                <STButton variant="destructive" width="full" icon="trash" :available-at="availableAt + 2000">Definitief verwijderen</STButton>
             </div>`,
     }),
 };

@@ -7,7 +7,7 @@ type CenteredMessageCheckbox = {
     text: string;
 };
 
-type ConfirmOptions = { title: string; confirmText: string; description?: string; cancelText?: string; destructive?: boolean; requireCheckbox?: string; availabilityDelay?: number };
+type ConfirmOptions = { title: string; confirmText: string; description?: string; cancelText?: string; destructive?: boolean; requireCheckbox?: string; availableAt?: number; availabilityDelay?: number };
 
 export class CenteredMessageButton {
     text: string;
@@ -17,8 +17,6 @@ export class CenteredMessageButton {
     icon: string | null = null;
     loading = false;
     disabled = false;
-    /** Set while the button is temporarily disabled by an availability delay */
-    availabilityDelay?: number;
     availableAt?: number;
     /**
      * If true, the button will only be enabled if the checkbox is checked.
@@ -138,6 +136,7 @@ export class CenteredMessage {
                     text: options.confirmText,
                     type: (options.destructive ?? true) ? 'destructive' : 'primary',
                     value: true,
+                    availableAt: options.availableAt,
                     availabilityDelay: options.availabilityDelay,
                     requireAcceptCheckbox: options.requireCheckbox !== undefined,
                 },
@@ -163,6 +162,7 @@ export class CenteredMessage {
             value: string | boolean | null;
             type?: 'destructive' | 'primary' | 'secundary';
             icon?: string;
+            availableAt?: number;
             availabilityDelay?: number;
             requireAcceptCheckbox?: boolean;
         }[],
@@ -183,7 +183,6 @@ export class CenteredMessage {
                     },
                     type: data.type as any ?? 'primary',
                     icon: data.icon ?? undefined,
-                    disabled: data.availabilityDelay ? true : false,
                     requireAcceptCheckbox: data.requireAcceptCheckbox,
                 });
                 // Make it reactive, otherwise we cannot alter the loading state here
@@ -192,15 +191,11 @@ export class CenteredMessage {
                     button,
                 );
 
-                if (data.availabilityDelay) {
-                    const delay = data.availabilityDelay + 300; // 300 ms for delay presenting the message
-                    button.availabilityDelay = delay;
-                    button.availableAt = Date.now() + delay;
-                    setTimeout(() => {
-                        button.disabled = false;
-                        button.availabilityDelay = undefined;
-                        button.availableAt = undefined;
-                    }, delay);
+                if (data.availableAt !== undefined) {
+                    button.availableAt = data.availableAt;
+                } else if (data.availabilityDelay) {
+                    // Allow for the presentation animation before the wait starts.
+                    button.availableAt = Date.now() + 300 + data.availabilityDelay;
                 }
             }
 
