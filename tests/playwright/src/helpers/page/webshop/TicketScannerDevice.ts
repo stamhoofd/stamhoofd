@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, BrowserContextOptions, Locator, Page, Route } from '@playwright/test';
+import type { Browser, BrowserContext, BrowserContextOptions, Page, Route } from '@playwright/test';
 import { devices, expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { Organization, Ticket, User, Webshop } from '@stamhoofd/models';
@@ -7,6 +7,7 @@ import { CaddyConfigHelper } from '../../../setup/helpers/CaddyConfigHelper.js';
 import { installFakeCamera, showQRCodeToCamera } from '../../fakeCamera.js';
 import { WorkerData } from '../../worker/WorkerData.js';
 import { DashboardPage, DashboardTab } from '../DashboardPage.js';
+import { clickEvenIfCoveredByToast, dismissToasts } from '../Toasts.js';
 
 export type OfflineStoreName = 'settings' | 'tickets' | 'ticketPatches' | 'orders';
 
@@ -143,7 +144,8 @@ export class TicketScannerDevice {
 
     async closeAlreadyScanned() {
         const view = this.page.getByTestId('ticket-already-scanned-view');
-        await view.getByRole('button', { name: $t('%Vz') }).click();
+        // Exact: the back button in the navigation bar has the same text on some platforms, next to its icon
+        await view.getByRole('button', { name: $t('%Vz'), exact: true }).click();
         await expect(view).toBeHidden();
     }
 
@@ -152,6 +154,8 @@ export class TicketScannerDevice {
      */
     async expectRejected(value: string, message: string) {
         await this.dismissToasts();
+        // Otherwise the same message of the previous code could still be visible
+        await expect(this.page.locator('.toast-view').filter({ hasText: message })).toHaveCount(0);
         await this.showToCamera(value);
         await expect(this.page.locator('.toast-view').filter({ hasText: message }).first()).toBeVisible();
         await this.showToCamera(null);
@@ -290,24 +294,4 @@ export async function readOfflineDatabase(page: Page, webshopId: string, storeNa
 
 export async function hasCompletedTicketSync(page: Page, webshopId: string): Promise<boolean> {
     return await readOfflineDatabase(page, webshopId, 'settings', 'ticketsSyncCompleted') === true;
-}
-
-async function dismissToasts(page: Page) {
-    const items = page.locator('.toast-view');
-    const count = await items.count();
-    for (let i = 0; i < count; i++) {
-        await items.nth(i).click().catch(() => {
-            // Already gone
-        });
-    }
-}
-
-export async function clickEvenIfCoveredByToast(page: Page, element: Locator) {
-    await expect(element).toBeAttached();
-    try {
-        await element.click({ timeout: 3_000 });
-    } catch (e) {
-        await dismissToasts(page);
-        await element.click();
-    }
 }

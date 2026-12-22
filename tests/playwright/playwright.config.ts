@@ -76,6 +76,10 @@ export default defineConfig({
             use: {
                 ...devices['Desktop Chrome'],
                 channel: 'chromium',
+                // Clicks wait until an element stops moving, so sliding views and popups make up a large part of the test time.
+                // *.phone.spec.ts keep them, a test can turn them on again with page.emulateMedia, and the weekly run in CI
+                // keeps them everywhere. Also applies to contexts created with browser.newContext().
+                reducedMotion: process.env.PLAYWRIGHT_ANIMATIONS ? 'no-preference' : 'reduce',
             },
         },
         // Phone tests (*.phone.spec.ts) run in the engines of iOS Safari and Chrome on Android, with touch

@@ -14,6 +14,7 @@ import emptyLocalesPlugin from './emptyLocalesPlugin.ts';
 import { exceptionArtifacts } from './exceptionArtifacts.ts';
 import svgNamespacePlugin from './svgNamespacePlugin.ts';
 import { movedComponentPlugin } from './movedComponentPlugin.ts';
+import { reducedMotionPlugin } from './reducedMotionPlugin.ts';
 import { getVendorChunkName } from './vendorChunkName.ts';
 
 // https://vitejs.dev/config/
@@ -115,6 +116,7 @@ export async function buildConfig(options: { name: FrontendApp.WebApp | Frontend
             }),
             options.name === FrontendApp.Calculator ? emptyLocalesPlugin() : null,
             movedComponentPlugin(),
+            isPlaywrightBuild ? reducedMotionPlugin() : null,
             vue({
                 template: {
                     compilerOptions: {

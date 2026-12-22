@@ -303,7 +303,7 @@ test.describe('Onboarding', () => {
         });
 
         test('retries the original referral after a temporary lookup failure', async ({ page }) => {
-            const referrer = await (new OrganizationFactory({ name: 'referrer' })).create();
+            const referrer = await (new OrganizationFactory({ name: 'referrer-retry' })).create();
             const { code } = await (new RegisterCodeFactory({ organization: referrer })).create();
             const lookup = `**/register-code/${code.toUpperCase()}`;
             await page.route(lookup, route => route.fulfill({

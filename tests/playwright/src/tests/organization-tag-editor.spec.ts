@@ -89,6 +89,8 @@ test.describe('Organization tag editor @organization-tag-editor', () => {
     });
 
     test('keeps unsaved child changes when closing is cancelled and discards them on confirmation', async ({ page }) => {
+        // Keep a test of popups that are closed and clicked right away with their animations
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
         await openTags(page);
         await editor(page).getByRole('heading', { name: 'Parent tag', exact: true }).click();
         await editor(page).getByRole('heading', { name: 'Existing child', exact: true }).click();

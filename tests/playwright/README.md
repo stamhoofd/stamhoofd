@@ -24,6 +24,13 @@ On environment problems such as DNS failures, SSL errors, or blank pages, stop a
 
 In CI, `shared/cli/bin/ci-mysql.mjs` starts pulling and provisioning the pinned MySQL image immediately after checkout, alongside dependency installation and app setup. The workflow waits for an authenticated TCP query before running Playwright. The GitHub-hosted runner is discarded at job completion, so MySQL needs no explicit cleanup. The job summary reports total provisioning time and the remaining wait; the `playwright-mysql-startup-<shard>` artifact contains startup logs and status. This bootstrap uses only Node built-ins because dependencies and the compiled CLI are not available yet. Local test database ownership is unchanged.
 
+## Animations
+
+Desktop tests run with `prefers-reduced-motion: reduce`: a click waits until its target stops moving, so animations took about a third of the test time. The phone tests (`*.phone.spec.ts`) keep them, and the weekly run in CI runs every test with them.
+
+- Reproduce a failure of the weekly run with `PLAYWRIGHT_ANIMATIONS=1 pnpm stam test e2e --extra --grep "<test>"`.
+- Call `page.emulateMedia({ reducedMotion: 'no-preference' })` in a test that is about an animation.
+
 ## CI reports
 
 GitHub Actions runs six shards with two workers per shard. The `Build Playwright tests` job compiles the API, the frontends and the tests once for all shards. It also divides the test files over the shards with `shared/cli/bin/ci-playwright-shards.mjs`, based on how long each file took in earlier runs. A file always runs in one shard, so split a file that takes much longer than the others. The phone tests share one shard, because only they need WebKit. Each runner owns its MySQL, Caddy, DNS, and SSO services. The aggregate `Playwright Tests` check fails if any shard fails or a shard report is missing; other shards continue so their results are still available.

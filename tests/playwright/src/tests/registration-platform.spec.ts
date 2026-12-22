@@ -911,6 +911,7 @@ test.describe('Registration', () => {
 
                 // select all members
                 const table = new TableHelper(page);
+                await table.waitForFirstRow();
                 await table.toggleSelectAllRows();
 
                 // register members for other group

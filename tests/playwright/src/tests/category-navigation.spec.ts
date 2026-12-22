@@ -54,6 +54,8 @@ test.describe('Nested category navigation @category-navigation', () => {
                 window.localStorage.setItem('token-' + organizationId, tokenString);
             }, { organizationId: organization.id, tokenString });
             await page.setViewportSize({ width, height: 850 });
+            // Keep a test of menus and pushed views that are clicked right away with their animations
+            await page.emulateMedia({ reducedMotion: 'no-preference' });
             await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${organization.uri}`);
             await page.getByTestId('members-menu').locator('button.title').filter({ hasText: 'Parent category' }).getByText('Parent category', { exact: true }).click();
 

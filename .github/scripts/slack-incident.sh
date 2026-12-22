@@ -4,6 +4,8 @@
 #
 #   report-failure "<Job Label>"  -> if an incident is open, reply in its thread;
 #                                    otherwise post a new root message and open one.
+#                                    With MUST_FIX=true, always post a new root message
+#                                    that notifies the whole channel.
 #   report-recovery ["<Label>"]   -> if an incident is open, post a ✅ reply, add a
 #                                    ✅ reaction to the root message, and close it.
 #
@@ -15,7 +17,7 @@
 # Required env: SLACK_BOT_TOKEN, SLACK_CHANNEL_ID, SPACES_CI_BUCKET, SPACES_CI_REGION,
 #   AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, HEAD_SHA, COMMIT_MSG, AUTHOR, RUN_URL.
 # Optional env: TRACE_LINKS, GITHUB_RUN_ID,
-#   STATE_KEY (default incidents/main.json), SLACK_API_BASE (default https://slack.com/api).
+#   MUST_FIX (default false), STATE_KEY (default incidents/main.json), SLACK_API_BASE (default https://slack.com/api).
 
 set -uo pipefail
 
@@ -103,7 +105,7 @@ case "$mode" in
             TRACE_LINKS="$(aws s3 cp "s3://${SPACES_CI_BUCKET}/${TRACE_LINKS_KEY}" - --endpoint-url "$ENDPOINT" 2>/dev/null || true)"
         fi
         state="$(state_read)"
-        if state_is_open "$state"; then
+        if state_is_open "$state" && [ "${MUST_FIX:-}" != "true" ]; then
             thread="$(printf '%s' "$state" | jq -r '.thread_ts')"
             text=":x: *${label}* failed — ${COMMIT_REF} (<${RUN_URL}|run>)"
             if [ -n "${TRACE_LINKS:-}" ]; then
@@ -119,6 +121,14 @@ case "$mode" in
         else
             msg_first="$(printf '%s' "${COMMIT_MSG:-}" | head -n1)"
             text=":rotating_light: *CI failing on \`main\`* — *${label}* failed for \`${msg_first}\` by ${AUTHOR:-unknown}"$'\n'"${COMMIT_REF} · <${RUN_URL}|View run>"
+            if [ "${MUST_FIX:-}" = "true" ]; then
+                text=":rotating_light: <!channel> *MUST FIX: ${label} failed on \`main\`*"
+                if state_is_open "$state"; then
+                    text="${text} — *every weekly run failed since $(printf '%s' "$state" | jq -r '.started_at[0:10]')*"
+                fi
+                text="${text}"$'\n'"Pull requests skip some of these tests and run most others without animations, so nothing else catches this and it can already be live. Do not ignore it: reply here with who fixes it."
+                text="${text}"$'\n'"${COMMIT_REF} · <${RUN_URL}|View run>"
+            fi
             if [ -n "${TRACE_LINKS:-}" ]; then
                 text="${text}"$'\n'"${TRACE_LINKS}"
             fi
@@ -126,10 +136,17 @@ case "$mode" in
                 echo "Failed to post root message; leaving incident state untouched." >&2
                 exit 1
             fi
+            started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            last_failure="$RUN_ID_NUM"
+            if state_is_open "$state"; then
+                started_at="$(printf '%s' "$state" | jq -r '.started_at')"
+                # A rerun of an older run keeps its lower run ID
+                last_failure="$(printf '%s' "$state" | jq --argjson r "$RUN_ID_NUM" '[$r, (.last_failure_run_id // 0)] | max')"
+            fi
             new_state="$(jq -n \
                 --arg ch "$SLACK_CHANNEL_ID" --arg ts "$ts" --arg sha "${HEAD_SHA:-}" \
-                --arg run "${GITHUB_RUN_ID:-}" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-                --argjson lfr "$RUN_ID_NUM" \
+                --arg run "${GITHUB_RUN_ID:-}" --arg at "$started_at" \
+                --argjson lfr "$last_failure" \
                 '{open:true, channel:$ch, thread_ts:$ts, head_sha:$sha, started_run_id:$run, last_failure_run_id:$lfr, started_at:$at}')"
             state_write "$new_state"
             echo "Opened incident (root ts ${ts}) for '${label}'."

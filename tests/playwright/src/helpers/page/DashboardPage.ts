@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import type { Page, Response } from '@playwright/test';
+import type { Locator, Page, Response } from '@playwright/test';
 import { appToUri } from '@stamhoofd/structures';
 import { WorkerData } from '../worker/WorkerData.js';
 
@@ -20,6 +20,10 @@ const dashboardTabLabels: Record<DashboardTab, string> = {
 async function isRequireMFASetup(response: Response): Promise<boolean> {
     const body = await response.json().catch(() => null) as { errors?: { code?: string }[] } | null;
     return body?.errors?.some(error => error.code === 'require_mfa_setup') ?? false;
+}
+
+function visible(locator: Locator) {
+    return locator.filter({ visible: true }).first();
 }
 
 export class DashboardPage {
@@ -86,17 +90,7 @@ export class DashboardPage {
             }
         }
 
-        const deadline = Date.now() + 30000;
-        while (Date.now() < deadline) {
-            const dashboardVisible = await this.page.locator('.account-switcher').isVisible().catch(() => false);
-            if (dashboardVisible) {
-                return;
-            }
-
-            await this.page.waitForTimeout(250);
-        }
-
-        throw new Error('Expected dashboard after login, got login');
+        await visible(this.page.locator('.account-switcher')).waitFor({ timeout: 30_000 });
     }
 
     async openOrganizationDashboard(options: {
@@ -104,34 +98,25 @@ export class DashboardPage {
     }) {
         await this.page.goto(this.getOrganizationDashboardUrl(options.organizationUri));
 
-        const deadline = Date.now() + 30000;
-        while (Date.now() < deadline) {
-            const dashboardVisible = await this.page.getByText('Meer', { exact: true }).isVisible().catch(() => false);
-            if (dashboardVisible) {
-                return 'dashboard' as const;
-            }
-
-            const loginVisible = await this.page.getByTestId('email-input').isVisible().catch(() => false);
-            if (loginVisible) {
-                return 'login' as const;
-            }
-
-            const membersLoginVisible = await this.page.getByTestId('members-home-view').isVisible().catch(() => false);
-            if (membersLoginVisible) {
-                return 'members-login' as const;
-            }
-
-            const loginHeadingVisible = await this.page.getByRole('heading', { name: 'Inloggen op Stamhoofd' }).isVisible().catch(() => false);
-            if (loginHeadingVisible) {
-                return 'login' as const;
-            }
-
-            await this.page.waitForTimeout(250);
-        }
-
-        throw new Error(
-            `Expected login or dashboard after opening organization route ${options.organizationUri}`,
+        const dashboard = visible(this.page.getByText('Meer', { exact: true }));
+        const membersLogin = visible(this.page.getByTestId('members-home-view'));
+        const login = visible(
+            this.page.getByTestId('email-input')
+                .or(this.page.getByRole('heading', { name: 'Inloggen op Stamhoofd' })),
         );
+
+        await dashboard.or(membersLogin).or(login).first().waitFor({ timeout: 30_000 });
+
+        if (await dashboard.isVisible()) {
+            return 'dashboard' as const;
+        }
+        if (await membersLogin.isVisible()) {
+            return 'members-login' as const;
+        }
+        if (await login.isVisible()) {
+            return 'login' as const;
+        }
+        throw new Error(`Expected login or dashboard after opening organization route ${options.organizationUri}`);
     }
 
     async openTab(tab: DashboardTab) {

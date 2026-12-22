@@ -27,7 +27,8 @@ import {
     WorkerData,
 } from '../helpers/index.js';
 import { installFakeCamera, showQRCodeToCamera } from '../helpers/fakeCamera.js';
-import { clickEvenIfCoveredByToast, hasCompletedTicketSync, readOfflineDatabase } from '../helpers/page/webshop/TicketScannerDevice.js';
+import { clickEvenIfCoveredByToast } from '../helpers/page/Toasts.js';
+import { hasCompletedTicketSync, readOfflineDatabase } from '../helpers/page/webshop/TicketScannerDevice.js';
 import { WebshopOrdersView } from '../helpers/page/webshop/WebshopOrdersView.js';
 import { simulateNetworkOffline } from '../helpers/simulateNetworkOffline.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
@@ -110,7 +111,7 @@ test.describe('Webshops offline', () => {
 
             // add order
             const ordersView = new WebshopOrdersView(page);
-            await ordersView.waitForFirstRow();
+            await page.getByTestId('table').waitFor();
 
             // place some orders
             const ordersCount = 1;
@@ -612,6 +613,8 @@ test.describe('Webshops offline', () => {
         });
 
         const page = await context.newPage();
+        await page.clock.install();
+        await page.clock.resume();
         await installFakeCamera(page);
         const dashboard = new DashboardPage(page);
 
@@ -655,6 +658,8 @@ test.describe('Webshops offline', () => {
         await test.step('save the scan once back online', async () => {
             await page.unrouteAll({ behavior: 'ignoreErrors' });
             // The scanner retries saving scans every 30 seconds
+            await page.clock.fastForward(30_000);
+            await page.clock.resume();
             await expect.poll(async () => (await Ticket.getByID(ticket.id))?.scannedAt ?? null, { timeout: 45_000 }).not.toBeNull();
             await expect.poll(async () => readOfflineDatabase(page, testWebshop.id, 'ticketPatches')).toBe(0);
         });

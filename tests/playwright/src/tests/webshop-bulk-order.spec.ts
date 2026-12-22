@@ -14,6 +14,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
 import { DashboardPage, DashboardTab, WorkerData } from '../helpers/index.js';
+import { dismissToasts } from '../helpers/page/Toasts.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
 let organizationCounter = 0;
@@ -233,6 +234,8 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         await flow.submitDetails();
         await flow.fillCustomer();
 
+        await expect(page.getByTestId('payment-step')).toBeVisible({ timeout: 15000 });
+
         // Someone else takes the first seat (A1) while this visitor is at the payment step
         const seatingPlan = TestWebshops.seatingPlanOf(webshop);
         const model = (await Webshop.getByID(webshop.id))!;
@@ -410,6 +413,8 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         await flow.submitDetails();
         await flow.fillCustomer();
 
+        await expect(page.getByTestId('payment-step')).toBeVisible({ timeout: 15000 });
+
         // Someone else buys one while this visitor is at the payment step: 2 of the 3 units are left
         const model = (await Webshop.getByID(webshop.id))!;
         model.products[0].usedStock = 1;
@@ -537,6 +542,8 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
         await expect(preview.locator('.discount-box')).toContainText('BULK5');
         await expect(preview).toContainText('€ 10');
 
+        // The confirmation of the discount code covers the button to confirm the order
+        await dismissToasts(page);
         await flow.confirmPayment();
         await flow.expectOrderConfirmed();
 
@@ -580,13 +587,13 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
 
         // At the end of the page, the space below the button covers nothing after the products, also with a safe area at the bottom of the screen (iPhone)
         await page.evaluate(() => document.body.classList.add('debug-safe-area'));
-        await footer.evaluate(el => el.closest('main')!.scrollTo({ top: el.closest('main')!.scrollHeight }));
-        const coverage = await footer.evaluate((el) => {
+        await expect.poll(() => footer.evaluate((el) => {
+            const main = el.closest('main')!;
+            main.scrollTo({ top: main.scrollHeight });
             const rect = el.getBoundingClientRect();
             const covered = (y: number) => !!document.elementFromPoint(rect.left + rect.width / 2, y)?.closest('.bulk-order-bar');
             return { footer: covered(rect.top + rect.height / 2), belowFooter: covered(rect.bottom + 5), belowFooterVisible: rect.bottom + 5 < window.innerHeight };
-        });
-        expect(coverage).toEqual({ footer: false, belowFooter: false, belowFooterVisible: true });
+        })).toEqual({ footer: false, belowFooter: false, belowFooterVisible: true });
 
         await flow.typeBulkAmount('Product 1', 0);
         await expect(flow.bulkAmount('Product 1')).toHaveValue('');

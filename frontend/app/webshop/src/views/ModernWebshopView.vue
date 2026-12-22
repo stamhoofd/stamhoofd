@@ -1,6 +1,6 @@
 <template>
-    <!-- Scrolling the page or the column closes the toast after adding an item (scroll events only reach the panel while capturing) -->
-    <PreviewPanel v-model:wide="previewWide" class="modern-webshop" @scroll.capture.passive="hideCartToast">
+    <!-- Scrolling the page or the column closes the toast after adding an item. Not with scroll events: closing a product also triggers one, when the scroll position of the page is restored -->
+    <PreviewPanel v-model:wide="previewWide" class="modern-webshop" @wheel.passive="hideCartToast" @touchmove.passive="hideCartToast">
         <section class="st-view background modern-webshop-view">
             <!-- Gives the bar of the WebshopController (in the safe area) a background while scrolling -->
             <STNavigationBar :safe-area-only="true" />
@@ -430,7 +430,7 @@ const categories = computed(() => getVisibleCategories(webshop.value));
 
 /**
  * The toast after adding an item covers the buttons at the bottom of the cart and of a product: it closes as soon as
- * either opens (pushing the cart deactivates this view, a product opens with a click in the products), or when the page scrolls
+ * either opens (pushing the cart deactivates this view, a product opens with a click in the products), or when the visitor scrolls
  */
 let cartToast: Toast | null = null;
 
