@@ -1,12 +1,12 @@
 <template>
-    <form class="st-view forgot-password-view" novalidate @submit.prevent="submit">
+    <form class="st-view forgot-password-view" data-submit-last-field novalidate @submit.prevent="submit">
         <STNavigationBar :title="$t(`%uz`)" />
         <main class="small">
             <h1>{{ $t('%uz') }}</h1>
             <p>{{ $t('%ZW') }}</p>
 
             <STErrorsDefault :error-box="errorBox" />
-            <EmailInput v-model="email" autocomplete="username" :validator="validator" class="max" :title="$t(`%1FK`)" :placeholder="$t(`%WT`)" />
+            <EmailInput v-model="email" :autofocus="!initialEmail" autocomplete="username" :validator="validator" class="max" :title="$t(`%1FK`)" :placeholder="$t(`%WT`)" />
 
             <LoadingButton :loading="loading" class="block">
                 <button class="button primary full" type="submit">
@@ -18,7 +18,7 @@
 </template>
 
 <script lang="ts" setup>
-import { useDismiss } from '@stamhoofd/browser-navigation';
+import { usePop } from '@stamhoofd/browser-navigation';
 import EmailInput from '#inputs/EmailInput.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import LoadingButton from '#navigation/LoadingButton.vue';
@@ -37,7 +37,7 @@ const props = withDefaults(defineProps<{
 });
 
 const context = useContext();
-const dismiss = useDismiss();
+const pop = usePop();
 const loading = ref(false);
 const email = ref(props.initialEmail);
 const validator = new Validator();
@@ -63,7 +63,7 @@ async function submit() {
             shouldRetry: false,
         });
 
-        await dismiss({ force: true });
+        await pop({ force: true });
         new Toast($t('%v0'), 'success').show();
     } catch (e) {
         errorBox.value = new ErrorBox(e);

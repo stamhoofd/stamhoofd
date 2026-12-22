@@ -109,6 +109,26 @@ async function resetPasswordViaUI(page: Page, password: string) {
 }
 
 /**
+ * Request a reset link from the login view (already visible), using only the keyboard in
+ * the forgot password view.
+ */
+async function requestResetLinkViaUI(page: Page, email: string) {
+    const login = page.getByTestId('login-view');
+    await login.getByRole('button', { name: 'Vergeten' }).click();
+
+    const form = page.locator('form.forgot-password-view');
+    const emailInput = form.getByTestId('email-input');
+    await expect(emailInput).toBeFocused();
+
+    await emailInput.fill(email);
+    await emailInput.press('Enter');
+
+    await expect(page.getByText('Je hebt een e-mail ontvangen waarmee je een nieuw wachtwoord kan instellen')).toBeVisible();
+    await expect(form).toBeHidden();
+    await expect(login).toBeVisible();
+}
+
+/**
  * After a successful reset the view is dismissed and a session token is stored.
  */
 async function expectSignedIn(page: Page) {
@@ -284,6 +304,21 @@ test.describe('Reset password @reset-password', () => {
         // Only in organization mode the login is scoped to the organization, so only there
         // an organization can require two-factor authentication for its admins.
         defineResetScenarios(() => organization, { includeOrganizationTwoFactor: true });
+
+        test('requesting a reset link in the dashboard returns to the login form', async ({ page, pages }) => {
+            const user = await createUser('admin', organization);
+
+            await page.goto(pages.dashboard.getOrganizationDashboardUrl(organization.uri));
+            await requestResetLinkViaUI(page, user.email);
+        });
+
+        test('requesting a reset link in the member portal returns to the login form', async ({ page }) => {
+            const user = await createUser('normal', organization);
+
+            await page.goto(WorkerData.urls.registration(organization.uri));
+            await page.getByTestId('open-login-button').click();
+            await requestResetLinkViaUI(page, user.email);
+        });
     });
 
     test.describe('Platform mode', () => {
