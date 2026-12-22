@@ -412,6 +412,12 @@ export function useTableSelection<Value extends TableListable>(
         shiftStack = [];
     }
 
+    watch(() => props.tableObjectFetcher.selectionReset, () => {
+        isAllSelected.value = false;
+        customFocusedRows.value = null;
+        resetRange();
+    }, { flush: 'sync' });
+
     function toggleRow(row: VisibleRow<Value>, setValue: boolean | null = null) {
         lastRowIndex = row.currentIndex;
         const v = setValue ?? !getSelectionValue(row);

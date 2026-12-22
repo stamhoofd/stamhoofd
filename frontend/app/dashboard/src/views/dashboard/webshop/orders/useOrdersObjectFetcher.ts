@@ -210,7 +210,9 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
     let receivedUpdates = false;
     let receivedOrders = false;
     let hasLoadedRows = false;
+    const actionSignal = manager.syncSignal;
     const objectFetcher = {
+        assertActionAccess: () => manager.assertCachedOrderAccess(actionSignal),
         isOffline: false,
         lastInternetLoad: 0,
         nextInternetAttempt: 0,

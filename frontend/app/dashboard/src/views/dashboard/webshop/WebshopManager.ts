@@ -99,7 +99,11 @@ export class WebshopManager {
         this.webshopApiClient = new WebshopApiClient({ context, webshopId });
         // Direct reads by the scanner and payment recovery can run outside syncAll.
         const read: typeof withSyncRequest = (signal, request) => this.trackOrderAccess(withSyncRequest(signal, request), this.syncSignal);
-        this.tickets = new WebshopTicketsRepo({ database, context, settingsStore, webshopId, getSyncSignal: () => this.syncSignal }, read);
+        this.tickets = new WebshopTicketsRepo({
+            database, context, settingsStore, webshopId,
+            getSyncSignal: () => this.syncSignal,
+            assertAccess: signal => this.assertCachedOrderAccess(signal),
+        }, read);
         this.orders = new WebshopOrdersRepo({ database, context, settingsStore, webshopId, tickets: this.tickets, getSyncSignal: () => this.syncSignal }, read);
     }
 

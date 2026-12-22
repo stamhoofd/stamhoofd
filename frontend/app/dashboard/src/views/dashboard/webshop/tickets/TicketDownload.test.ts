@@ -446,6 +446,7 @@ test('the scanner setup only recovers legacy scans after explicit confirmation b
     vi.spyOn(manager, 'syncAll').mockResolvedValue();
     vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
     vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    vi.spyOn(visitor.auth, 'canAccessWebshop').mockReturnValue(true);
     vi.spyOn(visitor.auth, 'canAccessWebshopTickets').mockReturnValue(true);
     vi.spyOn(second, 'syncAll').mockResolvedValue();
     vi.spyOn(second, 'loadWebshopIfNeeded').mockResolvedValue(manager.webshop!);

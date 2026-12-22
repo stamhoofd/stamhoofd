@@ -142,7 +142,9 @@ export class AsyncTableAction<T extends { id: string }> extends TableAction<T> {
     }
 
     async handle(selection: TableActionSelection<T>) {
-        // todo
+        if (selection.fetcher.assertActionAccess) {
+            await selection.fetcher.assertActionAccess();
+        }
         await this.handler(selection);
     }
 }
@@ -387,6 +389,9 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             }
             if (this.needsSelection && !items.length && (checkSelection || refreshSort)) {
                 return;
+            }
+            if (data.fetcher.assertActionAccess) {
+                await data.fetcher.assertActionAccess();
             }
             toast.setProgress(1);
             toast.message = $t('%jg');

@@ -345,6 +345,8 @@ export class OrderActionBuilder {
     }
 
     async exportToExcel(orders: PrivateOrderWithTickets[]) {
+        const signal = this.webshopManager.syncSignal;
+        const assertAccess = () => this.webshopManager.assertCachedOrderAccess(signal);
         const webshop = this.webshopManager.webshop;
         const organization = this.organizationManager.organization;
         if (!webshop) {
@@ -370,6 +372,7 @@ export class OrderActionBuilder {
         }
 
         const { getSelectableWorkbook } = await import('./excel/getSelectableWorkbook');
+        await assertAccess();
 
         if (!manualFeatureFlag('webshop-orders-excel-export-ui', this.organizationManager.$context, this.platform)) {
             // Export immediately with all columns and sheets, without the settings UI
@@ -382,7 +385,8 @@ export class OrderActionBuilder {
                 sheet.withCategoryRow = false;
             }
 
-            await exportOrdersToExcel({ webshop, orders, organization, filter: workbook.getFilter() });
+            await assertAccess();
+            await exportOrdersToExcel({ webshop, orders, organization, filter: workbook.getFilter(), assertAccess });
             return;
         }
 
@@ -394,7 +398,8 @@ export class OrderActionBuilder {
                         configurationId: 'webshop-orders-' + webshop.id,
                         localExporter: async (workbookFilter: ExcelWorkbookFilter) => {
                             const { exportOrdersToExcel } = await import('./excel/exportOrdersToExcel');
-                            await exportOrdersToExcel({ webshop, orders, organization, filter: workbookFilter });
+                            await assertAccess();
+                            await exportOrdersToExcel({ webshop, orders, organization, filter: workbookFilter, assertAccess });
                         },
                     }),
                 }),

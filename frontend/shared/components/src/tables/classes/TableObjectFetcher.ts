@@ -69,6 +69,8 @@ export class TableObjectFetcher<O extends { id: string }> {
     retryCount = 0;
 
     errorState: Error | null = null;
+    // A normal reload preserves the selection. Discard it when cached rows must be forgotten.
+    selectionReset = 0;
 
     // todo: add rate limits if scrolling too fast
     _clearIndex = 0;
@@ -182,6 +184,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.abortRunningFetches();
 
         if (error) {
+            this.selectionReset++;
             this._objectReferenceCache.clear();
         } else {
             for (const o of this.objects) {

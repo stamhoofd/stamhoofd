@@ -54,11 +54,20 @@ export class WebshopTicketsRepo {
         return this.apiClient.state.hasCompletedSync;
     }
 
-    private readonly getSyncSignal?: () => AbortSignal;
+    private readonly getSyncSignal: () => AbortSignal;
+    private readonly assertAccess: (signal: AbortSignal) => Promise<void>;
 
-    constructor({ database, context, settingsStore, webshopId, getSyncSignal }: { database: WebshopDatabase; context: SessionContext; settingsStore: WebshopSettingsStore; webshopId: string; getSyncSignal?: () => AbortSignal }, read: typeof withSyncRequest) {
+    constructor({ database, context, settingsStore, webshopId, getSyncSignal, assertAccess }: {
+        database: WebshopDatabase;
+        context: SessionContext;
+        settingsStore: WebshopSettingsStore;
+        webshopId: string;
+        getSyncSignal: () => AbortSignal;
+        assertAccess: (signal: AbortSignal) => Promise<void>;
+    }, read: typeof withSyncRequest) {
         this.database = database;
         this.getSyncSignal = getSyncSignal;
+        this.assertAccess = assertAccess;
         this.settingsStore = settingsStore;
         this.apiClient = new WebshopTicketsApiClient({ context, settingsStore, webshopId }, read);
         this.store = new WebshopTicketsStore({ database });
@@ -73,7 +82,7 @@ export class WebshopTicketsRepo {
      * Fetch all the updated tickets from the server and store them in the offline database.
      * @param onProgress called while a sync of more than one page of new tickets is running
      */
-    async fetchAllUpdated({ onProgress, signal = this.getSyncSignal?.() }: { onProgress?: ProgressListener; signal?: AbortSignal } = {}): Promise<void> {
+    async fetchAllUpdated({ onProgress, signal = this.getSyncSignal() }: { onProgress?: ProgressListener; signal?: AbortSignal } = {}): Promise<void> {
         return this.sync.run(async report => this.fetchAllUpdatedNow(report, signal), onProgress);
     }
 
@@ -165,7 +174,7 @@ export class WebshopTicketsRepo {
      * @returns undefined if the ticket does not exist
      */
     async fetchBySecret(secret: string): Promise<TicketPrivate | undefined> {
-        const signal = this.getSyncSignal?.();
+        const signal = this.getSyncSignal();
         const revision = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision) ?? 0;
         const ticket = await this.apiClient.getBySecret(secret, signal);
         signal?.throwIfAborted();
@@ -182,7 +191,7 @@ export class WebshopTicketsRepo {
      * Get all the tickets for an order (that are stored in the offline database).
      */
     async getForOrder(orderId: string, withPatches = true, openTransaction?: IDBTransaction) {
-        const signal = this.getSyncSignal?.();
+        const signal = this.getSyncSignal();
         // A confirmation stores the new scan and removes its patch atomically.
         // Both reads need the same snapshot, including outside an order stream.
         const transaction = openTransaction ?? (withPatches ? await this.ticketReadTransaction() : undefined);
@@ -224,6 +233,8 @@ export class WebshopTicketsRepo {
             return;
         }
 
+        const signal = this.getSyncSignal();
+        await this.assertAccess(signal);
         if (!this.apiClient.canScan(this.database.userId)) {
             throw new SimpleError({
                 code: 'permission_denied',
@@ -233,7 +244,6 @@ export class WebshopTicketsRepo {
         }
 
         // First save the patch in the local database
-        const signal = this.getSyncSignal?.();
         await this.patchesStore.putAll(patches);
         if (signal?.aborted) {
             return;
@@ -259,7 +269,7 @@ export class WebshopTicketsRepo {
      * Get a ticket from the offline database.
      */
     async get(secret: string, withPatches = true): Promise<TicketPrivate | undefined> {
-        const signal = this.getSyncSignal?.();
+        const signal = this.getSyncSignal();
         const transaction = withPatches ? await this.ticketReadTransaction() : undefined;
         const ticket = await this.store.get(secret, transaction);
         signal?.throwIfAborted();
@@ -287,7 +297,7 @@ export class WebshopTicketsRepo {
         if (!this.apiClient.canScan(this.database.userId)) {
             return;
         }
-        const signal = this.getSyncSignal?.();
+        const signal = this.getSyncSignal();
         try {
             await this.patchSync.run(async () => {
                 signal?.throwIfAborted();
@@ -306,7 +316,7 @@ export class WebshopTicketsRepo {
         }
     }
 
-    private async savePendingPatches(signal?: AbortSignal) {
+    private async savePendingPatches(signal: AbortSignal) {
         while (!signal?.aborted && this.apiClient.canScan(this.database.userId)) {
             const patches = await this.patchesStore.getAll();
             if (!patches.length || signal?.aborted) {
@@ -330,12 +340,14 @@ export class WebshopTicketsRepo {
         if (!this.apiClient.canScan(this.database.userId)) {
             return;
         }
+        await this.assertAccess(signal);
         const patches = await this.patchesStore.legacyScans(signal);
         signal.throwIfAborted();
         if (!patches.length || !await confirm(patches.length) || !this.apiClient.canScan(this.database.userId)) {
             return;
         }
         signal.throwIfAborted();
+        await this.assertAccess(signal);
         const claimed = await this.patchesStore.claimLegacyScans(patches, signal);
         signal.throwIfAborted();
         if (claimed.length) {
@@ -352,12 +364,13 @@ export class WebshopTicketsRepo {
     /**
      * Patch all tickets in the backend and store them in the database.
      */
-    private async patchAllTickets(confirmation: ScanConfirmation, signal?: AbortSignal) {
+    private async patchAllTickets(confirmation: ScanConfirmation, signal: AbortSignal) {
         signal?.throwIfAborted();
         const { patches } = confirmation;
         const revision = await this.settingsStore.get<number>(WebshopSettingsKeys.TicketPatchRevision) ?? 0;
         signal?.throwIfAborted();
         // Both the session and scan permissions may have changed while waiting for the lock.
+        await this.assertAccess(signal);
         if (!this.apiClient.canScan(this.database.userId)) {
             return;
         }
@@ -785,27 +798,18 @@ export class WebshopTicketPatchesStore {
 
     async getAll(): Promise<AutoEncoderPatchType<TicketPrivate>[]> {
         const db = await this.database.get();
-
-        return new Promise<AutoEncoderPatchType<TicketPrivate>[]>((resolve, reject) => {
-            const transaction = db.transaction([WebshopTicketPatchesStore.storeName], 'readonly');
-
-            transaction.onerror = (event) => {
-                // Don't forget to handle errors!
-                reject(event);
-            };
-
-            // Do the actual saving
-            const objectStore = transaction.objectStore(WebshopTicketPatchesStore.storeName);
-
-            const request = objectStore.getAll(this.range);
-            request.onsuccess = () => {
-                const rawPatches = request.result.map(record => record.patch);
-
-                // TODO: need version fix here
-                const patches = new ArrayDecoder(TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>).decode(new ObjectData(rawPatches, { version: Version }));
-                resolve(patches);
-            };
+        const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
+        const request = transaction.objectStore(WebshopTicketPatchesStore.storeName).getAll(this.range);
+        await new Promise<void>((resolve, reject) => {
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error ?? new Error('Ticket patch read aborted'));
         });
+
+        // Decode outside the IndexedDB callback so a corrupt record rejects the
+        // read and releases the cross-tab lock held by the writer.
+        const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
+        const rawPatches = request.result.map(record => record.patch);
+        return new ArrayDecoder(decoder).decode(new ObjectData(rawPatches, { version: Version }));
     }
 
     async putAll(patches: AutoEncoderPatchType<TicketPrivate>[]) {

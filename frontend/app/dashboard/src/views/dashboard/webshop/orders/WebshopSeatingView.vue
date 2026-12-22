@@ -269,6 +269,9 @@ function chooseProduct(event: MouseEvent) {
 }
 
 function onClickSeat(seat: ReservedSeat) {
+    if (!canShowOrders.value) {
+        return;
+    }
     for (const order of orders.value) {
         for (const item of order.data.cart.items) {
             if (item.product.id !== selectedProduct.value?.id) {
@@ -442,7 +445,6 @@ function reload() {
     }).finally(() => {
         loading.value = false;
         selectedProduct.value = selectedProduct.value ?? availableProducts.value[0] ?? null;
-        console.log(selectedProduct.value?.reservedSeats);
     });
 }
 

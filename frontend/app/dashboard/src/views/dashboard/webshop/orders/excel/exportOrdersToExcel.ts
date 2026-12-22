@@ -9,11 +9,12 @@ import { getOrdersXlsxTransformerSheets } from './getOrdersXlsxTransformerSheets
  * Which sheets and columns are included is determined by the passed workbook filter
  * (built with the workbook of `getSelectableWorkbook`).
  */
-export async function exportOrdersToExcel({ webshop, orders, organization, filter }: {
+export async function exportOrdersToExcel({ webshop, orders, organization, filter, assertAccess }: {
     webshop: Webshop;
     orders: PrivateOrderWithTickets[];
     organization: Organization;
     filter: ExcelWorkbookFilter;
+    assertAccess: () => Promise<void>;
 }): Promise<void> {
     const transformerSheets = getOrdersXlsxTransformerSheets(webshop, orders, organization);
     const concreteTransformerSheets = new XlsxColumnFilterer(transformerSheets).filterColumns(filter);
@@ -28,6 +29,7 @@ export async function exportOrdersToExcel({ webshop, orders, organization, filte
         const transformer = new XlsxTransformer(concreteTransformerSheets, writer);
         await transformer.init();
         await transformer.process([orders]);
+        await assertAccess();
         await writer.close();
     } catch (e) {
         await writer.abort();

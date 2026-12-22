@@ -10,6 +10,8 @@ import { CountFilteredRequest } from '@stamhoofd/structures';
 export const reportPageFetchFailure = reportCaughtException('browser.table.page_fetch');
 
 export interface ObjectFetcher<O> {
+    /** Check access again when a menu or action can reuse previously loaded rows. */
+    assertActionAccess?(): Promise<void>;
     extendSort?(list: SortList): SortList;
     /** Override the default bulk order when a selection must follow the displayed sort. */
     getBulkSort?(sort: SortList): SortList | undefined;

@@ -198,6 +198,7 @@ test.each(['total', 'group'])('discards a late %s count when another tab lost ac
 function otherScanner(context: SessionContext, preview: WebshopPreview) {
     const next = new SessionContext(context.organization, context.platform);
     next.user = UserWithMembers.create({ email: 'next@example.com' });
+    vi.spyOn(next.auth, 'canAccessWebshop').mockReturnValue(true);
     vi.spyOn(next.auth, 'canAccessWebshopTickets').mockReturnValue(true);
     vi.spyOn(next, 'authenticatedServer', 'get').mockReturnValue(context.authenticatedServer);
     const other = new WebshopManager(next, preview);

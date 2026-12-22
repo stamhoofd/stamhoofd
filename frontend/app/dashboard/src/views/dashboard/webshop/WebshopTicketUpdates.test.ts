@@ -564,7 +564,7 @@ it.each([true, false])('serializes a delayed scan and a correction from another 
     const { manager, ticket, request, scan } = await useTicketOrders();
     const second = new WebshopManager({
         user: { id: manager.database.userId },
-        auth: { canAccessWebshopTickets: () => true },
+        auth: { canAccessWebshop: () => true, canAccessWebshopTickets: () => true },
         authenticatedServer: { request },
     } as unknown as SessionContext, manager.preview);
     const pending = new WebshopTicketPatchesStore({ database: second.database });

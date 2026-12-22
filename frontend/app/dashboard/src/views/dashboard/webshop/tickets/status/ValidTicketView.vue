@@ -1,5 +1,5 @@
 <template>
-    <div ref="root" class="st-view valid-ticket-view" data-testid="valid-ticket-view">
+    <div v-if="canShowTicket" ref="root" class="st-view valid-ticket-view" data-testid="valid-ticket-view">
         <STNavigationBar :title="$t(`%WB`)" :disable-dismiss="canPop" />
 
         <main v-if="!publicTicket.isSingle">
@@ -406,6 +406,7 @@ import { OrderActionBuilder } from '../../orders/OrderActionBuilder';
 
 import type { WebshopManager } from '../../WebshopManager';
 import type { OpenTicketHandler } from '../TicketNavigation';
+import { useTicketAccess } from './useTicketAccess';
 
 const props = defineProps<{
     webshopManager: WebshopManager;
@@ -414,6 +415,7 @@ const props = defineProps<{
     order: PrivateOrder;
 }>();
 
+const canShowTicket = useTicketAccess(props.webshopManager);
 const root = ref<HTMLElement | null>(null);
 
 watch(root, (el) => {
@@ -589,7 +591,7 @@ function created() {
     // Listen for patches in payments (a new refund is not in order.payments yet, but its
     // reversingPaymentId references the payment of the order that is being refunded)
     GlobalEventBus.addListener(owner, 'paymentPatch', async (payment) => {
-        if (payment && payment.id && props.order.payments.find(p => p.id === payment.id as string || p.id === payment.reversingPaymentId as string)) {
+        if (canShowTicket.value && payment && payment.id && props.order.payments.find(p => p.id === payment.id as string || p.id === payment.reversingPaymentId as string)) {
             await props.webshopManager.orders.fetchAllUpdated();
         }
         return Promise.resolve();
@@ -608,7 +610,8 @@ function created() {
 created();
 
 onBeforeUnmount(() => {
-    props.webshopManager.orders.eventBus.removeListener(this);
+    props.webshopManager.orders.eventBus.removeListener(owner);
+    GlobalEventBus.removeListener(owner);
 });
 
 function createPayment() {
