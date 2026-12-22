@@ -26,7 +26,7 @@ export interface ObjectFetcher<O> {
         shouldRetry?: boolean;
         signal?: AbortSignal;
         bulk?: boolean;
-        /** An ungrouped offline table can read the cache without waiting for a background refresh. */
+        /** The table can read cached results while a background refresh is in progress. */
         allowCachedRead?: boolean;
         /** Validate retained counts before reporting an empty offline first page as a network error. */
         isFirstPageCurrent?: () => Promise<boolean>;

@@ -104,7 +104,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         const count = await this.objectFetcher.fetchCount(new CountFilteredRequest({
             filter: mergeFilters([this.filter, groupFilter]),
             search: this.searchQuery,
-        }), { signal });
+        }), { signal, allowCachedRead: this.objectFetcher.isOffline && !!this.searchQuery });
         // A newly visible heading can read a newer snapshot even after the last page.
         if (validate && !signal.aborted) {
             const current = await validate();
@@ -394,7 +394,8 @@ export class TableObjectFetcher<O extends { id: string }> {
         let pagePending = false;
         let countFailed = false;
         const validateCount = !!this.groupedIds || offlineRetry;
-        const allowCachedRead = this.objectFetcher.isOffline && !validateCount && this.totalCount !== 0;
+        const allowCachedRead = this.objectFetcher.isOffline && !offlineRetry && this.totalCount !== 0
+            && (!this.groupedIds || !!this.searchQuery);
         const recoverCount = () => {
             // A failed page has its own retry. Only restart for the count if the page succeeds.
             if (!signal.aborted && !this.errorState && !this.retryTimer) {

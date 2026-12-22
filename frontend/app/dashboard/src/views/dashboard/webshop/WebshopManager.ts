@@ -3,6 +3,7 @@ import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
+import { EventBus } from '@stamhoofd/frontend-application/EventBus';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { SortItem, StamhoofdFilter, WebshopPreview } from '@stamhoofd/structures';
@@ -50,6 +51,7 @@ export class WebshopManager {
 
     private readonly context: SessionContext;
     private readonly webshopApiClient: WebshopApiClient;
+    private static readonly orderDenials = new EventBus<string, void>();
     // A full disk can prevent recording a denial. Share the fallback across managers
     // of this webshop until a fresh check succeeds for the same user.
     private static readonly unsavedDenials = new Map<string, string>();
@@ -126,11 +128,38 @@ export class WebshopManager {
         return this.database.databaseName + ':' + this.orderAccessKey;
     }
 
+    private openDenialChannel() {
+        try {
+            return typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(this.denialKey);
+        } catch (error) {
+            // Storage restrictions must not prevent local notification or persistence.
+            void reportException({ error, boundary: 'browser.dashboard.webshop_order_access', logger });
+            return null;
+        }
+    }
+
+    /** An open detail can outlive its list and may never receive another ticket update. */
+    onOrderAccessDenied(listener: () => void) {
+        WebshopManager.orderDenials.addListener(listener, this.denialKey, listener);
+        const channel = this.openDenialChannel();
+        if (channel) {
+            channel.onmessage = listener;
+        }
+        return () => {
+            WebshopManager.orderDenials.removeListener(listener);
+            channel?.close();
+        };
+    }
+
     async rememberOrderDenial(signal: AbortSignal) {
         signal.throwIfAborted();
+        void WebshopManager.orderDenials.sendEvent(this.denialKey, undefined).catch(error => reportException({ error, boundary: 'browser.dashboard.webshop_order_access', logger }));
         if (this.orderAccessKey) {
             const token = crypto.randomUUID();
             WebshopManager.unsavedDenials.set(this.denialKey, token);
+            const channel = this.openDenialChannel();
+            channel?.postMessage(null);
+            channel?.close();
             try {
                 await this.settings.set(this.orderAccessKey, token);
                 if (WebshopManager.unsavedDenials.get(this.denialKey) === token) {

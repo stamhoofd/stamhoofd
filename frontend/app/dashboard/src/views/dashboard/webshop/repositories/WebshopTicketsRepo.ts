@@ -90,6 +90,10 @@ export class WebshopTicketsRepo {
         if (accepted.length) {
             await this.eventBus.sendEvent('fetched', accepted);
         }
+        await this.verifyConflicts(conflicts, signal);
+    }
+
+    private async verifyConflicts(conflicts: ReadonlyMap<string, string | undefined>, signal?: AbortSignal) {
         if (!conflicts.size) {
             return;
         }
@@ -365,9 +369,19 @@ export class WebshopTicketsRepo {
             // Never replay those successful scans on the next connection.
             if (isSimpleErrors(e) && e.errors.every(error => error.hasCode('ticket_not_found') && error.field)) {
                 const missing = new Set(e.errors.map(error => error.field));
-                const accepted = await this.store.confirmPartialBatch(confirmation, revision, missing);
-                if (!signal?.aborted && accepted.length) {
-                    await this.eventBus.sendEvent('fetched', accepted);
+                const { accepted, conflicts } = await this.store.confirmPartialBatch(confirmation, revision, missing);
+                if (!signal?.aborted) {
+                    if (accepted.length) {
+                        await this.eventBus.sendEvent('fetched', accepted);
+                    }
+                    try {
+                        await this.verifyConflicts(conflicts, signal);
+                    } catch (error) {
+                        // An offline verification must not hide the missing tickets in this batch.
+                        if (!Request.isNetworkError(error)) {
+                            throw error;
+                        }
+                    }
                 }
             }
             throw e;
@@ -481,17 +495,18 @@ export class WebshopTicketsStore {
         });
     }
 
-    /** Mixed responses contain no ticket bodies. Apply the accepted changes only to
-     * tickets that have not been updated by another download since the PATCH began. */
+    /** Mixed responses contain no ticket bodies. Commit the receipt and keep a
+     * conservative local scan state until concurrent downloads can be verified. */
     async confirmPartialBatch({ db, patches }: ScanConfirmation, revision: number, missing: ReadonlySet<string | null | undefined>) {
-        return new Promise<TicketPrivate[]>((resolve, reject) => {
+        return new Promise<{ accepted: TicketPrivate[]; conflicts: Map<string, string | undefined> }>((resolve, reject) => {
             const transaction = ticketWriteTransaction(db, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName);
             WebshopTicketPatchesStore.deleteIfUnchanged(transaction, patches, this.database.userId);
             const tickets = transaction.objectStore(WebshopTicketsStore.storeName);
             const settings = transaction.objectStore(WebshopSettingsStore.storeName);
             const accepted: TicketPrivate[] = [];
-            transaction.oncomplete = () => resolve(accepted);
-            transaction.onabort = () => reject(transaction.error);
+            const conflicts = new Map<string, string | undefined>();
+            transaction.oncomplete = () => resolve({ accepted, conflicts });
+            transaction.onabort = () => reject(transaction.error ?? new Error('Ticket confirmation aborted'));
             const key = WebshopSettingsKeys.TicketPatchRevision;
             const latest = settings.get(key);
             latest.onsuccess = () => {
@@ -504,7 +519,8 @@ export class WebshopTicketsStore {
                     const written = settings.get([key, patch.id]);
                     const read = tickets.get(patch.secret!);
                     read.onsuccess = () => {
-                        if (!read.result || (written.result ?? 0) > revision) {
+                        if (!read.result) {
+                            conflicts.set(patch.secret!, undefined);
                             return;
                         }
                         const ticket = TicketPrivate.decode(new ObjectData(read.result, { version: Version }));
@@ -512,7 +528,17 @@ export class WebshopTicketsStore {
                             return;
                         }
                         const updated = ticket.patch(patch);
-                        tickets.put(updated.encode({ version: Version }));
+                        const encoded = updated.encode({ version: Version });
+                        if ((written.result ?? 0) > revision) {
+                            // A stale download must not undo an accepted scan. Conversely,
+                            // don't remove an existing scan for an unverified correction.
+                            if (ticket.scannedAt || !updated.scannedAt) {
+                                conflicts.set(ticket.secret, JSON.stringify(read.result));
+                                return;
+                            }
+                            conflicts.set(ticket.secret, JSON.stringify(encoded));
+                        }
+                        tickets.put(encoded);
                         settings.put(next, [key, updated.id]);
                         accepted.push(updated);
                     };
@@ -780,14 +806,8 @@ export class WebshopTicketPatchesStore {
         return new Promise<void>((resolve, reject) => {
             const transaction = ticketWriteTransaction(db, WebshopTicketPatchesStore.storeName);
 
-            transaction.oncomplete = () => {
-                resolve();
-            };
-
-            transaction.onerror = (event) => {
-                // Don't forget to handle errors!
-                reject(event);
-            };
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error ?? new Error('Ticket patch write aborted'));
 
             // Do the actual saving
             const ticketPatches = transaction.objectStore(WebshopTicketPatchesStore.storeName);

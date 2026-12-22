@@ -21,7 +21,7 @@ export function isSyncAccessDenied(error: unknown): error is SimpleError | Simpl
         return error.errors.some(isSyncAccessDenied);
     }
     return error instanceof SimpleError && (error.statusCode === 401 || error.statusCode === 403
-        || error.code === 'permission_denied' || error.code === 'not_authenticated');
+        || error.code === 'permission_denied' || error.code === 'not_authenticated' || error.code === 'invalid_scope');
 }
 
 // A mixed response must never hide a permission error behind a temporary failure.

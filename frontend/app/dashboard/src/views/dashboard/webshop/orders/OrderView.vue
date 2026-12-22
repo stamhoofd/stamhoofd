@@ -606,9 +606,14 @@ function created() {
                     downloadNewTickets();
                 }
             } catch (error) {
-                if (!isSyncCancelled(signal, error)) {
-                    throw error;
+                if (isSyncCancelled(signal, error)) {
+                    return;
                 }
+                if (isSyncAccessDenied(error)) {
+                    await props.webshopManager.rememberOrderDenial(signal);
+                    return;
+                }
+                throw error;
             }
         }
         return Promise.resolve();
@@ -635,8 +640,15 @@ watch(order, async (current, _, onCleanup) => {
     const manager = props.webshopManager;
     const signal = manager.syncSignal;
     let active = true;
+    const unsubscribe = manager.onOrderAccessDenied(() => {
+        if (active && !signal.aborted) {
+            active = false;
+            hideOrder(manager.orderAccessError());
+        }
+    });
     onCleanup(() => {
         active = false;
+        unsubscribe();
     });
     canShowOrder.value = false;
     try {
@@ -729,7 +741,6 @@ function downloadNewTickets() {
             return;
         }
         if (isSyncAccessDenied(e)) {
-            hideOrder(e);
             return props.webshopManager.rememberOrderDenial(signal);
         }
         if (tickets.value.length === 0) {

@@ -40,16 +40,9 @@ export class WebshopSettingsStore {
         return new Promise<void>((resolve, reject) => {
             const transaction = db.transaction([WebshopSettingsStore.storeName], 'readwrite');
 
-            transaction.oncomplete = () => {
-                resolve();
-            };
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error ?? new Error('Webshop settings write aborted'));
 
-            transaction.onerror = (event) => {
-                // Don't forget to handle errors!
-                reject(event);
-            };
-
-            // Do the actual saving
             const objectStore = transaction.objectStore(WebshopSettingsStore.storeName);
 
             // Unref potential proxies here
