@@ -2196,13 +2196,15 @@ it('shows a cached grouped search and visible counts while reconnecting', async 
     expect(sync).toHaveBeenCalledTimes(2);
 });
 
-it('refreshes a cached grouped search after another tab scans during reconnect', async () => {
+it.each([false, true])('refreshes a cached grouped search after another tab scans during sync (offline start: %s)', async (offline) => {
     const { manager, table, counts, fetcher, sync, setTicketFilter, ticket } = await useTicketTable();
-    sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    if (offline) {
+        sync.mockRejectedValueOnce(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    }
     setTicketFilter('none');
     table.setVisible(0, 9);
     await expect.poll(() => table.objects.length).toBe(2);
-    expect(fetcher.isOffline).toBe(true);
+    expect(fetcher.isOffline).toBe(offline);
     const pending = pause();
     sync.mockImplementationOnce(() => pending.pending);
     fetcher.prepareOnlineRetry!();

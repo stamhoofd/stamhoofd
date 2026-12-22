@@ -4108,6 +4108,27 @@ describe('Local webshop order sorting', () => {
         await expect(store.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
     });
 
+    it.each([
+        { before: OrderStatus.Created, after: OrderStatus.Canceled },
+        { before: OrderStatus.Created, after: OrderStatus.Deleted },
+        { before: OrderStatus.Canceled, after: OrderStatus.Created },
+    ])('does not reopen the webshop after a confirmed change from $before to $after during close', async ({ before, after }) => {
+        const { manager, displayed, platform } = await usePaymentSelection(true);
+        const { builder } = paymentActions(manager, platform);
+        displayed.status = before;
+        const confirmed = displayed.clone();
+        confirmed.status = after;
+        const reload = vi.spyOn(manager, 'backgroundReloadWebshop').mockImplementation(() => {});
+        const submit = vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+            manager.closeDatabase();
+            return [confirmed];
+        });
+        await builder.markAs([displayed], after);
+        expect(submit).toHaveBeenCalledOnce();
+        expect(displayed.status).toBe(after);
+        expect(reload).not.toHaveBeenCalled();
+    });
+
     it.each([false, true])('acknowledges a saved cancellation when local storage and verification fail (list: %s)', async (enabled) => {
         const { manager, store, displayed, platform, resultToasts } = await usePaymentSelection(enabled);
         const { builder } = paymentActions(manager, platform);

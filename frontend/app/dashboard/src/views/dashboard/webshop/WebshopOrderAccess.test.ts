@@ -1,6 +1,7 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
+import { ContextMenu } from '@stamhoofd/components/overlays/ContextMenu';
 import { Column } from '@stamhoofd/components/tables/classes/Column';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction';
 import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
@@ -20,6 +21,7 @@ import { WebshopManager } from './WebshopManager';
 import { exportOrdersToExcel } from './orders/excel/exportOrdersToExcel';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
+import OrderTicketsView from './orders/OrderTicketsView.vue';
 import OrderView from './orders/OrderView.vue';
 import WebshopOrdersView from './orders/WebshopOrdersView.vue';
 import WebshopSeatingView from './orders/WebshopSeatingView.vue';
@@ -560,13 +562,16 @@ test.each(['status', 'payment'])('the valid ticket %s menu checks its single ord
         markAs.mockRestore();
         markPaid.mockRestore();
     });
+    const present = vi.fn().mockResolvedValue(undefined);
+    const selection = vi.spyOn(OrderActionBuilder.prototype, 'getOrderSelection');
+    onTestFinished(() => selection.mockRestore());
     const view = render(ValidTicketView, {
         props: { webshopManager: manager, order, ticket, openTicketHandler: vi.fn() },
         global: {
             provide: {
                 $context: context,
                 $organizationManager: new OrganizationManager(context),
-                reactive_navigation_present: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_present: present,
                 reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
             },
             config: { globalProperties: { $organization: context.organization, formatPrice: String, formatDate: String, formatDateTime: String, $t: (globalThis as any).$t } as any },
@@ -584,8 +589,54 @@ test.each(['status', 'payment'])('the valid ticket %s menu checks its single ord
     };
     expect(menu.selection.markedRows.size).toBe(1);
     expect(menu.selection.markedRows.get(order.id)?.id).toBe(order.id);
+    expect(present).toHaveBeenCalledOnce();
+    // The builder used by the first click must have the same navigation context as the view.
+    await selection.mock.contexts[0].present(present.mock.calls[0][0]);
+    expect(present).toHaveBeenCalledTimes(2);
     await revokeInAnotherTab();
     await expect(menu.actions[0].handle(menu.selection)).rejects.toMatchObject({ code: 'permission_denied' });
     expect(markAs).not.toHaveBeenCalled();
     expect(markPaid).not.toHaveBeenCalled();
+});
+
+test.each(['open', 'scan', 'undo'])('rechecks a ticket row changed while its window was open (%s)', async (step) => {
+    const { manager, context, second, toasts } = await openShop();
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: manager.preview.id });
+    const ticket = TicketPrivate.create({ orderId: order.id, secret: 'shared', index: 1, total: 1 });
+    order.tickets = [ticket];
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    const open = vi.fn().mockResolvedValue(undefined);
+    const view = render(OrderTicketsView, {
+        props: { webshopManager: manager, initialOrder: order, openTicketHandler: open },
+        global: {
+            provide: { $context: context, $organizationManager: new OrganizationManager(context) },
+            config: { globalProperties: { $organization: context.organization, $t: (globalThis as any).$t } as any },
+            directives: { longPress: {} },
+            stubs: { STNavigationBar: true, STToolbar: true },
+        },
+    });
+    const row = () => view.container.querySelector<HTMLElement>('[data-testid="ticket-row"]');
+    await expect.poll(row).not.toBeNull();
+    const patch = TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt: new Date() });
+    if (step === 'open') {
+        await second.tickets.putPatch(patch);
+        row()!.click();
+        await expect.poll(() => open.mock.calls.length).toBe(1);
+        expect(open.mock.calls[0][0].scannedAt).toEqual(patch.scannedAt);
+        return;
+    }
+
+    const show = vi.spyOn(ContextMenu.prototype, 'show').mockImplementation(async function (this: ContextMenu) {
+        return this;
+    });
+    onTestFinished(() => show.mockRestore());
+    row()!.querySelector<HTMLElement>('button.text')!.click();
+    const item = show.mock.contexts[0].items[0][step === 'scan' ? 0 : 1];
+    const other = otherScanner(context, manager.preview);
+    vi.spyOn(other.tickets, 'trySavePatches').mockResolvedValue();
+    await other.tickets.putPatch(patch);
+    await item.action!();
+    expect(toasts.at(-1)?.message).toContain('ander account');
+    expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
 });
