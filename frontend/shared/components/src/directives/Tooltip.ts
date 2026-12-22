@@ -5,102 +5,48 @@ import type { ObjectDirective, Ref } from 'vue';
 import { ref } from 'vue';
 import Tooltip from '../overlays/Tooltip.vue';
 
-const TooltipDirective: ObjectDirective<HTMLElement & { $tooltipDisplayedComponent: null | ComponentWithProperties } & { $tooltipBindingValue: Ref<string> | undefined }, string | null | undefined> = {
-    beforeMount(el, binding) {
-        let isMouseHover = false;
-        const displayedComponent: ComponentWithProperties | null = el.$tooltipDisplayedComponent ?? null;
-        el.$tooltipDisplayedComponent = displayedComponent;
+type TooltipElement = HTMLElement & {
+    $tooltipDisplayedComponent: null | ComponentWithProperties;
+    $tooltipBindingValue: Ref<string> | undefined;
+};
 
-        if (!binding.value || typeof binding.value !== 'string') {
-            // Don't set the ref here, for any visible tooltips to remain visible
-            el.$tooltipBindingValue = undefined;
-            return;
-        }
+/** How long the mouse rests on an element before its tooltip shows. */
+const hoverDelay = 200;
 
-        if ('ontouchstart' in window) {
-            // Ignore on touch devices
-            return;
-        }
+let lastId = 0;
 
-        el.$tooltipBindingValue = ref(binding.value);
+function show(el: TooltipElement) {
+    if (el.$tooltipDisplayedComponent || !el.$tooltipBindingValue?.value || typeof el.$tooltipBindingValue.value !== 'string') {
+        return;
+    }
 
-        // Add a hover listener
-        el.addEventListener(
-            'mouseover',
-            (_event) => {
-                if (!isMouseHover) {
-                    isMouseHover = true;
+    const rect = el.getBoundingClientRect();
+    const id = 'tooltip-' + (++lastId);
 
-                    setTimeout(() => {
-                        if (isMouseHover && !el.$tooltipDisplayedComponent) {
-                            if (!el.$tooltipBindingValue || !el.$tooltipBindingValue.value || typeof el.$tooltipBindingValue.value !== 'string') {
-                                // No tooltip set any longer
-                                return;
-                            }
+    el.$tooltipDisplayedComponent = new ComponentWithProperties(Tooltip, {
+        id,
+        text: el.$tooltipBindingValue,
+        x: rect.left,
+        y: rect.bottom,
+        wrapHeight: rect.height,
+    });
 
-                            const rect = el.getBoundingClientRect();
+    // Screen readers read the tooltip as the description of the element
+    if (!el.hasAttribute('aria-describedby')) {
+        el.setAttribute('aria-describedby', id);
+    }
 
-                            // Present
-                            el.$tooltipDisplayedComponent = new ComponentWithProperties(Tooltip, {
-                                text: el.$tooltipBindingValue,
-                                x: rect.left,
-                                y: rect.bottom,
-                                xPlacement: 'right',
-                                yPlacement: 'bottom',
-                                wrapHeight: rect.height,
-                            });
+    ModalStackEventBus.sendEvent('present', {
+        components: [
+            el.$tooltipDisplayedComponent,
+        ],
+        modalDisplayStyle: 'overlay',
+    }).catch(reportCaughtException('browser.application.event_listener'));
+}
 
-                            ModalStackEventBus.sendEvent('present', {
-                                components: [
-                                    el.$tooltipDisplayedComponent,
-                                ],
-                                modalDisplayStyle: 'overlay',
-                            }).catch(reportCaughtException('browser.application.event_listener'));
-                        }
-                    }, 200);
-                }
-            },
-            { passive: true },
-        );
-        el.addEventListener(
-            'mouseleave',
-            (_event) => {
-                isMouseHover = false;
-
-                if (el.$tooltipDisplayedComponent && el.$tooltipDisplayedComponent.vnode) {
-                    try {
-                        (el.$tooltipDisplayedComponent.componentInstance() as any)?.hide();
-                    } catch (e) {
-                        // Ignore
-                        console.error(e);
-                    }
-                }
-                el.$tooltipDisplayedComponent = null;
-            },
-            { passive: true },
-        );
-    },
-
-    updated(el, binding) {
-        if (el.$tooltipBindingValue) {
-            el.$tooltipBindingValue.value = binding.value ?? '';
-
-            if (!binding.value) {
-                if (el.$tooltipDisplayedComponent) {
-                    try {
-                        (el.$tooltipDisplayedComponent.componentInstance() as any)?.hide();
-                    } catch (e) {
-                        // Ignore
-                        console.error(e);
-                    }
-                }
-                el.$tooltipDisplayedComponent = null;
-            }
-        }
-    },
-
-    unmounted(el, binding, vnode) {
-        if (el.$tooltipDisplayedComponent) {
+function hide(el: TooltipElement) {
+    if (el.$tooltipDisplayedComponent) {
+        if (el.$tooltipDisplayedComponent.vnode) {
             try {
                 (el.$tooltipDisplayedComponent.componentInstance() as any)?.hide();
             } catch (e) {
@@ -108,7 +54,95 @@ const TooltipDirective: ObjectDirective<HTMLElement & { $tooltipDisplayedCompone
                 console.error(e);
             }
         }
-        el.$tooltipDisplayedComponent = null;
+        if (el.getAttribute('aria-describedby')?.startsWith('tooltip-')) {
+            el.removeAttribute('aria-describedby');
+        }
+    }
+    el.$tooltipDisplayedComponent = null;
+}
+
+/**
+ * Shows a tooltip below the element while the mouse rests on it or while it has keyboard focus:
+ * `v-tooltip="$t('…')"`. An empty value shows no tooltip. Not on touch screens.
+ */
+const TooltipDirective: ObjectDirective<TooltipElement, string | null | undefined> = {
+    beforeMount(el, binding) {
+        let isMouseHover = false;
+        let hasFocus = false;
+        el.$tooltipDisplayedComponent = el.$tooltipDisplayedComponent ?? null;
+
+        if ('ontouchstart' in window) {
+            // Ignore on touch devices
+            el.$tooltipBindingValue = undefined;
+            return;
+        }
+
+        // Also without a text: it can get one later
+        el.$tooltipBindingValue = ref(typeof binding.value === 'string' ? binding.value : '');
+
+        el.addEventListener(
+            'mouseover',
+            () => {
+                if (!isMouseHover) {
+                    isMouseHover = true;
+
+                    setTimeout(() => {
+                        if (isMouseHover) {
+                            show(el);
+                        }
+                    }, hoverDelay);
+                }
+            },
+            { passive: true },
+        );
+        el.addEventListener(
+            'mouseleave',
+            () => {
+                isMouseHover = false;
+
+                if (!hasFocus) {
+                    hide(el);
+                }
+            },
+            { passive: true },
+        );
+
+        // Only for the keyboard: a click also focuses a button, and already shows the tooltip through the mouse
+        el.addEventListener(
+            'focusin',
+            (event) => {
+                if (event.target instanceof Element && event.target.matches(':focus-visible')) {
+                    hasFocus = true;
+                    show(el);
+                }
+            },
+            { passive: true },
+        );
+        el.addEventListener(
+            'focusout',
+            () => {
+                hasFocus = false;
+
+                if (!isMouseHover) {
+                    hide(el);
+                }
+            },
+            { passive: true },
+        );
+    },
+
+    updated(el, binding) {
+        if (el.$tooltipBindingValue) {
+            el.$tooltipBindingValue.value = typeof binding.value === 'string' ? binding.value : '';
+
+            if (!el.$tooltipBindingValue.value) {
+                hide(el);
+            }
+        }
+    },
+
+    unmounted(el) {
+        hide(el);
     },
 };
 
