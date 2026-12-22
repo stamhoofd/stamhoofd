@@ -789,7 +789,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             data = toRaw(data);
             console.log('Orders(IndexedDb).fetchCount', data);
 
-            const lifetime = manager.syncSignal;
+            const lifetime = actionSignal;
+            lifetime.throwIfAborted();
             const signal = options?.signal;
             const countTotal = !data.search && data.filter !== null && OrderRequiredFilterHelper.isDefault(manager.preview.id, data.filter);
             if (countTotal && signal) {
@@ -811,22 +812,24 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             signal?.throwIfAborted();
             return count;
         },
-        async countCachedOrders(data: CountFilteredRequest, countTotal: boolean, signal?: AbortSignal): Promise<number> {
+        async countCachedOrders(data: CountFilteredRequest, countTotal: boolean, loadSignal?: AbortSignal): Promise<number> {
+            // Only a table load can share a version. Standalone counts still stop on close.
+            const signal = loadSignal ?? actionSignal;
             const listEnabled = featureEnabled('table-list-view');
             if (listEnabled && countTotal) {
                 await refreshBeforeFiltering(null, signal);
-                signal?.throwIfAborted();
+                signal.throwIfAborted();
             }
-            const version = signal && listEnabled
-                ? await readVersion(signal, filterNeedsTickets(data.filter))
+            const version = loadSignal && listEnabled
+                ? await readVersion(loadSignal, filterNeedsTickets(data.filter))
                 : undefined;
-            signal?.throwIfAborted();
+            signal.throwIfAborted();
             if (countTotal) {
                 if (version && total?.orders === version.orders) {
                     return total.count;
                 }
                 const count = await manager.orders.countAll();
-                if (!signal?.aborted) {
+                if (!signal.aborted) {
                     total = { orders: version?.orders, count };
                 }
                 return count;
@@ -847,7 +850,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 await refreshBeforeFiltering(indexFilter, signal);
             }
             const sorted = listEnabled && indexFilter ? await manager.orders.getSortedGroup(indexFilter) : undefined;
-            signal?.throwIfAborted();
+            signal.throwIfAborted();
             if (sorted && coversFilter) {
                 return sorted.count;
             }
