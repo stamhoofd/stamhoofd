@@ -19,6 +19,7 @@ import {
     LimitedFilteredRequest,
     OrganizationTag,
     Permissions,
+    PermissionsResourceKey,
     Premise,
     ResourcePermissions,
 } from '@stamhoofd/structures';
@@ -62,6 +63,7 @@ describe('ExcelLoader.Organizations', () => {
     const createResponsible = async (options: {
         responsibleIn: Organization;
         registeredIn: Organization;
+        startDate?: Date;
         endDate?: Date;
     }) => {
         const member = await new MemberFactory({}).create();
@@ -70,7 +72,7 @@ describe('ExcelLoader.Organizations', () => {
             member,
             responsibility,
             organizationId: options.responsibleIn.id,
-            startDate: new Date(Date.now() - 2 * DAY),
+            startDate: options.startDate ?? new Date(Date.now() - 2 * DAY),
             endDate: options.endDate,
         }).create();
         return member;
@@ -183,6 +185,37 @@ describe('ExcelLoader.Organizations', () => {
         expect(fullExport.get(readOrganization.id)!.premises).toEqual(['Premise']);
     });
 
+    test('An admin with read access to all tags exports all responsibilities, but no premises', async () => {
+        const organization = await createOrganization(otherTag);
+        const member = await new MemberFactory({}).create();
+        await new MemberResponsibilityRecordFactory({
+            member,
+            responsibility,
+            organizationId: organization.id,
+            startDate: new Date(Date.now() - DAY),
+        }).create();
+
+        const admin = await new UserFactory({
+            globalPermissions: Permissions.create({
+                resources: new Map([
+                    [
+                        PermissionsResourceType.OrganizationTags,
+                        new Map([
+                            [
+                                PermissionsResourceKey.All,
+                                ResourcePermissions.create({ level: PermissionLevel.Read }),
+                            ],
+                        ]),
+                    ],
+                ]),
+            }),
+        }).create();
+
+        expect(await exportAs(admin, [organization])).toEqual(
+            new Map([[organization.id, { memberIds: [member.id], premises: [] }]]),
+        );
+    });
+
     test('Full access to the organization itself also gives access to its premises', async () => {
         const admin = await new UserFactory({
             organization: readOrganization,
@@ -218,6 +251,11 @@ describe('ExcelLoader.Organizations', () => {
             responsibleIn: organization,
             registeredIn: organization,
             endDate: new Date(Date.now() - DAY),
+        });
+        await createResponsible({
+            responsibleIn: organization,
+            registeredIn: organization,
+            startDate: new Date(Date.now() + DAY),
         });
         const fullAdmin = await new UserFactory({
             globalPermissions: Permissions.create({ level: PermissionLevel.Full }),

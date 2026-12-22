@@ -591,28 +591,13 @@ async function openMail(selection: TableActionSelection<Organization>) {
 }
 
 async function exportToExcel(selection: TableActionSelection<ObjectType>) {
-    const workbook = getSelectableWorkbook(platform.value);
-    if (!auth.hasAccessForSomeResourceOfType(PermissionsResourceType.OrganizationTags, PermissionLevel.Full)) {
-        // The backend only exports the premises of organizations the user has full access to
-        workbook.sheets = workbook.sheets.filter(sheet => sheet.id !== 'premises');
-    }
-
-    for (const sheet of workbook.sheets) {
-        if (sheet.id === 'responsibilities' && auth.getPlatformAccessibleOrganizationTags(PermissionLevel.Read) !== 'all') {
-            sheet.description = $t('Bevat enkel personen waarvan je de gegevens mag bekijken.');
-        }
-        if (sheet.id === 'premises' && auth.getPlatformAccessibleOrganizationTags(PermissionLevel.Full) !== 'all') {
-            sheet.description = $t('Bevat enkel lokalen van groepen waar je volledige toegang tot hebt.');
-        }
-    }
-
     await present({
         components: [
             new ComponentWithProperties(NavigationController, {
                 root: AsyncComponent(() => import('@stamhoofd/components/export/ExcelExportView.vue'), {
                     type: ExcelExportType.Organizations,
                     filter: selection.filter,
-                    workbook,
+                    workbook: getSelectableWorkbook(platform.value, auth),
                     configurationId: configurationId.value,
                     title: getExcelTitle(selection),
                 }),
