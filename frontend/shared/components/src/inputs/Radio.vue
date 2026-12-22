@@ -1,19 +1,18 @@
 <template>
-    <div>
-        <label class="radio" :class="{ 'with-text': hasDefaultSlot }" :for="id">
-            <input :id="id" ref="radio" v-model="radioButtonValue" type="radio" :name="name" :value="value" :autocomplete="autocomplete" :disabled="disabled">
-            <div>
-                <div />
-                <div><slot /></div>
-            </div>
-        </label>
-    </div>
+    <STRadio v-bind="props" v-model="model">
+        <template v-if="$slots.default" #default>
+            <slot />
+        </template>
+    </STRadio>
 </template>
 
 <script lang="ts" setup>
-import { reportCaughtException } from '#errors/reportCaughtException';
-import { computed, nextTick, useSlots, useTemplateRef } from 'vue';
+import STRadio from '@stamhoofd/ui/inputs/STRadio.vue';
 
+/** @deprecated Import STRadio directly: it checks that `value` has the type of the model. */
+defineOptions({ name: 'Radio' });
+
+// Existing views bind values that are wider or narrower than their model
 const model = defineModel<any>();
 
 const props = withDefaults(defineProps<{
@@ -23,31 +22,10 @@ const props = withDefaults(defineProps<{
     id?: any;
     disabled?: boolean;
 }>(), {
-    name: '',
-    autocomplete: '',
+    name: undefined,
+    autocomplete: undefined,
     value: '',
     id: undefined,
     disabled: false,
-});
-
-const slots = useSlots();
-const radio = useTemplateRef<HTMLInputElement>('radio');
-
-const hasDefaultSlot = computed(() => !!slots.default);
-
-const radioButtonValue = computed({
-    get: () => model.value,
-    set: (value: any) => {
-        model.value = value;
-
-        // Add support for a model that doesn't change
-        nextTick(() => {
-            if (model.value !== value) {
-                if (radio.value) {
-                    radio.value.checked = (model.value === props.value);
-                }
-            }
-        }).catch(reportCaughtException('browser.components.radio'));
-    },
 });
 </script>

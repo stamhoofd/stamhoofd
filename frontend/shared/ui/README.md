@@ -80,6 +80,9 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `layout/STListItemArrow.vue`                 | `<span class="icon arrow-right-small gray">` in the right slot of a selectable `STListItem`                                                  |
 | `leftAlign`, `rightLayout` on `STListItem`   | the `left-center` and `right-stack` classes                                                                                                  |
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                                                               |
+| `inputs/STRadio.vue`                         | `Radio`, which remains a deprecated wrapper with an untyped model in `@stamhoofd/components`: now reachable with the keyboard                |
+| `inputs/STRadioGroup.vue`                    | `RadioGroup`, moved from `@stamhoofd/components`: radios with a label next to each other, as one `radiogroup` with a shared name             |
+| `inputs/STRadioListItem.vue`                 | `RadioListItem` and an `STListItem` label with a `Radio`: an `STRadio`, title, description, content when selected and a footer               |
 | `inputs/STInput.vue`                         | `<input class="input">` for text; numbers use `inputmode`, `variant="borderless"` in menus                                                   |
 | `inputs/STDateInput.vue`                     | The field of `DateSelection`; `DateSelection` stays the wrapper with a `Date` and the calendar                                               |
 | `inputs/STNumberInput.vue`                   | `FloatInput`, moved from `@stamhoofd/components`; `ignoreArrowKeys` in an `STMenuField`                                                      |
@@ -114,6 +117,27 @@ tracks separate keyboard access to the existing row actions.
 and is no extra tab stop. On touch screens its rows are at least 44 px high. Like `:focus-visible`, the selected row only gets
 its gray background after an arrow key, typing on a hardware keyboard or a mouse hover. A touch hides it again, while Enter
 still chooses the selected row. After Enter, the next view of the sheet shows its selected row right away.
+
+`STRadio` keeps the markup of `Radio` and compares its `value` with the model like a native radio with `v-model`. Its
+`value` must have the type of the model, which the `Radio` wrapper does not check for existing views. The
+input is no longer hidden, so it is reachable with Tab, selects with space and shows the same focus ring as
+`STCheckbox`. On touch screens the circle is 22 px instead of 18 px. Give the radios of one question the same `name`,
+or put them in an `STRadioGroup`, which names them (and is a `radiogroup` when it gets a `label`): Tab then stops once at the question and the arrow keys move the
+selection. Radios without a name are separate tab stops.
+
+Use `STRadioListItem` for a choice between rows in an `STList`, instead of an `STListItem` with `element-name="label"`
+and a `Radio` in its left slot. The whole row selects, except the controls in its slots, so those no longer need
+`@click.stop.prevent`. The default slot only shows while the row is selected. Unlike a label row it has no hover
+background, and `STCheckboxListItem` only toggles on its checkbox and text.
+
+```vue
+<STList>
+    <STRadioListItem v-model="status" value="closed" name="status" :title="closedTitle" :description="closedDescription" />
+    <STRadioListItem v-model="status" value="date" name="status" :title="dateTitle">
+        <DateSelection v-model="startDate" />
+    </STRadioListItem>
+</STList>
+```
 
 While a finger, pen or mouse button is down, `STMenuItem` and `STCheckboxListItem` show the pressed state of a selectable
 `STListItem` (a darker background that fades out) and shrink their checkbox, like `.checkbox:active`. `usePressed` drives

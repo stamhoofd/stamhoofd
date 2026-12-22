@@ -20,6 +20,7 @@
 </template>
 
 <script lang="ts" setup generic="T">
+// Deprecated: use `@stamhoofd/ui/inputs/STRadioListItem.vue` in new views. `title` replaces `label`, and extra lines go in `description`.
 import Radio from './Radio.vue';
 
 withDefaults(defineProps<{
