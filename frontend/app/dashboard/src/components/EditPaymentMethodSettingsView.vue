@@ -78,7 +78,7 @@
                 </h3>
 
                 <div v-if="useMinimumAmount" class="split-inputs option" @click.stop.prevent>
-                    <PriceInputBox v-model="minimumAmount" error-fields="minimumAmount" :error-box="errors.errorBox" :title="$t(`%JD`)" :min="2" :validator="errors.validator" />
+                    <PriceInputBox v-model="minimumAmount" error-fields="minimumAmount" :error-box="errors.errorBox" :title="$t(`%JD`)" :min="100" :validator="errors.validator" />
                 </div>
             </STListItem>
 
@@ -108,7 +108,7 @@
                 </h3>
 
                 <div v-if="useWarningAmount" class="option" @click.stop.prevent>
-                    <PriceInputBox v-model="warningAmount" title="" error-fields="warningAmount" :error-box="errors.errorBox" :min="1" :validator="errors.validator" />
+                    <PriceInputBox v-model="warningAmount" title="" error-fields="warningAmount" :error-box="errors.errorBox" :min="100" :validator="errors.validator" />
                 </div>
             </STListItem>
         </STList>
