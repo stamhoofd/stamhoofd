@@ -3,7 +3,7 @@
 </template>
 
 <style scoped lang="scss">
-// The parent sizes the placeholder through --st-skeleton-width and --st-skeleton-height
+// The parent sets --st-skeleton-width and --st-skeleton-height on this element
 .st-skeleton {
     width: var(--st-skeleton-width, 50px);
     height: var(--st-skeleton-height, 1em);

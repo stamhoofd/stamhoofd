@@ -251,7 +251,8 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   keeps its line breaks, and other content in the default slot: `STCopyable` for a value that is copied with a click,
   `STPrice` for a formatted amount and `STSkeleton` while it loads. In the apps, use `Copyable` from
   `@stamhoofd/components/typography/Copyable.vue` instead of `STCopyable`: it also shows the tooltip of `v-copyable`.
-  `STSkeleton` is sized by its parent through `--st-skeleton-width` and `--st-skeleton-height`.
+  Size an `STSkeleton` with `--st-skeleton-width` and `--st-skeleton-height` on the component itself, for example
+  through a class: nested skeletons inherit them from a container.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.

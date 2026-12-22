@@ -34,12 +34,13 @@ test('copies the text and shows the tooltip below it', async () => {
 
 test('shows no tooltip when nothing was copied', async () => {
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
-    vi.spyOn(document, 'execCommand').mockReturnValue(false);
+    const execCommand = vi.spyOn(document, 'execCommand').mockReturnValue(false);
     const sendEvent = vi.spyOn(ModalStackEventBus, 'sendEvent').mockResolvedValue([]);
     const screen = render(Copyable, { props: { value: 'adres' }, slots: { default: () => 'Kerkstraat 12' } });
 
     await userEvent.click(screen.container.querySelector('button')!);
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await vi.waitFor(() => expect(execCommand).toHaveBeenCalled());
+    await Promise.resolve();
 
     expect(sendEvent).not.toHaveBeenCalled();
 });

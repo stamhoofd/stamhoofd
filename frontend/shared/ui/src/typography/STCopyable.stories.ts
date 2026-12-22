@@ -12,7 +12,7 @@ const meta = {
                 component: [
                     'Tekst die je met één klik kopieert, zoals een telefoonnummer, een adres of een mededeling van een overschrijving. Vervangt `v-copyable` met de class `style-copyable`.',
                     '',
-                    'STCopyable is een knop: je bereikt hem met Tab en kopieert met Enter of de spatiebalk. Na het kopiëren kleurt de tekst een seconde in de hoofdkleur en hoort een schermlezer “Gekopieerd naar klembord”. Zonder `value` kopieert hij de zichtbare tekst. Wie een deel van de tekst selecteert, kopieert niets met een klik.',
+                    'STCopyable is een knop: je bereikt hem met Tab en kopieert met Enter of de spatiebalk. Na het kopiëren kleurt de tekst een seconde in de hoofdkleur en hoort een schermlezer “Gekopieerd naar klembord”. Zonder `value` kopieert hij de zichtbare tekst, met de regeleindes van een `<br>`.',
                     '',
                     '```vue',
                     '<!-- Oud -->',

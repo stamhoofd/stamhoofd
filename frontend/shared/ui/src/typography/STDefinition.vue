@@ -37,7 +37,7 @@ withDefaults(defineProps<{
 defineSlots<{
     /** The value, instead of the `value` prop. */
     default?(): any;
-    /** Icons behind the value, such as an STIcon with a status. A long value then ends in an ellipsis on one line. */
+    /** Icons behind the value, such as an STIcon with a status. A long value then ends in an ellipsis on one line: put a `v-if` on the template of the slot, not on the icon. */
     suffix?(): any;
 }>();
 </script>
