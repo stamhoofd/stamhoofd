@@ -149,8 +149,8 @@ it('logs a fatal escalation and flushes the original capture without sending it 
     const capture = vi.fn(() => 'original-id');
     const flush = vi.fn().mockResolvedValue(true);
     setExceptionReporter(capture, flush);
-    const error = new Error();
-    void reportException({ error, logger, boundary: 'backend.request' });
+    const error = new Error('550 rejected <private@example.com>');
+    void reportException({ error, logger, boundary: 'backend.email.delivery' });
     await reportException({
         error,
         logger,
@@ -164,6 +164,10 @@ it('logs a fatal escalation and flushes the original capture without sending it 
         severityNumber: SeverityNumber.FATAL,
         attributes: { 'exception.event_id': 'original-id' },
     });
+    // The later boundary has no fixed message, but the report was sent with one.
+    expect(
+        logger.emit.mock.calls.map(([record]) => record.attributes?.['exception.message']),
+    ).toEqual(['SMTP delivery failed', 'SMTP delivery failed']);
 });
 
 it('does not let a broken logger interrupt error recovery', () => {

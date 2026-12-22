@@ -288,7 +288,7 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
                 logger.emit({ severityNumber: SeverityNumber.ERROR, body: 'Migration diagnostic' });
                 logger.emit({ eventName: 'migration.progress', severityNumber: SeverityNumber.INFO, attributes: { elapsedMs: 30000 } });
                 trace.getTracer('test').startSpan('SELECT payments').end();
-                if (${exitCode}) throw new TypeError('private failure');
+                if (${exitCode}) throw new TypeError('private failure\\nsecond line');
             });
         `,
             ],
@@ -313,12 +313,11 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
         expect(stderr).not.toContain('private failure');
         expect(stdout).toContain('Migration diagnostic');
         expect(stdout).toContain('local output');
-        // A record without a body shows its event name as message, next to the event.name attribute.
-        expect(stdout.match(/migration\.run\.started/g)).toHaveLength(2);
-        expect(stdout.match(/migration\.progress/g)).toHaveLength(2);
+        expect(stdout.match(/migration\.run\.started/g)).toHaveLength(1);
+        expect(stdout.match(/migration\.progress/g)).toHaveLength(1);
         expect(stdout).toContain('elapsedMs=30000');
         expect(stdout).toContain(exitCode ? 'migration.run.failed' : 'migration.run.completed');
-        if (exitCode) expect(stdout).toContain('exception.message=private failure');
+        if (exitCode) expect(stdout).toContain('exception.message="private failure\\nsecond line"');
     });
     const logs = requests.find(({ path }) => path === '/logs')?.body;
     const traces = requests.find(({ path }) => path === '/traces')?.body;
@@ -340,7 +339,7 @@ it.each([0, 1])('flushes migration telemetry before exiting with %i', async (exi
         expect(event).toMatchObject({
             event_id: expect.any(String),
             tags: { service: 'api-migrations', boundary: 'backend.migration' },
-            exception: { values: [{ type: 'TypeError', value: 'private failure' }] },
+            exception: { values: [{ type: 'TypeError', value: 'private failure\nsecond line' }] },
             contexts: { trace: { trace_id: expect.any(String) } },
         });
         expect(logs).toContain('migration.run.failed: private failure');

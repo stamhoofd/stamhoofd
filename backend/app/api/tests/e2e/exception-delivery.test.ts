@@ -59,12 +59,11 @@ function run(
         expect(readdirSync(dir)).toEqual(['.env.json']);
         const bytes = child.output[3];
         if (typeof bytes !== 'string') throw new Error('Missing exception receiver output');
-        // Logs show the error message, but nothing else of the error or its environment.
-        const output = (child.stdout + child.stderr).replace(
-            /exception\.message=.*?(?= exception\.event_id=|$)/gm,
-            '',
-        );
-        expect(output).not.toContain('canary');
+        const loggedMessage = /exception\.message=.*?(?= exception\.event_id=|$)/gm;
+        const output = child.stdout + child.stderr;
+        expect(output.replace(loggedMessage, '')).not.toContain('canary');
+        // The message itself is logged, but not its cause.
+        expect(output).not.toContain('canary-key');
         if (!bytes.trim()) return [];
         return bytes
             .trim()
