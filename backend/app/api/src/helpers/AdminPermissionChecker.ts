@@ -460,6 +460,20 @@ export class AdminPermissionChecker {
         );
     }
 
+    /**
+     * A group gets its access rights from one event, even if multiple events point to it.
+     */
+    private async getEventOfGroup(group: Group): Promise<Event | null> {
+        const query = Event.select().where('groupId', group.id);
+
+        if (group.eventId) {
+            query.where('id', group.eventId);
+        }
+
+        // Older groups can have no eventId: use the event that was created first
+        return await query.orderBy('createdAt', 'ASC').orderBy('id', 'ASC').first(false);
+    }
+
     async canAccessGroup(
         group: Group,
         permissionLevel: PermissionLevel = PermissionLevel.Read,
@@ -476,9 +490,7 @@ export class AdminPermissionChecker {
         }
 
         const event =
-            group.type === GroupType.EventRegistration
-                ? await Event.select().where('groupId', group.id).first(false)
-                : null;
+            group.type === GroupType.EventRegistration ? await this.getEventOfGroup(group) : null;
 
         // National events are managed via platform roles, regardless of the organization that owns the group
         if (
@@ -491,14 +503,17 @@ export class AdminPermissionChecker {
 
         if (group.type === GroupType.WaitingList) {
             // Check if this is a waiting list for an event
-            const parentGroup = await Group.select()
+            const parentGroups = await Group.select()
                 .where('type', GroupType.EventRegistration)
                 .where('organizationId', group.organizationId)
                 .where('waitingListId', group.id)
-                .first(false);
+                .where('deletedAt', null)
+                .fetch();
 
-            if (parentGroup && (await this.canAccessGroup(parentGroup, permissionLevel))) {
-                return true;
+            for (const parentGroup of parentGroups) {
+                if (await this.canAccessGroup(parentGroup, permissionLevel)) {
+                    return true;
+                }
             }
         }
 

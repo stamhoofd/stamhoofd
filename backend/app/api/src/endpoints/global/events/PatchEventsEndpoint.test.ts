@@ -1,4 +1,5 @@
 import { Database } from '@stamhoofd/node-database';
+import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import type { Endpoint } from '@stamhoofd/node-endpoints';
 import { Request } from '@stamhoofd/node-endpoints';
@@ -8,11 +9,16 @@ import {
     EventFactory,
     Group as GroupModel,
     GroupFactory,
+    MemberFactory,
     Organization,
     OrganizationFactory,
+    OrganizationRegistrationPeriod,
     OrganizationRegistrationPeriodFactory,
     Platform,
     PlatformEventTypeFactory,
+    Registration,
+    RegistrationFactory,
+    RegistrationPeriod,
     RegistrationPeriodFactory,
     Token,
     UserFactory,
@@ -24,8 +30,10 @@ import {
     Event,
     EventMeta,
     Group,
+    GroupCategory,
     GroupSettings,
     GroupType,
+    LimitedFilteredRequest,
     NamedObject,
     OrganizationEventType,
     Permissions,
@@ -36,6 +44,7 @@ import {
 } from '@stamhoofd/structures';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
+import { GetMembersEndpoint } from '../members/GetMembersEndpoint.js';
 import { PatchEventsEndpoint } from './PatchEventsEndpoint.js';
 import { SessionService } from '../../../services/SessionService.js';
 
@@ -1353,5 +1362,1086 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         await expect(TestRequest.patch({ body, user, organization })).rejects.toThrow(
             STExpect.errorWithCode('permission_denied'),
         );
+    });
+
+    describe('Access to linked groups', () => {
+        const startDate = () => new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+        const endDate = () => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+        async function getMembers(group: GroupModel, user: User, organization?: Organization) {
+            const token = await SessionService.createSession(user);
+            const response = await testServer.test(
+                new GetMembersEndpoint(),
+                Request.get({
+                    path: '/members',
+                    host: organization?.getApiHost() ?? '',
+                    query: new LimitedFilteredRequest({
+                        filter: { registrations: { $elemMatch: { groupId: group.id } } },
+                        limit: 10,
+                    }),
+                    headers: { authorization: 'Bearer ' + token.accessToken },
+                }),
+            );
+            return response.body.results.members;
+        }
+
+        async function initOrganization() {
+            const periodOptions = {
+                startDate: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
+                endDate: new Date(Date.now() + 300 * 24 * 60 * 60 * 1000),
+            };
+
+            if (STAMHOOFD.userMode === 'organization') {
+                const organization = await new OrganizationFactory({}).create();
+                const period = await new RegistrationPeriodFactory({
+                    ...periodOptions,
+                    organization,
+                }).create();
+                organization.periodId = period.id;
+                await organization.save();
+                return { organization, period };
+            }
+
+            // Platform periods are shared by all tests: reuse the one that is used for the event dates
+            const period =
+                (await RegistrationPeriod.getByDate(startDate(), null)) ??
+                (await new RegistrationPeriodFactory(periodOptions).create());
+            return { organization: await new OrganizationFactory({ period }).create(), period };
+        }
+
+        /**
+         * An organization with two age groups, and an admin who can only manage the events of the first one.
+         */
+        async function init(
+            options: { level?: PermissionLevel; otherLevel?: PermissionLevel } = {},
+        ) {
+            const { organization, period } = await initOrganization();
+            const ageGroup = await new GroupFactory({ organization, period }).create();
+            const otherAgeGroup = await new GroupFactory({ organization, period }).create();
+            const organizationPeriod = await new OrganizationRegistrationPeriodFactory({
+                organization,
+                period,
+            }).create();
+            organizationPeriod.settings.rootCategoryId = 'root';
+            organizationPeriod.settings.categories = [
+                GroupCategory.create({ id: 'root', groupIds: [ageGroup.id, otherAgeGroup.id] }),
+            ];
+            await organizationPeriod.save();
+
+            const eventAdmin = await new UserFactory({
+                organization,
+                permissions: Permissions.create({
+                    resources: new Map([
+                        [
+                            PermissionsResourceType.Groups,
+                            new Map([
+                                [
+                                    ageGroup.id,
+                                    ResourcePermissions.create({
+                                        level: options.level ?? PermissionLevel.None,
+                                        accessRights: [AccessRight.EventWrite],
+                                    }),
+                                ],
+                                [
+                                    otherAgeGroup.id,
+                                    ResourcePermissions.create({
+                                        level: options.otherLevel ?? PermissionLevel.None,
+                                    }),
+                                ],
+                            ]),
+                        ],
+                    ]),
+                }),
+            }).create();
+
+            const typeId =
+                STAMHOOFD.userMode === 'organization'
+                    ? OrganizationEventType.DEFAULT_ID
+                    : (await new PlatformEventTypeFactory({}).create()).id;
+            const createFullAdmin = async () =>
+                await new UserFactory({
+                    organization,
+                    permissions: Permissions.create({ level: PermissionLevel.Full }),
+                }).create();
+            const createGroup = async (type: GroupType) =>
+                await new GroupFactory({ organization, period, type }).create();
+            const metaFor = (group: GroupModel) =>
+                EventMeta.create({
+                    groups: [
+                        NamedObject.create({ id: group.id, name: group.settings.name.toString() }),
+                    ],
+                });
+
+            return {
+                period,
+                organization,
+                organizationPeriod,
+                ageGroup,
+                otherAgeGroup,
+                eventAdmin,
+                typeId,
+                metaFor,
+                createFullAdmin,
+                createGroup,
+                createEvent: async (group?: GroupModel) =>
+                    await new EventFactory({
+                        organization,
+                        typeId,
+                        meta: metaFor(ageGroup),
+                        group,
+                    }).create(),
+                newEventStruct: (group: Group) =>
+                    Event.create({
+                        organizationId: organization.id,
+                        typeId,
+                        name: 'Own event',
+                        startDate: startDate(),
+                        endDate: endDate(),
+                        meta: metaFor(ageGroup),
+                        group,
+                    }),
+            };
+        }
+
+        async function registerMember(group: GroupModel) {
+            const member = await new MemberFactory({}).create();
+            await new RegistrationFactory({ member, group }).create();
+            return member;
+        }
+
+        /** The struct a client sends to refer to an existing group: everything except the id is untrusted */
+        function forgedStruct(group: GroupModel, organization: Organization, type: GroupType) {
+            return Group.create({
+                id: group.id,
+                organizationId: organization.id,
+                type,
+                settings: GroupSettings.create({ name: TranslatedString.create('Forged name') }),
+            });
+        }
+
+        function patchGroupOf(
+            event: EventModel,
+            group: Group | AutoEncoderPatchType<Group> | null,
+        ) {
+            const body: Body = new PatchableArray();
+            body.addPatch(Event.patch({ id: event.id, group }));
+            return body;
+        }
+
+        function putEvent(event: Event) {
+            const body: Body = new PatchableArray();
+            body.addPut(event);
+            return body;
+        }
+
+        async function expectUnchanged(before: GroupModel) {
+            const after = (await GroupModel.getByID(before.id))!;
+            expect(after.eventId).toBe(before.eventId);
+            expect(after.type).toBe(before.type);
+            expect(after.settings.name.toString()).toBe(before.settings.name.toString());
+            expect(after.deletedAt).toEqual(before.deletedAt);
+            expect(after.waitingListId).toBe(before.waitingListId);
+            expect(after.settings.startDate).toEqual(before.settings.startDate);
+            expect(after.settings.endDate).toEqual(before.settings.endDate);
+            expect(after.settings.minAge).toBe(before.settings.minAge);
+            expect(after.settings.maxAge).toBe(before.settings.maxAge);
+            expect(after.settings.requireGroupIds).toEqual(before.settings.requireGroupIds);
+            expect(after.settings.requireDefaultAgeGroupIds).toEqual(
+                before.settings.requireDefaultAgeGroupIds,
+            );
+            expect(after.settings.requireOrganizationIds).toEqual(
+                before.settings.requireOrganizationIds,
+            );
+            expect(after.settings.requireOrganizationTags).toEqual(
+                before.settings.requireOrganizationTags,
+            );
+        }
+
+        async function getRegistrationCount(group: GroupModel) {
+            return (await Registration.select().where('groupId', group.id).fetch()).length;
+        }
+
+        describe('Linking the group of another event', () => {
+            test('Is refused without access to that group', async () => {
+                const { organization, period, otherAgeGroup, eventAdmin, metaFor, createEvent } =
+                    await init();
+                const otherGroup = await new GroupFactory({
+                    organization,
+                    period,
+                    type: GroupType.EventRegistration,
+                }).create();
+                const otherEvent = await new EventFactory({
+                    organization,
+                    meta: metaFor(otherAgeGroup),
+                    group: otherGroup,
+                }).create();
+                await registerMember(otherGroup);
+                const event = await createEvent();
+
+                await expect(getMembers(otherGroup, eventAdmin, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+                await expect(
+                    TestRequest.patch({
+                        body: patchGroupOf(
+                            event,
+                            forgedStruct(otherGroup, organization, GroupType.EventRegistration),
+                        ),
+                        user: eventAdmin,
+                        organization,
+                    }),
+                ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+
+                // Removing the group of the own event does not touch the group of the other event
+                await TestRequest.patch({
+                    body: patchGroupOf(event, null),
+                    user: eventAdmin,
+                    organization,
+                });
+
+                await expectUnchanged(otherGroup);
+                expect(otherGroup.eventId).toBe(otherEvent.id);
+                expect((await EventModel.getByID(otherEvent.id))!.groupId).toBe(otherGroup.id);
+                expect((await EventModel.getByID(event.id))!.groupId).toBeNull();
+                await expect(getMembers(otherGroup, eventAdmin, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+            });
+
+            test('Is refused with full access to that group', async () => {
+                const { organization, period, createEvent } = await init();
+                const fullAdmin = await new UserFactory({
+                    organization,
+                    permissions: Permissions.create({ level: PermissionLevel.Full }),
+                }).create();
+                const otherGroup = await new GroupFactory({
+                    organization,
+                    period,
+                    type: GroupType.EventRegistration,
+                }).create();
+                const otherEvent = await createEvent(otherGroup);
+                const event = await createEvent();
+                const patch = patchGroupOf(
+                    event,
+                    forgedStruct(otherGroup, organization, GroupType.EventRegistration),
+                );
+
+                await expect(
+                    TestRequest.patch({ body: patch, user: fullAdmin, organization }),
+                ).rejects.toThrow(STExpect.errorWithCode('invalid_group'));
+                await expectUnchanged(otherGroup);
+
+                // Event groups that were last saved before the eventId column existed
+                otherGroup.eventId = null;
+                await otherGroup.save();
+                await expect(
+                    TestRequest.patch({ body: patch, user: fullAdmin, organization }),
+                ).rejects.toThrow(STExpect.errorWithCode('invalid_group'));
+                await expectUnchanged(otherGroup);
+                expect((await EventModel.getByID(otherEvent.id))!.groupId).toBe(otherGroup.id);
+            });
+
+            test('Is refused for a national event and the group of an organization without access', async () => {
+                const { organization, ageGroup, period, typeId } = await init();
+                const { organization: otherOrganization, otherAgeGroup, metaFor } = await init();
+                const otherGroup = await new GroupFactory({
+                    organization: otherOrganization,
+                    period,
+                    type: GroupType.EventRegistration,
+                }).create();
+                await new EventFactory({
+                    organization: otherOrganization,
+                    typeId,
+                    meta: metaFor(otherAgeGroup),
+                    group: otherGroup,
+                }).create();
+                await registerMember(otherGroup);
+
+                const nationalEvent = await new EventFactory({ typeId }).create();
+                expect(nationalEvent.organizationId).toBeNull();
+
+                // Can edit this national event, and events of one group in their own organization
+                const user = await new UserFactory({
+                    globalPermissions: Permissions.create({
+                        resources: new Map([
+                            [
+                                PermissionsResourceType.Events,
+                                new Map([
+                                    [
+                                        nationalEvent.id,
+                                        ResourcePermissions.create({
+                                            level: PermissionLevel.Write,
+                                        }),
+                                    ],
+                                ]),
+                            ],
+                        ]),
+                    }),
+                }).create();
+                user.permissions!.organizationPermissions.set(
+                    organization.id,
+                    Permissions.create({
+                        resources: new Map([
+                            [
+                                PermissionsResourceType.Groups,
+                                new Map([
+                                    [
+                                        ageGroup.id,
+                                        ResourcePermissions.create({
+                                            accessRights: [AccessRight.EventWrite],
+                                        }),
+                                    ],
+                                ]),
+                            ],
+                        ]),
+                    }),
+                );
+                await user.save();
+
+                await expect(getMembers(otherGroup, user, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+                await expect(
+                    TestRequest.patch({
+                        body: patchGroupOf(
+                            nationalEvent,
+                            // The organization of the request is not the one of the group
+                            forgedStruct(otherGroup, organization, GroupType.EventRegistration),
+                        ),
+                        user,
+                        organization,
+                    }),
+                ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+
+                await expectUnchanged(otherGroup);
+                expect((await EventModel.getByID(nationalEvent.id))!.groupId).toBeNull();
+                await expect(getMembers(otherGroup, user, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+            });
+        });
+
+        describe('Two events that already point to the same group', () => {
+            test('Only the event of the group gives access, and only that event deletes the group', async () => {
+                const { organization, period, otherAgeGroup, eventAdmin, metaFor, createEvent } =
+                    await init();
+                const group = await new GroupFactory({
+                    organization,
+                    period,
+                    type: GroupType.EventRegistration,
+                }).create();
+                await new EventFactory({
+                    organization,
+                    meta: metaFor(otherAgeGroup),
+                    group,
+                }).create();
+                await registerMember(group);
+                const event = await createEvent();
+                event.groupId = group.id;
+                await event.save();
+
+                await expect(getMembers(group, eventAdmin, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+
+                // Editing the event does not take over the group
+                const rename: Body = new PatchableArray();
+                rename.addPatch(Event.patch({ id: event.id, name: 'Renamed' }));
+                await TestRequest.patch({ body: rename, user: eventAdmin, organization });
+                await expectUnchanged(group);
+                await expect(getMembers(group, eventAdmin, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+
+                // Removing the group only unlinks it
+                await TestRequest.patch({
+                    body: patchGroupOf(event, null),
+                    user: eventAdmin,
+                    organization,
+                });
+                expect((await EventModel.getByID(event.id))!.groupId).toBeNull();
+                await expectUnchanged(group);
+            });
+
+            test('Deleting the other event keeps the group', async () => {
+                const { organization, period, otherAgeGroup, eventAdmin, metaFor, createEvent } =
+                    await init();
+                const group = await new GroupFactory({
+                    organization,
+                    period,
+                    type: GroupType.EventRegistration,
+                }).create();
+                await new EventFactory({
+                    organization,
+                    meta: metaFor(otherAgeGroup),
+                    group,
+                }).create();
+                const event = await createEvent();
+                event.groupId = group.id;
+                await event.save();
+
+                const body: Body = new PatchableArray();
+                body.addDelete(event.id);
+                await TestRequest.patch({ body, user: eventAdmin, organization });
+
+                expect(await EventModel.getByID(event.id)).toBeUndefined();
+                await expectUnchanged(group);
+            });
+
+            test('The oldest event gives access when the group does not know its event', async () => {
+                const { organization, period, otherAgeGroup, eventAdmin, metaFor, createEvent } =
+                    await init();
+                const group = await new GroupFactory({
+                    organization,
+                    period,
+                    type: GroupType.EventRegistration,
+                }).create();
+                await registerMember(group);
+                const oldest = await createEvent(group);
+                oldest.createdAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
+                await oldest.save();
+                const newest = await new EventFactory({
+                    organization,
+                    meta: metaFor(otherAgeGroup),
+                }).create();
+                newest.groupId = group.id;
+                await newest.save();
+                group.eventId = null;
+                await group.save();
+
+                expect(await getMembers(group, eventAdmin, organization)).toHaveLength(1);
+
+                newest.createdAt = new Date(Date.now() - 48 * 60 * 60 * 1000);
+                await newest.save();
+                await expect(getMembers(group, eventAdmin, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+            });
+        });
+
+        describe.each(['platform', 'organization'] as const)(
+            'Converting a membership group to an event in userMode %s',
+            (userMode) => {
+                beforeEach(() => {
+                    TestUtils.setEnvironment('userMode', userMode);
+                });
+
+                test.each([PermissionLevel.Read, PermissionLevel.Write])(
+                    'Is refused with %s access to that group',
+                    async (otherLevel) => {
+                        const {
+                            organization,
+                            organizationPeriod,
+                            otherAgeGroup,
+                            eventAdmin,
+                            newEventStruct,
+                        } = await init({ otherLevel });
+                        await registerMember(otherAgeGroup);
+                        const event = newEventStruct(
+                            forgedStruct(otherAgeGroup, organization, GroupType.EventRegistration),
+                        );
+
+                        await expect(
+                            TestRequest.patch({
+                                body: putEvent(event),
+                                user: eventAdmin,
+                                organization,
+                            }),
+                        ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+
+                        await expectUnchanged(otherAgeGroup);
+                        expect(await EventModel.getByID(event.id)).toBeUndefined();
+                        const periodAfter = await OrganizationRegistrationPeriod.getByID(
+                            organizationPeriod.id,
+                        );
+                        expect(periodAfter!.settings.categories[0].groupIds).toContain(
+                            otherAgeGroup.id,
+                        );
+                    },
+                );
+
+                test('Is refused when the group has a waiting list without access', async () => {
+                    const { organization, period, ageGroup, eventAdmin, newEventStruct } =
+                        await init({
+                            level: PermissionLevel.Full,
+                        });
+                    const waitingList = await new GroupFactory({
+                        organization,
+                        period,
+                        type: GroupType.WaitingList,
+                    }).create();
+                    ageGroup.waitingListId = waitingList.id;
+                    await ageGroup.save();
+                    await registerMember(waitingList);
+                    await expect(getMembers(waitingList, eventAdmin, organization)).rejects.toThrow(
+                        STExpect.errorWithCode('permission_denied'),
+                    );
+
+                    await expect(
+                        TestRequest.patch({
+                            body: putEvent(
+                                newEventStruct(
+                                    forgedStruct(ageGroup, organization, GroupType.Membership),
+                                ),
+                            ),
+                            user: eventAdmin,
+                            organization,
+                        }),
+                    ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+
+                    await expectUnchanged(ageGroup);
+                    await expectUnchanged(waitingList);
+                    await expect(getMembers(waitingList, eventAdmin, organization)).rejects.toThrow(
+                        STExpect.errorWithCode('permission_denied'),
+                    );
+                });
+
+                test('Works with full access to that group', async () => {
+                    const {
+                        organization,
+                        organizationPeriod,
+                        ageGroup,
+                        eventAdmin,
+                        newEventStruct,
+                    } = await init({ level: PermissionLevel.Full });
+                    const event = newEventStruct(
+                        forgedStruct(ageGroup, organization, GroupType.Membership),
+                    );
+                    event.meta.groups = [NamedObject.create({ id: ageGroup.id, name: '' })];
+
+                    const result = await TestRequest.patch({
+                        body: putEvent(event),
+                        user: eventAdmin,
+                        organization,
+                    });
+                    expect(result.body[0].group?.id).toBe(ageGroup.id);
+
+                    const groupAfter = (await GroupModel.getByID(ageGroup.id))!;
+                    expect(groupAfter.type).toBe(GroupType.EventRegistration);
+                    expect(groupAfter.eventId).toBe(event.id);
+                    const periodAfter = await OrganizationRegistrationPeriod.getByID(
+                        organizationPeriod.id,
+                    );
+                    expect(periodAfter!.settings.categories[0].groupIds).not.toContain(ageGroup.id);
+                });
+
+                test('Is refused when other groups use the same waiting list', async () => {
+                    const {
+                        organization,
+                        ageGroup,
+                        otherAgeGroup,
+                        createFullAdmin,
+                        createGroup,
+                        newEventStruct,
+                    } = await init();
+                    const fullAdmin = await createFullAdmin();
+                    const waitingList = await createGroup(GroupType.WaitingList);
+                    ageGroup.waitingListId = waitingList.id;
+                    await ageGroup.save();
+                    otherAgeGroup.waitingListId = waitingList.id;
+                    await otherAgeGroup.save();
+                    const event = newEventStruct(
+                        forgedStruct(ageGroup, organization, GroupType.Membership),
+                    );
+                    const body = putEvent(event);
+
+                    await expect(
+                        TestRequest.patch({ body, user: fullAdmin, organization }),
+                    ).rejects.toThrow(STExpect.errorWithCode('shared_waiting_list'));
+                    await expectUnchanged(ageGroup);
+                    await expectUnchanged(waitingList);
+                    expect(await EventModel.getByID(event.id)).toBeUndefined();
+
+                    // Works when only this group uses the waiting list
+                    otherAgeGroup.waitingListId = null;
+                    await otherAgeGroup.save();
+                    await TestRequest.patch({ body, user: fullAdmin, organization });
+                    expect((await GroupModel.getByID(waitingList.id))!.eventId).toBe(event.id);
+                });
+
+                test('Is refused for a deleted group', async () => {
+                    const { organization, ageGroup, createFullAdmin, newEventStruct } =
+                        await init();
+                    ageGroup.deletedAt = new Date(2024, 0, 1);
+                    await ageGroup.save();
+
+                    await expect(
+                        TestRequest.patch({
+                            body: putEvent(
+                                newEventStruct(
+                                    forgedStruct(ageGroup, organization, GroupType.Membership),
+                                ),
+                            ),
+                            user: await createFullAdmin(),
+                            organization,
+                        }),
+                    ).rejects.toThrow(STExpect.errorWithCode('invalid_group'));
+                    await expectUnchanged(ageGroup);
+                });
+            },
+        );
+
+        describe('Waiting lists', () => {
+            async function initWaitingList() {
+                const base = await init({ level: PermissionLevel.Write });
+                const eventGroup = await new GroupFactory({
+                    organization: base.organization,
+                    period: base.period,
+                    type: GroupType.EventRegistration,
+                }).create();
+                const event = await base.createEvent(eventGroup);
+                const waitingList = await new GroupFactory({
+                    organization: base.organization,
+                    period: base.period,
+                    type: GroupType.WaitingList,
+                }).create();
+                await registerMember(waitingList);
+                return { ...base, event, eventGroup, waitingList };
+            }
+
+            test('The waiting list of another group cannot be linked without access to it', async () => {
+                const { organization, otherAgeGroup, eventAdmin, event, eventGroup, waitingList } =
+                    await initWaitingList();
+                otherAgeGroup.waitingListId = waitingList.id;
+                await otherAgeGroup.save();
+
+                await expect(getMembers(waitingList, eventAdmin, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+                await expect(
+                    TestRequest.patch({
+                        body: patchGroupOf(
+                            event,
+                            Group.patch({
+                                waitingList: forgedStruct(
+                                    waitingList,
+                                    organization,
+                                    GroupType.WaitingList,
+                                ),
+                            }),
+                        ),
+                        user: eventAdmin,
+                        organization,
+                    }),
+                ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+
+                await expectUnchanged(waitingList);
+                expect((await GroupModel.getByID(eventGroup.id))!.waitingListId).toBeNull();
+                await expect(getMembers(waitingList, eventAdmin, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+            });
+
+            test('A new event group cannot use a waiting list without access to it', async () => {
+                const { organization, eventAdmin, createEvent, waitingList } =
+                    await initWaitingList();
+                const event = await createEvent();
+                await expect(getMembers(waitingList, eventAdmin, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+
+                await expect(
+                    TestRequest.patch({
+                        body: patchGroupOf(
+                            event,
+                            Group.create({
+                                settings: GroupSettings.create({
+                                    name: TranslatedString.create('Own group'),
+                                }),
+                                waitingList: forgedStruct(
+                                    waitingList,
+                                    organization,
+                                    GroupType.WaitingList,
+                                ),
+                            }),
+                        ),
+                        user: eventAdmin,
+                        organization,
+                    }),
+                ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+
+                await expectUnchanged(waitingList);
+                expect((await EventModel.getByID(event.id))!.groupId).toBeNull();
+                await expect(getMembers(waitingList, eventAdmin, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+            });
+
+            test('A group that is not a waiting list cannot be linked as one', async () => {
+                const { organization, ageGroup, event } = await initWaitingList();
+                const fullAdmin = await new UserFactory({
+                    organization,
+                    permissions: Permissions.create({ level: PermissionLevel.Full }),
+                }).create();
+
+                await expect(
+                    TestRequest.patch({
+                        body: patchGroupOf(
+                            event,
+                            Group.patch({
+                                waitingList: forgedStruct(
+                                    ageGroup,
+                                    organization,
+                                    GroupType.WaitingList,
+                                ),
+                            }),
+                        ),
+                        user: fullAdmin,
+                        organization,
+                    }),
+                ).rejects.toThrow(STExpect.errorWithCode('invalid_field'));
+                await expectUnchanged(ageGroup);
+            });
+
+            const linkWaitingList = (
+                event: EventModel,
+                waitingList: GroupModel | null,
+                organization: Organization,
+            ) =>
+                patchGroupOf(
+                    event,
+                    Group.patch({
+                        waitingList: waitingList
+                            ? forgedStruct(waitingList, organization, GroupType.WaitingList)
+                            : null,
+                    }),
+                );
+
+            test('A removed waiting list can only be linked again with access to it', async () => {
+                const {
+                    organization,
+                    eventAdmin,
+                    event,
+                    eventGroup,
+                    waitingList,
+                    createFullAdmin,
+                } = await initWaitingList();
+                eventGroup.waitingListId = waitingList.id;
+                await eventGroup.save();
+                await event.syncGroupRequirements(eventGroup);
+                expect(await getMembers(waitingList, eventAdmin, organization)).toHaveLength(1);
+
+                await TestRequest.patch({
+                    body: linkWaitingList(event, null, organization),
+                    user: eventAdmin,
+                    organization,
+                });
+                expect((await GroupModel.getByID(eventGroup.id))!.waitingListId).toBeNull();
+                expect((await GroupModel.getByID(waitingList.id))!.eventId).toBeNull();
+
+                await expect(
+                    TestRequest.patch({
+                        body: linkWaitingList(event, waitingList, organization),
+                        user: eventAdmin,
+                        organization,
+                    }),
+                ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+                await expect(getMembers(waitingList, eventAdmin, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+
+                await TestRequest.patch({
+                    body: linkWaitingList(event, waitingList, organization),
+                    user: await createFullAdmin(),
+                    organization,
+                });
+                expect((await GroupModel.getByID(eventGroup.id))!.waitingListId).toBe(
+                    waitingList.id,
+                );
+                expect((await GroupModel.getByID(waitingList.id))!.eventId).toBe(event.id);
+            });
+
+            test('A removed waiting list that is still used by another group cannot be linked again without access to it', async () => {
+                const { organization, otherAgeGroup, eventAdmin, event, eventGroup, waitingList } =
+                    await initWaitingList();
+                otherAgeGroup.waitingListId = waitingList.id;
+                await otherAgeGroup.save();
+
+                // Waiting lists that were unlinked in the past kept their eventId
+                waitingList.eventId = event.id;
+                await waitingList.save();
+
+                await expect(
+                    TestRequest.patch({
+                        body: linkWaitingList(event, waitingList, organization),
+                        user: eventAdmin,
+                        organization,
+                    }),
+                ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+                await expectUnchanged(waitingList);
+                await expectUnchanged(eventGroup);
+                await expect(getMembers(waitingList, eventAdmin, organization)).rejects.toThrow(
+                    STExpect.errorWithCode('permission_denied'),
+                );
+            });
+
+            test('A deleted waiting list cannot be linked', async () => {
+                const { organization, event, eventGroup, waitingList, createFullAdmin } =
+                    await initWaitingList();
+                waitingList.deletedAt = new Date(2024, 0, 1);
+                await waitingList.save();
+
+                await expect(
+                    TestRequest.patch({
+                        body: linkWaitingList(event, waitingList, organization),
+                        user: await createFullAdmin(),
+                        organization,
+                    }),
+                ).rejects.toThrow(STExpect.errorWithCode('invalid_waiting_list'));
+                await expectUnchanged(eventGroup);
+            });
+
+            test('Every event that uses a waiting list gives access to it, except for deleted groups', async () => {
+                const {
+                    organization,
+                    ageGroup,
+                    otherAgeGroup,
+                    eventAdmin,
+                    metaFor,
+                    createGroup,
+                    eventGroup,
+                    waitingList,
+                } = await initWaitingList();
+                const otherEventAdmin = await new UserFactory({
+                    organization,
+                    permissions: Permissions.create({
+                        resources: new Map([
+                            [
+                                PermissionsResourceType.Groups,
+                                new Map([
+                                    [
+                                        otherAgeGroup.id,
+                                        ResourcePermissions.create({
+                                            accessRights: [AccessRight.EventWrite],
+                                        }),
+                                    ],
+                                ]),
+                            ],
+                        ]),
+                    }),
+                }).create();
+                const otherEventGroup = await createGroup(GroupType.EventRegistration);
+                await new EventFactory({
+                    organization,
+                    meta: metaFor(otherAgeGroup),
+                    group: otherEventGroup,
+                }).create();
+                for (const group of [ageGroup, eventGroup, otherEventGroup]) {
+                    group.waitingListId = waitingList.id;
+                    await group.save();
+                }
+
+                expect(await getMembers(waitingList, eventAdmin, organization)).toHaveLength(1);
+                expect(await getMembers(waitingList, otherEventAdmin, organization)).toHaveLength(
+                    1,
+                );
+
+                otherEventGroup.deletedAt = new Date();
+                await otherEventGroup.save();
+                expect(await getMembers(waitingList, eventAdmin, organization)).toHaveLength(1);
+                await expect(
+                    getMembers(waitingList, otherEventAdmin, organization),
+                ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+            });
+
+            test('Deleting an event keeps the waiting lists that are used by other groups or were unlinked', async () => {
+                const {
+                    organization,
+                    ageGroup,
+                    otherAgeGroup,
+                    eventAdmin,
+                    event,
+                    eventGroup,
+                    waitingList,
+                    createGroup,
+                } = await initWaitingList();
+                const unlinked = await createGroup(GroupType.WaitingList);
+                await registerMember(unlinked);
+                unlinked.eventId = event.id;
+                await unlinked.save();
+                const usedElsewhere = await createGroup(GroupType.WaitingList);
+                await registerMember(usedElsewhere);
+                usedElsewhere.eventId = event.id;
+                await usedElsewhere.save();
+                otherAgeGroup.waitingListId = usedElsewhere.id;
+                await otherAgeGroup.save();
+                for (const group of [ageGroup, eventGroup]) {
+                    group.waitingListId = waitingList.id;
+                    await group.save();
+                }
+                await event.syncGroupRequirements(eventGroup);
+                expect((await GroupModel.getByID(waitingList.id))!.eventId).toBe(event.id);
+
+                const body: Body = new PatchableArray();
+                body.addDelete(event.id);
+                await TestRequest.patch({ body, user: eventAdmin, organization });
+
+                expect(await EventModel.getByID(event.id)).toBeUndefined();
+                for (const group of [waitingList, unlinked, usedElsewhere]) {
+                    const after = await GroupModel.getByID(group.id);
+                    expect(after).toBeDefined();
+                    expect(after!.eventId).toBeNull();
+                    expect(after!.deletedAt).toBeNull();
+                    expect(await getRegistrationCount(group)).toBe(1);
+                }
+                expect((await GroupModel.getByID(ageGroup.id))!.waitingListId).toBe(waitingList.id);
+            });
+
+            test('Deleting an event deletes the waiting list that only its group uses', async () => {
+                const { organization, eventAdmin, event, eventGroup, waitingList } =
+                    await initWaitingList();
+                eventGroup.waitingListId = waitingList.id;
+                await eventGroup.save();
+                await event.syncGroupRequirements(eventGroup);
+
+                const body: Body = new PatchableArray();
+                body.addDelete(event.id);
+                await TestRequest.patch({ body, user: eventAdmin, organization });
+                expect(await GroupModel.getByID(waitingList.id)).toBeUndefined();
+            });
+        });
+
+        test('Replacing the group of an event by a refused group keeps the current group', async () => {
+            const { organization, otherAgeGroup, eventAdmin, metaFor, createEvent, createGroup } =
+                await init();
+            const group = await createGroup(GroupType.EventRegistration);
+            const event = await createEvent(group);
+            await registerMember(group);
+            const otherGroup = await createGroup(GroupType.EventRegistration);
+            await new EventFactory({
+                organization,
+                meta: metaFor(otherAgeGroup),
+                group: otherGroup,
+            }).create();
+
+            await expect(
+                TestRequest.patch({
+                    body: patchGroupOf(
+                        event,
+                        forgedStruct(otherGroup, organization, GroupType.EventRegistration),
+                    ),
+                    user: eventAdmin,
+                    organization,
+                }),
+            ).rejects.toThrow(STExpect.errorWithCode('permission_denied'));
+
+            await expectUnchanged(group);
+            await expectUnchanged(otherGroup);
+            expect((await EventModel.getByID(event.id))!.groupId).toBe(group.id);
+            expect(await getMembers(group, eventAdmin, organization)).toHaveLength(1);
+        });
+
+        test('A deleted event group cannot be linked', async () => {
+            const { organization, createEvent, createGroup, createFullAdmin } = await init();
+            const group = await createGroup(GroupType.EventRegistration);
+            group.deletedAt = new Date(2024, 0, 1);
+            await group.save();
+            const event = await createEvent();
+
+            await expect(
+                TestRequest.patch({
+                    body: patchGroupOf(
+                        event,
+                        forgedStruct(group, organization, GroupType.EventRegistration),
+                    ),
+                    user: await createFullAdmin(),
+                    organization,
+                }),
+            ).rejects.toThrow(STExpect.errorWithCode('invalid_group'));
+            await expectUnchanged(group);
+        });
+
+        test('A new group can be created for a national event', async () => {
+            const { organization, typeId } = await init();
+            const event = await new EventFactory({ typeId }).create();
+            const group = Group.create({
+                organizationId: organization.id,
+                settings: GroupSettings.create({ name: TranslatedString.create('National') }),
+            });
+
+            await TestRequest.patch({ body: patchGroupOf(event, group), user: admin });
+
+            const created = (await GroupModel.getByID(group.id))!;
+            expect(created.organizationId).toBe(organization.id);
+            expect(created.type).toBe(GroupType.EventRegistration);
+            expect(created.eventId).toBe(event.id);
+        });
+
+        test('An event admin can create, replace and remove the group of their event', async () => {
+            const { organization, eventAdmin, createEvent } = await init();
+            const event = await createEvent();
+            const newGroup = () =>
+                Group.create({
+                    settings: GroupSettings.create({ name: TranslatedString.create('Own group') }),
+                });
+
+            const first = newGroup();
+            await TestRequest.patch({
+                body: patchGroupOf(event, first),
+                user: eventAdmin,
+                organization,
+            });
+            expect((await GroupModel.getByID(first.id))!.eventId).toBe(event.id);
+
+            const second = newGroup();
+            await TestRequest.patch({
+                body: patchGroupOf(event, second),
+                user: eventAdmin,
+                organization,
+            });
+            expect((await GroupModel.getByID(first.id))!.deletedAt).not.toBeNull();
+            expect((await EventModel.getByID(event.id))!.groupId).toBe(second.id);
+
+            await TestRequest.patch({
+                body: patchGroupOf(event, null),
+                user: eventAdmin,
+                organization,
+            });
+            expect((await GroupModel.getByID(second.id))!.deletedAt).not.toBeNull();
+            expect((await EventModel.getByID(event.id))!.groupId).toBeNull();
+        });
+
+        test('An admin with full access can link an event group that has no event', async () => {
+            const { organization, period, ageGroup, createEvent } = await init();
+            const group = await new GroupFactory({
+                organization,
+                period,
+                type: GroupType.EventRegistration,
+            }).create();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({
+                    resources: new Map([
+                        [
+                            PermissionsResourceType.Groups,
+                            new Map([
+                                [
+                                    ageGroup.id,
+                                    ResourcePermissions.create({
+                                        accessRights: [AccessRight.EventWrite],
+                                    }),
+                                ],
+                                [
+                                    group.id,
+                                    ResourcePermissions.create({ level: PermissionLevel.Full }),
+                                ],
+                            ]),
+                        ],
+                    ]),
+                }),
+            }).create();
+            const event = await createEvent();
+
+            await TestRequest.patch({
+                body: patchGroupOf(
+                    event,
+                    forgedStruct(group, organization, GroupType.EventRegistration),
+                ),
+                user,
+                organization,
+            });
+            expect((await EventModel.getByID(event.id))!.groupId).toBe(group.id);
+            expect((await GroupModel.getByID(group.id))!.eventId).toBe(event.id);
+        });
     });
 });

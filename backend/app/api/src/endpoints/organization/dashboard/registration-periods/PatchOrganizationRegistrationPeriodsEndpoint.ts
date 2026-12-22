@@ -725,6 +725,7 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
         };
 
         const patch = struct;
+        const previousWaitingListId = model.waitingListId;
         let syncGroupWithEvent = false;
         if (patch.waitingList !== undefined) {
             if (patch.waitingList === null) {
@@ -744,37 +745,9 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
                 }
                 patch.waitingList.type = GroupType.WaitingList;
 
-                const existing = await Group.getByID(patch.waitingList.id);
-                if (existing) {
-                    if (existing.organizationId !== model.organizationId) {
-                        throw new SimpleError({
-                            code: 'invalid_field',
-                            field: 'waitingList',
-                            message: 'Waiting list group is already used in another organization',
-                        });
-                    }
-
-                    if (existing.periodId !== model.periodId) {
-                        throw new SimpleError({
-                            code: 'invalid_field',
-                            field: 'waitingList',
-                            message: 'Waiting list group is already used in another period',
-                            human: $t('%F9'),
-                        });
-                    }
-
-                    model.waitingListId = existing.id;
-                    existing.eventId = model.eventId;
-                    syncGroupWithEvent = true;
-                } else {
-                    throw new SimpleError({
-                        code: 'invalid_waiting_list',
-                        field: 'waitingList',
-                        message: 'Waiting list not found',
-                        human: $t('%ZZb'),
-                        statusCode: 404,
-                    });
-                }
+                const existing = await this.getWaitingListToLink(patch.waitingList.id, model);
+                model.waitingListId = existing.id;
+                syncGroupWithEvent = true;
             }
         } else if (shouldUpdatePeriodIds && model.waitingListId && period) {
             // update waiting list period
@@ -810,6 +783,14 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
         // Overwrite the occupancy values sent in the patch with the counted ones
         await GroupService.refreshOccupancy(model);
         await model.save();
+
+        if (
+            model.eventId &&
+            previousWaitingListId &&
+            previousWaitingListId !== model.waitingListId
+        ) {
+            await this.clearEventOfUnlinkedWaitingList(previousWaitingListId, model.eventId);
+        }
 
         if (model.eventId && syncGroupWithEvent) {
             const event = await Event.getByID(model.eventId);
@@ -859,6 +840,90 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
         }
 
         return organizationPeriod;
+    }
+
+    /**
+     * Returns the existing waiting list with this id, if the user is allowed to use it as the waiting list of the group.
+     */
+    private static async getWaitingListToLink(waitingListId: string, group: Group): Promise<Group> {
+        const waitingList = await Group.getByID(waitingListId);
+
+        if (!waitingList) {
+            throw new SimpleError({
+                code: 'invalid_waiting_list',
+                field: 'waitingList',
+                message: 'Waiting list not found',
+                human: $t('%ZZb'),
+                statusCode: 404,
+            });
+        }
+
+        if (waitingList.deletedAt) {
+            throw new SimpleError({
+                code: 'invalid_waiting_list',
+                field: 'waitingList',
+                message: 'Waiting list is deleted',
+                human: $t('%ZZb'),
+            });
+        }
+
+        if (waitingList.organizationId !== group.organizationId) {
+            throw new SimpleError({
+                code: 'invalid_field',
+                field: 'waitingList',
+                message: 'Waiting list group is already used in another organization',
+            });
+        }
+
+        if (waitingList.type !== GroupType.WaitingList) {
+            throw new SimpleError({
+                code: 'invalid_field',
+                field: 'waitingList',
+                message: 'Group is not of type WaitingList',
+            });
+        }
+
+        if (waitingList.periodId !== group.periodId) {
+            throw new SimpleError({
+                code: 'invalid_field',
+                field: 'waitingList',
+                message: 'Waiting list group is already used in another period',
+                human: $t('%F9'),
+            });
+        }
+
+        // Everyone who can edit an event gets access to the waiting list of its group. The groups of other
+        // types don't give access to their waiting list, so there it can be shared without access to it.
+        if (group.type === GroupType.EventRegistration || group.eventId) {
+            if (!(await Context.auth.canAccessGroup(waitingList, PermissionLevel.Full))) {
+                throw Context.auth.error($t('Je hebt geen toegangsrechten voor deze wachtlijst'));
+            }
+        }
+
+        return waitingList;
+    }
+
+    /**
+     * Without this, an unlinked waiting list would still be deleted together with the event.
+     */
+    private static async clearEventOfUnlinkedWaitingList(waitingListId: string, eventId: string) {
+        const waitingList = await Group.getByID(waitingListId);
+        if (!waitingList || waitingList.eventId !== eventId) {
+            return;
+        }
+
+        const otherGroup = await Group.select()
+            .where('waitingListId', waitingListId)
+            .where('eventId', eventId)
+            .where('deletedAt', null)
+            .first(false);
+
+        if (otherGroup) {
+            return;
+        }
+
+        waitingList.eventId = null;
+        await waitingList.save();
     }
 
     static async createGroup(
@@ -971,35 +1036,8 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
         }
 
         if (struct.waitingList) {
-            const existing = await Group.getByID(struct.waitingList.id);
-            if (existing) {
-                if (existing.organizationId !== model.organizationId) {
-                    throw new SimpleError({
-                        code: 'invalid_field',
-                        field: 'waitingList',
-                        message: 'Waiting list group is already used in another organization',
-                    });
-                }
-
-                if (existing.periodId !== model.periodId) {
-                    throw new SimpleError({
-                        code: 'invalid_field',
-                        field: 'waitingList',
-                        message: 'Waiting list group is already used in another period',
-                        human: $t('%F9'),
-                    });
-                }
-
-                model.waitingListId = existing.id;
-            } else {
-                throw new SimpleError({
-                    code: 'invalid_waiting_list',
-                    field: 'waitingList',
-                    message: 'Waiting list not found',
-                    human: $t('%ZZb'),
-                    statusCode: 404,
-                });
-            }
+            const existing = await this.getWaitingListToLink(struct.waitingList.id, model);
+            model.waitingListId = existing.id;
         }
 
         await model.save();

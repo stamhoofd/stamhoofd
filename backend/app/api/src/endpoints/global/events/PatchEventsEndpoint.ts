@@ -7,6 +7,7 @@ import type {
 import { PatchableArrayDecoder, patchObject, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
+import { Database } from '@stamhoofd/node-database';
 import { Event, Group, Platform, RegistrationPeriod, Webshop } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
@@ -75,13 +76,140 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         return period;
     }
 
+    /**
+     * Everyone who can edit an event gets full access to its group and the waiting list of that group,
+     * so linking an existing group requires full access to both.
+     */
+    private async checkCanLinkExistingGroup(event: Event, group: Group) {
+        if (!(await Context.auth.canAccessGroup(group, PermissionLevel.Full))) {
+            throw Context.auth.error($t('%1N9'));
+        }
+
+        if (group.deletedAt) {
+            throw new SimpleError({
+                code: 'invalid_group',
+                message: 'Group is deleted',
+                human: $t('%1ag'),
+            });
+        }
+
+        if (event.organizationId !== group.organizationId) {
+            throw new SimpleError({
+                code: 'invalid_group',
+                message: 'Group has different organization id',
+                human: $t('Deze groep hoort bij een andere vereniging'),
+            });
+        }
+
+        if (group.eventId !== null && group.eventId !== event.id) {
+            throw new SimpleError({
+                code: 'invalid_group',
+                message: 'Group is already linked to another event',
+                human: $t('Deze groep is al gekoppeld aan een andere activiteit'),
+            });
+        }
+
+        // Older groups can be linked without having an eventId
+        const otherEvent = await Event.select()
+            .where('groupId', group.id)
+            .whereNot('id', event.id)
+            .first(false);
+
+        if (otherEvent) {
+            throw new SimpleError({
+                code: 'invalid_group',
+                message: 'Group is already linked to another event',
+                human: $t('Deze groep is al gekoppeld aan een andere activiteit'),
+            });
+        }
+
+        if (group.waitingListId) {
+            const waitingList = await Group.getByID(group.waitingListId);
+            if (
+                waitingList &&
+                !(await Context.auth.canAccessGroup(waitingList, PermissionLevel.Full))
+            ) {
+                throw Context.auth.error($t('Je hebt geen toegangsrechten voor deze wachtlijst'));
+            }
+
+            // The waiting list gets the restrictions of the event, which would also affect the other groups
+            const otherGroup = await Group.select()
+                .where('waitingListId', group.waitingListId)
+                .whereNot('id', group.id)
+                .where('deletedAt', null)
+                .first(false);
+
+            if (otherGroup) {
+                throw new SimpleError({
+                    code: 'shared_waiting_list',
+                    message: 'The waiting list of this group is shared with other groups',
+                    human: $t(
+                        'De wachtlijst van deze groep wordt ook gebruikt door andere groepen. Kies eerst een andere wachtlijst (of geen wachtlijst) voor deze groep.',
+                    ),
+                });
+            }
+        }
+    }
+
+    /**
+     * Only deletes the group if it belongs to this event. Otherwise the event only loses its link to the group.
+     * Returns the group if it was deleted.
+     */
+    private async deleteEventGroup(event: Event): Promise<Group | null> {
+        if (!event.groupId) {
+            return null;
+        }
+
+        const group = await Group.getByID(event.groupId);
+
+        if (group?.eventId && group.eventId !== event.id) {
+            event.groupId = null;
+            return null;
+        }
+
+        await PatchOrganizationRegistrationPeriodsEndpoint.deleteGroup(event.groupId);
+        event.groupId = null;
+        return group ?? null;
+    }
+
+    /**
+     * Deleting an event also deletes all groups with its eventId from the database, including their registrations.
+     * Unlink the groups that should be kept: all except the group of the event and the waiting list only that group uses.
+     */
+    private async unlinkOtherGroups(event: Event, eventGroup: Group | null) {
+        const groups = await Group.select().where('eventId', event.id).fetch();
+
+        for (const group of groups) {
+            if (group.id === eventGroup?.id) {
+                continue;
+            }
+
+            if (group.id === eventGroup?.waitingListId) {
+                const otherGroup = await Group.select()
+                    .where('waitingListId', group.id)
+                    .whereNot('id', eventGroup.id)
+                    .first(false);
+
+                if (!otherGroup) {
+                    continue;
+                }
+            }
+
+            group.eventId = null;
+            await group.save();
+        }
+    }
+
     async putEventGroup(event: Event, putGroup: GroupStruct) {
         const period = await PatchEventsEndpoint.getEventGroupPeriodOrThrow(event);
 
         let group = await Group.getByID(putGroup.id);
-        const groupOrganizationId = group?.organizationId ?? putGroup.organizationId;
 
-        if (event.organizationId && groupOrganizationId !== event.organizationId) {
+        if (group) {
+            await this.checkCanLinkExistingGroup(event, group);
+        }
+
+        if (event.organizationId) {
             // Silently ignore organizationId if it is invalid
             putGroup.organizationId = event.organizationId;
         }
@@ -259,12 +387,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
             if (patch.group !== undefined) {
                 if (patch.group === null) {
                     // delete
-                    if (event.groupId) {
-                        await PatchOrganizationRegistrationPeriodsEndpoint.deleteGroup(
-                            event.groupId,
-                        );
-                        event.groupId = null;
-                    }
+                    await this.deleteEventGroup(event);
                 } else if (patch.group.isPatch()) {
                     if (!event.groupId) {
                         throw new SimpleError({
@@ -287,14 +410,13 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
                         // ignore: bad practice: puts are not allowed like this
                         // risk of deleting data
                     } else {
-                        if (event.groupId) {
-                            // need to delete old group first
-                            await PatchOrganizationRegistrationPeriodsEndpoint.deleteGroup(
-                                event.groupId,
-                            );
-                            event.groupId = null;
-                        }
-                        group = await this.putEventGroup(event, patch.group);
+                        // Keep the old group if the new one is refused
+                        const putGroup = patch.group;
+                        group = await Database.beginTransaction(async () => {
+                            const newGroup = await this.putEventGroup(event, putGroup);
+                            await this.deleteEventGroup(event);
+                            return newGroup;
+                        });
                         event.groupId = group.id;
                     }
                 }
@@ -367,7 +489,12 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
             if (event.groupId) {
                 const group = await Group.getByID(event.groupId);
-                if (group) {
+                if (group?.eventId && group.eventId !== event.id) {
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Skipped updating the group of an event because it belongs to another event',
+                    });
+                } else if (group) {
                     await AuditLogService.setContext(
                         { source: AuditLogSource.System },
                         async () => {
@@ -392,10 +519,10 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
             await Context.auth.checkEventAccess(event);
 
-            if (event.groupId) {
-                await PatchOrganizationRegistrationPeriodsEndpoint.deleteGroup(event.groupId);
-                event.groupId = null;
-            }
+            const deletedGroup = await this.deleteEventGroup(event);
+            await AuditLogService.setContext({ source: AuditLogSource.System }, async () => {
+                await this.unlinkOtherGroups(event, deletedGroup);
+            });
 
             await event.delete();
         }
@@ -601,23 +728,7 @@ export class PatchEventsEndpoint extends Endpoint<Params, Query, Body, ResponseB
         // keep track of original data for reset in case of failure
         const originalGroupType = existingGroup.type;
 
-        if (!(await Context.auth.canAccessGroup(existingGroup))) {
-            throw Context.auth.error($t('%1N9'));
-        }
-
-        if (event.organizationId !== existingGroup.organizationId) {
-            throw new SimpleError({
-                code: 'invalid_group',
-                message: 'Group has different organization id',
-            });
-        }
-
-        if (existingGroup.eventId !== null && existingGroup.eventId !== event.id) {
-            throw new SimpleError({
-                code: 'invalid_group',
-                message: 'Group is already linked to another event',
-            });
-        }
+        await this.checkCanLinkExistingGroup(event, existingGroup);
 
         if (existingGroup.type !== GroupType.EventRegistration) {
             if (existingGroup.type !== GroupType.Membership) {

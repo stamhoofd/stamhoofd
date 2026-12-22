@@ -3,29 +3,39 @@ import type { Organization, Token } from '@stamhoofd/models';
 import {
     Group,
     GroupFactory,
+    MemberFactory,
     OrganizationFactory,
     OrganizationRegistrationPeriod,
     OrganizationRegistrationPeriodFactory,
+    RegistrationFactory,
+    RegistrationPeriod,
     RegistrationPeriodFactory,
     UserFactory,
 } from '@stamhoofd/models';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import {
     GroupCategory,
+    GroupCategorySettings,
     GroupSettings,
     Group as GroupStruct,
     GroupType,
+    LimitedFilteredRequest,
     OrganizationRegistrationPeriod as OrganizationRegistrationPeriodStruct,
+    OrganizationRegistrationPeriodSettings,
     Permissions,
+    ResourcePermissions,
     TranslatedString,
     Version,
 } from '@stamhoofd/structures';
 import { SessionService } from '../../../../services/SessionService.js';
 
-import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
+import { GetMembersEndpoint } from '../../../global/members/GetMembersEndpoint.js';
 import { PatchOrganizationRegistrationPeriodsEndpoint } from './PatchOrganizationRegistrationPeriodsEndpoint.js';
 
 describe('Endpoint.PatchOrganizationRegistrationPeriods', () => {
@@ -326,6 +336,223 @@ describe('Endpoint.PatchOrganizationRegistrationPeriods', () => {
             await expect(
                 patchOrganizationRegistrationPeriods({ patch, organization, token }),
             ).rejects.toThrow(STExpect.simpleError({ code: 'permission_denied' }));
+        });
+
+        describe('Linking an existing waiting list', () => {
+            async function init() {
+                const organization = await new OrganizationFactory({}).create();
+                const period = (await RegistrationPeriod.getByID(organization.periodId))!;
+                const groups = [
+                    await new GroupFactory({ organization, period }).create(),
+                    await new GroupFactory({ organization, period }).create(),
+                ];
+                const waitingList = await new GroupFactory({
+                    organization,
+                    period,
+                    type: GroupType.WaitingList,
+                }).create();
+
+                const organizationPeriod = await new OrganizationRegistrationPeriodFactory({
+                    organization,
+                    period,
+                }).create();
+                organizationPeriod.settings.rootCategoryId = 'root';
+                organizationPeriod.settings.categories = [
+                    GroupCategory.create({
+                        id: 'root',
+                        settings: GroupCategorySettings.create({ name: 'root' }),
+                        groupIds: groups.map((g) => g.id),
+                    }),
+                ];
+                await organizationPeriod.save();
+
+                const createToken = async (
+                    accessibleGroups: Group[],
+                    canCreateGroups: boolean = false,
+                ) => {
+                    const user = await new UserFactory({
+                        organization,
+                        permissions: Permissions.create({
+                            resources: new Map([
+                                [
+                                    PermissionsResourceType.Groups,
+                                    new Map(
+                                        accessibleGroups.map((g) => [
+                                            g.id,
+                                            ResourcePermissions.create({
+                                                level: PermissionLevel.Full,
+                                            }),
+                                        ]),
+                                    ),
+                                ],
+                                [
+                                    PermissionsResourceType.GroupCategories,
+                                    new Map(
+                                        canCreateGroups
+                                            ? [
+                                                  [
+                                                      'root',
+                                                      ResourcePermissions.create({
+                                                          accessRights: [
+                                                              AccessRight.OrganizationCreateGroups,
+                                                          ],
+                                                      }),
+                                                  ],
+                                              ]
+                                            : [],
+                                    ),
+                                ],
+                            ]),
+                        }),
+                    }).create();
+                    return await SessionService.createSession(user);
+                };
+
+                const patchPeriod = async (
+                    token: Token,
+                    patch: Partial<AutoEncoderPatchType<OrganizationRegistrationPeriodStruct>>,
+                ) => {
+                    const body: PatchableArrayAutoEncoder<OrganizationRegistrationPeriodStruct> =
+                        new PatchableArray();
+                    body.addPatch(
+                        OrganizationRegistrationPeriodStruct.patch({
+                            ...patch,
+                            id: organizationPeriod.id,
+                        }),
+                    );
+                    return await patchOrganizationRegistrationPeriods({
+                        patch: body,
+                        organization,
+                        token,
+                    });
+                };
+
+                const linkWaitingList = async (token: Token, group: Group, waitingList: Group) => {
+                    const patch: PatchableArrayAutoEncoder<GroupStruct> = new PatchableArray();
+                    patch.addPatch(
+                        GroupStruct.patch({
+                            id: group.id,
+                            waitingList: waitingList.getStructure(),
+                        }),
+                    );
+                    return await patchPeriod(token, { groups: patch });
+                };
+
+                const createGroupWithWaitingList = async (token: Token, waitingList: Group) => {
+                    const group = GroupStruct.create({
+                        settings: GroupSettings.create({
+                            name: TranslatedString.create('New group'),
+                        }),
+                        waitingList: waitingList.getStructure(),
+                    });
+                    const categories: PatchableArrayAutoEncoder<GroupCategory> =
+                        new PatchableArray();
+                    const category = GroupCategory.patch({ id: 'root' });
+                    category.groupIds.addPut(group.id);
+                    categories.addPatch(category);
+                    const patch: PatchableArrayAutoEncoder<GroupStruct> = new PatchableArray();
+                    patch.addPut(group);
+                    await patchPeriod(token, {
+                        groups: patch,
+                        settings: OrganizationRegistrationPeriodSettings.patch({ categories }),
+                    });
+                    return group.id;
+                };
+
+                return {
+                    organization,
+                    groups,
+                    waitingList,
+                    createToken,
+                    linkWaitingList,
+                    createGroupWithWaitingList,
+                };
+            }
+
+            const getWaitingListId = async (groupId: string) =>
+                (await Group.getByID(groupId))!.waitingListId;
+
+            test('An admin can share a waiting list they manage between their groups', async () => {
+                const { groups, waitingList, createToken, linkWaitingList } = await init();
+                const token = await createToken([...groups, waitingList]);
+
+                await linkWaitingList(token, groups[0], waitingList);
+                await linkWaitingList(token, groups[1], waitingList);
+
+                expect(await getWaitingListId(groups[0].id)).toBe(waitingList.id);
+                expect(await getWaitingListId(groups[1].id)).toBe(waitingList.id);
+            });
+
+            test('An admin can link a shared waiting list to their group without getting access to it', async () => {
+                const { organization, groups, waitingList, createToken, linkWaitingList } =
+                    await init();
+                const member = await new MemberFactory({ organization }).create();
+                await new RegistrationFactory({ member, group: waitingList }).create();
+                const token = await createToken(groups);
+                const getMembers = async () =>
+                    await testServer.test(
+                        new GetMembersEndpoint(),
+                        Request.get({
+                            path: '/members',
+                            host: organization.getApiHost(),
+                            query: new LimitedFilteredRequest({
+                                filter: {
+                                    registrations: { $elemMatch: { groupId: waitingList.id } },
+                                },
+                                limit: 10,
+                            }),
+                            headers: { authorization: 'Bearer ' + token.accessToken },
+                        }),
+                    );
+                await expect(getMembers()).rejects.toThrow(
+                    STExpect.simpleError({ code: 'permission_denied' }),
+                );
+
+                await linkWaitingList(token, groups[0], waitingList);
+
+                expect(await getWaitingListId(groups[0].id)).toBe(waitingList.id);
+                await expect(getMembers()).rejects.toThrow(
+                    STExpect.simpleError({ code: 'permission_denied' }),
+                );
+            });
+
+            test('A deleted waiting list cannot be linked', async () => {
+                const { groups, waitingList, createToken, linkWaitingList } = await init();
+                waitingList.deletedAt = new Date();
+                await waitingList.save();
+
+                await expect(
+                    linkWaitingList(await createToken(groups), groups[0], waitingList),
+                ).rejects.toThrow(STExpect.simpleError({ code: 'invalid_waiting_list' }));
+                expect(await getWaitingListId(groups[0].id)).toBeNull();
+            });
+
+            test('A group that is not a waiting list cannot be linked as one', async () => {
+                const { groups, createToken, linkWaitingList } = await init();
+                const token = await createToken(groups);
+
+                await expect(linkWaitingList(token, groups[0], groups[1])).rejects.toThrow(
+                    STExpect.simpleError({ code: 'invalid_field', field: 'waitingList' }),
+                );
+                expect(await getWaitingListId(groups[0].id)).toBeNull();
+            });
+
+            test('The same rules apply when creating a group', async () => {
+                const { groups, waitingList, createToken, createGroupWithWaitingList } =
+                    await init();
+
+                const groupId = await createGroupWithWaitingList(
+                    await createToken([], true),
+                    waitingList,
+                );
+                expect(await getWaitingListId(groupId)).toBe(waitingList.id);
+
+                await expect(
+                    createGroupWithWaitingList(await createToken(groups, true), groups[0]),
+                ).rejects.toThrow(
+                    STExpect.simpleError({ code: 'invalid_field', field: 'waitingList' }),
+                );
+            });
         });
     });
 });
