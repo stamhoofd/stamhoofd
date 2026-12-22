@@ -211,6 +211,71 @@
             "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
             "cache": true,
         },
+        "@stamhoofd/certificate-revocation#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/common-opentelemetry-decorators#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/node-application#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/node-application-development#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/node-application-production#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/node-dev-tools#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/node-nuxt-observability#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/node-observability#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/node-opentelemetry-process#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/node-opentelemetry-terminal#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/node-s3#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/node-terminal#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
+        "@stamhoofd/pdf-parse#build": {
+            "dependsOn": ["^build", "build:types"],
+            "outputs": ["dist/**", ".cache/build.tsbuildinfo"],
+            "cache": true,
+        },
         "dev": {
             "cache": false,
             "persistent": true,

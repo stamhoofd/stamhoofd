@@ -28,10 +28,6 @@
         "typecheck:frontend": "vue-tsc --project frontend/tsconfig.typecheck.json --noEmit --incremental --tsBuildInfoFile frontend/.cache/typecheck.tsbuildinfo"
     },
     "dependencies": {
-        "@stamhoofd/common-encoding": "workspace:*",
-        "@stamhoofd/common-errors": "workspace:*",
-        "@stamhoofd/common-networking": "workspace:*",
-        "@stamhoofd/browser-navigation": "workspace:*",
         "@simplewebauthn/browser": "13.3.0",
         "@simplewebauthn/server": "13.3.3",
         "@xmldom/xmldom": "^0.9.10",

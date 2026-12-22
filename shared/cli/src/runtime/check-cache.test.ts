@@ -104,6 +104,42 @@ describe('check cache configuration', () => {
         });
     });
 
+    it('caches the build of every shared package', () => {
+        const { tasks } = readJson('turbo.jsonc');
+        const uncached = [
+            'shared',
+            'backend/shared',
+            'packages/common',
+            'packages/node',
+            'packages/browser',
+        ]
+            .flatMap((group) =>
+                readdirSync(new URL(`${group}/`, root)).map(
+                    (name) => `${group}/${name}/package.json`,
+                ),
+            )
+            .filter((file) => existsSync(new URL(file, root)))
+            .map((file) => readJson(file))
+            .filter(({ name, scripts }) => scripts?.build && !tasks[`${name}#build`]?.cache)
+            .map(({ name }) => name);
+
+        expect(uncached).toEqual([]);
+    });
+
+    // Turbo adds the source of these packages to the hash of every task, so a change in one of them clears the whole cache.
+    it('only depends on workspace packages in the root that root files import', () => {
+        const { dependencies, devDependencies } = readJson('package.json');
+        const workspacePackages = Object.entries({ ...dependencies, ...devDependencies })
+            .filter(([, version]) => String(version).startsWith('workspace:'))
+            .map(([name]) => name);
+
+        expect(workspacePackages.sort()).toEqual([
+            '@stamhoofd/types',
+            'eslint-plugin-stamhoofd',
+            'oxlint-plugin-stamhoofd',
+        ]);
+    });
+
     it('checks types in build:types when the build skips them', () => {
         const manifests = execFileSync('git', ['ls-files', '*package.json'], {
             cwd: fileURLToPath(root),
