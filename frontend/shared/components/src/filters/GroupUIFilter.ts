@@ -290,7 +290,7 @@ export class GroupUIFilterBuilder implements UIFilterBuilder<GroupUIFilter> {
     private isReadAsOneFilter(filter: StamhoofdFilter): boolean {
         return this.builders.some((builder) => {
             if (builder instanceof GroupUIFilterBuilder) {
-                // A list of filters, such as Naam or a large questionnaire, reads them the same as this group
+                // A list of filters, such as Naam, reads them the same as this group
                 return !builder.isRelation && builder.isReadAsOneFilter(filter);
             }
             const decoded = builder.fromFilter(filter);

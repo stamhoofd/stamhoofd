@@ -1,3 +1,4 @@
+import { Language } from '@stamhoofd/types/Language';
 import { compileToInMemoryFilter } from './InMemoryFilter.js';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import {
@@ -5,7 +6,6 @@ import {
     privateOrderWithTicketsFilterCompilers,
 } from './inMemoryFilterDefinitions.js';
 import { MemberDetails } from '../members/MemberDetails.js';
-import { Language } from '@stamhoofd/types/Language';
 
 function makeOrder(overrides: Record<string, any> = {}) {
     return {
@@ -368,5 +368,11 @@ describe('memberWithRegistrationsBlobInMemoryFilterCompilers', () => {
             );
             expect([jan, nameless].map(matches), JSON.stringify(filter)).toEqual([true, false]);
         }
+
+        const withoutFirstName = compileToInMemoryFilter(
+            { $or: [{ firstName: { $eq: '' } }, { firstName: { $eq: null } }] },
+            memberWithRegistrationsBlobInMemoryFilterCompilers,
+        );
+        expect([jan, nameless].map(withoutFirstName)).toEqual([false, true]);
     });
 });

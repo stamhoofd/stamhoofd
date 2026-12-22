@@ -33,6 +33,20 @@ describe('GroupUIFilterBuilder', () => {
         expect(read.filters[0]).toMatchObject({ builder: firstName, mode: StringFilterMode.Empty });
         expect(read.build()).toEqual(empty.build());
     });
+
+    test('still splits an “of” that only a filter inside a relation could read as one filter', () => {
+        const relation = new GroupUIFilterBuilder({
+            name: 'ouder',
+            builders: [new StringFilterBuilder({ name: 'Voornaam', key: 'firstName' })],
+            wrapper: { parent: FilterWrapperMarker },
+        });
+        const root = new GroupUIFilterBuilder({ builders: [relation] });
+
+        const read = root.fromFilter({ $or: [{ firstName: { $eq: '' } }, { firstName: { $eq: null } }] }) as GroupUIFilter;
+
+        expect(read.mode).toBe(GroupUIFilterMode.Or);
+        expect(read.filters).toHaveLength(2);
+    });
 });
 
 describe('GroupUIFilter relation', () => {

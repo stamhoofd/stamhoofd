@@ -74,10 +74,10 @@ import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { isMultilingual } from '#members/helpers/isMultilingual.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import type { MemberPropertyWithFilter, Organization, OrganizationRecordsConfiguration, PatchAnswers, RecordCategory } from '@stamhoofd/structures';
-import { BooleanStatus, isEqualFilter, MemberDetails, MemberWithRegistrationsBlob, PlatformFamily, PlatformMember, PropertyFilter } from '@stamhoofd/structures';
+import type { MemberPropertyWithFilter, Organization, PatchAnswers, RecordCategory } from '@stamhoofd/structures';
+import { BooleanStatus, isEqualFilter, MemberDetails, MemberWithRegistrationsBlob, OrganizationRecordsConfiguration, PlatformFamily, PlatformMember, PropertyFilter } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
-import { getMemberFilterBuildersForInheritedRecords } from '../../filters/filter-builders/members';
+import { getMemberFilterBuildersForInheritedRecords, usePlatformMemberFilterBuilders } from '../../filters/filter-builders/members';
 
 import { RecordEditorSettings, RecordEditorType } from '../RecordEditorSettings';
 
@@ -103,11 +103,9 @@ const organization = computed(() => props.overrideOrganization ?? baseOrg.value)
 const platform = usePlatform();
 const present = usePresent();
 const filterBuilder = getMemberFilterBuildersForInheritedRecords(undefined, { showLanguage: isMultilingual(organization.value, platform.value) })[0];
-// The conditions of an inherited questionnaire can depend on the answers to inherited questions
-const inheritedFilterBuilder = computed(() => getMemberFilterBuildersForInheritedRecords(undefined, {
-    showLanguage: isMultilingual(organization.value, platform.value),
-    recordCategories: props.inheritedRecordsConfiguration?.recordCategories,
-})[0]);
+// Inherited questionnaires can have conditions on the answers to other inherited questions. The editor doesn't offer those.
+const getPlatformMemberFilterBuilders = usePlatformMemberFilterBuilders();
+const inheritedFilterBuilder = computed(() => getPlatformMemberFilterBuilders(props.inheritedRecordsConfiguration ?? OrganizationRecordsConfiguration.create({}))[0]);
 const { financialSupportSettings } = useFinancialSupportSettings();
 
 const family = new PlatformFamily({

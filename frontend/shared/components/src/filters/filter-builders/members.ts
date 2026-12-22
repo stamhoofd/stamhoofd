@@ -1295,16 +1295,15 @@ export function useAdvancedPlatformMembershipUIFilterBuilders(): { loading: Ref<
 }
 
 /**
- * These are used for the inherited records configuration. Without `recordCategories` they don't include filters for record answers.
+ * These are used for the inherited records configuration (don't include filters for record answers)
  * These filters are only used in memory - should not really be supported in our sql filters, but should be in-memory.
  * Should match memberWithRegistrationsBlobInMemoryFilterCompilers
  *
  * @param property - The property whose conditions are edited. A question can't depend on its own answer, so its filters
  * (and what follows directly from it, such as Leeftijd for Geboortedatum) can't be added. They still read a stored condition.
  * @param options.showLanguage - See getMemberBaseFilters
- * @param options.recordCategories - The questionnaires that conditions can refer to, to show the stored conditions of an inherited questionnaire.
  */
-export const getMemberFilterBuildersForInheritedRecords: (property?: MemberPropertyWithFilter, options?: { showLanguage?: boolean; recordCategories?: RecordCategory[] }) => UIFilterBuilders = (property, options = {}) => {
+export const getMemberFilterBuildersForInheritedRecords: (property?: MemberPropertyWithFilter, options?: { showLanguage?: boolean }) => UIFilterBuilders = (property, options = {}) => {
     const builders: UIFilterBuilders = [
         ...getMemberBaseFilters(undefined, { withoutProperty: property, showLanguage: options.showLanguage }),
         new GroupUIFilterBuilder({
@@ -1352,21 +1351,20 @@ export const getMemberFilterBuildersForInheritedRecords: (property?: MemberPrope
 
     const root = new GroupUIFilterBuilder({
         icon: 'category',
-        builderGroups: [
-            { builders },
-            ...getFilterBuilderGroupsForRecordCategories(options.recordCategories ?? []),
-        ],
+        builders,
     });
     return [root, ...root.builders];
 };
 
 /**
+ * @param recordConfiguration - Hides the filters of a property that is not asked from the list of filters to add. They still read a stored filter.
  * @param options.withoutProperty - Hides the filters of this property from the list of filters to add. They still read a stored filter.
  * @param options.showLanguage - False hides the language filter from the list of filters to add, for organizations and platforms with one language. It still reads a stored filter.
  */
 export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsConfiguration, options: { groupNameFilters?: boolean; withoutProperty?: MemberPropertyWithFilter; showLanguage?: boolean } = {}) {
     const all: UIFilterBuilders = [];
     const groupNameFilters = options.groupNameFilters ?? true;
+    const isOffered = (property: 'birthDay' | 'gender') => options.withoutProperty !== property && (!recordConfiguration || !!recordConfiguration[property]);
 
     const nameFilters: UIFilterBuilders = [
         new StringFilterBuilder({
@@ -1396,51 +1394,47 @@ export function getMemberBaseFilters(recordConfiguration?: OrganizationRecordsCo
         all.push(...nameFilters);
     }
 
-    if (!recordConfiguration || recordConfiguration.birthDay) {
-        all.push(new DateFilterBuilder({
-            name: $t('%17w'),
-            icon: 'calendar',
-            keywords: [$t('%aEo')],
-            key: 'birthDay',
-            allowCreation: options.withoutProperty !== 'birthDay',
-        }));
+    all.push(new DateFilterBuilder({
+        name: $t('%17w'),
+        icon: 'calendar',
+        keywords: [$t('%aEo')],
+        key: 'birthDay',
+        allowCreation: isOffered('birthDay'),
+    }));
 
-        all.push(new NumberFilterBuilder({
-            name: $t('%aGw'),
-            icon: 'calendar',
-            description: $t('%aGx'),
-            keywords: [$t('%7w')],
-            key: 'birthYear',
-            allowCreation: options.withoutProperty !== 'birthDay',
-        }));
+    all.push(new NumberFilterBuilder({
+        name: $t('%aGw'),
+        icon: 'calendar',
+        description: $t('%aGx'),
+        keywords: [$t('%7w')],
+        key: 'birthYear',
+        allowCreation: isOffered('birthDay'),
+    }));
 
-        all.push(new NumberFilterBuilder({
-            name: $t('%9S'),
-            icon: 'history',
-            key: 'age',
-            defaultMode: UINumberFilterMode.GreaterThanOrEqual,
-            allowCreation: options.withoutProperty !== 'birthDay',
-        }));
-    }
+    all.push(new NumberFilterBuilder({
+        name: $t('%9S'),
+        icon: 'history',
+        key: 'age',
+        defaultMode: UINumberFilterMode.GreaterThanOrEqual,
+        allowCreation: isOffered('birthDay'),
+    }));
 
-    if (!recordConfiguration || recordConfiguration.gender) {
-        all.push(new MultipleChoiceFilterBuilder({
-            name: $t('%1d'),
-            icon: 'user',
-            allowCreation: options.withoutProperty !== 'gender',
-            keywords: [$t('%aFI')],
-            options: [
-                new MultipleChoiceUIFilterOption($t('%XM'), Gender.Female, { icon: 'female', color: 'tertiary' }),
-                new MultipleChoiceUIFilterOption($t('%XK'), Gender.Male, { icon: 'male', color: 'primary' }),
-                new MultipleChoiceUIFilterOption($t('%1JG'), Gender.Other),
-            ],
-            wrapper: {
-                gender: {
-                    $in: FilterWrapperMarker,
-                },
+    all.push(new MultipleChoiceFilterBuilder({
+        name: $t('%1d'),
+        icon: 'user',
+        allowCreation: isOffered('gender'),
+        keywords: [$t('%aFI')],
+        options: [
+            new MultipleChoiceUIFilterOption($t('%XM'), Gender.Female, { icon: 'female', color: 'tertiary' }),
+            new MultipleChoiceUIFilterOption($t('%XK'), Gender.Male, { icon: 'male', color: 'primary' }),
+            new MultipleChoiceUIFilterOption($t('%1JG'), Gender.Other),
+        ],
+        wrapper: {
+            gender: {
+                $in: FilterWrapperMarker,
             },
-        }));
-    }
+        },
+    }));
 
     all.push(new MultipleChoiceFilterBuilder({
         name: $t('%14T'),
@@ -1482,6 +1476,16 @@ export function useMemberWithRegistrationsBlobFilterBuilders() {
                     allowCreation: false,
                     wrapper: FilterWrapperMarker,
                     relationFetcher: groupsRelationFetcher({ type: GroupType.Membership }),
+                }),
+                // Older conditions only have the id of the group, without its name
+                new StringFilterBuilder({
+                    name: $t('%1ON'),
+                    icon: 'group',
+                    key: 'id',
+                    allowCreation: false,
+                    wrapper: {
+                        group: FilterWrapperMarker,
+                    },
                 }),
             ],
             wrapper: {
