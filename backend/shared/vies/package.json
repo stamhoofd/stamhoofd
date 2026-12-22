@@ -27,7 +27,7 @@
         "dist-types"
     ],
     "scripts": {
-        "build": "tsc --build tsconfig.build.json",
+        "build": "tsc --build tsconfig.build.json --noCheck",
         "build:types": "tsc --project tsconfig.types.json",
         "lint": "oxlint . --quiet --type-aware --threads 2",
         "typecheck": "tsc --project tsconfig.test.json --noEmit --composite false --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo",

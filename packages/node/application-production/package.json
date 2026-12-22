@@ -19,7 +19,7 @@
         }
     },
     "scripts": {
-        "build": "tsc --build tsconfig.build.json",
+        "build": "tsc --build tsconfig.build.json --noCheck",
         "build:types": "tsc --project tsconfig.types.json",
         "lint": "oxlint . --quiet --type-aware --threads 2",
         "typecheck": "tsc --project tsconfig.json --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo",

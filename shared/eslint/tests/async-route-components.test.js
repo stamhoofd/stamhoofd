@@ -161,3 +161,45 @@ ruleTester.run('async-route-components', asyncRouteComponents, {
         },
     ],
 });
+
+// The frontend runs this rule without type information
+new RuleTester({
+    languageOptions: { ecmaVersion: 2022, sourceType: 'module', parser: tseslint.parser },
+}).run('async-route-components without type information', asyncRouteComponents, {
+    valid: [
+        `
+            import { defineRoute } from '@stamhoofd/browser-navigation';
+            defineRoute({ component: () => new ComponentWithProperties(MyView, {}) });
+        `,
+        `
+            import { defineRoute } from '@stamhoofd/browser-navigation';
+            defineRoute({
+                component: () => {
+                    if (modern) {
+                        return new ComponentWithProperties(MyView, {});
+                    }
+                    return buildView();
+                },
+            });
+        `,
+        `
+            import { defineRoute } from '@stamhoofd/browser-navigation';
+            defineRoute({ component: (): ComponentWithProperties => buildView() });
+        `,
+        `
+            import { defineRoute } from '@stamhoofd/browser-navigation';
+            defineRoute({ component: (): ComponentWithProperties | null => buildView() });
+        `,
+    ],
+    invalid: [
+        'component: () => buildView()',
+        'component: () => { const build = () => { return new ComponentWithProperties(MyView, {}); }; return MyView; }',
+        `component: (): Promise<unknown> => import('./MyView.vue')`,
+    ].map(property => ({
+        code: `
+            import { defineRoute } from '@stamhoofd/browser-navigation';
+            defineRoute({ ${property} });
+        `,
+        errors: [{ messageId: 'asyncComponent' }],
+    })),
+});

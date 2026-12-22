@@ -28,6 +28,19 @@ const pluginPaths = {
     'eslint-js': fileURLToPath(new URL('./compat.js', import.meta.url)),
 };
 
+/** Keep only the rules that need type information, for packages where ESLint runs all other rules. */
+export function onlyTypeAware(configs) {
+    return configs
+        .map(config => ({
+            ...config,
+            rules: Object.fromEntries(Object.entries(config.rules ?? {}).filter(([id]) => {
+                const slash = id.lastIndexOf('/');
+                return plugins[id.slice(0, slash)]?.rules?.[id.slice(slash + 1)]?.meta?.docs?.requiresTypeChecking;
+            })),
+        }))
+        .filter(config => Object.keys(config.rules).length > 0 || config.ignores);
+}
+
 /** Convert the owning ESLint policy, failing rather than silently omitting unsupported checks. */
 export async function createOxlintConfig(configs) {
     const skipped = new Set();

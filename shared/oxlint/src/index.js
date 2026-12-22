@@ -1,5 +1,5 @@
 import eslint from 'eslint-plugin-stamhoofd';
-import { createOxlintConfig } from './migrate.js';
+import { createOxlintConfig, onlyTypeAware } from './migrate.js';
 
 export { createOxlintConfig };
 
@@ -15,4 +15,5 @@ const inherited = configs => configs.map(config => config.files
 export const configs = {
     shared: await createOxlintConfig(inherited(eslint.configs.shared)),
     backend: await createOxlintConfig(inherited(eslint.configs.backend)),
+    frontendTypeAware: await createOxlintConfig(onlyTypeAware(eslint.configs.frontendTypeChecked)),
 };

@@ -11,6 +11,7 @@
         "build:playwright": "NODE_OPTIONS=\"--max-old-space-size=4096 --max-semi-space-size=128\" NODE_ENV=test STAMHOOFD_ENV=playwright vite build",
         "build:production": "NODE_OPTIONS=\"--max-old-space-size=8192 --max-semi-space-size=128\" NODE_ENV=production vite build",
         "lint": "eslint --quiet",
+        "lint:types": "oxlint . --quiet --type-aware --threads 2 --config ../../oxlint.config.mts",
         "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile .cache/typecheck.tsbuildinfo"
     },
     "dependencies": {

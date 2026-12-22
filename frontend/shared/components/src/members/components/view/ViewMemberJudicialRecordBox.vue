@@ -92,6 +92,7 @@ const canDeliver = computed(() => {
 });
 
 /** One icon per status, so the block reads at a glance rather than by its words. */
+// eslint-disable-next-line vue/return-in-computed-property -- TypeScript checks that the switch handles every case
 const appearance = computed((): { icon: string; color: string } => {
     switch (judicialRecord.value.status) {
         case JudicialRecordStatus.Ok:

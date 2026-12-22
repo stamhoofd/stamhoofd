@@ -132,13 +132,46 @@ function hasTypeNamed(type, name, seen = new Set()) {
     return type.types?.some(childType => hasTypeNamed(childType, name, seen)) ?? false;
 }
 
+function isComponentWithProperties(node) {
+    return node?.type === 'Identifier' && node.name === 'ComponentWithProperties';
+}
+
+/** Whether the function visibly returns a ComponentWithProperties, so this also works without type information. */
+function returnsComponentWithProperties(sourceCode, functionNode) {
+    const returnType = functionNode.returnType?.typeAnnotation;
+    if (returnType) {
+        const types = returnType.type === 'TSUnionType' ? returnType.types : [returnType];
+        return types.some(type => type.type === 'TSTypeReference' && isComponentWithProperties(type.typeName));
+    }
+
+    const isNewComponent = (node) => {
+        node = unwrapExpression(node);
+        return node?.type === 'NewExpression' && isComponentWithProperties(node.callee);
+    };
+
+    if (functionNode.body.type !== 'BlockStatement') {
+        return isNewComponent(functionNode.body);
+    }
+
+    const hasReturn = (node) => {
+        if (node.type === 'ReturnStatement') {
+            return isNewComponent(node.argument);
+        }
+        if (/Function/.test(node.type)) {
+            return false;
+        }
+        return (sourceCode.visitorKeys[node.type] ?? []).some(key => [node[key]].flat().some(child => child && hasReturn(child)));
+    };
+    return hasReturn(functionNode.body);
+}
+
 function isAllowedComponentFunction(sourceCode, parserServices, node) {
     const functionNode = getFunctionNode(sourceCode, node);
     if (!functionNode) {
         return false;
     }
 
-    if (functionNode.async) {
+    if (functionNode.async || returnsComponentWithProperties(sourceCode, functionNode)) {
         return true;
     }
 
@@ -254,7 +287,7 @@ export default {
         fixable: 'code',
         schema: [],
         messages: {
-            asyncComponent: 'Route components must be async functions or synchronous functions returning ComponentWithProperties.',
+            asyncComponent: 'Route components must be async functions or synchronous functions returning ComponentWithProperties. Add the return type ComponentWithProperties if the function calls another function to create it.',
         },
     },
     create(context) {

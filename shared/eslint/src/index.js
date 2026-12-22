@@ -25,6 +25,7 @@ import noMultilineT from './rules/no-multiline-t.js';
 import noPackageSelfImport from './rules/no-package-self-import.js';
 import noTRouteUrl from './rules/no-t-route-url.js';
 import preferDefineRoute from './rules/prefer-define-route.js';
+import requireGlobalRegexp from './rules/require-global-regexp.js';
 import standalonePackageImports from './rules/standalone-package-imports.js';
 import { eslintOwnership } from './ownership.js';
 
@@ -38,6 +39,7 @@ const rules = {
     'no-package-self-import': noPackageSelfImport,
     'no-t-route-url': noTRouteUrl,
     'prefer-define-route': preferDefineRoute,
+    'require-global-regexp': requireGlobalRegexp,
     'standalone-package-imports': standalonePackageImports,
 };
 const stamhoofdPlugin = {
@@ -191,88 +193,115 @@ const baseRules = [
     },
 ];
 
+const frontendTypeChecked = [
+    ...baseRules,
+    ...frontend,
+    {
+        plugins: {
+            stamhoofd: stamhoofdPlugin,
+        },
+        rules: {
+            'stamhoofd/async-component-with-properties': ['error', {
+                allow: [
+                    // Add all components that should work if internet breaks, such as error messages, toasts...
+                    // Also add all overlays, because animations are broken for async display of overlays (tooltips etc)
+                    'App',
+                    'AuthenticatedView',
+                    'CenteredMessageView',
+                    'ContextProvider',
+                    'CoverImageContainer',
+                    'ModalStackComponent',
+                    'NavigationController',
+                    'PromiseView',
+                    'SplitViewController',
+                    'TabBarController',
+                    'ToastView',
+                    'Tooltip',
+                    'CustomHooksContainer',
+                    'ContextNavigationBar',
+                    'OrganizationSwitcher',
+                    'AccountSwitcher',
+                    'NotificationsButton',
+                    'LoadingView',
+                    'ColumnSelectorContextMenu',
+                    'ColumnSortingContextMenu',
+                    'TableActionsContextMenu',
+                    'GeneralContextMenuView',
+                    'ImportErrorView',
+                    'BoxedController',
+                ],
+            }],
+            'stamhoofd/async-route-components': 'error',
+            // TODO: change to 'error' once the existing violations are fixed.
+            'stamhoofd/hr-on-own-line': 'warn',
+            'stamhoofd/no-t-route-url': 'error',
+            'stamhoofd/prefer-define-route': 'warn',
+            // TODO: restore to 'error' once the existing dependency cycles are resolved.
+            'import/no-cycle': ['warn', { maxDepth: 100, ignoreExternal: false, allowUnsafeDynamicCyclicDependency: true }],
+            // Disallow importing from barrel files (index files that only re-export).
+            // Import directly from the source module instead, e.g. '#components/Foo.js'
+            // or '@stamhoofd/package-name/components/Bar' rather than a barrel.
+            'no-restricted-imports': ['error', {
+                // Bare package-root imports that resolve to a barrel index.ts.
+                // These packages expose subpath imports (e.g. '@stamhoofd/components/components/Foo'),
+                // which should be used instead of the barrel root.
+                paths: [
+                    '@stamhoofd/components',
+                    '@stamhoofd/frontend-excel-export',
+                    '@stamhoofd/frontend-i18n',
+                    '@stamhoofd/frontend-pdf-builder',
+                    '@stamhoofd/networking',
+                ].map(name => ({
+                    name,
+                    message: 'Do not import from the barrel root. Import directly from the source module instead, e.g. \'' + name + '/organizations/Foo.vue\'.',
+                })),
+                // Explicit imports of an index file (e.g. '../models/index.js').
+                patterns: [{
+                    regex: '(^|/)index(\\.(js|ts))?$',
+                    message: 'Do not import from barrel files (index files). Import directly from the source module instead.',
+                }],
+            }],
+        },
+    },
+    {
+        files: ['**/*.test.js', '**/*.test.ts'],
+        rules: {
+            'stamhoofd/async-component-with-properties': 'off',
+            'stamhoofd/async-route-components': 'off',
+        },
+    },
+];
+
 export default {
     rules,
     configs: {
         base: baseRules,
+        // The type-aware rules load the types of the whole frontend for every package, which takes most of the lint time.
+        // Oxlint runs them instead: see frontend/oxlint.config.mts.
         frontend: [
-            ...baseRules,
-            ...frontend,
+            ...frontendTypeChecked,
             {
-                plugins: {
-                    stamhoofd: stamhoofdPlugin,
-                },
                 rules: {
-                    'stamhoofd/async-component-with-properties': ['error', {
-                        allow: [
-                            // Add all components that should work if internet breaks, such as error messages, toasts...
-                            // Also add all overlays, because animations are broken for async display of overlays (tooltips etc)
-                            'App',
-                            'AuthenticatedView',
-                            'CenteredMessageView',
-                            'ContextProvider',
-                            'CoverImageContainer',
-                            'ModalStackComponent',
-                            'NavigationController',
-                            'PromiseView',
-                            'SplitViewController',
-                            'TabBarController',
-                            'ToastView',
-                            'Tooltip',
-                            'CustomHooksContainer',
-                            'ContextNavigationBar',
-                            'OrganizationSwitcher',
-                            'AccountSwitcher',
-                            'NotificationsButton',
-                            'LoadingView',
-                            'ColumnSelectorContextMenu',
-                            'ColumnSortingContextMenu',
-                            'TableActionsContextMenu',
-                            'GeneralContextMenuView',
-                            'ImportErrorView',
-                            'BoxedController',
-                        ],
-                    }],
-                    'stamhoofd/async-route-components': 'error',
-                    // TODO: change to 'error' once the existing violations are fixed.
-                    'stamhoofd/hr-on-own-line': 'warn',
-                    'stamhoofd/no-t-route-url': 'error',
-                    'stamhoofd/prefer-define-route': 'warn',
-                    // TODO: restore to 'error' once the existing dependency cycles are resolved.
-                    'import/no-cycle': ['warn', { maxDepth: 100, ignoreExternal: false, allowUnsafeDynamicCyclicDependency: true }],
-                    // Disallow importing from barrel files (index files that only re-export).
-                    // Import directly from the source module instead, e.g. '#components/Foo.js'
-                    // or '@stamhoofd/package-name/components/Bar' rather than a barrel.
-                    'no-restricted-imports': ['error', {
-                        // Bare package-root imports that resolve to a barrel index.ts.
-                        // These packages expose subpath imports (e.g. '@stamhoofd/components/components/Foo'),
-                        // which should be used instead of the barrel root.
-                        paths: [
-                            '@stamhoofd/components',
-                            '@stamhoofd/frontend-excel-export',
-                            '@stamhoofd/frontend-i18n',
-                            '@stamhoofd/frontend-pdf-builder',
-                            '@stamhoofd/networking',
-                        ].map(name => ({
-                            name,
-                            message: 'Do not import from the barrel root. Import directly from the source module instead, e.g. \'' + name + '/organizations/Foo.vue\'.',
-                        })),
-                        // Explicit imports of an index file (e.g. '../models/index.js').
-                        patterns: [{
-                            regex: '(^|/)index(\\.(js|ts))?$',
-                            message: 'Do not import from barrel files (index files). Import directly from the source module instead.',
-                        }],
-                    }],
+                    'stamhoofd/require-global-regexp': 'error',
                 },
             },
             {
-                files: ['**/*.test.js', '**/*.test.ts'],
-                rules: {
-                    'stamhoofd/async-component-with-properties': 'off',
-                    'stamhoofd/async-route-components': 'off',
+                // Comments that disable a type-aware rule are still used by Oxlint, so fixes should not remove them.
+                linterOptions: {
+                    reportUnusedDisableDirectives: 'off',
                 },
+            },
+            {
+                files: ['*.ts', '**/*.ts', '*.vue', '**/*.vue'],
+                languageOptions: {
+                    parserOptions: {
+                        projectService: false,
+                    },
+                },
+                rules: tseslint.configs.disableTypeChecked.rules,
             },
         ],
+        frontendTypeChecked,
         backend: [
             ...baseRules,
             ...node,
