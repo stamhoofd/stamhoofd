@@ -4,7 +4,7 @@
         class="st-dialog"
         :aria-labelledby="titleId"
         @close="syncClose"
-        @cancel.prevent="dismiss"
+        @cancel="onCancel"
         @pointerdown.capture="onPointerDown"
         @click.self="onClickBackdrop"
     >
@@ -71,7 +71,21 @@ function dismiss() {
     }
 }
 
+// Browsers let a page cancel Escape only a few times in a row. After that they close the dialog anyway.
+let closedAgainstDismiss = false;
+
+function onCancel(event: Event) {
+    closedAgainstDismiss = props.disableDismiss && !event.cancelable;
+    event.preventDefault();
+    dismiss();
+}
+
 async function syncClose() {
+    if (closedAgainstDismiss && dialog.value && !dialog.value.open) {
+        closedAgainstDismiss = false;
+        dialog.value.showModal();
+        return;
+    }
     // A native dialog form can close the dialog without going through v-model.
     if (open.value && dialog.value && !dialog.value.open) {
         open.value = false;

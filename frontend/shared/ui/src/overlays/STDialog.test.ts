@@ -85,6 +85,25 @@ test('disableDismiss ignores Escape and clicks outside, but not the buttons', as
     await expect.poll(() => dialog.matches(':modal')).toBe(false);
 });
 
+test('disableDismiss keeps ignoring Escape when the browser no longer lets the page cancel it', async () => {
+    const { open, screen } = renderDialog({ disableDismiss: true });
+    await screen.getByRole('button', { name: 'Open' }).click();
+    const dialog = screen.getByRole('dialog').element();
+    let uncancelable = false;
+    dialog.addEventListener('cancel', (event) => {
+        uncancelable ||= !event.cancelable;
+    });
+
+    // Chrome closes the dialog on a repeated Escape without a click in between
+    for (let i = 0; i < 6 && !uncancelable; i++) {
+        await userEvent.keyboard('[Escape]');
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    expect(uncancelable).toBe(true);
+    expect(open.value).toBe(true);
+    expect(dialog.matches(':modal')).toBe(true);
+});
+
 test('mounts its content when it opens, so a waiting action starts disabled and Cancel gets the focus', async () => {
     const open = ref(false);
     const availableAt = ref(0);
@@ -95,8 +114,6 @@ test('mounts its content when it opens, so a waiting action starts disabled and 
         ],
     }));
     expect(screen.container.querySelector('button')).toBeNull();
-    await new Promise(resolve => setTimeout(resolve, 500));
-
     availableAt.value = Date.now() + 400;
     open.value = true;
     const remove = screen.getByRole('button', { name: 'Verwijderen' });
