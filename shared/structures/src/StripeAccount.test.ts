@@ -58,6 +58,22 @@ describe('StripeAccount', () => {
     });
 });
 
+describe('StripeAccount missing payment methods', () => {
+    test('The warning has no stray spaces without missing data', () => {
+        const account = createAccount({});
+        account.meta.charges_enabled = true;
+
+        expect(account.warning?.text).toBe('%ni');
+    });
+
+    test('The warning lists the missing data as a separate sentence', () => {
+        const account = createAccount({ missingData: true });
+        account.meta.charges_enabled = true;
+
+        expect(account.warning?.text).toMatch(/^%ni %Zg4 \S[^.]*\.$/);
+    });
+});
+
 describe('Stripe capabilities', () => {
     for (const version of [0, 209, Version]) {
         for (const medium of [EncodeMedium.Network, EncodeMedium.Database]) {

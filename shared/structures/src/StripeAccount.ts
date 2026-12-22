@@ -292,17 +292,12 @@ export class StripeAccount extends AutoEncoder {
             if (missing.length === 1) {
                 return {
                     text:
-                        $t('%nh', { method: text }) +
-                        ' ' +
-                        (missingText ? ' ' + m + ' ' + missingText + '.' : ''),
+                        $t('%nh', { method: text }) + (missingText ? ` ${m} ${missingText}.` : ''),
                     type: 'error',
                 };
             }
             return {
-                text:
-                    $t('%ni', { methods: text }) +
-                    ' ' +
-                    (missingText ? ' ' + m + ' ' + missingText + '.' : ''),
+                text: $t('%ni', { methods: text }) + (missingText ? ` ${m} ${missingText}.` : ''),
                 type: 'error',
             };
         }
