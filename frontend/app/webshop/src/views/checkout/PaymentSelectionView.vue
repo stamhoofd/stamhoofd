@@ -220,7 +220,12 @@ async function goNext() {
         loading.value = false;
         await goToOrder(response.data.order.id, navigationActions);
     } catch (e) {
-        await props.handleCheckoutError(e, navigationActions);
+        try {
+            await props.handleCheckoutError(e, navigationActions);
+        } catch (handlerError) {
+            // The original error is the one the customer has to see
+            reportCaughtException('browser.webshop.payment_selection_view')(handlerError);
+        }
         errors.errorBox = new ErrorBox(e);
     }
     loading.value = false;
