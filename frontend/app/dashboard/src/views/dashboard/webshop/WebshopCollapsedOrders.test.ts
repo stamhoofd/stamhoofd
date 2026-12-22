@@ -1,4 +1,5 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { EncodeMedium } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Column } from '@stamhoofd/components/tables/classes/Column';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
@@ -9,7 +10,7 @@ import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListF
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets, StamhoofdFilter } from '@stamhoofd/structures';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, mergeFilters, OrderStatus, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, WebshopPreview, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CountFilteredRequest, DiscountCode, LimitedFilteredRequest, mergeFilters, OrderStatus, PaymentMethod, PaymentStatus, Platform, PrivateOrder, PrivatePayment, PrivateWebshop, Product, RecordSettings, RecordTextAnswer, RecordType, SortItemDirection, TicketPrivate, Version, WebshopPreview, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
 import { Formatter, StringCompare } from '@stamhoofd/utility';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -19,7 +20,9 @@ import { WebshopManager } from './WebshopManager';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
 import OrderView from './orders/OrderView.vue';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
+import { createPrivateOrderIndexBox } from './ordersIndexedDBSorters';
 import { OrdersStore } from './repositories/WebshopOrdersRepo';
+import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { createScannerContext } from './webshopOrderTestHelpers';
 
@@ -117,6 +120,119 @@ it.each(dateFilters.flatMap(test => ['validAt', 'timeSlotDate'].map(key => ({ ..
     expect(table.visibleCount).toBe(0);
     expect(decodedIds()).toEqual([]);
     expect(reads.mock.contexts.filter(store => (store as IDBObjectStore).name === OrdersStore.storeName)).toHaveLength(0);
+});
+
+it('counts hidden orders by checkout method ID without reading order records', async () => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    const orders = [order(1, OrderStatus.Created), order(2, OrderStatus.Created), order(3, OrderStatus.Created)];
+    const first = WebshopTakeoutMethod.create({ address: Address.create({}) });
+    orders[0].data.checkoutMethod = first;
+    orders[1].data.checkoutMethod = WebshopTakeoutMethod.create({ address: Address.create({}) });
+    await store.putAll(orders);
+    table.baseFilter = { checkoutMethodId: { $in: [first.id] } };
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    const ids: string[] = [];
+    expect(await table.fetchGroupCount(created, new AbortController().signal, match => ids.push(match))).toBe(1);
+    expect(ids).toEqual(['1']);
+    expect(decodedIds()).toEqual([]);
+});
+
+const detailFilters: StamhoofdFilter[] = [
+    { discountCodes: { code: { $in: ['winter'] } } },
+    { items: { $elemMatch: { amount: { $gt: 0 } } } },
+    { payments: { $elemMatch: { price: { $gt: 0 } } } },
+    { recordAnswers: { question: { value: { $eq: 'yes' } } } },
+];
+
+it.each(detailFilters)('counts hidden orders with missing filter details without decoding them (%j)', async (filter) => {
+    const { table, store, order, decodedIds } = useCollapsedOrdersTest();
+    await store.putAll([order(1, OrderStatus.Created)]);
+    table.baseFilter = { $not: filter };
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(1);
+    expect(decodedIds()).toEqual([]);
+});
+
+it.each([false, true])('updates and removes the stored filter details (legacy: %s)', async (legacy) => {
+    const { store, manager, order, decodedIds } = useCollapsedOrdersTest();
+    const item = order(1, OrderStatus.Created);
+    const product = Product.create({ name: 'Menu' });
+    item.data.cart.items = [CartItem.create({ product, productPrice: product.prices[0] })];
+    item.data.discountCodes = [DiscountCode.create({ code: 'winter' })];
+    item.data.recordAnswers.set('question', RecordTextAnswer.create({ settings: RecordSettings.create({ id: 'question', type: RecordType.Text }), value: 'yes' }));
+    const payment = PrivatePayment.create({ method: PaymentMethod.PointOfSale, price: 125_000, status: PaymentStatus.Succeeded });
+    item.balanceItems = [BalanceItemWithPrivatePayments.create({
+        payments: [BalanceItemPaymentWithPrivatePayment.create({ payment, price: payment.price })],
+    })];
+    await store.putAll([item, order(2, OrderStatus.Created)]);
+    const db = await manager.database.get();
+    const key = [WebshopSettingsKeys.OrderFilterDetails, item.id];
+    if (legacy) {
+        db.transaction('settings', 'readwrite').objectStore('settings').delete(key);
+    }
+    const matches = async () => (await store.getCandidateIds({ $and: detailFilters }, { allowGroupFilters: true })).ids;
+    expect(await matches()).toEqual(new Set(['1']));
+    if (!legacy) {
+        expect(decodedIds()).toEqual([]);
+    }
+    await store.putAll([order(1, OrderStatus.Created)]);
+    expect(await matches()).toEqual(new Set());
+    await store.delete(item.id);
+    await new Promise<void>((resolve, reject) => {
+        const request = db.transaction('settings').objectStore('settings').count(key);
+        request.onsuccess = () => request.result ? reject(new Error('Deleted order still indexed')) : resolve();
+        request.onerror = () => reject(request.error);
+    });
+});
+
+it.each([false, true])('ignores stale filter details after an older tab updates an order (another write: %s)', async (anotherWrite) => {
+    const { manager, store, table, order } = useCollapsedOrdersTest();
+    const item = order(1, OrderStatus.Created);
+    item.data.discountCodes = [DiscountCode.create({ code: 'winter' })];
+    await store.putAll([item]);
+
+    const db = await manager.database.get();
+    const transaction = db.transaction([OrdersStore.storeName, 'settings'], 'readwrite');
+    const replacement = createPrivateOrderIndexBox(order(1, OrderStatus.Created));
+    transaction.objectStore(OrdersStore.storeName).put(replacement.encode({ version: Version, medium: EncodeMedium.Database }));
+    transaction.objectStore('settings').put(crypto.randomUUID(), WebshopSettingsKeys.OrdersChangeToken);
+    if (anotherWrite) {
+        await store.putAll([order(2, OrderStatus.Created)]);
+    }
+
+    table.baseFilter = { discountCodes: { code: { $in: ['winter'] } } };
+    table.setCollapsedFilter({ $not: created });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    const ids: string[] = [];
+    expect(await table.fetchGroupCount(created, new AbortController().signal, id => ids.push(id))).toBe(0);
+    expect(ids).toEqual([]);
+    await expect.poll(() => table.totalFilteredCount).toBe(0);
+});
+
+it.each([false, true])('limits legacy filter reads to exact candidates and reuses them across queries (mixed: %s)', async (mixed) => {
+    const { store, manager, order, decodedIds } = useCollapsedOrdersTest();
+    const item = order(1, OrderStatus.Created);
+    item.data.discountCodes = [DiscountCode.create({ code: 'winter' })];
+    await store.putAll([item, ...Array.from({ length: 100 }, (_, i) => order(i + 2, OrderStatus.Created))]);
+    const db = await manager.database.get();
+    const key = WebshopSettingsKeys.OrderFilterDetails;
+    db.transaction('settings', 'readwrite').objectStore('settings').delete(IDBKeyRange.bound([key], [key, []]));
+    for (const code of ['winter', 'summer']) {
+        const discount = { discountCodes: { code: { $in: [code] } } };
+        const number = { number: { $eq: 1 } };
+        const ids = mixed
+            ? await manager.orders.getTicketMatches(number, { $or: [{ ticketCount: { $gt: 0 } }, discount] }, new AbortController().signal)
+            : (await store.getCandidateIds({ ...number, ...discount }, { allowGroupFilters: true })).ids;
+        expect([...ids]).toEqual(code === 'winter' ? ['1'] : []);
+        expect(decodedIds()).toEqual(['1']);
+    }
 });
 
 const timeFilters: { filter: StamhoofdFilter; id: string }[] = [
@@ -595,19 +711,21 @@ it('counts unpaid hidden orders using the stored balances and status', { timeout
     expect(result.ids).toEqual(new Set(['1', '10001']));
 });
 
-it('reads only the single ticket match when opening the menu for 10,000 collapsed orders', { timeout: 60_000 }, async () => {
+it.each([false, true])('reads only the single ticket match when opening the menu for 10,000 collapsed orders (mixed: %s)', { timeout: 60_000 }, async (mixed) => {
     const { table, store, manager, order, decodedIds } = useCollapsedOrdersTest();
     await store.putAll(Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created)));
     await new WebshopTicketsStore({ database: manager.database }).putAll([
         TicketPrivate.create({ orderId: '10000', secret: 'last', index: 1, total: 1, scannedAt: new Date() }),
     ]);
-    table.baseFilter = { ticketScanStatus: { $in: ['all'] } };
+    const scanned = { ticketScanStatus: { $in: ['all'] } };
+    table.baseFilter = mixed ? { $or: [{ status: { $in: [OrderStatus.Completed] } }, scanned] } : scanned;
     table.setCollapsedFilter({ $not: created });
     table.currentEndIndex = 2;
     await table.fetchIfNeeded();
     await expect.poll(() => table.totalFilteredCount).toBe(1);
     expect(table.objects).toEqual([]);
-    expect(decodedIds()).toEqual([]);
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(1);
+    expect(decodedIds().length).toBe(0);
     const selection = createApp({}).runWithContext(() => useTableSelection(
         { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(),
     ));
@@ -621,6 +739,32 @@ it('reads only the single ticket match when opening the menu for 10,000 collapse
     await action.handle(menu!.selection);
     expect(handler.mock.calls[0][0].map((item: PrivateOrderWithTickets) => item.id)).toEqual(['10000']);
     expect(decodedIds().filter(id => id !== '10000').length).toBe(0);
+});
+
+it('combines ticket and indexed alternatives once per order under nested filters', async () => {
+    const { table, store, manager, order, decodedIds } = useCollapsedOrdersTest();
+    await store.putAll([
+        order(1, OrderStatus.Created),
+        order(2, OrderStatus.Created),
+        order(3, OrderStatus.Completed),
+        order(4, OrderStatus.Completed),
+    ]);
+    await new WebshopTicketsStore({ database: manager.database }).putAll(['2', '3'].map(orderId => TicketPrivate.create({
+        orderId, secret: orderId, index: 1, total: 1, scannedAt: new Date(),
+    })));
+    const completed = { status: { $in: [OrderStatus.Completed] } };
+    const scanned = { ticketScanStatus: { $in: ['all'] } };
+    table.baseFilter = { $and: [{ $or: [completed, scanned] }, { $not: { $and: [completed, scanned] } }] };
+    table.setCollapsedFilter({ $not: { $or: [created, completed] } });
+    table.currentEndIndex = 2;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    const ids: string[] = [];
+    for (const group of [created, completed]) {
+        expect(await table.fetchGroupCount(group, new AbortController().signal, id => ids.push(id))).toBe(1);
+    }
+    expect(ids).toEqual(['2', '4']);
+    expect(decodedIds()).toEqual([]);
 });
 
 it('skips 10,000 collapsed orders while retaining totals and selecting hidden orders', { timeout: 30_000 }, async () => {

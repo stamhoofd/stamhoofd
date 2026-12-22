@@ -452,6 +452,101 @@ async function recipientFilter(manager: WebshopManager, selection: TableActionSe
     return request.filter;
 }
 
+it.each(['send', 'sync', 'status'].flatMap(action => ['collapsed', 'expanded', 'columns'].map(layout => ({ action, layout }))))('keeps the same ticket count selection for $action after another tab scans a ticket ($layout)', async ({ action, layout }) => {
+    const { manager, table, grouping, selection, ticket, order } = await useTicketTable(true, OrderStatus.Prepared);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], layout === 'columns' ? null : grouping);
+    if (layout === 'collapsed') {
+        table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    }
+    table.setFilter({ ticketCount: { $gt: 0 } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(layout === 'collapsed' ? ['2'] : ['1', '2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    selection.isAllSelected.value = true;
+    const menu = (await selection.buildMenuSelection())!;
+    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
+    onTestFinished(() => second.closeDatabase());
+    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+    await second.tickets.putPatches([TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() })]);
+    expect((await second.tickets.get(ticket.secret))?.scannedAt).toBeTruthy();
+    if (action === 'status') {
+        const platform = Platform.create({});
+        platform.config.featureFlags.push('table-list-view');
+        const builder = new OrderActionBuilder({
+            webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform, present: vi.fn(),
+        });
+        const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+        await builder.getStatusActions()[0].handle(menu.selection);
+        expect(markAs.mock.calls.map(([items]) => items.map(item => item.id))).toEqual([['1', '2']]);
+    } else {
+        const filter = await recipientFilter(manager, menu.selection, action);
+        const onServer = [order(1), order(2, OrderStatus.Prepared), order(3)];
+        expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1', '2']);
+    }
+});
+
+it.each(['status', 'send', 'sync'].flatMap(action => [false, true].map(exclude => ({ action, exclude }))))('rejects a temporary hidden match collected for $action before a scan is restored (exclude: $exclude)', async ({ action, exclude }) => {
+    const { manager, table, orders, order, setTicketFilter, selection, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
+    const extra = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
+    await orders.putAll([order(3), order(4)]);
+    await new WebshopTicketsStore({ database: manager.database }).putAll([extra]);
+    setTicketFilter('none');
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(3);
+    selection.isAllSelected.value = true;
+    if (exclude) {
+        const row = new VisibleRow<PrivateOrderWithTickets>();
+        row.currentIndex = 0;
+        row.value = table.objects[0];
+        selection.toggleRow(row, false);
+    }
+    const menu = (await selection.buildMenuSelection())!;
+    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
+    onTestFinished(() => second.closeDatabase());
+    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+    const update = (scannedAt: Date | null) => second.tickets.putPatches([TicketPrivate.patch({ id: extra.id, secret: extra.secret, scannedAt })]);
+    await update(null);
+    const collected: string[] = [];
+    if (action === 'status') {
+        const fetch = fetcher.fetch.bind(fetcher);
+        vi.spyOn(fetcher, 'fetch').mockImplementationOnce(async (...args) => {
+            const page = await fetch(...args);
+            collected.push(...page.results.map(item => item.id));
+            await update(new Date());
+            return page;
+        });
+    } else {
+        const count = fetcher.fetchCount.bind(fetcher);
+        vi.spyOn(fetcher, 'fetchCount').mockImplementationOnce(async (query, options) => {
+            const result = await count(query, {
+                ...options,
+                onMatch: (id) => {
+                    collected.push(id);
+                    options?.onMatch?.(id);
+                },
+            });
+            await update(new Date());
+            return result;
+        });
+    }
+    const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({ mailchimp: MailchimpSettings.create({ audienceId: 'test' }) }) });
+    const context = { organization, auth: { hasFullAccess: () => true } } as unknown as SessionContext;
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('mailchimp', 'table-list-view');
+    const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present: vi.fn() });
+    const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+    const recipients = vi.spyOn(builder, action === 'send' ? 'openMail' : 'syncWithMailchimp').mockResolvedValue();
+    const command = action === 'status' ? builder.getStatusActions()[0] : builder.getActions().find(item => item.icon === action)!;
+    await command.handle(menu.selection);
+    expect(collected).toContain('3');
+    expect(markAs).not.toHaveBeenCalled();
+    expect(recipients).not.toHaveBeenCalled();
+    expect((await selection.buildMenuSelection())?.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+});
+
 it.each(['scroll', 'heading', 'send', 'sync'].flatMap(action => [false, true].map(swap => ({ action, swap }))))('keeps the original ticket selection for $action (swap: $swap)', async ({ action, swap }) => {
     const { manager, table, orders, order, grouping, selection, ticket } = await useTicketTable(true, OrderStatus.Prepared);
     const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
@@ -894,6 +989,31 @@ it.each([false, true])('stops Excel when another tab loses access during column 
     await second.rememberOrderDenial(second.syncSignal);
     await expect(dialog.properties.localExporter(workbook.getFilter())).rejects.toMatchObject({ code: 'permission_denied' });
     expect(rows).not.toHaveBeenCalled();
+});
+
+it('refreshes automatic column exports after a scan keeps the same matches', async () => {
+    const { manager, table, selection, ticket } = await useTicketTable();
+    table.setFilter({ ticketCount: { $gt: 0 } });
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }]);
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    const menu = (await selection.buildMenuSelection())!;
+    expect(menu.selection.markedRowsAreSelected).toBeNull();
+    const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
+    onTestFinished(() => second.closeDatabase());
+    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+    const scannedAt = new Date();
+    await second.tickets.putPatches([TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt, scannedBy: 'Anne' })]);
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('table-list-view');
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform, present: vi.fn(),
+    });
+    const exported = vi.spyOn(builder, 'exportToExcel').mockResolvedValue();
+    await builder.getActions().find(item => item.icon === 'download')!.handle(menu.selection);
+    expect(exported.mock.calls[0][0][0].tickets[0]).toMatchObject({ scannedAt, scannedBy: 'Anne' });
 });
 
 it.each(['before', 'during', 'unchanged', 'order in columns', 'order in collapsed group', 'status only', 'search only'])('exports the current automatic filter after a swap (%s)', async (timing) => {
@@ -1981,6 +2101,13 @@ it.each([false, true].flatMap(swap => [
             extra.scannedAt = null;
             await tickets.putAll([first, extra]);
         }
+        const organization = Organization.create({ privateMeta: OrganizationPrivateMetaData.create({ mailchimp: MailchimpSettings.create({ audienceId: 'test' }) }) });
+        const context = { organization, auth: { hasFullAccess: () => true } } as unknown as SessionContext;
+        const platform = Platform.create({});
+        platform.config.featureFlags.push('mailchimp', 'table-list-view');
+        const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present: vi.fn() });
+        const mail = builder.getActions().filter(item => item.icon === 'send' || item.icon === 'sync');
+        expect(mail.map(item => item.isDisabled(true, menu!.selection))).toEqual([true, true]);
         const cancel = new InMemoryTableAction<PrivateOrderWithTickets>({ allowAutoSelectAll: false, destructive: true, handler: vi.fn() });
         expect.soft(cancel.isDisabled(true, menu!.selection)).toBe(true);
         await cancel.handle(menu!.selection);
@@ -3312,6 +3439,48 @@ it.each(['reconnect', 'another store'])('recounts a partially loaded ticket filt
     expect(table.totalCount).toBe(20);
     expect(table.nextRequest).not.toBeNull();
     expect(sync).toHaveBeenCalledTimes(source === 'reconnect' ? 2 : 1);
+});
+
+it('disables the rendered mail button until the first ticket page arrives', async () => {
+    const { table, manager, preview, fetcher } = await useTicketOrders();
+    preview.meta.ticketType = WebshopTicketType.SingleTicket;
+    const platform = Platform.create({});
+    platform.config.featureFlags.push('table-list-view');
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager({} as SessionContext), platform, present: vi.fn(),
+    });
+    const delayed = pause();
+    const fetch = fetcher.fetch.bind(fetcher);
+    vi.spyOn(fetcher, 'fetch').mockImplementation(async (...args) => {
+        const result = await fetch(...args);
+        await delayed.pending;
+        return result;
+    });
+    const number = new Column<PrivateOrderWithTickets, number | null>({ name: 'number', getValue: item => item.number });
+    const view = render(ModernTableView<PrivateOrderWithTickets>, {
+        props: {
+            title: 'Bestellingen', columnConfigurationId: preview.id, tableObjectFetcher: table, allColumns: [number],
+            actions: builder.getActions().filter(action => action.icon === 'send'),
+            filterBuilders: getWebshopOrderUIFilterBuilders(preview),
+            defaultFilter: { ticketScanStatus: { $in: ['none'] } },
+        },
+        global: {
+            provide: {
+                $context: { platform, organization: null },
+                navigation_currentComponent: new ComponentWithProperties(ModernTableView<PrivateOrderWithTickets>, {}),
+                reactive_navigation_present: vi.fn(),
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t, $isIOS: false } as any },
+            directives: { 'tooltip': {}, 'long-press': {} },
+            stubs: { STNavigationBar: { template: '<nav><slot name="right" /></nav>' } },
+        },
+    });
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    const button = view.container.querySelector<HTMLButtonElement>('button.send')!;
+    expect(button.disabled).toBe(true);
+    delayed.resume();
+    await expect.poll(() => table.objects.length).toBe(2);
+    await expect.poll(() => button.disabled).toBe(false);
 });
 
 async function useRenderedOrders({ deletion = false, offline = true, partial = false } = {}) {

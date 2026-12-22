@@ -5,7 +5,7 @@ import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { CountFilteredRequest, LimitedFilteredRequest, isEmptyFilter, isEqualFilter, mergeFilters } from '@stamhoofd/structures';
 import { onBeforeUnmount, reactive } from 'vue';
 import type { TableGrouping } from '#tables/hooks/useTableViewPreferences';
-import type { ObjectFetcher } from './ObjectFetcher';
+import type { ObjectFetcher, SelectionVersionCheck } from './ObjectFetcher';
 import { reportPageFetchFailure } from './ObjectFetcher';
 import { AutoEncoder } from '@stamhoofd/common-encoding';
 import { isUpdatableObject } from '@stamhoofd/structures/UpdatableObject.js';
@@ -101,7 +101,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         return this.isFirstSelectionCurrent ?? this.firstPageVersionCheck;
     }
 
-    private isFirstSelectionCurrent?: () => Promise<boolean>;
+    private isFirstSelectionCurrent?: SelectionVersionCheck;
     private retainedSelection?: () => Promise<boolean>;
 
     nextRequest: LimitedFilteredRequest | null = null;

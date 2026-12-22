@@ -38,13 +38,15 @@ describe('Local webshop order sorting', () => {
         expect(splitIndexFilter(excluded, null)).toEqual({ indexFilter: excluded, coversFilter: true });
     });
 
-    it('only counts a nested filter from tickets when every alternative is ticket-based', () => {
+    it('combines tickets and indexed alternatives but leaves unsupported predicates on the order', () => {
         const scanned = { ticketScanStatus: { $in: ['all'] } };
         const hasTickets = { ticketCount: { $gt: 0 } };
         const tickets = { $or: [scanned, { $not: hasTickets }] };
         expect(splitIndexFilter(tickets, null, true).ticketFilter).toEqual({ $and: [tickets] });
         expect(splitIndexFilter(tickets, null).ticketFilter).toBeUndefined();
-        expect(splitIndexFilter({ $or: [scanned, excluded] }, null, true).ticketFilter).toBeUndefined();
+        const mixed = { $or: [scanned, excluded] };
+        expect(splitIndexFilter(mixed, null, true).ticketFilter).toEqual({ $and: [mixed] });
+        expect(splitIndexFilter({ $or: [scanned, { unknown: 1 }] }, null, true).ticketFilter).toBeUndefined();
     });
 
     it.each(['checkoutMethod', 'timeSlotTime'])('keeps other %s filters on decoded orders', (key) => {
@@ -4619,6 +4621,63 @@ describe('Local webshop order sorting', () => {
         }
         expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.paymentInvalidation(other.id)).toBeTruthy();
+    });
+
+    it.each([false, true])('protects deletion from a cached detail after payment in another tab (during confirmation: %s)', async (during) => {
+        const { manager, displayed, platform } = await usePaymentSelection(true);
+        const { builder } = paymentActions(manager, platform);
+        const selected = builder.getOrderSelection(displayed);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        onTestFinished(() => second.closeDatabase());
+        const paid = displayed.clone();
+        paid.payments[0].status = PaymentStatus.Succeeded;
+        paid.updatePricePaid();
+        const pay = () => new OrdersStore({ database: second.database }).putAll([paid]);
+        if (!during) {
+            await pay();
+        }
+        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(false);
+        onTestFinished(() => confirm.mockRestore());
+        if (during) {
+            confirm.mockImplementationOnce(async () => {
+                await pay();
+                return true;
+            });
+        }
+        const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+        await builder.getActions().find(item => item.icon === 'trash')!.handle(selected);
+        expect(confirm).toHaveBeenCalled();
+        if (!during) {
+            expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: $t('%1Na'), destructive: false }));
+        }
+        expect(markAs).not.toHaveBeenCalled();
+    });
+
+    it('stops bulk deletion if a hidden order is paid during confirmation', async () => {
+        const { manager, store, displayed, selection, platform } = await usePaymentSelection(true);
+        const other = PrivateOrderWithTickets.create({ id: 'b', number: 2, webshopId: displayed.webshopId, status: OrderStatus.Created });
+        await store.putAll([other]);
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        onTestFinished(() => second.closeDatabase());
+        const { builder } = paymentActions(manager, platform);
+        const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(false).mockImplementationOnce(async () => {
+            const paid = displayed.clone();
+            paid.payments[0].status = PaymentStatus.Succeeded;
+            paid.updatePricePaid();
+            await new OrdersStore({ database: second.database }).putAll([paid]);
+            return true;
+        });
+        onTestFinished(() => confirm.mockRestore());
+        const selected = selection(true);
+        await builder.getActions().find(item => item.icon === 'trash')!.handle({
+            ...selected,
+            markedRows: new Map([[displayed.id, displayed], [other.id, other]]),
+            getLoadedRows: () => [other],
+            filter: new LimitedFilteredRequest({ sort: selected.filter.sort, limit: 2, filter: { id: { $in: ['a', 'b'] } } }),
+        });
+        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ destructive: true }));
+        expect(markAs).not.toHaveBeenCalled();
     });
 
     it.each([false, true])('protects the payment warning for hidden orders paid across deletion pages (during: %s)', async (during) => {

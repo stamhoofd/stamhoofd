@@ -761,7 +761,8 @@ export function useTableSelection<Value extends TableListable>(
             getLoadedRows,
             getFilteredCount,
             hasLoadedAllRows,
-            isPageCurrent,
+            // Automatic exports reuse the displayed rows, so unchanged IDs alone are insufficient.
+            isPageCurrent: versioned ? table.firstPageVersionCheck ?? isPageCurrent : undefined,
             isRowCollapsed,
             invalidateQuery,
             cachedAllValues: canUseCache ? props.tableObjectFetcher.objects : undefined,

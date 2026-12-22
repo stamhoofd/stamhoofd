@@ -17,7 +17,7 @@
             </template>
             <template #right>
                 <template v-if="!(isIOS && showSelection)">
-                    <button v-for="(action, index) of filteredActions" :key="index" v-tooltip="action.tooltip" type="button" :class="'button icon '+action.icon" :disabled="action.needsSelection && ((showSelection && isMobile) || !action.allowAutoSelectAll) && !hasSelection" @click="handleAction(action, $event)" />
+                    <button v-for="(action, index) of filteredActions" :key="index" v-tooltip="action.tooltip" type="button" :class="'button icon '+action.icon" :disabled="isToolbarActionDisabled(action)" @click="handleAction(action, $event)" />
                 </template>
 
                 <template v-if="showSelection && isIOS && canLeaveSelectionMode">
@@ -122,7 +122,7 @@
         </main>
 
         <STButtonToolbar v-if="isIOS && isMobile && showSelection && filteredActions.length">
-            <button v-for="(action, index) of filteredActions" :key="index" type="button" class="button text small column selected" :disabled="action.needsSelection && (showSelection || !action.allowAutoSelectAll) && !hasSelection" @click="action.needsSelection && (showSelection || !action.allowAutoSelectAll) && !hasSelection ? undefined : handleAction(action, $event)">
+            <button v-for="(action, index) of filteredActions" :key="index" type="button" class="button text small column selected" :disabled="isToolbarActionDisabled(action)" @click="handleAction(action, $event)">
                 <span :class="'icon '+action.icon" />
             </button>
 
@@ -631,6 +631,19 @@ function doRefresh() {
 }
 
 const { canFilter, pillsFilter, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders: () => props.filterBuilders, selectedUIFilter });
+
+const pendingToolbarSelection = computed(() => {
+    const table = props.tableObjectFetcher;
+    return table.objectFetcher.preserveExplicitSelection === 'local' && !table.selectionVersionCheck ? buildSelectionObject() : null;
+});
+
+function isToolbarActionDisabled(action: TableAction<Value>) {
+    if (action.needsSelection && ((showSelection.value && isMobile.value) || !action.allowAutoSelectAll) && !hasSelection.value) {
+        return true;
+    }
+    const pending = pendingToolbarSelection.value;
+    return pending !== null && action.isDisabled(hasSelection.value, pending);
+}
 
 async function handleAction(action: TableAction<Value>, event: MouseEvent) {
     const el = event.currentTarget as HTMLElement;

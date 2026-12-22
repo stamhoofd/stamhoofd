@@ -8,9 +8,10 @@ import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilterT
 import type { SortItem } from '@stamhoofd/common-filters/SortList';
 import { OrderStatus, type PrivateOrder } from '@stamhoofd/structures/webshops/Order.js';
 import { baseInMemoryFilterCompilers, compileToInMemoryFilter, createInMemoryFilterCompiler } from '@stamhoofd/structures/filters/InMemoryFilter.js';
+import { privateOrderWithTicketsFilterCompilers } from '@stamhoofd/structures/filters/inMemoryFilterDefinitions.js';
 import type { IndexedDbIndexValue } from './IndexBox';
 import { IndexBox } from './IndexBox';
-import { filterOnlyUsesTickets } from './orderTicketFilters';
+import { isTicketFilterKey } from './orderTicketFilters';
 
 export enum OrderIndexedDBIndex {
     Number = 'number',
@@ -183,11 +184,15 @@ function compileSlotMinutes(offset: number): InMemoryFilterCompiler {
     };
 }
 
+// These nested fields have a separate, compact index, stored by order ID.
+const detailKeys = new Set(['checkoutMethodId', 'items', 'payments', 'discountCodes', 'recordAnswers']);
+
 /**
  * Compilers for filtering on the index values stored alongside each order (IndexBox.indexes), plus its id.
  */
 export const orderIndexesInMemoryFilterCompilers: InMemoryFilterDefinitions = new Map([
     ...baseInMemoryFilterCompilers,
+    ...[...privateOrderWithTicketsFilterCompilers].filter(([key]) => detailKeys.has(key) || isTicketFilterKey(key)),
     ['amountToPay', compileAmountToPay],
     ['timeSlotStartTime', compileSlotMinutes(0)],
     ['timeSlotEndTime', compileSlotMinutes(4)],
@@ -229,8 +234,8 @@ function isGroupEquality(condition: unknown): condition is { $eq: string | null 
 /**
  * The keys the filter reads, or null if it reads a key that cannot be filtered on the stored index values.
  */
-export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupFilters = false): Set<OrderIndexKey> | null {
-    const keys = new Set<OrderIndexKey>();
+export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupFilters = false, allowTickets = false) {
+    const keys = new Set<OrderIndexKey | 'details' | 'tickets'>();
 
     const collect = (f: StamhoofdFilter | null, allowGroups: boolean): boolean => {
         if (Array.isArray(f)) {
@@ -242,6 +247,14 @@ export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupF
         return Object.entries(f).every(([key, value]) => {
             if (logicalOperators.includes(key)) {
                 return collect(value as StamhoofdFilter, allowGroups && key !== '$or');
+            }
+            if (allowTickets && isTicketFilterKey(key)) {
+                keys.add('tickets');
+                return true;
+            }
+            if (allowGroupFilters && detailKeys.has(key)) {
+                keys.add('details');
+                return true;
             }
             if (allowGroupFilters && key === 'amountToPay') {
                 keys.add(OrderIndexedDBIndex.Status);
@@ -272,7 +285,7 @@ export function getIndexKeysOfFilter(filter: StamhoofdFilter | null, allowGroupF
  * @param alwaysMatching parts that every stored order matches, which can be left out of both
  * @returns indexFilter: an $and of those parts, which every order that matches the filter also matches
  * @returns coversFilter: true if the indexFilter matches exactly the same orders as the filter
- * @returns ticketFilter: when present, only these ticket predicates remain after applying the indexFilter
+ * @returns ticketFilter: when present, evaluate this expression on tickets and indexed values after applying the indexFilter
  */
 export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching: StamhoofdFilter | null, allowGroupFilters = false): { indexFilter: StamhoofdFilter | null; coversFilter: boolean; ticketFilter?: StamhoofdFilter } {
     const ignored = new Set(getFilterConjuncts(alwaysMatching).map(c => JSON.stringify(c)));
@@ -291,8 +304,8 @@ export function splitIndexFilter(filter: StamhoofdFilter | null, alwaysMatching:
     }
 
     const indexFilter = indexConjuncts.length === 0 ? null : (indexConjuncts.length === 1 ? indexConjuncts[0] : { $and: indexConjuncts });
-    // A mixed $or or $not may also depend on order fields outside the indexes.
-    if (allowGroupFilters && remaining.length && remaining.every(filterOnlyUsesTickets)) {
+    // Leave mixed alternatives intact. Splitting them into conjuncts would discard valid matches.
+    if (allowGroupFilters && remaining.length && remaining.every(part => getIndexKeysOfFilter(part, true, true)?.has('tickets'))) {
         return { indexFilter, coversFilter: false, ticketFilter: { $and: remaining } };
     }
     return { indexFilter, coversFilter: remaining.length === 0 };

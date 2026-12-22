@@ -1,7 +1,7 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { SimpleError, type SimpleErrors } from '@stamhoofd/common-errors';
-import type { ObjectFetcher } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
+import type { ObjectFetcher, SelectionVersionCheck } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import type { CountFilteredRequest, PrivateOrder, PrivateOrderWithTickets, SortItem, SortList, StamhoofdFilter, TicketPrivate } from '@stamhoofd/structures';
 import { assertSort, getOrderSearchFilter, getSortFilter, LimitedFilteredRequest, mergeFilters, SortItemDirection } from '@stamhoofd/structures';
@@ -106,7 +106,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
     // Both counts and all pages share a signal until the table resets. Start tracking each
     // store before the first read that depends on it, including the unfiltered count.
     const versions = new WeakMap<AbortSignal, { orders: Promise<string>; tickets?: Promise<string | undefined> }>();
-    const ticketMatches = new WeakMap<AbortSignal, { key: string; result: Promise<Set<string>>; ids?: ReadonlySet<string> }>();
+    const ticketMatches = new WeakMap<AbortSignal, { key: string; indexFilter: StamhoofdFilter | null; ticketFilter: StamhoofdFilter; result: Promise<Set<string>>; ids?: ReadonlySet<string> }>();
     let total: { orders?: string; count: number } | undefined;
 
     async function readVersion(signal: AbortSignal | undefined, needsTickets: boolean) {
@@ -139,7 +139,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         let shared = ticketMatches.get(versionSignal);
         if (!shared || shared.key !== key) {
             const result = manager.orders.getTicketMatches(indexFilter, ticketFilter, versionSignal);
-            shared = { key, result };
+            shared = { key, indexFilter, ticketFilter, result };
             ticketMatches.set(versionSignal, shared);
         }
         try {
@@ -156,6 +156,37 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             }
             throw error;
         }
+    }
+
+    function ticketSelectionCheck(load: AbortSignal, version: Awaited<ReturnType<typeof readVersion>>): SelectionVersionCheck {
+        return async (collected) => {
+            if (destroyed || version.orders !== await manager.orders.getChangeToken()) {
+                return false;
+            }
+            const current = await manager.tickets.getChangeToken(true);
+            if (version.tickets === current) {
+                return true;
+            }
+            // A scan can change the displayed tickets without changing any matching order IDs.
+            const original = ticketMatches.get(load);
+            if (!original?.ids) {
+                return false;
+            }
+            const ids = original.ids;
+            if (collected) {
+                const expected = new Set(ids);
+                for (const id of collected.excluded.keys()) {
+                    expected.delete(id);
+                }
+                if (expected.size !== collected.ids.length || !collected.ids.every(id => expected.delete(id))) {
+                    return false;
+                }
+            }
+            const fresh = await manager.orders.getTicketMatches(original.indexFilter, original.ticketFilter, actionSignal);
+            return fresh.size === ids.size && [...fresh].every(id => ids.has(id))
+                && !destroyed && version.orders === await manager.orders.getChangeToken()
+                && current === await manager.tickets.getChangeToken(true);
+        };
     }
 
     async function cachedTicketsChanged(signals: ReadonlySet<AbortSignal | undefined>, lifetime: AbortSignal) {
@@ -690,11 +721,14 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             // A selection made in a group can still be active on the first page in columns.
             const versionedColumns = listEnabled && !grouped && !data.pageFilter;
             let isCurrent: (() => Promise<boolean>) | undefined;
-            let isSelectionCurrent: (() => Promise<boolean>) | undefined;
+            let isSelectionCurrent: SelectionVersionCheck | undefined;
             if (!options?.bulk && versionedColumns) {
                 const needsTickets = filterNeedsTickets(filter);
                 const version = await readVersion(options?.signal, needsTickets);
                 signal.throwIfAborted();
+                if (needsTickets && options?.signal) {
+                    isSelectionCurrent = ticketSelectionCheck(options.signal, version);
+                }
                 isCurrent = async () => version.orders === await manager.orders.getChangeToken()
                     && !destroyed
                     && (!needsTickets || version.tickets === await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken));
@@ -757,6 +791,8 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     isCurrent = async () => await ordersCurrent() && tickets === await manager.tickets.getChangeToken(needsTickets);
                     if (!needsTickets) {
                         isSelectionCurrent = ordersCurrent;
+                    } else if (options?.signal) {
+                        isSelectionCurrent = ticketSelectionCheck(options.signal, version);
                     }
                 }
                 // Find and sort the matching orders on their stored index values, so only the orders of this page get decoded
@@ -950,6 +986,11 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     ? await getTicketMatches(uncollapsedQuery, ticketFilter, versionSignal, signal)
                     : await manager.orders.getTicketMatches(indexFilter, ticketFilter, signal, ids);
                 signal.throwIfAborted();
+                if (!uncollapsedQuery && loadSignal && versionSignal === loadSignal && !onMatch && !limit) {
+                    ticketMatches.set(loadSignal, {
+                        key: JSON.stringify([indexFilter, ticketFilter]), indexFilter, ticketFilter, result: Promise.resolve(matches), ids: matches,
+                    });
+                }
                 for (const id of ids ?? matches) {
                     if (matches.has(id)) {
                         onMatch?.(id);

@@ -9,6 +9,9 @@ import { CountFilteredRequest } from '@stamhoofd/structures';
  */
 export const reportPageFetchFailure = reportCaughtException('browser.table.page_fetch');
 
+/** An inverse action can collect a temporary match even if the original filter matches again at validation time. */
+export type SelectionVersionCheck = (collected?: { ids: readonly string[]; excluded: ReadonlyMap<string, unknown> }) => Promise<boolean>;
+
 export interface ObjectFetcher<O> {
     /** Check access again when a menu or action can reuse previously loaded rows. */
     assertActionAccess?(): Promise<void>;
@@ -43,7 +46,7 @@ export interface ObjectFetcher<O> {
         /** Check whether the data source still matches this page before reusing its rows. */
         isCurrent?: () => Promise<boolean>;
         /** Membership can remain current even when displayed row data changes. */
-        isSelectionCurrent?: () => Promise<boolean>;
+        isSelectionCurrent?: SelectionVersionCheck;
         /** Check for row updates during this page read, without invalidating preceding pages. */
         isPageCurrent?: () => boolean;
     }>;

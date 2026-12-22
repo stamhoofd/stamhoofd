@@ -2,7 +2,7 @@ import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { deepSet } from '@stamhoofd/common-encoding';
 
 import type { LimitedFilteredRequest, StamhoofdFilter } from '@stamhoofd/structures';
-import type { FetchAllOptions, FetchLimitSettings, ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
+import type { FetchAllOptions, FetchLimitSettings, ObjectFetcher, SelectionVersionCheck } from '#tables/classes/ObjectFetcher.ts';
 import { fetchAll } from '#tables/classes/ObjectFetcher.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
@@ -36,7 +36,7 @@ export interface TableActionSelection<T extends ObjectWithId> {
     getFilteredCount?: () => number | null;
     hasLoadedAllRows?: () => boolean;
     /** Null when the menu opened before the grouped page was available. */
-    isPageCurrent?: (() => Promise<boolean>) | null;
+    isPageCurrent?: SelectionVersionCheck | null;
     isRowCollapsed?(row: T): boolean;
     invalidateQuery?: (membershipChanged: boolean) => void;
     /** A retry on a stale menu must not pick up a different set of rows. */
@@ -55,6 +55,10 @@ export interface TableActionSelection<T extends ObjectWithId> {
      * When false: all rows are selected, except the marked rows
      */
     markedRowsAreSelected: boolean | null;
+}
+
+export function checkCollectedSelection<T extends ObjectWithId>(selection: TableActionSelection<T>, ids: readonly string[]) {
+    return selection.isPageCurrent?.(selection.markedRowsAreSelected === false ? { ids, excluded: selection.markedRows } : undefined);
 }
 
 export abstract class TableAction<T extends { id: string }> {
@@ -346,7 +350,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                     membershipChanged ||= fetched.some(item => !live.has(item.id));
                 }
                 // A scan can change filter membership without changing the frozen IDs or their order.
-                if (selection.isPageCurrent && !await selection.isPageCurrent()) {
+                if (selection.isPageCurrent && !await checkCollectedSelection(selection, fetched.map(item => item.id))) {
                     membershipChanged = true;
                     refreshed = false;
                     // Explicit local select-all stays tied to the menu snapshot even without exclusions.
@@ -372,6 +376,12 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             }
         }
         const fetched = await this.fetchAll(selection.filter, selection.fetcher, options);
+        if (selection.fetcher.preserveExplicitSelection === 'local' && selection.markedRowsAreSelected === false
+            && selection.isPageCurrent && !await checkCollectedSelection(selection, fetched.map(item => item.id))) {
+            selection.onStaleSelection?.();
+            selection.invalidateQuery?.(true);
+            return { items: [], wereItemsFetched: true };
+        }
         return { items: fetched, wereItemsFetched: true };
     }
 
@@ -429,28 +439,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                         },
                     }))
                 : { items: [], wereItemsFetched: false };
-            const refreshSort = this.getRefreshSort(data);
-            const checkSelection = this.requireUnchangedSelection && data.fetcher.preserveExplicitSelection === 'local';
-            const stillSelected = async (isTableRefreshed = false) => {
-                // The check can read the rows again, so first check that this is still allowed.
-                await data.fetcher.assertActionAccess?.();
-                if (await this.isSelectionUnchanged(data, items)) {
-                    return true;
-                }
-                // Losing access or closing the table during the check is not a changed selection.
-                await data.fetcher.assertActionAccess?.();
-                data.stale = true;
-                if (!isTableRefreshed) {
-                    data.invalidateQuery?.(true);
-                }
-                this.showSelectionChanged();
-                return false;
-            };
-            // A grouped read already refreshes the table when selected rows disappear.
-            if (checkSelection && !await stillSelected(!!refreshSort)) {
-                return;
-            }
-            if (this.needsSelection && !items.length && (checkSelection || refreshSort)) {
+            if (this.needsSelection && !items.length && (this.getRefreshSort(data) || (data.fetcher.preserveExplicitSelection === 'local' && data.markedRowsAreSelected === false))) {
                 return;
             }
             if (data.fetcher.assertActionAccess) {

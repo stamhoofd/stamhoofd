@@ -13,7 +13,7 @@ import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { FetchAllOptions } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
-import { AsyncTableAction, getSelectionIdFilter, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
+import { AsyncTableAction, checkCollectedSelection, getSelectionIdFilter, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { ExcelWorkbookFilter, Platform, PrivateOrderWithTickets, PrivatePayment } from '@stamhoofd/structures';
 import { BalanceItemRelationType, EmailRecipientSubfilter, LimitedFilteredRequest, mergeFilters, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
@@ -37,6 +37,14 @@ function ticketSelectionChanged() {
         message: 'Ticket selection changed during the action',
         human: $t('De tickets zijn gewijzigd. Controleer je selectie en probeer opnieuw.'),
     });
+}
+
+class RecipientAction extends AsyncTableAction<PrivateOrder> {
+    override isDisabled(hasSelection: boolean, selection: TableActionSelection<PrivateOrder>) {
+        return super.isDisabled(hasSelection, selection)
+            || (selection.fetcher.preserveExplicitSelection === 'local' && selection.isPageCurrent === null
+                && (selection.markedRowsAreSelected === false || filterNeedsTickets(selection.filter.filter)));
+    }
 }
 
 class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets> {
@@ -351,7 +359,7 @@ export class OrderActionBuilder {
                 },
             }),
 
-            new AsyncTableAction({
+            new RecipientAction({
                 name: $t('%Gb'),
                 enabled: () => this.webshopManager.hasRead,
                 icon: 'send',
@@ -391,7 +399,7 @@ export class OrderActionBuilder {
             }),
 
             ...(isMailchimpReady(this.organizationManager.$context, this.platform, this.organizationManager.organization)
-                ? [new AsyncTableAction({
+                ? [new RecipientAction({
                         name: $t('%Zv8'),
                         icon: 'sync',
                         priority: 7,
@@ -441,7 +449,7 @@ export class OrderActionBuilder {
         if (count !== ids.length) {
             return;
         }
-        if (selection.isPageCurrent && !await selection.isPageCurrent()) {
+        if (selection.isPageCurrent && !await checkCollectedSelection(selection, ids)) {
             selection.onStaleSelection?.();
             selection.invalidateQuery?.(true);
             return;
