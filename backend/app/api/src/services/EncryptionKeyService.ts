@@ -177,6 +177,40 @@ export class EncryptionKeyService {
         return EncryptionKeyType.HardwareKey;
     }
 
+    /**
+     * The levels whose keys the authenticated user may unlock in the scope of the request:
+     * the organization of the scope for any administrator of it, and the platform for any
+     * administrator of the platform. Empty for somebody who is no administrator.
+     *
+     * Decides both which keys `GET /encryption-keys/unlock-data` returns and which wraps a
+     * feature returns with an encrypted item, so a user never receives wraps of a key they
+     * cannot unlock: an administrator of an organization never gets the wraps of the keys
+     * of the platform.
+     */
+    static async getUnlockableLevels(): Promise<(string | null)[]> {
+        const organization = Context.organization ?? null;
+        const levels: (string | null)[] = [];
+
+        if (organization && (await Context.auth.hasSomeAccess(organization.id))) {
+            levels.push(organization.id);
+        }
+        if (Context.auth.hasSomePlatformAccess()) {
+            levels.push(null);
+        }
+        return levels;
+    }
+
+    /**
+     * The active keys of the given levels, in the order of the levels.
+     */
+    static async getActiveKeys(levels: (string | null)[]): Promise<EncryptionKey[]> {
+        const keys: EncryptionKey[] = [];
+        for (const level of levels) {
+            keys.push(...(await EncryptionKey.getForLevel(level)).filter((k) => k.isActive));
+        }
+        return keys;
+    }
+
     static async getStructures(keys: EncryptionKey[]): Promise<EncryptionKeyStruct[]> {
         const userIds = [...new Set(keys.flatMap((k) => k.createdByUserId ?? []))];
         const users = userIds.length > 0 ? await User.getByIDs(...userIds) : [];

@@ -91,6 +91,7 @@
         "@stamhoofd/certificate-revocation": "workspace:*",
         "@stamhoofd/crons": "workspace:*",
         "@stamhoofd/email": "workspace:*",
+        "@stamhoofd/encryption": "workspace:*",
         "@stamhoofd/excel-writer": "workspace:*",
         "@stamhoofd/common-filters": "workspace:*",
         "@stamhoofd/judicial-record-check": "workspace:*",

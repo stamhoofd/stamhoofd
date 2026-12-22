@@ -1,4 +1,8 @@
 import { isoCBOR } from '@simplewebauthn/server/helpers';
+import type { SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
+import type { UnlockedPrivateKey } from '@stamhoofd/encryption';
+import { createKeyPair, EncryptionAlgorithm, unlockPrivateKey } from '@stamhoofd/encryption';
 import type { Organization, Token } from '@stamhoofd/models';
 import { EncryptionKey, User, UserFactory } from '@stamhoofd/models';
 import { Request } from '@stamhoofd/node-endpoints';
@@ -22,6 +26,31 @@ const FLAG_ATTESTED_CREDENTIAL_DATA = 0x40;
  * Helpers for the security keys that protect encrypted data.
  */
 export const EncryptionKeyTestHelper = {
+    /**
+     * The keys of the platform are not removed together with an organization.
+     */
+    async deletePlatformKeys() {
+        await EncryptionKey.delete().where('organizationId', null);
+    },
+
+    /**
+     * The first SimpleError the promise rejects with. Fails when it does not reject.
+     */
+    async captureError(promise: Promise<unknown>): Promise<SimpleError> {
+        try {
+            await promise;
+        } catch (e) {
+            if (isSimpleErrors(e)) {
+                return e.errors[0];
+            }
+            if (isSimpleError(e)) {
+                return e;
+            }
+            throw e;
+        }
+        throw new Error('Expected a rejection, but it succeeded');
+    },
+
     /**
      * The host of the level: an organization, or the platform when null.
      */
@@ -174,6 +203,20 @@ export const EncryptionKeyTestHelper = {
     },
 
     /**
+     * A valid public key (uncompressed P-521 point) of which nobody has the private key:
+     * data can be encrypted for it, but not decrypted.
+     */
+    publicKey(): string {
+        const { publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-521' });
+        const jwk = publicKey.export({ format: 'jwk' });
+        return Buffer.concat([
+            Buffer.from([0x04]),
+            Buffer.from(jwk.x!, 'base64url'),
+            Buffer.from(jwk.y!, 'base64url'),
+        ]).toString('base64url');
+    },
+
+    /**
      * Store a key without going through the endpoints.
      */
     async createKey(
@@ -185,7 +228,7 @@ export const EncryptionKeyTestHelper = {
         key.name = options.name ?? 'Bestaande sleutel';
         key.type = EncryptionKeyType.HardwareKey;
         key.algorithm = 1;
-        key.publicKey = crypto.randomBytes(133).toString('base64url');
+        key.publicKey = EncryptionKeyTestHelper.publicKey();
         key.encryptedPrivateKey = crypto.randomBytes(200).toString('base64url');
         key.prfSalt = crypto.randomBytes(32).toString('base64url');
         key.credentialId = crypto.randomBytes(32).toString('base64url');
@@ -196,5 +239,42 @@ export const EncryptionKeyTestHelper = {
         key.approvedAt = (options.active ?? true) ? new Date() : null;
         await key.save();
         return key;
+    },
+
+    /**
+     * Store a key with a real key pair, like a browser registers it, and return how to
+     * unlock it, like a browser does after a touch of the security key.
+     */
+    async createUnlockableKey(
+        organization: Organization | null,
+        options: { active?: boolean; name?: string } = {},
+    ): Promise<{
+        key: EncryptionKey;
+        prfOutput: Uint8Array<ArrayBuffer>;
+        unlock: () => Promise<UnlockedPrivateKey>;
+    }> {
+        const prfOutput = new Uint8Array(crypto.randomBytes(32));
+        const pair = await createKeyPair(prfOutput, EncryptionAlgorithm.P521HkdfSha512Aes256Gcm);
+
+        const key = await EncryptionKeyTestHelper.createKey(organization, options);
+        key.algorithm = pair.algorithm;
+        key.publicKey = pair.publicKey;
+        key.encryptedPrivateKey = pair.encryptedPrivateKey;
+        await key.save();
+
+        return {
+            key,
+            prfOutput,
+            unlock: async () =>
+                await unlockPrivateKey(
+                    {
+                        keyId: key.id,
+                        algorithm: key.algorithm,
+                        publicKey: key.publicKey,
+                        encryptedPrivateKey: key.encryptedPrivateKey,
+                    },
+                    prfOutput,
+                ),
+        };
     },
 };
