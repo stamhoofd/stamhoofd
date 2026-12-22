@@ -51,7 +51,7 @@ export class User extends AutoEncoder {
     @field({ decoder: StringDecoder, nullable: true, version: 14 })
     lastName: string | null = null;
 
-    @field({ decoder: EmailDecoder })
+    @field({ decoder: StringDecoder })
     email: string;
 
     @field({ decoder: Permissions, nullable: true, version: 2, upgrade: () => null })

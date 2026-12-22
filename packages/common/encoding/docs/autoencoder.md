@@ -105,7 +105,7 @@ export class User extends AutoEncoder {
     @field({ decoder: StringDecoder, nullable: true, version: 14 })
     lastName: string | null = null;
 
-    @field({ decoder: EmailDecoder })
+    @field({ decoder: StringDecoder })
     email: string;
 
     @field({ decoder: Permissions, nullable: true, version: 2, upgrade: () => null })
@@ -190,6 +190,26 @@ const response = server.request({
     decoder: new ArrayDecoder(Dog as Decoder<Dog>),
 });
 ```
+
+### 3. Overriding a field in a subclass
+
+A subclass can declare a field again with a stricter decoder. For example to validate what a client sends, while stored data stays readable:
+
+```typescript
+class User extends AutoEncoder {
+    @field({ decoder: StringDecoder })
+    email: string;
+}
+
+class NewUser extends User {
+    @field({ decoder: EmailDecoder })
+    declare email: string;
+}
+```
+
+- Use `declare`: otherwise the subclass defines the property again and overwrites the value of the parent (TypeScript error 2612).
+- Repeat the other options of the field (`version`, `nullable`, `defaultValue`, `field`...): they are not inherited. Without the same `version`, the definition of the parent is used.
+- When the parent gets a newer version of the field, add that version to the subclass too, or the definition of the parent is used. Leave out `upgrade` and `downgrade`: those of the parent still run.
 
 ---
 

@@ -1,3 +1,4 @@
+import { ObjectData } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Token, User } from '@stamhoofd/models';
 import {
@@ -15,8 +16,9 @@ import {
     Permissions,
     SortItemDirection,
     UserMeta,
+    Version,
 } from '@stamhoofd/structures';
-import type { UserAccount } from '@stamhoofd/structures/users/UserAccount.js';
+import { UserAccount } from '@stamhoofd/structures/users/UserAccount.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
@@ -208,6 +210,17 @@ describe('Endpoint.GetUserAccountsEndpoint', () => {
     });
 
     describe('Account details', () => {
+        test('A client can read an account with an invalid email address', async () => {
+            const { adminToken } = await initPlatformAdmin();
+            const user = await new UserFactory({ email: 'john doe@example.com' }).create();
+
+            const account = await getOne(user, adminToken);
+            const received = UserAccount.decode(
+                new ObjectData(account.encode({ version: Version }), { version: Version }),
+            );
+            expect(received.user.email).toBe('john doe@example.com');
+        });
+
         test('Returns the login methods, members, organizations and two-factor status', async () => {
             const { adminToken } = await initPlatformAdmin();
             const organization = await new OrganizationFactory({ name: 'De Zwaluwen' }).create();
