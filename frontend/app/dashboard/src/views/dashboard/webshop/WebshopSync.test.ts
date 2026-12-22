@@ -786,3 +786,53 @@ it.each(['corrupt', 'aborted'])('rejects a failed offline scan read and releases
     const locks = await navigator.locks.query();
     expect(locks.held?.some(lock => lock.name?.includes(manager.preview.id))).toBe(false);
 });
+
+it.each(['order', 'stream'])('rejects a corrupt ticket cursor with a valid order and secret (%s)', async (path) => {
+    const { manager, ticket } = await useTicketOrders();
+    const db = await manager.database.get();
+    const name = WebshopTicketsStore.storeName;
+    const transaction = db.transaction(name, 'readwrite');
+    transaction.objectStore(name).put({ orderId: ticket.orderId, secret: ticket.secret });
+    await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+    });
+    const read = vi.fn(async () => path === 'order'
+        ? manager.tickets.getForOrder(ticket.orderId)
+        : manager.tickets.streamAll(vi.fn()));
+    const result = read().catch((error: unknown) => error);
+    await expect.poll(() => read.mock.settledResults[0]?.type).toBe('rejected');
+    expect(await result).toBeInstanceOf(Error);
+});
+
+it.each(['tickets', 'patches'])('rejects errors from the ticket cursor callback (%s)', async (source) => {
+    const { manager, scan, ticket } = await useTicketOrders();
+    await scan(ticket, 'patched');
+    const error = new Error('Failed to process ticket');
+    const callback = () => { throw error; };
+    const read = vi.fn(() => source === 'tickets' ? manager.tickets.streamAll(callback) : manager.tickets.streamAllPatches(callback));
+    const result = read().catch((error: unknown) => error);
+    await expect.poll(() => read.mock.settledResults[0]?.type).toBe('rejected');
+    expect(await result).toBe(error);
+});
+
+it('rejects a ticket cursor aborted after its last result', async () => {
+    const { manager } = await useTicketOrders();
+    const original = IDBObjectStore.prototype.openCursor;
+    const aborted = vi.fn();
+    const cursor = vi.spyOn(IDBObjectStore.prototype, 'openCursor').mockImplementation(function (this: IDBObjectStore, ...args) {
+        const request = original.apply(this, args);
+        if (this.name === WebshopTicketsStore.storeName) {
+            this.transaction.onabort = aborted;
+            request.addEventListener('success', () => {
+                if (!request.result) {
+                    this.transaction.abort();
+                }
+            });
+        }
+        return request;
+    });
+    onTestFinished(() => cursor.mockRestore());
+    await expect(manager.tickets.streamAll(vi.fn())).rejects.toBeInstanceOf(Error);
+    expect(aborted).toHaveBeenCalledOnce();
+});

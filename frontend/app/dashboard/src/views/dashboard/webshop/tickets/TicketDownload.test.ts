@@ -1,3 +1,4 @@
+import { SimpleError } from '@stamhoofd/common-errors';
 import type { RequestBag } from '@stamhoofd/common-networking';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
@@ -12,6 +13,7 @@ import { render } from 'vitest-browser-vue';
 import { defineComponent, h, KeepAlive } from 'vue';
 import { pause } from '../webshopOrderTestHelpers';
 import { WebshopManager } from '../WebshopManager';
+import OrderTicketsView from '../orders/OrderTicketsView.vue';
 import OrderView from '../orders/OrderView.vue';
 import WebshopSeatingView from '../orders/WebshopSeatingView.vue';
 import { OrdersStore } from '../repositories/WebshopOrdersRepo';
@@ -20,6 +22,13 @@ import TicketAlreadyScannedView from './status/TicketAlreadyScannedView.vue';
 import ValidTicketView from './status/ValidTicketView.vue';
 import TicketScannerSetupView from './TicketScannerSetupView.vue';
 import TicketScannerView from './TicketScannerView.vue';
+
+const downloadPdf = vi.hoisted(() => vi.fn());
+vi.mock('@stamhoofd/ticket-builder', () => ({
+    TicketBuilder: class {
+        download = downloadPdf;
+    },
+}));
 
 function setup(user: UserWithMembers | null = null) {
     const context = new SessionContext(Organization.create({}), Platform.create({}));
@@ -126,9 +135,12 @@ test('closing the webshop during a ticket read on the order detail keeps Indexed
     expect(toasts).toHaveLength(0);
 });
 
-function setupNativeScanner() {
+function setupNativeScanner(offline = false) {
     const { context, manager, global, toasts } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
-    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    const sync = vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    if (offline) {
+        sync.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    }
     vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
     const previous = AppManager.shared.QRScanner;
     const listen = vi.fn(async (_event: string, _listener: (result: { value: string }) => void) => ({ remove: async () => {} }));
@@ -521,4 +533,72 @@ test.each([false, true])('closes the visible ticket after access loss in another
     await second.rememberOrderDenial(second.syncSignal);
     await expect.poll(visible).toBe(false);
     expect(pop).toHaveBeenCalledOnce();
+});
+
+test.each(['open window', 'single PDF', 'all PDFs'])('protects the separate ticket window after access loss in another tab (%s)', async (step) => {
+    const { manager, preview, context, global, toasts } = setup(UserWithMembers.create({ email: 'orders@example.com' }));
+    const second = new WebshopManager(context, preview);
+    onTestFinished(async () => {
+        second.closeDatabase();
+        await manager.database.delete();
+    });
+    downloadPdf.mockClear();
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(false);
+    const pop = vi.fn().mockResolvedValue(undefined);
+    const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: preview.id });
+    order.tickets = [TicketPrivate.create({ orderId: order.id, secret: 'private-ticket', index: 1, total: 1 })];
+    const view = render(OrderTicketsView, {
+        props: { webshopManager: manager, initialOrder: order, openTicketHandler: vi.fn() },
+        global: {
+            ...global,
+            provide: { ...global.provide, $organizationManager: new OrganizationManager(context), reactive_navigation_pop: pop },
+        },
+    });
+    const row = () => view.container.querySelector<HTMLElement>('[data-testid="ticket-row"]');
+    await expect.poll(row).not.toBeNull();
+    if (step === 'open window') {
+        await second.rememberOrderDenial(second.syncSignal);
+    } else {
+        const button = step === 'single PDF' ? row() : view.container.querySelector<HTMLElement>('button.primary');
+        button!.click();
+        await expect.poll(() => downloadPdf.mock.calls.length).toBe(1);
+        downloadPdf.mockClear();
+
+        // The refusal is already stored, but the notification has not reached this window yet.
+        await second.settings.set(`orderAccessDenied:${context.user!.id}`, crypto.randomUUID());
+        button!.click();
+        await expect.poll(() => toasts.at(-1)?.message).toBe(Toast.fromError(manager.orderAccessError()).message);
+    }
+    await expect.poll(row).toBeNull();
+    expect(pop).toHaveBeenCalledOnce();
+    expect(downloadPdf).not.toHaveBeenCalled();
+});
+
+test('an offline scanner warns about an unclaimed legacy scan instead of admitting the ticket', async () => {
+    const { manager, toasts, listen } = setupNativeScanner(true);
+    const ticket = TicketPrivate.create({ secret: 'legacy', orderId: '1', index: 1, total: 1 });
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({ id: ticket.orderId, number: 1, webshopId: manager.preview.id })]);
+    const patch = TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt: new Date() });
+    const db = await manager.database.get();
+    const transaction = db.transaction('ticketPatches', 'readwrite');
+    transaction.objectStore('ticketPatches').put(patch.encode({ version: Version - 1 }));
+    await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+    });
+    const warning = vi.spyOn(AppManager.shared, 'hapticWarning').mockImplementation(() => {});
+    const success = vi.spyOn(AppManager.shared, 'hapticSuccess').mockImplementation(() => {});
+    onTestFinished(() => {
+        warning.mockRestore();
+        success.mockRestore();
+    });
+    await expect.poll(() => listen.mock.calls.length).toBe(1);
+    expect(manager.syncAll).toHaveBeenCalled();
+    listen.mock.calls[0][1]({ value: 'https://example.com/tickets/legacy' });
+    await expect.poll(() => warning.mock.calls.length + success.mock.calls.length).toBe(1);
+    expect(success).not.toHaveBeenCalled();
+    expect(toasts.at(-1)?.message).toContain('ticketwijziging');
+    expect(await manager.database.getItemFromStore({ storeName: 'ticketPatches', id: ticket.secret })).toEqual(patch.encode({ version: Version - 1 }));
+    expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
 });
