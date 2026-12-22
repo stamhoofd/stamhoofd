@@ -1,13 +1,13 @@
 <template>
-    <SortableList v-if="draggable" :list="listModel" :item-key="itemKey" tag="div" class="st-list" :class="{'is-dragging': isDrag}" :options="options" @start="onStart" @end="onEnd" @update="onUpdate">
+    <SortableList v-if="draggable" :list="listModel" :item-key="itemKey" tag="div" class="st-list" :class="{'is-dragging': isDrag}" :data-card="inCardBody ? '' : undefined" :options="options" @start="onStart" @end="onEnd" @update="onUpdate">
         <template #item="{element, index}">
             <slot name="item" v-bind="{item: element as T, index}" />
         </template>
     </SortableList>
-    <TransitionGroup v-else-if="withAnimation" tag="div" name="list" class="st-list">
+    <TransitionGroup v-else-if="withAnimation" tag="div" name="list" class="st-list" :data-card="inCardBody ? '' : undefined">
         <slot />
     </TransitionGroup>
-    <div v-else class="st-list">
+    <div v-else class="st-list" :data-card="inCardBody ? '' : undefined">
         <slot />
     </div>
 </template>
@@ -17,6 +17,8 @@ import Sortable from 'sortablejs';
 import type { SortableEvent, SortableOptions } from 'sortablejs';
 import { Sortable as SortableList } from 'sortablejs-vue3';
 import { computed, nextTick, ref } from 'vue';
+import { useParentElement } from '../hooks/useParentElement.ts';
+import { useCard } from './useCard.ts';
 
 const props = withDefaults(
     // props
@@ -37,6 +39,11 @@ const props = withDefaults(
 );
 
 const listModel = defineModel<T[]>({ default: () => [] });
+
+// Only a list directly in the body of an STCard, not a list deeper in a form inside the card
+const card = useCard();
+const parentElement = card ? useParentElement() : null;
+const inCardBody = computed(() => !!card?.body.value && parentElement?.value === card.body.value);
 
 const options = computed<SortableOptions>(() => {
     return {
@@ -122,6 +129,15 @@ const moveItemInArray = async <T>(array: T[], from: number, to: number) => {
     .st-list > & {
         // Allow stacking if we need partial draggable area
         margin: 0;
+    }
+
+    // Directly in the body of an STCard: the rows have the padding of the card, so the list moves closer to its top and
+    // bottom border. Below the header of the card, the list keeps its place. The doubled .st-list keeps the specificity
+    // these rules had in STCard, so they still win over the margins that @stamhoofd/scss gives a list after other elements.
+    &.st-list[data-card] {
+        --st-list-padding: 15px;
+        margin-top: var(--st-card-list-margin-top, -10px);
+        margin-bottom: -10px;
     }
 
     // The classes the TransitionGroup (withAnimation) and Sortable (draggable) of the list put on its rows. The doubled

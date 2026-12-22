@@ -9,12 +9,13 @@
         </STList>
     </STList>
 
-    <EmptyStateCard v-if="showEmptyState" icon="text-style" :title="$t('%Zyp')" :description="emptyDescription ?? undefined">
-        <button class="button text" type="button" data-testid="empty-records-add-button" @click="showAddMenu($event)">
-            <span class="icon add" />
-            <span>{{ $t('%SN') }}</span>
-        </button>
-    </EmptyStateCard>
+    <STEmptyState v-if="showEmptyState" icon="text-style" :title="$t('%Zyp')" :description="emptyDescription ?? undefined">
+        <template #actions>
+            <STButton variant="text" icon="add" data-testid="empty-records-add-button" @click="showAddMenu($event)">
+                {{ $t('%SN') }}
+            </STButton>
+        </template>
+    </STEmptyState>
 
     <STInputBox v-for="c in categories" :key="c.id" :title="c.name.toString()" class="max">
         <template #right>
@@ -27,12 +28,13 @@
             <button type="button" class="button icon edit" />
         </div>
 
-        <EmptyStateCard v-if="c.records.length === 0" icon="text-style" :title="$t('%Zyp')" :description="$t('%Zyt')">
-            <button class="button text" type="button" @click="showRecordTypeMenu($event, c)">
-                <span class="icon add" />
-                <span>{{ $t('%SN') }}</span>
-            </button>
-        </EmptyStateCard>
+        <STEmptyState v-if="c.records.length === 0" icon="text-style" :title="$t('%Zyp')" :description="$t('%Zyt')">
+            <template #actions>
+                <STButton variant="text" icon="add" @click="showRecordTypeMenu($event, c)">
+                    {{ $t('%SN') }}
+                </STButton>
+            </template>
+        </STEmptyState>
 
         <STList v-else :model-value="getDraggableRecords(c).value" :draggable="true" @update:model-value="(newValue: RecordSettings[]) => getDraggableRecords(c).value = newValue">
             <template #item="{item: record}">
@@ -51,12 +53,13 @@ import { useDraggableArray } from '#hooks/useDraggableArray.ts';
 import { usePatchMoveUpDown } from '#hooks/usePatchMoveUpDown.ts';
 import type { RecordSettings, RecordType } from '@stamhoofd/structures';
 import { RecordCategory } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STEmptyState from '@stamhoofd/ui/feedback/STEmptyState.vue';
 import type { Ref } from 'vue';
 import { computed } from 'vue';
 import PropertyFilterPills from '../../filters/components/PropertyFilterPills.vue';
 import { isAlwaysAskedAndRequired } from '../../filters/UIFilterPillData';
 import STInputBox from '../../inputs/STInputBox.vue';
-import EmptyStateCard from '../../layout/EmptyStateCard.vue';
 import STList from '../../layout/STList.vue';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import { ContextMenu, ContextMenuItem } from '../../overlays/ContextMenu';

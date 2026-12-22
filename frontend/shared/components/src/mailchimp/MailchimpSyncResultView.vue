@@ -26,7 +26,7 @@
             </p>
 
             <STCardGroup v-if="!sync.isRunning" :columns="true" data-testid="mailchimp-sync-stats">
-                <STCard v-for="stat of stats" :key="stat.label" class="center">
+                <STCard v-for="stat of stats" :key="stat.label" align="center">
                     <p class="style-statistic">
                         {{ stat.value }}
                     </p>
