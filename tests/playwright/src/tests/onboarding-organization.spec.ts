@@ -140,10 +140,16 @@ test.describe('Onboarding', () => {
             await step1.fillCity('Wetteren');
             await step1.selectCountry('BE');
             await step1.checkRecommended();
+
+            // A name the validation rejects does not offer the shortcut in the navigation bar
+            await expect(page.getByTestId('signup-next-navigation-button')).toHaveCount(0);
             await step1.goNext();
 
             // check if error is shown
-            await expect(page.getByTestId('name-box')).toContainText('De naam van jouw vereniging is te kort');
+            await expect(page.getByTestId('name-box')).toContainText('Kijk de naam van je organisatie na, deze is te kort. Vul eventueel aan met de gemeente.');
+
+            await step1.fillName('abcd');
+            await expect(page.getByTestId('signup-next-navigation-button')).toHaveCount(1);
         });
 
         test('should show error if too long', async ({ page, pages }) => {
