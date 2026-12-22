@@ -67,17 +67,25 @@ const { title, description } = (() => {
         };
     }
 
+    const isPaid = props.payment.status === PaymentStatus.Succeeded;
+
     let t = $t('%1Tf');
-    if (props.payment.status !== PaymentStatus.Succeeded && (props.payment.method === PaymentMethod.DirectDebit || props.payment.method === PaymentMethod.CreditCard)) {
+    if (!isPaid && (props.payment.method === PaymentMethod.DirectDebit || props.payment.method === PaymentMethod.CreditCard)) {
         t = $t('%kK');
+    } else if (!isPaid) {
+        t = $t('%ZkQ');
     }
 
     let nameInTitle = false;
 
     let d = '';
 
-    if (props.payment.status !== PaymentStatus.Succeeded && (props.payment.method === PaymentMethod.DirectDebit)) {
+    if (!isPaid && (props.payment.method === PaymentMethod.DirectDebit)) {
         d = $t('%1ak');
+    } else if (!isPaid && props.payment.method === PaymentMethod.Transfer) {
+        d = $t('Je betaling wordt als betaald gemarkeerd zodra we je overschrijving hebben ontvangen. Dat kan enkele dagen duren.');
+    } else if (!isPaid && props.payment.method === PaymentMethod.PointOfSale) {
+        d = $t('Je moet dit bedrag nog ter plaatse betalen.');
     }
 
     let packages = false;
@@ -185,7 +193,7 @@ const { title, description } = (() => {
         nameInTitle = true;
     }
 
-    if (membershipNames.size) {
+    if (membershipNames.size && isPaid) {
         if (membershipNamesPerGroup.size === 1) {
             if (membershipNames.size > 4) {
                 t = $t('%1Rs', {
@@ -221,7 +229,7 @@ const { title, description } = (() => {
         nameInTitle = true;
     }
 
-    if (others && !d && props.payment.status === PaymentStatus.Succeeded) {
+    if (others && !d && isPaid) {
         if (nameInTitle) {
             if (others > 1) {
                 d = $t('%1Tz', { count: Formatter.integer(others) });

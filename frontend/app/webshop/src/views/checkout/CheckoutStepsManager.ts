@@ -152,10 +152,18 @@ export class CheckoutStepsManager {
             },
         }));
 
+        const methodTypes = new Set(webshop.meta.checkoutMethods.map(method => method.type));
+        let methodTitle = $t('%1Mf');
+        if (methodTypes.size === 1 && methodTypes.has(CheckoutMethodType.Takeout)) {
+            methodTitle = $t('%xE');
+        } else if (methodTypes.size === 1 && methodTypes.has(CheckoutMethodType.Delivery)) {
+            methodTitle = $t('%Va');
+        }
+
         steps.push(
             new CheckoutStep({
                 id: CheckoutStepType.Method,
-                title: $t('%xE'),
+                title: methodTitle,
                 url: '/checkout/' + CheckoutStepType.Method.toLowerCase(),
                 active: webshop.meta.checkoutMethods.length > 1,
                 skipHandler: () => {

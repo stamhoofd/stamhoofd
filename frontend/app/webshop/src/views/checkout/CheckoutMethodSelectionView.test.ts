@@ -3,7 +3,8 @@ import Radio from '@stamhoofd/components/inputs/Radio.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
-import { Address, Checkout, Webshop, WebshopMetaData, WebshopTakeoutMethod, WebshopTimeSlot, WebshopTimeSlots } from '@stamhoofd/structures';
+import type { CheckoutMethod } from '@stamhoofd/structures';
+import { Address, Checkout, Webshop, WebshopDeliveryMethod, WebshopMetaData, WebshopOnSiteMethod, WebshopTakeoutMethod, WebshopTimeSlot, WebshopTimeSlots } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { expect, test, vi } from 'vitest';
@@ -12,10 +13,12 @@ import { render } from 'vitest-browser-vue';
 import { reactive } from 'vue';
 import CheckoutMethodSelectionView from './CheckoutMethodSelectionView.vue';
 
+const address = () => Address.create({ street: 'Dorpsstraat', number: '1', postalCode: '9000', city: 'Gent', country: Country.Belgium });
+
 function createMethod(name: string, timeSlots: WebshopTimeSlot[]) {
     return WebshopTakeoutMethod.create({
         name,
-        address: Address.create({ street: 'Dorpsstraat', number: '1', postalCode: '9000', city: 'Gent', country: Country.Belgium }),
+        address: address(),
         timeSlots: WebshopTimeSlots.create({ timeSlots }),
     });
 }
@@ -23,7 +26,7 @@ function createMethod(name: string, timeSlots: WebshopTimeSlot[]) {
 const full = () => WebshopTimeSlot.create({ date: new Date(Date.UTC(2030, 4, 4, 12)), maxOrders: 5, usedOrders: 5 });
 const available = () => WebshopTimeSlot.create({ date: new Date(Date.UTC(2030, 4, 5, 12)), maxOrders: 5, usedOrders: 2 });
 
-function renderCheckoutMethodSelectionView(methods: WebshopTakeoutMethod[], chosen: WebshopTakeoutMethod | null = null) {
+function renderCheckoutMethodSelectionView(methods: CheckoutMethod[], chosen: CheckoutMethod | null = null) {
     const webshop = Webshop.create({ meta: WebshopMetaData.create({ checkoutMethods: methods }) });
     const checkout = reactive(Checkout.create({ checkoutMethod: chosen })) as Checkout;
     const continueCheckout = vi.fn().mockResolvedValue(undefined);
@@ -93,4 +96,20 @@ test('explains that every checkout method is full instead of continuing', async 
     await expect.element(page.getByText('Het evenement is helaas volzet. We aanvaarden geen verdere bestellingen.')).toBeVisible();
     expect(continueCheckout).not.toHaveBeenCalled();
     expect(checkout.checkoutMethod).toBeNull();
+});
+
+const takeout = () => createMethod('Lokaal', [available()]);
+const delivery = () => WebshopDeliveryMethod.create({ name: 'Aan huis', timeSlots: WebshopTimeSlots.create({ timeSlots: [available()] }) });
+const onSite = () => WebshopOnSiteMethod.create({ name: 'Feestzaal', address: address(), timeSlots: WebshopTimeSlots.create({ timeSlots: [available()] }) });
+
+test.each([
+    { name: 'only takeout', methods: () => [takeout(), takeout()], title: 'Kies je afhaalmethode' },
+    { name: 'only delivery', methods: () => [delivery(), delivery()], title: 'Kies je leveringsmethode' },
+    { name: 'only on-site', methods: () => [onSite(), onSite()], title: 'Kies je locatie' },
+    { name: 'takeout and delivery', methods: () => [takeout(), delivery()], title: 'Kies een afhaal- of leveringsmethode' },
+    { name: 'takeout, delivery and on-site', methods: () => [takeout(), delivery(), onSite()], title: 'Kies hoe je je bestelling wil ontvangen' },
+])('the title follows the offered checkout methods: $name', async ({ methods, title }) => {
+    renderCheckoutMethodSelectionView(methods());
+
+    await expect.element(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveTextContent(title);
 });
