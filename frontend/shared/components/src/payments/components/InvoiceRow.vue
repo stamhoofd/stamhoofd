@@ -15,7 +15,7 @@
         <p v-if="description" class="style-description-small pre-wrap" v-text="description" />
 
         <template #right>
-            <span class="style-price-base" :class="{negative: invoice.totalWithVAT < 0}">{{ formatPrice(invoice.totalWithVAT) }}</span>
+            <STPrice :label="formatPrice(invoice.totalWithVAT)" :variant="invoice.totalWithVAT < 0 ? 'negative' : undefined" />
             <span class="icon arrow-right-small gray" />
         </template>
     </STListItem>
@@ -25,6 +25,7 @@
 import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import type { Invoice } from '@stamhoofd/structures';
 import { InvoiceType, InvoiceTypeHelper } from '@stamhoofd/structures';
+import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import IconContainer from '../../icons/IconContainer.vue';
