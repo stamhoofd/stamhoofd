@@ -4,6 +4,10 @@
             {{ title }}
         </h1>
 
+        <p v-if="parentsEnabled" class="style-description-block">
+            {{ $t('%f7') }}
+        </p>
+
         <STErrorsDefault :error-box="errors.errorBox" />
         <div class="split-inputs">
             <div>
@@ -12,10 +16,10 @@
                 </STInputBox>
 
                 <STInputBox error-fields="title" :error-box="errors.errorBox" :title="$t(`%f5`)+'*'">
-                    <input v-model="contactTitle" list="emergency-contact-types" class="input" name="type" type="text" :placeholder="$t(`%f6`)"><datalist id="emergency-contact-types">
-                        <option v-if="details && details.parents.length === 0" :value="$t('%14s')" />
-                        <option v-if="details && details.parents.length === 0" :value="$t('%14t')" />
-                        <option v-if="details && details.parents.length === 0" :value="$t('%14u')" />
+                    <input v-model="contactTitle" list="emergency-contact-types" class="input" name="type" type="text" autocomplete="off" :placeholder="$t(`%f6`)"><datalist id="emergency-contact-types">
+                        <option v-if="suggestParents" :value="$t('%14s')" />
+                        <option v-if="suggestParents" :value="$t('%14t')" />
+                        <option v-if="suggestParents" :value="$t('%14u')" />
                         <option v-if="details && details.defaultAge < 40" :value="$t('%14v')" />
                         <option v-if="details && details.defaultAge < 40" :value="$t('%14w')" />
                         <option v-if="details && details.defaultAge < 40" :value="$t('%14x')" />
@@ -63,6 +67,8 @@ const props = defineProps<{
 
 const { patch, patched, addPatch, hasChanges } = usePatch(props.emergencyContact);
 const details = computed(() => props.member.patchedMember.details);
+const parentsEnabled = computed(() => props.member.isPropertyEnabled('parents'));
+const suggestParents = computed(() => !parentsEnabled.value && details.value.parents.length === 0);
 const errors = useErrors();
 const pop = usePop();
 const loading = ref(false);
