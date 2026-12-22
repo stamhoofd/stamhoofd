@@ -26,7 +26,7 @@ import XLSX from 'xlsx';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
 import { DashboardPage, DashboardTab, TableHelper, waitForAnimationEnd, WorkerData } from '../helpers/index.js';
 import { OrdersTable } from '../helpers/page/webshop/OrdersTable.js';
-import { TicketScannerDevice } from '../helpers/page/webshop/TicketScannerDevice.js';
+import { getTicketUrl, TicketScannerDevice } from '../helpers/page/webshop/TicketScannerDevice.js';
 import { WebshopOrdersView } from '../helpers/page/webshop/WebshopOrdersView.js';
 import { TestOrders } from '../helpers/test-data/TestOrders.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
@@ -150,9 +150,54 @@ async function selectTab(page: Page, tabId: string) {
     await page.locator(`[data-testid="tab-dropdown-item"][data-tab-id="${tabId}"]:visible`).first().click();
 }
 
+async function denyOrdersWithoutStorage(second: Page, organization: Organization, webshopName: string) {
+    await second.addInitScript(() => {
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (...args) {
+            const request = put.apply(this, args);
+            const key = args[1];
+            if (this.name === 'settings' && typeof key === 'string' && key.startsWith('orderAccessDenied:')) {
+                request.addEventListener('success', () => {
+                    this.transaction.abort();
+                    document.documentElement.dataset.denialWrite = 'failed';
+                });
+            }
+            return request;
+        };
+    });
+    await second.route(/\/webshop\/orders(\?|$)/, route => route.fulfill({
+        status: 403,
+        json: { errors: [{ code: 'permission_denied', message: 'Access denied' }] },
+    }));
+    await openWebshopOrders(second, organization, webshopName);
+    await expect(second.locator('html')).toHaveAttribute('data-denial-write', 'failed');
+}
+
 test.describe('Webshop order Excel export @webshop-order-export', () => {
     test.beforeAll(() => {
         TestUtils.setPermanentEnvironment('userMode', 'organization');
+    });
+
+    test('blocks a direct offline scanner when another tab cannot persist a refusal', async ({ browser }) => {
+        const organization = await createWebshopOrganization('ScannerAccess');
+        const { webshop } = await TestWebshops.create({ organization, ticketType: WebshopTicketType.SingleTicket });
+        const [order] = await TestOrders.create(webshop, [{ number: 1, firstName: 'Anne', lastName: 'Peeters', tickets: [{}] }]);
+        const admin = await createAdmin(organization);
+        const scanner = await TicketScannerDevice.createForUser({ browser, user: admin, organization, webshop });
+        try {
+            await scanner.openScanner();
+            await scanner.waitUntilReady();
+            expect(await scanner.countOffline('tickets')).toBe(1);
+            await scanner.goOffline();
+            const second = await scanner.page.context().newPage();
+            await denyOrdersWithoutStorage(second, organization, webshop.meta.name);
+            await scanner.showToCamera(getTicketUrl(order.tickets[0]));
+            await expect(scanner.page.getByText('Je hebt geen toegang tot de bestellingen van deze webshop.')).toBeVisible();
+            await expect(scanner.page.getByTestId('valid-ticket-view')).toHaveCount(0);
+            expect(await scanner.countOffline('ticketPatches')).toBe(0);
+        } finally {
+            await scanner.close();
+        }
     });
 
     test('blocks an open Excel dialog when another tab cannot persist a refusal', async ({ page }) => {
@@ -174,26 +219,7 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
 
         const second = await page.context().newPage();
         try {
-            await second.addInitScript(() => {
-                const put = IDBObjectStore.prototype.put;
-                IDBObjectStore.prototype.put = function (...args) {
-                    const request = put.apply(this, args);
-                    const key = args[1];
-                    if (this.name === 'settings' && typeof key === 'string' && key.startsWith('orderAccessDenied:')) {
-                        request.addEventListener('success', () => {
-                            this.transaction.abort();
-                            document.documentElement.dataset.denialWrite = 'failed';
-                        });
-                    }
-                    return request;
-                };
-            });
-            await second.route(/\/webshop\/orders(\?|$)/, route => route.fulfill({
-                status: 403,
-                json: { errors: [{ code: 'permission_denied', message: 'Access denied' }] },
-            }));
-            await openWebshopOrders(second, organization, webshop.meta.name);
-            await expect(second.locator('html')).toHaveAttribute('data-denial-write', 'failed');
+            await denyOrdersWithoutStorage(second, organization, webshop.meta.name);
             await expect(order).toHaveCount(0);
             const downloads: Download[] = [];
             page.on('download', file => downloads.push(file));

@@ -671,3 +671,35 @@ test('the order detail loads local and downloaded tickets while the webshop is l
     expect(manager.tickets.getForOrder).toHaveBeenCalledOnce();
     await expect.poll(() => download.mock.calls.length).toBe(1);
 });
+
+test('the manual ticket detail does not admit a ticket pending on another account', async () => {
+    const { manager, preview, context, global, toasts } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
+    const previous = new SessionContext(context.organization, context.platform);
+    previous.user = UserWithMembers.create({ email: 'previous@example.com' });
+    vi.spyOn(previous.auth, 'canAccessWebshop').mockReturnValue(true);
+    vi.spyOn(previous.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    const owner = new WebshopManager(previous, preview);
+    vi.spyOn(owner.tickets, 'trySavePatches').mockResolvedValue();
+    onTestFinished(async () => {
+        owner.closeDatabase();
+        await manager.database.delete();
+    });
+    const pop = vi.fn().mockResolvedValue(undefined);
+    const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: preview.id });
+    const ticket = TicketPrivate.create({ orderId: order.id, secret: 'private-ticket', index: 1, total: 1 });
+    await owner.tickets.putPatch(TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt: new Date(), scannedBy: 'Previous scanner' }));
+    const screen = render(ValidTicketView, {
+        props: { webshopManager: manager, order, ticket, openTicketHandler: vi.fn() },
+        global: {
+            ...global,
+            provide: { ...global.provide, $organizationManager: new OrganizationManager(context), reactive_navigation_pop: pop },
+            stubs: { ...global.stubs, STToolbar: true },
+        },
+    });
+    const valid = () => screen.container.querySelector('[data-testid="valid-ticket-view"]');
+    await expect.poll(() => !!valid() || pop.mock.calls.length > 0).toBe(true);
+    expect(valid()).toBeNull();
+    expect(pop).toHaveBeenCalledOnce();
+    expect(toasts.at(-1)?.message).toContain('ander account');
+    expect(toasts.at(-1)?.message).not.toContain('Previous scanner');
+});

@@ -2229,3 +2229,30 @@ it('refreshes a cached grouped search after another tab scans during reconnect',
     expect(counts.groupCounts.get(OrderStatus.Created)).toBe(1);
     expect(sync).toHaveBeenCalledTimes(2);
 });
+
+it('stops a grouped bulk read when the webshop closes during sorting', async () => {
+    const { manager, fetcher } = await useTicketOrders();
+    const action = new InMemoryTableAction<PrivateOrderWithTickets>({ handler: vi.fn() });
+    const pauseSort = pause();
+    const sorted = pause();
+    const sort = manager.orders.sortGroupedIds.bind(manager.orders);
+    vi.spyOn(manager.orders, 'sortGroupedIds').mockImplementationOnce(async (...args) => {
+        const result = await sort(...args);
+        sorted.resume();
+        await pauseSort.pending;
+        return result;
+    });
+    const read = action.fetchAll(new LimitedFilteredRequest({
+        limit: 2,
+        sort: fetcher.extendSort!([{ key: 'status', order: SortItemDirection.ASC }, { key: 'number', order: SortItemDirection.ASC }]),
+    }), fetcher);
+    await sorted.pending;
+    manager.closeDatabase();
+    const open = vi.spyOn(window.indexedDB, 'open');
+    onTestFinished(() => open.mockRestore());
+    const stream = vi.spyOn(manager, 'streamOrdersWithPatchedTickets');
+    pauseSort.resume();
+    await expect(read).rejects.toMatchObject({ name: 'AbortError' });
+    expect(stream).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+});

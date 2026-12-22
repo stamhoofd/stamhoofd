@@ -652,3 +652,25 @@ it.each([false, true])('removes a rejected ticket from the cache and open orders
     expect(loaded.tickets).toHaveLength(0);
     expect((await manager.tickets.get(ticket.secret))?.scannedAt).toEqual(mixed ? patches[0].scannedAt : null);
 });
+
+it.each(['manual', 'bulk'])('rejects a %s scan atomically when another account has a pending change', async (mode) => {
+    const { manager, preview, ticket, other } = await useTicketOrders();
+    const owner = new WebshopManager({
+        user: { id: 'previous-scanner' },
+        auth: { canAccessWebshop: () => true, canAccessWebshopTickets: () => true },
+    } as unknown as SessionContext, preview);
+    onTestFinished(() => owner.closeDatabase());
+    vi.spyOn(owner.tickets, 'trySavePatches').mockResolvedValue();
+    const scannedAt = new Date();
+    const scan = TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt });
+    await owner.tickets.putPatch(scan);
+    const patched = vi.fn();
+    manager.tickets.patchesEventBus.addListener(manager, 'patched', patched);
+    const otherScan = TicketPrivate.patch({ secret: other.secret, id: other.id, scannedAt });
+    const update = mode === 'manual' ? manager.tickets.putPatch(scan) : manager.tickets.putPatches([otherScan, scan]);
+    await expect(update).rejects.toMatchObject({ code: 'ticket_scan_conflict' });
+    expect(patched).not.toHaveBeenCalled();
+    expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
+    expect(await new WebshopTicketPatchesStore({ database: manager.database }).getAll()).toEqual([]);
+    expect((await owner.tickets.get(ticket.secret))?.scannedAt).toEqual(scannedAt);
+});
