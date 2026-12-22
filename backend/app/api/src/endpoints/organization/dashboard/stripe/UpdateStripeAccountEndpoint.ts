@@ -14,6 +14,11 @@ type Body = undefined;
 type Query = undefined;
 type ResponseBody = StripeAccountStruct;
 
+/**
+ * Stripe is asked for an account at most once per interval. Webhooks keep the account up to date in between.
+ */
+const refreshInterval = 15 * 60 * 1000;
+
 export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     protected doesMatch(request: Request): [true, Params] | [false] {
         if (request.method !== 'POST') {
@@ -46,17 +51,23 @@ export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
             throw Context.auth.notFoundOrNoAccess($t('%FC'));
         }
 
-        // Get account
-        const stripe = StripeHelper.getInstance();
-        const account = await stripe.accounts.retrieve(model.accountId);
+        if (
+            model.refreshedAt === null ||
+            model.refreshedAt.getTime() <= Date.now() - refreshInterval
+        ) {
+            const stripe = StripeHelper.getInstance();
+            const account = await stripe.accounts.retrieve(model.accountId);
 
-        await AuditLogService.setContext(
-            { userId: null, source: AuditLogSource.System },
-            async () => {
-                model.setMetaFromStripeAccount(account);
-                await model.save();
-            },
-        );
+            await AuditLogService.setContext(
+                { userId: null, source: AuditLogSource.System },
+                async () => {
+                    model.setMetaFromStripeAccount(account);
+                    model.refreshedAt = new Date();
+                    await model.save();
+                },
+            );
+        }
+
         return new Response(model.getStructure({ includeBlob: Context.auth.isStamhoofdStaff() }));
     }
 }

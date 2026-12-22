@@ -23,6 +23,10 @@ export class StripeMocker {
     payouts: StripeObject[] = [];
     balanceTransactions: StripeObject[] = [];
     checkoutSessions: StripeObject[] = [];
+    /** How many times an account was retrieved from Stripe. */
+    accountRetrievals = 0;
+    /** What Stripe returns for an account id, on top of the default account. */
+    accountChanges = new Map<string, Record<string, unknown>>();
     #forceFailure = false;
 
     // Lookups by id, so a mocker with thousands of objects (load tests) stays fast
@@ -37,6 +41,8 @@ export class StripeMocker {
         this.payouts = [];
         this.balanceTransactions = [];
         this.checkoutSessions = [];
+        this.accountRetrievals = 0;
+        this.accountChanges.clear();
         this.#forceFailure = false;
     }
 
@@ -97,6 +103,16 @@ export class StripeMocker {
                     return this.#createPaymentIntent(body);
                 }
 
+                if (resource === 'account_links') {
+                    return [
+                        200,
+                        {
+                            object: 'account_link',
+                            url: 'https://connect.stripe.com/setup/test',
+                        },
+                    ];
+                }
+
                 return [500];
             });
     }
@@ -130,6 +146,11 @@ export class StripeMocker {
 
         if (resource === 'charges') {
             return this.#getCharge(id);
+        }
+
+        if (resource === 'accounts') {
+            this.accountRetrievals++;
+            return [200, { ...defaultBlobData, id, ...this.accountChanges.get(id) }];
         }
 
         if (resource === 'payouts') {

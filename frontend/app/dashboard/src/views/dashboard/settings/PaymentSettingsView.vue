@@ -683,8 +683,16 @@ function doRefresh() {
     loadStripeAccounts(lastAddedStripeAccount).catch(reportCaughtException('browser.dashboard.payment_settings_view'));
 }
 
+function refreshWhenVisible() {
+    // Leaving the tab also fires this event: only refresh when the user comes back
+    if (document.visibilityState !== 'visible') {
+        return;
+    }
+    doRefresh();
+}
+
 function refreshOnReturn() {
-    document.addEventListener('visibilitychange', doRefresh);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
 }
 
 async function loadStripeAccounts(recheckStripeAccount: string | null) {
@@ -967,7 +975,7 @@ async function mollieDashboard() {
 }
 
 onBeforeUnmount(() => {
-    document.removeEventListener('visibilitychange', doRefresh);
+    document.removeEventListener('visibilitychange', refreshWhenVisible);
 });
 
 defineExpose({

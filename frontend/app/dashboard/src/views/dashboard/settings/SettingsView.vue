@@ -9,7 +9,7 @@
 
             <BillingWarningBox />
 
-            <StripeWarningBox />
+            <StripeWarningBox @open="$navigate(Routes.PaymentAccounts)" />
 
             <MollieWarningBox @reconnect="$navigate(Routes.PaymentAccounts)" />
 

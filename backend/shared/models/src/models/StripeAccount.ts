@@ -64,6 +64,12 @@ export class StripeAccount extends QueryableModel {
     updatedAt: Date;
 
     /**
+     * When the meta was last fetched from Stripe on request. Null fetches it again on the next request.
+     */
+    @column({ type: 'datetime', nullable: true })
+    refreshedAt: Date | null = null;
+
+    /**
      * The blob holds the unfiltered Stripe account, including the legal representative's personal
      * data and bank details, so it is only sent to Stamhoofd staff for support questions.
      */

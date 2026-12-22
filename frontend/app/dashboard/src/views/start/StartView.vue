@@ -19,7 +19,8 @@
                 {{ $t('%Gm') }}
             </p>
             <BillingWarningBox />
-            <StripeWarningBox />
+            <StripeWarningBox @open="$navigate(Routes.PaymentAccounts)" />
+            <MollieAccountWarningBox @open="$navigate(Routes.PaymentAccounts)" />
 
             <p v-if="$isPlatform">
                 <a :href="$domains.getDocs('stappenplan-opstart-werkjaar')" target="_blank" class="button text selected">
@@ -36,15 +37,30 @@
 </template>
 
 <script setup lang="ts">
+import { defineRoutes, useNavigate } from '@stamhoofd/browser-navigation';
 import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { useDashboardQuickActions } from '@stamhoofd/components/quick-actions/hooks/useDashboardQuickActions.ts';
 import QuickActionsBox from '@stamhoofd/components/quick-actions/QuickActionsBox.vue';
 import BillingWarningBox from '../dashboard/settings/packages/BillingWarningBox.vue';
 import SetupStepsView from './SetupStepsView.vue';
+import MollieAccountWarningBox from '@stamhoofd/components/mollie/MollieAccountWarningBox.vue';
 import StripeWarningBox from '@stamhoofd/components/stripe/StripeWarningBox.vue';
 
 const auth = useAuth();
 const quickActions = useDashboardQuickActions();
 const organization = useRequiredOrganization();
+const $navigate = useNavigate();
+
+enum Routes {
+    PaymentAccounts = 'betaal-accounts',
+}
+
+defineRoutes([
+    {
+        url: Routes.PaymentAccounts,
+        present: 'popup',
+        component: async () => (await import('../dashboard/settings/PaymentSettingsView.vue')).default,
+    },
+]);
 </script>

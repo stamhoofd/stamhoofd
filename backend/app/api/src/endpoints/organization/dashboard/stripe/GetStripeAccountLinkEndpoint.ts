@@ -75,6 +75,10 @@ export class GetStripeAccountLinkEndpoint extends Endpoint<Params, Query, Body, 
             },
         });
 
+        // The account can change at Stripe from here on, so the next refresh has to ask Stripe again
+        model.refreshedAt = null;
+        await model.save();
+
         return new Response(
             ResponseBody.create({
                 url: accountLink.url,

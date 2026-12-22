@@ -14,6 +14,8 @@ const defaultGenerator = getDefaultGenerator({
 });
 
 export const StripeAccountLogger = new ModelLogger(StripeAccount, {
+    skipKeys: ['refreshedAt'],
+
     async optionsGenerator(event) {
         const result = await defaultGenerator(event);
 
