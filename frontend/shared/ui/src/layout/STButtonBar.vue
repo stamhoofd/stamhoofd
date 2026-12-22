@@ -1,5 +1,5 @@
 <template>
-    <div class="style-button-bar" :class="{ 'right-align': align === 'right' }">
+    <div class="style-button-bar st-button-bar" :class="{ 'right-align': align === 'right' }">
         <slot />
     </div>
 </template>
@@ -13,7 +13,10 @@ withDefaults(defineProps<{
 });
 
 defineSlots<{
-    /** The buttons, as `STButton`s: the most important one first. Buttons that do not fit move to the next row. */
+    /**
+     * The buttons, as `STButton`s. The primary button is the first one, or the last one with `align="right"`, so it
+     * always sits at the side the bar is aligned to. Buttons that do not fit move to the next row.
+     */
     default(): any;
 }>();
 </script>

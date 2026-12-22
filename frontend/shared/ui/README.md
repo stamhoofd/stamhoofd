@@ -258,7 +258,9 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   through a class: nested skeletons inherit them from a container.
 - `layout/STSeparator.vue`, `layout/STColumns.vue` and `layout/STButtonBar.vue` render the legacy markup (`hr.style-hr`,
   `.split-inputs`, `.style-button-bar`), so they get the spacing of `@stamhoofd/scss` in a view: 20 px around a separator
-  that also covers the horizontal padding of the view, 40 px above the `STTitle` after it and 15 px above a button bar. Keep
+  that also covers the horizontal padding of the view, 40 px above a level 2 or 3 `STTitle` without prefix right after it and 15 px above a button bar (10 px after a
+  `style-description-small`, 5 px right after a separator). `STColumns` adds no room above or below its fields: use
+  fields with a label, which bring their own. Keep
   `.split-inputs.option` in list rows and `.container` around a section as they are: a parent that spaces its children
   replaces them later.
 

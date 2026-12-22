@@ -41,7 +41,7 @@ test('moves a column that does not fit to the next row', async () => {
         const [first, second, third] = renderColumns(3, 500);
 
         expect(second!.getBoundingClientRect().top).toBe(first!.getBoundingClientRect().top);
-        expect(third!.getBoundingClientRect().top).toBeGreaterThanOrEqual(first!.getBoundingClientRect().bottom);
+        expect(third!.getBoundingClientRect().top).toBe(first!.getBoundingClientRect().bottom);
     });
 });
 
@@ -53,13 +53,13 @@ test('gives a single field the full width', async () => {
     });
 });
 
-test('stacks the fields over the full width on a phone', async () => {
+test('stacks the fields over the full width on a phone, without room of its own between them', async () => {
     await withViewport(390, () => {
         const [first, second] = renderColumns(2, 350);
         const a = first!.getBoundingClientRect();
         const b = second!.getBoundingClientRect();
 
-        expect(b.top).toBeGreaterThanOrEqual(a.bottom);
+        expect(b.top).toBe(a.bottom);
         expect(a.width).toBe(350);
         expect(b.width).toBe(350);
     });

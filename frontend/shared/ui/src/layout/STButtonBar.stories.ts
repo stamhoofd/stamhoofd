@@ -15,7 +15,7 @@ const meta = {
                 component: [
                     'A row of buttons below the content they belong to, such as a list or a text. It replaces `<p class="style-button-bar">` (also on a `div` or `footer`).',
                     '',
-                    'Pass `STButton`s through the slot, the most important one first. Buttons that do not fit move to the next row. `align="right"` replaces the `right-align` class.',
+                    'Pass `STButton`s through the slot. The primary button is the first one, or the last one with `align="right"` (which replaces the `right-align` class), so it sits at the side the bar is aligned to. Buttons that do not fit move to the next row.',
                     '',
                     'Use `STToolbar` (the `toolbar-right` slot of `STView`) for the actions that complete a whole view, such as saving.',
                 ].join('\n'),
@@ -68,8 +68,16 @@ export const ThreeButtons: Story = {
 };
 
 export const AlignedRight: Story = {
-    ...TwoButtons,
     args: { align: 'right' },
+    render: args => ({
+        components: { STButtonBar, STButton },
+        setup: () => ({ args }),
+        template: `
+            <STButtonBar v-bind="args">
+                <STButton variant="text" icon="label">Kortingscode toevoegen</STButton>
+                <STButton variant="primary">Betalen</STButton>
+            </STButtonBar>`,
+    }),
 };
 
 export const Disabled: Story = {

@@ -1,3 +1,3 @@
 <template>
-    <hr class="style-hr">
+    <hr class="style-hr st-separator">
 </template>
