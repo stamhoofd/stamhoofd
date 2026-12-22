@@ -16,7 +16,7 @@
                 </Dropdown>
             </STInputBox>
             <p v-if="stripeAccountObject && stripeAccountObject.warning" :class="stripeAccountObject.warning.type + '-box'">
-                {{ stripeAccountObject.warning.text }}
+                <span class="pre-wrap" v-text="stripeAccountObject.warning.text" />
                 <a v-if="stripeAccountObject.warning.type !== 'info'" :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank" class="button text">
                     {{ $t('%19t') }}
                 </a>
@@ -431,7 +431,7 @@ function setPaymentMethod(method: PaymentMethod, enabled: boolean, force = false
     if (enabled) {
         const errorMessage = getEnableErrorMessage(method);
         if (!force && props.choices === null && errorMessage) {
-            const toast = new Toast(errorMessage, isPendingVerification(method) ? 'info' : 'error red');
+            const toast = new Toast(errorMessage, isActivating(method) ? 'info' : 'error red');
 
             toast.setButton(new ToastButton('Open instellingen', () => {
                 navigate(Routes.Settings).catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
@@ -476,8 +476,9 @@ const mollieOrBuckarooName = computed(() => {
     return $t('%1x');
 });
 
-function isPendingVerification(paymentMethod: PaymentMethod) {
-    return paymentMethod !== PaymentMethod.Payconiq && !!stripeAccountObject.value?.isPendingVerification;
+/** Stripe is still reviewing the account or activating its payment methods, so the user only has to wait. */
+function isActivating(paymentMethod: PaymentMethod) {
+    return paymentMethod !== PaymentMethod.Payconiq && stripeAccountObject.value?.warning?.type === 'info';
 }
 
 function getEnableErrorMessage(paymentMethod: PaymentMethod): string | undefined {
@@ -505,8 +506,11 @@ function getEnableErrorMessage(paymentMethod: PaymentMethod): string | undefined
         case PaymentMethod.CreditCard:
         case PaymentMethod.DirectDebit:
         case PaymentMethod.Bancontact: {
-            if (isPendingVerification(paymentMethod)) {
-                return $t('{paymentMethod} is nog niet geactiveerd. Stripe is de gegevens van jouw vereniging aan het nakijken, dit kan normaal tot 24 uur duren.', { paymentMethod: PaymentMethodHelper.getNameCapitalized(paymentMethod) });
+            if (isActivating(paymentMethod)) {
+                return $t('{paymentMethod} is nog niet geactiveerd.', { paymentMethod: PaymentMethodHelper.getNameCapitalized(paymentMethod) }) + ' ' + stripeAccountObject.value?.warning?.text;
+            }
+            if (stripeAccountObject.value?.warning) {
+                return $t('{paymentMethod} is niet beschikbaar voor je Stripe account. Lees de melding over je Stripe account op deze pagina.', { paymentMethod: PaymentMethodHelper.getNameCapitalized(paymentMethod) });
             }
             if (stripeAccountObject.value) {
                 return $t('%14e', { paymentMethod: PaymentMethodHelper.getNameCapitalized(paymentMethod) });

@@ -1,5 +1,5 @@
-import { EncodeMedium } from '@stamhoofd/common-encoding';
-import { PaymentMethod, Version } from '@stamhoofd/structures';
+import { EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
+import { PaymentMethod, StripeMetaData, Version } from '@stamhoofd/structures';
 import { StripeAccount } from './StripeAccount.js';
 
 describe('Model.StripeAccount', () => {
@@ -19,6 +19,25 @@ describe('Model.StripeAccount', () => {
         const pending_verification = ['person_123.verification.document'];
         model.setMetaFromStripeAccount({ requirements: { pending_verification } });
         expect(model.meta.requirements.pending_verification).toEqual(pending_verification);
+    });
+
+    test('keeps the reasons why Stripe refused requirements after saving', () => {
+        const model = new StripeAccount();
+        const error = {
+            code: 'verification_document_expired',
+            reason: 'The document has expired.',
+            requirement: 'person_123.verification.document',
+        };
+        model.setMetaFromStripeAccount({
+            charges_enabled: true,
+            payouts_enabled: true,
+            requirements: { errors: [error], alternatives: [] },
+        });
+        const context = { version: Version, medium: EncodeMedium.Database };
+        const encoded = JSON.parse(JSON.stringify(model.meta.encode(context)));
+        const decoded = StripeMetaData.decode(new ObjectData(encoded, context));
+        expect(decoded.requirements.errors).toEqual([expect.objectContaining(error)]);
+        expect(decoded.future_requirements.errors).toEqual([]);
     });
 
     test('converts Stripe capabilities to a Map without changing the external blob', () => {

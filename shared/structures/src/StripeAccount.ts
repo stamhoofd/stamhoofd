@@ -11,6 +11,7 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 
 import { PaymentMethod, PaymentMethodHelper } from './PaymentMethod.js';
+import { StripeRequirementError } from './StripeRequirementError.js';
 
 export class Requirements extends AutoEncoder {
     @field({ decoder: new ArrayDecoder(StringDecoder), optional: true })
@@ -27,6 +28,12 @@ export class Requirements extends AutoEncoder {
      */
     @field({ decoder: new ArrayDecoder(StringDecoder), optional: true, ...NextVersion })
     pending_verification: string[] = [];
+
+    /**
+     * Why Stripe refused requirements that are due again.
+     */
+    @field({ decoder: new ArrayDecoder(StripeRequirementError), optional: true, ...NextVersion })
+    errors: StripeRequirementError[] = [];
 
     @field({ decoder: IntegerDecoder, optional: true, nullable: true })
     current_deadline: number | null = null;
@@ -196,8 +203,37 @@ function requirementsToString(list: string[]) {
             return $t('%nY');
         }
 
-        if (key.match(/company_.+?\.address/)) {
+        if (key.match(/representative\.verification/)) {
+            return $t('identiteitsbewijs van een vertegenwoordiger');
+        }
+
+        if (key.match(/company_.+?\.address/) || key.startsWith('company.address')) {
             return $t('%nZ');
+        }
+
+        if (key.startsWith('company.tax_id') || key.startsWith('company.registration_number')) {
+            return $t('ondernemingsnummer of KVK-nummer');
+        }
+
+        if (key === 'external_account') {
+            return $t('bankrekening');
+        }
+
+        if (key.startsWith('tos_acceptance')) {
+            return $t('aanvaarding van de voorwaarden van Stripe');
+        }
+
+        if (
+            key.match(
+                /^(?:directors|owners|executives|company\.(?:directors|owners|executives)_provided)/,
+            )
+        ) {
+            return $t('gegevens van bestuurders of eigenaars');
+        }
+
+        // Questions of the risk or compliance team of Stripe
+        if (key.startsWith('interv_')) {
+            return $t('extra informatie gevraagd door Stripe');
         }
 
         if (key === 'company.phone') {
@@ -259,30 +295,82 @@ export class StripeAccount extends AutoEncoder {
         ];
     }
 
-    get missingData() {
-        return requirementsToString(this.missingRequirements);
-    }
-
     /**
      * Stripe is reviewing the submitted data and the organization doesn't have to do anything.
      *
      * A requirement that is both pending and due has failed a verification, so it still needs action.
      */
     get isPendingVerification() {
-        // Other reasons, such as a rejected or paused account, are not solved by waiting for the review
-        const isWaitingForReview = [
-            null,
-            'requirements.pending_verification',
-            'under_review',
-        ].includes(this.meta.requirements.disabled_reason);
+        if (!this.meta.details_submitted || this.missingRequirements.length > 0) {
+            return false;
+        }
 
+        if (this.meta.requirements.disabled_reason) {
+            // Other reasons, such as a rejected or paused account, are not solved by waiting
+            return this.isDisabledForReview;
+        }
+        return this.pendingRequirements.length > 0;
+    }
+
+    get pendingRequirements() {
+        return [
+            ...this.meta.requirements.pending_verification,
+            ...this.meta.future_requirements.pending_verification,
+        ];
+    }
+
+    /**
+     * Stripe disabled payments or payouts until its review is finished.
+     */
+    get isDisabledForReview() {
+        const reason = this.meta.requirements.disabled_reason;
+        return reason === 'requirements.pending_verification' || reason === 'under_review';
+    }
+
+    get isRejected() {
+        return this.meta.requirements.disabled_reason?.startsWith('rejected.') ?? false;
+    }
+
+    /**
+     * Whether the onboarding form of Stripe has something to complete or correct.
+     */
+    get canCompleteData() {
+        // Stripe doesn't open the form for rejected accounts
         return (
-            this.meta.details_submitted &&
-            isWaitingForReview &&
-            this.missingRequirements.length === 0 &&
-            (this.meta.requirements.pending_verification.length > 0 ||
-                this.meta.future_requirements.pending_verification.length > 0)
+            !this.isRejected &&
+            (!this.meta.details_submitted || this.missingRequirements.length > 0)
         );
+    }
+
+    get unavailablePaymentMethods() {
+        return [
+            { method: PaymentMethod.CreditCard, capability: 'card_payments' },
+            { method: PaymentMethod.Bancontact, capability: 'bancontact_payments' },
+            { method: PaymentMethod.iDEAL, capability: 'ideal_payments' },
+        ].filter(({ method }) => !this.meta.paymentMethods.includes(method));
+    }
+
+    get status(): { text: string; type: 'success' | 'pending' | 'error' } {
+        const { charges_enabled, payouts_enabled, details_submitted } = this.meta;
+
+        if (this.isRejected) {
+            return { text: $t('Geweigerd door Stripe'), type: 'error' };
+        }
+        if (charges_enabled && payouts_enabled) {
+            return this.warning
+                ? { text: $t('%Ng'), type: 'pending' }
+                : { text: $t('%Nf'), type: 'success' };
+        }
+        if (charges_enabled) {
+            return { text: $t('%Nh'), type: 'pending' };
+        }
+        if (!details_submitted) {
+            return { text: $t('%Ni'), type: 'error' };
+        }
+        if (this.isPendingVerification || this.isDisabledForReview) {
+            return { text: $t('Wordt nagekeken door Stripe'), type: 'pending' };
+        }
+        return { text: $t('%Nj'), type: 'error' };
     }
 
     get canDelete() {
@@ -291,83 +379,193 @@ export class StripeAccount extends AutoEncoder {
         );
     }
 
+    /**
+     * Lists what is missing, what Stripe refused and why, and whether Stripe is still reviewing other data.
+     */
+    getDetailsText() {
+        const errors = [...this.meta.requirements.errors, ...this.meta.future_requirements.errors];
+        const missing = requirementsToString(
+            this.missingRequirements.filter((r) => !errors.some((e) => e.requirement === r)),
+        );
+        let text = missing ? ` ${$t('%Zg4')} ${missing}.` : '';
+
+        if (errors.length) {
+            const lines = errors.map(
+                (e) =>
+                    `- ${Formatter.capitalizeFirstLetter(requirementsToString([e.requirement]))}: ${e.description}`,
+            );
+            text += `\n\n${$t('Stripe heeft deze gegevens afgekeurd:')}\n${Formatter.uniqueArray(lines).join('\n')}`;
+        }
+
+        // Refused data can still be in the pending list, so only mention other data
+        const missingRequirements = this.missingRequirements;
+        if (this.pendingRequirements.some((r) => !missingRequirements.includes(r))) {
+            text += `\n\n${$t('Stripe is ook nog andere gegevens aan het nakijken.')}`;
+        }
+        return text;
+    }
+
+    /**
+     * Problems that block the account and that can't be solved by completing data.
+     */
+    getBlockedText() {
+        if (this.isRejected) {
+            return $t(
+                'Stripe heeft dit account geweigerd. Je kan er geen online betalingen meer mee ontvangen. Neem contact op met Stripe als je denkt dat dit niet klopt.',
+            );
+        }
+
+        switch (this.meta.requirements.disabled_reason) {
+            case 'listed':
+                return $t(
+                    'Stripe voert een extra controle uit op dit account. Betalingen en uitbetalingen zijn geblokkeerd tot die controle is afgerond.',
+                );
+            case 'platform_paused':
+            case 'action_required.requested_capabilities':
+            case 'other':
+                return $t('Dit account is momenteel geblokkeerd. Neem contact met ons op.');
+        }
+    }
+
+    /**
+     * What works while Stripe is reviewing the account.
+     */
+    getReviewText() {
+        const text = $t(
+            'Stripe is de gegevens van jouw vereniging aan het nakijken. Dit kan normaal tot 24 uur duren.',
+        );
+        if (!this.meta.charges_enabled) {
+            return `${text} ${$t('Tot dan kan je geen online betalingen ontvangen.')}`;
+        }
+        if (!this.meta.payouts_enabled) {
+            return `${text} ${$t('Je kan al online betalingen ontvangen, maar uitbetalingen zijn tot dan gepauzeerd.')}`;
+        }
+        if (this.unavailablePaymentMethods.length) {
+            return `${text} ${$t('Tot dan zijn nog niet alle online betaalmethodes beschikbaar.')}`;
+        }
+        return `${text} ${$t('Betalingen en uitbetalingen blijven intussen werken.')}`;
+    }
+
+    getDeadlineText(deadline: Date) {
+        return (
+            $t(
+                'Je moet gegevens in orde brengen om te voorkomen dat betalingen en uitbetalingen worden stopgezet. Dit moet gebeuren voor {date}. Ga hiervoor naar Instellingen > Betaalaccounts.',
+                { date: Formatter.date(deadline) },
+            ) + this.getDetailsText()
+        );
+    }
+
+    /**
+     * What the organization needs to know about the state of this account. The text can contain newlines.
+     */
     get warning(): { text: string; type: 'info' | 'warning' | 'error' } | undefined {
+        const { requirements, future_requirements } = this.meta;
+
+        const blocked = this.getBlockedText();
+        if (blocked) {
+            return {
+                text: this.isRejected ? blocked : blocked + this.getDetailsText(),
+                type: 'error',
+            };
+        }
+
         if (this.isPendingVerification) {
             return {
-                text: $t(
-                    'Stripe is de gegevens van jouw vereniging aan het nakijken. Dit kan normaal tot 24 uur duren. Je hoeft intussen niets te doen.',
-                ),
+                text: `${this.getReviewText()} ${$t('Je hoeft intussen geen gegevens aan te vullen.')}`,
                 type: 'info',
             };
         }
 
-        if (this.meta.requirements.current_deadline) {
-            const missing = this.missingData;
-            const m = $t('%Zg4');
+        // Stripe also lists requirements as past due before the onboarding is finished
+        const isStopped = !this.meta.charges_enabled || !this.meta.payouts_enabled;
+        if (this.meta.details_submitted && requirements.past_due.length && isStopped) {
+            const text = this.meta.charges_enabled
+                ? $t(
+                      'Stripe heeft uitbetalingen stopgezet omdat er gegevens ontbreken of niet kloppen. Breng dit in orde via Instellingen > Betaalaccounts.',
+                  )
+                : $t(
+                      'Stripe heeft online betalingen stopgezet omdat er gegevens ontbreken of niet kloppen. Breng dit in orde via Instellingen > Betaalaccounts.',
+                  );
+            return { text: text + this.getDetailsText(), type: 'error' };
+        }
 
+        if (requirements.current_deadline) {
             return {
-                text:
-                    $t('%Zq7', {
-                        date: Formatter.date(
-                            new Date(this.meta.requirements.current_deadline * 1000),
-                        ),
-                    }) + (missing ? ` ${m} ${missing}.` : ''),
+                text: this.getDeadlineText(new Date(requirements.current_deadline * 1000)),
                 type: 'error',
             };
         }
 
-        if (this.meta.charges_enabled && this.meta.paymentMethods.length < 3) {
-            const missing = [
-                PaymentMethod.CreditCard,
-                PaymentMethod.Bancontact,
-                PaymentMethod.iDEAL,
-            ].filter((m) => !this.meta.paymentMethods.includes(m));
+        const futureDeadline = future_requirements.current_deadline
+            ? new Date(future_requirements.current_deadline * 1000)
+            : null;
+        const inOneMonth = new Date(Date.now() + 24 * 60 * 60 * 1000 * 30);
+        if (futureDeadline && futureDeadline < inOneMonth) {
+            return { text: this.getDeadlineText(futureDeadline), type: 'error' };
+        }
+
+        if (this.meta.details_submitted && this.isDisabledForReview) {
+            return {
+                text: this.getReviewText() + this.getDetailsText(),
+                type: requirements.errors.length ? 'error' : 'warning',
+            };
+        }
+
+        if (this.meta.details_submitted && isStopped && !this.canCompleteData) {
+            return {
+                text: this.meta.charges_enabled
+                    ? $t(
+                          'Uitbetalingen zijn momenteel gepauzeerd door Stripe. Neem contact met ons op als dit langer dan 24 uur duurt.',
+                      )
+                    : $t(
+                          'Online betalingen zijn momenteel niet actief voor dit account. Neem contact met ons op als dit langer dan 24 uur duurt.',
+                      ),
+                type: 'warning',
+            };
+        }
+
+        const unavailable = this.unavailablePaymentMethods;
+        if (this.meta.charges_enabled && unavailable.length) {
             const text = Formatter.joinLast(
-                missing.map((m) => PaymentMethodHelper.getName(m)),
+                unavailable.map(({ method }) => PaymentMethodHelper.getName(method)),
                 ', ',
                 ' ' + $t('%M1') + ' ',
             );
-            const missingText = this.missingData;
-            const m = $t('%Zg4');
 
-            if (missing.length === 1) {
+            if (
+                !this.canCompleteData &&
+                unavailable.every(
+                    ({ capability }) => this.meta.capabilities.get(capability) === 'pending',
+                )
+            ) {
                 return {
-                    text:
-                        $t('%nh', { method: text }) + (missingText ? ` ${m} ${missingText}.` : ''),
-                    type: 'error',
+                    text: $t('Stripe is {methods} nog aan het activeren. Je hoeft niets te doen.', {
+                        methods: text,
+                    }),
+                    type: 'info',
                 };
             }
+
             return {
-                text: $t('%ni', { methods: text }) + (missingText ? ` ${m} ${missingText}.` : ''),
+                text:
+                    (unavailable.length === 1
+                        ? $t('%nh', { method: text })
+                        : $t('%ni', { methods: text })) + this.getDetailsText(),
                 type: 'error',
             };
         }
 
-        if (this.meta.future_requirements.current_deadline) {
-            const missing = this.missingData;
-            const d = new Date(this.meta.future_requirements.current_deadline * 1000);
-            const m = $t('%Zg4');
-
-            return {
-                text:
-                    $t('%Zq7', { date: Formatter.date(d) }) + (missing ? ` ${m} ${missing}.` : ''),
-                // Error if needed within one month
-                type: d < new Date(Date.now() + 24 * 60 * 60 * 1000 * 30) ? 'error' : 'warning',
-            };
+        if (futureDeadline) {
+            return { text: this.getDeadlineText(futureDeadline), type: 'warning' };
         }
 
-        if (
-            this.meta.details_submitted &&
-            (this.meta.requirements.currently_due.length ||
-                this.meta.requirements.eventually_due.length ||
-                this.meta.future_requirements.currently_due.length ||
-                this.meta.future_requirements.eventually_due.length)
-        ) {
-            // Try to convert to readable text
-            const missing = this.missingData;
+        if (this.meta.details_submitted && this.missingRequirements.length) {
             return {
-                text: $t('%nj') + ' ' + missing + '.',
-                type: 'warning',
+                text:
+                    $t(
+                        'Niet alle gegevens van jouw vereniging zijn in orde bij Stripe. Kijk ze na via Instellingen > Betaalaccounts.',
+                    ) + this.getDetailsText(),
+                type: requirements.errors.length ? 'error' : 'warning',
             };
         }
     }

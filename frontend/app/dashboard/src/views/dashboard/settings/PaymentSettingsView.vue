@@ -33,7 +33,7 @@
             </h2>
 
             <p v-if="account.warning" :class="account.warning.type + '-box'">
-                {{ account.warning.text }}
+                <span class="pre-wrap" v-text="account.warning.text" />
                 <a v-if="account.warning.type !== 'info'" :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank" class="button text">
                     {{ $t('%19t') }}
                 </a>
@@ -71,35 +71,17 @@
                     <h3 class="style-definition-label">
                         {{ $t('%1A') }}
                     </h3>
-                    <p v-if="account.meta.charges_enabled && account.meta.payouts_enabled && !account.warning" class="style-definition-text with-icons">
-                        <span>{{ $t('%Nf') }}</span>
-                        <span class="icon success primary small" />
-                    </p>
-                    <p v-else-if="account.meta.charges_enabled && account.meta.payouts_enabled && account.warning" class="style-definition-text with-icons">
-                        <span>{{ $t('%Ng') }}</span>
-                        <span class="icon clock gray small" />
-                    </p>
-                    <p v-else-if="account.meta.charges_enabled && !account.meta.payouts_enabled" class="style-definition-text with-icons">
-                        <span>{{ $t('%Nh') }}</span>
-                        <span class="icon clock gray small" />
-                    </p>
-                    <p v-else-if="account.isPendingVerification" class="style-definition-text with-icons">
-                        <span>{{ $t('Wordt nagekeken door Stripe') }}</span>
-                        <span class="icon clock gray small" />
-                    </p>
-                    <p v-else-if="!account.meta.charges_enabled && !account.meta.payouts_enabled && !account.meta.details_submitted" class="style-definition-text with-icons">
-                        <span>{{ $t('%Ni') }}</span>
-                        <span class="icon red canceled small" />
-                    </p>
-                    <p v-else-if="!account.meta.charges_enabled && !account.meta.payouts_enabled" class="style-definition-text with-icons">
-                        <span>{{ $t('%Nj') }}</span>
-                        <span class="icon red canceled small" />
+                    <p class="style-definition-text with-icons">
+                        <span>{{ account.status.text }}</span>
+                        <span v-if="account.status.type === 'success'" class="icon success primary small" />
+                        <span v-else-if="account.status.type === 'pending'" class="icon clock gray small" />
+                        <span v-else class="icon red canceled small" />
                     </p>
                 </STListItem>
             </STList>
 
             <div class="style-button-bar">
-                <button v-if="!account.isPendingVerification && (!account.meta.charges_enabled || !account.meta.payouts_enabled || account.warning)" type="button" class="button primary" :disabled="creatingStripeAccount" @click="openStripeAccountLink(account.id)">
+                <button v-if="account.canCompleteData" type="button" class="button primary" :disabled="creatingStripeAccount" @click="openStripeAccountLink(account.id)">
                     <span>{{ $t('%Nk') }}</span>
                     <span class="icon arrow-right" />
                 </button>

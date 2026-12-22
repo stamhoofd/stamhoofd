@@ -10,7 +10,17 @@ import {
     StripeMetaAccountSettings,
     StripeMetaData,
 } from '@stamhoofd/structures';
+import { StripeRequirementError } from '@stamhoofd/structures/StripeRequirementError.js';
 import { v4 as uuidv4 } from 'uuid';
+
+function createRequirements(requirements: any) {
+    return Requirements.create({
+        ...requirements,
+        errors: (requirements?.errors ?? []).map((error: any) =>
+            StripeRequirementError.create(error),
+        ),
+    });
+}
 
 /**
  * Keeps track of how much a member/user owes or needs to be reimbursed.
@@ -108,8 +118,8 @@ export class StripeAccount extends QueryableModel {
             capabilities: new Map(
                 Object.entries<'active' | 'pending' | 'inactive'>(account.capabilities ?? {}),
             ),
-            requirements: Requirements.create(account.requirements ?? {}),
-            future_requirements: Requirements.create(account.future_requirements ?? {}),
+            requirements: createRequirements(account.requirements),
+            future_requirements: createRequirements(account.future_requirements),
             settings: StripeMetaAccountSettings.create({
                 dashboard: account.settings?.dashboard
                     ? StripeMetaAccountDashboardSettings.create(account.settings?.dashboard)
