@@ -1299,9 +1299,62 @@ function registerWebshopOrderTests() {
         await flow.confirmPayment();
 
         await expect(page.getByTestId('toast-box')).toContainText('uitverkocht');
-        await expect(page.getByTestId('cart-checkout-button')).toBeVisible();
         await expect(page.getByTestId('payment-step')).toHaveCount(0);
         expect(await Order.select().where('webshopId', webshop.id).fetch()).toHaveLength(0);
+
+        // The cart is validated again, so the error stays visible after the toast is gone
+        await expect(page.locator('.cart-view .error-box')).toContainText('uitverkocht');
+        await expect(page.getByTestId('cart-checkout-button')).toHaveCount(0);
+    });
+
+    test('The cart loads the webshop once when it opens', async ({ page }) => {
+        const organization = await createWebshopOrganization('CartOpenShop');
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Cart open shop ${WorkerData.id}`,
+            productCount: 2,
+            cartEnabled: true,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+
+        const flow = new WebshopOrderFlow(page, { cartEnabled: true });
+        await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await flow.addProduct('Product 1');
+
+        let reloads = 0;
+        page.on('request', (request) => {
+            if (request.method() === 'GET' && new URL(request.url()).pathname.endsWith('/webshop/' + webshop.id)) {
+                reloads++;
+            }
+        });
+
+        await flow.openCart();
+        await expect.poll(() => reloads).toBeGreaterThan(0);
+        await page.waitForLoadState('networkidle');
+        expect(reloads).toBe(1);
+    });
+
+    test('An item that sold out shows the error once when continuing from the cart', async ({ page }) => {
+        const organization = await createWebshopOrganization('SoldOutInCartShop');
+        const { webshop } = await TestWebshops.create({
+            organization,
+            name: `Sold out in cart shop ${WorkerData.id}`,
+            productCount: 2,
+            cartEnabled: true,
+            paymentMethods: [PaymentMethod.PointOfSale],
+        });
+
+        const flow = new WebshopOrderFlow(page, { cartEnabled: true });
+        await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
+        await flow.addProduct('Product 1');
+        await flow.openCart();
+        await page.waitForLoadState('networkidle');
+
+        await markProductSoldOut(webshop, 'Product 1');
+        await page.getByTestId('cart-checkout-button').click();
+
+        await expect(page.locator('.cart-view .error-box')).toContainText('uitverkocht');
+        await expect(page.getByTestId('toast-box').getByText('uitverkocht')).toHaveCount(0);
     });
 
     test('An item that sells out during the checkout of a shop without a cart returns to the shop', async ({ page }) => {
