@@ -41,7 +41,7 @@ it('adds the failed query to the message, without the values in the error', asyn
     const delivery = new ExceptionDelivery();
     const send = vi.fn().mockResolvedValue({});
     const error = Object.assign(new Error("Duplicate entry 'private-value' for key 'email'"), {
-        code: 'ER_DUP_ENTRY',
+        code: 'ER_QUERY_TIMEOUT',
         sql: "UPDATE `users` SET `email` = 'private-value'",
     });
     setFailedQuery(error, 'UPDATE `users` SET ?' + ' '.repeat(2000) + 'cut-off');
@@ -59,7 +59,8 @@ it('adds the failed query to the message, without the values in the error', asyn
             [[{ type: 'event' }, token!]],
         ]);
     const payload = JSON.stringify(send.mock.calls);
-    expect(payload).toContain('ER_DUP_ENTRY: UPDATE `users` SET ?');
+    expect(payload).toContain('ER_QUERY_TIMEOUT: UPDATE `users` SET ?');
     expect(payload).not.toContain('private-value');
+    expect(payload).toContain(' ..."');
     expect(payload).not.toContain('cut-off');
 });

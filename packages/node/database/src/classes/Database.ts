@@ -41,6 +41,9 @@ type SelectOptions = {
 type TraceTables = () => readonly string[];
 type QueryOperation = 'select' | 'insert' | 'update' | 'delete' | 'statement';
 
+/** Errors that already point to the query that caused them. */
+const failedErrors = new WeakSet<Error>();
+
 /** A MySQL or network error code, such as ER_LOCK_DEADLOCK. Unlike the message, it never contains values. */
 function errorCode(error: unknown): string | undefined {
     if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
@@ -515,7 +518,9 @@ export class DatabaseInstance {
                 },
             );
         } catch (error) {
-            if (error instanceof Error) {
+            // A lost connection rejects the running query first, then the waiting ones with the same error
+            if (error instanceof Error && !failedErrors.has(error)) {
+                failedErrors.add(error);
                 Error.captureStackTrace(error);
                 if (query) {
                     try {

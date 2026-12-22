@@ -1,5 +1,4 @@
 import type { ErrorEvent, StackFrame, Transport } from '@sentry/core';
-import { errorDiagnostics } from './errorDiagnostics.js';
 
 const MAX_EXCEPTION_FRAMES = 20;
 const MAX_QUERY_LENGTH = 1000;
@@ -32,6 +31,13 @@ export type ExceptionDeployment = {
 };
 /** Look up an exact SDK frame filename and return its release debug ID, or omit the frame. */
 export type ExceptionArtifacts = (file: string) => string | undefined;
+
+/** Codes such as ER_QUERY_TIMEOUT are fixed names, so they never contain values. */
+function databaseErrorCode(error: Error): string | undefined {
+    if ('code' in error && typeof error.code === 'string') {
+        return /^[A-Z][A-Z0-9_]{1,63}$/.test(error.code) ? error.code : undefined;
+    }
+}
 
 function isGeneratedPosition(value: number | undefined): value is number {
     return value !== undefined && Number.isSafeInteger(value) && value > 0;
@@ -121,9 +127,12 @@ export class ExceptionDelivery {
         // MySQL includes SQL fragments and conflicting values in the exception message.
         const message =
             'sqlMessage' in error || 'sql' in error || 'sqlState' in error
-                ? (errorDiagnostics(error).code ?? 'Database operation failed')
+                ? (databaseErrorCode(error) ?? 'Database operation failed')
                 : (safeMessages.get(boundary) ?? error.message);
-        const query = failedQueries.get(error)?.slice(0, MAX_QUERY_LENGTH);
+        let query = failedQueries.get(error);
+        if (query && query.length > MAX_QUERY_LENGTH) {
+            query = query.slice(0, MAX_QUERY_LENGTH) + '...';
+        }
         const safe: ErrorEvent = {
             type: undefined,
             event_id: event.event_id,

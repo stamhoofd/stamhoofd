@@ -38,7 +38,7 @@ flush; ordinary request handlers do not flush the client.
 
 `ExceptionDelivery.prepareExceptionEvent` selects the deployment tags, `error.name`
 (falling back to `Error`), `error.message` and up to 20 matching application frames.
-MySQL errors carry only an allowlisted code or a generic database failure message,
+MySQL errors carry only their error code or a generic database failure message,
 followed by the query without its values (at most 1000 characters).
 SMTP delivery, prerender and PDF rendering use fixed messages to omit addresses and URLs.
 Other messages are sent as written, so keep credentials and secrets out of them.
