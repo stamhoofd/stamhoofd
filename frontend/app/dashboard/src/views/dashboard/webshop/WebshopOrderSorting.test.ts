@@ -1068,7 +1068,7 @@ describe('Local webshop order sorting', () => {
         expect(request).toHaveBeenCalledOnce();
         expect(displayed.openBalance).toBe(0);
 
-        expect(recover).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(recover).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         write.mockRestore();
         await unpaid.handle(selection(true));
         expect(recover).toHaveBeenCalledTimes(2);
@@ -4199,7 +4199,7 @@ describe('Local webshop order sorting', () => {
         };
         const handler = vi.fn();
         await new InMemoryTableAction<PrivateOrderWithTickets>({ handler }).handle(partial);
-        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(handler).toHaveBeenCalledOnce();
         expect(handler.mock.calls[0][0].map((order: PrivateOrderWithTickets) => order.id)).toEqual([other.id]);
         expect(decode.mock.results.filter(result => result.value instanceof PrivateOrderWithTickets && result.value.id === other.id)).toHaveLength(1);
