@@ -22,13 +22,33 @@ export type ExceptionDeployment = {
 /** Look up an exact SDK frame filename and return its release debug ID, or omit the frame. */
 export type ExceptionArtifacts = (file: string) => string | undefined;
 
+/**
+ * Describe a renderer failure without its message: the code and system call of a filesystem or
+ * socket error, the network error of Chromium, or else the type of the error.
+ */
+function rendererFailureReason(error: Error): string | undefined {
+    const { code, syscall } = error as Error & { code?: unknown; syscall?: unknown };
+    if (typeof code === 'string' && /^E[A-Z0-9]{2,20}$/.test(code)) {
+        return typeof syscall === 'string' && /^[a-z]{2,20}$/.test(syscall)
+            ? `${code} (${syscall})`
+            : code;
+    }
+    const networkError = /\bnet::ERR_[A-Z0-9_]{1,60}\b/.exec(error.message)?.[0];
+    return networkError ?? (error.name === 'Error' ? undefined : error.name);
+}
+
 /** The error message as sent to Better Stack, without the values and addresses that some libraries add. */
 export function exceptionMessage(error: Error, boundary: string): string {
     // MySQL includes SQL fragments and conflicting values in the exception message.
     if ('sqlMessage' in error || 'sql' in error || 'sqlState' in error) {
         return errorDiagnostics(error).code ?? 'Database operation failed';
     }
-    return safeMessages.get(boundary) ?? error.message;
+    const safeMessage = safeMessages.get(boundary);
+    if (safeMessage === undefined) return error.message;
+    const reason = boundary.startsWith('backend.renderer.')
+        ? rendererFailureReason(error)
+        : undefined;
+    return reason ? `${safeMessage}: ${reason}` : safeMessage;
 }
 
 function isGeneratedPosition(value: number | undefined): value is number {

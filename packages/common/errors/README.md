@@ -41,6 +41,8 @@ flush; ordinary request handlers do not flush the client.
 (falling back to `Error`), `error.message` and up to 20 matching application frames.
 Raw MySQL driver errors carry only an allowlisted code or a generic database failure message.
 SMTP delivery, prerender and PDF rendering use fixed messages to omit addresses and URLs.
+Prerender and PDF messages end with the error code, Chromium network error or error type, such as
+`Prerender failed: net::ERR_NAME_NOT_RESOLVED`.
 Other messages are sent as written, so keep credentials and secrets out of them.
 Use stable error names: names are sent and used for
 grouping, so keep instance-specific details out of them. Frames contain only debug

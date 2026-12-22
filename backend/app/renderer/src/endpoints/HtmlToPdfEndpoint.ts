@@ -158,7 +158,6 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
                 error,
                 boundary: 'backend.renderer.pdf',
                 logger,
-                body: 'PDF rendering failed',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
         }

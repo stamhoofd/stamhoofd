@@ -1,15 +1,19 @@
 import { logs } from '@opentelemetry/api';
 import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import { Formatter } from '@stamhoofd/utility';
+import { createHash } from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
 export class TTLFileCache {
-    private cachePath: string;
+    private static readonly PURGE_INTERVAL_MS = 60 * 60 * 1000;
 
-    constructor(name: string, ttl: number) {
+    private cachePath: string;
+    private purgeTimer: NodeJS.Timeout | undefined;
+
+    constructor(name: string, private readonly ttl: number) {
         if (!STAMHOOFD.CACHE_PATH) {
             throw new Error('Missing STAMHOOFD.CACHE_PATH');
         }
@@ -20,16 +24,9 @@ export class TTLFileCache {
     }
 
     keyToFilePath(key: string): string {
-        // Percent-encode every character that isn't safe in a filename.
-        // Using encoding rather than replacement ensures the mapping is
-        // injective: no two distinct keys ever produce the same filename.
-        // Safe set: alphanumerics, hyphen, underscore, period.
-        // The percent sign itself is encoded as %25, so encoded output is
-        // always unambiguously decodable.
-        const safeKey = key.replace(/[^\w\-.]/g, (ch) => {
-            return '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0');
-        });
-        return path.join(this.cachePath, safeKey);
+        // Filesystems limit a filename to 255 bytes, while a key (such as a URL) can be longer.
+        // A hash always fits, and keeps the key out of the messages of filesystem errors.
+        return path.join(this.cachePath, createHash('sha256').update(key).digest('hex'));
     }
 
     async cacheFile(key: string, contents: string): Promise<void> {
@@ -68,6 +65,29 @@ export class TTLFileCache {
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
         }
+    }
+
+    /** Remove expired files every hour, so the cache doesn't keep growing until the next restart. */
+    startAutoPurge(): void {
+        if (this.purgeTimer) {
+            return;
+        }
+        this.purgeTimer = setInterval(() => {
+            this.purgeCache(this.ttl).catch((error: unknown) => {
+                void reportException({
+                    error,
+                    boundary: 'backend.renderer.cache_purge',
+                    logger,
+                    body: 'Failed to purge renderer cache',
+                });
+            });
+        }, TTLFileCache.PURGE_INTERVAL_MS);
+        this.purgeTimer.unref();
+    }
+
+    stopAutoPurge(): void {
+        clearInterval(this.purgeTimer);
+        this.purgeTimer = undefined;
     }
 
     async purgeCache(ttlMs: number): Promise<void> {
