@@ -40,7 +40,7 @@ defineSlots<{
     default?(): any;
     /**
      * The buttons, with the main action first. It is shown on the right on wide screens.
-     * The first enabled button gets the focus when the dialog opens. The content is mounted when the dialog opens,
+     * The first enabled button gets the focus when the dialog opens. The content is mounted when the dialog opens.
      * Set the `availableAt` of an STButton at the moment you open the dialog.
      */
     actions(): any;
@@ -81,9 +81,12 @@ function onCancel(event: Event) {
 }
 
 async function syncClose() {
-    if (closedAgainstDismiss && dialog.value && !dialog.value.open) {
+    if (closedAgainstDismiss) {
         closedAgainstDismiss = false;
-        dialog.value.showModal();
+        // Unless the view closed the dialog in the meantime
+        if (open.value && dialog.value && !dialog.value.open) {
+            dialog.value.showModal();
+        }
         return;
     }
     // A native dialog form can close the dialog without going through v-model.

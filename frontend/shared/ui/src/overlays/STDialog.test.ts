@@ -104,6 +104,18 @@ test('disableDismiss keeps ignoring Escape when the browser no longer lets the p
     expect(dialog.matches(':modal')).toBe(true);
 });
 
+test('stays closed when the view closes it right after the browser closed it against disableDismiss', async () => {
+    const { open, screen } = renderDialog({ disableDismiss: true });
+    await screen.getByRole('button', { name: 'Open' }).click();
+    const dialog = screen.getByRole('dialog').element() as HTMLDialogElement;
+
+    // An Escape that the page cannot cancel, followed by the view closing the dialog before the close event
+    dialog.dispatchEvent(new Event('cancel'));
+    open.value = false;
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(dialog.open).toBe(false);
+});
+
 test('mounts its content when it opens, so a waiting action starts disabled and Cancel gets the focus', async () => {
     const open = ref(false);
     const availableAt = ref(0);
