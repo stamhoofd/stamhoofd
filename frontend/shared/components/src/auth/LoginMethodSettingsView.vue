@@ -159,6 +159,7 @@
                     :title="$t(`%1E`)"
                     :placeholder="$t(`%Zw`)"
                     autocomplete="off"
+                    trimmed
                     :can-reveal-password="canRevealClientSecret"
                     :show-text="$t('%Zdn')"
                     :hide-text="$t('%Zdj')"
