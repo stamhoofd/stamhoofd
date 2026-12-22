@@ -65,6 +65,9 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `layout/STView.vue`                          | `<div class="st-view">` + `STNavigationBar` + `<main>` + `STToolbar`                                                                         |
 | `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`                                                                                                           |
+| `layout/STSeparator.vue`                     | `<hr>` and `<hr class="style-hr">` between the sections of a view                                                                            |
+| `layout/STColumns.vue`                       | `<div class="split-inputs">`: form fields next to each other that stack on phones                                                            |
+| `layout/STButtonBar.vue`                     | `.style-button-bar` on a `p`, `div` or `footer`: a row of `STButton`s below content; `align="right"` replaces `right-align`                  |
 | `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                                                                           |
 | `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                                                                           |
 | `layout/STCard.vue`                          | moved from `@stamhoofd/components`; `align="center"` replaces the `center` class                                                             |
@@ -253,6 +256,11 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   `@stamhoofd/components/typography/Copyable.vue` instead of `STCopyable`: it also shows the tooltip of `v-copyable`.
   Size an `STSkeleton` with `--st-skeleton-width` and `--st-skeleton-height` on the component itself, for example
   through a class: nested skeletons inherit them from a container.
+- `layout/STSeparator.vue`, `layout/STColumns.vue` and `layout/STButtonBar.vue` render the legacy markup (`hr.style-hr`,
+  `.split-inputs`, `.style-button-bar`), so they get the spacing of `@stamhoofd/scss` in a view: 20 px around a separator
+  that also covers the horizontal padding of the view, 40 px above the `STTitle` after it and 15 px above a button bar. Keep
+  `.split-inputs.option` in list rows and `.container` around a section as they are: a parent that spaces its children
+  replaces them later.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.

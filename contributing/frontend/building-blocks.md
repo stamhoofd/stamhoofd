@@ -249,6 +249,8 @@ _Source in `frontend/shared/scss/base/text-styles.scss`_
 
 Standard classes for styling texts.
 
+> New views use `STTitle` and `STSeparator` of `@stamhoofd/ui` instead of `<h1>`, `<h2>` and `<hr>`.
+
 By default \<h1\>, \<h2\>’s and \<hr\> will be styled automatically if they are the direct child of the \<main\> element in a view. If you need to group elements in deeper classes and want to use the automatic styles, then you can use the .container class.
 
 ---
