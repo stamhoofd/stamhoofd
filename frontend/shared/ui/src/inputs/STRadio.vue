@@ -9,6 +9,7 @@
             <input
                 :id="id"
                 ref="input"
+                :key="renderKey"
                 v-model="selected"
                 type="radio"
                 :name="name || group?.name"
@@ -16,6 +17,7 @@
                 :autocomplete="autocomplete || undefined"
                 :disabled="disabled"
                 :aria-label="ariaLabel"
+                @st-radio-refused="renderKey++"
             >
             <div>
                 <div />
@@ -26,7 +28,7 @@
 </template>
 
 <script lang="ts" setup generic="T">
-import { computed, nextTick, useTemplateRef } from 'vue';
+import { computed, nextTick, onMounted, onUpdated, ref, useTemplateRef } from 'vue';
 import { usePressed } from '../hooks/usePressed.ts';
 import { useRadioGroup } from './useRadioGroup.ts';
 
@@ -62,23 +64,53 @@ const input = useTemplateRef<HTMLInputElement>('input');
 // Also without the touch listener of an app, which iOS Safari needs to apply .radio:active
 const { pressed: ownPressed, onPointerdown } = usePressed(() => !props.disabled);
 
+// Renders the input again, which shows the model again
+const renderKey = ref(0);
+
 const selected = computed({
     get: () => model.value,
     set: (value) => {
+        const before = model.value;
         model.value = value;
 
-        // A parent can refuse the change: the browser has selected the radio already, so show the model again
+        // A parent can refuse the change, but the browser has selected this radio already
         void nextTick(() => {
-            if (input.value && model.value !== value) {
-                input.value.checked = model.value === props.value;
+            const refused = input.value;
+            if (!refused || model.value !== before || before === value) {
+                return;
+            }
+            refused.checked = false;
+            updateSelected();
+
+            // The browser also unselected the other radios with this name, which did not change for Vue
+            if (refused.name) {
+                const group = (refused.form ?? refused.getRootNode()) as ParentNode;
+                for (const radio of group.querySelectorAll(`input[type="radio"][name="${CSS.escape(refused.name)}"]`)) {
+                    if (radio !== refused) {
+                        radio.dispatchEvent(new Event('st-radio-refused'));
+                    }
+                }
             }
         });
     },
 });
 
+// Vue compares the value with the model on the input (v-model), so read the result there after every render
+const isSelected = ref(false);
+function updateSelected() {
+    isSelected.value = input.value?.checked ?? false;
+}
+onMounted(updateSelected);
+onUpdated(updateSelected);
+
 defineExpose({
     /** Whether the radio shows as selected. */
-    isSelected: () => input.value?.checked ?? false,
+    isSelected,
+    /** Selects and focuses the radio, like a click on it. */
+    select: () => {
+        input.value?.focus();
+        input.value?.click();
+    },
 });
 </script>
 

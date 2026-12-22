@@ -36,6 +36,22 @@ test('keeps the name a radio brings itself', () => {
     expect(screen.container.querySelectorAll('input[name="sex"]')).toHaveLength(6);
 });
 
+test('is only announced as a radiogroup when it has a name', () => {
+    const screen = render(() => h(STRadioGroup, () => h(STRadio<string>, { value: 'male' }, () => 'Man')));
+    expect(screen.getByRole('radiogroup').query()).toBeNull();
+    expect(screen.container.querySelector('.st-radio-group input')!.getAttribute('name')).not.toBe('');
+});
+
+test('keeps the selection when the parent refuses a change', async () => {
+    const screen = render(() => h(STRadioGroup, { label: 'Geslacht' }, () => [['male', 'Man'], ['female', 'Vrouw']].map(([value, label]) =>
+        h(STRadio<string>, { value, 'modelValue': 'male', 'onUpdate:modelValue': () => {} }, () => label))));
+    const radio = (name: string) => screen.getByRole('radio', { name }).element() as HTMLInputElement;
+
+    radio('Vrouw').click();
+    await expect.poll(() => radio('Vrouw').checked).toBe(false);
+    await expect.poll(() => radio('Man').checked).toBe(true);
+});
+
 test('is one tab stop and moves the selection with the arrow keys', async () => {
     const { screen, selected } = renderGroup();
     const first = screen.getByRole('radiogroup').first().element();

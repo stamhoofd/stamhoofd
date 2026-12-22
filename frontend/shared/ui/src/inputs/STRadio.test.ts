@@ -81,12 +81,16 @@ test('selects values that are no strings, and an equal copy of an object like a 
 
     await screen.getByText('Welpen').click();
     expect(selected.value).toEqual({ id: 'b' });
+    await nextTick();
+    expect(input(screen, 'Welpen').checked).toBe(true);
+    expect(input(screen, 'Kapoenen').checked).toBe(false);
 });
 
-test('shows the model again when the parent refuses a change', async () => {
+test.each([undefined, 'contact'])('shows the model again when the parent refuses a change, with name %s', async (name) => {
     const update = vi.fn();
     const screen = render(() => h('div', ['email', 'phone'].map(value => h(STRadio<string>, {
         value,
+        name,
         'ariaLabel': value,
         'modelValue': 'email',
         'onUpdate:modelValue': update,
@@ -94,9 +98,9 @@ test('shows the model again when the parent refuses a change', async () => {
 
     input(screen, 'phone').click();
     expect(update).toHaveBeenCalledWith('phone');
-    await nextTick();
-    expect(input(screen, 'phone').checked).toBe(false);
-    expect(input(screen, 'email').checked).toBe(true);
+    await expect.poll(() => input(screen, 'phone').checked).toBe(false);
+    // The browser unselects the other radios with the same name
+    await expect.poll(() => input(screen, 'email').checked).toBe(true);
 });
 
 test('cannot be selected or focused when disabled, and lets clicks reach the row', async () => {
