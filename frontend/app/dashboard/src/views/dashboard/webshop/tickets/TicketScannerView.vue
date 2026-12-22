@@ -473,10 +473,7 @@ async function checkTicket(result: string) {
         const conflict = await props.webshopManager.tickets.getScanConflict(secret, signal);
         signal.throwIfAborted();
         if (conflict) {
-            const message = conflict === 'legacy'
-                ? $t('Dit ticket heeft een oude ticketwijziging op dit toestel. Herstel de wijziging in de scannerinstellingen voordat je dit ticket controleert.')
-                : $t('Een ander account op dit toestel heeft dit ticket gewijzigd. Synchroniseer eerst met dat account en controleer het ticket daarna opnieuw.');
-            new Toast(message, 'warning yellow').show();
+            new Toast(conflict.getHuman(), 'warning yellow').show();
             AppManager.shared.hapticWarning();
             return;
         }

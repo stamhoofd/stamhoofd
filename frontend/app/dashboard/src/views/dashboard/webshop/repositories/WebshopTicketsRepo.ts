@@ -686,47 +686,56 @@ export class WebshopTicketPatchesStore {
     }
 
     /** Check keys only. Never read or claim another account's pending scan. */
-    async getScanConflict(secret: string, signal: AbortSignal): Promise<'legacy' | 'otherAccount' | null> {
+    private checkScanKeys(store: IDBObjectStore, secrets: Set<string>, onConflict: (error: SimpleError) => void) {
+        const current = this.database.userId ?? '';
+        const check = (key: IDBValidKey, legacy: boolean) => {
+            const match = store.getKey(key);
+            match.onsuccess = () => {
+                if (match.result !== undefined) {
+                    onConflict(new SimpleError({
+                        code: 'ticket_scan_conflict',
+                        message: 'Ticket has a pending scan outside the current account',
+                        human: legacy
+                            ? $t('Dit ticket heeft een oude ticketwijziging op dit toestel. Herstel de wijziging in de scannerinstellingen voordat je dit ticket controleert.')
+                            : $t('Een ander account op dit toestel heeft dit ticket gewijzigd. Synchroniseer eerst met dat account en controleer het ticket daarna opnieuw.'),
+                    }));
+                }
+            };
+        };
+
+        for (const secret of secrets) {
+            check(secret, true);
+        }
+        const accounts = store.openKeyCursor(IDBKeyRange.lowerBound([]));
+        accounts.onsuccess = () => {
+            const cursor = accounts.result;
+            if (!cursor) {
+                return;
+            }
+            const [owner] = cursor.key as string[];
+            if (owner !== current) {
+                for (const secret of secrets) {
+                    check([owner, secret], false);
+                }
+            }
+            // Keys are [owner, secret]. Skip the remaining string secrets for this owner.
+            cursor.continue([owner, []]);
+        };
+    }
+
+    async getScanConflict(secret: string, signal: AbortSignal): Promise<SimpleError | null> {
         signal.throwIfAborted();
         const db = await this.database.get();
         signal.throwIfAborted();
         const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
         const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
-        const legacy = store.getKey(secret);
-        const accounts = store.openKeyCursor(IDBKeyRange.lowerBound([]));
-        const current = this.database.userId ?? '';
-
         return new Promise((resolve, reject) => {
-            let conflict = false;
+            let conflict: SimpleError | null = null;
             transaction.onabort = () => reject(transaction.error ?? new Error('Ticket scan check aborted'));
-            transaction.oncomplete = () => {
-                if (legacy.result !== undefined) {
-                    resolve('legacy');
-                } else {
-                    resolve(conflict ? 'otherAccount' : null);
-                }
-            };
-            accounts.onsuccess = () => {
-                const cursor = accounts.result;
-                if (!cursor || conflict || signal.aborted) {
-                    return;
-                }
-                try {
-                    const [owner] = cursor.key as string[];
-                    if (owner !== current) {
-                        const match = store.getKey([owner, secret]);
-                        match.onsuccess = () => {
-                            if (match.result !== undefined) {
-                                conflict = true;
-                            }
-                        };
-                    }
-                    // Keys are [owner, secret]. Skip the remaining string secrets for this owner.
-                    cursor.continue([owner, []]);
-                } catch (error) {
-                    reject(error);
-                }
-            };
+            transaction.oncomplete = () => resolve(conflict);
+            this.checkScanKeys(store, new Set([secret]), (error) => {
+                conflict ??= error;
+            });
         });
     }
 
@@ -825,11 +834,17 @@ export class WebshopTicketPatchesStore {
         return new Promise<void>((resolve, reject) => {
             const transaction = ticketWriteTransaction(db, WebshopTicketPatchesStore.storeName);
 
+            let conflict: SimpleError | undefined;
             transaction.oncomplete = () => resolve();
-            transaction.onabort = () => reject(transaction.error ?? new Error('Ticket patch write aborted'));
+            transaction.onabort = () => reject(conflict ?? transaction.error ?? new Error('Ticket patch write aborted'));
 
-            // Do the actual saving
+            // Check and write under the same lock. Aborting also rolls back the
+            // ticket revision and any earlier writes in this batch.
             const ticketPatches = transaction.objectStore(WebshopTicketPatchesStore.storeName);
+            this.checkScanKeys(ticketPatches, new Set(patches.map(patch => patch.secret!)), (error) => {
+                conflict = error;
+                transaction.abort();
+            });
 
             for (const patch of patches) {
                 ticketPatches.put({

@@ -572,7 +572,10 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
 
         async fetch(data: LimitedFilteredRequest, options?: Parameters<ObjectFetcher<ObjectType>['fetch']>[1]) {
             data = toRaw(data);
-            const lifetime = manager.syncSignal;
+            // Bulk actions can span several pages without a table load signal.
+            const lifetime = actionSignal;
+            lifetime.throwIfAborted();
+            const signal = options?.signal ?? lifetime;
             console.log('Orders(IndexedDb).fetch', data);
             const results: PrivateOrderWithTickets[] = [];
             const filters = [data.filter];
@@ -638,7 +641,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     results.push(order);
                 },
                 limit: data.limit,
-                signal: options?.signal,
+                signal,
             };
 
             let groupedCursor: IDBValidKey[] | null = null;
@@ -648,7 +651,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             if (!options?.bulk && (grouped || versionedColumns)) {
                 const needsTickets = filterNeedsTickets(filter);
                 const version = await readVersion(options?.signal, needsTickets);
-                options?.signal?.throwIfAborted();
+                signal.throwIfAborted();
                 isCurrent = async () => version.orders === await manager.orders.getChangeToken()
                     && !destroyed
                     && (!needsTickets || version.tickets === await manager.settings.get<string>(WebshopSettingsKeys.TicketsChangeToken));
@@ -671,12 +674,12 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     };
             let bulk = resume?.bulk;
             if (listEnabled && !bulk && (indexFilter || !data.pageFilter)) {
-                await refreshBeforeFiltering(indexFilter, options?.signal);
+                await refreshBeforeFiltering(indexFilter, signal);
             }
             if (grouped && options?.bulk) {
                 // A sync can move orders across the cursor in either direction. Freeze membership and order once per action.
                 if (!bulk) {
-                    const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter, { signal: options.signal }) : null;
+                    const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter, { signal }) : null;
                     let ids = candidates?.ids ?? null;
                     if (!coversFilter || candidates?.exact === false) {
                         const matches = new Set<string>();
@@ -687,25 +690,25 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                             filter,
                             ids: ids ? [...ids] : undefined,
                             withTickets: false,
-                            signal: options.signal,
+                            signal,
                         });
                         ids = matches;
                     }
-                    const page = await manager.orders.sortGroupedIds(ids, grouped, null, options.signal);
+                    const page = await manager.orders.sortGroupedIds(ids, grouped, null, signal);
                     bulk = { ids: page.ids, idOffset: 0 };
                 }
-                options.signal?.throwIfAborted();
+                signal.throwIfAborted();
                 const visited = await manager.streamOrdersWithPatchedTickets({ ...pageOptions, ...bulk });
                 bulk = { ids: bulk.ids, idOffset: bulk.idOffset + visited };
             } else if (indexFilter || grouped) {
                 // Find and sort the matching orders on their stored index values, so only the orders of this page get decoded
-                const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter, { signal: options?.signal }) : null;
+                const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter, { signal }) : null;
                 const ids = candidates?.ids ?? null;
                 const page = grouped
-                    ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null, options?.signal)
+                    ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null, signal)
                     : null;
-                const sortedIds = page?.ids ?? await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter, options?.signal);
-                options?.signal?.throwIfAborted();
+                const sortedIds = page?.ids ?? await manager.orders.sortIds(ids!, sortItem, indexKeyToResumeAfter, signal);
+                signal.throwIfAborted();
 
                 await manager.streamOrdersWithPatchedTickets({
                     ...pageOptions,

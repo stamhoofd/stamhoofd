@@ -5,7 +5,7 @@ import { onBeforeUnmount, ref } from 'vue';
 import type { WebshopManager } from '../../WebshopManager';
 import { isSyncAccessDenied, isSyncCancelled } from '../../repositories/syncProgress';
 
-export function useTicketAccess(manager: WebshopManager) {
+export function useTicketAccess(manager: WebshopManager, secret?: string) {
     const visible = ref(false);
     const pop = usePop();
     const signal = manager.syncSignal;
@@ -33,6 +33,14 @@ export function useTicketAccess(manager: WebshopManager) {
         }
         try {
             await manager.assertCachedOrderAccess(signal);
+            if (secret) {
+                const conflict = await manager.tickets.getScanConflict(secret, signal);
+                if (conflict && active && !signal.aborted) {
+                    new Toast(conflict.getHuman(), 'warning yellow').show();
+                    close();
+                    return false;
+                }
+            }
             return active && !signal.aborted;
         } catch (error) {
             if (active && !isSyncCancelled(signal, error)) {

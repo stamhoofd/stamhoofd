@@ -52,7 +52,7 @@ export class WebshopManager {
     private readonly context: SessionContext;
     private readonly webshopApiClient: WebshopApiClient;
     private static readonly orderDenials = new EventBus<string, void>();
-    private static readonly denialSource = crypto.randomUUID();
+    private static denialChannel?: BroadcastChannel | null;
     // A full disk can prevent recording a denial. Share the fallback across managers
     // of this webshop until a fresh check succeeds for the same user.
     private static readonly unsavedDenials = new Map<string, string>();
@@ -90,6 +90,10 @@ export class WebshopManager {
         this.context = context;
         this.preview = preview;
         this.orderAccessKey = context.user ? `orderAccessDenied:${context.user.id}` : undefined;
+
+        if (this.orderAccessKey && WebshopManager.denialChannel === undefined) {
+            WebshopManager.denialChannel = WebshopManager.openDenialChannel();
+        }
 
         const webshopId = preview.id;
         const database = new WebshopDatabase({ webshopId, userId: context.user?.id });
@@ -135,9 +139,21 @@ export class WebshopManager {
         return this.database.databaseName + ':' + this.orderAccessKey;
     }
 
-    private openDenialChannel() {
+    // A standalone scanner has no order view listening for changes. Keep one
+    // receiver per tab, independent of mounted views and without retaining managers.
+    private static openDenialChannel() {
         try {
-            return typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(this.denialKey);
+            if (typeof BroadcastChannel === 'undefined') {
+                return null;
+            }
+            const channel = new BroadcastChannel('webshop-order-access');
+            channel.onmessage = ({ data }: MessageEvent<{ key: string; token: string }>) => {
+                if (typeof data?.key === 'string' && typeof data.token === 'string') {
+                    WebshopManager.unsavedDenials.set(data.key, data.token);
+                    WebshopManager.notifyDenial(data.key);
+                }
+            };
+            return channel;
         } catch (error) {
             // Storage restrictions must not prevent local notification or persistence.
             void reportException({ error, boundary: 'browser.dashboard.webshop_order_access', logger });
@@ -145,27 +161,14 @@ export class WebshopManager {
         }
     }
 
+    private static notifyDenial(key: string) {
+        void WebshopManager.orderDenials.sendEvent(key, undefined).catch(error => reportException({ error, boundary: 'browser.dashboard.webshop_order_access', logger }));
+    }
+
     /** Open views must clear their data even if they never receive another update. */
     onOrderAccessDenied(listener: () => void) {
         WebshopManager.orderDenials.addListener(listener, this.denialKey, listener);
-        const channel = this.openDenialChannel();
-        if (channel) {
-            channel.onmessage = ({ data }: MessageEvent<{ source: string; token: string } | null>) => {
-                // This tab has already notified its views synchronously. A delayed
-                // echo must not reinstate a denial after access was verified.
-                if (data?.source === WebshopManager.denialSource) {
-                    return;
-                }
-                if (data?.token) {
-                    WebshopManager.unsavedDenials.set(this.denialKey, data.token);
-                }
-                listener();
-            };
-        }
-        return () => {
-            WebshopManager.orderDenials.removeListener(listener);
-            channel?.close();
-        };
+        return () => WebshopManager.orderDenials.removeListener(listener);
     }
 
     private readonly recordedDenials = new WeakSet<object>();
@@ -179,13 +182,11 @@ export class WebshopManager {
             }
             this.recordedDenials.add(error);
         }
-        void WebshopManager.orderDenials.sendEvent(this.denialKey, undefined).catch(error => reportException({ error, boundary: 'browser.dashboard.webshop_order_access', logger }));
+        WebshopManager.notifyDenial(this.denialKey);
         if (this.orderAccessKey) {
             const token = crypto.randomUUID();
             WebshopManager.unsavedDenials.set(this.denialKey, token);
-            const channel = this.openDenialChannel();
-            channel?.postMessage({ source: WebshopManager.denialSource, token });
-            channel?.close();
+            WebshopManager.denialChannel?.postMessage({ key: this.denialKey, token });
             try {
                 await this.settings.set(this.orderAccessKey, token);
                 if (WebshopManager.unsavedDenials.get(this.denialKey) === token) {
