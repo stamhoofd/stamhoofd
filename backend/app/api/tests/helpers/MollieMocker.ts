@@ -470,10 +470,11 @@ export class MollieMocker {
     // ---- Mandates ---------------------------------------------------------
 
     /**
-     * Register a (valid) mandate for a customer, simulating a saved card.
+     * Register a (valid) mandate for a customer, simulating a saved card (or bank account).
      */
     addMandate(options: {
         customerId: string;
+        method?: MollieMockMandate['method'];
         cardNumber?: string;
         cardLabel?: string;
         cardHolder?: string;
@@ -482,13 +483,20 @@ export class MollieMocker {
             id: this.createId('mdt'),
             customerId: options.customerId,
             status: 'valid',
-            method: 'creditcard',
-            details: {
-                cardHolder: options.cardHolder ?? 'John Doe',
-                cardNumber: options.cardNumber ?? '1234',
-                cardLabel: options.cardLabel ?? 'Visa',
-                cardExpiryDate: '2030-12-31',
-            },
+            method: options.method ?? 'creditcard',
+            details:
+                options.method === 'directdebit'
+                    ? {
+                          consumerName: 'John Doe',
+                          consumerAccount: 'BE71096123456769',
+                          consumerBic: 'GKCCBEBB',
+                      }
+                    : {
+                          cardHolder: options.cardHolder ?? 'John Doe',
+                          cardNumber: options.cardNumber ?? '1234',
+                          cardLabel: options.cardLabel ?? 'Visa',
+                          cardExpiryDate: '2030-12-31',
+                      },
             createdAt: new Date().toISOString(),
         };
         this.mandates.push(mandate);
@@ -1038,11 +1046,16 @@ export class MollieMocker {
             payment.mandateId = mandate.id;
         }
 
-        payment.details = {
-            cardHolder: 'John Doe',
-            cardNumber: options.cardNumber ?? '1234',
-            cardLabel: options.cardLabel ?? 'Visa',
-        };
+        const mandate = this.mandates.find((m) => m.id === payment.mandateId);
+        if (mandate?.method === 'directdebit') {
+            payment.details = mandate.details;
+        } else {
+            payment.details = {
+                cardHolder: 'John Doe',
+                cardNumber: options.cardNumber ?? '1234',
+                cardLabel: options.cardLabel ?? 'Visa',
+            };
+        }
 
         await this.#exchange(payment);
     }

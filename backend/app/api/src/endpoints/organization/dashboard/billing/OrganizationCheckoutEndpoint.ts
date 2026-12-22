@@ -326,6 +326,9 @@ export class OrganizationCheckoutEndpoint extends Endpoint<Params, Query, Body, 
             await pack.save();
         }
 
+        // Make sure the user sees the updated open amount right after paying
+        await BalanceItemService.flushCaches(sellingOrganization.id);
+
         const { payment, paymentUrl, paymentQRCode } = result;
 
         return new Response(
