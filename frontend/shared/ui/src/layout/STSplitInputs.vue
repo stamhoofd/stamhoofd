@@ -1,5 +1,5 @@
 <template>
-    <div class="split-inputs st-columns">
+    <div class="split-inputs st-split-inputs">
         <slot />
     </div>
 </template>

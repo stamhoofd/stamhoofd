@@ -1,11 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import STDropdown from '../inputs/STDropdown.vue';
 import STInput from '../inputs/STInput.vue';
-import STColumns from './STColumns.vue';
+import STSplitInputs from './STSplitInputs.vue';
 
 const meta = {
-    title: 'Layout/STColumns',
-    component: STColumns,
+    title: 'Layout/STSplitInputs',
+    component: STSplitInputs,
     tags: ['autodocs'],
     parameters: {
         layout: 'padded',
@@ -21,23 +21,23 @@ const meta = {
             },
         },
     },
-} satisfies Meta<typeof STColumns>;
+} satisfies Meta<typeof STSplitInputs>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
 // With all attributes of an input, the type of STInput is too complex for TypeScript to compare with the type of `components`
-const components: Record<string, any> = { STColumns, STInput, STDropdown };
+const components: Record<string, any> = { STSplitInputs, STInput, STDropdown };
 
 // The div around each field stands in for the room of a field with a label, until the input box lives in this package
 export const TwoColumns: Story = {
     render: () => ({
         components,
         template: `
-            <STColumns>
+            <STSplitInputs>
                 <div style="padding: 10px 0"><STInput model-value="Lotte" label="Voornaam" placeholder="Voornaam" /></div>
                 <div style="padding: 10px 0"><STInput model-value="Peeters" label="Achternaam" placeholder="Achternaam" /></div>
-            </STColumns>`,
+            </STSplitInputs>`,
     }),
 };
 
@@ -45,7 +45,7 @@ export const ThreeColumns: Story = {
     render: () => ({
         components,
         template: `
-            <STColumns>
+            <STSplitInputs>
                 <div style="padding: 10px 0"><STInput model-value="Kerkstraat 12" label="Straat en huisnummer" placeholder="Straat en huisnummer" /></div>
                 <div style="padding: 10px 0"><STInput model-value="9000" label="Postcode" placeholder="Postcode" inputmode="numeric" /></div>
                 <div style="padding: 10px 0">
@@ -54,7 +54,7 @@ export const ThreeColumns: Story = {
                         <option value="NL">Nederland</option>
                     </STDropdown>
                 </div>
-            </STColumns>`,
+            </STSplitInputs>`,
     }),
 };
 
