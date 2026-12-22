@@ -19,6 +19,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import { Request } from '@stamhoofd/common-networking';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { File, supportedFileTypes } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import { ref } from 'vue';
 
 import { useContext } from '../hooks/useContext.ts';
@@ -65,11 +66,19 @@ function changedFile(event: Event) {
     const file = target.files[0];
 
     if (file.size > props.maxSize) {
+        // Rounded down, so the message never states a limit above the real one
+        const megabytes = Math.floor(props.maxSize / 1024 / 1024 * 10) / 10;
         const error = new SimpleError({
             code: 'file_too_large',
-            message: $t('%yz'),
+            message: 'File too large',
+            human: $t('De bestandsgrootte is te groot. Het bestand mag maximaal {size} groot zijn.', {
+                size: Formatter.float(megabytes, { maximumFractionDigits: 1 }) + ' MB',
+            }),
         });
         Toast.fromError(error).setHide(null).show();
+
+        // Clear the selection, so choosing the same file again gives the message again
+        target.value = '';
         return;
     }
 
