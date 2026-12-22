@@ -335,13 +335,13 @@ const sortBy = ref(props.defaultSortColumn ?? columns.value.find(c => c.allowSor
 const sortDirection = ref(props.defaultSortDirection ?? SortItemDirection.ASC) as Ref<SortItemDirection>;
 
 const values = computed(() => props.tableObjectFetcher.objects);
-// A grouped reload invalidates positional ranges, but not the selected IDs.
+// Reloading rows invalidates positional ranges, but not the selected IDs.
 const groupSortKey = computed(() => {
     const column = preferences?.grouping.value?.column;
     return column?.group?.sortKey ?? column?.id;
 });
 watch([groupSortKey, () => preferences?.grouping.value?.direction, values], ([group], [previous]) => {
-    if (group !== undefined || previous !== undefined) {
+    if (supportsGrouping.value || group !== undefined || previous !== undefined) {
         selection.resetRange();
     }
 });

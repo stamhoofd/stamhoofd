@@ -534,7 +534,11 @@ export function useTableSelection<Value extends TableListable>(
         // The count can supply the original ticket matches before the first page is validated.
         exclusionPage ??= table.selectionVersionCheck;
         awaitingSelectionPage = false;
-        if (resolvedIds || !table.totalFilteredCount) {
+        if (resolvedIds || table.totalFilteredCount === null) {
+            return;
+        }
+        if (table.totalFilteredCount === 0) {
+            resolvedIds = new Set();
             return;
         }
         const cached = table.objectFetcher.getCachedSelectionIds?.(table.loadSignal);
@@ -724,7 +728,9 @@ export function useTableSelection<Value extends TableListable>(
                 invalidateQuery,
                 rememberSelection: (ids) => {
                     if (!markedRowsAreSelected.value && revision === selectionRevision && !staleExclusions.value) {
-                        resolvedIds = new Set(ids);
+                        // Keep known exclusions too. Rechecking a box can restore one of them
+                        // without extending the selection to orders added by a later sync.
+                        resolvedIds = new Set([...ids, ...customMarkedRows.map(row => row.id)]);
                     }
                 },
                 onStaleSelection: () => {
@@ -1165,7 +1171,7 @@ export function useTableSelection<Value extends TableListable>(
     function setInvisibleSelectionValue(value: Value, selected: boolean, range = false) {
         selectionRevision++;
         // Changing a visible checkbox must not cancel the pending check of hidden matches.
-        if (!countController.value) {
+        if (!countController.value && !selected) {
             resolvedIds = undefined;
         }
         pendingMenu?.abort();

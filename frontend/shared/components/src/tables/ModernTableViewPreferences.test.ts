@@ -348,6 +348,40 @@ test('keeps the Shift range when a different grouping field becomes available', 
     await expect.poll(() => rows().filter(row => row.querySelector('input')?.checked).map(row => row.textContent)).toEqual(['A', 'B', 'C']);
 });
 
+test.each([false, true])('keeps earlier exclusions after reversing ungrouped rows during a Shift range (columns: %s)', async (columns) => {
+    if (columns) {
+        await Storage.keyValue.setItem(modeKey, JSON.stringify('columns'));
+    }
+    const items = ['A', 'B', 'C', 'D', 'E'].map(id => ({ id }));
+    const handler = vi.fn();
+    const action = new InMemoryTableAction<Item>({ name: 'Wijzigen', needsSelection: true, handler });
+    const { tableObjectFetcher: table, column, present } = await useTable(true, { enabled: true, items, actions: [action] });
+    const more = page.getByTestId('more-button');
+    await more.click();
+    const all = present.mock.calls.at(-1)![0].components[0].properties;
+    await all.actions.find((item: TableAction<Item>) => item.name === $t('%eH')).handle(all.selection);
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid=table-row]')].filter(row => row.checkVisibility());
+    const selected = () => rows().filter(row => row.querySelector('input')?.checked).map(row => row.textContent?.trim());
+    const shiftClick = (index: number) => {
+        rows()[index].querySelector(columns ? '.columns' : 'button')!.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+    };
+    await expect.poll(selected).toEqual(['A', 'B', 'C', 'D', 'E']);
+    rows()[3].querySelector('input')!.click();
+    rows()[0].querySelector('input')!.click();
+    shiftClick(1);
+    await expect.poll(selected).toEqual(['C', 'E']);
+    const sorting = all.actions.find((item: TableAction<Item>) => item.name === $t('%129')).childMenu.properties;
+    sorting.setSort(column, SortItemDirection.DESC);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['E', 'D', 'C', 'B', 'A']);
+    await expect.poll(selected).toEqual(['E', 'C']);
+    shiftClick(0);
+    await expect.poll(selected).toEqual(['C']);
+    await more.click();
+    const menu = present.mock.calls.at(-1)![0].components[0].properties;
+    await action.handle(menu.selection);
+    expect(handler.mock.calls[0][0]).toEqual([items[2]]);
+});
+
 test('starts a new Shift range after reversing groups and keeps the selected IDs', async () => {
     const items = ['A', 'B', 'C', 'D', 'E'].map(id => ({ id }));
     const { extra } = await useTable(true, { enabled: true, items });
