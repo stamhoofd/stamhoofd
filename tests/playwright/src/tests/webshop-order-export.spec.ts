@@ -193,7 +193,7 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
 
         // The export settings view is shown, with a tab per sheet
         const exportView = adminPage.getByTestId('save-view');
-        await expect(exportView.getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
+        await expect(exportView.getByRole('main').getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
         await expect(exportView.getByRole('tab', { name: 'Artikel per lijn' })).toBeVisible();
         await expect(exportView.getByRole('tab', { name: 'Bestelling per lijn' })).toBeVisible();
         await expect(exportView.getByRole('tab', { name: 'Totalen' })).toBeVisible();
@@ -271,7 +271,7 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         // Export again, but exclude the 'Artikel per lijn' sheet and the last name column
         await table.toggleSelectAllRows();
         await table.clickAction('Exporteer naar Excel');
-        await expect(exportView.getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
+        await expect(exportView.getByRole('main').getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
 
         // Deselect all columns of the first sheet ('Artikel per lijn' is selected by default)
         await deselectAllColumns(exportView);
@@ -437,7 +437,7 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
         await table.clickAction('Exporteer naar Excel');
 
         const exportView = adminPage.getByTestId('save-view');
-        await expect(exportView.getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
+        await expect(exportView.getByRole('main').getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
         await expect(exportView.getByRole('tab', { name: 'Tickets' })).toBeVisible();
 
         await adminContext.close();

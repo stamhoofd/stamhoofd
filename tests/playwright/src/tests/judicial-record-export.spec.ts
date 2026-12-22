@@ -222,7 +222,7 @@ test.describe('Judicial record status export @judicial-record-export', () => {
         await new TableHelper(page).clickActions(['Exporteren naar', 'Excel...']);
 
         const exportView = page.getByTestId('save-view');
-        await expect(exportView.getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
+        await expect(exportView.getByRole('main').getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
 
         await selectJudicialRecordColumn(exportView);
 
@@ -242,7 +242,7 @@ test.describe('Judicial record status export @judicial-record-export', () => {
         await new TableHelper(page).clickActions(['Exporteren naar', 'PDF...']);
 
         const exportView = page.getByTestId('save-view');
-        await expect(exportView.getByRole('heading', { name: 'Exporteren naar PDF' })).toBeVisible();
+        await expect(exportView.getByRole('main').getByRole('heading', { name: 'Exporteren naar PDF' })).toBeVisible();
 
         await selectJudicialRecordColumn(exportView);
 
@@ -263,7 +263,7 @@ test.describe('Judicial record status export @judicial-record-export', () => {
         await new TableHelper(page).clickActions(['Exporteren naar', 'Excel...']);
 
         const exportView = page.getByTestId('save-view');
-        await expect(exportView.getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
+        await expect(exportView.getByRole('main').getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
 
         await selectJudicialRecordColumn(exportView);
 
