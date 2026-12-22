@@ -118,9 +118,10 @@ starts a new trace. `BEGIN`, `COMMIT` and `ROLLBACK` are spans too.
 
 `db.query.text` holds the query with its placeholders, never the bound values.
 String literals in the query are replaced by `?`, because raw queries can contain
-values. Numbers stay readable, so pass sensitive numbers as a parameter. Lists of
-five or more placeholders are shortened and text stops after 10,000 characters.
-Spans also contain failure categories, but no connection details or error text.
+values. JSON paths such as `"$.name"` and numbers stay readable, so pass sensitive
+numbers as a parameter. Lists of five or more placeholders are shortened and text
+stops after 10,000 characters. A failed query has the MySQL error code as
+`error.type`. Connection details and error messages are left out.
 Queries from the SQL builder include all their physical table names.
 
 Waiting for a pool connection has no span. When the application enables metrics,

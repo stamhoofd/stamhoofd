@@ -74,6 +74,7 @@ Use `@instrument` when a span covers a whole method and `withSpan` for a block w
 The [local `stam dev` waterfall](../shared/cli/README.md#development-logs-and-status)
 shows request duration and the time spent on each query, named after its operation
 and table (`SELECT payments`). Use `--trace-detail full` to see all captured spans.
+It doesn't show the query text, which is only on exported spans.
 
 A slow-query warning emitted inside an active span can carry its trace and span IDs, so someone investigating the warning can find the surrounding request. Emit the warning and record metrics even when the trace isn’t sampled.
 

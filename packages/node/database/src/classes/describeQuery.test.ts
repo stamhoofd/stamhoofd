@@ -6,10 +6,13 @@ it.each([
     ['INSERT INTO `payments` SET ?', 'INSERT', 'payments'],
     ['INSERT IGNORE INTO payments (id) VALUES (?)', 'INSERT', 'payments'],
     ['UPDATE `payments` SET ? WHERE `id` = ?', 'UPDATE', 'payments'],
+    ['UPDATE LOW_PRIORITY `payments` SET ?', 'UPDATE', 'payments'],
     ['DELETE FROM `payments` WHERE `id` = ?', 'DELETE', 'payments'],
     ['select 1 from (select id from payments) a', 'SELECT', 'payments'],
     ['CREATE TABLE IF NOT EXISTS `payments` (`id` int)', 'CREATE', 'payments'],
     ['SELECT * FROM `statistics`.`payments`', 'SELECT', 'statistics.payments'],
+    ['EXPLAIN SELECT * FROM `payments`', 'EXPLAIN', 'payments'],
+    ['(SELECT `id` FROM `payments`) UNION (SELECT 1)', undefined, 'payments'],
     ['SELECT 1', 'SELECT', undefined],
 ])('finds the operation and table of %s', (sql, verb, table) => {
     expect(describeQuery(sql)).toEqual({ text: sql, verb, table });

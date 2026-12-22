@@ -36,6 +36,13 @@ type SelectOptions = {
 type TraceTables = () => readonly string[];
 type QueryOperation = 'select' | 'insert' | 'update' | 'delete' | 'statement';
 
+/** A MySQL or network error code, such as ER_LOCK_DEADLOCK. Unlike the message, it never contains values. */
+function errorCode(error: unknown): string | undefined {
+    if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
+        return /^[A-Z][A-Z0-9_]{1,63}$/.test(error.code) ? error.code : undefined;
+    }
+}
+
 export type PoolOptions = {
     debug?: boolean;
     host?: string;
@@ -237,6 +244,7 @@ export class DatabaseInstance {
         } catch (error) {
             outcome = 'error';
             if (error instanceof Error) {
+                // Point to the caller instead of mysql2, see traceOperation
                 Error.captureStackTrace(error);
             }
             throw error;
@@ -488,7 +496,7 @@ export class DatabaseInstance {
                         return await run();
                     } catch (error) {
                         outcome = 'error';
-                        span.setAttribute('error.type', 'execution');
+                        span.setAttribute('error.type', errorCode(error) ?? 'execution');
                         span.setStatus({ code: SpanStatusCode.ERROR });
                         throw error;
                     } finally {
@@ -522,8 +530,9 @@ export class DatabaseInstance {
             span.setAttribute('stamhoofd.db.tables', [...tables]);
         }
 
-        const name = operation === 'statement' ? verb : operation.toUpperCase();
-        span.updateName([name, tables[0] ?? table].filter(Boolean).join(' ') || 'STATEMENT');
+        // Not every query matches its method: SHOW and EXPLAIN also run through select()
+        const name = verb ?? operation.toUpperCase();
+        span.updateName([name, tables[0] ?? table].filter(Boolean).join(' '));
     }
 
     /**

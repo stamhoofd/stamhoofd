@@ -9,8 +9,9 @@ const quotedOrComment =
 const jsonPath = /^(['"])\$(?:[.[][\w.[\]*-]*)?\1$/;
 
 const identifier = '(?:`[^`]+`|[\\w$]+)';
+/** A best guess for queries without structured table names: EXTRACT(YEAR FROM x) also matches. */
 const firstTable = new RegExp(
-    `\\b(?:FROM|INTO|UPDATE|TABLE)\\s+(?:IGNORE\\s+|IF\\s+(?:NOT\\s+)?EXISTS\\s+)?(${identifier}(?:\\.${identifier})?)`,
+    `\\b(?:FROM|INTO|UPDATE|TABLE)\\s+(?:(?:IGNORE|LOW_PRIORITY|TABLE)\\s+|IF\\s+(?:NOT\\s+)?EXISTS\\s+)?(${identifier}(?:\\.${identifier})?)`,
     'i',
 );
 

@@ -156,3 +156,38 @@ it('names transaction control calls', async () => {
         'caller',
     ]);
 });
+
+it('names queries after what they do, not after the method that runs them', async () => {
+    await Database.select("SHOW VARIABLES LIKE 'read_only'");
+    await Database.select('(SELECT 1 AS a) UNION (SELECT 2 AS a)');
+    expect(exporter.getFinishedSpans().map((span) => span.name)).toEqual(['SHOW', 'SELECT']);
+});
+
+it('runs the query when describing it fails', async () => {
+    const traceTables = () => {
+        throw new Error('metadata failure');
+    };
+    const [rows] = await Database.select('SELECT 1 AS a', [], { nestTables: false, traceTables });
+    expect(rows).toEqual([{ a: 1 }]);
+    expect(exporter.getFinishedSpans()).toMatchObject([
+        { name: 'SELECT', status: { code: SpanStatusCode.UNSET } },
+    ]);
+});
+
+it('records the error code and the query text of a failed query, without its message', async () => {
+    await expect(
+        Database.select('SELECT * FROM `missing_table` WHERE `id` = ?', ['private-value']),
+    ).rejects.toMatchObject({ code: 'ER_NO_SUCH_TABLE' });
+    expect(exporter.getFinishedSpans()).toMatchObject([
+        {
+            name: 'SELECT missing_table',
+            attributes: {
+                'db.query.text': 'SELECT * FROM `missing_table` WHERE `id` = ?',
+                'error.type': 'ER_NO_SUCH_TABLE',
+            },
+            status: { code: SpanStatusCode.ERROR },
+            events: [],
+        },
+    ]);
+    expect(exporter.getFinishedSpans()[0].status.message).toBeUndefined();
+});
