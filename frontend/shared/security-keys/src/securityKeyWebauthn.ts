@@ -1,4 +1,5 @@
 import { SimpleError } from '@stamhoofd/common-errors';
+import { decodeBase64Url } from '@stamhoofd/encryption';
 import { getPasskeyDomain, getPasskeyUnavailableReason } from '@stamhoofd/frontend-application/passkeyAvailability.ts';
 
 /**
@@ -72,6 +73,18 @@ export function assertCanUseSecurityKeys(wrongDomainMessage: (domain: string) =>
             human: wrongDomainMessage(getPasskeyDomain()),
         });
     }
+}
+
+/**
+ * The input of the PRF extension that asks the output of any of `keys` in one touch.
+ *
+ * Asks with `eval` whenever the keys share their salt, as all new keys do: see PRF_SALT.
+ */
+export function getPrfInput(keys: { credentialId: string; prfSalt: string }[]) {
+    if (new Set(keys.map(key => key.prfSalt)).size === 1) {
+        return { eval: { first: decodeBase64Url(keys[0].prfSalt) } };
+    }
+    return { evalByCredential: Object.fromEntries(keys.map(key => [key.credentialId, { first: decodeBase64Url(key.prfSalt) }])) };
 }
 
 function isByteArray(value: unknown): value is number[] {
