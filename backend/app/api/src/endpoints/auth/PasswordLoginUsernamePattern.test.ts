@@ -1,17 +1,17 @@
 import { Database } from '@stamhoofd/node-database';
 
-import { PASSWORD_LOGIN_USERNAME_PATTERN } from './CreateTokenEndpoint.js';
+import { USER_EMAIL_PATTERN } from '../../helpers/UserEmailPattern.js';
 
 /**
  * The password login limiter is keyed on the lowercased username. That is only safe when MySQL
  * never matches two usernames that differ after lowercasing to the same users.email value.
  */
-describe('PASSWORD_LOGIN_USERNAME_PATTERN', () => {
+describe('USER_EMAIL_PATTERN', () => {
     // Every single character the pattern accepts
     const characters: string[] = [];
     for (let code = 0; code <= 0x10ffff; code++) {
         const character = String.fromCodePoint(code);
-        if (PASSWORD_LOGIN_USERNAME_PATTERN.test(character)) {
+        if (USER_EMAIL_PATTERN.test(character)) {
             characters.push(character);
         }
     }
@@ -44,7 +44,7 @@ describe('PASSWORD_LOGIN_USERNAME_PATTERN', () => {
         expect(characters).toHaveLength(94);
         expect(characters[0]).toBe('!');
         expect(characters.at(-1)).toBe('~');
-        expect(PASSWORD_LOGIN_USERNAME_PATTERN.test('a'.repeat(255))).toBe(true);
+        expect(USER_EMAIL_PATTERN.test('a'.repeat(255))).toBe(true);
 
         for (const username of [
             '',
@@ -58,7 +58,7 @@ describe('PASSWORD_LOGIN_USERNAME_PATTERN', () => {
             '😀',
             'a'.repeat(256),
         ]) {
-            expect(PASSWORD_LOGIN_USERNAME_PATTERN.test(username)).toBe(false);
+            expect(USER_EMAIL_PATTERN.test(username)).toBe(false);
         }
     });
 

@@ -33,6 +33,7 @@ import {
 import { Context } from '../../helpers/Context.js';
 import { RecoveryCodeHelper } from '../../helpers/RecoveryCodeHelper.js';
 import { TOTPHelper } from '../../helpers/TOTPHelper.js';
+import { USER_EMAIL_PATTERN } from '../../helpers/UserEmailPattern.js';
 import { mfaVerificationRateLimiter, TwoFactorHelper } from '../../helpers/TwoFactorHelper.js';
 import { WebauthnHelper } from '../../helpers/WebauthnHelper.js';
 import { SessionService } from '../../services/SessionService.js';
@@ -76,7 +77,7 @@ export const passwordLoginIPLimiter = new RateLimiter({
  * Keyed on the lowercased username, never on the account or the organization: a limit that
  * only hits existing accounts would tell an attacker which addresses have one, and a budget per
  * organization would multiply the guesses against an account that can sign in on every
- * organization. See {@link PASSWORD_LOGIN_USERNAME_PATTERN} for why lowercasing is enough.
+ * organization. See {@link USER_EMAIL_PATTERN} for why lowercasing is enough.
  */
 export const passwordLoginUsernameLimiter = new RateLimiter({
     limits: [
@@ -94,18 +95,6 @@ export const passwordLoginUsernameLimiter = new RateLimiter({
         },
     ],
 });
-
-/**
- * Printable ASCII without spaces, the only usernames password login accepts. At most 255
- * characters, the size of users.email, because the username is kept as a key in memory.
- *
- * users.email is compared case and accent insensitively, so MySQL finds the same account for
- * many spellings (accents, ignored characters, trailing spaces), and each spelling would get its
- * own budget in {@link passwordLoginUsernameLimiter}. Within these characters MySQL only treats
- * upper and lower case as equal, so the lowercased username is a safe key. Do not widen this
- * without the test that checks it against MySQL.
- */
-export const PASSWORD_LOGIN_USERNAME_PATTERN = /^[\x21-\x7E]{1,255}$/;
 
 /**
  * The amount of password checks that are running per account key.
@@ -189,7 +178,7 @@ export class CreateTokenEndpoint extends Endpoint<Params, Query, Body, ResponseB
                 };
 
                 if (
-                    !PASSWORD_LOGIN_USERNAME_PATTERN.test(request.body.username) ||
+                    !USER_EMAIL_PATTERN.test(request.body.username) ||
                     !request.body.username.includes('@')
                 ) {
                     // Same answer as a wrong password, whether or not MySQL would have found

@@ -23,6 +23,7 @@ import {
 import crypto from 'crypto';
 import { generators, Issuer } from 'openid-client';
 import { Context } from '../helpers/Context.js';
+import { USER_EMAIL_PATTERN } from '../helpers/UserEmailPattern.js';
 
 import type { ObjectWithHeaders } from '../helpers/CookieHelper.js';
 import { CookieHelper } from '../helpers/CookieHelper.js';
@@ -718,6 +719,19 @@ export class SSOServiceWithSession {
 
             this.service.validateEmail(claims.email);
 
+            // The database compares email addresses without accents, so 'jöhn@…' would find
+            // the account of 'john@…'.
+            if (!USER_EMAIL_PATTERN.test(claims.email)) {
+                throw new SimpleError({
+                    code: 'invalid_user',
+                    message: 'Email address contains unsupported characters',
+                    human: $t(
+                        'Het e-mailadres van je account bevat tekens die niet ondersteund worden',
+                    ),
+                    statusCode: 400,
+                });
+            }
+
             // Some providers send the boolean claim as a string.
             const emailVerified = claims.email_verified as boolean | string | undefined;
 
@@ -760,6 +774,17 @@ export class SSOServiceWithSession {
                     code: 'invalid_user',
                     message: 'User does not belong to this identity provider scope',
                     human: $t('%Zy9'),
+                    statusCode: 403,
+                });
+            }
+            if (user && user.email.toLowerCase() !== claims.email.toLowerCase()) {
+                // Second check: only capitals may differ between the claim and the account.
+                throw new SimpleError({
+                    code: 'invalid_user',
+                    message: 'Email address does not match the account',
+                    human: $t(
+                        'Er bestaat al een account met een e-mailadres dat te sterk op het jouwe lijkt. Neem contact met ons op om dit op te lossen.',
+                    ),
                     statusCode: 403,
                 });
             }

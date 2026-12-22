@@ -1147,6 +1147,45 @@ describe('cleanData', () => {
         });
     });
 
+    /**
+     * The address of an adult becomes an account. The database compares account addresses
+     * without accents, so an unchecked address would be linked to the account of someone else.
+     */
+    test.each([
+        ['an adult', new Date('1990-01-01T12:00:00.000Z')],
+        ['a child', new Date(Date.now() - 1000 * 60 * 60 * 24 * 365 * 10)],
+    ])('removes an invalid email address of %s', (_, birthDay) => {
+        for (const email of ['jöhn@example.com', 'john@exämple.com', 'no-address']) {
+            const details = MemberDetails.create({ firstName: 'Jan', birthDay, email });
+            details.cleanData();
+
+            expect(details.email).toBe(null);
+        }
+    });
+
+    test('lowercases and trims the email address of an adult', () => {
+        const details = MemberDetails.create({
+            firstName: 'Jan',
+            birthDay: new Date('1990-01-01T12:00:00.000Z'),
+            email: ' John@Example.com ',
+        });
+        details.cleanData();
+
+        expect(details.email).toBe('john@example.com');
+    });
+
+    test('keeps the email address of an adult that a parent also has', () => {
+        const details = MemberDetails.create({
+            firstName: 'Jan',
+            birthDay: new Date('1990-01-01T12:00:00.000Z'),
+            email: 'shared@example.com',
+            parents: [Parent.create({ firstName: 'An', email: 'shared@example.com' })],
+        });
+        details.cleanData();
+
+        expect(details.email).toBe('shared@example.com');
+    });
+
     test('removes a volgjaar that equals the birth year in Brussels', () => {
         inTimezone('UTC', () => {
             const details = MemberDetails.create({

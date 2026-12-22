@@ -66,6 +66,18 @@ async function callback(service: SSOService, user: User, claims: Record<string, 
     return new URL(response.headers.location as string);
 }
 
+/** Creates a platform-scoped SSO service with the platform provider enabled. */
+async function createService() {
+    const platform = await Platform.getForEditing();
+    platform.serverConfig.ssoConfiguration = OpenIDClientConfiguration.create({
+        issuer: 'https://platform-idp.example',
+        clientId: 'platform-client',
+        clientSecret: 'platform-secret',
+    });
+    platform.config.loginMethods.set(LoginMethod.SSO, LoginMethodConfig.create({}));
+    return new SSOService({ provider: LoginProviderType.SSO, platform });
+}
+
 /**
  * Exercises account authorization after OIDC verification: an organization issuer
  * may authenticate its own users, but its claims must not select a global account.
@@ -179,18 +191,6 @@ describe('SSO callback email verification', () => {
         SSOService.sessionStorage.clear();
         vi.restoreAllMocks();
     });
-
-    /** Creates a platform-scoped SSO service with the platform provider enabled. */
-    async function createService() {
-        const platform = await Platform.getForEditing();
-        platform.serverConfig.ssoConfiguration = OpenIDClientConfiguration.create({
-            issuer: 'https://platform-idp.example',
-            clientId: 'platform-client',
-            clientSecret: 'platform-secret',
-        });
-        platform.config.loginMethods.set(LoginMethod.SSO, LoginMethodConfig.create({}));
-        return new SSOService({ provider: LoginProviderType.SSO, platform });
-    }
 
     /**
      * An account that exists for its email address only: no password, no linked identity
@@ -347,5 +347,113 @@ describe('SSO callback for accounts with a password', () => {
         expect(await Token.where({ userId: user.id })).toHaveLength(0);
         const after = await User.getByID(user.id);
         expect(after?.meta?.loginProviderIds.has(LoginProviderType.SSO) ?? false).toBe(false);
+    });
+});
+
+/**
+ * The database compares email addresses without accents, so `jöhn@…` finds the account of
+ * `john@…`. Those are different mailboxes: the provider vouches for the first one only.
+ */
+describe('SSO callback email comparison', () => {
+    beforeEach(() => {
+        TestUtils.setEnvironment('userMode', 'platform');
+    });
+
+    afterEach(() => {
+        SSOService.sessionStorage.clear();
+        vi.restoreAllMocks();
+    });
+
+    it.each([
+        [
+            'an accent in the name',
+            'jöhn.accent@sso-compare.example',
+            'john.accent@sso-compare.example',
+        ],
+        [
+            'an accent in the domain',
+            'john.domain@sso-cömpare.example',
+            'john.domain@sso-compare.example',
+        ],
+        [
+            'a full-width letter',
+            'ｊohn.width@sso-compare.example',
+            'john.width@sso-compare.example',
+        ],
+    ])('does not authenticate another account for %s', async (_, claimed, existing) => {
+        const service = await createService();
+        const user = await new UserFactory({
+            email: existing,
+            password: null,
+            verified: false,
+        }).create();
+
+        const redirect = await callback(service, user, { email: claimed });
+
+        expect(redirect.searchParams.has('oid_rt')).toBe(false);
+        expect(redirect.searchParams.get('error')).toContain('niet ondersteund');
+        expect(await Token.where({ userId: user.id })).toHaveLength(0);
+        const after = await User.getByID(user.id);
+        expect(after?.verified).toBe(false);
+        expect(after?.meta?.loginProviderIds.has(LoginProviderType.SSO) ?? false).toBe(false);
+    });
+
+    /**
+     * Such an account would be found later by everything that looks up the address without
+     * the accent, for example when that address is added to a member.
+     */
+    it('does not create an account for an address with an accent', async () => {
+        const service = await createService();
+        const identity = await new UserFactory({ password: null }).create();
+
+        const redirect = await callback(service, identity, {
+            email: 'jöhn.new@sso-compare.example',
+        });
+
+        expect(redirect.searchParams.has('oid_rt')).toBe(false);
+        expect(redirect.searchParams.get('error')).toContain('niet ondersteund');
+        expect(await User.getForRegister(null, 'john.new@sso-compare.example')).toBeUndefined();
+    });
+
+    /**
+     * The second check. A stored address with an accent is found for the claim without it,
+     * and the claim itself is a normal address.
+     */
+    it('does not authenticate an account whose stored address has an accent', async () => {
+        const service = await createService();
+        const user = await new UserFactory({
+            email: 'jöhn.stored@sso-compare.example',
+            password: null,
+            verified: false,
+        }).create();
+
+        const redirect = await callback(service, user, {
+            email: 'john.stored@sso-compare.example',
+        });
+
+        expect(redirect.searchParams.has('oid_rt')).toBe(false);
+        expect(redirect.searchParams.get('error')).toContain('te sterk op het jouwe lijkt');
+        expect(await Token.where({ userId: user.id })).toHaveLength(0);
+        const after = await User.getByID(user.id);
+        expect(after?.verified).toBe(false);
+        expect(after?.meta?.loginProviderIds.has(LoginProviderType.SSO) ?? false).toBe(false);
+    });
+
+    /** Guards against a fix that rejects every address that is not written identically. */
+    it('still authenticates an account when only the capitals differ', async () => {
+        const service = await createService();
+        const user = await new UserFactory({
+            email: 'john.capitals@sso-compare.example',
+            password: null,
+            verified: false,
+        }).create();
+
+        const redirect = await callback(service, user, {
+            email: 'John.Capitals@SSO-Compare.example',
+        });
+
+        expect(redirect.searchParams.has('error')).toBe(false);
+        expect(redirect.searchParams.has('oid_rt')).toBe(true);
+        expect(await Token.where({ userId: user.id })).toHaveLength(1);
     });
 });

@@ -331,18 +331,19 @@ export class MemberDetails extends AutoEncoder {
 
         // Remove email address on member if it was set on a parent too
         if (this.email !== null) {
-            if (this.calculatedParentsHaveAccess) {
-                this.email = this.email.toLowerCase().trim();
+            const parentsHaveAccess = this.calculatedParentsHaveAccess;
+            this.email = this.email.toLowerCase().trim();
 
+            if (parentsHaveAccess) {
                 for (const parent of this.parents) {
                     if (parent.hasEmail(this.email)) {
                         this.email = null;
                         break;
                     }
                 }
-                if (!this.email || !DataValidator.isEmailValid(this.email)) {
-                    this.email = null;
-                }
+            }
+            if (!this.email || !DataValidator.isEmailValid(this.email)) {
+                this.email = null;
             }
         }
 
