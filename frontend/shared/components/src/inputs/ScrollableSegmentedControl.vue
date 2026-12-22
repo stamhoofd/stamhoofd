@@ -16,6 +16,8 @@ import STTabs from '@stamhoofd/ui/navigation/STTabs.vue';
  * @deprecated Use `@stamhoofd/ui/navigation/STTabs.vue` in new views. This wrapper adds the margins that legacy views
  * rely on: STTabs has no vertical margin.
  */
+defineOptions({ name: 'ScrollableSegmentedControl' });
+
 withDefaults(
     defineProps<{ items: T[]; labels?: string[] | null; icons?: (string | null)[] | null }>(),
     { labels: null, icons: null },

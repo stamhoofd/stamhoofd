@@ -92,7 +92,7 @@ export const Suffix: Story = {
     }),
 };
 
-/** The right slot stays at the end of the bar. */
+/** The right slot sits at the end of the bar and scrolls along with the tabs. */
 export const Right: Story = {
     args: { items: ['Scouts Demo', 'Activiteiten'], modelValue: 'Scouts Demo' },
     render: args => ({

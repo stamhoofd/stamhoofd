@@ -35,6 +35,11 @@ test('keeps the legacy class, margins, slots and selection around STTabs', async
     expect(all.element().querySelector('.test-suffix')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Toevoegen' }).query()).not.toBeNull();
 
+    const navigationBar = render(() => h('div', { class: 'st-navigation-bar' }, [
+        h(ScrollableSegmentedControl<string>, { items: ['Overzicht'], modelValue: 'Overzicht' }),
+    ]));
+    expect(getComputedStyle(navigationBar.container.querySelector('.scrollable-segmented-control')!).marginTop).toBe('-5px');
+
     await all.click();
     expect(selection.value).toBe(null);
     expect(all.element().getAttribute('aria-selected')).toBe('true');

@@ -20,7 +20,7 @@
                 @keydown="onKeydown($event, index)"
             >
                 <STIcon v-if="icons?.[index]" :name="icons[index]!" size="small" />
-                <span>{{ names[index] }}</span>
+                <span class="text">{{ names[index] }}</span>
                 <slot name="suffix" :item="item" :index="index" />
             </button>
         </div>
@@ -59,7 +59,7 @@ const props = withDefaults(defineProps<{
 defineSlots<{
     /** Shown after the text inside a tab, such as an STIcon that marks a tab without content. */
     suffix?: (props: { item: T; index: number }) => unknown;
-    /** Stays at the end of the bar, after the tabs. For an action such as an icon STButton that adds a tab. */
+    /** At the end of the bar, after the tabs, and scrolls along with them. For an action such as an icon STButton that adds a tab. */
     right?: () => unknown;
 }>();
 
@@ -82,7 +82,10 @@ const indicator = ref<{ x: number; width: number } | null>(null);
 
 function updateIndicator() {
     const tab = getTab(selectedIndex.value);
-    indicator.value = tab && tab.offsetWidth ? { x: tab.offsetLeft, width: tab.offsetWidth } : null;
+    const next = tab && tab.offsetWidth ? { x: tab.offsetLeft, width: tab.offsetWidth } : null;
+    if (next?.x !== indicator.value?.x || next?.width !== indicator.value?.width) {
+        indicator.value = next;
+    }
 }
 
 onMounted(updateIndicator);
@@ -131,6 +134,10 @@ function selectItem(index: number) {
 }
 
 function onKeydown(event: KeyboardEvent, index: number) {
+    // Leave shortcuts such as Alt + arrow left (back) to the browser
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+        return;
+    }
     const count = props.items.length;
     let next: number;
     switch (event.key) {
@@ -253,7 +260,7 @@ $gap: 30px;
         font-size: 13px;
     }
 
-    > span {
+    > .text {
         overflow: hidden;
         text-overflow: ellipsis;
     }

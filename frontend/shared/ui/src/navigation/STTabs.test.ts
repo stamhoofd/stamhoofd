@@ -73,8 +73,11 @@ test('has one tab stop and selects with the arrow keys, Home and End', async () 
     expect(selection.value).toBe('Maand');
     expect(document.activeElement).toBe(tabs[2]);
 
-    // The arrow keys up and down keep scrolling the page
+    // The arrow keys up and down keep scrolling the page, and shortcuts stay with the browser
     await userEvent.keyboard('{ArrowDown}');
+    expect(selection.value).toBe('Maand');
+    await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+    await userEvent.keyboard('{Shift>}{ArrowLeft}{/Shift}');
     expect(selection.value).toBe('Maand');
 });
 
@@ -102,6 +105,20 @@ test('keeps the indicator below the selected tab', async () => {
     // The indicator slides to its new place
     await expect.poll(() => indicator().left).toBeCloseTo(tab('Een langere week').left, 0);
     await expect.poll(() => indicator().width).toBeCloseTo(tab('Een langere week').width, 0);
+});
+
+test('moves the indicator when the text of a tab changes', async () => {
+    const labels = ref(['Dag', 'Week']);
+    const screen = render(() => h(STTabs<number>, { items: [1, 2], labels: labels.value, modelValue: 2, label: 'Periode' }));
+    await settled();
+    expect(screen.getByRole('tablist', { name: 'Periode' }).query()).not.toBeNull();
+    const indicator = () => screen.container.querySelector('.indicator')!.getBoundingClientRect();
+    const left = indicator().left;
+
+    labels.value = ['Een veel langere dag', 'Week'];
+    const tab = screen.getByRole('tab', { name: 'Week' }).element();
+    await expect.poll(() => indicator().left).toBeGreaterThan(left + 50);
+    await expect.poll(() => Math.abs(indicator().left - tab.getBoundingClientRect().left)).toBeLessThan(1);
 });
 
 test('scrolls a selected tab outside the visible part into view', async () => {
