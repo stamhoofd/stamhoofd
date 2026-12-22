@@ -416,7 +416,7 @@ function onViewerError(error: Error) {
 /** What the comment sheet asks for, for the outcome where the comment is the decision. */
 function getCommentPrompt(): { description: string; placeholder: string; missing: string } {
     return {
-        description: $t('%aEL', { member: memberName }),
+        description: $t('Schrijf op wat er mis is. {member} krijgt meteen een e-mail met deze opmerking. Ook beheerders die de status mogen zien, kunnen ze lezen.', { member: memberName }),
         placeholder: $t('%aE2'),
         missing: $t('%aAm'),
     };

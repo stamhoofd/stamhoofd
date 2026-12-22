@@ -11,6 +11,10 @@
                 {{ description }}
             </p>
 
+            <p v-if="status === JudicialRecordStatus.UnderReview && !onBehalfOfMember" class="style-description-small" data-testid="judicial-record-success-next">
+                {{ $t('Je krijgt een e-mail als er iets niet in orde is. Je kan de status altijd bekijken bij je gegevens.') }}
+            </p>
+
             <button class="button primary full judicial-record-success-close" type="button" data-testid="judicial-record-close" @click="close">
                 <span>{{ $t('%9b') }}</span>
                 <span class="icon arrow-right" />

@@ -15,8 +15,7 @@ type ResponseBody = JudicialRecordReviewView;
  * A member's current record as a reviewer sees it: what was decided, by whom, and what they wrote down.
  *
  * Apart from the member blob because of that last part. The blob is read by the member about themselves, and
- * the reviewer's name, email and comment are not theirs to read - a rejection is discussed with them, not
- * handed to them as a line of internal text.
+ * the reviewer's name and email are not theirs to read. They do get the comment of a rejection.
  */
 export class GetMemberJudicialRecordReviewEndpoint extends Endpoint<
     Params,

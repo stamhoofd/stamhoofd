@@ -1,4 +1,4 @@
-import { EmailRecipient } from '@stamhoofd/models';
+import { EmailRecipient, JudicialRecord } from '@stamhoofd/models';
 import type { SQLExpression } from '@stamhoofd/node-sql';
 import { SQL, SQLMax, SQLSubQuery, SQLWhereSign } from '@stamhoofd/node-sql';
 import { EmailTemplateType } from '@stamhoofd/structures';
@@ -38,5 +38,14 @@ export function judicialRecordEmailedAtExpression(): SQLExpression {
             .where(column('memberId'), SQL.column('members', 'id'))
             .where(column('emailType'), judicialRecordEmailTypes)
             .where(isAttempted(EmailRecipient.table).or(isAttempted(original))),
+    );
+}
+
+/** When the extract of a member was last reviewed. A member has one judicial record at most. */
+export function judicialRecordReviewedAtExpression(): SQLExpression {
+    return new SQLSubQuery(
+        SQL.select(SQL.column(JudicialRecord.table, 'reviewedAt'))
+            .from(SQL.table(JudicialRecord.table))
+            .where(SQL.column(JudicialRecord.table, 'memberId'), SQL.column('members', 'id')),
     );
 }

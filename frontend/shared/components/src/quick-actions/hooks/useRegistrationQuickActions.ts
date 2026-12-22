@@ -200,8 +200,8 @@ export function useRegistrationQuickActions(): QuickActions {
                     // A member who is renewing is told why, because the general rule reads as a first request
                     // and leaves them wondering what happened to the extract they already delivered. A reviewer
                     // who refused the previous one wrote down what is wrong with it, which outranks both.
-                    description: (member.judicialRecord.status === JudicialRecordStatus.TemporarilyRejected
-                        ? member.patchedMember.judicialRecord?.comment
+                    description: (member.judicialRecord.status === JudicialRecordStatus.TemporarilyRejected && member.patchedMember.judicialRecord?.comment
+                        ? $t('Het vorige uittreksel kon niet goedgekeurd worden: {comment}', { comment: member.patchedMember.judicialRecord.comment })
                         : null)
                         ?? (member.judicialRecord.status === JudicialRecordStatus.Required && member.patchedMember.judicialRecord
                             ? member.judicialRecord.description

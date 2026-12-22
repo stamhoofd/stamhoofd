@@ -18,6 +18,10 @@
                 ) }}
             </p>
 
+            <STMessageBox v-if="rejectionComment" variant="warning" data-testid="judicial-record-rejection-comment">
+                {{ $t('Het vorige uittreksel kon niet goedgekeurd worden: {comment}', { comment: rejectionComment }) }}
+            </STMessageBox>
+
             <STList>
                 <STListItem class="left-center">
                     <template #left>
@@ -144,6 +148,8 @@
 import { useFileDrop } from '#hooks/useFileDrop.ts';
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, usePopup } from '@stamhoofd/browser-navigation';
+import { JudicialRecordStatus } from '@stamhoofd/structures';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import { computed, onActivated, unref } from 'vue';
 import { AsyncComponent } from '../containers/AsyncComponent';
 import FileDropZone from '../inputs/FileDropZone.vue';
@@ -162,6 +168,9 @@ const navigate = useNavigationActions();
 const popup = usePopup();
 
 const memberName = computed(() => props.member.patchedMember.firstName);
+const rejectionComment = computed(() => props.member.judicialRecord.status === JudicialRecordStatus.TemporarilyRejected
+    ? props.member.patchedMember.judicialRecord?.comment
+    : null);
 
 /** Picks between the member's own voice and that of an administrator delivering for them. */
 function voice(own: string, administrator: string) {

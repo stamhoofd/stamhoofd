@@ -34,8 +34,8 @@ export class JudicialRecordReviewRequest extends AutoEncoder {
 /**
  * A delivered extract as the reviewer sees it.
  *
- * Separate from `MemberJudicialRecord` because it carries what only a reviewer may read: who decided before,
- * and what they wrote down. The member blob carries the status alone.
+ * Separate from `MemberJudicialRecord` because it carries who decided before. The member gets the comment of a
+ * rejection, but never who wrote it.
  */
 export class JudicialRecordReviewView extends AutoEncoder {
     /** Send this along with the decision. Every delivery has its own id. */
