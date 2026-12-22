@@ -225,6 +225,7 @@ async function startServer(
 
     // Register Email Recipient loaders
     await import('./email-recipient-loaders/members.js');
+    await import('./email-recipient-loaders/judicial-record-members.js');
     await import('./email-recipient-loaders/registrations.js');
     await import('./email-recipient-loaders/orders.js');
     await import('./email-recipient-loaders/receivable-balances.js');

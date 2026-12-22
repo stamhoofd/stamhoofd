@@ -1,5 +1,17 @@
 <template>
-    <div class="st-view">
+    <STView v-if="!isExpected" :title="$t('Je hoeft nu niets te doen')" data-testid="judicial-record-not-expected">
+        <STMessageBox variant="info">
+            {{ judicialRecord.description }}
+        </STMessageBox>
+
+        <STButtonBar>
+            <STButton variant="primary" data-testid="judicial-record-leave" @click="leave">
+                {{ $t('Naar het ledenportaal') }}
+            </STButton>
+        </STButtonBar>
+    </STView>
+
+    <div v-else class="st-view">
         <STNavigationBar :title="$t('%1QC')" />
 
         <main>
@@ -91,6 +103,11 @@
 
 <script setup lang="ts">
 import I18nComponent from '@stamhoofd/frontend-i18n/I18nComponent';
+import { JudicialRecordStatus } from '@stamhoofd/structures';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
+import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
+import STView from '@stamhoofd/ui/layout/STView.vue';
 import { computed, ref } from 'vue';
 import Checkbox from '../inputs/Checkbox.vue';
 import STList from '../layout/STList.vue';
@@ -106,6 +123,14 @@ const props = defineProps<JudicialRecordStepProps>();
 const navigate = useNavigationActions();
 const platform = usePlatform();
 const consent = ref(false);
+
+/**
+ * The link of an old email, or one that another parent already used, still opens this step while the server would
+ * refuse another extract. Not reactive: delivering changes the status while this step is still in the stack.
+ */
+const judicialRecord = props.member.judicialRecord;
+const isExpected = judicialRecord.status === JudicialRecordStatus.Required
+    || judicialRecord.status === JudicialRecordStatus.TemporarilyRejected;
 
 const reviewer = computed(() => STAMHOOFD.userMode === 'organization' ? $t('%aCq') : $t('%aB5'));
 
@@ -159,6 +184,10 @@ const consentText = computed(() => {
     }
     return sentence + ' <button>' + privacy.value.name + '</button>';
 });
+
+async function leave() {
+    await props.dismissHandler(navigate);
+}
 
 async function goToDelivery() {
     await props.saveHandler(navigate);

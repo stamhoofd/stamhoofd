@@ -1,12 +1,12 @@
 import { TestUtils } from '@stamhoofd/test-utils';
-import { MemberDetails, MemberWithRegistrationsBlob, Organization, Platform, PlatformFamily, PlatformMember, PlatformPolicy } from '@stamhoofd/structures';
+import { JudicialRecordStatus, MemberDetails, MemberWithRegistrationsBlob, Organization, Platform, PlatformFamily, PlatformMember, PlatformPolicy } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
 import { reactive } from 'vue';
 import JudicialRecordConsentView from './JudicialRecordConsentView.vue';
 
-function createMember() {
+function createMember(status = JudicialRecordStatus.Required) {
     const platform = Platform.create({});
     const organization = Organization.create({ name: 'KSA Sint-Jan' });
     const family = new PlatformFamily({ platform, contextOrganization: organization });
@@ -22,6 +22,7 @@ function createMember() {
         }),
     });
     family.add(member);
+    vi.spyOn(member, 'judicialRecord', 'get').mockReturnValue({ status, description: 'Geüpload op 28 december 2026.' });
 
     return reactive(member) as unknown as PlatformMember;
 }
@@ -177,4 +178,21 @@ test('Shows the step number it was given, not one it decided itself', () => {
     renderView({ stepNumber: 2, stepCount: 4 }, null);
 
     expect(document.body.textContent).toContain('Stap 2 van 4');
+});
+
+test.each([JudicialRecordStatus.UnderReview, JudicialRecordStatus.Ok, JudicialRecordStatus.NotRequired])('Says that nothing is expected with status %s instead of asking for an extract', async (status) => {
+    const dismissHandler = vi.fn().mockResolvedValue(undefined);
+    renderView({ member: createMember(status), dismissHandler });
+
+    expect(document.body.textContent).toContain('Geüpload op 28 december 2026.');
+    expect(continueButton()).toBeNull();
+
+    await userEvent.click(document.querySelector<HTMLElement>('[data-testid="judicial-record-leave"]')!);
+    await vi.waitFor(() => expect(dismissHandler).toHaveBeenCalledTimes(1));
+});
+
+test('Asks for another extract after a temporary rejection', () => {
+    renderView({ member: createMember(JudicialRecordStatus.TemporarilyRejected) });
+
+    expect(continueButton()).not.toBeNull();
 });
