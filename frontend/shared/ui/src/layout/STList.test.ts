@@ -1,3 +1,4 @@
+import '@stamhoofd/scss/base/text-styles-output.scss';
 import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, nextTick } from 'vue';
@@ -80,4 +81,36 @@ test('fades and slides rows in and out with animation, also disabled and full-bo
     leaving.classList.add('list-leave-active', 'list-leave-to');
     leaving.getAnimations().forEach(transition => transition.finish());
     expect([getComputedStyle(leaving).position, getComputedStyle(leaving).opacity]).toEqual(['absolute', '0']);
+});
+
+const illustration = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#e3eaf8"/></svg>');
+
+test.each([
+    ['plain', {}],
+    ['animated', { withAnimation: true }],
+] as const)('shows images in the left slot as illustrations with the illustration variant (%s list)', (_, props) => {
+    const row = (key: string) => h(STListItem, { key }, { left: () => h('img', { src: illustration, alt: '' }), default: () => 'Groepen' });
+    const { container } = render(() => [
+        h(STList, { ...props, variant: 'illustration' }, () => [row('a')]),
+        h(STList, { ...props, class: 'illustration-list' }, () => [row('b')]),
+        h(STList, props, () => [row('c')]),
+    ]);
+    const [list, legacy, plain] = container.querySelectorAll('.st-list');
+
+    expect(list.classList.contains('illustration-list')).toBe(true);
+    expect(plain.classList.contains('illustration-list')).toBe(false);
+    expect(list.querySelector('img')!.getBoundingClientRect().width).toBe(32);
+    expect(list.querySelector('img')!.getBoundingClientRect().height).toBe(32);
+    expect(list.getBoundingClientRect().height).toBe(legacy.getBoundingClientRect().height);
+    expect(plain.querySelector('img')!.getBoundingClientRect().width).not.toBe(32);
+});
+
+test('shows illustrations in a draggable list with the illustration variant', async () => {
+    const { container } = render(() => h(STList, { modelValue: [{ id: 'a' }], draggable: true, variant: 'illustration' }, {
+        item: () => h(STListItem, null, { left: () => h('img', { src: illustration, alt: '' }), default: () => 'Groepen' }),
+    }));
+    await nextTick();
+
+    expect(container.querySelector('.st-list')!.classList.contains('illustration-list')).toBe(true);
+    expect(container.querySelector('img')!.getBoundingClientRect().width).toBe(32);
 });

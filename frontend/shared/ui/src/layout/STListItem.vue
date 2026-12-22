@@ -7,7 +7,9 @@
             hoverable,
             disabled,
             pressable: pressed !== undefined,
-            button: dynamicElementName === 'button'
+            button: dynamicElementName === 'button',
+            'left-center': leftAlign === 'center',
+            'right-stack': rightLayout === 'stack'
         }, $attrs.class]"
         :type="dynamicElementName === 'button' ? 'button' : undefined"
         :data-pressed="pressed ? '' : undefined"
@@ -55,6 +57,10 @@ const props = withDefaults(
          * without a pressed state: `false` still adds the background, so it can fade out.
          */
         pressed?: boolean;
+        /** Where the left slot sits next to the text: at the top beside the first line, or centered in the row, such as a thumbnail or illustration. */
+        leftAlign?: 'top' | 'center';
+        /** Stack places the items of the right slot side by side with space between them, such as a tag, a button and an arrow. */
+        rightLayout?: 'default' | 'stack';
     }>(),
     // default values
     {
@@ -62,6 +68,8 @@ const props = withDefaults(
         selectable: false,
         disabled: false,
         pressed: undefined,
+        leftAlign: 'top',
+        rightLayout: 'default',
     },
 );
 
