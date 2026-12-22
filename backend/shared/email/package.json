@@ -33,7 +33,7 @@
         "@stamhoofd/types": "workspace:*",
         "@stamhoofd/utility": "workspace:*",
         "html-to-text": "10.0.1",
-        "mysql2": "3.26.6",
+        "mysql2": "3.26.7",
         "nodemailer": "10.6.7",
         "uuid": "14.0.3"
     },
