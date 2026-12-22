@@ -8,7 +8,6 @@ import {
     trace,
 } from '@opentelemetry/api';
 import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
-import { signInternal } from '@stamhoofd/backend-env';
 import { initializeTelemetry } from '@stamhoofd/node-application';
 import { Version } from '@stamhoofd/structures';
 import nock from 'nock';
@@ -17,7 +16,6 @@ import { createServer } from 'node:http';
 import { rendererPostUrl, requestRenderedPdf } from './RendererClient.js';
 
 describe('renderer POST', () => {
-    const grant = 'test-render-grant';
     const traceId = '12345678901234567890123456789012';
     const spanId = '1234567890123456';
     const exporter = new InMemorySpanExporter();
@@ -31,11 +29,11 @@ describe('renderer POST', () => {
         return { environment, domains: { ...STAMHOOFD.domains, rendererApi: authority } };
     }
 
-    /** Submits a test grant under a known parent with the requested sampling flags. */
+    /** Submits a render request under a known parent with the requested sampling flags. */
     function send(url: URL, traceFlags = TraceFlags.SAMPLED) {
         const parent = trace.setSpanContext(ROOT_CONTEXT, { traceId, spanId, traceFlags });
         return context.with(parent, () =>
-            requestRenderedPdf(url, new FormData(), grant, new AbortController().signal),
+            requestRenderedPdf(url, new FormData(), new AbortController().signal),
         );
     }
 
@@ -74,19 +72,17 @@ describe('renderer POST', () => {
         }
     });
 
-    test('propagates child and root client spans to the configured development listener', async () => {
+    test('posts to the configured development listener without trace headers', async () => {
         const received: {
             host?: string;
             url?: string;
             parent?: string | string[];
-            proof?: string | string[];
         }[] = [];
         const renderer = createServer((req, res) => {
             received.push({
                 host: req.headers.host,
                 url: req.url,
                 parent: req.headers.traceparent,
-                proof: req.headers['x-stam-render-trace'],
             });
             req.resume();
             res.end('PDF');
@@ -110,7 +106,7 @@ describe('renderer POST', () => {
             });
             expect(await send(url)).toEqual(Buffer.from('PDF'));
             expect(
-                await requestRenderedPdf(url, new FormData(), grant, new AbortController().signal),
+                await requestRenderedPdf(url, new FormData(), new AbortController().signal),
             ).toEqual(Buffer.from('PDF'));
 
             const spans = exporter.getFinishedSpans();
@@ -118,21 +114,9 @@ describe('renderer POST', () => {
             const [child, root] = spans;
             expect(child!.parentSpanContext?.spanId).toBe(spanId);
             expect(root!.parentSpanContext).toBeUndefined();
-            const parent = `00-${traceId}-${child!.spanContext().spanId}-01`;
-            const rootParent = `00-${root!.spanContext().traceId}-${root!.spanContext().spanId}-01`;
             expect(received).toEqual([
-                {
-                    host: internalAuthority,
-                    url: path,
-                    parent,
-                    proof: signInternal('renderer-trace-v1', grant, parent),
-                },
-                {
-                    host: internalAuthority,
-                    url: path,
-                    parent: rootParent,
-                    proof: signInternal('renderer-trace-v1', grant, rootParent),
-                },
+                { host: internalAuthority, url: path, parent: undefined },
+                { host: internalAuthority, url: path, parent: undefined },
             ]);
             expect(unmanaged.domains.rendererApi).toBe('renderer.feature.stamhoofd');
         } finally {
@@ -141,12 +125,11 @@ describe('renderer POST', () => {
         }
     });
 
-    test.each<[string, TraceFlags, boolean]>([
-        ['https://renderer.example', TraceFlags.SAMPLED, true],
-        ['http://127.0.0.1:9090', TraceFlags.SAMPLED, true],
-        ['http://renderer.example', TraceFlags.SAMPLED, false],
-        ['https://renderer.example', TraceFlags.NONE, false],
-    ])('posts to %s with sampling flags %i', async (origin, flags, propagates) => {
+    test.each<[string, TraceFlags]>([
+        ['https://renderer.example', TraceFlags.SAMPLED],
+        ['http://127.0.0.1:9090', TraceFlags.SAMPLED],
+        ['https://renderer.example', TraceFlags.NONE],
+    ])('posts to %s with sampling flags %i', async (origin, flags) => {
         const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('PDF'));
         const url = new URL(`/v${Version}/html-to-pdf`, origin);
 
@@ -158,16 +141,7 @@ describe('renderer POST', () => {
         const spans = exporter.getFinishedSpans();
         expect(spans).toHaveLength(flags === TraceFlags.SAMPLED ? 1 : 0);
         const [span] = spans;
-        const headers = Object.fromEntries(new Headers(options?.headers));
-        if (propagates) {
-            const parent = `00-${traceId}-${span!.spanContext().spanId}-01`;
-            expect(headers).toEqual({
-                traceparent: parent,
-                'x-stam-render-trace': signInternal('renderer-trace-v1', grant, parent),
-            });
-        } else {
-            expect(headers).toEqual({});
-        }
+        expect(options?.headers).toBeUndefined();
         if (span) {
             expect(span.name).toBe('http.client.renderer');
             expect(span.kind).toBe(SpanKind.CLIENT);

@@ -14,23 +14,23 @@ import { BatchLogRecordProcessor } from '@opentelemetry/sdk-logs';
 import type { LogRecordProcessor } from '@opentelemetry/sdk-logs';
 
 /**
- * Export migration lifecycle events at INFO and other records at WARN or higher.
+ * Export records at INFO or higher. This is temporary: the threshold for records other
+ * than migration lifecycle events goes back to WARN once request logging is settled.
  * Better Stack indexes the event name as `event.name` and uses severity text for the level.
  */
 function collectorLogs(): LogRecordProcessor | undefined {
     if (!process.env.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT) return;
     const batch = new BatchLogRecordProcessor({
         exporter: new OTLPLogExporter({ timeoutMillis: 1500 }),
+        // INFO adds several records per request. A full queue drops records silently,
+        // warnings and errors included, so leave room for a traffic peak.
+        maxQueueSize: 16384,
+        maxExportBatchSize: 2048,
     });
     return {
         onEmit(record) {
             const severity = record.severityNumber;
-            const migrationEvent = record.eventName?.startsWith('migration.');
-            if (
-                severity === undefined ||
-                severity < (migrationEvent ? SeverityNumber.INFO : SeverityNumber.WARN)
-            )
-                return;
+            if (severity === undefined || severity < SeverityNumber.INFO) return;
             // Better Stack doesn't expose the native OTLP event name in stored logs.
             if (record.eventName) {
                 record.setAttribute('event.name', record.eventName);

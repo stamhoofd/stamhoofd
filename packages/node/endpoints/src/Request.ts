@@ -287,8 +287,19 @@ export class Request {
      * closest to us (see {@link Request.clientIPPosition}).
      */
     getIPs(): string[] {
-        const remoteAddress = this.request?.socket.remoteAddress;
-        const forwardedFor = this.headers['x-forwarded-for'];
+        return Request.getIPsFor(this.request?.socket.remoteAddress, this.headers);
+    }
+
+    /** Resolves the client addresses of a request that has not been parsed yet. */
+    static getIPsFromHttp(incoming: http.IncomingMessage): string[] {
+        return Request.getIPsFor(incoming.socket.remoteAddress, incoming.headers);
+    }
+
+    private static getIPsFor(
+        remoteAddress: string | undefined,
+        headers: http.IncomingHttpHeaders,
+    ): string[] {
+        const forwardedFor = headers['x-forwarded-for'];
 
         if (
             typeof forwardedFor === 'string' &&

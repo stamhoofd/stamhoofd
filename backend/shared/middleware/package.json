@@ -23,6 +23,7 @@
     },
     "dependencies": {
         "@stamhoofd/common-errors": "workspace:*",
+        "@stamhoofd/node-application": "workspace:*",
         "@stamhoofd/node-endpoints": "workspace:*",
         "@stamhoofd/structures": "workspace:*",
         "@opentelemetry/api": "1.10.0"

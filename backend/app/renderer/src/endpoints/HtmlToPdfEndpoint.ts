@@ -1,9 +1,8 @@
-import { isSpanContextValid, logs, SeverityNumber, SpanStatusCode, TraceFlags, trace } from '@opentelemetry/api';
+import { logs, SeverityNumber, SpanStatusCode, trace } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { verifyInternalSignature } from '@stamhoofd/backend-env';
-import { continueHttpRequest } from '@stamhoofd/backend-middleware';
 import formidable from 'formidable';
 import { firstValues } from 'formidable/src/helpers/firstValues.js';
 import { promises as fs } from 'fs';
@@ -13,7 +12,6 @@ import { join } from 'node:path';
 import { BrowserPool } from '../classes/BrowserPool.js';
 import { FileCache } from '../helpers/FileCache.js';
 import { rendererMetrics } from '../helpers/rendererMetrics.js';
-import { htmlToPdfRoute } from '../helpers/traceRendererHttpRequest.js';
 
 const logger = logs.getLogger('@stamhoofd/backend-renderer');
 
@@ -24,24 +22,6 @@ type Body = undefined;
 type Query = undefined;
 type ResponseBody = Uint8Array;
 
-/** Only the sampled W3C traceparent can be authenticated by a PDF render grant. */
-function authenticatedRenderParent(request: Request, grant: string) {
-    const traceparent = request.headers.traceparent;
-    const proof = request.headers['x-stam-render-trace'];
-    if (typeof traceparent !== 'string' || traceparent.length !== 55
-        || typeof proof !== 'string' || proof.length !== 44 || !/^[a-z0-9+/]{43}=$/i.test(proof)) {
-        return;
-    }
-
-    const match = /^00-([a-f0-9]{32})-([a-f0-9]{16})-01$/.exec(traceparent);
-    if (!match || !verifyInternalSignature(proof, 'renderer-trace-v1', grant, traceparent)) {
-        return;
-    }
-
-    const parent = { traceId: match[1]!, spanId: match[2]!, traceFlags: TraceFlags.SAMPLED, isRemote: true };
-    return isSpanContextValid(parent) ? parent : undefined;
-}
-
 /** Verifies a signed HTML render grant and returns the generated PDF. */
 export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     protected doesMatch(request: Request): [true, Params] | [false] {
@@ -49,7 +29,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             return [false];
         }
 
-        const params = Endpoint.parseParameters(request.url, htmlToPdfRoute, {});
+        const params = Endpoint.parseParameters(request.url, '/html-to-pdf', {});
 
         if (params) {
             return [true, params as Params];
@@ -165,9 +145,7 @@ export class HtmlToPdfEndpoint extends Endpoint<Params, Query, Body, ResponseBod
             });
         }
 
-        return continueHttpRequest(authenticatedRenderParent(request.request, signature), () =>
-            this.renderResponse(html, cacheId, timestamp),
-        );
+        return this.renderResponse(html, cacheId, timestamp);
     }
 
     /** Renders and caches the PDF after grant verification, then returns a non-cacheable HTTP response. */

@@ -1,13 +1,5 @@
 import type { Span } from '@opentelemetry/api';
-import {
-    isSpanContextValid,
-    logs,
-    SpanKind,
-    SpanStatusCode,
-    TraceFlags,
-    trace,
-} from '@opentelemetry/api';
-import { signInternal } from '@stamhoofd/backend-env';
+import { logs, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { Version } from '@stamhoofd/structures';
 import type { BackendEnvironment } from '@stamhoofd/types/Environment';
@@ -32,39 +24,16 @@ export function rendererPostUrl(
     return new URL(`/v${Version}/html-to-pdf`, `${protocol}://${authority}`);
 }
 
-/** Sends the grant and sampled client context only to the configured renderer, without redirects. */
-export async function requestRenderedPdf(
-    url: URL,
-    form: FormData,
-    grant: string,
-    signal: AbortSignal,
-) {
-    /** Signs eligible sampled context and classifies HTTP and transport failures on the client span. */
+/** Sends the render request only to the configured renderer, without redirects. */
+export async function requestRenderedPdf(url: URL, form: FormData, signal: AbortSignal) {
+    /** Classifies HTTP and transport failures on the client span. */
     const post = async (span: Span) => {
         let failure = 'transport';
         try {
-            const headers = new Headers();
-            const parent = span.spanContext();
-            if (
-                isSpanContextValid(parent) &&
-                parent.traceFlags & TraceFlags.SAMPLED &&
-                (url.protocol === 'https:' ||
-                    url.hostname === '127.0.0.1' ||
-                    url.hostname === '[::1]')
-            ) {
-                const traceparent = `00-${parent.traceId}-${parent.spanId}-01`;
-                headers.set('traceparent', traceparent);
-                headers.set(
-                    'x-stam-render-trace',
-                    signInternal('renderer-trace-v1', grant, traceparent),
-                );
-            }
-
             const response = await fetch(url, {
                 method: 'POST',
                 body: form,
                 signal,
-                headers,
                 redirect: 'error',
             });
             span.setAttribute('http.response.status_code', response.status);

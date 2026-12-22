@@ -11,8 +11,8 @@ import {
 import http from 'http';
 import https from 'https';
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { pipeline } from 'node:stream/promises';
-import type { OnRouteMatch } from './Endpoint.js';
 import { EncodedResponse } from './EncodedResponse.js';
 import { isReadableStream } from './isReadableStream.js';
 import { Request } from './Request.js';
@@ -28,7 +28,6 @@ type HttpsOptions = {
     cert: Buffer;
 };
 
-type HandleHttpRequest = (onRouteMatch?: OnRouteMatch) => Promise<void>;
 const matchedEndpoints = new WeakMap<http.ServerResponse, string>();
 
 function reportResponseFailure({
@@ -58,7 +57,7 @@ function reportResponseFailure({
 
 /**
  * Returns the endpoint class name captured on the Node response before decoding.
- * Available after route selection even if decoding fails or no request wrapper is installed.
+ * Available after route selection, even if decoding fails.
  */
 export function matchedEndpointName(response: http.ServerResponse): string | undefined {
     return matchedEndpoints.get(response);
@@ -70,12 +69,6 @@ export class RouterServer {
     defaultHeaders: http.OutgoingHttpHeaders = {};
     verbose = false;
     httpsOptions: HttpsOptions | null;
-    /** Wraps parsing, middleware, dispatch and writing. The handler can report a static route match. */
-    wrapHttpRequest?: (
-        incoming: http.IncomingMessage,
-        responseWriter: http.ServerResponse,
-        handle: HandleHttpRequest,
-    ) => Promise<void>;
 
     requestMiddlewares: RequestMiddleware[] = [];
     responseMiddlewares: ResponseMiddleware[] = [];
@@ -219,18 +212,38 @@ export class RouterServer {
     }
 
     async requestListener(req: http.IncomingMessage, res: http.ServerResponse) {
-        /** Continues dispatch with the optional match observer supplied by the request wrapper. */
-        const handle: HandleHttpRequest = (onRouteMatch) =>
-            this.handleHttpRequest(req, res, onRouteMatch);
-        return this.wrapHttpRequest ? this.wrapHttpRequest(req, res, handle) : handle();
-    }
+        // Writing the reply, handling an error and the response end hooks happen after the
+        // wrapRun middlewares return. They still run in the async context those set up.
+        let requestContext: (<R>(run: () => R) => R) | undefined;
+        const inRequestContext = <R>(work: () => R): R =>
+            requestContext ? requestContext(work) : work();
 
-    /** Dispatches the request inside the wrapper’s context and reports a matched endpoint before decoding its payload. */
-    private async handleHttpRequest(
-        req: http.IncomingMessage,
-        res: http.ServerResponse,
-        onRouteMatch?: OnRouteMatch,
-    ) {
+        /** Tells the middlewares once how the response ended. A close before finish is an abort. */
+        const responseEnded = () => {
+            res.off('finish', responseEnded);
+            res.off('close', responseEnded);
+            const outcome = {
+                status: res.headersSent ? res.statusCode : undefined,
+                aborted: !res.writableFinished,
+            };
+            inRequestContext(() => {
+                for (const middleware of this.requestMiddlewares) {
+                    try {
+                        middleware.onHttpResponseEnd?.(req, res, outcome);
+                    } catch (error) {
+                        void reportException({
+                            error,
+                            boundary: 'backend.request.end_middleware',
+                            logger,
+                            body: 'Error in response end middleware',
+                        });
+                    }
+                }
+            });
+        };
+        res.once('finish', responseEnded);
+        res.once('close', responseEnded);
+
         try {
             let request: Request;
             let parsingIncomingRequest = false;
@@ -246,8 +259,10 @@ export class RouterServer {
                     attributes: { errorType: errorDiagnostics(error).errorType },
                 };
                 if (parsingIncomingRequest) {
+                    res.statusCode = 400;
                     logger.emit({ ...failure, severityNumber: SeverityNumber.WARN });
                 } else {
+                    res.statusCode = 500;
                     void reportException({
                         error,
                         boundary: 'backend.request.start_middleware',
@@ -268,6 +283,8 @@ export class RouterServer {
                 }
 
                 let run = async () => {
+                    requestContext = AsyncLocalStorage.snapshot();
+
                     // Process response middlewares
                     for (const middleware of this.requestMiddlewares) {
                         if (middleware.handleRequest) {
@@ -277,7 +294,9 @@ export class RouterServer {
 
                     const decoded = await this.router.decode(request, res, (name) => {
                         matchedEndpoints.set(res, name);
-                        onRouteMatch?.(name);
+                        for (const middleware of this.requestMiddlewares) {
+                            middleware.handleRouteMatch?.(request, name);
+                        }
                     });
                     let response: Response;
 
@@ -334,35 +353,37 @@ export class RouterServer {
 
                 const encodedResponse = await run();
 
-                // Write to client
-                this.setHead(res, encodedResponse);
+                await inRequestContext(async () => {
+                    // Write to client
+                    this.setHead(res, encodedResponse);
 
-                if (isReadableStream(encodedResponse.body)) {
-                    const stream = encodedResponse.body;
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Streaming data to client',
-                    });
+                    if (isReadableStream(encodedResponse.body)) {
+                        const stream = encodedResponse.body;
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'Streaming data to client',
+                        });
 
-                    await pipeline(stream, res);
+                        await pipeline(stream, res);
 
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Successfully streamed data to client',
-                    });
-                } else {
-                    res.end(encodedResponse.body);
-                }
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'Successfully streamed data to client',
+                        });
+                    } else {
+                        res.end(encodedResponse.body);
+                    }
 
-                // Write to logs
-                if (this.verbose) {
-                    logger.emit({
-                        severityNumber: SeverityNumber.INFO,
-                        body: 'Finished writing HTTP response',
-                    });
-                }
+                    // Write to logs
+                    if (this.verbose) {
+                        logger.emit({
+                            severityNumber: SeverityNumber.INFO,
+                            body: 'Finished writing HTTP response',
+                        });
+                    }
+                });
             } catch (e) {
-                await this.processError(res, e, request);
+                await inRequestContext(() => this.processError(res, e, request));
                 return;
             }
         } catch (error) {

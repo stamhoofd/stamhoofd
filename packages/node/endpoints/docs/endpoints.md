@@ -30,21 +30,23 @@ flowchart TD
         handler --> response["handleResponse(request, response)"] --> encode["Encode reply"]
     end
     subgraph outgoing["HTTP only: send reply"]
-        write["Write headers and body to ServerResponse"] --> done["Observe finish or premature close"]
+        write["Write headers and body to ServerResponse"] --> done["onHttpResponseEnd(incoming, responseWriter, outcome)"]
     end
     parse --> request
     encode --> write
 ```
 
-Hooks of the same kind run in registration order, except `wrapRun`: the last wrapper registered is the outermost. Use `wrapRun` for request-scoped async context. Returning from `run()` means encoding has completed, not that the reply has been written.
+Hooks of the same kind run in registration order, except `wrapRun`: the last wrapper registered is the outermost. Use `wrapRun` for request-scoped async context. Returning from `run()` means encoding has completed, not that the reply has been written. `RouterServer` writes the reply and handles a thrown error afterwards in the same async context, so the context of a `wrapRun` middleware covers the request from after parsing until the reply is written. An error still passes through the wrappers first, so a wrapper can inspect it.
 
-Use `handleResponse` to set a header or change the reply. If encoding or writing fails, `RouterServer` can call it again with an error response and the thrown error. To record the **actual outcome** once, subscribe to the Node writer in `onHttpRequestStart`, before dispatch; [LogMiddleware](../../../../backend/shared/middleware/README.md) does this.
+`handleRouteMatch(request, endpointName)` runs as soon as an endpoint is chosen, before its query and body are decoded.
+
+Use `handleResponse` to set a header or change the reply. If encoding or writing fails, `RouterServer` can call it again with an error response and the thrown error. To record the **actual outcome** once, implement `onHttpResponseEnd`: `RouterServer` listens to the Node response and calls it when the reply is finished or the connection closed before that. A middleware never adds listeners to the request or response itself. [LogMiddleware](../../../../backend/shared/middleware/README.md) uses this hook.
 
 `TestServer` starts with a Stamhoofd `Request` and invokes the dispatch hooks in memory. Use a real `RouterServer` to test HTTP start, final status, streaming or disconnects.
 
-For context that needs to cover parsing through the response write, set `routerServer.wrapHttpRequest`. The wrapper must invoke `handle()`. It can pass a callback `(endpointName)` to `handle` to receive a matched endpoint's class name before the query and body decoders run. Without a match, the callback is not called.
+A middleware that needs the arrival time, such as request tracing, records it in `onHttpRequestStart`, enters its context in `wrapRun` and finishes in `onHttpResponseEnd`.
 
-When observing completion, `matchedEndpointName(responseWriter)` reads the same class name from the Node response, including with no wrapper installed. It returns `undefined` if no endpoint matched.
+When observing completion, `matchedEndpointName(responseWriter)` reads the same class name from the Node response. It returns `undefined` if no endpoint matched.
 
 ---
 

@@ -1,4 +1,5 @@
 import { logs, SeverityNumber, trace } from '@opentelemetry/api';
+import { setRequestAttribute } from '@stamhoofd/node-application/request-attributes';
 import { instrument } from '@stamhoofd/common-opentelemetry-decorators';
 import { Request } from '@stamhoofd/node-endpoints';
 import { isSimpleError, SimpleError } from '@stamhoofd/common-errors';
@@ -371,6 +372,13 @@ export class ContextInstance {
                 token.user.organizationId &&
                 (!allowUnscoped || !token.user.isApiUser))
         ) {
+            if (token) {
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Access token used outside its scope',
+                    attributes: { 'user.id': token.user.id },
+                });
+            }
             throw new SimpleError({
                 code: 'invalid_access_token',
                 message: 'The access token is invalid',
@@ -390,6 +398,7 @@ export class ContextInstance {
             logger.emit({
                 severityNumber: SeverityNumber.INFO,
                 body: 'Expired access token for user',
+                attributes: { 'user.id': token.user.id },
             });
             throw new SimpleError({
                 code: 'expired_access_token',
@@ -409,7 +418,11 @@ export class ContextInstance {
         }
 
         if (!token.user.hasAccount() && !allowWithoutAccount) {
-            logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Inactive user account' });
+            logger.emit({
+                severityNumber: SeverityNumber.INFO,
+                body: 'Inactive user account',
+                attributes: { 'user.id': token.user.id },
+            });
             throw new SimpleError({
                 code: 'not_activated',
                 message: 'This user is not yet activated',
@@ -435,7 +448,6 @@ export class ContextInstance {
         // Load member of user
         await this.insecurelyAuthenticateAs(user, impersonatedUser);
 
-        logger.emit({ severityNumber: SeverityNumber.INFO, body: 'Authenticated user' });
         return { user, token };
     }
 
@@ -476,7 +488,14 @@ export class ContextInstance {
         );
 
         if (!(await auth.canImpersonate(impersonatedUser))) {
-            logger.emit({ severityNumber: SeverityNumber.WARN, body: 'Impersonation denied' });
+            logger.emit({
+                severityNumber: SeverityNumber.WARN,
+                body: 'Impersonation denied',
+                attributes: {
+                    'user.id': actor.id,
+                    'stamhoofd.impersonated_user.id': impersonatedUser.id,
+                },
+            });
             throw invalid;
         }
 
@@ -626,6 +645,12 @@ export class ContextInstance {
 
         this.user = user;
         this.impersonatedUser = impersonatedUser ?? undefined;
+
+        // Later logs of this request carry the user id.
+        setRequestAttribute('user.id', user.id);
+        if (impersonatedUser) {
+            setRequestAttribute('stamhoofd.impersonated_user.id', impersonatedUser.id);
+        }
 
         this.#auth = impersonatedUser
             ? new AdminPermissionChecker(impersonatedUser, platform, this.organization)

@@ -14,31 +14,26 @@ import {
     SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
 import { AlwaysOffSampler, TracerProvider } from '@opentelemetry/sdk-trace';
+import { requestAttributesProcessor } from '@stamhoofd/node-application/request-attributes';
 import { Endpoint, Router, RouterServer } from '@stamhoofd/node-endpoints';
 import type { Request } from '@stamhoofd/node-endpoints';
 import { EventEmitter, once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, it } from 'vitest';
-import { registerHttpRequestLogs } from './LogMiddleware.js';
-import { continueHttpRequest, traceHttpRequest } from './traceHttpRequest.js';
+import { LogMiddleware } from './LogMiddleware.js';
+import { TraceMiddleware } from './TraceMiddleware.js';
 
-it('correlates overlapping deferred responses and keeps warnings from unsampled spans', async () => {
+it('correlates overlapping responses and keeps warnings from unsampled spans', async () => {
     const traces = new TracerProvider({ sampler: new AlwaysOffSampler() });
     const exporter = new InMemoryLogRecordExporter();
     const provider = new LoggerProvider({
-        processors: [new SimpleLogRecordProcessor({ exporter })],
+        processors: [requestAttributesProcessor, new SimpleLogRecordProcessor({ exporter })],
     });
     trace.setGlobalTracerProvider(traces);
     logs.setGlobalLoggerProvider(provider);
     context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
     const tracer = trace.getTracer('test');
     const logger = logs.getLogger('test');
-    const parent: SpanContext = {
-        traceId: 'a'.repeat(32),
-        spanId: 'b'.repeat(16),
-        traceFlags: TraceFlags.NONE,
-        isRemote: true,
-    };
     const events = new EventEmitter();
     const verified = once(events, 'verified');
     const pending = once(events, 'pending');
@@ -65,9 +60,9 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
     const router = new Router();
     router.endpoints.push(new FailureEndpoint());
     const routerServer = new RouterServer(router);
-    registerHttpRequestLogs(routerServer, (req, res, handle) =>
-        traceHttpRequest(req, res, handle, { defer: (request) => request.method === 'POST' }),
-    );
+    routerServer.addRequestMiddleware(LogMiddleware);
+    routerServer.addResponseMiddleware(LogMiddleware);
+    routerServer.addRequestMiddleware(TraceMiddleware);
     routerServer.addRequestMiddleware({
         /** Releases the waiting abort handler on disconnect. */
         onHttpRequestStart(req, res) {
@@ -80,22 +75,20 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
                 await release;
                 return;
             }
-            await continueHttpRequest(parent, async () => {
-                failureSpan = trace.getActiveSpan()?.spanContext();
-                await tracer.startActiveSpan('test.operation', async (span) => {
-                    try {
-                        await Promise.resolve();
-                        logger.emit({
-                            eventName: 'test.warning',
-                            severityNumber: SeverityNumber.WARN,
-                        });
-                    } finally {
-                        span.end();
-                    }
-                });
-                events.emit('verified');
-                await release;
+            failureSpan = trace.getActiveSpan()?.spanContext();
+            await tracer.startActiveSpan('test.operation', async (span) => {
+                try {
+                    await Promise.resolve();
+                    logger.emit({
+                        eventName: 'test.warning',
+                        severityNumber: SeverityNumber.WARN,
+                    });
+                } finally {
+                    span.end();
+                }
             });
+            events.emit('verified');
+            await release;
         },
     });
     routerServer.addResponseMiddleware({
@@ -128,38 +121,43 @@ it('correlates overlapping deferred responses and keeps warnings from unsampled 
             .getFinishedLogRecords()
             .filter(
                 (record) =>
-                    record.eventName === 'test.warning' || record.eventName === 'http.response',
+                    record.eventName === 'test.warning' ||
+                    record.eventName === 'http.request.failed',
             );
-        expect(records).toHaveLength(3);
-        const [warning, abortedResponse, failedResponse] = records;
+        // The aborted request is not logged; its outcome is on its span.
+        expect(records).toHaveLength(2);
+        const [warning, failedRequest] = records;
         expect(warning.eventName).toBe('test.warning');
         expect(warning.severityNumber).toBe(SeverityNumber.WARN);
         expect(warning.spanContext).toMatchObject({
-            traceId: parent.traceId,
+            traceId: failureSpan?.traceId,
             traceFlags: TraceFlags.NONE,
         });
         expect(warning.spanContext?.spanId).not.toBe(failureSpan?.spanId);
-        expect(abortedResponse.eventName).toBe('http.response');
-        expect(abortedResponse.attributes).toEqual({
-            'http.request.id': expect.any(Number),
-            'http.request.method': 'POST',
-            aborted: true,
-            elapsedMs: expect.any(Number),
-        });
-        expect(abortedResponse.spanContext && isSpanContextValid(abortedResponse.spanContext)).toBe(
-            true,
+        // A log inside the request is linked to its failure log without reading the trace.
+        expect(warning.attributes['http.request.id']).toBe(
+            failedRequest.attributes['http.request.id'],
         );
-        expect(abortedResponse.spanContext?.traceId).not.toBe(parent.traceId);
-        expect(failedResponse.eventName).toBe('http.response');
-        expect(failedResponse.attributes).toEqual({
+        expect(warning.attributes['client.address']).toBe('127.0.0.1');
+        // The error log of the failed decode can be filtered by request, client and endpoint.
+        const reported = exporter
+            .getFinishedLogRecords()
+            .find((record) => record.attributes['exception.boundary'] === 'backend.request');
+        expect(reported?.attributes).toMatchObject({
+            'http.request.id': failedRequest.attributes['http.request.id'],
+            'client.address': '127.0.0.1',
+            'stamhoofd.endpoint.name': 'FailureEndpoint',
+        });
+        expect(failedRequest.attributes).toMatchObject({
             'http.request.id': expect.any(Number),
             'http.request.method': 'POST',
+            'client.address': '127.0.0.1',
             'http.response.status_code': 503,
             'stamhoofd.endpoint.name': 'FailureEndpoint',
             elapsedMs: expect.any(Number),
         });
-        expect(failedResponse.severityNumber).toBe(SeverityNumber.ERROR);
-        expect(failedResponse.spanContext).toEqual(failureSpan);
+        expect(failedRequest.severityNumber).toBe(SeverityNumber.ERROR);
+        expect(failedRequest.spanContext).toEqual(failureSpan);
     } finally {
         events.emit('release');
         server.closeAllConnections();

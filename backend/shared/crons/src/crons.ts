@@ -1,3 +1,4 @@
+import { withRequestAttributes } from '@stamhoofd/node-application/request-attributes';
 import { WorkerMetrics } from '@stamhoofd/node-application/worker-metrics';
 import { onApplicationMeter } from '@stamhoofd/node-application/metrics';
 import { Database } from '@stamhoofd/node-database';
@@ -171,7 +172,9 @@ async function runJob(job: CronJobDefinition): Promise<void> {
         async (span) => {
             const finish = dispatchWorker?.start();
             try {
-                const result = await job.method();
+                const result = await withRequestAttributes({ worker: job.name }, () =>
+                    job.method(),
+                );
                 finish?.('returned');
                 if (job.trackObligation) {
                     if (result === undefined) {

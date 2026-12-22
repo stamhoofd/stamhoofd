@@ -12,7 +12,9 @@ import { EventEmitter, once } from 'node:events';
 import { createServer, get } from 'node:http';
 import { Readable } from 'node:stream';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
-import { continueHttpRequest, traceHttpRequest } from './traceHttpRequest.js';
+import { setRequestAttribute } from '@stamhoofd/node-application/request-attributes';
+import { LogMiddleware } from './LogMiddleware.js';
+import { TraceMiddleware } from './TraceMiddleware.js';
 
 const exporter = new InMemorySpanExporter();
 const provider = new TracerProvider({
@@ -103,7 +105,7 @@ it('traces the whole response with the matched endpoint name and scoped asynchro
     const router = new Router();
     router.endpoints.push(new StreamEndpoint(), new InvalidEndpoint());
     const routerServer = new RouterServer(router);
-    routerServer.wrapHttpRequest = traceHttpRequest;
+    routerServer.addRequestMiddleware(TraceMiddleware);
     routerServer.addRequestMiddleware({
         /** Unblocks the stream fixture when the client disconnects. */
         onHttpRequestStart(req, res) {
@@ -181,84 +183,43 @@ it('traces the whole response with the matched endpoint name and scoped asynchro
     }
 });
 
-it('starts a single deferred span with the verified parent or falls back on completion', async () => {
-    const parent: SpanContext = {
-        traceId: 'a'.repeat(32),
-        spanId: 'b'.repeat(16),
-        traceFlags: 1,
-        isRemote: true,
-    };
-    const events = new EventEmitter();
-    const arrived = once(events, 'arrived');
-    const disconnected = once(events, 'disconnected');
-    const resumed = once(events, 'resumed');
-    const activeOnArrival: (SpanContext | undefined)[] = [];
-    let activeAfterVerification: SpanContext | undefined;
-    let beforeVerification = 0;
-    const server = createServer((req, res) => {
-        void traceHttpRequest(
-            req,
-            res,
-            async (onMatch) => {
-                onMatch?.('RenderEndpoint');
-                activeOnArrival.push(trace.getActiveSpan()?.spanContext());
-                if (req.url?.endsWith('?abort')) {
-                    res.once('close', () => events.emit('disconnected'));
-                    events.emit('arrived');
-                    await disconnected;
-                    continueHttpRequest(parent, () => events.emit('resumed'));
-                } else if (req.url?.endsWith('?verified')) {
-                    beforeVerification = Date.now();
-                    await continueHttpRequest(parent, async () => {
-                        await Promise.resolve();
-                        activeAfterVerification = trace.getActiveSpan()?.spanContext();
-                        res.end();
-                    });
-                } else {
-                    res.writeHead(403).end();
-                }
-            },
-            { defer: (request) => request.method === 'POST' && request.url === '/render' },
-        );
-    }).listen(0, '127.0.0.1');
+it('puts the request id, client, endpoint and user of the request logs on the span', async () => {
+    type NoParams = Record<string, never>;
+    class AccountEndpoint extends Endpoint<NoParams, undefined, undefined, undefined> {
+        protected doesMatch(): [true, NoParams] {
+            return [true, {}];
+        }
+
+        async handle() {
+            // The API does this when the request is authenticated.
+            setRequestAttribute('user.id', 'user-1');
+            return new Response(undefined);
+        }
+    }
+    const router = new Router();
+    router.endpoints.push(new AccountEndpoint());
+    const routerServer = new RouterServer(router);
+    routerServer.addRequestMiddleware(LogMiddleware);
+    routerServer.addResponseMiddleware(LogMiddleware);
+    routerServer.addRequestMiddleware(TraceMiddleware);
+    const server = createServer(routerServer.requestListener.bind(routerServer)).listen(
+        0,
+        '127.0.0.1',
+    );
     try {
         await once(server, 'listening');
         const address = server.address();
         if (!address || typeof address === 'string') throw new Error('Expected a TCP listener');
-        const url = `http://127.0.0.1:${address.port}/v1/render`;
-        const before = Date.now();
-        expect((await fetch(`${url}?verified`, { method: 'POST' })).status).toBe(200);
-        expect((await fetch(url, { method: 'POST' })).status).toBe(403);
-        const abort = new AbortController();
-        const request = fetch(`${url}?abort`, { method: 'POST', signal: abort.signal });
-        await arrived;
-        const onRejected = expect(request).rejects.toThrow();
-        abort.abort();
-        await onRejected;
-        await resumed;
-
-        const spans = exporter.getFinishedSpans();
-        expect(activeOnArrival).toEqual([undefined, undefined, undefined]);
-        expect(activeAfterVerification).toEqual(spans[0].spanContext());
-        expect(spans.map((span) => span.parentSpanContext)).toEqual([parent, undefined, undefined]);
-        expect(spans.map((span) => span.attributes['stamhoofd.endpoint.name'])).toEqual([
-            'RenderEndpoint',
-            'RenderEndpoint',
-            'RenderEndpoint',
-        ]);
-        expect(spans.map((span) => span.attributes['http.response.status_code'])).toEqual([
-            200,
-            403,
-            undefined,
-        ]);
-        expect(spans.map((span) => span.status.code)).toEqual([
-            SpanStatusCode.UNSET,
-            SpanStatusCode.UNSET,
-            SpanStatusCode.ERROR,
-        ]);
-        const [seconds, nanoseconds] = spans[0].startTime;
-        expect(seconds * 1000 + nanoseconds / 1e6).toBeGreaterThanOrEqual(before);
-        expect(seconds * 1000 + nanoseconds / 1e6).toBeLessThanOrEqual(beforeVerification);
+        expect((await fetch(`http://127.0.0.1:${address.port}/v1/account`)).status).toBe(200);
+        await expect.poll(() => exporter.getFinishedSpans().length).toBe(1);
+        expect(exporter.getFinishedSpans()[0].attributes).toEqual({
+            'http.request.method': 'GET',
+            'http.request.id': expect.any(Number),
+            'client.address': '127.0.0.1',
+            'stamhoofd.endpoint.name': 'AccountEndpoint',
+            'user.id': 'user-1',
+            'http.response.status_code': 200,
+        });
     } finally {
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));

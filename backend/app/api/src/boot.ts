@@ -1,10 +1,6 @@
 import { observeHttpServer } from '@stamhoofd/node-application/http-metrics';
 import { Column, Database, Migration } from '@stamhoofd/node-database';
-import {
-    ApplicationLifecycle,
-    exceptionRequest,
-    traceMigrationRun,
-} from '@stamhoofd/node-application';
+import { ApplicationLifecycle, traceMigrationRun } from '@stamhoofd/node-application';
 import {
     CORSPreflightEndpoint,
     matchedEndpointName,
@@ -13,8 +9,8 @@ import {
 } from '@stamhoofd/node-endpoints';
 import {
     CORSMiddleware,
-    registerHttpRequestLogs,
-    traceHttpRequest,
+    LogMiddleware,
+    TraceMiddleware,
     VersionMiddleware,
 } from '@stamhoofd/backend-middleware';
 import { checkReadOnly } from '@stamhoofd/crons';
@@ -34,6 +30,7 @@ import { GlobalHelper } from './helpers/GlobalHelper.js';
 import { waitUntilDeadline } from './helpers/waitUntilDeadline.js';
 import { SetupStepUpdater } from './helpers/SetupStepUpdater.js';
 import { ContextMiddleware } from './middleware/ContextMiddleware.js';
+import { ExceptionIdentityMiddleware } from './middleware/ExceptionIdentityMiddleware.js';
 import { HumanErrorMessageMiddleware } from './middleware/HumanErrorMessageMiddleware.js';
 import { TenantScopeMiddleware } from './middleware/TenantScopeMiddleware.js';
 import { AuditLogService } from './services/AuditLogService.js';
@@ -156,9 +153,11 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
     const routerServer = new RouterServer(router);
     routerServer.verbose = false;
 
-    registerHttpRequestLogs(routerServer, (req, res, handle) =>
-        exceptionRequest.run({}, () => traceHttpRequest(req, res, handle)),
-    );
+    routerServer.addRequestMiddleware(LogMiddleware);
+    routerServer.addResponseMiddleware(LogMiddleware);
+    // After LogMiddleware on purpose: the last registered wrapRun is the outermost, and the span
+    // has to be active before the request attributes are set so they are copied to it.
+    routerServer.addRequestMiddleware(TraceMiddleware);
 
     routerServer.addResponseMiddleware(FileSignService);
     routerServer.addRequestMiddleware(FileSignService);
@@ -168,6 +167,7 @@ export const boot = async (options: { killProcess: boolean; lifecycle?: Applicat
 
     // Contexts
     routerServer.addRequestMiddleware(ContextMiddleware);
+    routerServer.addRequestMiddleware(ExceptionIdentityMiddleware);
 
     // After ContextMiddleware on purpose: the last registered wrapRun is the outermost, and the
     // tenant has to be in scope before the context that reads it.

@@ -16,6 +16,10 @@
             "types": "./dist-types/prometheus.d.ts",
             "default": "./dist/prometheus.js"
         },
+        "./http-method": {
+            "types": "./dist-types/http/method.d.ts",
+            "default": "./dist/http/method.js"
+        },
         "./http-metrics": {
             "types": "./dist-types/http/metrics.d.ts",
             "default": "./dist/http/metrics.js"
@@ -27,6 +31,10 @@
         "./worker-metrics": {
             "types": "./dist-types/WorkerMetrics.d.ts",
             "default": "./dist/WorkerMetrics.js"
+        },
+        "./request-attributes": {
+            "types": "./dist-types/request-attributes.d.ts",
+            "default": "./dist/request-attributes.js"
         },
         "./metrics": {
             "types": "./dist-types/metrics.d.ts",
