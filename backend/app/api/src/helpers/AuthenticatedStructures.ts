@@ -123,17 +123,38 @@ export class AuthenticatedStructures {
 
         if (checkPermissions) {
             // Note: permission checking is moved here for performacne to avoid loading the data multiple times
+            const permissionDenied = () =>
+                new SimpleError({
+                    code: 'permission_denied',
+                    message: 'Permission denied',
+                    human: $t('%FW'),
+                });
+
             if (
+                balanceItems.length > 0 &&
                 !(await Context.optionalAuth?.canAccessBalanceItems(
                     balanceItems,
                     PermissionLevel.Read,
                 ))
             ) {
-                throw new SimpleError({
-                    code: 'permission_denied',
-                    message: 'Permission denied',
-                    human: $t('%FW'),
-                });
+                throw permissionDenied();
+            }
+
+            // Payments without balance items are not covered by the check above
+            const balanceItemIds = new Set(balanceItems.map((b) => b.id));
+            const checkedPaymentIds = new Set(
+                balanceItemPayments
+                    .filter((p) => balanceItemIds.has(p.balanceItemId))
+                    .map((p) => p.paymentId),
+            );
+            for (const payment of payments) {
+                if (checkedPaymentIds.has(payment.id)) {
+                    continue;
+                }
+
+                if (!(await Context.optionalAuth?.canReadPaymentWithoutBalanceItems(payment))) {
+                    throw permissionDenied();
+                }
             }
         }
 

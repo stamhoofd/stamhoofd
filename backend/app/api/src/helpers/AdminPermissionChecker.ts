@@ -1051,6 +1051,37 @@ export class AdminPermissionChecker {
         return await this.canAccessBalanceItems(balanceItems, permissionLevel);
     }
 
+    /**
+     * Normally the balance items of a payment decide who can read it (see canAccessBalanceItems). Without balance items,
+     * only the payer and the admins that manage the payments of the organization can read it.
+     */
+    async canReadPaymentWithoutBalanceItems(payment: Payment): Promise<boolean> {
+        if (payment.payingUserId === this.user.id) {
+            return true;
+        }
+
+        if (!payment.organizationId) {
+            return this.hasPlatformFullAccess();
+        }
+
+        // The paying organization can read the payment from its own scope or from the scope of the receiving organization
+        if (
+            payment.payingOrganizationId &&
+            (this.checkScope(payment.payingOrganizationId) ||
+                this.checkScope(payment.organizationId))
+        ) {
+            if (await this.canManagePayments(payment.payingOrganizationId)) {
+                return true;
+            }
+        }
+
+        if (!this.checkScope(payment.organizationId)) {
+            return false;
+        }
+
+        return await this.canManagePayments(payment.organizationId);
+    }
+
     async canAccessBalanceItems(
         balanceItems: BalanceItem[],
         permissionLevel: PermissionLevel = PermissionLevel.Read,
@@ -1082,7 +1113,8 @@ export class AdminPermissionChecker {
         }
 
         if (balanceItems.length === 0) {
-            return true;
+            // Nothing that can grant access
+            return false;
         }
 
         const organizationId = balanceItems[0].organizationId;
