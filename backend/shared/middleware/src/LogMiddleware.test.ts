@@ -158,6 +158,7 @@ it.each([false, true])(
                     errorType: 'TypeError',
                 },
             });
+            expect(record.body).toBeUndefined();
             // The message of an unexpected error is only in its exception report and that report's log.
             expect(JSON.stringify(record)).not.toContain('private-');
             const prefix = `http.request.id=${String(id)} `;
@@ -254,7 +255,7 @@ it('logs a refusal as a warning, a routine refusal as info and nothing for a suc
             },
             { attributes: { field: 'f'.repeat(200) } },
         ]);
-        // Messages can hold user data, so only the code and field are logged.
+        // Messages can hold user data, so they are only logged when there is no code.
         expect(JSON.stringify(emit.mock.calls)).not.toContain('private-');
         expect(JSON.stringify(emit.mock.calls)).not.toContain('message');
     } finally {
@@ -277,6 +278,9 @@ it('shows the error code on one line, or the message of an expected error withou
             if (request.url === '/without-code') {
                 throw new SimpleError({ code: '', message: 'Payment method unavailable' });
             }
+            if (request.url === '/deadlock') {
+                throw Object.assign(new Error('private'), { code: 'ER_LOCK_DEADLOCK' });
+            }
         },
     });
     const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
@@ -288,10 +292,12 @@ it('shows the error code on one line, or the message of an expected error withou
         const url = `http://127.0.0.1:${address.port}/v1`;
         expect((await fetch(`${url}/refused`)).status).toBe(400);
         expect((await fetch(`${url}/without-code`)).status).toBe(400);
-        await expect.poll(() => emit.mock.calls.length).toBe(2);
+        expect((await fetch(`${url}/deadlock`)).status).toBe(500);
+        await expect.poll(() => emit.mock.calls.length).toBe(3);
         expect(emit.mock.calls.map(([record]) => record.body)).toEqual([
             'external%0Acode',
             'Payment method unavailable',
+            'ER_LOCK_DEADLOCK',
         ]);
     } finally {
         stderr.mockRestore();
