@@ -2,7 +2,7 @@ import { UrlHelper } from '@stamhoofd/browser-navigation';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { stripeDraftKey } from '@stamhoofd/frontend-storage/storageKeys';
-import { Platform } from '@stamhoofd/structures';
+import { Platform, Token } from '@stamhoofd/structures';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { SessionContext } from './SessionContext.ts';
 import type { SessionPresentationCallbacks } from './SessionPresentation';
@@ -112,7 +112,7 @@ describe('SessionContext.checkImpersonation', () => {
 
 test('a logout removes the personal data of a Stripe account that was not created yet', async () => {
     const session = new SessionContext(null, Platform.create({}));
-    session.token = { onChange: () => undefined } as unknown as typeof session.token;
+    session.setTokenWithoutSaving(new Token({ accessToken: 'access', refreshToken: 'refresh', accessTokenValidUntil: new Date() }));
     const request = vi.fn().mockResolvedValue(undefined);
     vi.spyOn(session, 'authenticatedIdentityServer', 'get').mockReturnValue({ request } as unknown as typeof session.authenticatedIdentityServer);
     await Storage.keyValue.setItem(stripeDraftKey, 'draft');
