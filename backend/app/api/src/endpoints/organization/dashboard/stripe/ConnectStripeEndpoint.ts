@@ -165,15 +165,18 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
     ): Stripe.AccountCreateParams {
         const companyData = getStripeCompanyData(company);
         const isIndividual = companyData.business_type === 'individual';
-        const [person] = body.persons;
+        const person = body.persons.find((p) => p.isRepresentative);
+        const personData = person && getStripePersonData(person);
 
         return {
             ...companyData,
+            // Stripe requires a phone number of the company, and the representative is who it can reach
+            company: companyData.company && { ...companyData.company, phone: personData?.phone },
             business_profile: {
                 mcc: body.category ?? undefined,
                 product_description: body.productDescription || undefined,
             },
-            individual: isIndividual && person ? getStripePersonData(person) : undefined,
+            individual: isIndividual ? personData : undefined,
             external_account: body.bankAccount
                 ? {
                       object: 'bank_account',
@@ -230,7 +233,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
         if (!key || value === undefined || ['country', 'business_type'].includes(key)) {
             return null;
         }
-        if (['company', 'individual', 'business_profile'].includes(key)) {
+        if (['company', 'individual', 'business_profile', 'relationship'].includes(key)) {
             if (!field || (value as Record<string, unknown>)[field] === undefined) {
                 return null;
             }
@@ -276,6 +279,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
                         representative: person.isRepresentative,
                         director: person.isDirector,
                         owner: person.isOwner,
+                        title: person.title || undefined,
                     },
                 });
                 isComplete &&= isCreated;

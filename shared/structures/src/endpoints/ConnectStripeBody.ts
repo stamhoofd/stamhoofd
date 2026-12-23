@@ -36,6 +36,10 @@ export class StripePerson extends AutoEncoder {
     @field({ decoder: Address, nullable: true })
     address: Address | null = null;
 
+    /** The function in the organization, such as chairperson. */
+    @field({ decoder: StringDecoder, nullable: true })
+    title: string | null = null;
+
     /** Completes the registration at Stripe and proves their identity. An account has exactly one. */
     @field({ decoder: BooleanDecoder })
     isRepresentative = false;

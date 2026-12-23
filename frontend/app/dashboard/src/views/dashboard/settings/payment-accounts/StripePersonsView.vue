@@ -82,6 +82,7 @@ import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, ref } from 'vue';
+import { getStripePersonRequirements } from './getStripePersonRequirements';
 import type { StripePersonSuggestion } from './getStripePersonSuggestions';
 
 const props = defineProps<{
@@ -126,18 +127,23 @@ function getDescription(person: StripePerson) {
     return [roles.filter(Boolean).join(' · '), person.email].filter(Boolean).join('\n');
 }
 
-/** Of the others, we only need a name: Stripe asks them for the rest. */
 function isComplete(person: StripePerson) {
-    if (!person.firstName || !person.lastName) {
-        return false;
-    }
-    return !person.isRepresentative || !!(person.birthDay && person.email && person.phone && person.address);
+    const { needsPhone, needsTitle } = getStripePersonRequirements(person, props.stakeholders);
+    return !!(person.firstName && person.lastName && person.birthDay && person.email && person.address)
+        && (!needsPhone || !!person.phone)
+        && (!needsTitle || !!person.title);
+}
+
+/** In a company, somebody can also only be an owner. */
+function getDefaultRole() {
+    const isDirector = props.stakeholders === 'directors';
+    return { isDirector, title: isDirector ? $t('Bestuurder') : null };
 }
 
 /** Who fills this in most often also completes the registration at Stripe. */
 async function addSuggestion(suggestion: StripePerson, isCurrentUser: boolean) {
     const person = suggestion.patch({
-        isDirector: props.stakeholders === 'directors',
+        ...getDefaultRole(),
         isRepresentative: isCurrentUser && !props.draft.persons.some(p => p.isRepresentative),
     });
     // The form warns when somebody seems to live at the address of the organization
@@ -150,7 +156,7 @@ async function addSuggestion(suggestion: StripePerson, isCurrentUser: boolean) {
 }
 
 async function addPerson() {
-    const person = StripePerson.create({ isDirector: props.stakeholders === 'directors' });
+    const person = StripePerson.create(getDefaultRole());
     await presentPerson(person, true);
 }
 
