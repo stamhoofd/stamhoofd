@@ -138,6 +138,14 @@ export class StripeAccount extends QueryableModel {
                 : (this.meta.company ?? null),
             charges_enabled: account.charges_enabled,
             payouts_enabled: account.payouts_enabled,
+            hadChargesEnabled:
+                this.meta.hadChargesEnabled ||
+                this.meta.charges_enabled ||
+                !!account.charges_enabled,
+            hadPayoutsEnabled:
+                this.meta.hadPayoutsEnabled ||
+                this.meta.payouts_enabled ||
+                !!account.payouts_enabled,
             details_submitted: account.details_submitted,
             capabilities: new Map(
                 Object.entries<'active' | 'pending' | 'inactive'>(account.capabilities ?? {}),

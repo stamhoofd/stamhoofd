@@ -40,6 +40,18 @@ describe('Model.StripeAccount', () => {
         expect(decoded.future_requirements.errors).toEqual([]);
     });
 
+    test('remembers that payments and payouts were active before', () => {
+        const model = new StripeAccount();
+        model.setMetaFromStripeAccount({ charges_enabled: false, payouts_enabled: false });
+        expect(model.meta).toMatchObject({ hadChargesEnabled: false, hadPayoutsEnabled: false });
+
+        model.setMetaFromStripeAccount({ charges_enabled: true, payouts_enabled: false });
+        for (let i = 0; i < 2; i++) {
+            model.setMetaFromStripeAccount({ charges_enabled: false, payouts_enabled: false });
+            expect(model.meta).toMatchObject({ hadChargesEnabled: true, hadPayoutsEnabled: false });
+        }
+    });
+
     test('keeps the capability problems until the status of the capability changes', () => {
         const model = new StripeAccount();
         const capabilities = { ideal_payments: 'inactive', bancontact_payments: 'pending' };

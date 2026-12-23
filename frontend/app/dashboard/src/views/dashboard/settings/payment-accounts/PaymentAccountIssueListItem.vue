@@ -10,7 +10,8 @@
         </STListItemTitle>
         <STSecondaryText v-if="description" :label="description" />
         <template v-if="type !== 'later'" #right>
-            <STIcon :name="type === 'refused' ? 'canceled' : 'error'" variant="error" size="small" />
+            <STIcon v-if="type === 'refused'" name="canceled" variant="error" size="small" />
+            <STIcon v-else name="warning" variant="warning" size="small" />
         </template>
     </STListItem>
 </template>

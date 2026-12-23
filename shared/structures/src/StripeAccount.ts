@@ -99,6 +99,19 @@ export class StripeMetaData extends AutoEncoder {
     @field({ decoder: BooleanDecoder })
     payouts_enabled = false;
 
+    /**
+     * Whether Stripe ever activated payments. Otherwise a new account looks the same as an account that Stripe stopped.
+     * Stripe doesn't tell this, so we remember it. Can also be false for accounts that stopped before we did.
+     */
+    @field({ decoder: BooleanDecoder, optional: true, ...NextVersion })
+    hadChargesEnabled = false;
+
+    /**
+     * Same as hadChargesEnabled, for payouts.
+     */
+    @field({ decoder: BooleanDecoder, optional: true, ...NextVersion })
+    hadPayoutsEnabled = false;
+
     @field({ decoder: BooleanDecoder, optional: true })
     details_submitted = false;
 
@@ -296,7 +309,7 @@ function requirementToString(key: string) {
  */
 function getSubjectName(key: string) {
     if (key.match(/^(?:person_|individual|representative|director)/)) {
-        return $t('identiteitscontrole van een persoon');
+        return $t('%nY');
     }
     return key.startsWith('company') ? $t('gegevens van de vereniging') : null;
 }
@@ -607,11 +620,17 @@ export class StripeAccount extends AutoEncoder {
             return { text: $t('Wordt nagekeken door Stripe'), type: 'pending' };
         }
         if (!charges_enabled) {
-            return { text: $t('%Nj'), type: 'error' };
+            return {
+                text: this.meta.hadChargesEnabled ? $t('%Nj') : $t('Betalingen niet actief'),
+                type: 'error',
+            };
         }
         if (!payouts_enabled) {
             const isUrgent = this.hasUrgentIssues || this.nearFutureDeadline;
-            return { text: $t('%Nh'), type: isUrgent ? 'error' : 'pending' };
+            return {
+                text: this.meta.hadPayoutsEnabled ? $t('%Nh') : $t('Uitbetalingen niet actief'),
+                type: isUrgent ? 'error' : 'pending',
+            };
         }
 
         const warning = this.warning;
@@ -659,7 +678,7 @@ export class StripeAccount extends AutoEncoder {
     }
 
     /**
-     * Stripe could not confirm who a person is, and needs nothing else now.
+     * Stripe only needs proof of who a person is.
      */
     get needsOnlyIdentityCheck() {
         const { requirements, future_requirements } = this.meta;
@@ -706,7 +725,17 @@ export class StripeAccount extends AutoEncoder {
         };
 
         const errors = [...requirements.errors, ...future_requirements.errors];
-        for (const { code, requirement, description, isMissing } of errors) {
+        for (const { code, requirement, description, isMissing, missingDocument } of errors) {
+            if (missingDocument) {
+                handled.add(requirement);
+                // A refused document or selfie of the same person or company already asks for the same
+                const prefix = missingDocument.replace(/document$/, '');
+                if (!errors.some((e) => e.requirement.startsWith(prefix))) {
+                    add(missingDocument, description, 'missing');
+                }
+                continue;
+            }
+
             // Stripe repeats one failed check for every field it used, such as the name, birthday and address of a person
             const subject = requirement.split('.')[0];
             const names = errors
@@ -796,7 +825,26 @@ export class StripeAccount extends AutoEncoder {
         if (!this.meta.charges_enabled) {
             return $t('Online betalingen via Stripe zijn niet actief.');
         }
-        return this.meta.payouts_enabled ? null : $t('Uitbetalingen zijn gepauzeerd door Stripe.');
+        if (this.meta.payouts_enabled) {
+            return null;
+        }
+        return this.meta.hadPayoutsEnabled
+            ? $t('Uitbetalingen zijn gepauzeerd door Stripe.')
+            : $t('Je kan geen uitbetalingen ontvangen van Stripe.');
+    }
+
+    /**
+     * What doesn't work because data is past due. Only says that Stripe stopped it when it worked before.
+     */
+    getPastDueSummary() {
+        if (!this.meta.charges_enabled) {
+            return this.meta.hadChargesEnabled
+                ? $t('Stripe heeft online betalingen stopgezet.')
+                : $t('Je kan geen online betalingen ontvangen via Stripe.');
+        }
+        return this.meta.hadPayoutsEnabled
+            ? $t('Stripe heeft uitbetalingen stopgezet.')
+            : $t('Je kan geen uitbetalingen ontvangen van Stripe.');
     }
 
     /**
@@ -808,7 +856,7 @@ export class StripeAccount extends AutoEncoder {
             return `${text} ${$t('Tot dan kan je geen online betalingen ontvangen.')}`;
         }
         if (!this.meta.payouts_enabled) {
-            return `${text} ${$t('Tot dan zijn uitbetalingen gepauzeerd.')}`;
+            return `${text} ${$t('Tot dan kan je geen uitbetalingen ontvangen.')}`;
         }
         return text;
     }
@@ -851,17 +899,15 @@ export class StripeAccount extends AutoEncoder {
 
         // Stripe also lists requirements as past due before the onboarding is finished
         if (this.meta.details_submitted && requirements.past_due.length && isStopped) {
-            const summary = this.meta.charges_enabled
-                ? $t('Stripe heeft uitbetalingen stopgezet.')
-                : $t('Stripe heeft online betalingen stopgezet.');
+            const summary = this.getPastDueSummary();
             let text = `${summary} ${this.getIssuesText()}`;
             if (this.needsOnlyIdentityCheck) {
                 text = this.meta.charges_enabled
                     ? $t(
-                          'Uitbetalingen zijn gepauzeerd tot Stripe de identiteit van een persoon kan bevestigen.',
+                          'Je kan uitbetalingen ontvangen zodra Stripe de identiteit van een persoon gecontroleerd heeft.',
                       )
                     : $t(
-                          'Je kan online betalingen ontvangen zodra Stripe de identiteit van een persoon kan bevestigen.',
+                          'Je kan online betalingen ontvangen zodra Stripe de identiteit van een persoon gecontroleerd heeft.',
                       );
             }
             return { text, summary, type: 'error' };
@@ -890,7 +936,7 @@ export class StripeAccount extends AutoEncoder {
             return this.meta.charges_enabled
                 ? {
                       text: $t(
-                          'Uitbetalingen zijn momenteel gepauzeerd door Stripe. Neem contact met ons op via {email} als dit langer dan 24 uur duurt.',
+                          'Je kan momenteel geen uitbetalingen ontvangen van Stripe. Neem contact met ons op via {email} als dit langer dan 24 uur duurt.',
                           { email: $t('%2a') },
                       ),
                       summary: this.stoppedSummary!,
@@ -984,7 +1030,7 @@ export class StripeAccount extends AutoEncoder {
         if (!this.meta.charges_enabled) {
             text = `${$t('Je kan momenteel geen online betalingen ontvangen.')} ${summary}`;
         } else if (!this.meta.payouts_enabled) {
-            text = `${$t('Uitbetalingen zijn gepauzeerd.')} ${summary}`;
+            text = `${$t('Je kan momenteel geen uitbetalingen ontvangen.')} ${summary}`;
         }
         return {
             text,
