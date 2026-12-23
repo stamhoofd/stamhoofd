@@ -20,6 +20,7 @@
         </p>
 
         <template #right>
+            <STButton v-tooltip="$t('%GZ')" variant="icon" icon="more" class="gray hide-smartphone" :label="$t('%GZ')" @click.stop.prevent="showContextMenuAtButton" />
             <span class="button icon drag gray" @click.stop @contextmenu.stop />
             <span class="icon arrow-right-small gray" />
         </template>
@@ -34,6 +35,7 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu.ts';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import type { Product } from '@stamhoofd/structures';
 import { Category, PrivateWebshop } from '@stamhoofd/structures';
 import { v4 as uuidv4 } from 'uuid';
@@ -130,6 +132,14 @@ async function doDelete() {
 const price = computed(() => props.product.prices[0].price);
 
 function showContextMenu(event: MouseEvent) {
+    showContextMenuAt({ clickEvent: event });
+}
+
+function showContextMenuAtButton(event: MouseEvent) {
+    showContextMenuAt({ button: event.currentTarget as HTMLElement });
+}
+
+function showContextMenuAt(position: { clickEvent?: TouchEvent | MouseEvent; button?: HTMLElement }) {
     const menu = new ContextMenu([
         [
             new ContextMenuItem({
@@ -207,7 +217,7 @@ function showContextMenu(event: MouseEvent) {
             }),
         ],
     ]);
-    menu.show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
+    menu.show(position).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 </script>
 
