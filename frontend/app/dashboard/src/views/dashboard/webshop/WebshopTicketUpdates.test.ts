@@ -477,8 +477,8 @@ it.each(['request', 'write'])('does not resend a confirmed scan after closing du
     expect(request).toHaveBeenCalledOnce();
 });
 
-it('stores a pending scan as the plain patch, and sends one stored that way by a tab of an older release', async () => {
-    const { manager, ticket, other, request } = await useTicketOrders();
+it('stores a pending scan as the plain patch, and sends the scans of an older release and another account', async () => {
+    const { manager, preview, ticket, other, request } = await useTicketOrders();
     const [scan, olderScan] = [ticket, other].map(({ id, secret }) => TicketPrivate.patch({ id, secret, scannedAt: new Date() }));
     await manager.tickets.putPatch(scan);
     const transaction = (await manager.database.get()).transaction(WebshopTicketPatchesStore.storeName, 'readwrite');
@@ -492,9 +492,15 @@ it('stores a pending scan as the plain patch, and sends one stored that way by a
     expect(keys.result).toEqual([ticket.secret]);
     expect(records.result).toEqual([scan.encode({ version: Version })]);
 
-    vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    const second = new WebshopManager({
+        user: { id: 'other-scanner' },
+        auth: { canAccessWebshop: () => true, canAccessWebshopTickets: () => true },
+        authenticatedServer: { request },
+    } as unknown as SessionContext, preview);
+    onTestFinished(() => second.closeDatabase());
+    expect((await second.tickets.get(ticket.secret))?.scannedAt).toEqual(scan.scannedAt);
     request.mockResolvedValue({ data: [ticket.patch(scan), other.patch(olderScan)] });
-    await manager.tickets.trySavePatches();
+    await second.tickets.trySavePatches();
     expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: 'PATCH', body: [scan, olderScan] }));
     expect(await new WebshopTicketPatchesStore({ database: manager.database }).getAll()).toEqual([]);
 });
