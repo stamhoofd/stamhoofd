@@ -24,7 +24,7 @@
 
 <script setup lang="ts">
 import { useWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
-import { nextTick, onActivated, onBeforeUnmount, useId, useTemplateRef, watchPostEffect } from 'vue';
+import { nextTick, onActivated, onBeforeUnmount, onDeactivated, useId, useTemplateRef, watchPostEffect } from 'vue';
 
 const props = withDefaults(defineProps<{
     /** The question or statement, e.g. ‘Passkey van Sofie verwijderen?’. */
@@ -64,9 +64,19 @@ watchPostEffect(() => {
 });
 
 // A dialog that leaves the page with a kept-alive view is no longer modal when it comes back
+let leftPage = false;
+
+onDeactivated(() => {
+    leftPage = true;
+});
+
 onActivated(() => {
     const element = dialog.value;
-    if (open.value && element && !element.matches(':modal')) {
+    if (!leftPage || !element) {
+        return;
+    }
+    leftPage = false;
+    if (open.value) {
         element.close();
         element.showModal();
     }
