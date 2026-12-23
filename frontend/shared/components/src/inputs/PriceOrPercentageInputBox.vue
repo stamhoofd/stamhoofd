@@ -1,5 +1,5 @@
 <template>
-    <FloatInputBox v-if="type === 'percentage'" v-bind="props" v-model="model" :suffix="'%'" :fraction-digits="2" :round-fraction-digits="2">
+    <FloatInputBox v-if="type === 'percentage'" v-bind="props" v-model="model" :suffix="'%'" :fraction-digits="2" :round-fraction-digits="2" percentage>
         <template #input-right>
             <button class="button icon arrow-down-small" type="button" @click="toggleType" />
         </template>

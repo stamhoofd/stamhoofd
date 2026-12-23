@@ -94,6 +94,7 @@ test.describe('Price input of a webshop product @price-input', () => {
                 { text: '1.250.', stored: 1250_0000, shown: '1250' },
                 { text: '1.250.0', stored: 1250_0000, shown: '1250' },
                 { text: '1.250.000', stored: 1_250_000_0000, shown: '1250000' },
+                { text: '1 250', stored: 1250_0000, shown: '1250' },
                 { text: '1,25', stored: 1_2500, shown: '1,25' },
                 { text: '1250', stored: 1250_0000, shown: '1250' },
             ].map((c, index) => ({ ...c, name: `Product ${index + 1}.` }));

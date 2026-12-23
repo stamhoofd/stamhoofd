@@ -66,6 +66,8 @@ const props = withDefaults(defineProps<{
      * when fraction digits is set to 4 and round fraction digits is set to 0, it will round all fractions (0,5 becomes 1)
      */
     roundFractionDigits?: number | null;
+    /** The number is a percentage: `1.250` is 1,25 and not 1250. Does not add a `%`, use `suffix` for that. */
+    percentage?: boolean;
     /** Corrects an out of range or invalid value when the field loses focus, and a missing required value when it mounts. */
     autoFix?: boolean;
     /** Accessible name. Omit when a surrounding label element already names the field. */
@@ -83,6 +85,7 @@ const props = withDefaults(defineProps<{
     required: true,
     fractionDigits: 2,
     roundFractionDigits: null,
+    percentage: false,
     autoFix: true,
     label: undefined,
     invalid: false,

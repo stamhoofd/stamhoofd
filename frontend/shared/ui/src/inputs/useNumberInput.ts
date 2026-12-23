@@ -14,6 +14,8 @@ export type UseNumberInputOptions = {
      * Maximum decimal places to allow, e.g. 2 with 4 fraction digits rounds 0,0049 to 0.
      */
     roundFractionDigits: number | null;
+    /** The number is a percentage: "1.250" is 1,25 and not 1250. */
+    percentage?: boolean;
 };
 
 export type UseNumberInputTextOptions = UseNumberInputOptions & {
@@ -50,18 +52,7 @@ export function useNumberInput(options: ComputedRef<UseNumberInputOptions>) {
     };
 
     const normalizeText = (text: string): string => {
-        const normalized = normalizeNumberText(text, { maxDecimals: maxDecimals.value });
-        const { max } = options.value;
-
-        if (max !== null && parseFloat(normalized) * multipier.value > max) {
-            // "1.250" in a percentage of at most 100 can only be 1,25
-            const decimalReading = normalizeNumberText(text, { maxDecimals: Infinity });
-            if (parseFloat(decimalReading) * multipier.value <= max) {
-                return decimalReading;
-            }
-        }
-
-        return normalized;
+        return normalizeNumberText(text, { maxDecimals: maxDecimals.value, percentage: options.value.percentage });
     };
 
     const validateText = (value: string, { valueIfNaN }: { valueIfNaN: number | null }): { isValid: boolean; value: number | null } => {

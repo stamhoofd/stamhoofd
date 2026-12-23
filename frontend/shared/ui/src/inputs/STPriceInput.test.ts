@@ -170,6 +170,14 @@ test('rounds to cents', async () => {
     await expect.element(input).toHaveValue(`15${decimalSeparator}56`);
 });
 
+test('applies a maximum below 1250 euro to 1.250, like to 1250', async () => {
+    const { value, input } = renderPriceInput({ max: 1000_0000 });
+
+    await type(input, '1.250');
+    expect(value.value).toBe(1000_0000);
+    await expect.element(input).toHaveValue('1000');
+});
+
 test('keeps an amount within min and max', async () => {
     const { value, input } = renderPriceInput({ min: 0, max: 10_0000 });
 

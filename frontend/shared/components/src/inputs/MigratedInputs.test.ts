@@ -17,7 +17,11 @@ import FileInput from './FileInput.vue';
 import IBANInput from './IBANInput.vue';
 import MultiSelectInput from './MultiSelectInput.vue';
 import PasswordStrength from './PasswordStrength.vue';
+import PermyriadInput from './PermyriadInput.vue';
+import PermyriadInputBox from './PermyriadInputBox.vue';
 import PrefixInput from './PrefixInput.vue';
+import PriceInputBox from './PriceInputBox.vue';
+import PriceOrPercentageInputBox from './PriceOrPercentageInputBox.vue';
 import Radio from './Radio.vue';
 import RadioGroup from './RadioGroup.vue';
 import SegmentedControl from './SegmentedControl.vue';
@@ -260,6 +264,27 @@ test('PasswordStrength resets its meter for an empty password', async () => {
         expect(meter.style.width).toBe('0%');
         expect(meter.classList.contains('none')).toBe(true);
     });
+});
+
+test.each([
+    { name: 'PermyriadInput', component: PermyriadInput, props: {} },
+    { name: 'PermyriadInputBox', component: PermyriadInputBox, props: { validator: null } },
+    { name: 'PriceOrPercentageInputBox', component: PriceOrPercentageInputBox, props: { validator: null, type: 'percentage', max: 10000 } },
+])('$name reads 1.250 as 1,25 %', async ({ component, props }) => {
+    const result = renderInput(component, { modelValue: 500, ...props });
+    await replaceValue(document.querySelector<HTMLInputElement>('.st-number-input input')!, '1.250');
+    await userEvent.tab();
+    expect(lastModelValue(result)).toBe(125);
+});
+
+test.each([
+    { name: 'PriceInputBox', component: PriceInputBox, props: {} },
+    { name: 'PriceOrPercentageInputBox', component: PriceOrPercentageInputBox, props: { type: 'price' } },
+])('$name reads 1.250 as 1250 above the maximum, so it is not saved as 1,25', async ({ component, props }) => {
+    const result = renderInput(component, { modelValue: 5_0000, validator: null, max: 1000_0000, ...props });
+    await replaceValue(document.querySelector<HTMLInputElement>('.st-number-input input')!, '1.250');
+    await userEvent.tab();
+    expect(lastModelValue(result)).toBe(1250_0000);
 });
 
 test('PrefixInput and SuffixInput retain attributes and emit focus state', async () => {

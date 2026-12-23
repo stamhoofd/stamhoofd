@@ -1,5 +1,5 @@
 <template>
-    <FloatInput v-bind="props" v-model="model" suffix="%" />
+    <FloatInput v-bind="props" v-model="model" suffix="%" percentage />
 </template>
 
 <script lang="ts" setup generic="T extends number | null">

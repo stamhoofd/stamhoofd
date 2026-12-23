@@ -58,6 +58,37 @@ describe('normalizeNumberText', () => {
         expect(normalizeNumberText(text, { maxDecimals: 2 })).toBe(text);
     });
 
+    test.each([
+        ['1 250', '1250'],
+        ['1 250 000', '1250000'],
+        ['-1 250', '-1250'],
+        ['1 250,50', '1250.50'],
+        ['1 250.50', '1250.50'],
+        ['1 250 euro', '1250'],
+        // The last group is not finished yet
+        ['1 250 00', '1250'],
+        // Non-breaking space and narrow non-breaking space, such as in a pasted amount
+        ['1\u00A0250\u00A0000', '1250000'],
+        ['1\u202F250,50', '1250.50'],
+    ])('reads the spaces of %s as thousands separators', (text, expected) => {
+        expect(normalizeNumberText(text, { maxDecimals: 2 })).toBe(expected);
+        expect(normalizeNumberText(text, { maxDecimals: 2, percentage: true })).toBe(expected);
+    });
+
+    test.each([
+        ['1 25', '1'],
+        ['1 2500', '1'],
+        ['1250 000', '1250'],
+        ['0 250', '0'],
+    ])('ignores everything after the space of %s, which is no group of three digits', (text, expected) => {
+        expect(normalizeNumberText(text, { maxDecimals: 2 })).toBe(expected);
+    });
+
+    test('reads a single dot in a percentage as decimal separator', () => {
+        expect(normalizeNumberText('1.250', { maxDecimals: 2, percentage: true })).toBe('1.250');
+        expect(normalizeNumberText('1.250.000', { maxDecimals: 2, percentage: true })).toBe('1250000');
+    });
+
     test('ignores text after the number', () => {
         expect(normalizeNumberText('1.250 euro', { maxDecimals: 2 })).toBe('1250');
         expect(normalizeNumberText('1.250,50 euro', { maxDecimals: 2 })).toBe('1250.50');

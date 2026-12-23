@@ -8,7 +8,7 @@
         <template #default>
             <FloatInput
                 v-model="model"
-                :min="min" :max="max" :required="required" :disabled="disabled" :suffix="suffix" :placeholder="placeholder" :fraction-digits="fractionDigits" :round-fraction-digits="roundFractionDigits"
+                :min="min" :max="max" :required="required" :disabled="disabled" :suffix="suffix" :placeholder="placeholder" :fraction-digits="fractionDigits" :round-fraction-digits="roundFractionDigits" :percentage="percentage"
                 :auto-fix="false"
             >
                 <template #right>
@@ -62,6 +62,9 @@ const props = withDefaults(defineProps<{
      * when fraction digits is set to 4 and round fraction digits is set to 0, it will round all fractions (0,5 becomes 1)
      */
     roundFractionDigits?: number | null;
+
+    /** The number is a percentage: `1.250` is 1,25 and not 1250. */
+    percentage?: boolean;
 }>(), {
     title: undefined,
     errorFields: 'number',
@@ -75,7 +78,7 @@ const props = withDefaults(defineProps<{
     required: true,
     fractionDigits: 2,
     roundFractionDigits: null,
-
+    percentage: false,
 });
 const numberInput = useNumberInput(computed(() => props));
 

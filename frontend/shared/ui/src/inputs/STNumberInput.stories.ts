@@ -16,7 +16,7 @@ const meta = {
         docs: {
             description: {
                 component: [
-                    'Vervangt `FloatInput` uit `@stamhoofd/components`, met dezelfde markup, klassen en parsing. De waarde is een geheel getal: met `fraction-digits="2"` is 1 gelijk aan 0,01. Een komma of punt is het decimaalteken, behalve een punt voor precies drie cijfers: `1.250` is 1250. Bij meerdere punten of komma\'s telt enkel de laatste als decimaalteken, tenzij alles duizendtallen zijn: `1.250,50` en `1.250.50` zijn 1250,50 en `1.250.000` is 1250000. Het veld rondt af op `round-fraction-digits`.',
+                    'Vervangt `FloatInput` uit `@stamhoofd/components`, met dezelfde markup, klassen en parsing. De waarde is een geheel getal: met `fraction-digits="2"` is 1 gelijk aan 0,01. Een komma of punt is het decimaalteken, behalve een punt voor precies drie cijfers: `1.250` is 1250. Bij meerdere punten of komma\'s telt enkel de laatste als decimaalteken, tenzij alles duizendtallen zijn: `1.250,50` en `1.250.50` zijn 1250,50 en `1.250.000` is 1250000. Ook spaties tussen groepen van drie cijfers zijn duizendtallen: `1 250` is 1250. Met `percentage` is `1.250` wel 1,25. Het veld rondt af op `round-fraction-digits`.',
                     '',
                     'Een waarde buiten `min` en `max` of tekst die geen getal is, toont de foutrand en wordt bij het verlaten van het veld verbeterd. Pijl omhoog en omlaag verhogen of verlagen met 1; `ignore-arrow-keys` laat die toetsen aan de ouder, zoals in een `STMenuField`.',
                     '',
