@@ -15,13 +15,14 @@
                     </option>
                 </Dropdown>
             </STInputBox>
-            <p v-if="stripeAccountObject && stripeAccountObject.warning" :class="stripeAccountObject.warning.type + '-box'">
-                <span class="pre-wrap" v-text="stripeAccountObject.warning.text" />
-                <a v-if="stripeAccountObject.warning.type !== 'info'" :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank" class="button text">
-                    {{ $t('%19t') }}
-                </a>
+            <p v-if="stripeAccountObject && stripeAccountObject.warning" class="with-button" :class="[stripeAccountObject.warning.type + '-box', { selectable: canManagePaymentAccounts }]" @click="canManagePaymentAccounts && navigate(Routes.Settings)">
+                {{ stripeAccountObject.warning.summary }}
+
+                <STButton v-if="canManagePaymentAccounts" variant="text">
+                    {{ stripeAccountObject.warning.type === 'info' ? $t('%1EY') : $t('%1V8') }}
+                </STButton>
             </p>
-            <MollieWarningBox v-if="stripeAccountObject === null" @reconnect="navigate(Routes.Settings)" />
+            <MollieWarningBox v-if="stripeAccountObject === null && canManagePaymentAccounts" @reconnect="navigate(Routes.Settings)" />
 
             <STList>
                 <STListItem v-for="method in sortedPaymentMethods" :key="method" :selectable="true" element-name="label" :class="{'left-center': !(getPaymentMethod(method) && (getDescription(method) || getSettingsDescription(method)))}" @click="canEnablePaymentMethod(method) ? undefined : setPaymentMethod(method, true)">
@@ -35,7 +36,7 @@
                     <p v-if="getPaymentMethod(method) && getSettingsDescription(method)" class="style-description-small pre-wrap" v-text="getSettingsDescription(method)" />
 
                     <template v-if="!canEnablePaymentMethod(method)" #right>
-                        <button class="button text selected" type="button" @click.stop="navigate(Routes.Settings)">
+                        <button v-if="canManagePaymentAccounts" class="button text selected" type="button" @click.stop="navigate(Routes.Settings)">
                             <span>{{ $t('%1Lx') }}</span>
                             <span class="icon arrow-right-small" />
                         </button>
@@ -85,6 +86,7 @@
 </template>
 
 <script lang="ts" setup>
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
@@ -98,7 +100,9 @@ import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { useValidation } from '@stamhoofd/components/errors/useValidation.ts';
 import type { Validator } from '@stamhoofd/components/errors/Validator.ts';
+import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
+import { useVisibilityChange } from '@stamhoofd/components/hooks/useVisibilityChange.ts';
 import { useCountry } from '@stamhoofd/components/hooks/useCountry.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
@@ -133,8 +137,13 @@ const props = withDefaults(defineProps<{
 
 const loadingStripeAccounts = ref(false);
 const stripeAccounts = ref<StripeAccount[]>([]);
+let lastLoad = 0;
+let stripeAccountsLoaded = false;
 
 const context = useContext();
+const auth = useAuth();
+// This box is also shown to administrators of a single webshop
+const canManagePaymentAccounts = computed(() => auth.hasFullAccess());
 const owner = useRequestOwner();
 const platform = usePlatform();
 const organization = useRequiredOrganization();
@@ -149,6 +158,9 @@ const present = usePresent();
 const navigate = useNavigate();
 
 loadStripeAccounts().catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
+
+// An account can be added or fixed in the payment accounts that open on top of this view, or in another tab
+useVisibilityChange(() => loadStripeAccounts(true), undefined, false, { onFocusChange: true });
 
 if (props.validator) {
     useValidation(props.validator, async () => {
@@ -211,9 +223,19 @@ async function editPaymentMethodSettings(paymentMethod: PaymentMethod) {
     });
 }
 
-async function loadStripeAccounts() {
+/**
+ * @param isRefresh Only update the accounts, without changing the selected payment methods
+ */
+async function loadStripeAccounts(isRefresh = false) {
+    if (isRefresh && loadingStripeAccounts.value) {
+        return;
+    }
+    // Refreshes can overlap: only the answer to the last one counts
+    const id = ++lastLoad;
     try {
-        loadingStripeAccounts.value = true;
+        if (!isRefresh) {
+            loadingStripeAccounts.value = true;
+        }
         const response = await context.value.authenticatedServer.request({
             method: 'GET',
             path: '/stripe/accounts',
@@ -221,24 +243,36 @@ async function loadStripeAccounts() {
             shouldRetry: true,
             owner,
         });
+        if (id !== lastLoad) {
+            return;
+        }
+        // Someone who could already choose an account and has none selected doesn't want one
+        const hasChosenNone = isRefresh && stripeAccounts.value.length > 0 && !stripeAccountId.value;
         stripeAccounts.value = response.data;
-        if (!hasMollieOrBuckaroo.value && !stripeAccountObject.value) {
-            stripeAccountId.value = stripeAccounts.value[0]?.id ?? null;
-        } else {
-            if (stripeAccountId.value && stripeAccounts.value.length === 0) {
-                stripeAccountId.value = null;
+        stripeAccountsLoaded = true;
+        if (!stripeAccountObject.value) {
+            const newId = hasMollieOrBuckaroo.value || hasChosenNone ? null : (stripeAccounts.value[0]?.id ?? null);
+            if (newId !== stripeAccountId.value) {
+                stripeAccountId.value = newId;
             }
         }
 
+        if (isRefresh) {
+            return;
+        }
         nextTick().finally(() => {
             setDefaultSelection();
         }).catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
     } catch (e) {
         reportBrowserException('browser.dashboard.edit_payment_methods_box', e);
         console.error(e);
-        new Toast($t('%JQ'), 'error red').show();
+        if (!isRefresh) {
+            new Toast($t('%JQ'), 'error red').show();
+        }
     }
-    loadingStripeAccounts.value = false;
+    if (!isRefresh) {
+        loadingStripeAccounts.value = false;
+    }
 }
 
 function setDefaultSelection() {
@@ -285,6 +319,10 @@ const stripeAccountId = computed({
 });
 
 function clean() {
+    if (!stripeAccountsLoaded) {
+        // We don't know which payment methods can't be used
+        return;
+    }
     for (const method of props.config.paymentMethods) {
         if (!canEnablePaymentMethod(method)) {
             setPaymentMethod(method, false, true);
@@ -429,13 +467,15 @@ function setPaymentMethod(method: PaymentMethod, enabled: boolean, force = false
 
     const arr = new PatchableArray<PaymentMethod, PaymentMethod, PaymentMethod>();
     if (enabled) {
-        const errorMessage = getEnableErrorMessage(method);
-        if (!force && props.choices === null && errorMessage) {
-            const toast = new Toast(errorMessage, isActivating(method) ? 'info' : 'error red');
+        const error = getEnableError(method);
+        if (!force && props.choices === null && error) {
+            const toast = new Toast(error.text, error.type === 'info' ? 'info' : 'error red');
 
-            toast.setButton(new ToastButton('Open instellingen', () => {
-                navigate(Routes.Settings).catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
-            }, 'settings'));
+            if (canManagePaymentAccounts.value) {
+                toast.setButton(new ToastButton($t('Open instellingen'), () => {
+                    navigate(Routes.Settings).catch(reportCaughtException('browser.dashboard.edit_payment_methods_box'));
+                }, 'settings'));
+            }
 
             toast.setHide(15 * 1000).show();
             return;
@@ -461,8 +501,7 @@ function setPaymentMethod(method: PaymentMethod, enabled: boolean, force = false
 }
 
 function canEnablePaymentMethod(method: PaymentMethod) {
-    const errorMessage = getEnableErrorMessage(method);
-    return props.choices !== null || !errorMessage;
+    return props.choices !== null || !getEnableError(method);
 }
 
 const hasMollieOrBuckaroo = computed(() => {
@@ -476,12 +515,7 @@ const mollieOrBuckarooName = computed(() => {
     return $t('%1x');
 });
 
-/** Stripe is still reviewing the account or activating its payment methods, so the user only has to wait. */
-function isActivating(paymentMethod: PaymentMethod) {
-    return paymentMethod !== PaymentMethod.Payconiq && stripeAccountObject.value?.warning?.type === 'info';
-}
-
-function getEnableErrorMessage(paymentMethod: PaymentMethod): string | undefined {
+function getEnableError(paymentMethod: PaymentMethod): { text: string; type: 'info' | 'error' } | undefined {
     if (paymentMethod === PaymentMethod.Unknown || paymentMethod === PaymentMethod.Transfer || paymentMethod === PaymentMethod.PointOfSale) {
         return;
     }
@@ -497,7 +531,7 @@ function getEnableErrorMessage(paymentMethod: PaymentMethod): string | undefined
     switch (paymentMethod) {
         case PaymentMethod.Payconiq: {
             if ((organization.value.privateMeta?.payconiqApiKey ?? '').length === 0) {
-                return $t('%Ja');
+                return { text: $t('%Ja'), type: 'error' };
             }
             break;
         }
@@ -506,20 +540,14 @@ function getEnableErrorMessage(paymentMethod: PaymentMethod): string | undefined
         case PaymentMethod.CreditCard:
         case PaymentMethod.DirectDebit:
         case PaymentMethod.Bancontact: {
-            if (isActivating(paymentMethod)) {
-                return $t('{paymentMethod} is nog niet geactiveerd.', { paymentMethod: PaymentMethodHelper.getNameCapitalized(paymentMethod) }) + ' ' + stripeAccountObject.value?.warning?.text;
-            }
-            if (stripeAccountObject.value?.warning) {
-                return $t('{paymentMethod} is niet beschikbaar voor je Stripe account. Lees de melding over je Stripe account op deze pagina.', { paymentMethod: PaymentMethodHelper.getNameCapitalized(paymentMethod) });
-            }
             if (stripeAccountObject.value) {
-                return $t('%14e', { paymentMethod: PaymentMethodHelper.getNameCapitalized(paymentMethod) });
+                return stripeAccountObject.value.getUnavailableMessage(paymentMethod);
             }
             break;
         }
     }
 
-    return $t('%3s', { paymentMethod: PaymentMethodHelper.getName(paymentMethod) });
+    return { text: $t('Je kan {paymentMethod} nog niet gebruiken. Koppel eerst een betaalaccount of vervolledig je gegevens via Instellingen > Betaalaccounts.', { paymentMethod: PaymentMethodHelper.getName(paymentMethod) }), type: 'error' };
 }
 
 const enableMandates = computed({

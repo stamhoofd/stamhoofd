@@ -59,6 +59,21 @@ test('The warning disappears when the account is fixed while the administrator w
     await expect.poll(() => screen.container.querySelector('.error-box')).toBeNull();
 });
 
+test('With multiple accounts, the message names the account with the problem', async () => {
+    const named = accountWithDeadline.clone();
+    named.id = 'named-account';
+    named.meta.settings.dashboard.display_name = 'Kampwinkel';
+    const { screen, request } = renderBox({ fullAccess: true, accounts: [named, accountWithDeadline] });
+    await expect.poll(() => screen.container.querySelectorAll('.error-box').length).toBe(2);
+    expect(screen.container.querySelector('.error-box')!.textContent).toContain('Kampwinkel: ');
+
+    request.mockResolvedValue({ data: [named] });
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    await expect.poll(() => screen.container.querySelectorAll('.error-box').length).toBe(1);
+    expect(screen.container.textContent).not.toContain('Kampwinkel');
+});
+
 test('Nothing is shown when the Stripe accounts are fine', async () => {
     const healthy = StripeAccount.create({
         id: 'healthy-account',

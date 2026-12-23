@@ -1,0 +1,421 @@
+// test should always be imported first
+import { setup, test } from '../test-fixtures/base.js';
+setup();
+
+import type { Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { SessionService } from '@stamhoofd/backend/services/SessionService';
+import { MollieMocker, PayconiqMocker, StripeMocker } from '@stamhoofd/backend/tests/helpers';
+import { Organization, OrganizationFactory, StripeAccount, UserFactory, Webshop, WebshopFactory } from '@stamhoofd/models';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
+import { MollieOnboarding, PaymentMethod, Permissions, ResourcePermissions, Token as TokenStruct, Version } from '@stamhoofd/structures';
+import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
+import { MollieStatus } from '@stamhoofd/structures/OrganizationPrivateMetaData.js';
+import { TestUtils } from '@stamhoofd/test-utils';
+import { DashboardPage, DashboardTab } from '../helpers/page/DashboardPage.js';
+import { WorkerData } from '../helpers/worker/WorkerData.js';
+
+test.describe('Payment accounts', () => {
+    let stripeMocker: StripeMocker;
+    let mollieMocker: MollieMocker;
+    let organization: Organization;
+
+    test.beforeAll(() => {
+        TestUtils.setPermanentEnvironment('userMode', 'platform');
+    });
+
+    test.beforeEach(async () => {
+        stripeMocker = new StripeMocker();
+        stripeMocker.start();
+        mollieMocker = new MollieMocker();
+        mollieMocker.start();
+        PayconiqMocker.setup();
+        organization = await new OrganizationFactory({}).create();
+    });
+
+    test.afterEach(() => {
+        stripeMocker.stop();
+        mollieMocker.stop();
+        PayconiqMocker.reset();
+    });
+
+    async function login(page: Page, permissions: Permissions) {
+        const user = await new UserFactory({ organization, permissions }).create();
+        const token = new TokenStruct(await SessionService.createSession(user));
+        await page.addInitScript(
+            (tokenString) => {
+                window.localStorage.removeItem('user-platform');
+                window.localStorage.setItem('token-platform', tokenString);
+            },
+            JSON.stringify(token.encode({ version: Version })),
+        );
+    }
+
+    async function openPaymentAccounts(page: Page) {
+        await login(page, Permissions.create({ level: PermissionLevel.Full }));
+        await page.goto(
+            WorkerData.urls.dashboard
+                + '/beheerders/'
+                + organization.uri
+                + '/start/betaal-accounts',
+        );
+        await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toBeVisible();
+    }
+
+    async function openWebshopPaymentMethods(page: Page, webshopName: string) {
+        const dashboard = new DashboardPage(page);
+        await page.goto(dashboard.getOrganizationDashboardUrl(organization.uri));
+        await dashboard.openTab(DashboardTab.Webshops);
+        await page.getByTestId('webshop-menu-item').filter({ hasText: webshopName }).click();
+        await page.getByRole('heading', { name: 'Betaalmethodes', exact: true }).click();
+    }
+
+    test('Bancontact Pay can be connected, changed and disconnected', async ({ page }) => {
+        await openPaymentAccounts(page);
+        const account = page.getByTestId('payconiq-account');
+        const dialog = page.getByTestId('centered-message');
+        const input = dialog.getByRole('textbox', { name: 'API-key' });
+
+        await test.step('a refused API key keeps the message open', async () => {
+            await page.getByTestId('add-payment-account').click();
+            await page.getByTestId('context-menu-item').filter({ hasText: 'Bancontact Pay' }).click();
+            await input.fill(PayconiqMocker.invalidApiKey);
+            await dialog.getByRole('button', { name: 'Koppelen' }).click();
+            await expect(dialog.locator('.error-box')).toBeVisible();
+            await expect(account).toHaveCount(0);
+        });
+
+        await test.step('a valid API key adds the account to the list', async () => {
+            await input.fill('first-key');
+            await dialog.getByRole('button', { name: 'Koppelen' }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect(account).toContainText('Demovereniging');
+            await expect(account).toContainText('BE56');
+        });
+
+        await test.step('the API key can be changed', async () => {
+            await account.getByRole('button').click();
+            await page.getByTestId('context-menu-item').filter({ hasText: 'API-key wijzigen' }).click();
+            await expect(input).toHaveValue('');
+            await input.fill('second-key');
+            await dialog.getByRole('button', { name: 'Opslaan' }).click();
+            await expect(dialog).toHaveCount(0);
+
+            const saved = (await Organization.getByID(organization.id))!;
+            expect(saved.privateMeta.payconiqAccounts.map(a => a.apiKey)).toEqual(['second-key']);
+        });
+
+        await test.step('disconnecting removes the account', async () => {
+            await account.getByRole('button').click();
+            await page.getByTestId('context-menu-item').filter({ hasText: 'Loskoppelen' }).click();
+            await dialog.getByRole('button', { name: 'Loskoppelen' }).click();
+            await expect(account).toHaveCount(0);
+        });
+    });
+
+    test('A Stripe account shows its balance and why a payment method is not available', async ({ page }) => {
+        const account = await stripeMocker.createStripeAccount(organization.id);
+        stripeMocker.balances.set(account.accountId, { available: 12_50 });
+        stripeMocker.accountChanges.set(account.accountId, {
+            capabilities: { card_payments: 'active', bancontact_payments: 'active', ideal_payments: 'inactive' },
+        });
+        stripeMocker.capabilities.set(account.accountId, [
+            {
+                id: 'ideal_payments',
+                status: 'inactive',
+                requirements: { disabled_reason: 'rejected.unsupported_business', errors: [] },
+            },
+        ]);
+        await openPaymentAccounts(page);
+
+        await expect(page.getByText(/12,50 wordt uitbetaald rond/)).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Niet beschikbare betaalmethodes' })).toBeVisible();
+        await expect(page.getByText('Stripe laat deze betaalmethode niet toe voor jouw soort vereniging')).toBeVisible();
+    });
+
+    test('Paused payouts: shows what to fix now and later, and the payout that is still on its way', async ({ page }) => {
+        const account = await stripeMocker.createStripeAccount(organization.id);
+        stripeMocker.balances.set(account.accountId, { available: 12_50 });
+        stripeMocker.createPayout({
+            amount: 40_00,
+            arrivalDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            status: 'in_transit',
+            stripeAccount: account.accountId,
+        });
+        stripeMocker.accountChanges.set(account.accountId, {
+            payouts_enabled: false,
+            requirements: {
+                past_due: ['external_account'],
+                eventually_due: ['external_account', 'company.tax_id'],
+                disabled_reason: 'requirements.past_due',
+            },
+        });
+        await openPaymentAccounts(page);
+
+        await expect(page.getByText(/40 wordt uitbetaald op/)).toBeVisible();
+        await expect(page.getByText(/12,50 in wacht, wordt uitbetaald als de problemen opgelost zijn/)).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Breng in orde om uitbetalingen te ontvangen' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Bankrekening', exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Later aan te vullen' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Ondernemingsnummer of KVK-nummer' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Problemen oplossen' })).toBeVisible();
+    });
+
+    test('A Stripe account can be added', async ({ page }) => {
+        await page.context().route('https://connect.stripe.com/**', route => route.fulfill({ body: 'Stripe' }));
+        await openPaymentAccounts(page);
+        await page.getByTestId('add-payment-account').click();
+        await page.getByTestId('context-menu-item').filter({ hasText: 'Stripe' }).click();
+
+        const dialog = page.getByTestId('centered-message');
+        await dialog.locator('.checkbox').click();
+        const popupPromise = page.waitForEvent('popup');
+        await dialog.getByTestId('centered-message-button').first().click();
+        const popup = await popupPromise;
+        await popup.waitForURL('https://connect.stripe.com/setup/test');
+
+        const [account] = await StripeAccount.where({ organizationId: organization.id });
+        await expect(page.getByText(account.accountId)).toBeVisible();
+        await expect(page.getByTestId('add-payment-account')).toBeEnabled();
+    });
+
+    test('A failed load does not look like an organization without accounts', async ({ page }) => {
+        await stripeMocker.createStripeAccount(organization.id);
+        await page.route('**/stripe/accounts', route => route.fulfill({ status: 500, body: '' }));
+        await openPaymentAccounts(page);
+        await expect(page.getByText('We konden je Stripe-accounts niet laden')).toBeVisible();
+        await expect(page.getByTestId('add-payment-account')).toHaveCount(0);
+
+        await page.unroute('**/stripe/accounts');
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await expect(page.getByTestId('stripe-account')).toBeVisible();
+        await expect(page.getByTestId('add-payment-account')).toBeVisible();
+    });
+
+    test('Deleting a Stripe account keeps the balance of another account that is still loading', async ({ page }) => {
+        const deleted = await stripeMocker.createStripeAccount(organization.id);
+        stripeMocker.accountChanges.set(deleted.accountId, { payouts_enabled: false });
+        stripeMocker.balances.set(deleted.accountId, { available: 7_00 });
+        const other = await stripeMocker.createStripeAccount(organization.id);
+        stripeMocker.balances.set(other.accountId, { available: 12_50 });
+
+        let answerBalance!: () => void;
+        const isBalanceAllowed = new Promise<void>((resolve) => {
+            answerBalance = resolve;
+        });
+        await page.route(`**/stripe/accounts/${other.id}/balance`, async (route) => {
+            await isBalanceAllowed;
+            await route.continue();
+        });
+        await openPaymentAccounts(page);
+        await expect(page.getByText(/7 in wacht/)).toBeVisible();
+
+        await page.getByTestId('stripe-account').filter({ hasText: deleted.accountId }).getByRole('button', { name: 'Opties' }).click();
+        await page.getByTestId('context-menu-item').filter({ hasText: 'Verwijder' }).click();
+        const dialog = page.getByTestId('centered-message');
+        await expect(dialog.getByText(/Er staat nog €\s7 in wacht op dit account/)).toBeVisible();
+        for (const title of ['verwijderen?', 'Heel zeker?']) {
+            await dialog.filter({ hasText: title }).getByTestId('centered-message-button').first().click();
+        }
+        await expect(page.getByText(deleted.accountId)).toHaveCount(0);
+
+        answerBalance();
+        await expect(page.getByText(/12,50 wordt uitbetaald rond/)).toBeVisible();
+        expect((await StripeAccount.getByID(deleted.id))!.status).toBe('deleted');
+    });
+
+    test('A rejected Stripe account does not ask to complete data', async ({ page }) => {
+        const account = await stripeMocker.createStripeAccount(organization.id);
+        stripeMocker.accountChanges.set(account.accountId, {
+            charges_enabled: false,
+            payouts_enabled: false,
+            requirements: { currently_due: ['external_account'], disabled_reason: 'rejected.fraud' },
+        });
+        await openPaymentAccounts(page);
+
+        await expect(page.getByText('Stripe heeft dit account geweigerd.')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Stripe Dashboard' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: /Breng in orde/ })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Problemen oplossen' })).toHaveCount(0);
+    });
+
+    test('A Mollie account shows its details, and can change profile and be disconnected', async ({ page }) => {
+        const missingScopes = ['payments.write'];
+        organization.privateMeta.mollieOnboarding = MollieOnboarding.create({
+            canReceivePayments: true,
+            canReceiveSettlements: true,
+            status: MollieStatus.Completed,
+            missingScopes,
+        });
+        await organization.save();
+        await mollieMocker.setupToken(organization, {
+            scopes: MollieRequiredScopes.filter(s => !missingScopes.includes(s)),
+        });
+        mollieMocker.primaryBalance = { availableAmount: { currency: 'EUR', value: '421.50' } };
+        mollieMocker.extraProfiles = [{ id: 'pfl_webshop', name: 'Webshop', website: 'https://webshop.example.com' }];
+        await openPaymentAccounts(page);
+        const account = page.getByTestId('mollie-account');
+
+        await expect(account).toContainText('BE68 5390 0754 7034');
+        await expect(account).toContainText('421,50 in wacht voor uitbetaling');
+        await expect(account.getByRole('button', { name: 'Opnieuw koppelen' })).toBeVisible();
+
+        await test.step('the profile can be changed', async () => {
+            await account.getByRole('button', { name: 'Profiel: Kies een profiel' }).click();
+            await page.getByText('webshop.example.com').click();
+            await expect(account).toContainText('Webshop');
+            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await expect.poll(async () => (await Organization.getByID(organization.id))!.privateMeta.mollieProfile?.id).toBe('pfl_webshop');
+        });
+
+        await test.step('a blocked profile is a problem of the account', async () => {
+            mollieMocker.extraProfiles = [{ id: 'pfl_webshop', name: 'Webshop', website: 'https://webshop.example.com', status: 'blocked' }];
+            await openPaymentAccounts(page);
+            await expect(account).toContainText('Mollie heeft dit profiel geblokkeerd');
+        });
+
+        await test.step('a single blocked profile is a problem without selecting it', async () => {
+            mollieMocker.extraProfiles = [];
+            mollieMocker.primaryProfile = { status: 'blocked' };
+            await openPaymentAccounts(page);
+            await expect(account).toContainText('Mollie heeft je profiel geblokkeerd');
+        });
+
+        await test.step('without a choice, every profile has to be verified', async () => {
+            const updated = (await Organization.getByID(organization.id))!;
+            updated.privateMeta.mollieProfile = null;
+            await updated.save();
+            mollieMocker.extraProfiles = [{ id: 'pfl_webshop', name: 'Webshop', website: 'https://webshop.example.com' }];
+            await openPaymentAccounts(page);
+            await expect(account).toContainText('Kies een geverifieerd profiel');
+
+            // Also stored, because the session loads the organization at the same time as the check of Mollie
+            const setOnboarding = async (status: MollieStatus, canReceiveSettlements: boolean) => {
+                const mollieStatus = { [MollieStatus.NeedsData]: 'needs-data', [MollieStatus.InReview]: 'in-review', [MollieStatus.Completed]: 'completed' }[status];
+                mollieMocker.onboarding = { status: mollieStatus, canReceiveSettlements };
+                const updated = (await Organization.getByID(organization.id))!;
+                updated.privateMeta.mollieOnboarding!.status = status;
+                updated.privateMeta.mollieOnboarding!.canReceiveSettlements = canReceiveSettlements;
+                await updated.save();
+            };
+            await setOnboarding(MollieStatus.InReview, true);
+            await openPaymentAccounts(page);
+            await expect(account).toContainText('Kies een geverifieerd profiel');
+
+            await setOnboarding(MollieStatus.NeedsData, false);
+            await openPaymentAccounts(page);
+            await expect(account).toContainText('Als je uitbetalingen wil ontvangen');
+            await expect(account.getByRole('button', { name: 'Vervolledig gegevens' })).toBeVisible();
+
+            mollieMocker.extraProfiles[0].status = 'unverified';
+            await openPaymentAccounts(page);
+            await expect(account).toContainText('Je kan nog geen betalingen verwerken');
+            await expect(account.getByRole('button', { name: 'Vervolledig gegevens' })).toBeVisible();
+
+            await setOnboarding(MollieStatus.Completed, true);
+            await openPaymentAccounts(page);
+            await expect(account).toContainText('Mollie kijkt je profielen nog na');
+
+            mollieMocker.extraProfiles[0].status = 'blocked';
+            await openPaymentAccounts(page);
+            await expect(account).toContainText('Mollie heeft al je profielen geblokkeerd');
+        });
+
+        await test.step('disconnecting removes the account', async () => {
+            await openPaymentAccounts(page);
+            await account.getByRole('button', { name: 'Opties' }).click();
+            await page.getByTestId('context-menu-item').filter({ hasText: 'Loskoppelen' }).click();
+            await page.getByTestId('centered-message').getByRole('button', { name: 'Ja, loskoppelen' }).click();
+            await expect(account).toHaveCount(0);
+            expect((await Organization.getByID(organization.id))!.privateMeta.mollieOnboarding).toBeNull();
+        });
+    });
+
+    for (const isFullAdmin of [true, false]) {
+        test(`The payment methods of a webshop ${isFullAdmin ? 'link to the payment accounts for a full administrator' : 'do not link to the payment accounts for an administrator of only that webshop'}`, async ({ page }) => {
+            const account = await stripeMocker.createStripeAccount(organization.id);
+            account.meta.requirements.current_deadline = Math.floor(new Date(2030, 0, 15).getTime() / 1000);
+            account.meta.capabilities.set('ideal_payments', 'inactive');
+            await account.save();
+            const webshop = await new WebshopFactory({ organizationId: organization.id, name: 'Wafelverkoop' }).create();
+
+            await login(page, isFullAdmin
+                ? Permissions.create({ level: PermissionLevel.Full })
+                : Permissions.create({
+                        level: PermissionLevel.None,
+                        resources: new Map([
+                            [PermissionsResourceType.Webshops, new Map([[webshop.id, ResourcePermissions.create({
+                                resourceName: 'Wafelverkoop',
+                                level: PermissionLevel.Full,
+                            })]])],
+                        ]),
+                    }));
+            await openWebshopPaymentMethods(page, webshop.meta.name);
+
+            const links = isFullAdmin ? 1 : 0;
+            await expect(page.getByText('Breng je gegevens bij Stripe in orde')).toBeVisible();
+            await expect(page.getByRole('button', { name: 'Nakijken' })).toHaveCount(links);
+
+            const method = page.locator('label').filter({ has: page.getByRole('heading', { name: 'iDEAL' }) });
+            await expect(method.getByRole('button', { name: 'Activeren' })).toHaveCount(links);
+            // The checkbox in this label is disabled, but a click on the row explains why
+            await method.getByRole('heading').click({ force: true });
+            await expect(page.getByText('iDEAL is niet beschikbaar voor je Stripe account.')).toBeVisible();
+            await expect(page.getByText('Open instellingen')).toHaveCount(links);
+        });
+    }
+
+    test('An account that is added from the payment methods of a webshop can be used without reloading', async ({ page }) => {
+        const webshop = await new WebshopFactory({ organizationId: organization.id, name: 'Wafelverkoop' }).create();
+        await login(page, Permissions.create({ level: PermissionLevel.Full }));
+        await openWebshopPaymentMethods(page, webshop.meta.name);
+
+        const activate = page.locator('label').filter({ has: page.getByRole('heading', { name: 'Bancontact', exact: true }) }).getByRole('button', { name: 'Activeren' });
+        await activate.click();
+        await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toBeVisible();
+
+        await stripeMocker.createStripeAccount(organization.id);
+        await page.locator('[data-testid="close-button"]:visible').last().click();
+        await expect(activate).toHaveCount(0);
+    });
+
+    test('The choice for no account stays after returning to the payment methods of a webshop', async ({ page }) => {
+        for (let i = 0; i < 2; i++) {
+            await stripeMocker.createStripeAccount(organization.id);
+        }
+        const webshop = await new WebshopFactory({ organizationId: organization.id, name: 'Wafelverkoop' }).create();
+        await login(page, Permissions.create({ level: PermissionLevel.Full }));
+        await openWebshopPaymentMethods(page, webshop.meta.name);
+
+        const dropdown = page.locator('select').filter({ hasText: 'xxxx' });
+        await expect(dropdown).toHaveValue(/.+/);
+        const noneLabel = (await dropdown.locator('option').first().textContent())!.trim();
+        await dropdown.selectOption({ label: noneLabel });
+
+        const refresh = page.waitForResponse('**/stripe/accounts');
+        await page.evaluate(() => {
+            window.dispatchEvent(new Event('blur'));
+            window.dispatchEvent(new Event('focus'));
+        });
+        await refresh;
+        await expect(dropdown.locator('option:checked')).toHaveText(noneLabel);
+    });
+
+    test('The payment methods of a webshop stay when the Stripe accounts can not be loaded', async ({ page }) => {
+        const account = await stripeMocker.createStripeAccount(organization.id);
+        const webshop = await new WebshopFactory({ organizationId: organization.id, name: 'Wafelverkoop' }).create();
+        webshop.meta.paymentConfiguration.paymentMethods = [PaymentMethod.Bancontact, PaymentMethod.Transfer];
+        webshop.privateMeta.paymentConfiguration.stripeAccountId = account.id;
+        await webshop.save();
+        await page.route('**/stripe/accounts', route => route.fulfill({ status: 500, body: '' }));
+        await login(page, Permissions.create({ level: PermissionLevel.Full }));
+        await openWebshopPaymentMethods(page, webshop.meta.name);
+
+        await page.locator('label').filter({ has: page.getByRole('heading', { name: 'Betalingen ter plaatse' }) }).locator('.checkbox').click();
+        await page.getByRole('button', { name: 'Opslaan' }).click();
+        await expect.poll(async () => [...(await Webshop.getByID(webshop.id))!.meta.paymentConfiguration.paymentMethods].sort()).toEqual(
+            [PaymentMethod.Bancontact, PaymentMethod.PointOfSale, PaymentMethod.Transfer].sort(),
+        );
+    });
+});

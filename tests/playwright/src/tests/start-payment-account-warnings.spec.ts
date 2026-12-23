@@ -90,7 +90,7 @@ test.describe('Payment account warnings on Start', () => {
         await expect(
             start.getByText('Je kan nog geen online betalingen ontvangen via Mollie'),
         ).toBeVisible();
-        const stripeWarning = start.getByText('Je moet gegevens aanvullen om te voorkomen');
+        const stripeWarning = start.getByText('Breng je gegevens bij Stripe in orde');
         await expect(stripeWarning).toBeVisible();
 
         // Opening Start only reads the stored accounts
@@ -126,13 +126,12 @@ test.describe('Payment account warnings on Start', () => {
         }).create();
         await loginAs({ page, user });
 
-        await page.goto(
-            domain
-                + '/beheerders/'
-                + organization.uri
-                + '/start/betaal-accounts?recheck-stripe-account='
-                + stripeAccountId,
-        );
+        const account = (await StripeAccount.getByID(stripeAccountId))!;
+        account.refreshedAt = new Date();
+        account.sentToStripeAt = new Date();
+        await account.save();
+
+        await page.goto(domain + '/beheerders/' + organization.uri + '/start/betaal-accounts');
 
         await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toBeVisible();
         await expect.poll(() => stripeMocker.accountRetrievals).toBeGreaterThanOrEqual(1);
