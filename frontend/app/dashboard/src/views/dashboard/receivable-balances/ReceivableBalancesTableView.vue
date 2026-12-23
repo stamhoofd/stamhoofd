@@ -41,13 +41,14 @@ import { useTableObjectFetcher } from '@stamhoofd/components/tables/classes/Tabl
 import ModernTableView from '@stamhoofd/components/tables/ModernTableView.vue';
 import type { ComponentExposed } from '@stamhoofd/components/VueGlobalHelper.ts';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
-import type { ReceivableBalance, StamhoofdFilter } from '@stamhoofd/structures';
+import type { ReceivableBalance } from '@stamhoofd/structures';
 import { BalanceItemPaymentDetailed, CountFilteredRequest, DetailedReceivableBalance, EmailRecipientSubfilter, ExcelExportType, getReceivableBalanceTypeName, mergeFilters, PaymentGeneral, PaymentMethod, PaymentStatus, PaymentType, ReceivableBalanceType } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { useSelectableWorkbook } from './getSelectableWorkbook';
+import { getReceivableBalancesRequiredFilter, receivableBalancesDefaultFilter } from './receivableBalancesFilters';
 
 type ObjectType = ReceivableBalance;
 
@@ -75,30 +76,10 @@ const configurationId = computed(() => {
     return 'receivable-balances';
 });
 const filterBuilders = getCachedOutstandingBalanceUIFilterBuilders();
-const defaultFilter: StamhoofdFilter = {
-    $or: [
-        { $not: { amountOpen: { $eq: 0 } } },
-        { $not: { amountPending: { $eq: 0 } } },
-        { $not: { nextDueAt: { $eq: null } } },
-    ],
-};
-
-function getRequiredFilter(): StamhoofdFilter | null {
-    if (!props.objectType) {
-        return {
-            objectType: {
-                $in: $feature('organization-receivable-balances') ? [ReceivableBalanceType.member, ReceivableBalanceType.userWithoutMembers, ReceivableBalanceType.organization] : [ReceivableBalanceType.member, ReceivableBalanceType.userWithoutMembers],
-            },
-        };
-    }
-
-    return {
-        objectType: props.objectType,
-    };
-}
+const defaultFilter = receivableBalancesDefaultFilter;
 
 const objectFetcher = useReceivableBalancesObjectFetcher({
-    requiredFilter: getRequiredFilter(),
+    requiredFilter: getReceivableBalancesRequiredFilter({ objectType: props.objectType, includeOrganizations: $feature('organization-receivable-balances') }),
 });
 
 const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
