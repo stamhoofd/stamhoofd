@@ -255,6 +255,21 @@ test.describe('Payment accounts', () => {
         expect(data.business_profile.url).toBe('https://www.ruimtereis.be');
     });
 
+    test('The legal form in the name of a company is already filled in for Stripe', async ({ page }) => {
+        const { address } = organization;
+        organization.meta.companies = [Company.create({ name: 'Ruimtereis VZW', companyNumber: '0411905847', address })];
+        organization.website = null;
+        await organization.save();
+        await addStripeAccount(page);
+        await expect(page.getByRole('button', { name: 'Rechtsvorm: Vereniging zonder winstoogmerk (VZW)' })).toBeVisible();
+        await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
+
+        // Only what the organization has
+        await expect(page.getByText('Kies bij voorkeur je ledenportaal.')).toBeVisible();
+        await organization.refresh();
+        expect(organization.meta.companies[0].legalForm).toBe(CompanyLegalForm.Association);
+    });
+
     test('The address of a company is asked before its Stripe account', async ({ page }) => {
         organization.meta.companies = [Company.create({ name: 'Ruimtereis' })];
         await organization.save();

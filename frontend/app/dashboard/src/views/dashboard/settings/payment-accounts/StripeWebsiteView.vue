@@ -3,8 +3,8 @@
         <STTitle>{{ title }}</STTitle>
         <p>
             {{ $t('Stripe kijkt op je website na wat je organiseert of verkoopt. Zorg dat de pagina online staat en ingevuld is.') }}
-            <template v-if="suggestions.length && !hasOwnWebsite">
-                {{ $t('Kies bij voorkeur je ledenportaal of een webshop.') }}
+            <template v-if="!hasOwnWebsite">
+                {{ advice }}
             </template>
         </p>
 
@@ -83,6 +83,7 @@ const otherUrl = ref<string | null>(null);
 
 const isNative = AppManager.shared.isNative;
 const hasOwnWebsite = !!organization.value.website;
+const advice = getAdvice();
 
 /** Older websites can be saved without https://, which Stripe could refuse. */
 function normalizeUrl(url: string) {
@@ -112,6 +113,15 @@ function getSuggestions() {
 
     // The own website can be a page of Stamhoofd
     return list.filter((s, index) => index === 0 || s.url !== website);
+}
+
+function getAdvice() {
+    const hasMemberPortal = organization.value.meta.packages.useMembers;
+    const hasWebshops = suggestions.length > (hasMemberPortal ? 1 : 0);
+    if (hasMemberPortal && hasWebshops) {
+        return $t('Kies bij voorkeur je ledenportaal of een webshop.');
+    }
+    return hasMemberPortal ? $t('Kies bij voorkeur je ledenportaal.') : hasWebshops ? $t('Kies bij voorkeur een webshop.') : null;
 }
 
 async function create() {

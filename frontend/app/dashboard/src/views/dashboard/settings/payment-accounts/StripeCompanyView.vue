@@ -18,10 +18,11 @@
                 name="stripe-company"
                 :title="company.name"
                 :description="getDescription(company)"
+                :disabled="saving"
                 data-testid="stripe-company"
             >
                 <template #right>
-                    <STButton variant="icon" icon="edit" :label="$t('%4H')" @click="editCompany(company)" />
+                    <STButton variant="icon" icon="edit" :label="$t('%4H')" :disabled="saving" @click="editCompany(company)" />
                 </template>
                 <template v-if="needsLegalForm(company) || !company.address" #default>
                     <STMessageBox v-if="!company.address" variant="warning" size="small">
@@ -38,7 +39,7 @@
         </STList>
 
         <STButtonBar>
-            <STButton :variant="companies.length ? 'text' : 'primary'" icon="add" data-testid="add-company" @click="addCompany">
+            <STButton :variant="companies.length ? 'text' : 'primary'" icon="add" data-testid="add-company" :disabled="saving" @click="addCompany">
                 {{ $t('Facturatiegegevens toevoegen') }}
             </STButton>
         </STButtonBar>
@@ -86,7 +87,8 @@ const selected = computed(() => companies.value.find(c => c.id === selectedId.va
 const legalForm = ref<CompanyLegalForm | null>(null);
 const legalFormError = ref<string | undefined>();
 
-watch(selectedId, () => {
+// Not every legal form exists in another country
+watch([selectedId, () => selected.value?.address?.country], () => {
     legalForm.value = selected.value ? CompanyLegalFormHelper.guessFromName(selected.value.name) : null;
 }, { immediate: true });
 
@@ -185,4 +187,9 @@ async function goNext() {
         saving.value = false;
     }
 }
+
+defineExpose({
+    // Otherwise the next step still opens after closing the steps
+    shouldNavigateAway: () => !saving.value,
+});
 </script>

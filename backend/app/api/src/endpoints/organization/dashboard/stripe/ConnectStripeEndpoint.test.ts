@@ -1,10 +1,17 @@
 import { Request } from '@stamhoofd/node-endpoints';
 import type { Organization } from '@stamhoofd/models';
 import { OrganizationFactory, StripeAccount, UserFactory } from '@stamhoofd/models';
-import { Address, Company, Permissions } from '@stamhoofd/structures';
+import {
+    Address,
+    Company,
+    PermissionRole,
+    PermissionRoleDetailed,
+    Permissions,
+} from '@stamhoofd/structures';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { Country } from '@stamhoofd/types/Country';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
@@ -57,11 +64,11 @@ describe('Endpoint.ConnectStripe', () => {
     async function connect(
         organization: Organization,
         companyId: string,
-        level = PermissionLevel.Full,
+        permissions = Permissions.create({ level: PermissionLevel.Full }),
     ) {
         const user = await new UserFactory({
             organization,
-            permissions: Permissions.create({ level }),
+            permissions,
         }).create();
         const token = await SessionService.createSession(user);
         const request = Request.buildJson(
@@ -338,13 +345,41 @@ describe('Endpoint.ConnectStripe', () => {
         expect(stripeMocker.createdAccounts).toHaveLength(0);
     });
 
-    test('Only a full administrator can create an account', async () => {
-        const company = createCompany();
-        const organization = await setup(company);
+    test.each([
+        {
+            access: 'write access',
+            level: PermissionLevel.Write,
+            accessRights: [],
+            isAllowed: false,
+        },
+        {
+            access: 'access to the finances',
+            level: PermissionLevel.None,
+            accessRights: [AccessRight.OrganizationFinanceDirector],
+            isAllowed: true,
+        },
+    ])(
+        'An administrator with only $access can create an account: $isAllowed',
+        async ({ level, accessRights, isAllowed }) => {
+            const company = createCompany();
+            const organization = await setup(company);
+            const role = PermissionRoleDetailed.create({ name: 'Role', accessRights });
+            organization.privateMeta.roles.push(role);
+            await organization.save();
 
-        await expect(connect(organization, company.id, PermissionLevel.Write)).rejects.toThrow(
-            STExpect.simpleError({ code: 'permission_denied' }),
-        );
-        expect(stripeMocker.createdAccounts).toHaveLength(0);
-    });
+            const response = connect(
+                organization,
+                company.id,
+                Permissions.create({ level, roles: [PermissionRole.create(role)] }),
+            );
+            if (isAllowed) {
+                await response;
+            } else {
+                await expect(response).rejects.toThrow(
+                    STExpect.simpleError({ code: 'permission_denied' }),
+                );
+            }
+            expect(stripeMocker.createdAccounts).toHaveLength(isAllowed ? 1 : 0);
+        },
+    );
 });

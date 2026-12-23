@@ -180,6 +180,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
                 return await this.createAccount(data, { ...companyData, company });
             }
 
+            // The rest depends on the business type or the country, such as the legal form and the number
             if (companyData.country && error.param !== 'country') {
                 // The country of an account can't be changed later
                 return await this.sendAccount({ ...data, country: companyData.country });
