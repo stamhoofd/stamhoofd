@@ -277,8 +277,8 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
                     ...getStripePersonData(person),
                     relationship: {
                         representative: person.isRepresentative,
-                        director: person.isDirector,
-                        owner: person.isOwner || (areDirectorsOwners && person.isDirector),
+                        director: true,
+                        owner: person.isOwner || areDirectorsOwners,
                         title: person.title || undefined,
                     },
                 });

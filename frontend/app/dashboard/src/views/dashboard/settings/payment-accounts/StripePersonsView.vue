@@ -1,11 +1,35 @@
 <template>
     <SaveView :title="title" :loading="saving" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ description }}</p>
+        <p>
+            {{ description }}
+            <template v-if="draft.persons.length > 1">
+                {{ $t('Duid de vertegenwoordiger aan: die persoon rondt de registratie bij Stripe af en toont daar een identiteitsbewijs.') }}
+            </template>
+        </p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <STList v-if="draft.persons.length">
+        <STList v-if="draft.persons.length > 1">
+            <STRadioListItem
+                v-for="person of draft.persons"
+                :key="person.id"
+                v-model="representativeId"
+                :value="person.id"
+                name="stripe-representative"
+                :title="person.name || $t('Naamloos')"
+                :description="getDescription(person)"
+                data-testid="stripe-person"
+            >
+                <template #right>
+                    <STButton variant="icon" icon="edit" :label="$t('Persoon bewerken')" @click="editPerson(person)" />
+                </template>
+                <template v-if="!isComplete(person)" #footer>
+                    <StripeIncompletePersonMessageBox @edit="editPerson(person)" />
+                </template>
+            </STRadioListItem>
+        </STList>
+        <STList v-else>
             <STListItem v-for="person of draft.persons" :key="person.id" data-testid="stripe-person">
                 <STListItemTitle :title="person.name || $t('Naamloos')" :level="2" />
                 <STSecondaryText v-if="getDescription(person)" :label="getDescription(person)" />
@@ -14,14 +38,7 @@
                     <STButton variant="icon" icon="edit" :label="$t('Persoon bewerken')" @click="editPerson(person)" />
                 </template>
                 <template v-if="!isComplete(person)" #footer>
-                    <STMessageBox variant="warning" size="small">
-                        {{ $t('Deze gegevens zijn nog niet volledig.') }}
-                        <template #button>
-                            <STButton variant="outline" size="small" icon="edit" data-testid="complete-person" @click="editPerson(person)">
-                                {{ $t('Aanvullen') }}
-                            </STButton>
-                        </template>
-                    </STMessageBox>
+                    <StripeIncompletePersonMessageBox @edit="editPerson(person)" />
                 </template>
             </STListItem>
         </STList>
@@ -73,8 +90,8 @@ import type { CompanyStakeholders } from '@stamhoofd/structures/CompanyLegalForm
 import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
-import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
+import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
 import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
 import STCard from '@stamhoofd/ui/layout/STCard.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
@@ -83,7 +100,7 @@ import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, ref } from 'vue';
-import { getDefaultStripeRole, getStripePersonRequirements } from './getStripePersonRequirements';
+import StripeIncompletePersonMessageBox from './StripeIncompletePersonMessageBox.vue';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
@@ -101,17 +118,15 @@ const organizationAddresses = [organization.value.address, props.company.address
 const visibleSuggestions = computed(() => props.suggestions.filter(s => !props.draft.persons.some(p => p.id === s.id)));
 
 const privacy = $t('We geven deze gegevens enkel door aan Stripe en bewaren ze niet.');
-const directorsText = {
-    title: $t('Wie zit er in het bestuur?'),
-    description: $t('Stripe moet wettelijk weten wie je organisatie bestuurt.') + ' ' + privacy,
-};
 const { title, description } = {
     'one-person': {
         title: $t('Wie ben je?'),
         description: $t('Stripe moet wettelijk weten wie het geld ontvangt.') + ' ' + privacy,
     },
-    'directors': directorsText,
-    'only-directors': directorsText,
+    'directors': {
+        title: $t('Wie zit er in het bestuur?'),
+        description: $t('Stripe moet wettelijk weten wie je organisatie bestuurt.') + ' ' + privacy,
+    },
     'directors-and-owners': {
         title: $t('Wie zijn de bestuurders en eigenaars?'),
         description: $t('Stripe moet wettelijk weten wie het bedrijf bestuurt en wie er minstens 25% van bezit.') + ' ' + privacy,
@@ -123,32 +138,36 @@ function getDescription(person: StripePerson) {
         ? []
         : [
                 person.isRepresentative ? $t('Vertegenwoordiger') : null,
-                person.isDirector && props.stakeholders !== 'only-directors' ? $t('Bestuurder') : null,
+                person.title,
                 person.isOwner ? $t('Eigenaar') : null,
             ];
     return [roles.filter(Boolean).join(' · '), person.email].filter(Boolean).join('\n');
 }
 
+/** Stripe only requires the phone number of the representative. */
 function isComplete(person: StripePerson) {
-    const { needsPhone, needsTitle } = getStripePersonRequirements(person, props.stakeholders);
     return !!(person.firstName && person.lastName && person.birthDay && person.email && person.address)
-        && (!needsPhone || !!person.phone)
-        && (!needsTitle || !!person.title);
+        && (!person.isRepresentative || !!person.phone);
 }
 
-/** Somebody always has to be the representative, also when an employee of the platform fills this in. */
-function getDefaultRole() {
-    return {
-        ...getDefaultStripeRole(props.stakeholders),
-        isRepresentative: !props.draft.persons.some(p => p.isRepresentative),
-    };
+const representativeId = computed({
+    get: () => props.draft.persons.find(p => p.isRepresentative)?.id,
+    set: (id) => {
+        const { draft } = props;
+        draft.persons = draft.persons.map(p => p.patch({ isRepresentative: p.id === id }));
+    },
+});
+
+/** The first person is the representative until the administrator chooses somebody else. */
+function isFirstPerson() {
+    return props.draft.persons.length === 0;
 }
 
 async function addSuggestion(suggestion: StripePerson) {
-    const person = suggestion.patch({ ...getDefaultRole() });
-    // The form warns when somebody seems to live at the address of the organization
+    const person = suggestion.patch({ isRepresentative: isFirstPerson() });
+    // The form warns when somebody seems to live at the address of the organization, and asks who owns a company
     const hasOrganizationAddress = organizationAddresses.some(a => person.address?.equals(a));
-    if (person.isDirector && isComplete(person) && !hasOrganizationAddress) {
+    if (props.stakeholders === 'directors' && isComplete(person) && !hasOrganizationAddress) {
         savePerson(person);
         return;
     }
@@ -156,7 +175,7 @@ async function addSuggestion(suggestion: StripePerson) {
 }
 
 async function addPerson() {
-    const person = StripePerson.create(getDefaultRole());
+    const person = StripePerson.create({ title: $t('Bestuurder'), isRepresentative: isFirstPerson() });
     await presentPerson(person, true);
 }
 
@@ -166,18 +185,21 @@ async function editPerson(person: StripePerson) {
 
 function savePerson(person: StripePerson) {
     const { draft } = props;
-    const persons = draft.persons.some(p => p.id === person.id)
+    draft.persons = draft.persons.some(p => p.id === person.id)
         ? draft.persons.map(p => p.id === person.id ? person : p)
         : [...draft.persons, person];
+}
 
-    // Stripe accepts only one representative. The previous one disappears without another role.
-    draft.persons = persons
-        .map(p => p.id !== person.id && person.isRepresentative ? p.patch({ isRepresentative: false }) : p)
-        .filter(p => p.isRepresentative || p.isDirector || p.isOwner);
+function deletePerson(person: StripePerson) {
+    const { draft } = props;
+    draft.persons = draft.persons.filter(p => p.id !== person.id);
+    if (person.isRepresentative) {
+        representativeId.value = draft.persons[0]?.id;
+    }
 }
 
 async function presentPerson(person: StripePerson, isNew: boolean) {
-    const { draft, stakeholders } = props;
+    const { stakeholders } = props;
     await present({
         components: [
             AsyncComponent(() => import('./EditStripePersonView.vue'), {
@@ -186,11 +208,7 @@ async function presentPerson(person: StripePerson, isNew: boolean) {
                 stakeholders,
                 organizationAddresses,
                 saveHandler: savePerson,
-                deleteHandler: isNew || person.isRepresentative
-                    ? null
-                    : () => {
-                            draft.persons = draft.persons.filter(p => p.id !== person.id);
-                        },
+                deleteHandler: isNew || stakeholders === 'one-person' ? null : () => deletePerson(person),
             }),
         ],
         modalDisplayStyle: 'popup',

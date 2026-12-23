@@ -12,7 +12,8 @@ import { Address } from '../addresses/Address.js';
 import { MerchantCategory } from '../MerchantCategory.js';
 
 /**
- * Somebody Stripe has to know because of the law against money laundering. We only pass this on: we never save it.
+ * A director, or the owner of a one-person business. Stripe has to know them because of the law against money laundering.
+ * We only pass this on: we never save it.
  */
 export class StripePerson extends AutoEncoder {
     @field({ decoder: StringDecoder, defaultValue: () => uuidv4() })
@@ -43,9 +44,6 @@ export class StripePerson extends AutoEncoder {
     /** Completes the registration at Stripe and proves their identity. An account has exactly one. */
     @field({ decoder: BooleanDecoder })
     isRepresentative = false;
-
-    @field({ decoder: BooleanDecoder })
-    isDirector = false;
 
     /** Owns at least 25% of a company. */
     @field({ decoder: BooleanDecoder })

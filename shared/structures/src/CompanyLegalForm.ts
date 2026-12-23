@@ -22,14 +22,8 @@ export enum CompanyLegalForm {
     Other = 'Other',
 }
 
-/**
- * Who is behind a company. With `only-directors`, everybody counts as a director because nobody is officially registered.
- */
-export type CompanyStakeholders =
-    | 'one-person'
-    | 'directors'
-    | 'only-directors'
-    | 'directors-and-owners';
+/** Who is behind a company. */
+export type CompanyStakeholders = 'one-person' | 'directors' | 'directors-and-owners';
 
 /** Words in the name of a company, without dots and in lowercase. */
 const nameWords: [CompanyLegalForm, string[]][] = [
@@ -132,9 +126,8 @@ export class CompanyLegalFormHelper {
             case CompanyLegalForm.Association:
             case CompanyLegalForm.Foundation:
             case CompanyLegalForm.ReligiousOrganization:
-                return 'directors';
             case CompanyLegalForm.UnincorporatedAssociation:
-                return 'only-directors';
+                return 'directors';
             case CompanyLegalForm.PublicBody:
             case CompanyLegalForm.Other:
                 return null;

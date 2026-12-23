@@ -2,7 +2,6 @@ import type { Company, Organization, UserWithMembers } from '@stamhoofd/structur
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { ConnectStripeBody, StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { Formatter } from '@stamhoofd/utility';
-import { getDefaultStripeRole } from './getStripePersonRequirements';
 import { createCurrentStripePerson } from './getStripePersonSuggestions';
 import { guessMerchantCategory } from './guessMerchantCategory';
 
@@ -45,5 +44,5 @@ function getPersons(organization: Organization, company: Company, user: UserWith
         return [];
     }
     const person = createCurrentStripePerson(user, organization) ?? (stakeholders === 'one-person' ? StripePerson.create({}) : null);
-    return person ? [person.patch({ ...getDefaultStripeRole(stakeholders), isRepresentative: true })] : [];
+    return person ? [person.patch({ isRepresentative: true })] : [];
 }

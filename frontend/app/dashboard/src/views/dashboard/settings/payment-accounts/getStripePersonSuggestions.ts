@@ -52,6 +52,7 @@ function createStripePerson(user: User | UserWithMembers): StripePerson {
         birthDay: member?.birthDay ?? null,
         phone: member?.phone ?? parent?.phone ?? null,
         address: member?.address ?? parent?.address ?? null,
+        title: $t('Bestuurder'),
     });
 }
 
