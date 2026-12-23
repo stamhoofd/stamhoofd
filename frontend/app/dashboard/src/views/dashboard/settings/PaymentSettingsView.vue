@@ -394,6 +394,7 @@ async function doLinkMollie(code: string, state: string) {
                 human: $t('Er ging iets mis bij het koppelen. Een onbekende pagina probeerde Mollie te koppelen. Contacteer ons via {email} als je Mollie probeert te koppelen en het blijft mislukken.', { email: $t('%2a') }),
             });
         }
+        const isReconnect = !!mollieOnboarding.value;
         const response = await context.value.authenticatedServer.request({
             method: 'POST',
             path: '/mollie/connect',
@@ -407,7 +408,16 @@ async function doLinkMollie(code: string, state: string) {
 
         context.value.updateOrganization(response.data);
         toast.hide();
-        new Toast($t('Mollie is gekoppeld'), 'success green').show();
+        // The payment methods can't be enabled before Mollie accepts payments
+        if (!isReconnect && response.data.privateMeta?.mollieOnboarding?.canReceivePayments) {
+            // Webshops and registrations with a Stripe account keep using it
+            const text = stripeAccounts.value.length
+                ? $t('Mollie is gekoppeld. Kies Mollie als betaalaccount bij je webshops en inschrijvingen, en vink daar de betaalmethodes aan.')
+                : $t('Mollie is gekoppeld. Vink nu de betaalmethodes aan bij je webshops en inschrijvingen.');
+            Toast.success(text).setHide(15_000).show();
+        } else {
+            Toast.success($t('Mollie is gekoppeld')).show();
+        }
         await Storage.keyValue.removeItem('mollie-saved-state');
         await Storage.keyValue.removeItem('mollie-saved-redirect-url');
     } catch (e) {
@@ -538,7 +548,11 @@ function editPayconiqAccount() {
         action: async (apiKey) => {
             // The backend validates the key
             await savePayconiqAccounts([PayconiqAccount.create({ apiKey })]);
-            Toast.success(isNew ? $t('Bancontact Pay | Wero is gekoppeld') : $t('%HA')).show();
+            if (isNew) {
+                Toast.success($t('Bancontact Pay | Wero is gekoppeld. Vink de betaalmethode nu aan bij je webshops en inschrijvingen.')).setHide(15_000).show();
+            } else {
+                Toast.success($t('%HA')).show();
+            }
         },
     });
 }
