@@ -14,7 +14,7 @@
             <STList v-if="hasWrite">
                 <STListItem :selectable="true" element-name="button" @click="createBalanceItem">
                     <template #left>
-                        <IconContainer icon="box" aside-icon="add" />
+                        <STThumbnail size="large" icon="box" badge="add" />
                     </template>
                     <h3 class="style-title-list">
                         {{ $t('%1Mj') }}
@@ -30,7 +30,7 @@
 
                 <STListItem v-if="detailedItem.amountOpen >= 0 && detailedItem.filteredBalanceItems.length" :selectable="true" element-name="button" @click="createPayment(PaymentType.Payment)">
                     <template #left>
-                        <IconContainer icon="receive" aside-icon="add" />
+                        <STThumbnail size="large" icon="receive" badge="add" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -47,7 +47,7 @@
 
                 <STListItem v-else-if="detailedItem.amountOpen < 0 && detailedItem.filteredBalanceItems.length" :selectable="true" element-name="button" class="theme-error" @click="createPayment(PaymentType.Refund)">
                     <template #left>
-                        <IconContainer icon="undo" aside-icon="add" />
+                        <STThumbnail size="large" icon="undo" badge="add" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -64,7 +64,7 @@
 
                 <STListItem v-if="invoicesEnabled && invoiceablePayments.length" :selectable="true" element-name="button" @click="createInvoice">
                     <template #left>
-                        <IconContainer icon="receipt" aside-icon="add" />
+                        <STThumbnail size="large" icon="receipt" badge="add" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -81,7 +81,7 @@
 
                 <STListItem v-if="showBalanceSettelment" :selectable="true" element-name="button" class="theme-secundary" @click="createPayment(PaymentType.Reallocation)">
                     <template #left>
-                        <IconContainer icon="wand" aside-icon="add" />
+                        <STThumbnail size="large" icon="wand" badge="add" />
                     </template>
                     <h3 class="style-title-list">
                         {{ $t('%16w') }}
@@ -166,10 +166,10 @@ import { useErrors } from '#errors/useErrors.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
-import IconContainer from '#icons/IconContainer.vue';
 import SegmentedControl from '#inputs/SegmentedControl.vue';
 import { useLoadFamily } from '#members/hooks/useLoadFamily.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import BalancePriceBreakdown from '#payments/BalancePriceBreakdown.vue';
 import InvoiceRow from '#payments/components/InvoiceRow.vue';
 import PaymentRow from '#payments/components/PaymentRow.vue';
