@@ -2,7 +2,7 @@
     <STListItem class="right-stack left-center">
         <template #left>
             <slot name="left">
-                <CompanyIcon :company="company" :is-default="isDefault" />
+                <CompanyThumbnail :company="company" :is-default="isDefault" />
             </slot>
         </template>
 
@@ -39,7 +39,7 @@
 
         <template #right>
             <slot name="right">
-                <CompanyIcon v-if="$slots.left" :company="company" :is-default="isDefault" />
+                <CompanyThumbnail v-if="$slots.left" :company="company" :is-default="isDefault" />
             </slot>
         </template>
     </STListItem>
@@ -48,7 +48,7 @@
 <script lang="ts" setup>
 import type { Company } from '@stamhoofd/structures/Company.js';
 import STListItem from '../layout/STListItem.vue';
-import CompanyIcon from './CompanyIcon.vue';
+import CompanyThumbnail from '#thumbnails/CompanyThumbnail.vue';
 
 withDefaults(
     defineProps<{
