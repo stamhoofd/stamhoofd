@@ -16,6 +16,7 @@
         </STInputBox>
         <STSecondaryText :label="$t('We vulden dit al in op basis van wat je in Stamhoofd doet. Pas het aan als het niet klopt.')" />
 
+        <StripeCompanyNumberMessageBox v-if="isLastStep" class="preparation" :company="company" />
         <StripeNewTabMessageBox v-if="isLastStep" class="preparation" :text="$t('Hou je identiteitsbewijs, je rekeningnummer en, als je die hebt, je statuten bij de hand.')" />
     </SaveView>
 </template>
@@ -26,6 +27,7 @@ import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import type { Company } from '@stamhoofd/structures';
 import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { MerchantCategory, MerchantCategoryHelper } from '@stamhoofd/structures/MerchantCategory.js';
 import type { DropdownOption } from '@stamhoofd/ui/inputs/DropdownOption.ts';
@@ -35,11 +37,13 @@ import STTextarea from '@stamhoofd/ui/inputs/STTextarea.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ref, watch } from 'vue';
+import StripeCompanyNumberMessageBox from './StripeCompanyNumberMessageBox.vue';
 import StripeNewTabMessageBox from './StripeNewTabMessageBox.vue';
 import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
+    company: Company;
     /** The next handler opens Stripe instead of another step. */
     isLastStep: boolean;
     nextHandler: () => Promise<void>;

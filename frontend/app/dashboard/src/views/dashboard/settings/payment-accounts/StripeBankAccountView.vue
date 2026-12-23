@@ -40,7 +40,8 @@
             </STButton>
         </STButtonBar>
 
-        <StripeNewTabMessageBox class="preparation" :text="$t('Je kijkt daar alles na, toont je identiteitsbewijs en aanvaardt de voorwaarden.')" />
+        <StripeCompanyNumberMessageBox class="preparation" :company="company" />
+        <StripeNewTabMessageBox class="preparation" :text="preparation" />
     </SaveView>
 </template>
 
@@ -52,6 +53,7 @@ import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import IBANInput from '@stamhoofd/components/inputs/IBANInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { Company } from '@stamhoofd/structures';
+import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { StripeBankAccount } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
@@ -63,6 +65,7 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ref, watch } from 'vue';
 import type { StripeBankAccountSuggestion } from './getStripeBankAccountSuggestions';
+import StripeCompanyNumberMessageBox from './StripeCompanyNumberMessageBox.vue';
 import StripeNewTabMessageBox from './StripeNewTabMessageBox.vue';
 import { useStripeOnboardingStep } from './useStripeOnboarding';
 
@@ -75,6 +78,10 @@ const props = defineProps<{
 }>();
 
 const title = $t('Waar wil je het geld ontvangen?');
+// Without a company number, the form of Stripe goes through every step again
+const preparation = props.company.resolvedLegalForm === CompanyLegalForm.UnincorporatedAssociation
+    ? $t('Stripe toont al je gegevens nog eens. Kijk ze na en ga telkens door. Je toont ook je identiteitsbewijs en aanvaardt de voorwaarden.')
+    : $t('Je kijkt daar alles na, toont je identiteitsbewijs en aanvaardt de voorwaarden.');
 const errors = useErrors();
 const dismiss = useDismiss();
 const creating = ref(false);

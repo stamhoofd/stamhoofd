@@ -418,6 +418,7 @@ async function showWebsite() {
         components: [
             AsyncComponent(() => import('./StripeActivityView.vue'), {
                 draft: currentDraft,
+                company,
                 isLastStep: !hasPersonsAndBankAccount,
                 nextHandler: hasPersonsAndBankAccount ? (stakeholders ? showPersons : showBankAccount) : () => createAccount(currentDraft),
             }),
