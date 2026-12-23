@@ -47,6 +47,7 @@ import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { City, Province } from '@stamhoofd/structures';
 import { CountryHelper, SearchRegions, WebshopDeliveryMethod } from '@stamhoofd/structures';
 import type { Country } from '@stamhoofd/types/Country';
@@ -94,19 +95,25 @@ async function doSearch() {
 
     const c = searchCount.value;
 
-    // search
-    const response = await context.value.server.request({
-        method: 'GET',
-        path: '/address/search',
-        query: {
-            query: searchQuery.value,
-        },
-        decoder: SearchRegions as Decoder<SearchRegions>,
-    });
+    try {
+        const response = await context.value.server.request({
+            method: 'GET',
+            path: '/address/search',
+            query: {
+                query: searchQuery.value,
+            },
+            decoder: SearchRegions as Decoder<SearchRegions>,
+        });
 
-    if (c === searchCount.value) {
-        searchResults.value = response.data;
-        loadingSearch.value = false;
+        if (c === searchCount.value) {
+            searchResults.value = response.data;
+            loadingSearch.value = false;
+        }
+    } catch (e) {
+        if (c === searchCount.value) {
+            loadingSearch.value = false;
+            Toast.fromError(e).show();
+        }
     }
 }
 

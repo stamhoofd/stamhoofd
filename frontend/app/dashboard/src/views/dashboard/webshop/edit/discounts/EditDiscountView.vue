@@ -10,9 +10,9 @@
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <div class="split-inputs">
-            <PriceInputBox v-model="fixedDiscount" error-fields="administrationFee.fixed" :error-box="errors.errorBox" :title="$t(`%SK`)" :validator="errors.validator" :min="0" :required="true" :placeholder="$t(`%JN`)" />
+            <PriceInputBox v-model="fixedDiscount" error-fields="orderDiscount.fixedDiscount" :error-box="errors.errorBox" :title="$t(`%SK`)" :validator="errors.validator" :min="0" :required="true" :placeholder="$t(`%JN`)" />
 
-            <PermyriadInputBox v-model="percentageDiscount" error-fields="administrationFee.fixed" :error-box="errors.errorBox" :title="$t(`%2I`)" :required="true" :placeholder="$t(`%2I`)" :validator="errors.validator" />
+            <PermyriadInputBox v-model="percentageDiscount" error-fields="orderDiscount.percentageDiscount" :error-box="errors.errorBox" :title="$t(`%2I`)" :required="true" :placeholder="$t(`%2I`)" :validator="errors.validator" />
         </div>
 
         <p class="style-description-small">

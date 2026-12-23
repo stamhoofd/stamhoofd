@@ -128,7 +128,7 @@
                     {{ $t('%QZ') }}
                 </Checkbox>
                 <div v-if="useAvailableUntil" class="split-inputs">
-                    <STInputBox error-fields="settings.availableUntil" :error-box="errors.errorBox" :title="$t(`%Qq`)">
+                    <STInputBox error-fields="meta.availableUntil" :error-box="errors.errorBox" :title="$t(`%Qq`)">
                         <DateSelection v-model="availableUntil" />
                     </STInputBox>
                     <TimeInput v-model="availableUntil" :validator="errors.validator" :title="$t(`%Qr`)" />
@@ -137,7 +137,7 @@
                     {{ $t('%Qa') }}
                 </Checkbox>
                 <div v-if="useOpenAt" class="split-inputs">
-                    <STInputBox error-fields="settings.openAt" :error-box="errors.errorBox" :title="$t(`%Qs`)">
+                    <STInputBox error-fields="meta.openAt" :error-box="errors.errorBox" :title="$t(`%Qs`)">
                         <DateSelection v-model="openAt" />
                     </STInputBox>
                     <TimeInput v-model="openAt" :validator="errors.validator" :title="$t(`%Qr`)" />
@@ -174,7 +174,7 @@
                     </STListItem>
                 </STList>
 
-                <NumberInputBox v-if="numberingType === WebshopNumberingType.Continuous" v-model="startNumber" error-fields="settings.openAt" :error-box="errors.errorBox" :title="$t(`%Qt`)" :min="1" :max="100000000 - 100000" :validator="errors.validator" />
+                <NumberInputBox v-if="numberingType === WebshopNumberingType.Continuous" v-model="startNumber" error-fields="privateMeta.startNumber" :error-box="errors.errorBox" :title="$t(`%Qt`)" :min="1" :max="100000000 - 100000" :validator="errors.validator" />
 
                 <p v-if="!isNew && numberingType === WebshopNumberingType.Continuous" class="style-description-small">
                     {{ $t('%Qe') }}

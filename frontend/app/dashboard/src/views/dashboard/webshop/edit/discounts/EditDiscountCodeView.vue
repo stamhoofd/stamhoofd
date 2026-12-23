@@ -44,7 +44,7 @@
                 </h3>
 
                 <div v-if="useMaximumUsage" class="split-inputs option" @click.stop.prevent>
-                    <NumberInputBox v-model="maximumUsage" title="" error-fields="stock" :error-box="errors.errorBox" :validator="errors.validator" :min="1" />
+                    <NumberInputBox v-model="maximumUsage" title="" error-fields="maximumUsage" :error-box="errors.errorBox" :validator="errors.validator" :min="1" />
                 </div>
             </STListItem>
         </STList>
