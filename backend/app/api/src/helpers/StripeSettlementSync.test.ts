@@ -243,6 +243,41 @@ describe('StripeSettlementSync', () => {
         expect(updated!.settlement).toBeNull();
     });
 
+    test('the fee of a direct charge is a service fee', async () => {
+        const payment = await createPayment({ price: 100_00_00 });
+        const account = await stripeMocker.createStripeAccount(organization.id, 'standard');
+        const createFee = (metadata: Record<string, string>) => {
+            const charge = stripeMocker.createChargeObject({ metadata });
+            const source = stripeMocker.createApplicationFee({
+                amount: 30,
+                account: account.accountId,
+            });
+            source.charge = charge.id;
+            stripeMocker.createBalanceTransaction({
+                type: 'application_fee',
+                amount: 30,
+                created,
+                source,
+            });
+            return source;
+        };
+        const fee = createFee({ payment: payment.id });
+        // The organization can remove our metadata in its own Stripe Dashboard
+        const unknown = createFee({ payment: uuidv4() });
+
+        await createSync().syncFees({ start, end: arrivalDate });
+
+        const get = (id: string) => ApplicationFee.select().where('externalId', id).fetch();
+        const expected = {
+            type: ApplicationFeeType.Service,
+            amount: 30_00,
+            payingOrganizationId: organization.id,
+            payingStripeAccountId: account.id,
+        };
+        expect(await get(fee.id)).toMatchObject([{ ...expected, payingPaymentId: payment.id }]);
+        expect(await get(unknown.id)).toMatchObject([{ ...expected, payingPaymentId: null }]);
+    });
+
     test('a refund is stored on the reversing payment', async () => {
         const original = await createPayment({ price: 100_00_00 });
         const refund = await createPayment({

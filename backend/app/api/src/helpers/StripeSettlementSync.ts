@@ -308,14 +308,7 @@ export class StripeSettlementSync {
         const fee = transaction.source as Stripe.ApplicationFee;
         const payingAccountId = typeof fee.account === 'string' ? fee.account : fee.account.id;
 
-        const originatingTransaction = fee.originating_transaction;
-        if (!originatingTransaction || typeof originatingTransaction === 'string') {
-            throw new SimpleError({
-                code: 'missing_originating_transaction',
-                message: 'Application fee ' + fee.id + ' has no expanded originating transaction',
-            });
-        }
-        const originatingCharge = originatingTransaction as Stripe.Charge;
+        const originatingCharge = await this.#getChargeOfApplicationFee(fee, payingAccountId);
         const details = ApplicationFeeDetails.fromStripe(transaction);
         const resolvedPaymentId = await getPaymentIdForStripeCharge(originatingCharge, {
             stripePlatform: this.stripePlatform,
@@ -327,6 +320,7 @@ export class StripeSettlementSync {
             payingAccountId,
             originatingCharge,
             resolvedPayment,
+            { isDirectCharge: !fee.originating_transaction },
         );
         const paymentId = this.#getApplicationFeePaymentId(fee, payer, {
             paymentId: resolvedPaymentId,
@@ -410,12 +404,40 @@ export class StripeSettlementSync {
     }
 
     /**
+     * The charge on our platform account, or on the connected account for a direct charge.
+     */
+    async #getChargeOfApplicationFee(
+        fee: Stripe.ApplicationFee,
+        payingAccountId: string,
+    ): Promise<Stripe.Charge> {
+        const originatingTransaction = fee.originating_transaction;
+        if (typeof originatingTransaction === 'string') {
+            throw new SimpleError({
+                code: 'missing_originating_transaction',
+                message: 'Application fee ' + fee.id + ' has no expanded originating transaction',
+            });
+        }
+        if (originatingTransaction) {
+            return originatingTransaction as Stripe.Charge;
+        }
+        if (typeof fee.charge !== 'string') {
+            return fee.charge;
+        }
+        return await this.stripePlatform.charges.retrieve(
+            fee.charge,
+            {},
+            { stripeAccount: payingAccountId },
+        );
+    }
+
+    /**
      * The organization an application fee was deducted from. Its Stripe account is the first
      * source. A deleted organization takes its stripe_accounts row with it, and accounts deleted
      * before we started keeping deleted ones are gone too; what is left of the payment then still
      * names the organization: our own payment row first, and otherwise the metadata we wrote on the
-     * charge. Only a destination charge has an originating transaction, and that charge sits on our
-     * platform account, so the connected account could not have changed either.
+     * charge. A destination charge sits on our platform account, so the connected account could not
+     * have changed either. The owner of a Standard account can change a direct charge, so its
+     * metadata can't name the organization and doesn't have to lead to a payment.
      *
      * NULL when even that organization no longer exists: the fee is then income without a payer.
      */
@@ -423,6 +445,7 @@ export class StripeSettlementSync {
         payingAccountId: string,
         originatingCharge: Stripe.Charge,
         payment: Payment | null,
+        { isDirectCharge }: { isDirectCharge: boolean },
     ): Promise<ApplicationFeePayer | null> {
         const stripeAccount = await StripeAccount.select()
             .where('accountId', payingAccountId)
@@ -431,8 +454,12 @@ export class StripeSettlementSync {
             return {
                 organizationId: stripeAccount.organizationId,
                 stripeAccountId: stripeAccount.id,
-                intact: true,
+                intact: !isDirectCharge,
             };
+        }
+
+        if (isDirectCharge) {
+            return null;
         }
 
         if (payment?.organizationId) {
