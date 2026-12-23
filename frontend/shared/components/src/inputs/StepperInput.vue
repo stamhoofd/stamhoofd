@@ -1,5 +1,5 @@
 <template>
-    <STStepperInput v-model="model" :min="min" :max="max" :decrease-label="$t('Verlagen')" :increase-label="$t('Verhogen')" @limit="showLimit" />
+    <STStepperInput v-model="model" :min="min" :max="max" :disabled="disabled" :decrease-label="$t('Verlagen')" :increase-label="$t('Verhogen')" @limit="showLimit" />
 </template>
 
 <script setup lang="ts">
@@ -11,9 +11,11 @@ const model = defineModel<number>({ default: 1 });
 withDefaults(defineProps<{
     min?: number | null;
     max?: number | null;
+    disabled?: boolean;
 }>(), {
     min: 0,
     max: null,
+    disabled: false,
 });
 
 function showLimit(limit: 'min' | 'max') {
