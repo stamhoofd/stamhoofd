@@ -208,8 +208,9 @@ test.describe('Payment accounts', () => {
             expect(organization.meta.companies[0].legalForm).toBe(CompanyLegalForm.Association);
         });
 
-        await expect(page.getByTestId('stripe-website')).toContainText(['Ledenportaal', 'Wafelverkoop', 'Je eigen website', 'Andere website']);
-        await expect(page.getByTestId('stripe-website').filter({ hasText: 'Ledenportaal' }).getByRole('radio')).toBeChecked();
+        await expect(page.getByTestId('stripe-website')).toContainText(['Je eigen website', 'Ledenportaal', 'Webshop Wafelverkoop', 'Andere website']);
+        await expect(page.getByTestId('stripe-website').first().getByRole('radio')).toBeChecked();
+        await page.getByTestId('stripe-website').filter({ hasText: 'Ledenportaal' }).getByRole('radio').click();
         const data = await continueToStripe(page);
         expect(data.company).toMatchObject({ name: 'Ruimtereis', structure: 'incorporated_non_profit' });
         expect(data.business_profile.url).toContain(organization.uri + '.');

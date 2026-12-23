@@ -3,7 +3,7 @@
         <STTitle>{{ title }}</STTitle>
         <p>
             {{ $t('Stripe kijkt op je website na wat je organiseert of verkoopt. Zorg dat de pagina online staat en ingevuld is.') }}
-            <template v-if="hasStamhoofdPage">
+            <template v-if="suggestions.length && !hasOwnWebsite">
                 {{ $t('Kies bij voorkeur je ledenportaal of een webshop.') }}
             </template>
         </p>
@@ -17,8 +17,8 @@
                 v-model="selectedUrl"
                 :value="suggestion.url"
                 name="stripe-website"
-                :title="suggestion.name"
-                :description="suggestion.url.replace('https://', '')"
+                :title="suggestion.url.replace(/^https?:\/\//, '').replace(/\/$/, '')"
+                :description="suggestion.description"
                 data-testid="stripe-website"
             />
             <STRadioListItem v-model="selectedUrl" :value="null" name="stripe-website" :title="hasOwnWebsite ? $t('Andere website') : $t('Eigen website')" :description="hasOwnWebsite ? $t('Een andere website of je Facebookpagina.') : $t('De website van je vereniging of, als je die niet hebt, je Facebookpagina.')" data-testid="stripe-website">
@@ -68,14 +68,17 @@ const selectedUrl = ref<string | null | undefined>(suggestions[0]?.url ?? null);
 const otherUrl = ref<string | null>(null);
 
 const hasOwnWebsite = !!organization.value.website;
-const hasStamhoofdPage = suggestions.some(s => s.url !== organization.value.website);
 
 function getSuggestions() {
     const { meta, webshops, website, registerUrl } = organization.value;
-    const list: { name: string; url: string }[] = [];
+    const list: { url: string; description: string }[] = [];
+
+    if (website) {
+        list.push({ url: website, description: $t('Je eigen website') });
+    }
 
     if (meta.packages.useMembers) {
-        list.push({ name: $t('Ledenportaal'), url: registerUrl });
+        list.push({ url: registerUrl, description: $t('Ledenportaal') });
     }
 
     const openWebshops = webshops
@@ -83,13 +86,11 @@ function getSuggestions() {
         .sort((a, b) => Sorter.byDateValue(a.createdAt, b.createdAt))
         .slice(0, maximumWebshops);
     for (const webshop of openWebshops) {
-        list.push({ name: webshop.meta.name, url: 'https://' + webshop.getUrl(organization.value) });
+        list.push({ url: 'https://' + webshop.getUrl(organization.value), description: $t('Webshop {name}', { name: webshop.meta.name }) });
     }
 
-    if (website && !list.some(s => s.url === website)) {
-        list.push({ name: $t('Je eigen website'), url: website });
-    }
-    return list;
+    // The own website can be a page of Stamhoofd
+    return list.filter((s, index) => index === 0 || s.url !== website);
 }
 
 async function create() {
