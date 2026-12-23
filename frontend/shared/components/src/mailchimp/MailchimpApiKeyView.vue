@@ -12,6 +12,7 @@
             :title="$t('%Zu2')"
             :placeholder="settings ? $t('%ZwD') : $t('%ZuL')"
             autocomplete="off"
+            trimmed
             :show-text="$t('%Zwy')"
             :hide-text="$t('%1Ys')"
         />

@@ -14,7 +14,7 @@
                 <input ref="firstInput" v-model="clientId" class="input" type="text" autocomplete="off" :placeholder="$t('%1Ci')">
             </STInputBox>
 
-            <PasswordInput v-model="clientSecret" error-fields="clientSecret" :error-box="errors.errorBox" :title="$t('%1Cj')" :placeholder="$t('%1Ck')" autocomplete="off" :can-reveal-password="clientSecret !== UitpasClientIdAndSecret.placeholderClientSecret" :show-text="$t('%Zdn')" :hide-text="$t('%Zdj')" />
+            <PasswordInput v-model="clientSecret" error-fields="clientSecret" :error-box="errors.errorBox" :title="$t('%1Cj')" :placeholder="$t('%1Ck')" autocomplete="off" trimmed :can-reveal-password="clientSecret !== UitpasClientIdAndSecret.placeholderClientSecret" :show-text="$t('%Zdn')" :hide-text="$t('%Zdj')" />
         </SaveView>
     </LoadingViewTransition>
 </template>

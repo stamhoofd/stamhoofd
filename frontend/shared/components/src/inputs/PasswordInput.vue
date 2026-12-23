@@ -37,6 +37,10 @@ const props = withDefaults(defineProps<{ title?: string; validator?: Validator |
      * Set to false for values that cannot be revealed, e.g. censored secrets coming from the backend.
      */
     canRevealPassword?: boolean;
+    /**
+     * Removes spaces around the value. Use it for pasted secrets such as API keys, never for a password chosen by the user.
+     */
+    trimmed?: boolean;
     errorFields?: string;
     placeholder?: string;
     autocomplete?: string;
@@ -50,6 +54,7 @@ const props = withDefaults(defineProps<{ title?: string; validator?: Validator |
     nullable: false,
     disabled: false,
     canRevealPassword: true,
+    trimmed: false,
     errorFields: 'password',
     placeholder: () => $t('%WV'),
     autocomplete: 'new-password',
@@ -99,7 +104,10 @@ onMounted(() => {
 });
 
 function validate(final = true, silent = false) {
-    passwordRaw.value = passwordRaw.value.trim();
+    // Not while typing: that would remove a space before the next character is typed
+    if (props.trimmed && !silent) {
+        passwordRaw.value = passwordRaw.value.trim();
+    }
 
     if (!props.required && (passwordRaw.value.length === 0)) {
         if (!silent) {
