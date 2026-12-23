@@ -13,6 +13,9 @@
                 </STButton>
             </template>
         </STMessageBox>
+        <STMessageBox class="separate-account" variant="warning" data-testid="separate-account-warning">
+            {{ $t('Maak altijd een nieuw account voor elk platform, bijvoorbeeld een subaccount van je bestaande Stripe-account. Komen er ook betalingen van buiten Stamhoofd op dit account, dan kunnen onze boekhoudtools de uitbetalingen nooit volledig koppelen aan je betalingen.') }}
+        </STMessageBox>
 
         <STSeparator />
         <STTitle :level="2">
@@ -69,3 +72,9 @@ async function save() {
     }
 }
 </script>
+
+<style scoped>
+.separate-account {
+    margin-top: 15px;
+}
+</style>
