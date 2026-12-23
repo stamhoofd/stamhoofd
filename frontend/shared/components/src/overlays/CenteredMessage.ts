@@ -182,20 +182,20 @@ export class CenteredMessage {
 
     /**
      * Ask for one short text. The message stays open with a loading button while the action runs, and shows its error
-     * if it fails. Use InputSheet for a longer text or a text that already exists.
+     * if it fails. Use InputSheet for a longer text.
      */
     static prompt(options: {
         title: string;
         description?: string;
         docs?: string;
         confirmText: string;
-        input: Omit<CenteredMessageInput, 'value'>;
+        input: Omit<CenteredMessageInput, 'value'> & { /** The text to change. */ value?: string };
         action: (value: string) => Promise<void>;
     }) {
         const message = new CenteredMessage(options.title, options.description);
         message.docs = options.docs ?? null;
         // Reactive, so the view follows the value and the loading state
-        const input = reactive({ ...options.input, value: '' });
+        const input = reactive({ ...options.input, value: options.input.value ?? '' });
         message.input = input;
         return message
             .addButton(reactive(new CenteredMessageButton(options.confirmText, {

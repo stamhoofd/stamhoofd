@@ -140,6 +140,8 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
         model.organizationId = organization.id;
         model.accountId = account.id;
         model.setMetaFromStripeAccount(account);
+        // Stripe gets this name later, because a new account can't be renamed yet
+        model.meta.displayName = organization.name;
         await model.save();
 
         // Before the first account link: we can't change these afterwards

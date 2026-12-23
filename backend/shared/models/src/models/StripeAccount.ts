@@ -125,6 +125,7 @@ export class StripeAccount extends QueryableModel {
     setMetaFromStripeAccount(account: any) {
         this.meta = StripeMetaData.create({
             type: account.type ?? 'express',
+            displayName: this.meta.displayName,
             blob: account,
             business_profile: StripeBusinessProfile.create(
                 !account.business_profile?.name

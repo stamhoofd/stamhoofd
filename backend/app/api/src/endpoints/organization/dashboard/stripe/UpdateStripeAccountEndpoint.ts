@@ -68,14 +68,16 @@ export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
         const isChangingAtStripe = !isOlderThan(model.sentToStripeAt, sentToStripeWindow);
 
         if (isChangingAtStripe || isOlderThan(model.refreshedAt, refreshInterval)) {
-            const updating = model;
             const stripe = StripeHelper.getInstance();
             const account = await stripe.accounts.retrieve(model.accountId);
+            // The account can be renamed during the request to Stripe
+            const updating = (await StripeAccount.getByID(model.id)) ?? model;
 
             model = await AuditLogService.setContext(
                 { userId: null, source: AuditLogSource.System },
                 async () => {
                     updating.setMetaFromStripeAccount(account);
+                    await StripeHelper.syncDisplayName(updating);
                     updating.refreshedAt = new Date();
                     await updating.save();
                     return await this.updateCapabilityProblems(updating);

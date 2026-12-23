@@ -45,6 +45,7 @@
                     @complete="openStripeForm(account.id)"
                     @dashboard="openStripeDashboard(account.id)"
                     @edit="editStripeAccount(account)"
+                    @rename="renameStripeAccount(account)"
                     @delete="deleteStripeAccount(account)"
                 />
                 <MollieAccountListItem
@@ -185,6 +186,7 @@ const {
     create: createStripeAccount,
     openForm: openStripeForm,
     openDashboard: openStripeDashboard,
+    rename: saveStripeAccountName,
     remove: removeStripeAccount,
 } = useStripeAccounts(() => {
     const helper = new UrlHelper();
@@ -492,7 +494,7 @@ function refreshOnReturn() {
 
 const hasDuplicateNames = computed(() => {
     for (const account of stripeAccounts.value) {
-        if (stripeAccounts.value.find(a => a.id !== account.id && a.meta.settings.dashboard.display_name === account.meta.settings.dashboard.display_name)) {
+        if (stripeAccounts.value.find(a => a.id !== account.id && a.name === account.name)) {
             return true;
         }
     }
@@ -594,6 +596,22 @@ async function deletePayconiqAccount() {
         reportBrowserException('browser.dashboard.payment_settings_view', e);
         Toast.fromError(e).show();
     }
+}
+
+function renameStripeAccount(account: StripeAccount) {
+    CenteredMessage.prompt({
+        title: $t('Weergavenaam wijzigen'),
+        description: $t('Met deze naam herken je het account in Stamhoofd en Stripe.'),
+        confirmText: $t('%1Op'),
+        input: {
+            label: $t('Weergavenaam'),
+            value: account.name,
+        },
+        action: async (name) => {
+            await saveStripeAccountName(account, name);
+            Toast.success($t('%HA')).show();
+        },
+    });
 }
 
 function editStripeAccount(account: StripeAccount) {

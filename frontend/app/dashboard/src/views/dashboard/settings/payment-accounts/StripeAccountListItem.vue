@@ -9,7 +9,7 @@
         @menu="showMenu"
     >
         <STDefinitionList size="small">
-            <STDefinitionListItem v-if="account.meta.settings.dashboard.display_name && account.meta.business_profile.name && account.meta.business_profile.name !== account.meta.settings.dashboard.display_name" :label="$t('%Ne')">
+            <STDefinitionListItem v-if="account.meta.business_profile.name && account.meta.business_profile.name !== account.name" :label="$t('%Ne')">
                 {{ account.meta.business_profile.name }}
             </STDefinitionListItem>
             <STDefinitionListItem v-if="account.meta.bank_account_last4" :label="$t('%zN')">
@@ -100,6 +100,7 @@ const emit = defineEmits<{
     complete: [];
     dashboard: [];
     edit: [];
+    rename: [];
     delete: [];
 }>();
 
@@ -265,6 +266,13 @@ function showMenu(event: MouseEvent) {
                         },
                     })]
                 : []),
+            new ContextMenuItem({
+                name: $t('Weergavenaam wijzigen'),
+                icon: 'label',
+                action: () => {
+                    emit('rename');
+                },
+            }),
             ...(isPhoneWidth.value || isTouch.value
                 ? [new ContextMenuItem({
                         name: $t('Meer info over uitbetalingen'),

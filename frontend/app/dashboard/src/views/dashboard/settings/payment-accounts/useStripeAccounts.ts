@@ -7,6 +7,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { StripeAccount } from '@stamhoofd/structures';
 import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { RenameStripeAccountBody } from '@stamhoofd/structures/endpoints/RenameStripeAccountBody.js';
 import { StripeBalanceResponse } from '@stamhoofd/structures/endpoints/StripeBalanceResponse.js';
 import type { Ref } from 'vue';
 import { ref } from 'vue';
@@ -220,6 +221,18 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         }
     }
 
+    /** Throws when the account could not be renamed, so the dialog can show why. */
+    async function rename(account: StripeAccount, displayName: string) {
+        const response = await context.value.authenticatedServer.request({
+            method: 'PATCH',
+            path: '/stripe/accounts/' + encodeURIComponent(account.id),
+            body: RenameStripeAccountBody.create({ displayName }),
+            decoder: StripeAccount as Decoder<StripeAccount>,
+            owner,
+        });
+        account.deepSet(response.data);
+    }
+
     async function remove(accountId: string) {
         try {
             await context.value.authenticatedServer.request({
@@ -235,5 +248,5 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         }
     }
 
-    return { accounts, balances, isLoading, isLoaded, isCreating, load, create, openForm, openDashboard, remove };
+    return { accounts, balances, isLoading, isLoaded, isCreating, load, create, openForm, openDashboard, rename, remove };
 }

@@ -59,7 +59,15 @@ export const StripeAccountLogger = new ModelLogger(StripeAccount, {
 
     postProcess: (event, _options, log) => {
         if (log.type === AuditLogType.StripeAccountEdited) {
-            // Never caused by a user
+            if (
+                event.type === 'updated' &&
+                event.getOldModel().meta.displayName !== event.model.meta.displayName
+            ) {
+                // Only a user can rename an account
+                return;
+            }
+
+            // The other changes are never caused by a user
             log.userId = null;
 
             if (log.source === AuditLogSource.User) {

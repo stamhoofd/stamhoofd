@@ -11,7 +11,7 @@
                         {{ $t('%1FW') }}
                     </option>
                     <option v-for="account in stripeAccounts" :key="account.id" :value="account.id">
-                        {{ account.meta.settings.dashboard.display_name }} - {{ account.meta.business_profile.name }}, xxxx {{ account.meta.bank_account_last4 }} - {{ account.accountId }}
+                        {{ account.name }}, xxxx {{ account.meta.bank_account_last4 }} - {{ account.accountId }}
                     </option>
                 </Dropdown>
             </STInputBox>

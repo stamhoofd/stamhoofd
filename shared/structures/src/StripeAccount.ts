@@ -73,6 +73,13 @@ export class StripeMetaData extends AutoEncoder {
     @field({ decoder: StringDecoder, optional: true })
     type: 'express' | 'standard' = 'express';
 
+    /**
+     * The name that the organization chose for the account in Stamhoofd. Null for accounts that never got one: those
+     * use the name in Stripe.
+     */
+    @field({ decoder: StringDecoder, optional: true, nullable: true, ...NextVersion })
+    displayName: string | null = null;
+
     @field({ decoder: AnyDecoder, optional: true, nullable: true })
     blob: any = null;
 
@@ -602,7 +609,12 @@ export class StripeAccount extends AutoEncoder {
      * The name that the organization chose for the account. Empty while the data isn't completed.
      */
     get name() {
-        return this.meta.settings.dashboard.display_name || this.meta.business_profile.name || '';
+        return (
+            this.meta.displayName ||
+            this.meta.settings.dashboard.display_name ||
+            this.meta.business_profile.name ||
+            ''
+        );
     }
 
     /**

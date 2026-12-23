@@ -52,6 +52,68 @@ export class StripeHelper {
         });
     }
 
+    /**
+     * Gives the account the same name in Stripe as in Stamhoofd. Doesn't save the model.
+     *
+     * Stripe can refuse this during the first 10 minutes of an account, so it is tried again with every refresh.
+     */
+    static async syncDisplayName(model: StripeAccount) {
+        const displayName = model.meta.displayName;
+        if (
+            !displayName ||
+            displayName === model.meta.settings.dashboard.display_name ||
+            // The organization manages the name of a standard account in Stripe itself
+            model.meta.type !== 'express' ||
+            model.accountId === STAMHOOFD.STRIPE_ACCOUNT_ID
+        ) {
+            return;
+        }
+
+        try {
+            await this.updateDisplayName(model.accountId, displayName);
+            model.meta.settings.dashboard.display_name = displayName;
+        } catch (error) {
+            // The name in Stamhoofd is correct, so the account can still be used
+            void reportException({
+                error,
+                boundary: 'backend.stripe.display_name',
+                logger,
+                body: 'Failed to change the display name of a Stripe account',
+            });
+        }
+    }
+
+    /**
+     * Only version 2 of the accounts API can change the display name, and our version of the SDK doesn't support it.
+     */
+    private static async updateDisplayName(accountId: string, displayName: string) {
+        if (!STAMHOOFD.STRIPE_SECRET_KEY) {
+            throw this.notConfiguredError;
+        }
+        const response = await stripeHttpClient().makeRequest(
+            'api.stripe.com',
+            '443',
+            '/v2/core/accounts/' + encodeURIComponent(accountId),
+            'POST',
+            {
+                Authorization: 'Bearer ' + STAMHOOFD.STRIPE_SECRET_KEY,
+                'Content-Type': 'application/json',
+                'Stripe-Version': '2026-12-16.endive',
+            },
+            JSON.stringify({ display_name: displayName }),
+            'https',
+            10000,
+        );
+        const status = response.getStatusCode();
+        const body = (await response.toJSON()) as { error?: { code?: string } };
+        if (status < 200 || status >= 300) {
+            throw new SimpleError({
+                code: 'stripe_display_name',
+                message: `Stripe returned ${status}: ${body.error?.code ?? 'unknown error'}`,
+            });
+        }
+    }
+
     static async saveChargeInfo(
         model: StripePaymentIntent | StripeCheckoutSession,
         charge: Stripe.Charge,
