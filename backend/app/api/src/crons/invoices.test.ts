@@ -233,6 +233,35 @@ describe('Cron.invoices', () => {
         expect(await invoiceIdOf(deduction)).toBeNull();
     });
 
+    test('AccountDeductions payments are never on the same invoice as other payments', async () => {
+        const context = await init({ unitPrice: 20_0000 });
+        const create = async (price: number, method: PaymentMethod) =>
+            await createPayment({
+                ...context,
+                balanceItem: await createBalanceItem(context.organization, price),
+                price,
+                paidAt: lastMonth(),
+                method,
+            });
+        const deduction = await create(20_0000, PaymentMethod.AccountDeductions);
+        const otherDeduction = await create(4_0000, PaymentMethod.AccountDeductions);
+        const bancontact = await create(3_0000, PaymentMethod.Bancontact);
+        const transfer = await create(2_0000, PaymentMethod.Transfer);
+
+        await createInvoicesFor(context.organization, { now: onMonthlyInvoiceDay });
+
+        const deductionInvoiceId = await invoiceIdOf(deduction);
+        const paymentInvoiceId = await invoiceIdOf(bancontact);
+        expect(deductionInvoiceId).not.toBeNull();
+        expect(paymentInvoiceId).not.toBeNull();
+        expect(paymentInvoiceId).not.toBe(deductionInvoiceId);
+        expect(await invoiceIdOf(otherDeduction)).toBe(deductionInvoiceId);
+        expect(await invoiceIdOf(transfer)).toBe(paymentInvoiceId);
+
+        expect((await Invoice.getByID(deductionInvoiceId!))!.totalWithVAT).toBe(24_0000);
+        expect((await Invoice.getByID(paymentInvoiceId!))!.totalWithVAT).toBe(5_0000);
+    });
+
     test('an invoice of at most two cents waits three months', async () => {
         const context = await init({ unitPrice: 200 });
         const recent = await createPayment({

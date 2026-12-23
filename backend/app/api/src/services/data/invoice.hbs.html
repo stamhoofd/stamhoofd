@@ -523,13 +523,10 @@
                             <p>{{ $t "%ZrA"}} {{invoice.customer.contactName}}</p>
                             {{/if}} {{#if invoice.customer.address }}
                             <p>{{invoice.customer.address}}</p>
-                            {{/if}} {{#if invoice.customer.companyNumber}}
+                            {{/if}} {{#if showCompanyNumber}}
                             <p>{{invoice.customer.companyNumber}}</p>
                             {{/if}} {{#if invoice.customer.VATNumber}}
-                            <p>
-                                {{#if invoice.customer.companyNumber}}{{$t "%1JE"}}:
-                                {{/if}}{{invoice.customer.VATNumber}}
-                            </p>
+                            <p>{{invoice.customer.VATNumber}}</p>
                             {{/if}}
                         </div>
                     </div>
