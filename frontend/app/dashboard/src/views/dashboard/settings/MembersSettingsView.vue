@@ -176,7 +176,7 @@
                 <STList>
                     <STListItem :selectable="true" class="left-center" @click="$navigate(Routes.MembersImport)">
                         <template #left>
-                            <IconContainer icon="upload" />
+                            <STThumbnail size="large" icon="upload" />
                         </template>
                         <h2 class="style-title-list">
                             {{ $t('%18D') }}
@@ -189,7 +189,7 @@
 
                     <STListItem v-if="sgvSyncIsEnabled" :selectable="true" class="left-center" data-testid="sgv-groepsadministratie-button" @click="sgvSyncOpen">
                         <template #left>
-                            <IconContainer icon="sync" />
+                            <STThumbnail size="large" icon="sync" />
                         </template>
                         <h2 class="style-title-list">
                             {{ $t('%1aO') }}
@@ -211,7 +211,7 @@ import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { defineRoutes, useNavigate } from '@stamhoofd/browser-navigation';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
-import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';

@@ -16,7 +16,7 @@
             <STList class="illustration-list">
                 <STListItem v-if="!isAdmin" class="left-center">
                     <template #left>
-                        <IconContainer icon="email" aside-icon="search stroke" class="gray" />
+                        <STThumbnail size="large" icon="email" variant="gray" badge="search" />
                     </template>
                     <h2 class="style-title-list">
                         {{ $t('%e1') }}
@@ -28,7 +28,7 @@
 
                 <STListItem v-if="!isAdmin" class="left-center" :selectable="true" @click="sendSecurityCodeViaEmail">
                     <template #left>
-                        <IconContainer icon="email" aside-icon="send stroke" />
+                        <STThumbnail size="large" icon="email" badge="send" />
                     </template>
                     <h2 class="style-title-list">
                         {{ $t('%Zb3') }}
@@ -45,7 +45,7 @@
 
                 <STListItem v-if="!isAdmin" class="left-center" :selectable="true" @click="startSecurityCodeViaSMS">
                     <template #left>
-                        <IconContainer icon="smartphone" aside-icon="send stroke" />
+                        <STThumbnail size="large" icon="smartphone" badge="send" />
                     </template>
                     <h2 class="style-title-list">
                         {{ $t('%ZbE') }}
@@ -139,7 +139,7 @@ import { usePlatformFamilyManager } from './PlatformFamilyManager';
 
 import OrganizationThumbnail from '#thumbnails/OrganizationThumbnail.vue';
 import PlatformThumbnail from '#thumbnails/PlatformThumbnail.vue';
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import CategorizedView from '#layout/categorized-view/CategorizedView.vue';
 import SaveView from '#navigation/SaveView.vue';
 import Spinner from '#Spinner.vue';

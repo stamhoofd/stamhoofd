@@ -1,11 +1,7 @@
 <template>
     <STListItem class="judicial-record-check-row left-center" :class="{'is-pending': isPending}">
         <template #left>
-            <IconContainer :class="color" :icon="icon">
-                <template #aside>
-                    <ProgressIcon :icon="badge" />
-                </template>
-            </IconContainer>
+            <STThumbnail size="large" :icon="icon" :variant="variant" :badge="badge.icon" :badge-variant="badge.variant" />
         </template>
 
         <h3 class="style-title-list">
@@ -18,12 +14,11 @@
 </template>
 
 <script setup lang="ts">
-import IconContainer from '#icons/IconContainer.vue';
-import ProgressIcon from '#icons/ProgressIcon.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STListItem from '#layout/STListItem.vue';
 import { JudicialRecordCheckResult, JudicialRecordCheckStatus } from '@stamhoofd/structures';
 import { computed } from 'vue';
-import { getJudicialRecordCheckBadge, getJudicialRecordCheckColor, useJudicialRecordCheckTranslations } from './useJudicialRecordCheckTranslations';
+import { getJudicialRecordCheckBadge, getJudicialRecordCheckVariant, useJudicialRecordCheckTranslations } from './useJudicialRecordCheckTranslations';
 
 const props = defineProps<{
     result: JudicialRecordCheckResult;
@@ -42,7 +37,7 @@ const { getTitle, getIcon } = useJudicialRecordCheckTranslations();
  */
 const title = computed(() => getTitle(props.result.check));
 const icon = computed(() => getIcon(props.result.check));
-const color = computed(() => getJudicialRecordCheckColor(props.result.status));
+const variant = computed(() => getJudicialRecordCheckVariant(props.result.status));
 const badge = computed(() => getJudicialRecordCheckBadge(props.result.status));
 const isPending = computed(() => props.result.status === JudicialRecordCheckStatus.Pending);
 </script>

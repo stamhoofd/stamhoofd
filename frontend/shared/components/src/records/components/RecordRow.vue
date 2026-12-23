@@ -1,7 +1,7 @@
 <template>
     <STListItem v-long-press="(e: any) => showContextMenu(e)" :selectable="true" class="record-row right-stack left-center hover-box" @click="editRecord()" @contextmenu.prevent="showContextMenu">
         <template #left>
-            <IconContainer :icon="typeIcon" :aside-icon="record.required ? null : 'help'" class="gray" />
+            <STThumbnail size="large" :icon="typeIcon" variant="gray" :badge="record.required ? undefined : 'help'" />
         </template>
 
         <h3 class="style-title-list">
@@ -32,7 +32,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { RecordCategory, RecordSettings, RecordType } from '@stamhoofd/structures';
 import { computed } from 'vue';
 import PropertyFilterPills from '../../filters/components/PropertyFilterPills.vue';
-import IconContainer from '../../icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { usePatchMoveUpDownSingle } from '#hooks/usePatchMoveUpDown.ts';
 import { CenteredMessage } from '../../overlays/CenteredMessage';
 import { ContextMenu, ContextMenuItem } from '../../overlays/ContextMenu';

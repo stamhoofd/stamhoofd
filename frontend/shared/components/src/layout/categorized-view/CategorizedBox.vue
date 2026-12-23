@@ -2,7 +2,7 @@
     <div ref="root" class="container categorized-box">
         <h2 class="larger style-with-button">
             <span class="block-icon">
-                <IconContainer :icon="icon" class="gray" />
+                <STThumbnail size="large" :icon="icon" variant="gray" />
             </span>
             <div>{{ title }}</div>
             <div ref="buttons">
@@ -21,7 +21,7 @@ import type { Ref } from 'vue';
 import { computed, getCurrentInstance, onActivated, onBeforeUnmount, onMounted, provide, ref, unref, useSlots, useTemplateRef } from 'vue';
 import { ErrorBox } from '../../errors/ErrorBox';
 import { useGlobalEventListener } from '#hooks/useGlobalEventListener.ts';
-import IconContainer from '../../icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import CategorizedView from './CategorizedView.vue';
 import { CategorizedViewCategory } from './CategorizedViewCategory';
 import { categorizedBoxButtonsTarget } from './categorizedBoxButtonsTarget';

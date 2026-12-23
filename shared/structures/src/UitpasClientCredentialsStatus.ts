@@ -22,21 +22,6 @@ export class UitpasClientCredentialsStatusHelper {
         }
     }
 
-    static getColor(status: UitpasClientCredentialsStatus) {
-        switch (status) {
-            case UitpasClientCredentialsStatus.NotChecked:
-                return 'error red';
-            case UitpasClientCredentialsStatus.NotConfigured:
-                return 'info';
-            case UitpasClientCredentialsStatus.NoPermissions:
-                return 'warning';
-            case UitpasClientCredentialsStatus.MissingPermissions:
-                return 'warning';
-            case UitpasClientCredentialsStatus.Ok:
-                return 'success';
-        }
-    }
-
     static getIcon(status: UitpasClientCredentialsStatus): string {
         switch (status) {
             case UitpasClientCredentialsStatus.NotChecked:
