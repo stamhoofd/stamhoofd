@@ -132,6 +132,7 @@ import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useReque
 import { UrlHelper } from '@stamhoofd/networking/UrlHelper';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { Request } from '@stamhoofd/common-networking';
 import type { MollieProfile, StripeAccount } from '@stamhoofd/structures';
 import { BuckarooSettings, CheckMollieResponse, Organization, OrganizationPrivateMetaData, PayconiqAccount, PaymentMethod } from '@stamhoofd/structures';
 import type { MollieAccount } from '@stamhoofd/structures/MollieAccount.js';
@@ -305,6 +306,7 @@ async function save() {
 
     try {
         await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
+        organizationChanges++;
         resetPatch();
         Toast.success($t('%HA')).show();
         dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
@@ -374,6 +376,7 @@ async function disconnectMollie() {
                 shouldRetry: false,
             });
 
+            organizationChanges++;
             context.value.updateOrganization(response.data);
             new Toast($t('Mollie is losgekoppeld'), 'success green').show();
         } catch (e) {
@@ -406,6 +409,7 @@ async function doLinkMollie(code: string, state: string) {
             shouldRetry: false,
         });
 
+        organizationChanges++;
         context.value.updateOrganization(response.data);
         toast.hide();
         // The payment methods can't be enabled before Mollie accepts payments
@@ -464,6 +468,9 @@ function refreshWhenVisible() {
         return;
     }
     doRefresh();
+    if (mollieOnboarding.value) {
+        updateMollie({ showError: false }).catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+    }
 }
 
 function refreshOnReturn() {
@@ -530,6 +537,7 @@ async function savePayconiqAccounts(accounts: PayconiqAccount[]) {
             payconiqAccounts: accounts as any,
         }),
     }), { cancelOnUnmount: false });
+    organizationChanges++;
 }
 
 function editPayconiqAccount() {
@@ -635,7 +643,16 @@ async function deleteStripeAccount(account: StripeAccount) {
     await removeStripeAccount(account.id);
 }
 
-async function updateMollie() {
+/** Raised by every change of the organization, because a check that was already running answers with old data. */
+let organizationChanges = 0;
+/** Checks can overlap: only the answer to the last one counts. */
+let lastMollieCheck = 0;
+
+async function updateMollie({ showError = true } = {}) {
+    const id = ++lastMollieCheck;
+    const changes = organizationChanges;
+    let data: CheckMollieResponse | null = null;
+    let error: unknown = null;
     try {
         const response = await context.value.authenticatedServer.request({
             method: 'POST',
@@ -644,14 +661,41 @@ async function updateMollie() {
             shouldRetry: false,
             owner,
         });
-
-        mollieProfiles.value = response.data.profiles;
-        mollieAccount.value = response.data.account;
-        context.value.updateOrganization(response.data.organization);
+        data = response.data;
     } catch (e) {
+        if (Request.isAbortError(e)) {
+            // The view was closed
+            return;
+        }
         reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
-        Toast.fromError(e).show();
+        error = e;
+    }
+
+    if (id !== lastMollieCheck) {
+        // A newer check is running
+        return;
+    }
+    if (changes !== organizationChanges) {
+        if (mollieOnboarding.value) {
+            await updateMollie({ showError });
+        }
+        return;
+    }
+    if (!data) {
+        if (showError) {
+            Toast.fromError(error).show();
+        }
+        return;
+    }
+
+    context.value.updateOrganization(data.organization);
+    // Keep what we already know when Mollie only returned the status
+    if (data.profiles.length || !mollieOnboarding.value) {
+        mollieProfiles.value = data.profiles;
+    }
+    if (data.account || !mollieOnboarding.value) {
+        mollieAccount.value = data.account;
     }
 }
 

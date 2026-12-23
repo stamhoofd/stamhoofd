@@ -369,6 +369,108 @@ test.describe('Payment accounts', () => {
         });
     });
 
+    test('A completed Mollie account is updated when returning to the tab', async ({ page }) => {
+        const setStatus = (canReceivePayments: boolean) => {
+            mollieMocker.onboarding = {
+                status: canReceivePayments ? 'completed' : 'needs-data',
+                canReceivePayments,
+                canReceiveSettlements: canReceivePayments,
+            };
+        };
+        setStatus(false);
+        organization.privateMeta.mollieOnboarding = MollieOnboarding.create({ status: MollieStatus.NeedsData });
+        await organization.save();
+        await mollieMocker.setupToken(organization);
+        await openPaymentAccounts(page);
+        const account = page.getByTestId('mollie-account');
+        await expect(account).toContainText('Je kan nog geen betalingen verwerken');
+        // Only the check returns the IBAN, so the first one is done
+        await expect(account).toContainText('BE68 5390 0754 7034');
+
+        setStatus(true);
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await expect(account.getByRole('button', { name: 'Mollie Dashboard' })).toBeVisible();
+        await expect(account).not.toContainText('Je kan nog geen betalingen verwerken');
+    });
+
+    test.describe('Checks of Mollie that overlap with something else', () => {
+        const returnToTab = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+        /** Holds the next check until the returned function is called, and then answers with this response. */
+        async function holdCheck(page: Page, body: Buffer) {
+            let answer!: () => void;
+            const isAllowed = new Promise<void>((resolve) => {
+                answer = resolve;
+            });
+            await page.route('**/mollie/check', async (route) => {
+                await isAllowed;
+                await route.fulfill({ body, contentType: 'application/json' });
+            }, { times: 1 });
+            return async () => {
+                const response = page.waitForResponse('**/mollie/check');
+                answer();
+                await response;
+            };
+        }
+
+        test.beforeEach(async () => {
+            organization.privateMeta.mollieOnboarding = MollieOnboarding.create({ status: MollieStatus.Completed, canReceivePayments: true });
+            await organization.save();
+            await mollieMocker.setupToken(organization);
+        });
+
+        test('A failed check on return shows no error', async ({ page }) => {
+            await openPaymentAccounts(page);
+            const account = page.getByTestId('mollie-account');
+            await expect(account).toContainText('BE68 5390 0754 7034');
+
+            await page.route('**/mollie/check', route => route.fulfill({ status: 500, body: '' }));
+            const failed = page.waitForResponse('**/mollie/check');
+            await returnToTab(page);
+            await failed;
+            await page.waitForTimeout(500);
+            await expect(page.locator('.toast-view')).toHaveCount(0);
+            await expect(account).toContainText('BE68 5390 0754 7034');
+        });
+
+        test('An answer from before disconnecting is ignored', async ({ page }) => {
+            const firstCheck = page.waitForResponse('**/mollie/check');
+            await openPaymentAccounts(page);
+            const connectedBody = await (await firstCheck).body();
+            const account = page.getByTestId('mollie-account');
+            await expect(account).toContainText('BE68 5390 0754 7034');
+
+            const answer = await holdCheck(page, connectedBody);
+            const request = page.waitForRequest('**/mollie/check');
+            await returnToTab(page);
+            await request;
+            await account.getByRole('button', { name: 'Opties' }).click();
+            await page.getByTestId('context-menu-item').filter({ hasText: 'Loskoppelen' }).click();
+            await page.getByTestId('centered-message').getByRole('button', { name: 'Ja, loskoppelen' }).click();
+            await expect(account).toHaveCount(0);
+
+            await answer();
+            await page.waitForTimeout(500);
+            await expect(account).toHaveCount(0);
+        });
+
+        test('Mollie is checked again when another account was connected during the check', async ({ page }) => {
+            const answer = await holdCheck(page, Buffer.from('{}'));
+            await openPaymentAccounts(page);
+            const account = page.getByTestId('mollie-account');
+            await expect(account).toBeVisible();
+
+            await page.getByTestId('add-payment-account').click();
+            await page.getByTestId('context-menu-item').filter({ hasText: 'Bancontact Pay' }).click();
+            await page.getByTestId('centered-message').getByRole('textbox', { name: 'API-key' }).fill('first-key');
+            await page.getByTestId('centered-message').getByRole('button', { name: 'Koppelen' }).click();
+            await expect(page.getByTestId('payconiq-account')).toBeVisible();
+
+            await answer();
+            await expect(account).toContainText('BE68 5390 0754 7034');
+        });
+    });
+
     for (const isFullAdmin of [true, false]) {
         test(`The payment methods of a webshop ${isFullAdmin ? 'link to the payment accounts for a full administrator' : 'do not link to the payment accounts for an administrator of only that webshop'}`, async ({ page }) => {
             const account = await stripeMocker.createStripeAccount(organization.id);
