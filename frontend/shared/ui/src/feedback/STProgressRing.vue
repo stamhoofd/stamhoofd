@@ -6,7 +6,7 @@
         :data-loading="cachedLoading ? '' : undefined"
         :height="radius * 2"
         :width="radius * 2"
-        :style="`border-width: ${borderWidth}px; --circle-circumference: ${circumference.toFixed(4)}px; opacity: ${opacity.toFixed(2)};`"
+        :style="{ 'borderWidth': borderWidth + 'px', '--circle-circumference': circumference.toFixed(4) + 'px', 'opacity': opacity.toFixed(2) }"
     >
         <circle
             class="track"
@@ -63,6 +63,8 @@ const cachedLoading = ref(props.loading);
 const lockedDashoffset = ref<string | undefined>(undefined);
 const strokeDashoffset = computed(() => cachedLoading.value ? lockedDashoffset.value : circumference.value - (props.progress * circumference.value));
 
+let timer: ReturnType<typeof setTimeout> | undefined;
+
 watch(() => props.loading, (loading) => {
     if (loading === cachedLoading.value) {
         return;
@@ -85,7 +87,8 @@ function startLoading(svg: SVGSVGElement, circle: SVGCircleElement) {
     circle.style.animation = 'none';
     svg.style.animation = 'none';
 
-    setTimeout(() => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
         circle.style.animation = '';
         svg.style.animation = '';
         lockedDashoffset.value = undefined;
@@ -107,7 +110,8 @@ function stopLoading(svg: SVGSVGElement, circle: SVGCircleElement) {
 
     // Force a reflow, so the browser starts from this position
     svg.getBoundingClientRect();
-    setTimeout(() => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
         circle.style.transition = '';
         circle.style.strokeDashoffset = '';
         circle.style.animation = '';
@@ -115,7 +119,8 @@ function stopLoading(svg: SVGSVGElement, circle: SVGCircleElement) {
         svg.style.transform = '';
         svg.style.animation = '';
         lockedDashoffset.value = undefined;
-        cachedLoading.value = false;
+        // Loading can have started again in the meantime
+        cachedLoading.value = props.loading;
     }, 0);
 }
 </script>

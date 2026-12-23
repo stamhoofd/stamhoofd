@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import STProgressRing from './STProgressRing.vue';
 
-const props = { radius: 8, stroke: 3 };
+const props: InstanceType<typeof STProgressRing>['$props'] = { radius: 8, stroke: 3 };
 // The line runs in the middle of the stroke: a circle with a radius of 5 px
 const circumference = 5 * 2 * Math.PI;
 
@@ -68,4 +68,32 @@ test('stops spinning when loading ends while the animation is still starting', a
     await vi.advanceTimersByTimeAsync(1000);
 
     expect(svg.hasAttribute('data-loading')).toBe(false);
+});
+
+test('keeps spinning when loading starts again right after it ended', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const screen = render(STProgressRing, { props: { ...props, loading: true } });
+    const svg = screen.container.querySelector('svg')!;
+
+    await screen.rerender({ loading: false });
+    await screen.rerender({ loading: true });
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(svg.hasAttribute('data-loading')).toBe(true);
+    expect(getComputedStyle(svg).animationName).not.toBe('none');
+});
+
+test('stays in place when the opacity changes at the moment loading ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const screen = render(STProgressRing, { props: { ...props, loading: true } });
+    const svg = screen.container.querySelector('svg')!;
+
+    await screen.rerender({ loading: false, progress: 1, opacity: 0 });
+
+    // Frozen where the animation was, until the ring continues to the progress
+    expect(svg.style.animationName).toBe('none');
+    expect(svg.style.transform).not.toBe('');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(svg.style.transform).toBe('');
+    expect(svg.style.opacity).toBe('0');
 });
