@@ -30,8 +30,8 @@
             <STCard v-if="visibleSuggestions.length" :title="$t('Suggesties')" title-position="above">
                 <STList>
                     <STListItem v-for="{ person, isCurrentUser } of visibleSuggestions" :key="person.id" data-testid="stripe-person-suggestion">
-                        <STListItemTitle :title="person.name || $t('Jij')" />
-                        <STSecondaryText :label="[isCurrentUser ? $t('Jij') : $t('Beheerder'), person.email].filter(Boolean).join('\n')" />
+                        <STListItemTitle :title="person.name || $t('Naamloos')" />
+                        <STSecondaryText v-if="person.email" :label="person.email" />
                         <template #right>
                             <STButton variant="outline" size="small" icon="add" @click="addSuggestion(person, isCurrentUser)">
                                 {{ $t('%SN') }}
