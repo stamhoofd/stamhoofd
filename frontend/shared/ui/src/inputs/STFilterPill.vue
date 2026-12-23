@@ -235,44 +235,15 @@ const fullValue = computed(() => props.conditions ? conditionTokens.value.map(to
 <style lang="scss" scoped>
 @use '@stamhoofd/scss/base/variables' as *;
 @use '@stamhoofd/scss/base/text-styles';
+@use './pill-surface.scss' as pill;
 
-// The border, radius, background and shadow of an STDropdown, so the pill and the dropdown next to it look alike
+// The same surface as the pill variant of STDropdown, so a pill and a dropdown next to it look alike
 .st-filter-pill {
-    --pill-height: 28px;
-    --pill-padding: 8px;
-    --pill-icon-size: 14px;
     --pill-gap: 6px;
 
     display: inline-grid;
-    box-sizing: border-box;
-    max-width: 100%;
-    height: var(--pill-height);
-    border: $border-width solid $color-border-shade;
-    border-radius: $border-radius;
     overflow: hidden;
-    background: $color-background;
-    background: var(--color-input-background, #{$color-background});
-    @extend %style-input-shadow;
-    color: $color-dark;
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 18px;
-    vertical-align: middle;
-
-    &[data-size='small'] {
-        --pill-height: 24px;
-        --pill-padding: 7px;
-        font-size: 13px;
-        line-height: 16px;
-    }
-
-    &[data-size='large'] {
-        --pill-height: 40px;
-        --pill-padding: 12px;
-        --pill-icon-size: 16px;
-        font-size: 15px;
-        line-height: 20px;
-    }
+    @include pill.surface;
 
     &[data-width='full'] {
         display: grid;
@@ -305,19 +276,10 @@ button.segment {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
 
-    // Touch screens keep hover on the last tapped element, which would look like an open part
-    @media (hover: hover) {
-        &:hover {
-            background: $color-background-shade;
-        }
-    }
+    @include pill.pressable;
 
     &[aria-expanded='true'] {
         background: $color-background-shade;
-    }
-
-    &:active {
-        background: $color-background-shade-darker;
     }
 
     &:focus-visible {

@@ -87,6 +87,10 @@ export class IDRegisterItem extends AutoEncoder {
     }
 }
 
+export type RegisterItemSingleChoice =
+    | { type: 'price'; prices: GroupPrice[] }
+    | { type: 'option'; menu: GroupOptionMenu; options: GroupOption[] };
+
 export class RegisterItem implements ObjectWithRecords {
     id: string;
 
@@ -962,8 +966,55 @@ export class RegisterItem implements ObjectWithRecords {
         );
     }
 
+    /**
+     * Whether there is something to choose when registering: a price, or an option in a menu.
+     */
+    get hasChoices() {
+        return this.getFilteredPrices().length > 1 || this.getMenusWithChoice().length > 0;
+    }
+
+    /**
+     * Option menus where something can be chosen (a single choice menu with only one option has nothing to choose)
+     */
+    private getMenusWithChoice() {
+        return this.getFilteredOptionMenus().filter(
+            (menu) => menu.multipleChoice || this.getFilteredOptions(menu).length > 1,
+        );
+    }
+
+    /**
+     * Returns the choice when there is exactly one thing to choose, and it can be chosen from a simple list:
+     * a price, or a single choice menu without amounts.
+     */
+    getSingleChoice(): RegisterItemSingleChoice | null {
+        const prices = this.getFilteredPrices();
+        const menus = this.getMenusWithChoice();
+
+        if (prices.length > 1) {
+            return menus.length === 0 ? { type: 'price', prices } : null;
+        }
+
+        if (menus.length !== 1 || menus[0].multipleChoice) {
+            return null;
+        }
+        const menu = menus[0];
+        const options = this.getFilteredOptions(menu);
+        if (options.some((o) => o.allowAmount)) {
+            return null;
+        }
+        return { type: 'option', menu, options };
+    }
+
     get description() {
+        return this.getDescription();
+    }
+
+    /**
+     * @param options.excludeSingleChoice Leave out the choice of getSingleChoice, for when it is shown separately
+     */
+    getDescription(options?: { excludeSingleChoice?: boolean }) {
         const descriptions: string[] = [];
+        const excluded = options?.excludeSingleChoice ? this.getSingleChoice() : null;
 
         if (this.replaceRegistrations.length > 0) {
             for (const { registration } of this.replaceRegistrations) {
@@ -971,11 +1022,14 @@ export class RegisterItem implements ObjectWithRecords {
             }
         }
 
-        if (this.getFilteredPrices().length > 1) {
+        if (this.getFilteredPrices().length > 1 && excluded?.type !== 'price') {
             descriptions.push(this.groupPrice.name.toString());
         }
 
         for (const option of this.options) {
+            if (excluded?.type === 'option' && excluded.menu.id === option.optionMenu.id) {
+                continue;
+            }
             descriptions.push(
                 option.optionMenu.name +
                     ': ' +

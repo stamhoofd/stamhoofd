@@ -21,6 +21,9 @@ import { TranslatedString } from '../TranslatedString.js';
 import { PlatformFamily, PlatformMember } from './PlatformMember.js';
 import { Parent } from './Parent.js';
 import { ParentType } from './ParentType.js';
+import { EmergencyContact } from './EmergencyContact.js';
+import { PropertyFilter } from '../filters/PropertyFilter.js';
+import { RegisterItem } from './checkout/RegisterItem.js';
 
 describe('PlatformMember', () => {
     describe('getContinuousMembershipStatus', () => {
@@ -731,6 +734,75 @@ describe('PlatformMember', () => {
                 loadOrganization: false,
             });
             expect(() => member.patchedMember.responsibilities[0].getName(member)).not.toThrow();
+        });
+    });
+
+    describe('getMissingRequiredProperties', () => {
+        /**
+         * A member of a local group, with an activity of another organization in the cart that requires emergency contacts.
+         */
+        function createMemberWithActivityInCart(details: Partial<MemberDetails> = {}) {
+            const period = RegistrationPeriod.create({});
+            const localOrganization = Organization.create({
+                period: OrganizationRegistrationPeriod.create({ period }),
+            });
+            const activityOrganization = Organization.create({
+                period: OrganizationRegistrationPeriod.create({ period }),
+            });
+            const activity = Group.create({
+                organizationId: activityOrganization.id,
+                periodId: period.id,
+                type: GroupType.EventRegistration,
+                settings: GroupSettings.create({
+                    name: TranslatedString.create('Activiteit'),
+                    recordsConfiguration: OrganizationRecordsConfiguration.create({
+                        emergencyContacts: new PropertyFilter(null, {}),
+                    }),
+                }),
+            });
+            const blob = MembersBlob.create({
+                members: [
+                    MemberWithRegistrationsBlob.create({
+                        organizationId: localOrganization.id,
+                        details: MemberDetails.create({
+                            firstName: 'John',
+                            lastName: 'Doe',
+                            ...details,
+                        }),
+                    }),
+                ],
+                organizations: [localOrganization],
+            });
+            const family = PlatformFamily.create(blob, { platform: Platform.create({}) });
+            const member = family.members[0];
+            family.checkout.asOrganizationId = localOrganization.id;
+            family.checkout.add(RegisterItem.defaultFor(member, activity, activityOrganization));
+            return { member, activity };
+        }
+
+        const emergencyContact = () =>
+            EmergencyContact.create({ name: 'Jane Doe', phone: '+32 470 00 00 00' });
+
+        test('returns the data that the activity requires', () => {
+            const { member, activity } = createMemberWithActivityInCart();
+            expect(member.getMissingRequiredProperties({ scopeGroups: [activity] })).toEqual([
+                { property: 'emergencyContacts', name: $t('%zd') },
+            ]);
+        });
+
+        test('returns nothing when the required data is filled in', () => {
+            const { member, activity } = createMemberWithActivityInCart({
+                emergencyContacts: [emergencyContact()],
+            });
+            expect(member.getMissingRequiredProperties({ scopeGroups: [activity] })).toEqual([]);
+        });
+
+        test('reads the given details instead of the patched details', () => {
+            const { member, activity } = createMemberWithActivityInCart();
+            const saved = MemberDetails.create({ emergencyContacts: [emergencyContact()] });
+            expect(member.getMissingRequiredProperties({ scopeGroups: [activity] }, saved)).toEqual(
+                [],
+            );
         });
     });
 });

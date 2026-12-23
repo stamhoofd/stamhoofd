@@ -9,7 +9,37 @@ const meta = {
     title: 'Inputs/STDropdown',
     component: STDropdown,
     tags: ['autodocs'],
-    parameters: { layout: 'padded' },
+    parameters: {
+        layout: 'padded',
+        docs: {
+            description: {
+                component: [
+                    'Een keuzelijst met de native `<select>` van de browser. Er zijn twee varianten: `variant` bepaalt hoe de dropdown eruitziet, `size` enkel de hoogte.',
+                    '',
+                    '### Standaard of pill?',
+                    '',
+                    '- **Standaard** (`variant="default"`): een invoerveld zoals de andere velden van een formulier, met een label erboven, of in de rechterkolom van een rij. De zichtbare `<select>` volgt de breedte van zijn container (`width="full"` vult ook een flexrij). Op een telefoon blijft de tekst 16 px, anders zoomt iOS in wanneer je erop tikt.',
+                    '- **Pill** (`variant="pill"`): een keuze in de tekst van een lijstrij, bv. het tarief onder de naam van een lid. Ziet eruit als een [STFilterPill](/docs/inputs-stfilterpill--docs) (dezelfde rand, tekst en hover) en is zo breed als de gekozen optie. De zichtbare pill is gewone tekst met een pijltje; de echte `<select>` ligt er onzichtbaar bovenop, met 16 px tekst. Zo opent een telefoon zijn eigen keuzelijst en zoomt iOS niet in, terwijl de tekst klein blijft.',
+                    '',
+                    'Een kleinere `size` maakt van een standaard dropdown dus geen pill: hij wordt enkel lager, en blijft even breed en op een telefoon even groot.',
+                    '',
+                    '### Maten',
+                    '',
+                    '| `size` | Standaard | Pill |',
+                    '| --- | --- | --- |',
+                    '| `small` | 28 px, naast medium filterpills of in de rechterkolom van een rij | 24 px, zoals de kleine filterpills in een lijstrij |',
+                    '| `medium` | de hoogte van de andere invoervelden | 28 px, bv. in een lijstrij op een telefoon |',
+                    '| `large` | 40 px, naast grote filterpills | 40 px |',
+                    '',
+                    '### Opties met een beschrijving of icoon',
+                    '',
+                    'Geef `options` mee in plaats van `<option>`-elementen. Ze openen dan in een menu, of in een bottom sheet op een telefoon, in plaats van in de native keuzelijst. Dit werkt enkel in de standaard variant; de pill gebruikt altijd `<option>`-elementen.',
+                    '',
+                    '`label` is altijd de toegankelijke naam. `variant` kies je één keer: hij kan niet wijzigen nadat de dropdown getoond is.',
+                ].join('\n'),
+            },
+        },
+    },
     args: { modelValue: 'some', disabled: false, label: 'Voor wie is deze vragenlijst optioneel?', size: 'medium', width: 'default' },
     render: args => ({
         components: { STDropdown },
@@ -146,6 +176,98 @@ export const InListItem: Story = {
                 </STListItem>
                 <STListItem>
                     <h3 class="style-title-list">Zonder keuzelijst</h3>
+                </STListItem>
+            </STList>`,
+    }),
+};
+
+/**
+ * De twee varianten naast elkaar, op dezelfde plaats in een lijstrij. Een standaard dropdown met `size="small"` blijft een invoerveld
+ * over de breedte van zijn container; de pill is zo breed als de gekozen optie en heeft de tekst van een filterpill.
+ */
+export const DefaultVersusPill: Story = {
+    render: () => ({
+        components: { STDropdown, STList, STListItem },
+        setup: () => ({ standard: ref('first'), pill: ref('first') }),
+        template: `
+            <STList>
+                <STListItem>
+                    <h3 class="style-title-list">Standaard, size="small"</h3>
+                    <div style="padding-top: 6px">
+                        <STDropdown v-model="standard" size="small" label="Tarief">
+                            <option value="first">Eerste kind (€ 50)</option>
+                            <option value="second">Tweede kind (€ 40)</option>
+                        </STDropdown>
+                    </div>
+                </STListItem>
+                <STListItem>
+                    <h3 class="style-title-list">Pill, size="small"</h3>
+                    <div style="padding-top: 6px">
+                        <STDropdown v-model="pill" variant="pill" size="small" label="Tarief">
+                            <option value="first">Eerste kind (€ 50)</option>
+                            <option value="second">Tweede kind (€ 40)</option>
+                        </STDropdown>
+                    </div>
+                </STListItem>
+            </STList>`,
+    }),
+};
+
+/** Ziet eruit als een filterpill en is zo breed als de gekozen optie. */
+export const Pill: Story = {
+    args: { variant: 'pill', size: 'small', modelValue: 'some', label: 'Tarief' },
+};
+
+export const PillDisabled: Story = {
+    args: { variant: 'pill', size: 'small', modelValue: 'some', label: 'Tarief', disabled: true },
+};
+
+/** A long option is cut off with an ellipsis when the pill does not fit. */
+export const PillLongText: Story = {
+    args: { variant: 'pill', size: 'small', modelValue: 'long', label: 'Tarief' },
+    render: args => ({
+        components: { STDropdown },
+        setup: () => ({ args, value: ref(args.modelValue) }),
+        template: `
+            <div style="width: 200px">
+                <STDropdown v-bind="args" v-model="value">
+                    <option value="long">Tarief voor het tweede en volgende kind uit hetzelfde gezin (€ 40)</option>
+                    <option value="short">Eerste kind (€ 50)</option>
+                </STDropdown>
+            </div>`,
+    }),
+};
+
+/** The pill variant below the title of a list row, like the filter pills of a questionnaire. */
+export const PillInListItem: Story = {
+    render: () => ({
+        components: { STDropdown, STFilterPill, STList, STListItem },
+        setup: () => ({ price: ref('first'), bus: ref('bus') }),
+        template: `
+            <STList>
+                <STListItem>
+                    <h3 class="style-title-list">Lid met een tarief</h3>
+                    <div style="padding-top: 6px">
+                        <STDropdown v-model="price" variant="pill" size="small" label="Tarief">
+                            <option value="first">Eerste kind (€ 50)</option>
+                            <option value="second">Tweede kind (€ 40)</option>
+                        </STDropdown>
+                    </div>
+                </STListItem>
+                <STListItem>
+                    <h3 class="style-title-list">Lid met een keuzemenu</h3>
+                    <div style="padding-top: 6px">
+                        <STDropdown v-model="bus" variant="pill" size="small" label="Bus">
+                            <option value="bus">Met de bus (€ 10)</option>
+                            <option value="self">Zelf brengen</option>
+                        </STDropdown>
+                    </div>
+                </STListItem>
+                <STListItem>
+                    <h3 class="style-title-list">Vragenlijst</h3>
+                    <div style="padding-top: 6px">
+                        <STFilterPill size="small" icon="group" name="Leeftijdsgroep" operator="is" value="Welpen" readonly />
+                    </div>
                 </STListItem>
             </STList>`,
     }),

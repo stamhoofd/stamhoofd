@@ -27,9 +27,11 @@
             </h3>
         </template>
 
-        <p v-if="item.description" class="style-description-small pre-wrap" v-text="item.description" />
+        <p v-if="description" class="style-description-small pre-wrap" v-text="description" />
 
-        <template v-if="item.totalPrice !== 0">
+        <RegisterItemChoiceDropdown v-if="inlineChoice" :item="item" :choice="inlineChoice" />
+
+        <template v-if="showTotalPrice">
             <footer>
                 <p class="style-price" data-testid="register-item-price">
                     {{ formatPrice(item.totalPrice) }}
@@ -44,6 +46,15 @@
                 </p>
             </footer>
         </template>
+
+        <p v-if="missingData.length" class="error-box small" data-testid="register-item-missing-data">
+            {{ $t('Ontbrekende gegevens: {fields}', {fields: Formatter.joinLast(missingData, ', ', ' ' + $t('%M1') + ' ')}) }}
+
+            <span class="button text">
+                <span>{{ $t('Aanvullen') }}</span>
+                <span class="icon arrow-right-small" />
+            </span>
+        </p>
 
         <p v-if="item.cartError" class="error-box small">
             {{ item.cartError.getHuman() }}
@@ -64,8 +75,13 @@
 <script setup lang="ts">
 import type { RegisterItem } from '@stamhoofd/structures';
 import { GroupType } from '@stamhoofd/structures';
+import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
+import { useAppContext } from '#context/appContext.ts';
+import { useContext } from '#hooks/useContext.ts';
+import { getRegisterItemMissingData } from '#members/checkout/registerItemInput.ts';
 import { useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
+import RegisterItemChoiceDropdown from './RegisterItemChoiceDropdown.vue';
 import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
 import RegistrationGroupThumbnail from '#thumbnails/RegistrationGroupThumbnail.vue';
 
@@ -79,8 +95,34 @@ const props = withDefaults(
     },
 );
 
+const app = useAppContext();
+const context = useContext();
+const isAdmin = app === 'dashboard' || app === 'admin';
+
+// Members always complete their data before an item is added to the cart, admins can add members to the cart directly
+const missingData = computed(() => isAdmin ? getRegisterItemMissingData(props.item, context.value) : []);
+
 // We do some caching here to prevent too many calculations on cart changes
-const canEdit = computed(() => props.item.showItemView);
+const canEdit = computed(() => props.item.showItemView || missingData.value.length > 0);
+
+/**
+ * When there is only one thing to choose, admins can change it in the cart without opening the register item view.
+ */
+const inlineChoice = computed(() => isAdmin ? props.item.getSingleChoice() : null);
+
+// The price dropdown already shows the price, so it is not repeated when the total is the same
+const showTotalPrice = computed(() => {
+    if (props.item.totalPrice === 0) {
+        return false;
+    }
+    if (inlineChoice.value?.type === 'price') {
+        return props.item.totalPrice !== props.item.groupPrice.price.forMember(props.item.member);
+    }
+    return true;
+});
+
+// The inline choice already shows the selected price or option
+const description = computed(() => props.item.getDescription({ excludeSingleChoice: !!inlineChoice.value }));
 
 const checkoutRegisterItem = useCheckoutRegisterItem();
 

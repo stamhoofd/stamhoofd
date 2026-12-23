@@ -136,3 +136,53 @@ test('shows the placeholder until one of the options is chosen', async () => {
     const trigger = screen.getByRole('button', { name: 'Profiel: Kies een profiel' });
     await expect.element(trigger).toHaveTextContent('Kies een profiel');
 });
+
+function pillText(select: HTMLSelectElement) {
+    return (select.parentElement!.querySelector('.pill-text') as HTMLElement).textContent;
+}
+
+test('pill shows the option the parent chose after a change', async () => {
+    const { screen, value } = renderDropdown({ variant: 'pill', label: 'Voor wie optioneel?' });
+    const element = screen.getByRole('combobox', { name: 'Voor wie optioneel?' }).element() as HTMLSelectElement;
+    await expect.poll(() => pillText(element)).toBe('Voor iedereen');
+    element.value = 'some';
+    element.dispatchEvent(new Event('change'));
+    expect(value.value).toBe('some');
+    await expect.poll(() => pillText(element)).toBe('Voor sommige leden');
+});
+
+test('pill follows a model that changes outside the dropdown', async () => {
+    const { screen, value } = renderDropdown({ variant: 'pill', label: 'Voor wie optioneel?' });
+    const element = screen.getByRole('combobox').element() as HTMLSelectElement;
+    value.value = 'some';
+    await expect.poll(() => pillText(element)).toBe('Voor sommige leden');
+    expect(element.value).toBe('some');
+});
+
+test('pill keeps the old option when the parent does not accept the change', async () => {
+    // The parent listens, but keeps the model on everyone (for example when loading the new choice failed)
+    const screen = render(() => h(STDropdown, { 'variant': 'pill', 'label': 'Voor wie optioneel?', 'modelValue': 'everyone', 'onUpdate:modelValue': () => {} }, () => [
+        h('option', { value: 'everyone' }, 'Voor iedereen'),
+        h('option', { value: 'some' }, 'Voor sommige leden'),
+    ]));
+    const element = screen.getByRole('combobox').element() as HTMLSelectElement;
+    element.value = 'some';
+    element.dispatchEvent(new Event('change'));
+    await expect.poll(() => element.value).toBe('everyone');
+    expect(pillText(element)).toBe('Voor iedereen');
+});
+
+test.each([['small', 24], ['medium', 28], ['large', 40]] as const)('renders a %s pill of %i px high, as wide as its text, with a select font of at least 16 px on a phone', async (size, height) => {
+    await import('@stamhoofd/scss/components/inputs.scss');
+    expect(window.innerWidth).toBeLessThanOrEqual(600);
+    const screen = render(() => h('div', { 'style': 'display: flex; width: 300px', 'data-testid': 'row' }, [
+        h(STDropdown, { variant: 'pill', size, label: 'En of of' }, () => [h('option', 'en'), h('option', 'of')]),
+    ]));
+    const select = screen.getByRole('combobox').element();
+    const pill = select.parentElement!.getBoundingClientRect();
+    expect(pill.height).toBe(height);
+    expect(pill.width).toBeLessThan(screen.getByTestId('row').element().getBoundingClientRect().width / 2);
+    expect(parseFloat(getComputedStyle(select).fontSize)).toBeGreaterThanOrEqual(16);
+    // The select covers the pill, so a click or tap anywhere on the pill opens it
+    expect(select.getBoundingClientRect().width).toBe(pill.width);
+});

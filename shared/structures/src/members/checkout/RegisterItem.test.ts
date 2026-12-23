@@ -1,5 +1,5 @@
 import { Group } from '../../Group.js';
-import { GroupSettings } from '../../GroupSettings.js';
+import { GroupOption, GroupOptionMenu, GroupPrice, GroupSettings } from '../../GroupSettings.js';
 import { GroupType } from '../../GroupType.js';
 import { Organization } from '../../Organization.js';
 import { Platform } from '../../Platform.js';
@@ -379,6 +379,127 @@ describe('Unit.RegisterItem', () => {
             const item = RegisterItem.defaultFor(member, group, organization);
 
             expect(() => item.validate()).toThrow('Different period');
+        });
+    });
+
+    describe('choices', () => {
+        function createItem(settings: { prices?: GroupPrice[]; optionMenus?: GroupOptionMenu[] }) {
+            const blob = MembersBlob.create({
+                members: [
+                    MemberWithRegistrationsBlob.create({
+                        details: MemberDetails.create({
+                            firstName: 'John',
+                            lastName: 'Doe',
+                        }),
+                    }),
+                ],
+            });
+            const period = RegistrationPeriod.create({});
+            const organization = Organization.create({
+                period: OrganizationRegistrationPeriod.create({
+                    period,
+                }),
+            });
+            const group = Group.create({
+                organizationId: organization.id,
+                periodId: period.id,
+                settings: GroupSettings.create({
+                    name: new TranslatedString('name'),
+                    prices: settings.prices ?? [
+                        GroupPrice.create({ name: new TranslatedString('Standaard') }),
+                    ],
+                    optionMenus: settings.optionMenus ?? [],
+                }),
+            });
+            const family = PlatformFamily.create(blob, { platform: Platform.create({}) });
+            return RegisterItem.defaultFor(family.members[0], group, organization);
+        }
+
+        function createPrices() {
+            return [
+                GroupPrice.create({ name: new TranslatedString('Eerste kind') }),
+                GroupPrice.create({ name: new TranslatedString('Tweede kind') }),
+            ];
+        }
+
+        function createMenu(name: string, options: Partial<GroupOptionMenu> = {}) {
+            return GroupOptionMenu.create({
+                name,
+                options: [GroupOption.create({ name: 'Ja' }), GroupOption.create({ name: 'Nee' })],
+                ...options,
+            });
+        }
+
+        it('has no choices with one price and no menus', () => {
+            const item = createItem({});
+            expect(item.hasChoices).toBe(false);
+            expect(item.getSingleChoice()).toBeNull();
+        });
+
+        it('has no choices with a single choice menu that has one option', () => {
+            const item = createItem({
+                optionMenus: [createMenu('Bus', { options: [GroupOption.create({ name: 'Ja' })] })],
+            });
+            expect(item.hasChoices).toBe(false);
+            expect(item.getSingleChoice()).toBeNull();
+        });
+
+        it('returns the prices as single choice', () => {
+            const prices = createPrices();
+            const item = createItem({ prices });
+            expect(item.hasChoices).toBe(true);
+            expect(item.getSingleChoice()).toEqual({ type: 'price', prices });
+            expect(item.getDescription()).toBe('Eerste kind');
+            expect(item.getDescription({ excludeSingleChoice: true })).toBe('');
+        });
+
+        it('returns a single choice menu as single choice', () => {
+            const menu = createMenu('Bus');
+            const item = createItem({ optionMenus: [menu] });
+            expect(item.hasChoices).toBe(true);
+            expect(item.getSingleChoice()).toEqual({ type: 'option', menu, options: menu.options });
+            expect(item.getDescription()).toBe('Bus: Ja');
+            expect(item.getDescription({ excludeSingleChoice: true })).toBe('');
+        });
+
+        it('keeps the other menus in the description', () => {
+            const menu = createMenu('Bus');
+            const fixedMenu = createMenu('T-shirt', {
+                options: [GroupOption.create({ name: 'M' })],
+            });
+            const item = createItem({ optionMenus: [menu, fixedMenu] });
+            expect(item.getSingleChoice()).toEqual({ type: 'option', menu, options: menu.options });
+            expect(item.getDescription({ excludeSingleChoice: true })).toBe('T-shirt: M');
+        });
+
+        it('has no single choice with prices and a menu', () => {
+            const item = createItem({ prices: createPrices(), optionMenus: [createMenu('Bus')] });
+            expect(item.hasChoices).toBe(true);
+            expect(item.getSingleChoice()).toBeNull();
+            expect(item.getDescription({ excludeSingleChoice: true })).toBe('Eerste kind\nBus: Ja');
+        });
+
+        it('has no single choice with a multiple choice menu', () => {
+            const item = createItem({
+                optionMenus: [createMenu('Extra', { multipleChoice: true })],
+            });
+            expect(item.hasChoices).toBe(true);
+            expect(item.getSingleChoice()).toBeNull();
+        });
+
+        it('has no single choice when an option has an amount', () => {
+            const item = createItem({
+                optionMenus: [
+                    createMenu('Maaltijden', {
+                        options: [
+                            GroupOption.create({ name: 'Geen' }),
+                            GroupOption.create({ name: 'Broodjes', allowAmount: true }),
+                        ],
+                    }),
+                ],
+            });
+            expect(item.hasChoices).toBe(true);
+            expect(item.getSingleChoice()).toBeNull();
         });
     });
 });

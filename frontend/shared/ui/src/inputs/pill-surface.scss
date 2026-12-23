@@ -1,0 +1,54 @@
+@use '@stamhoofd/scss/base/variables' as *;
+@use '@stamhoofd/scss/base/text-styles';
+
+// The border, radius, background, shadow, text and sizes shared by STFilterPill and the pill variant of STDropdown,
+// with the border and shadow of the default STDropdown, so pills and dropdowns next to each other look alike.
+// Sizes: medium (28 px) by default, data-size small (24 px) or large (40 px).
+@mixin surface {
+    --pill-height: 28px;
+    --pill-padding: 8px;
+    --pill-icon-size: 14px;
+
+    box-sizing: border-box;
+    max-width: 100%;
+    height: var(--pill-height);
+    border: $border-width solid $color-border-shade;
+    border-radius: $border-radius;
+    background: $color-background;
+    background: var(--color-input-background, #{$color-background});
+    @extend %style-input-shadow;
+    color: $color-dark;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 18px;
+    vertical-align: middle;
+
+    &[data-size='small'] {
+        --pill-height: 24px;
+        --pill-padding: 7px;
+        font-size: 13px;
+        line-height: 16px;
+    }
+
+    &[data-size='large'] {
+        --pill-height: 40px;
+        --pill-padding: 12px;
+        --pill-icon-size: 16px;
+        font-size: 15px;
+        line-height: 20px;
+    }
+}
+
+// Hover and pressed feedback of a clickable part of a pill
+@mixin pressable {
+    // Touch screens keep hover on the last tapped element, which would look like an open part
+    @media (hover: hover) {
+        &:hover {
+            background: $color-background-shade;
+        }
+    }
+
+    &:active {
+        background: $color-background-shade-darker;
+    }
+}
