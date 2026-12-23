@@ -121,14 +121,15 @@ export class MemberImporter {
         // Check if we are already registered for this group
         if (member.existingMember) {
             const periodId = this.period.period.id;
-            const existing = member.existingMember.filterRegistrations({ groups: [group], periodId });
+            const groups = [group];
 
-            if (existing.length && isWaitingList) {
-                return false;
+            if (isWaitingList && group.waitingList) {
+                groups.push(group.waitingList);
             }
 
-            if (existing.length && !isWaitingList && existing.find(e => !(e.group.type === GroupType.WaitingList))) {
-            // already registered
+            const existing = member.existingMember.filterRegistrations({ groups, periodId });
+
+            if (existing.length) {
                 return false;
             }
         }
@@ -149,11 +150,11 @@ export class MemberImporter {
 
         let groupPrice: GroupPrice | null = null;
 
-        if (isWaitingList) {
-            if (group.waitingList) {
-                group = group.waitingList;
-            }
-        } else {
+        if (isWaitingList && group.waitingList) {
+            group = group.waitingList;
+        }
+
+        if (group.type !== GroupType.WaitingList) {
             const isReducedPrice = member.patchedDetails.shouldApplyReducedPrice;
             groupPrice = this.getGroupPrice(group, {
                 priceValue: member.importRegistrationResult.price === null ? undefined : member.importRegistrationResult.price,
@@ -275,6 +276,11 @@ export class MemberImporter {
 
         const checkedOutGroup = importResult.checkedOutGroup;
         if (!checkedOutGroup) {
+            return;
+        }
+
+        if (checkedOutGroup.type === GroupType.WaitingList) {
+            // Nothing to pay yet
             return;
         }
 

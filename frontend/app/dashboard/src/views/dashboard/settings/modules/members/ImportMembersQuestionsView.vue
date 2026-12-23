@@ -46,32 +46,30 @@
                     {{ waitingListWarning }}
                 </p>
 
-                <template v-if="!isWaitingList">
-                    <STInputBox v-if="needsPaidStatus" :title="$t(`%19D`)" error-fields="paid" :error-box="errors.errorBox" class="max">
-                        <RadioGroup>
-                            <Radio v-model="paid" :value="true">
-                                {{ $t('%18u') }}
-                            </Radio>
-                            <Radio v-model="paid" :value="false">
-                                {{ $t('%18v') }}
-                            </Radio>
-                            <Radio v-model="paid" :value="null">
-                                {{ $t('%18w') }}
-                            </Radio>
-                        </RadioGroup>
-                    </STInputBox>
-                    <p v-if="!needsPaidStatus && somePaid" class="success-box">
-                        {{ $t('%18x') }}
-                    </p>
+                <STInputBox v-if="needsPaidStatus" :title="$t(`%19D`)" error-fields="paid" :error-box="errors.errorBox" class="max">
+                    <RadioGroup>
+                        <Radio v-model="paid" :value="true">
+                            {{ $t('%18u') }}
+                        </Radio>
+                        <Radio v-model="paid" :value="false">
+                            {{ $t('%18v') }}
+                        </Radio>
+                        <Radio v-model="paid" :value="null">
+                            {{ $t('%18w') }}
+                        </Radio>
+                    </RadioGroup>
+                </STInputBox>
+                <p v-if="!needsPaidStatus && somePaid" class="success-box">
+                    {{ $t('%18x') }}
+                </p>
 
-                    <p v-if="needsPaidStatus && somePaid" class="warning-box">
-                        {{ $t('%18y') }}
-                    </p>
+                <p v-if="needsPaidStatus && somePaid" class="warning-box">
+                    {{ $t('%18y') }}
+                </p>
 
-                    <p v-if="needsPaidStatus && paid === null" class="warning-box">
-                        {{ $t("%19B") }}
-                    </p>
-                </template>
+                <p v-if="needsPaidStatus && paid === null" class="warning-box">
+                    {{ $t("%19B") }}
+                </p>
             </template>
 
             <template v-if="needsGroupAssignment">
@@ -272,12 +270,20 @@ watch([autoAssign, defaultGroup, skipUnmatchedGroups], () => {
     autoAssignMembers(props.importMemberResults);
 });
 
+/** Members on a waiting list don't have to pay yet */
+const membersToPay = computed(() => {
+    return membersWithNewRegistrations.value.filter((m) => {
+        const registration = memberImporter.buildRegistration(m, isWaitingList.value);
+        return registration?.group.type !== GroupType.WaitingList;
+    });
+});
+
 const needsPaidStatus = computed(() => {
-    return !!membersWithNewRegistrations.value.find(m => m.importRegistrationResult.paid === null && m.importRegistrationResult.paidPrice === null);
+    return !!membersToPay.value.find(m => m.importRegistrationResult.paid === null && m.importRegistrationResult.paidPrice === null);
 });
 
 const somePaid = computed(() => {
-    return !!membersWithNewRegistrations.value.find(m => m.importRegistrationResult.paid !== null || m.importRegistrationResult.paidPrice !== null);
+    return !!membersToPay.value.find(m => m.importRegistrationResult.paid !== null || m.importRegistrationResult.paidPrice !== null);
 });
 
 const needsGroupAssignment = computed(() => membersNeedingAssignment.value.length > 0);
@@ -538,7 +544,9 @@ function openResultView() {
 
                 let suffix = '';
 
-                if (member.importRegistrationResult.paidPrice !== null) {
+                if (registration.group.type === GroupType.WaitingList) {
+                    // Nothing to pay yet
+                } else if (member.importRegistrationResult.paidPrice !== null) {
                     suffix = ` (${$t('%gi', { price: Formatter.price(member.importRegistrationResult.paidPrice) })})`;
                 } else if (member.importRegistrationResult.paid || paid.value) {
                     suffix = ` (${$t('%198')})`;
