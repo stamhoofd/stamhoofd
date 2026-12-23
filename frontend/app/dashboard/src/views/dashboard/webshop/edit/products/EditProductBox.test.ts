@@ -1,0 +1,46 @@
+import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import { Validator } from '@stamhoofd/components/errors/Validator.ts';
+import { VueGlobalHelper } from '@stamhoofd/components/VueGlobalHelper.ts';
+import type { OptionMenu } from '@stamhoofd/structures';
+import { Organization, PrivateWebshop, Product } from '@stamhoofd/structures';
+import { expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import type { App } from 'vue';
+import { userEvent } from 'vitest/browser';
+import EditProductBox from './EditProductBox.vue';
+
+test('a new choice menu starts without a name for the menu and its first option', async () => {
+    const present = vi.fn().mockResolvedValue(undefined);
+
+    render(EditProductBox, {
+        props: {
+            product: Product.create({ name: 'Hamburger' }),
+            webshop: PrivateWebshop.create({}),
+            isNew: true,
+            errorBox: null,
+            validator: new Validator(),
+        },
+        global: {
+            plugins: [{ install: (app: App<Element>) => VueGlobalHelper.setup(app) }],
+            provide: {
+                $context: { platform: { config: { featureFlags: [] } }, organization: Organization.create({}) },
+                reactive_navigation_pop: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_dismiss: vi.fn().mockResolvedValue(undefined),
+                reactive_navigation_present: present,
+                reactive_navigation_push: vi.fn().mockResolvedValue(undefined),
+            },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+        },
+    });
+
+    const addButton = [...document.querySelectorAll('button')].find(b => b.textContent?.includes($t('%Tb')));
+    await userEvent.click(addButton!);
+
+    await vi.waitFor(() => expect(present).toHaveBeenCalledTimes(1));
+    const loader = (present.mock.calls[0][0] as { components: ComponentWithProperties[] }).components[0];
+    const view = await (loader.properties.promise as () => Promise<ComponentWithProperties>)();
+    const optionMenu = view.properties.optionMenu as OptionMenu;
+
+    expect(optionMenu.name).toBe('');
+    expect(optionMenu.options.map(o => o.name)).toEqual(['']);
+});

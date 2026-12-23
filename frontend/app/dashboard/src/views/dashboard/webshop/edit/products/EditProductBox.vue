@@ -926,10 +926,7 @@ const newImage = computed({
 });
 
 function addOptionMenu() {
-    const optionMenu = OptionMenu.create({
-        name: $t('%CL'),
-    });
-    optionMenu.options[0].name = $t('%CL');
+    const optionMenu = OptionMenu.create({});
 
     const p = Product.patch({ id: props.product.id });
     p.optionMenus.addPut(optionMenu);
