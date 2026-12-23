@@ -53,33 +53,31 @@ export class StripeHelper {
     }
 
     /**
-     * Gives the account the same name in Stripe as in Stamhoofd. Doesn't save the model.
+     * Changes the name of the account in Stripe. Returns false when Stripe didn't take it over.
      *
-     * Stripe can refuse this during the first 10 minutes of an account, so it is tried again with every refresh.
+     * Stripe can refuse this during the first 10 minutes of an account, so keep the name pending until it succeeds.
      */
-    static async syncDisplayName(model: StripeAccount) {
-        const displayName = model.meta.displayName;
-        if (
-            !displayName ||
-            displayName === model.meta.settings.dashboard.display_name ||
-            // The organization manages the name of a standard account in Stripe itself
-            model.meta.type !== 'express' ||
-            model.accountId === STAMHOOFD.STRIPE_ACCOUNT_ID
-        ) {
-            return;
+    static async sendDisplayName(
+        { accountId, meta }: StripeAccount,
+        displayName: string,
+    ): Promise<boolean> {
+        // The organization manages the name of a standard account in Stripe itself
+        if (meta.type !== 'express' || accountId === STAMHOOFD.STRIPE_ACCOUNT_ID) {
+            return false;
         }
 
         try {
-            await this.updateDisplayName(model.accountId, displayName);
-            model.meta.settings.dashboard.display_name = displayName;
+            await this.updateDisplayName(accountId, displayName);
+            return true;
         } catch (error) {
-            // The name in Stamhoofd is correct, so the account can still be used
+            // We already show the pending name, so the account can still be used
             void reportException({
                 error,
                 boundary: 'backend.stripe.display_name',
                 logger,
                 body: 'Failed to change the display name of a Stripe account',
             });
+            return false;
         }
     }
 

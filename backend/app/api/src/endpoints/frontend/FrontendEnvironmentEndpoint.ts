@@ -53,6 +53,7 @@ export class FrontendEnvironmentEndpoint extends Endpoint<Params, Query, Body, R
             'NOLT_URL',
             'FEEDBACK_URL',
             'MOLLIE_CLIENT_ID',
+            'STRIPE_CONNECT_METHOD',
             'APP_UPDATE_SERVER_URL',
             'APP_UPDATE_PRODUCTION_SERVER_URL',
             'APP_UPDATE_STAGING_SERVER_URL',

@@ -47,6 +47,7 @@
                     @dashboard="openStripeDashboard(account.id)"
                     @edit="editStripeAccount(account)"
                     @rename="renameStripeAccount(account)"
+                    @payment-methods="editStripePaymentMethods(account)"
                     @duplicate="confirmDuplicateStripeAccount(account)"
                     @delete="deleteStripeAccount(account)"
                 />
@@ -190,6 +191,8 @@ const {
     openDashboard: openStripeDashboard,
     duplicate: duplicateStripeAccount,
     rename: saveStripeAccountName,
+    createStandard: createStandardStripeAccount,
+    setPaymentMethods: saveStripePaymentMethods,
     remove: removeStripeAccount,
 } = useStripeAccounts(() => {
     const helper = new UrlHelper();
@@ -617,6 +620,38 @@ function renameStripeAccount(account: StripeAccount) {
     });
 }
 
+async function editStripePaymentMethods(account: StripeAccount) {
+    await present({
+        components: [
+            AsyncComponent(() => import('./payment-accounts/EditStripePaymentMethodsView.vue'), {
+                account,
+                saveHandler: async (paymentMethods: PaymentMethod[]) => {
+                    const hasNewMethod = paymentMethods.some(m => !account.requestedPaymentMethods.includes(m));
+                    await saveStripePaymentMethods(account, paymentMethods);
+                    // Also loads why Stripe doesn't activate a method yet
+                    doRefresh();
+
+                    if (hasNewMethod && account.canCompleteData && account.meta.details_submitted) {
+                        askToCompleteStripe(account);
+                    } else {
+                        Toast.success($t('%HA')).show();
+                    }
+                },
+            }),
+        ],
+        modalDisplayStyle: 'popup',
+    });
+}
+
+function askToCompleteStripe(account: StripeAccount) {
+    new CenteredMessage($t('Nog één stap bij Stripe'), $t('Je wijziging is opgeslagen. Stripe heeft nog extra gegevens nodig voor het de nieuwe betaalmethode activeert.'))
+        .addButton(new CenteredMessageButton($t('Doorgaan naar Stripe'), {
+            action: () => openStripeForm(account.id),
+        }))
+        .addCloseButton($t('Later'))
+        .show();
+}
+
 function confirmDuplicateStripeAccount(account: StripeAccount) {
     const steps = [
         $t('We maken een nieuw account aan en openen Stripe.'),
@@ -657,6 +692,8 @@ async function addStripeAccount() {
                 root: AsyncComponent(() => import('./payment-accounts/StripeCompanyView.vue'), {
                     createHandler: createStripeAccount,
                     patchOrganizationHandler: saveOrganization,
+                    // Otherwise every account is already a standard account
+                    createStandardHandler: STAMHOOFD.STRIPE_CONNECT_METHOD === 'express' ? createStandardStripeAccount : null,
                     mollieAccount: mollieAccount.value,
                 }),
             }),

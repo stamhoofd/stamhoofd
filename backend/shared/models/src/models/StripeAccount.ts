@@ -125,7 +125,7 @@ export class StripeAccount extends QueryableModel {
     setMetaFromStripeAccount(account: any) {
         this.meta = StripeMetaData.create({
             type: account.type ?? 'express',
-            displayName: this.meta.displayName,
+            pendingDisplayName: this.meta.pendingDisplayName,
             blob: account,
             business_profile: StripeBusinessProfile.create(
                 !account.business_profile?.name
@@ -162,6 +162,14 @@ export class StripeAccount extends QueryableModel {
                 this.meta.bank_account_bank_name ??
                 '',
         });
+    }
+
+    /**
+     * Stores that the account has this name in Stripe.
+     */
+    setDisplayName(displayName: string) {
+        this.meta.pendingDisplayName = null;
+        this.meta.settings.dashboard.display_name = displayName;
     }
 
     /**

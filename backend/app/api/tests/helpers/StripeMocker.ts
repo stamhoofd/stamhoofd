@@ -144,6 +144,11 @@ export class StripeMocker {
                     return [200, { ...defaultBlobData, id, ...this.accountChanges.get(id) }];
                 }
 
+                const accountId = uri.match(/\/v1\/accounts\/(\w+)$/)?.[1];
+                if (accountId) {
+                    return this.#updateAccount(accountId, body);
+                }
+
                 if (resource === 'account_links') {
                     return [
                         200,
@@ -415,6 +420,26 @@ export class StripeMocker {
         };
         this.checkoutSessions.push(session);
         return session;
+    }
+
+    /**
+     * Stripe only lists the capabilities that are requested. It activates new ones later.
+     */
+    #updateAccount(id: string, body: string) {
+        const { capabilities = {} } = this.decodeBody(body) as {
+            capabilities?: Record<string, { requested: boolean }>;
+        };
+        const account = { ...defaultBlobData, id, ...this.accountChanges.get(id) };
+        const updated: Record<string, string> = { ...account.capabilities };
+        for (const [capability, { requested }] of Object.entries(capabilities)) {
+            if (requested) {
+                updated[capability] ??= 'inactive';
+            } else {
+                delete updated[capability];
+            }
+        }
+        this.accountChanges.set(id, { ...this.accountChanges.get(id), capabilities: updated });
+        return [200, { ...account, capabilities: updated }];
     }
 
     #getPaymentIntent(id: string) {

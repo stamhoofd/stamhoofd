@@ -12,6 +12,7 @@ import { Formatter } from '@stamhoofd/utility';
 
 import { PaymentMethod, PaymentMethodHelper } from './PaymentMethod.js';
 import { StripeCapabilityProblem } from './StripeCapabilityProblem.js';
+import { StripePaymentMethodHelper } from './StripePaymentMethod.js';
 import { StripeRequirementError } from './StripeRequirementError.js';
 
 export class Requirements extends AutoEncoder {
@@ -74,11 +75,11 @@ export class StripeMetaData extends AutoEncoder {
     type: 'express' | 'standard' = 'express';
 
     /**
-     * The name that the organization chose for the account in Stamhoofd. Null for accounts that never got one: those
-     * use the name in Stripe.
+     * The name that Stripe still has to get from us. Afterwards the name in Stripe counts, because an organization can
+     * also change it there.
      */
     @field({ decoder: StringDecoder, optional: true, nullable: true, ...NextVersion })
-    displayName: string | null = null;
+    pendingDisplayName: string | null = null;
 
     @field({ decoder: AnyDecoder, optional: true, nullable: true })
     blob: any = null;
@@ -165,6 +166,10 @@ export class StripeMetaData extends AutoEncoder {
 }
 
 function requirementToString(key: string) {
+    if (key.endsWith('.proof_of_liveness')) {
+        return $t('identiteitscontrole met een selfie');
+    }
+
     if (key.match(/person_.+?\.verification.document/)) {
         return $t('%nL');
     }
@@ -450,7 +455,19 @@ export class StripeAccount extends AutoEncoder {
     }
 
     /**
-     * The online payment methods we request for every account, and whether Stripe activated them.
+     * The online payment methods that the organization turned on, also when Stripe didn't activate them yet.
+     */
+    get requestedPaymentMethods(): PaymentMethod[] {
+        // Stripe only lists the capabilities that are requested
+        return StripePaymentMethodHelper.methods.filter(
+            (method) =>
+                StripePaymentMethodHelper.isRequired(method) ||
+                this.meta.capabilities.has(StripePaymentMethodHelper.capabilities.get(method)!),
+        );
+    }
+
+    /**
+     * The payment methods that are turned on, and whether Stripe activated them.
      */
     get paymentMethodStatuses(): {
         method: PaymentMethod;
@@ -459,11 +476,8 @@ export class StripeAccount extends AutoEncoder {
         reason?: string | null;
         needsContactWithStripe?: boolean;
     }[] {
-        return [
-            { method: PaymentMethod.Bancontact, capability: 'bancontact_payments' },
-            { method: PaymentMethod.CreditCard, capability: 'card_payments' },
-            { method: PaymentMethod.iDEAL, capability: 'ideal_payments' },
-        ].map(({ method, capability }) => {
+        return this.requestedPaymentMethods.map((method) => {
+            const capability = StripePaymentMethodHelper.capabilities.get(method)!;
             if (this.meta.paymentMethods.includes(method)) {
                 return { method, type: 'success' };
             }
@@ -514,6 +528,15 @@ export class StripeAccount extends AutoEncoder {
         const paymentMethod = PaymentMethodHelper.getNameCapitalized(method);
         const status = this.paymentMethodStatuses.find((s) => s.method === method);
 
+        if (!status && StripePaymentMethodHelper.capabilities.has(method)) {
+            return {
+                text: $t(
+                    '{paymentMethod} staat uit voor je Stripe-account. Je kan dit aanzetten bij je betaalaccounts.',
+                    { paymentMethod },
+                ),
+                type: 'info',
+            };
+        }
         if (!status || status.reason) {
             // Without a status we never request the method, so waiting or completing data doesn't help
             const text = $t('{paymentMethod} is niet beschikbaar voor je Stripe account.', {
@@ -610,7 +633,7 @@ export class StripeAccount extends AutoEncoder {
      */
     get name() {
         return (
-            this.meta.displayName ||
+            this.meta.pendingDisplayName ||
             this.meta.settings.dashboard.display_name ||
             this.meta.business_profile.name ||
             ''

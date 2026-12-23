@@ -103,6 +103,7 @@ const emit = defineEmits<{
     dashboard: [];
     edit: [];
     rename: [];
+    paymentMethods: [];
     duplicate: [];
     delete: [];
 }>();
@@ -269,13 +270,25 @@ function showMenu(event: MouseEvent) {
                         },
                     })]
                 : []),
-            new ContextMenuItem({
-                name: $t('Weergavenaam wijzigen'),
-                icon: 'label',
-                action: () => {
-                    emit('rename');
-                },
-            }),
+            ...(props.account.isRejected
+                ? []
+                : [new ContextMenuItem({
+                        name: $t('Betaalmethodes wijzigen'),
+                        icon: 'card',
+                        action: () => {
+                            emit('paymentMethods');
+                        },
+                    })]),
+            // The name of a standard account can only be changed in the Stripe Dashboard
+            ...(props.account.meta.type === 'express'
+                ? [new ContextMenuItem({
+                        name: $t('Weergavenaam wijzigen'),
+                        icon: 'label',
+                        action: () => {
+                            emit('rename');
+                        },
+                    })]
+                : []),
             ...(props.account.meta.details_submitted && !props.account.isRejected
                 ? [new ContextMenuItem({
                         name: $t('Account dupliceren'),

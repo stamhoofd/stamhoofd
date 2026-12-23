@@ -61,9 +61,9 @@ export const StripeAccountLogger = new ModelLogger(StripeAccount, {
         if (log.type === AuditLogType.StripeAccountEdited) {
             if (
                 event.type === 'updated' &&
-                event.getOldModel().meta.displayName !== event.model.meta.displayName
+                event.getOldModel().getStructure().name !== event.model.getStructure().name
             ) {
-                // Only a user can rename an account
+                // Can be renamed by a user. A change at Stripe already has no user.
                 return;
             }
 

@@ -246,6 +246,11 @@ export type FrontendSpecificEnvironment = {
     readonly NOLT_URL?: string;
     readonly FEEDBACK_URL?: string;
     readonly MOLLIE_CLIENT_ID?: string;
+
+    /**
+     * Same as in the backend. With express, organizations can also choose to connect a standard account.
+     */
+    readonly STRIPE_CONNECT_METHOD?: 'express' | 'standard';
     readonly APP_UPDATE_SERVER_URL?: string;
 
     // Switching envs

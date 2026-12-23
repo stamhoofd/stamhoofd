@@ -10,6 +10,7 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { Address } from '../addresses/Address.js';
 import { MerchantCategory } from '../MerchantCategory.js';
+import { PaymentMethod } from '../PaymentMethod.js';
 
 /**
  * A director, or the owner of a one-person business. Stripe has to know them because of the law against money laundering.
@@ -72,6 +73,14 @@ export class ConnectStripeBody extends AutoEncoder {
 
     @field({ decoder: StringDecoder })
     website: string;
+
+    /** Null for the default methods of the country. */
+    @field({
+        decoder: new ArrayDecoder(new EnumDecoder(PaymentMethod)),
+        nullable: true,
+        ...NextVersion,
+    })
+    paymentMethods: PaymentMethod[] | null = null;
 
     @field({ decoder: new EnumDecoder(MerchantCategory), nullable: true, ...NextVersion })
     category: MerchantCategory | null = null;

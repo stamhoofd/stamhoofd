@@ -6,6 +6,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { Company, StripeAccount as StripeAccountStruct } from '@stamhoofd/structures';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { StripePaymentMethodHelper } from '@stamhoofd/structures/StripePaymentMethod.js';
 import { logs } from '@opentelemetry/api';
 import Stripe from 'stripe';
 
@@ -80,6 +81,11 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
             StripeAccountService.getCreateParams({
                 website: request.body.website,
                 country: organization.address.country,
+                paymentMethods:
+                    request.body.paymentMethods ??
+                    StripePaymentMethodHelper.getDefaults(
+                        company.address?.country ?? organization.address.country,
+                    ),
             }),
             this.getPrefilledData(request.body, company, organization.name),
         );

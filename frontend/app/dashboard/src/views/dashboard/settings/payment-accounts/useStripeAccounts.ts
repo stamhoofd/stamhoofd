@@ -5,9 +5,11 @@ import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useReque
 import { useContext } from '@stamhoofd/components/hooks/useContext';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
+import type { PaymentMethod } from '@stamhoofd/structures';
 import { StripeAccount } from '@stamhoofd/structures';
-import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
-import { RenameStripeAccountBody } from '@stamhoofd/structures/endpoints/RenameStripeAccountBody.js';
+import { ConnectStandardStripeBody } from '@stamhoofd/structures/endpoints/ConnectStandardStripeBody.js';
+import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { PatchStripeAccountBody } from '@stamhoofd/structures/endpoints/PatchStripeAccountBody.js';
 import { StripeBalanceResponse } from '@stamhoofd/structures/endpoints/StripeBalanceResponse.js';
 import type { Ref } from 'vue';
 import { ref } from 'vue';
@@ -180,12 +182,17 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         await createAccount('/stripe/connect', body);
     }
 
+    /** An account that the organization manages with its own Stripe login. Throws when it could not be created. */
+    async function createStandard(paymentMethods: PaymentMethod[]) {
+        await createAccount('/stripe/connect/standard', ConnectStandardStripeBody.create({ paymentMethods }));
+    }
+
     /** Throws when the account could not be created, so the dialog can show why. */
     async function duplicate(accountId: string) {
         await createAccount('/stripe/accounts/' + encodeURIComponent(accountId) + '/duplicate');
     }
 
-    async function createAccount(path: string, body?: ConnectStripeBody) {
+    async function createAccount(path: string, body?: ConnectStripeBody | ConnectStandardStripeBody) {
         isCreating.value = true;
         cancelLoad();
         const tab = openTab();
@@ -230,16 +237,25 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         }
     }
 
-    /** Throws when the account could not be renamed, so the dialog can show why. */
-    async function rename(account: StripeAccount, displayName: string) {
+    /** Throws when Stripe or the backend refuses the change, so the view can show why. */
+    async function patch(account: StripeAccount, body: PatchStripeAccountBody) {
         const response = await context.value.authenticatedServer.request({
             method: 'PATCH',
             path: '/stripe/accounts/' + encodeURIComponent(account.id),
-            body: RenameStripeAccountBody.create({ displayName }),
+            body,
             decoder: StripeAccount as Decoder<StripeAccount>,
+            shouldRetry: false,
             owner,
         });
         account.deepSet(response.data);
+    }
+
+    async function rename(account: StripeAccount, displayName: string) {
+        await patch(account, PatchStripeAccountBody.create({ displayName }));
+    }
+
+    async function setPaymentMethods(account: StripeAccount, paymentMethods: PaymentMethod[]) {
+        await patch(account, PatchStripeAccountBody.create({ paymentMethods }));
     }
 
     async function remove(accountId: string) {
@@ -257,5 +273,5 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         }
     }
 
-    return { accounts, balances, isLoading, isLoaded, isCreating, load, create, duplicate, openForm, openDashboard, rename, remove };
+    return { accounts, balances, isLoading, isLoaded, isCreating, load, create, createStandard, duplicate, openForm, openDashboard, rename, setPaymentMethods, remove };
 }

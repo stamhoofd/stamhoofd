@@ -613,7 +613,7 @@ describe('Stripe account problems', () => {
     test('shows the status of each payment method', () => {
         const account = createProblemAccount({});
         account.meta.capabilities.set('bancontact_payments', 'pending');
-        account.meta.capabilities.delete('ideal_payments');
+        account.meta.capabilities.set('ideal_payments', 'inactive');
         const statuses = () =>
             account.paymentMethodStatuses.map(({ method, type }) => [method, type]);
 

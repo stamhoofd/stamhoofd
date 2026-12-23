@@ -51,6 +51,15 @@
                 {{ $t('Facturatiegegevens toevoegen') }}
             </STButton>
         </STButtonBar>
+
+        <template v-if="createStandardHandler">
+            <STSeparator />
+            <STButtonBar size="small">
+                <STButton variant="text" size="small" data-testid="standard-stripe-account" @click="showStandardAccount(createStandardHandler)">
+                    {{ $t('Liever een Stripe-account in eigen beheer?') }}
+                </STButton>
+            </STButtonBar>
+        </template>
     </SaveView>
 </template>
 
@@ -74,18 +83,20 @@ import { useOrganizationPaymentMandates } from '@stamhoofd/components/mandates/u
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import OrganizationCompanyInputBox from '@stamhoofd/components/organizations/components/OrganizationCompanyInputBox.vue';
 import { useRegisteredCompany } from '@stamhoofd/components/organizations/useRegisteredCompany.ts';
-import type { PlatformMember, User } from '@stamhoofd/structures';
+import type { PaymentMethod, PlatformMember, User } from '@stamhoofd/structures';
 import { Company, LimitedFilteredRequest, Organization, OrganizationMetaData } from '@stamhoofd/structures';
 import type { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import type { MollieAccount } from '@stamhoofd/structures/MollieAccount.js';
 import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { StripePaymentMethodHelper } from '@stamhoofd/structures/StripePaymentMethod.js';
 import { Country } from '@stamhoofd/types/Country';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
 import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { createStripeDraft } from './createStripeDraft';
@@ -97,6 +108,8 @@ const props = defineProps<{
     /** Creates the account and opens Stripe. */
     createHandler: (body: ConnectStripeBody) => Promise<void>;
     patchOrganizationHandler: (patch: AutoEncoderPatchType<Organization>) => Promise<void>;
+    /** Creates an account that the organization manages itself. Null when that isn't a separate choice. */
+    createStandardHandler: ((paymentMethods: PaymentMethod[]) => Promise<void>) | null;
     /** Null when Mollie is not connected. */
     mollieAccount: MollieAccount | null;
 }>();
@@ -276,6 +289,14 @@ async function editCompany(company: Company) {
     });
 }
 
+async function showStandardAccount(createHandler: (paymentMethods: PaymentMethod[]) => Promise<void>) {
+    await show({
+        components: [
+            AsyncComponent(() => import('./StripeStandardAccountView.vue'), { createHandler }),
+        ],
+    });
+}
+
 async function goNext() {
     if (saving.value) {
         return;
@@ -380,9 +401,18 @@ async function showWebsite() {
             }),
         ],
     });
+    const showPaymentMethods = () => show({
+        components: [
+            AsyncComponent(() => import('./StripePaymentMethodsView.vue'), {
+                draft: currentDraft,
+                defaultMethods: StripePaymentMethodHelper.getDefaults(company.address?.country ?? organization.value.address.country),
+                nextHandler: showActivity,
+            }),
+        ],
+    });
     await show({
         components: [
-            AsyncComponent(() => import('./StripeWebsiteView.vue'), { draft: currentDraft, nextHandler: showActivity }),
+            AsyncComponent(() => import('./StripeWebsiteView.vue'), { draft: currentDraft, nextHandler: showPaymentMethods }),
         ],
     });
 }

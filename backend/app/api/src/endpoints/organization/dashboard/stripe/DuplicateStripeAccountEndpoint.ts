@@ -59,8 +59,10 @@ export class DuplicateStripeAccountEndpoint extends Endpoint<Params, Query, Body
 
         // Stripe only offers data that matches what we fill in, so leave out everything else
         const params = StripeAccountService.getCreateParams({
+            type: original.meta.type,
             website: profile?.url ?? undefined,
             country: country ?? organization.address.country,
+            paymentMethods: original.getStructure().requestedPaymentMethods,
         });
         const account = await accounts.create({
             ...params,
