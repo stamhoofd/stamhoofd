@@ -3,25 +3,16 @@ import { StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Sorter } from '@stamhoofd/utility';
 
-export interface StripePersonSuggestion {
-    /** Has the id of the user, so we can tell who is already added. */
-    person: StripePerson;
-    isCurrentUser: boolean;
-}
-
 /** An organization can have a lot of administrators. */
 const maximumSuggestions = 5;
 
 /**
- * The administrators who are most likely behind the organization, starting with the current user.
+ * The administrators who are most likely behind the organization, starting with the current user. Every person has the
+ * id of the user, so we can tell who is already added.
  */
-export function getStripePersonSuggestions({ organization, user, admins }: { organization: Organization; user: UserWithMembers | null; admins: User[] }): StripePersonSuggestion[] {
-    const suggestions: StripePersonSuggestion[] = [];
-
-    // Employees of the platform can also open these settings
-    if (user && getPermissions(user, organization)) {
-        suggestions.push({ person: createStripePerson(user), isCurrentUser: true });
-    }
+export function getStripePersonSuggestions({ organization, user, admins }: { organization: Organization; user: UserWithMembers | null; admins: User[] }): StripePerson[] {
+    const currentPerson = createCurrentStripePerson(user, organization);
+    const suggestions = currentPerson ? [currentPerson] : [];
 
     const others = admins
         .filter((admin) => {
@@ -33,17 +24,22 @@ export function getStripePersonSuggestions({ organization, user, admins }: { org
     for (const admin of others) {
         const person = createStripePerson(admin);
         // Some people have an account for each of their email addresses
-        if (!suggestions.some(s => isSameName(s.person, person))) {
-            suggestions.push({ person, isCurrentUser: false });
+        if (!suggestions.some(s => isSameName(s, person))) {
+            suggestions.push(person);
         }
     }
     return suggestions.slice(0, maximumSuggestions);
 }
 
+/** Null for employees of the platform, who can also open these settings. */
+export function createCurrentStripePerson(user: UserWithMembers | null, organization: Organization): StripePerson | null {
+    return user && getPermissions(user, organization) ? createStripePerson(user) : null;
+}
+
 /**
  * Also uses the address, phone number and birthday if the user is registered as a member or as a parent.
  */
-export function createStripePerson(user: User | UserWithMembers): StripePerson {
+function createStripePerson(user: User | UserWithMembers): StripePerson {
     const details = 'members' in user ? user.members.members.map(m => ({ id: m.id, details: m.details })) : [];
     const member = details.find(m => m.id === user.memberId || isSameName(m.details, user))?.details;
     const parent = details.flatMap(m => m.details.parents).find(p => isSameName(p, user));

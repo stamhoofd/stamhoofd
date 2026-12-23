@@ -22,6 +22,15 @@ export enum CompanyLegalForm {
     Other = 'Other',
 }
 
+/**
+ * Who is behind a company. With `only-directors`, everybody counts as a director because nobody is officially registered.
+ */
+export type CompanyStakeholders =
+    | 'one-person'
+    | 'directors'
+    | 'only-directors'
+    | 'directors-and-owners';
+
 /** Words in the name of a company, without dots and in lowercase. */
 const nameWords: [CompanyLegalForm, string[]][] = [
     [CompanyLegalForm.Association, ['vzw', 'ivzw', 'asbl', 'aisbl']],
@@ -116,23 +125,32 @@ export class CompanyLegalFormHelper {
     /**
      * Null when we don't know who is behind it, such as for a public body.
      */
-    static getStakeholders(
-        form: CompanyLegalForm,
-    ): 'one-person' | 'directors' | 'directors-and-owners' | null {
+    static getStakeholders(form: CompanyLegalForm): CompanyStakeholders | null {
         switch (form) {
             case CompanyLegalForm.SoleProprietorship:
                 return 'one-person';
             case CompanyLegalForm.Association:
             case CompanyLegalForm.Foundation:
             case CompanyLegalForm.ReligiousOrganization:
-            case CompanyLegalForm.UnincorporatedAssociation:
                 return 'directors';
+            case CompanyLegalForm.UnincorporatedAssociation:
+                return 'only-directors';
             case CompanyLegalForm.PublicBody:
             case CompanyLegalForm.Other:
                 return null;
             default:
                 return 'directors-and-owners';
         }
+    }
+
+    /**
+     * Nobody owns an association, so its directors count as the owners.
+     */
+    static areDirectorsOwners(form: CompanyLegalForm): boolean {
+        return (
+            form === CompanyLegalForm.Association ||
+            form === CompanyLegalForm.UnincorporatedAssociation
+        );
     }
 
     /**

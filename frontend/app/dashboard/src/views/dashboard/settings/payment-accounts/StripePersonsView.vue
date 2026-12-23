@@ -29,11 +29,11 @@
         <template v-if="stakeholders !== 'one-person'">
             <STCard v-if="visibleSuggestions.length" :title="$t('Suggesties')" title-position="above">
                 <STList>
-                    <STListItem v-for="{ person, isCurrentUser } of visibleSuggestions" :key="person.id" data-testid="stripe-person-suggestion">
+                    <STListItem v-for="person of visibleSuggestions" :key="person.id" data-testid="stripe-person-suggestion">
                         <STListItemTitle :title="person.name || $t('Naamloos')" />
                         <STSecondaryText v-if="person.email" :label="person.email" />
                         <template #right>
-                            <STButton variant="outline" size="small" icon="add" @click="addSuggestion(person, isCurrentUser)">
+                            <STButton variant="outline" size="small" icon="add" @click="addSuggestion(person)">
                                 {{ $t('%SN') }}
                             </STButton>
                         </template>
@@ -43,14 +43,14 @@
 
             <STButtonBar>
                 <STButton variant="text" icon="add" data-testid="add-person" @click="addPerson">
-                    {{ visibleSuggestions.length ? $t('Iemand anders toevoegen') : (stakeholders === 'directors' ? $t('Bestuurder toevoegen') : $t('Bestuurder of eigenaar toevoegen')) }}
+                    {{ visibleSuggestions.length ? $t('Iemand anders toevoegen') : (stakeholders === 'directors-and-owners' ? $t('Bestuurder of eigenaar toevoegen') : $t('Bestuurder toevoegen')) }}
                 </STButton>
             </STButtonBar>
 
             <STList v-if="draft.persons.length">
                 <STCheckboxListItem
                     v-model="draft.hasAllPersons"
-                    :title="stakeholders === 'directors' ? $t('Dit zijn alle bestuurders') : $t('Dit zijn alle bestuurders en eigenaars')"
+                    :title="stakeholders === 'directors-and-owners' ? $t('Dit zijn alle bestuurders en eigenaars') : $t('Dit zijn alle bestuurders')"
                     :description="$t('Laat dit uit als er nog iemand ontbreekt. Je vult die persoon dan aan bij Stripe.')"
                     data-testid="has-all-persons"
                 />
@@ -69,6 +69,7 @@ import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { Company } from '@stamhoofd/structures';
+import type { CompanyStakeholders } from '@stamhoofd/structures/CompanyLegalForm.js';
 import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
@@ -82,14 +83,13 @@ import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, ref } from 'vue';
-import { getStripePersonRequirements } from './getStripePersonRequirements';
-import type { StripePersonSuggestion } from './getStripePersonSuggestions';
+import { getDefaultStripeRole, getStripePersonRequirements } from './getStripePersonRequirements';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
     company: Company;
-    stakeholders: 'one-person' | 'directors' | 'directors-and-owners';
-    suggestions: StripePersonSuggestion[];
+    stakeholders: CompanyStakeholders;
+    suggestions: StripePerson[];
     nextHandler: () => Promise<void>;
 }>();
 
@@ -98,18 +98,20 @@ const errors = useErrors();
 const saving = ref(false);
 const organization = useRequiredOrganization();
 const organizationAddresses = [organization.value.address, props.company.address].filter(a => a !== null);
-const visibleSuggestions = computed(() => props.suggestions.filter(s => !props.draft.persons.some(p => p.id === s.person.id)));
+const visibleSuggestions = computed(() => props.suggestions.filter(s => !props.draft.persons.some(p => p.id === s.id)));
 
 const privacy = $t('We geven deze gegevens enkel door aan Stripe en bewaren ze niet.');
+const directorsText = {
+    title: $t('Wie zit er in het bestuur?'),
+    description: $t('Stripe moet wettelijk weten wie je organisatie bestuurt.') + ' ' + privacy,
+};
 const { title, description } = {
     'one-person': {
         title: $t('Wie ben je?'),
         description: $t('Stripe moet wettelijk weten wie het geld ontvangt.') + ' ' + privacy,
     },
-    'directors': {
-        title: $t('Wie zit er in het bestuur?'),
-        description: $t('Stripe moet wettelijk weten wie je organisatie bestuurt.') + ' ' + privacy,
-    },
+    'directors': directorsText,
+    'only-directors': directorsText,
     'directors-and-owners': {
         title: $t('Wie zijn de bestuurders en eigenaars?'),
         description: $t('Stripe moet wettelijk weten wie het bedrijf bestuurt en wie er minstens 25% van bezit.') + ' ' + privacy,
@@ -121,7 +123,7 @@ function getDescription(person: StripePerson) {
         ? []
         : [
                 person.isRepresentative ? $t('Vertegenwoordiger') : null,
-                person.isDirector ? $t('Bestuurder') : null,
+                person.isDirector && props.stakeholders !== 'only-directors' ? $t('Bestuurder') : null,
                 person.isOwner ? $t('Eigenaar') : null,
             ];
     return [roles.filter(Boolean).join(' · '), person.email].filter(Boolean).join('\n');
@@ -134,18 +136,16 @@ function isComplete(person: StripePerson) {
         && (!needsTitle || !!person.title);
 }
 
-/** In a company, somebody can also only be an owner. */
+/** Somebody always has to be the representative, also when an employee of the platform fills this in. */
 function getDefaultRole() {
-    const isDirector = props.stakeholders === 'directors';
-    return { isDirector, title: isDirector ? $t('Bestuurder') : null };
+    return {
+        ...getDefaultStripeRole(props.stakeholders),
+        isRepresentative: !props.draft.persons.some(p => p.isRepresentative),
+    };
 }
 
-/** Who fills this in most often also completes the registration at Stripe. */
-async function addSuggestion(suggestion: StripePerson, isCurrentUser: boolean) {
-    const person = suggestion.patch({
-        ...getDefaultRole(),
-        isRepresentative: isCurrentUser && !props.draft.persons.some(p => p.isRepresentative),
-    });
+async function addSuggestion(suggestion: StripePerson) {
+    const person = suggestion.patch({ ...getDefaultRole() });
     // The form warns when somebody seems to live at the address of the organization
     const hasOrganizationAddress = organizationAddresses.some(a => person.address?.equals(a));
     if (person.isDirector && isComplete(person) && !hasOrganizationAddress) {
@@ -166,9 +166,14 @@ async function editPerson(person: StripePerson) {
 
 function savePerson(person: StripePerson) {
     const { draft } = props;
-    // Stripe accepts only one representative
-    const others = draft.persons.map(p => p.id !== person.id && person.isRepresentative && p.isRepresentative ? p.patch({ isRepresentative: false }) : p);
-    draft.persons = others.some(p => p.id === person.id) ? others.map(p => p.id === person.id ? person : p) : [...others, person];
+    const persons = draft.persons.some(p => p.id === person.id)
+        ? draft.persons.map(p => p.id === person.id ? person : p)
+        : [...draft.persons, person];
+
+    // Stripe accepts only one representative. The previous one disappears without another role.
+    draft.persons = persons
+        .map(p => p.id !== person.id && person.isRepresentative ? p.patch({ isRepresentative: false }) : p)
+        .filter(p => p.isRepresentative || p.isDirector || p.isOwner);
 }
 
 async function presentPerson(person: StripePerson, isNew: boolean) {
@@ -181,7 +186,7 @@ async function presentPerson(person: StripePerson, isNew: boolean) {
                 stakeholders,
                 organizationAddresses,
                 saveHandler: savePerson,
-                deleteHandler: isNew || stakeholders === 'one-person'
+                deleteHandler: isNew || person.isRepresentative
                     ? null
                     : () => {
                             draft.persons = draft.persons.filter(p => p.id !== person.id);
@@ -210,15 +215,6 @@ async function goNext() {
     const incomplete = props.draft.persons.find(p => !isComplete(p));
     if (incomplete) {
         await editPerson(incomplete);
-        return;
-    }
-
-    if (!props.draft.persons.some(p => p.isRepresentative)) {
-        errors.errorBox = new ErrorBox(new SimpleError({
-            code: 'missing_representative',
-            message: 'No representative chosen',
-            human: $t('Wie rondt de registratie bij Stripe af? Bewerk die persoon en vink Vertegenwoordiger aan.'),
-        }));
         return;
     }
 

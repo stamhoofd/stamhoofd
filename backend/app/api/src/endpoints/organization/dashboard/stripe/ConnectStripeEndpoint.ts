@@ -262,12 +262,12 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
         { persons, hasAllPersons }: ConnectStripeBody,
         company: Company,
     ): Promise<Stripe.Account | null> {
-        const stakeholders =
-            company.resolvedLegalForm &&
-            CompanyLegalFormHelper.getStakeholders(company.resolvedLegalForm);
+        const legalForm = company.resolvedLegalForm;
+        const stakeholders = legalForm && CompanyLegalFormHelper.getStakeholders(legalForm);
         if (persons.length === 0 || !stakeholders || stakeholders === 'one-person') {
             return null;
         }
+        const areDirectorsOwners = CompanyLegalFormHelper.areDirectorsOwners(legalForm);
 
         try {
             const { accounts } = StripeHelper.getInstance();
@@ -278,7 +278,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
                     relationship: {
                         representative: person.isRepresentative,
                         director: person.isDirector,
-                        owner: person.isOwner,
+                        owner: person.isOwner || (areDirectorsOwners && person.isDirector),
                         title: person.title || undefined,
                     },
                 });
@@ -291,7 +291,10 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
             return await accounts.update(account.id, {
                 company: {
                     directors_provided: true,
-                    owners_provided: stakeholders === 'directors-and-owners' ? true : undefined,
+                    owners_provided:
+                        areDirectorsOwners || stakeholders === 'directors-and-owners'
+                            ? true
+                            : undefined,
                 },
             });
         } catch (error) {
