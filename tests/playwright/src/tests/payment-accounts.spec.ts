@@ -5,7 +5,7 @@ setup();
 import type { Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
-import { KboMocker, MollieMocker, PayconiqMocker, StripeMocker } from '@stamhoofd/backend/tests/helpers';
+import { KboMocker, MollieMocker, PayconiqMocker, StripeMocker, ViesMocker } from '@stamhoofd/backend/tests/helpers';
 import { Organization, OrganizationFactory, StripeAccount, UserFactory, Webshop, WebshopFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -22,6 +22,7 @@ test.describe('Payment accounts', () => {
     let mollieMocker: MollieMocker;
     /** Only started in tests that look up a company. */
     let kbo: KboMocker;
+    let vies: ViesMocker;
     let organization: Organization;
 
     test.beforeAll(() => {
@@ -35,6 +36,8 @@ test.describe('Payment accounts', () => {
         mollieMocker.start();
         PayconiqMocker.setup();
         kbo = new KboMocker();
+        vies = new ViesMocker();
+        vies.start();
         organization = await new OrganizationFactory({}).create();
     });
 
@@ -43,6 +46,7 @@ test.describe('Payment accounts', () => {
         mollieMocker.stop();
         PayconiqMocker.reset();
         kbo.stop();
+        vies.stop();
     });
 
     async function login(page: Page, permissions: Permissions) {
