@@ -277,7 +277,7 @@ describe('Endpoint.PatchOrganizationsEndpoint', () => {
         const createOrganization = async (
             user: User,
             tags: string[],
-            options?: { uri?: string },
+            options?: { uri?: string; featureFlags?: string[] },
         ) => {
             const name = 'New organization ' + uuidv4();
             const organization = OrganizationStruct.create({
@@ -285,7 +285,9 @@ describe('Endpoint.PatchOrganizationsEndpoint', () => {
                 uri: options?.uri ?? Formatter.slug(name),
                 address: Address.createDefault(),
                 meta: OrganizationMetaData.create({ tags, enableBetaFeatures: true }),
-                privateMeta: OrganizationPrivateMetaData.create({ featureFlags: ['test-flag'] }),
+                privateMeta: OrganizationPrivateMetaData.create({
+                    featureFlags: options?.featureFlags ?? ['test-flag'],
+                }),
             });
             const patch: PatchableArrayAutoEncoder<OrganizationStruct> = new PatchableArray();
             patch.addPut(organization);
@@ -368,6 +370,21 @@ describe('Endpoint.PatchOrganizationsEndpoint', () => {
             const organization = await createOrganization(admin, []);
 
             expect(organization.meta.tags).toEqual([]);
+        });
+
+        test('Only Stamhoofd can enable table-list-view on creation', async () => {
+            const { admin } = await initPlatformAdmin();
+            const options = { featureFlags: ['table-list-view'] };
+            await expect(createOrganization(admin, [otherTag.id], options)).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
+
+            const staff = await new UserFactory({
+                isStamhoofd: true,
+                globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const created = await createOrganization(staff, [otherTag.id], options);
+            expect(created.privateMeta.featureFlags).toEqual(options.featureFlags);
         });
 
         test('A full platform admin can configure all settings', async () => {

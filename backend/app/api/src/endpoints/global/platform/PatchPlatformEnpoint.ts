@@ -153,6 +153,10 @@ export class PatchPlatformEndpoint extends Endpoint<Params, Query, Body, Respons
                 } else {
                     platform.config = patchObject(platform.config, newConfig);
                 }
+                Context.auth.checkFeatureFlagChanges(
+                    oldConfig.featureFlags,
+                    platform.config.featureFlags,
+                );
             }
 
             if (newConfig.responsibilityEmailDomains !== undefined) {

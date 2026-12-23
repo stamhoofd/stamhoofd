@@ -3227,6 +3227,15 @@ export class AdminPermissionChecker {
         return this.hasPlatformFullAccess();
     }
 
+    checkFeatureFlagChanges(previous: string[], next: string[]) {
+        if (
+            previous.includes('table-list-view') !== next.includes('table-list-view') &&
+            !this.isStamhoofdStaff()
+        ) {
+            throw this.error({ message: 'Only Stamhoofd staff can change table-list-view' });
+        }
+    }
+
     isStamhoofdStaff(): boolean {
         return (
             this.user.email.endsWith('@stamhoofd.be') || this.user.email.endsWith('@stamhoofd.nl')

@@ -227,6 +227,12 @@ export class PatchOrganizationsEndpoint extends Endpoint<Params, Query, Body, Re
 
             const organization = new Organization();
             if (Context.auth.hasPlatformFullAccess()) {
+                if (put.privateMeta) {
+                    Context.auth.checkFeatureFlagChanges(
+                        organization.privateMeta.featureFlags,
+                        put.privateMeta.featureFlags,
+                    );
+                }
                 organization.id = put.id;
             }
             organization.name = put.name;

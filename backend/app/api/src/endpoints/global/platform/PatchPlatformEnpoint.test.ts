@@ -58,6 +58,41 @@ describe('Endpoint.PatchPlatform', () => {
         return await testServer.test(endpoint, request);
     };
 
+    test('Only Stamhoofd platform admins can change table-list-view platform-wide', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const globalPermissions = Permissions.create({ level: PermissionLevel.Full });
+        const admin = await new UserFactory({ globalPermissions }).create();
+        const staff = await new UserFactory({ globalPermissions, isStamhoofd: true }).create();
+        const adminToken = await SessionService.createSession(admin);
+        const staffToken = await SessionService.createSession(staff);
+        const original = (await Platform.getForEditing()).config.featureFlags;
+
+        const update = (token: Token, config: AutoEncoderPatchType<PlatformConfig>) =>
+            patchPlatform({ organization, token, patch: PlatformStruct.patch({ config }) });
+
+        try {
+            const partial = PlatformConfig.patch({});
+            partial.featureFlags.addPut('table-list-view');
+            const restore = PlatformConfig.patch({ featureFlags: original });
+            await expect(update(adminToken, partial)).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
+            await update(staffToken, partial);
+            await expect(update(adminToken, restore)).rejects.toThrow(
+                STExpect.errorWithCode('permission_denied'),
+            );
+            const flags = [...original, 'table-list-view', 'other-flag'];
+            await update(adminToken, PlatformConfig.patch({ featureFlags: flags }));
+            expect((await Platform.getForEditing()).config.featureFlags).toEqual(flags);
+            await update(staffToken, restore);
+            expect((await Platform.getForEditing()).config.featureFlags).toEqual(original);
+        } finally {
+            const platform = await Platform.getForEditing();
+            platform.config.featureFlags = original;
+            await platform.save();
+        }
+    });
+
     const setPlatformRequiresTwoFactor = async (requireTwoFactor: boolean) => {
         const platform = await Platform.getForEditing();
         platform.privateConfig.requireTwoFactor = requireTwoFactor;
