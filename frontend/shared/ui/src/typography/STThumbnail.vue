@@ -26,7 +26,7 @@
             <span v-if="count !== undefined && count !== null" class="count">
                 <STCountBadge :count="count" size="small" />
             </span>
-            <span v-else-if="badgeIcons.length" class="badge" :data-size="badgeSize ?? 'small'">
+            <span v-else-if="badgeIcons.length" class="badge" :data-size="badgeSize ?? 'small'" :data-outlined="badgeOutlined ? '' : undefined">
                 <STIcon
                     v-for="(badgeIcon, index) of badgeIcons"
                     :key="index"
@@ -34,7 +34,7 @@
                     :name="badgeIcon.icon"
                     :variant="badgeIcon.variant === 'gray' ? undefined : badgeIcon.variant"
                     :size="badgeSize ?? 'small'"
-                    :outlined="badgeSize !== 'medium'"
+                    :outlined="badgeSize !== 'medium' || badgeOutlined"
                 />
             </span>
         </template>
@@ -81,6 +81,8 @@ const props = defineProps<{
     badges?: ThumbnailBadge[];
     /** Small (16 px, the default, with an outline and the bold variant of the icon) or medium (20 px on a circle in the background color, like the legacy status icons of a payment mandate). */
     badgeSize?: 'small' | 'medium';
+    /** An outline instead of the circle around a medium badge. A small badge always has the outline. */
+    badgeOutlined?: boolean;
     /** Number in the bottom right corner, such as the quantity of an item. Replaces the badge icon. Only shown at large size. */
     count?: number | null;
     /** Small (14 px, in filter pills), medium (20 px, in lists of values, the default, like the group avatars in the sidebar) or large (36 px, before the title of a list row like the legacy avatars). Inside an STThumbnailStack with a size, the size of the stack applies. */
@@ -430,7 +432,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
             display: block;
         }
 
-        &[data-size='medium'] {
+        &[data-size='medium']:not([data-outlined]) {
             border-radius: 40px;
             background: $color-background;
         }

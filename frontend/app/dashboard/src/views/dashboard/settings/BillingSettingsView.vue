@@ -73,7 +73,7 @@
                 <STList>
                     <STListItem v-if="item.organization.meta.invoicesEnabled" :selectable="true" element-name="button" @click="$navigate(Routes.Invoices)">
                         <template #left>
-                            <IconContainer icon="receipt" />
+                            <STThumbnail size="large" icon="receipt" />
                         </template>
 
                         <h3 class="style-title-list">
@@ -90,7 +90,7 @@
 
                     <STListItem :selectable="true" element-name="button" @click="$navigate(Routes.Payments)">
                         <template #left>
-                            <IconContainer icon="bank" />
+                            <STThumbnail size="large" icon="bank" />
                         </template>
 
                         <h3 class="style-title-list">
@@ -107,7 +107,7 @@
 
                     <STListItem v-if="showPackages" :selectable="true" element-name="button" @click="$navigate(Routes.Packages)">
                         <template #left>
-                            <IconContainer icon="box" />
+                            <STThumbnail size="large" icon="box" />
                         </template>
 
                         <h3 class="style-title-list">
@@ -149,7 +149,7 @@ import { useGlobalEventListener } from '@stamhoofd/components/hooks/useGlobalEve
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
 import { useVisibilityChange } from '@stamhoofd/components/hooks/useVisibilityChange';
-import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import PayableBalanceMandatesBox from '@stamhoofd/components/payments/components/PayableBalanceMandatesBox.vue';

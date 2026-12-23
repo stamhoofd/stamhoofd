@@ -29,7 +29,7 @@ const meta = {
                     '- `small` (14 px) in een filterpill en `medium` (20 px, standaard, zoals de groepsiconen in de zijbalk) in een lijst met waarden. Initialen tonen de eerste twee letters, zodat een groep overal dezelfde letters heeft; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven. In een [STMenu](/docs/overlays-stmenu--docs) maakt `larger-on-touch` een `medium` thumbnail 24 px op een touchscreen, waar ook de rijen en de tekst groter zijn.',
                     '- `large` (36 px) voor de titel van een rij, zoals de bestaande `IconContainer`. Initialen tonen tot drie letters (`initials-size="small"` toont twee letters even klein als drie, zoals bij een vereniging), een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
                     '',
-                    'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel.',
+                    'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel (of met een rand via `badge-outlined`).',
                     '',
                     '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `fit="full"` toont de hele afbeelding zo groot mogelijk, zoals een liggend logo, met de kleur van `variant` errond (behalve bij `white`). `variant="white"` geeft een wit vierkant met een lichte schaduw. `src-dark` geeft een andere afbeelding in donkere modus, zoals een licht logo. `radius="fixed"` houdt de hoeken op 9 px, ook als het vierkant kleiner is, zoals bij de bestaande foto\'s en logo\'s.',
                     '',
@@ -239,6 +239,14 @@ export const LegacyComparison: Story = {
                 </figure>
                 <STThumbnail icon="key" badge="add" size="large" />
                 <span class="note">Badge met stroke-effect in plaats van een cirkel (STA-1895)</span>
+
+                <span>IconContainer (aside met small stroke)</span>
+                <figure class="style-image-with-icon error">
+                    <figure><span class="icon small email" /></figure>
+                    <aside><span class="icon small stroke unlock" /></aside>
+                </figure>
+                <STThumbnail icon="email" variant="error" badge="unlock" badge-variant="error" badge-size="medium" badge-outlined size="large" />
+                <span class="note">-</span>
 
                 <span>PaymentMethodIcon (logo)</span>
                 <figure class="style-image-with-icon gray">

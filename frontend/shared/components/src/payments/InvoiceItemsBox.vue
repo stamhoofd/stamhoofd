@@ -2,7 +2,7 @@
     <STGrid>
         <STGridItem v-for="item of invoice.items" :key="item.id" class="price-grid">
             <template #left>
-                <IconContainer :icon="getBalanceItemTypeIcon(item.type)" />
+                <STThumbnail size="large" :icon="getBalanceItemTypeIcon(item.type)" />
             </template>
 
             <h3 class="style-title-list">
@@ -43,7 +43,7 @@
 
 <script lang="ts" setup>
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import PriceBreakdownBox from '#views/PriceBreakdownBox.vue';
 import STGrid from '#layout/STGrid.vue';
 import STGridItem from '#layout/STGridItem.vue';

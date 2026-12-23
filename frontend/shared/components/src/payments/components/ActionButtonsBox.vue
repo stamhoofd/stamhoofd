@@ -8,7 +8,8 @@
         <STList>
             <STListItem v-for="(action, index) in enabledActions" :key="index" :selectable="true" :class="action.listItemClass" :data-testid="action.testId" @click="action.action">
                 <template #left>
-                    <IconContainer :icon="action.icon" :class="action.iconClass" :aside-icon="action.asideIcon" />
+                    <!-- Without a variant, the badge has the dark primary color of the icon -->
+                    <STThumbnail size="large" :icon="action.icon" :variant="action.iconClass" :badge="action.asideIcon?.split(' ')[0]" :badge-variant="action.iconClass === 'primary' ? undefined : action.iconClass" />
                 </template>
 
                 <h3 class="style-title-list">
@@ -32,11 +33,11 @@ export interface ActionButton {
     name: string;
     /** Optional description shown below the title */
     description?: string;
-    /** Main icon shown in the IconContainer */
+    /** Main icon of the thumbnail */
     icon: string;
-    /** Color theme class applied to the IconContainer (e.g. 'error', 'primary', 'success') */
-    iconClass?: string;
-    /** Small icon shown in the corner of the IconContainer (e.g. 'undo small') */
+    /** Color of the thumbnail */
+    iconClass?: 'primary' | 'success' | 'error';
+    /** Small icon in the corner of the thumbnail. Legacy style classes after the name (e.g. 'undo small') are ignored. */
     asideIcon?: string;
     /** Optional extra class(es) applied to the list item (e.g. 'theme-error', 'left-center') */
     listItemClass?: string;
@@ -49,7 +50,7 @@ export interface ActionButton {
 </script>
 
 <script lang="ts" setup>
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import { computed } from 'vue';

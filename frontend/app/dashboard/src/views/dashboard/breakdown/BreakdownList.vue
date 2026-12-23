@@ -2,7 +2,7 @@
     <STGrid>
         <STGridItem v-for="group of groups" :key="group.id" :selectable="canOpen(group)" class="price-grid right-stack breakdown-row" data-testid="breakdown-row" @click="canOpen(group) && $emit('select', group)">
             <template #left>
-                <IconContainer :icon="group.icon" class="gray" :aside-icon="group.asideIcon" />
+                <STThumbnail size="large" :icon="group.icon" variant="gray" :badge="group.asideIcon ?? undefined" />
             </template>
 
             <h3 class="style-title-list">
@@ -34,7 +34,7 @@
 </template>
 
 <script lang="ts" setup>
-import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STGrid from '@stamhoofd/components/layout/STGrid.vue';
 import STGridItem from '@stamhoofd/components/layout/STGridItem.vue';
 import type { BalanceItemRelation, BalanceItemRelationType } from '@stamhoofd/structures';
