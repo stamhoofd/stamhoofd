@@ -742,7 +742,6 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
         };
 
         const patch = struct;
-        const previousWaitingListId = model.waitingListId;
         let syncGroupWithEvent = false;
         if (patch.waitingList !== undefined) {
             if (patch.waitingList === null) {
@@ -800,14 +799,6 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
         // Overwrite the occupancy values sent in the patch with the counted ones
         await GroupService.refreshOccupancy(model);
         await model.save();
-
-        if (
-            model.eventId &&
-            previousWaitingListId &&
-            previousWaitingListId !== model.waitingListId
-        ) {
-            await this.clearEventOfUnlinkedWaitingList(previousWaitingListId, model.eventId);
-        }
 
         if (model.eventId && syncGroupWithEvent) {
             const event = await Event.getByID(model.eventId);
@@ -956,29 +947,6 @@ export class PatchOrganizationRegistrationPeriodsEndpoint extends Endpoint<
         if (!(await Context.auth.canAccessGroup(group, PermissionLevel.Full))) {
             throw Context.auth.error($t('%F7'));
         }
-    }
-
-    /**
-     * Without this, an unlinked waiting list would still be deleted together with the event.
-     */
-    private static async clearEventOfUnlinkedWaitingList(waitingListId: string, eventId: string) {
-        const waitingList = await Group.getByID(waitingListId);
-        if (!waitingList || waitingList.eventId !== eventId) {
-            return;
-        }
-
-        const otherGroup = await Group.select()
-            .where('waitingListId', waitingListId)
-            .where('eventId', eventId)
-            .where('deletedAt', null)
-            .first(false);
-
-        if (otherGroup) {
-            return;
-        }
-
-        waitingList.eventId = null;
-        await waitingList.save();
     }
 
     static async createGroup(

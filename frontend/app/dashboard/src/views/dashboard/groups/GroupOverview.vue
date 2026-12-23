@@ -31,7 +31,7 @@
                 <BillingWarningBox filter-types="members" class="data-table-prefix" />
                 <PaymentAccountWarningBox v-if="organization && group.type !== GroupType.WaitingList" :config="organization.meta.registrationPaymentConfiguration" :private-config="organization.privateMeta?.registrationPaymentConfiguration ?? null" @open="navigate(Routes.PaymentAccounts)" />
 
-                <p v-if="canCreateEvent" class="info-box">
+                <p v-if="canCreateEvent && hasFullPermissions" class="info-box">
                     {{ $t('%1NE') }}
                     <span class="button text inherit-color" @click="convertToEvent">
                         <span class="icon calendar" />
@@ -616,7 +616,7 @@ async function convertToEvent() {
     } catch (e) {
         reportBrowserException('browser.dashboard.group_overview', e);
         console.error(e);
-        Toast.error($t('%1NI')).show();
+        Toast.fromError(e).show();
         return;
     } finally {
         toast.hide();

@@ -2183,7 +2183,8 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                     organization,
                 });
                 expect((await GroupModel.getByID(eventGroup.id))!.waitingListId).toBeNull();
-                expect((await GroupModel.getByID(waitingList.id))!.eventId).toBeNull();
+                // It stays with the activity, so it can be chosen again in its settings
+                expect((await GroupModel.getByID(waitingList.id))!.eventId).toBe(event.id);
 
                 await expect(
                     TestRequest.patch({
@@ -2213,7 +2214,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
                 otherAgeGroup.waitingListId = waitingList.id;
                 await otherAgeGroup.save();
 
-                // Waiting lists that were unlinked in the past kept their eventId
+                // An unlinked waiting list keeps its eventId
                 waitingList.eventId = event.id;
                 await waitingList.save();
 
