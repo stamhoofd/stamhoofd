@@ -3,17 +3,7 @@
         <div class="container">
             <STErrorsDefault :error-box="errors.errorBox" />
             <STInputBox v-if="(stripeAccountObject === null && stripeAccounts.length > 0) || stripeAccounts.length > 1 || (stripeAccounts.length > 0 && hasMollieOrBuckaroo)" error-fields="stripeAccountId" :title="$t(`%JM`)">
-                <Dropdown v-model="stripeAccountId">
-                    <option v-if="hasMollieOrBuckaroo" :value="null">
-                        {{ mollieOrBuckarooName }}
-                    </option>
-                    <option v-else :value="null">
-                        {{ $t('%1FW') }}
-                    </option>
-                    <option v-for="account in stripeAccounts" :key="account.id" :value="account.id">
-                        {{ account.name }}{{ isOwnStripeAccount(account) ? ` (${$t('eigen beheer')})` : '' }}, xxxx {{ account.meta.bank_account_last4 }} - {{ account.accountId }}
-                    </option>
-                </Dropdown>
+                <STDropdown v-model="stripeAccountId" width="full" :label="$t('%JM')" :placeholder="$t('Kies een betaalaccount')" :options="accountOptions" />
             </STInputBox>
             <p v-if="stripeAccountObject && stripeAccountObject.warning" class="with-button" :class="[stripeAccountObject.warning.type + '-box', { selectable: canManagePaymentAccounts }]" @click="canManagePaymentAccounts && navigate(Routes.Settings)">
                 {{ stripeAccountObject.warning.summary }}
@@ -86,7 +76,11 @@
 </template>
 
 <script lang="ts" setup>
+import mollieLogo from '@stamhoofd/assets/images/partners/icons/mollie-square.png';
+import stripeLogo from '@stamhoofd/assets/images/partners/icons/stripe-square.svg';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import type { DropdownOption } from '@stamhoofd/ui/inputs/DropdownOption.ts';
+import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
@@ -107,7 +101,6 @@ import { useCountry } from '@stamhoofd/components/hooks/useCountry.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import CheckboxListItem from '@stamhoofd/components/inputs/CheckboxListItem.vue';
-import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
 import PermyriadInputBox from '@stamhoofd/components/inputs/PermyriadInputBox.vue';
 import PriceInputBox from '@stamhoofd/components/inputs/PriceInputBox.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
@@ -509,11 +502,31 @@ const hasMollieOrBuckaroo = computed(() => {
     return organization.value.privateMeta?.buckarooSettings !== null || !!organization.value.privateMeta?.mollieOnboarding?.canReceivePayments;
 });
 
-const mollieOrBuckarooName = computed(() => {
+const accountOptions = computed(() => {
+    const options: DropdownOption<string | null>[] = [];
     if (organization.value.privateMeta?.buckarooSettings !== null) {
-        return $t('%2Q');
+        options.push({ value: null, label: $t('%2Q'), icon: 'card' });
+    } else if (hasMollieOrBuckaroo.value) {
+        options.push({ value: null, label: $t('%1x'), image: mollieLogo, icon: 'card' });
+    } else {
+        options.push({ value: null, label: $t('%1FW'), icon: 'card-off' });
     }
-    return $t('%1x');
+
+    for (const account of stripeAccounts.value) {
+        const { bank_account_last4: last4, business_profile: profile } = account.meta;
+        options.push({
+            value: account.id,
+            label: (account.name || $t('%e')) + (isOwnStripeAccount(account) ? ` (${$t('eigen beheer')})` : ''),
+            description: [
+                profile.name !== account.name ? profile.name : null,
+                last4 ? `•••• ${last4}` : null,
+                account.accountId,
+            ].filter(Boolean).join(' · '),
+            image: stripeLogo,
+            icon: 'card',
+        });
+    }
+    return options;
 });
 
 function getEnableError(paymentMethod: PaymentMethod): { text: string; type: 'info' | 'error' } | undefined {

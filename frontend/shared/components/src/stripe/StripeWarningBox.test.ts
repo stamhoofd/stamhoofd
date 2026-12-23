@@ -1,4 +1,4 @@
-import { Requirements, StripeAccount, StripeMetaData } from '@stamhoofd/structures';
+import { MollieOnboarding, MollieStatus, Organization, OrganizationPrivateMetaData, PaymentConfiguration, PaymentMethod, PrivatePaymentConfiguration, Requirements, StripeAccount, StripeMetaData } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import StripeWarningBox from './StripeWarningBox.vue';
@@ -13,14 +13,15 @@ const accountWithDeadline = StripeAccount.create({
     }),
 });
 
-function renderBox({ fullAccess, accounts, onOpen }: { fullAccess: boolean; accounts: StripeAccount[]; onOpen?: () => void }) {
+function renderBox({ fullAccess, accounts, onOpen, config, privateConfig, organization }: { fullAccess: boolean; accounts: StripeAccount[]; onOpen?: () => void; config?: PaymentConfiguration; privateConfig?: PrivatePaymentConfiguration; organization?: Organization }) {
     const request = vi.fn().mockResolvedValue({ data: accounts });
 
     const screen = render(StripeWarningBox, {
-        props: { onOpen },
+        props: { onOpen, config, privateConfig },
         global: {
             provide: {
                 $context: {
+                    organization,
                     auth: { hasFullAccess: () => fullAccess },
                     authenticatedServer: { request },
                 },
@@ -91,10 +92,90 @@ test('Nothing is shown when the Stripe accounts are fine', async () => {
     expect(screen.container.querySelector('p')).toBeNull();
 });
 
-test('Other administrators see no Stripe warnings and do not load the accounts', async () => {
-    const { screen, request } = renderBox({ fullAccess: false, accounts: [accountWithDeadline] });
+test('Other administrators are asked to alert a full administrator, and cannot open the payment accounts', async () => {
+    const stopped = accountWithDeadline.clone();
+    stopped.id = 'stopped-account';
+    stopped.meta.payouts_enabled = false;
+    const onOpen = vi.fn();
+    const { screen } = renderBox({ fullAccess: false, accounts: [accountWithDeadline, stopped], onOpen });
 
-    await Promise.resolve();
-    expect(request).not.toHaveBeenCalled();
+    await expect.poll(() => screen.container.querySelectorAll('.error-box').length).toBe(2);
+    const [deadline, payouts] = screen.container.querySelectorAll('p');
+    expect(deadline.textContent).toMatch(/De gegevens bij Stripe moeten in orde zijn voor .+\. Vraag een hoofdbeheerder/);
+    expect(payouts.textContent).toContain('Uitbetalingen zijn gepauzeerd door Stripe. Vraag een hoofdbeheerder');
+    expect(screen.container.querySelector('button')).toBeNull();
+
+    deadline.click();
+    expect(onOpen).not.toHaveBeenCalled();
+});
+
+test('Other administrators have nothing to ask while Stripe reviews the data', async () => {
+    const inReview = StripeAccount.create({
+        id: 'account-in-review',
+        accountId: 'acct_test',
+        meta: StripeMetaData.create({
+            charges_enabled: true,
+            payouts_enabled: true,
+            details_submitted: true,
+            requirements: Requirements.create({ pending_verification: ['company.tax_id'] }),
+        }),
+    });
+    const { screen } = renderBox({ fullAccess: false, accounts: [inReview] });
+
+    await expect.poll(() => screen.container.querySelector('.info-box')).not.toBeNull();
+    expect(screen.container.textContent).toContain('Stripe kijkt je gegevens na.');
+    expect(screen.container.textContent).not.toContain('Vraag een hoofdbeheerder');
+});
+
+const accountWithoutIdeal = StripeAccount.create({
+    id: 'account-without-ideal',
+    accountId: 'acct_test',
+    meta: StripeMetaData.create({
+        charges_enabled: true,
+        payouts_enabled: true,
+        details_submitted: true,
+        capabilities: new Map([['card_payments', 'active'], ['bancontact_payments', 'active'], ['ideal_payments', 'inactive']]),
+    }),
+});
+
+const accountWithPendingBancontact = accountWithoutIdeal.clone();
+accountWithPendingBancontact.meta.capabilities.set('bancontact_payments', 'pending');
+
+test.each([
+    ['the payments go through the account', accountWithDeadline, [PaymentMethod.Bancontact], accountWithDeadline.id, 1],
+    ['the payments go through another account', accountWithDeadline, [PaymentMethod.Bancontact], 'other-account', 0],
+    ['no account is selected', accountWithDeadline, [PaymentMethod.Bancontact], null, 0],
+    ['only offline payment methods are enabled', accountWithDeadline, [PaymentMethod.Transfer], accountWithDeadline.id, 0],
+    ['the payment method that is not active is enabled', accountWithoutIdeal, [PaymentMethod.iDEAL], accountWithoutIdeal.id, 1],
+    ['the payment method that is not active is not enabled', accountWithoutIdeal, [PaymentMethod.Bancontact], accountWithoutIdeal.id, 0],
+    ['the payment method that is still activating is enabled, and the refused one is not', accountWithPendingBancontact, [PaymentMethod.Bancontact], accountWithoutIdeal.id, 1],
+])('With a payment configuration, the warning depends on it: %s', async (_, account, paymentMethods, stripeAccountId, count) => {
+    const { screen, request } = renderBox({
+        fullAccess: true,
+        accounts: [account],
+        config: PaymentConfiguration.create({ paymentMethods }),
+        privateConfig: PrivatePaymentConfiguration.create({ stripeAccountId }),
+    });
+    await expect.poll(() => request.mock.results[0]?.type).toBe('return');
+    await new Promise(resolve => setTimeout(resolve));
+    expect(screen.container.querySelectorAll('p')).toHaveLength(count);
+    if (!paymentMethods.includes(PaymentMethod.iDEAL)) {
+        expect(screen.container.textContent).not.toContain('iDEAL');
+    }
+});
+
+test('A payment method that Mollie handles instead gives no warning', async () => {
+    const organization = Organization.create({
+        privateMeta: OrganizationPrivateMetaData.create({ mollieOnboarding: MollieOnboarding.create({ canReceivePayments: true, canReceiveSettlements: true, status: MollieStatus.Completed }) }),
+    });
+    const { screen, request } = renderBox({
+        fullAccess: true,
+        accounts: [accountWithoutIdeal],
+        organization,
+        config: PaymentConfiguration.create({ paymentMethods: [PaymentMethod.Bancontact, PaymentMethod.iDEAL] }),
+        privateConfig: PrivatePaymentConfiguration.create({ stripeAccountId: accountWithoutIdeal.id }),
+    });
+    await expect.poll(() => request.mock.results[0]?.type).toBe('return');
+    await new Promise(resolve => setTimeout(resolve));
     expect(screen.container.querySelector('p')).toBeNull();
 });

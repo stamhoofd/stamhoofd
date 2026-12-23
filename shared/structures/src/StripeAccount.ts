@@ -874,6 +874,13 @@ export class StripeAccount extends AutoEncoder {
      * The summary is one short sentence, for places that link to the payment accounts.
      */
     get warning(): StripeAccountWarning | undefined {
+        return this.getWarning();
+    }
+
+    /**
+     * @param paymentMethods Ignores the state of other payment methods, such as those a webshop doesn't use.
+     */
+    getWarning(paymentMethods?: PaymentMethod[]): StripeAccountWarning | undefined {
         const { requirements, future_requirements } = this.meta;
 
         const blocked = this.getBlockedText();
@@ -959,7 +966,9 @@ export class StripeAccount extends AutoEncoder {
                   };
         }
 
-        const unavailable = this.unavailablePaymentMethods;
+        const unavailable = this.unavailablePaymentMethods.filter(
+            ({ method }) => !paymentMethods || paymentMethods.includes(method),
+        );
         const refused = unavailable.filter(({ type }) => type === 'error');
         const joinMethods = (statuses: typeof unavailable) =>
             Formatter.joinLast(

@@ -1,9 +1,9 @@
-import { BuckarooSettings, MollieOnboarding, MollieStatus, Organization, OrganizationPrivateMetaData } from '@stamhoofd/structures';
+import { BuckarooSettings, MollieOnboarding, MollieStatus, Organization, OrganizationPrivateMetaData, PaymentConfiguration, PaymentMethod, PrivatePaymentConfiguration, StripeAccount, StripeMetaData } from '@stamhoofd/structures';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import MollieAccountWarningBox from './MollieAccountWarningBox.vue';
 
-function renderBox({ fullAccess = true, onboarding, buckaroo = false, onOpen }: { fullAccess?: boolean; onboarding: MollieOnboarding | null; buckaroo?: boolean; onOpen?: () => void }) {
+function renderBox({ fullAccess = true, onboarding, buckaroo = false, onOpen, config, privateConfig, stripeAccounts }: { fullAccess?: boolean; onboarding: MollieOnboarding | null; buckaroo?: boolean; onOpen?: () => void; config?: PaymentConfiguration; privateConfig?: PrivatePaymentConfiguration; stripeAccounts?: StripeAccount[] }) {
     const organization = Organization.create({
         privateMeta: OrganizationPrivateMetaData.create({
             mollieOnboarding: onboarding,
@@ -12,7 +12,7 @@ function renderBox({ fullAccess = true, onboarding, buckaroo = false, onOpen }: 
     });
 
     return render(MollieAccountWarningBox, {
-        props: { onOpen },
+        props: { onOpen, config, privateConfig, stripeAccounts },
         global: {
             provide: {
                 $context: {
@@ -61,7 +61,14 @@ test('When data is needed the button offers to check the account', async () => {
 });
 
 test('Nothing is shown for a Mollie account without problems', () => {
-    const screen = renderBox({ onboarding: MollieOnboarding.create(healthy) });
+    for (const fullAccess of [true, false]) {
+        const screen = renderBox({ fullAccess, onboarding: MollieOnboarding.create(healthy) });
+        expect(screen.container.querySelector('p')).toBeNull();
+    }
+});
+
+test('Other administrators see nothing when Mollie works during a review', () => {
+    const screen = renderBox({ fullAccess: false, onboarding: MollieOnboarding.create({ ...healthy, status: MollieStatus.InReview }) });
     expect(screen.container.querySelector('p')).toBeNull();
 });
 
@@ -70,12 +77,22 @@ test('Nothing is shown when Mollie is not connected', () => {
     expect(screen.container.querySelector('p')).toBeNull();
 });
 
-test('Other administrators see no Mollie warnings', () => {
-    const screen = renderBox({
-        fullAccess: false,
-        onboarding: MollieOnboarding.create({ ...healthy, canReceivePayments: false, missingScopes: ['balances.read'] }),
-    });
-    expect(screen.container.querySelector('p')).toBeNull();
+test.each([
+    ['payments are blocked', { ...healthy, canReceivePayments: false, canReceiveSettlements: false, status: MollieStatus.NeedsData, missingScopes: ['balances.read'] }, 'geen online betalingen ontvangen via Mollie. Vraag een hoofdbeheerder'],
+    ['settlements are blocked', { ...healthy, canReceiveSettlements: false, status: MollieStatus.NeedsData }, 'geen uitbetalingen ontvangen van Mollie. Vraag een hoofdbeheerder'],
+    ['Mollie needs data', { ...healthy, status: MollieStatus.NeedsData }, 'Mollie heeft nog gegevens nodig. Vraag een hoofdbeheerder'],
+    ['permissions are missing', { ...healthy, missingScopes: ['balances.read'] }, 'Mollie moet opnieuw gekoppeld worden. Vraag een hoofdbeheerder'],
+])('Other administrators see one warning that they cannot open when %s', (_, onboarding, text) => {
+    const onOpen = vi.fn();
+    const screen = renderBox({ fullAccess: false, onboarding: MollieOnboarding.create(onboarding), onOpen });
+
+    const boxes = screen.container.querySelectorAll('p');
+    expect(boxes).toHaveLength(1);
+    expect(boxes[0].textContent).toContain(text);
+    expect(boxes[0].querySelector('button')).toBeNull();
+
+    boxes[0].click();
+    expect(onOpen).not.toHaveBeenCalled();
 });
 
 test('Nothing is shown when Buckaroo replaces Mollie', () => {
@@ -84,4 +101,31 @@ test('Nothing is shown when Buckaroo replaces Mollie', () => {
         onboarding: MollieOnboarding.create({ ...healthy, canReceivePayments: false }),
     });
     expect(screen.container.querySelector('p')).toBeNull();
+});
+
+const stripeAccount = StripeAccount.create({
+    id: 'stripe-account',
+    accountId: 'acct_test',
+    meta: StripeMetaData.create({
+        charges_enabled: true,
+        capabilities: new Map([['bancontact_payments', 'active'], ['ideal_payments', 'inactive']]),
+    }),
+});
+
+test.each([
+    ['a payment method of Mollie is enabled', [PaymentMethod.Transfer, PaymentMethod.Bancontact], null, [], 1],
+    ['only offline payment methods are enabled', [PaymentMethod.Transfer, PaymentMethod.PointOfSale], null, [], 0],
+    ['only Payconiq is enabled', [PaymentMethod.Payconiq], null, [], 0],
+    ['Stripe does all payments', [PaymentMethod.Bancontact], 'stripe-account', [stripeAccount], 0],
+    ['Stripe can not do one of the payment methods', [PaymentMethod.Bancontact, PaymentMethod.iDEAL], 'stripe-account', [stripeAccount], 1],
+    ['the Stripe account is deleted', [PaymentMethod.Bancontact], 'stripe-account', [], 1],
+    ['the Stripe accounts are still loading', [PaymentMethod.iDEAL], 'stripe-account', undefined, 0],
+])('With a payment configuration, the warning depends on it: %s', (_, paymentMethods, stripeAccountId, stripeAccounts, count) => {
+    const screen = renderBox({
+        onboarding: MollieOnboarding.create({ ...healthy, status: MollieStatus.NeedsData }),
+        config: PaymentConfiguration.create({ paymentMethods }),
+        privateConfig: PrivatePaymentConfiguration.create({ stripeAccountId }),
+        stripeAccounts,
+    });
+    expect(screen.container.querySelectorAll('p')).toHaveLength(count);
 });
