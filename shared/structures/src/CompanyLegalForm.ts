@@ -6,12 +6,18 @@ export enum CompanyLegalForm {
     /** Not registered, so it has no company number. */
     UnincorporatedAssociation = 'UnincorporatedAssociation',
     Foundation = 'Foundation',
+    /** Kerkgenootschap, which only exists in the Netherlands. */
+    ReligiousOrganization = 'ReligiousOrganization',
     PrivateLimitedCompany = 'PrivateLimitedCompany',
     PublicLimitedCompany = 'PublicLimitedCompany',
     Cooperative = 'Cooperative',
     GeneralPartnership = 'GeneralPartnership',
     LimitedPartnership = 'LimitedPartnership',
+    /** Maatschap, which has no legal personality. */
+    CivilPartnership = 'CivilPartnership',
     SoleProprietorship = 'SoleProprietorship',
+    /** For example a municipality or a public school. */
+    PublicBody = 'PublicBody',
     Other = 'Other',
 }
 
@@ -24,6 +30,7 @@ const nameWords: [CompanyLegalForm, string[]][] = [
     [CompanyLegalForm.Cooperative, ['cvba', 'coöperatie', 'coöperatieve']],
     [CompanyLegalForm.GeneralPartnership, ['vof', 'snc']],
     [CompanyLegalForm.LimitedPartnership, ['commv', 'gcv']],
+    [CompanyLegalForm.CivilPartnership, ['maatschap']],
 ];
 
 export class CompanyLegalFormHelper {
@@ -38,6 +45,8 @@ export class CompanyLegalFormHelper {
                 return isNetherlands ? $t('Informele vereniging') : $t('Feitelijke vereniging');
             case CompanyLegalForm.Foundation:
                 return $t('Stichting');
+            case CompanyLegalForm.ReligiousOrganization:
+                return $t('Kerkgenootschap');
             case CompanyLegalForm.PrivateLimitedCompany:
                 return $t('Besloten vennootschap (BV)');
             case CompanyLegalForm.PublicLimitedCompany:
@@ -50,17 +59,22 @@ export class CompanyLegalFormHelper {
                 return isNetherlands
                     ? $t('Commanditaire vennootschap (CV)')
                     : $t('Commanditaire vennootschap (CommV)');
+            case CompanyLegalForm.CivilPartnership:
+                return $t('Maatschap');
             case CompanyLegalForm.SoleProprietorship:
                 return $t('Eenmanszaak');
+            case CompanyLegalForm.PublicBody:
+                return $t('Overheid of openbare instelling');
             case CompanyLegalForm.Other:
                 return $t('Andere');
         }
     }
 
-    /** The legal forms of a company with a company number. */
-    static get registered(): CompanyLegalForm[] {
+    /** The legal forms that exist in a country. */
+    static getAll(country: Country): CompanyLegalForm[] {
         return Object.values(CompanyLegalForm).filter(
-            (form) => form !== CompanyLegalForm.UnincorporatedAssociation,
+            (form) =>
+                form !== CompanyLegalForm.ReligiousOrganization || country === Country.Netherlands,
         );
     }
 

@@ -8,6 +8,18 @@
             </template>
         </p>
 
+        <STMessageBox>
+            <template v-if="!isNative">
+                {{ $t('Stripe opent in een nieuw tabblad.') }}
+            </template>
+            {{ $t('Hou je identiteitsbewijs, je rekeningnummer en, als je die hebt, je statuten bij de hand.') }}
+            <template #button>
+                <STButton variant="outline" size="small" icon="book" :href="$domains.getDocs('stripe')" target="_blank">
+                    {{ $t('Lees de gids') }}
+                </STButton>
+            </template>
+        </STMessageBox>
+
         <STErrorsDefault :error-box="errors.errorBox" />
 
         <STList v-if="suggestions.length">
@@ -27,7 +39,7 @@
         </STList>
         <template v-else>
             <UrlInput v-model="otherUrl" :title="$t('Website')" :validator="errors.validator" />
-            <STSecondaryText :label="$t('De website van je vereniging of, als je die niet hebt, je Facebookpagina.')" />
+            <STSecondaryText :label="$t('De website van je vereniging of, als je die niet hebt, je Facebookpagina. Heb je geen van beide? Maak dan eerst een webshop in Stamhoofd en kom daarna terug.')" />
         </template>
     </SaveView>
 </template>
@@ -40,6 +52,9 @@ import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import UrlInput from '@stamhoofd/components/inputs/UrlInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
@@ -66,6 +81,7 @@ const suggestions = getSuggestions();
 const selectedUrl = ref<string | null | undefined>(suggestions[0]?.url ?? null);
 const otherUrl = ref<string | null>(null);
 
+const isNative = AppManager.shared.isNative;
 const hasOwnWebsite = !!organization.value.website;
 
 /** Older websites can be saved without https://, which Stripe could refuse. */

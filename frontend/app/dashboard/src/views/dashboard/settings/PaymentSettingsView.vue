@@ -492,7 +492,7 @@ function showAddMenu(event: MouseEvent) {
     const methods = isBelgium.value ? $t('Bancontact, iDEAL en kredietkaart') : $t('iDEAL en kredietkaart');
     let stripeDescription = methods + '. ' + $t('Snelst en meest gebruikt.');
     if (!canCreateMultipleStripeAccounts.value) {
-        stripeDescription = $t('Vervolledig eerst de gegevens van je bestaande Stripe account');
+        stripeDescription = $t('Vervolledig of verwijder eerst je bestaande Stripe-account.');
     } else if (stripeAccounts.value.length) {
         stripeDescription = $t('Extra account, bijvoorbeeld voor een andere bankrekening');
     }

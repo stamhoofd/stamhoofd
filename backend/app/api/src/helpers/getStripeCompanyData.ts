@@ -15,6 +15,7 @@ function getBusinessType(legalForm: CompanyLegalForm, country: Country): Busines
     switch (legalForm) {
         case CompanyLegalForm.Association:
         case CompanyLegalForm.Foundation:
+        case CompanyLegalForm.ReligiousOrganization:
             return { business_type: 'non_profit', structure: 'incorporated_non_profit' };
         case CompanyLegalForm.UnincorporatedAssociation:
             return { business_type: 'non_profit', structure: 'unincorporated_non_profit' };
@@ -33,8 +34,11 @@ function getBusinessType(legalForm: CompanyLegalForm, country: Country): Busines
                         ? 'unincorporated_partnership'
                         : 'incorporated_partnership',
             };
+        case CompanyLegalForm.CivilPartnership:
+            return { business_type: 'company', structure: 'unincorporated_partnership' };
         case CompanyLegalForm.SoleProprietorship:
             return { business_type: 'individual' };
+        case CompanyLegalForm.PublicBody: // Stripe only has a type for governments in the United States
         case CompanyLegalForm.Other:
             return {};
     }

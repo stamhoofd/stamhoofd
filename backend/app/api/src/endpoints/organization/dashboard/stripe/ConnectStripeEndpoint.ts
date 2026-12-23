@@ -57,7 +57,10 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
         if (models.length > 0 && !canCreateMultipleStripeAccounts) {
             throw new SimpleError({
                 code: 'already_connected',
-                message: $t('%a4m'),
+                message: 'An existing Stripe account is not completed yet',
+                human: $t(
+                    'Je hebt al een Stripe-account dat nog niet volledig is. Sluit dit venster en vervolledig of verwijder eerst dat account.',
+                ),
             });
         }
 

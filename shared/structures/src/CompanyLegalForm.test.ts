@@ -1,3 +1,4 @@
+import { Country } from '@stamhoofd/types/Country';
 import { Company } from './Company.js';
 import { CompanyLegalForm, CompanyLegalFormHelper } from './CompanyLegalForm.js';
 
@@ -9,6 +10,7 @@ describe('CompanyLegalForm', () => {
         ['Ruimtereis (vzw)', CompanyLegalForm.Association],
         ['Ruimtereis B.V.', CompanyLegalForm.PrivateLimitedCompany],
         ['Stichting Ruimtereis', CompanyLegalForm.Foundation],
+        ['Maatschap Ruimtereis', CompanyLegalForm.CivilPartnership],
         ['Ruimtereis', null],
         // Only complete words
         ['Bvlgari', null],
@@ -19,10 +21,15 @@ describe('CompanyLegalForm', () => {
         expect(CompanyLegalFormHelper.guessFromName(name)).toBe(expected);
     });
 
+    test('a kerkgenootschap only exists in the Netherlands', () => {
+        const form = CompanyLegalForm.ReligiousOrganization;
+        expect(CompanyLegalFormHelper.getAll(Country.Netherlands)).toContain(form);
+        expect(CompanyLegalFormHelper.getAll(Country.Belgium)).not.toContain(form);
+    });
+
     test('a company without a company number is an unincorporated association', () => {
         const company = Company.create({ name: 'Ruimtereis' });
         expect(company.resolvedLegalForm).toBe(CompanyLegalForm.UnincorporatedAssociation);
-        expect(CompanyLegalFormHelper.registered).not.toContain(company.resolvedLegalForm);
     });
 
     test('the legal form of a company with a company number has to be asked first', () => {

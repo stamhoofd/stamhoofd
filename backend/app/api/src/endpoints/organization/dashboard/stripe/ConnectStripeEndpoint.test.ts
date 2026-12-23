@@ -112,6 +112,7 @@ describe('Endpoint.ConnectStripe', () => {
         [CompanyLegalForm.PublicLimitedCompany, 'company', 'public_corporation'],
         [CompanyLegalForm.GeneralPartnership, 'company', 'incorporated_partnership'],
         [CompanyLegalForm.LimitedPartnership, 'company', 'incorporated_partnership'],
+        [CompanyLegalForm.CivilPartnership, 'company', 'unincorporated_partnership'],
     ])('A Belgian %s is a %s with structure %s', async (legalForm, businessType, structure) => {
         const company = createCompany({ companyNumber: '0411.905.847', legalForm });
         await connect(await setup(company), company.id);
@@ -121,16 +122,21 @@ describe('Endpoint.ConnectStripe', () => {
         expect(data.company.structure).toBe(structure);
     });
 
-    test('A partnership has no legal personality in the Netherlands', async () => {
+    test.each([
+        // Has no legal personality in the Netherlands
+        [CompanyLegalForm.GeneralPartnership, 'company', 'unincorporated_partnership'],
+        [CompanyLegalForm.ReligiousOrganization, 'non_profit', 'incorporated_non_profit'],
+    ])('A Dutch %s is a %s with structure %s', async (legalForm, businessType, structure) => {
         const company = createCompany(
-            { companyNumber: '12345678', legalForm: CompanyLegalForm.GeneralPartnership },
+            { companyNumber: '12345678', legalForm },
             Country.Netherlands,
         );
         await connect(await setup(company), company.id);
 
         const [data] = stripeMocker.createdAccounts;
         expect(data.country).toBe('NL');
-        expect(data.company.structure).toBe('unincorporated_partnership');
+        expect(data.business_type).toBe(businessType);
+        expect(data.company.structure).toBe(structure);
     });
 
     test('A company without a company number is an unincorporated association', async () => {
@@ -157,6 +163,7 @@ describe('Endpoint.ConnectStripe', () => {
 
     test.each([
         ['another legal form', { legalForm: CompanyLegalForm.Other }],
+        ['the legal form of a government', { legalForm: CompanyLegalForm.PublicBody }],
         ['a legal form we did not ask yet', { legalForm: null }],
     ])('Stripe asks the type of a company with %s', async (_, data) => {
         const company = createCompany({ companyNumber: '0411.905.847', ...data });
@@ -166,6 +173,29 @@ describe('Endpoint.ConnectStripe', () => {
         expect(sent.business_type).toBeUndefined();
         expect(sent.company.structure).toBeUndefined();
         expect(sent.company.name).toBe('Ruimtereis');
+    });
+
+    test.each([
+        ['is refused while the first one is not completed', false],
+        ['is created when the first one is completed', true],
+    ])('A second account %s', async (_, isCompleted) => {
+        const company = createCompany();
+        const organization = await setup(company);
+        const account = await stripeMocker.createStripeAccount(organization.id);
+        account.meta.details_submitted = isCompleted;
+        account.meta.charges_enabled = isCompleted;
+        account.meta.payouts_enabled = isCompleted;
+        await account.save();
+
+        const request = connect(organization, company.id);
+        if (isCompleted) {
+            await request;
+        } else {
+            await expect(request).rejects.toThrow(
+                STExpect.simpleError({ code: 'already_connected' }),
+            );
+        }
+        expect(stripeMocker.createdAccounts).toHaveLength(isCompleted ? 1 : 0);
     });
 
     test('Only the refused data of a company is left out', async () => {

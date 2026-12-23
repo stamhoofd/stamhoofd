@@ -10,11 +10,11 @@ import { h, ref } from 'vue';
 import { Validator } from '../../errors/Validator';
 import CompanyInputBox from './CompanyInputBox.vue';
 
-function renderCompany(name: string, props: Record<string, unknown> = {}) {
+function renderCompany(name: string, props: Record<string, unknown> = {}, country = Country.Belgium) {
     const company = ref(Company.create({
         name,
         companyNumber: '0411905847',
-        address: Address.create({ street: 'Demostraat', number: '12', postalCode: '9000', city: 'Gent', country: Country.Belgium }),
+        address: Address.create({ street: 'Demostraat', number: '12', postalCode: '9000', city: 'Gent', country }),
     }));
     const validator = new Validator();
     render(() => h(CompanyInputBox, {
@@ -61,5 +61,21 @@ test('does not ask or save the legal form of a customer', async () => {
     const { company, validator } = renderCompany('Ruimtereis VZW');
     await validator.validate();
     expect(page.getByTestId('legal-form').elements()).toHaveLength(0);
+    expect(company.value.legalForm).toBeNull();
+});
+
+test('a kerkgenootschap can only be chosen in the Netherlands', async () => {
+    const { company, validator } = renderCompany('Ruimtereis', { askLegalForm: true }, Country.Netherlands);
+    await page.getByTestId('legal-form').click();
+    // This one has no company number
+    expect(page.getByRole('option', { name: 'Informele vereniging' }).elements()).toHaveLength(0);
+    await page.getByRole('option', { name: 'Kerkgenootschap' }).click();
+    expect(company.value.legalForm).toBe(CompanyLegalForm.ReligiousOrganization);
+
+    const address = company.value.address!.clone();
+    address.country = Country.Belgium;
+    company.value = company.value.patch({ address });
+    await expect.element(page.getByTestId('legal-form')).toHaveTextContent('Kies een rechtsvorm');
+    await validator.validate();
     expect(company.value.legalForm).toBeNull();
 });
