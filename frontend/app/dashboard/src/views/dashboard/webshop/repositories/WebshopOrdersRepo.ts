@@ -1327,12 +1327,37 @@ export class OrdersStore {
         }
 
         if (allowGroupFilters && getIndexKeysOfFilter(indexFilter, true)?.has('details')) {
-            const selection = getOrderIdFilter(indexFilter);
-            if (selection) {
-                // Older caches need a full order read for each missing detail record.
-                const matches = compileToInMemoryFilter(selection, orderIndexesInMemoryFilterCompilers);
-                const ids = lookupIds ?? await this.getIndexValues('id', token, signals);
-                lookupIds = new Set([...ids.keys()].filter(id => matches({ id })));
+            // Recover missing details only for orders matching all independent index conditions.
+            // Keep mixed alternatives together, since the details can satisfy the entire $or.
+            const indexed: StamhoofdFilter[] = [];
+            const details: StamhoofdFilter[] = [];
+            for (const part of getFilterConjuncts(indexFilter)) {
+                const keys = getIndexKeysOfFilter(part, true);
+                if (keys && !keys.has('details')) {
+                    indexed.push(part);
+                } else {
+                    details.push(part);
+                }
+            }
+            if (indexed.length) {
+                const [ids, matches] = await Promise.all([
+                    lookupIds ?? this.getIndexValues('id', token, signals),
+                    this.compileStoredFilter({ $and: indexed }, { allowGroupFilters, signals, token, lookupIds }),
+                ]);
+                const matching = new Set<string>();
+                for (const id of ids.keys()) {
+                    if (matches(id)) {
+                        matching.add(id);
+                    }
+                }
+                if (!matching.size) {
+                    return { ids: matching, exact: true };
+                }
+                // A full read can still share the page's detail index with the headings.
+                if (lookupIds || matching.size !== ids.size) {
+                    lookupIds = matching;
+                }
+                indexFilter = { $and: details };
             }
         }
 

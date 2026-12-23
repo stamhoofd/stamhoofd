@@ -216,6 +216,54 @@ it.each([false, true])('ignores stale filter details after an older tab updates 
     await expect.poll(() => table.totalFilteredCount).toBe(0);
 });
 
+it.each(['legacy', 'partial', 'current'])('applies the status filter before recovering legacy discount details (%s)', { timeout: 60_000 }, async (cache) => {
+    const { manager, table, store, order, decodedIds } = useCollapsedOrdersTest();
+    const hidden = Array.from({ length: cache === 'legacy' ? 10_000 : 3 }, (_, i) => order(i + 1, OrderStatus.Created));
+    const completed = order(hidden.length + 1, OrderStatus.Completed);
+    completed.data.discountCodes = [DiscountCode.create({ code: 'winter' })];
+    await store.putAll([...hidden, completed]);
+    if (cache !== 'current') {
+        const db = await manager.database.get();
+        const key = WebshopSettingsKeys.OrderFilterDetails;
+        const settings = db.transaction('settings', 'readwrite').objectStore('settings');
+        settings.delete(IDBKeyRange.bound([key], [key, []]));
+        if (cache === 'legacy') {
+            settings.delete(WebshopSettingsKeys.OrderFilterDetailsToken);
+        } else {
+            await store.putAll([hidden[0]]);
+        }
+    }
+
+    table.setCollapsedFilter({ $not: created });
+    const discount = { discountCodes: { code: { $in: ['winter'] } } };
+    table.baseFilter = { ...discount, status: { $eq: OrderStatus.Completed } };
+    expect(await table.objectFetcher.fetchCount(new CountFilteredRequest({ filter: table.filter }))).toBe(1);
+    expect(decodedIds().length).toBe(cache === 'current' ? 0 : 1);
+    expect(decodedIds()).toEqual(cache === 'current' ? [] : [completed.id]);
+
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(0);
+    expect(await table.fetchGroupCount({ status: { $eq: OrderStatus.Completed } }, new AbortController().signal)).toBe(1);
+    table.baseFilter = { $and: [{ status: { $in: [OrderStatus.Completed] } }, { $not: discount }] };
+    expect(await table.objectFetcher.fetchCount(new CountFilteredRequest({ filter: table.filter }))).toBe(0);
+    expect(decodedIds()).toEqual(cache === 'current' ? [] : [completed.id]);
+});
+
+it('keeps alternatives together when recovering legacy discount details', async () => {
+    const { manager, store, order, decodedIds } = useCollapsedOrdersTest();
+    const discounted = order(1, OrderStatus.Prepared);
+    discounted.data.discountCodes = [DiscountCode.create({ code: 'winter' })];
+    await store.putAll([discounted, order(2, OrderStatus.Completed), order(3, OrderStatus.Created)]);
+    const db = await manager.database.get();
+    db.transaction('settings', 'readwrite').objectStore('settings').delete(WebshopSettingsKeys.OrderFilterDetailsToken);
+    const filter: StamhoofdFilter = { $and: [
+        { $not: created },
+        { $or: [{ status: { $eq: OrderStatus.Completed } }, { discountCodes: { code: { $in: ['winter'] } } }] },
+    ] };
+    const matches = await store.getCandidateIds(filter, { allowGroupFilters: true });
+    expect(matches.ids).toEqual(new Set(['1', '2']));
+    expect(decodedIds().sort()).toEqual(['1', '2']);
+});
+
 const legacyLookups: { lookup: StamhoofdFilter; mixed: boolean }[] = [
     { lookup: { number: { $eq: 1 } }, mixed: false },
     { lookup: { number: { $eq: 1 } }, mixed: true },
