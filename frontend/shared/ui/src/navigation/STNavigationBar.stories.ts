@@ -50,7 +50,7 @@ export const WithButtons: Story = {
     }),
 };
 
-/** The default slot is shown below the bar once the view scrolls, e.g. for a search bar. */
+/** The default slot is shown below the bar once the view scrolls, e.g. for a search bar over the full width. */
 export const WithFooter: Story = {
     render: args => ({
         components: { STNavigationBar, STSearchBar },

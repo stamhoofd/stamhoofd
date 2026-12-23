@@ -570,21 +570,5 @@ onDeactivated(() => {
             }
         }
     }
-
-    // Other helper styles (need to revalidate). For legacy .input markup in the bar: remove once these bars use STInput (STA-1905).
-    .input {
-        width: 220px;
-        display: inline-block;
-        flex-shrink: 10000000;
-
-        @media (max-width: 500px) {
-            width: 100%;
-            min-width: 150px;
-        }
-    }
-
-    select.input {
-        width: auto;
-    }
 }
 </style>
