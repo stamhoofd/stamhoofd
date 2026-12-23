@@ -309,12 +309,13 @@ export function useTableSelection<Value extends TableListable>(
         const sort = getActionSort();
         // Grouped pages can overlap after a sync even when the row count looks complete.
         const getFilteredCount = () => props.tableObjectFetcher.totalFilteredCount;
-        const isPageCurrent = grouped.value ? props.tableObjectFetcher.firstPageVersionCheck : undefined;
+        const localSelection = fetcher.preserveExplicitSelection === 'local' && (customMarkedRows !== undefined || !markedRowsAreSelected.value);
         const canUseCache = !grouped.value && !selectedInGroup.value && getFilteredCount() === props.tableObjectFetcher.objects.length;
         const explicitGroupSelection = selectedInGroup.value && (customMarkedRowsSelected ?? markedRowsAreSelected.value);
+        const isPageCurrent = grouped.value || localSelection || explicitGroupSelection ? props.tableObjectFetcher.firstPageVersionCheck : undefined;
         const getLoadedRows = grouped.value || explicitGroupSelection ? () => props.tableObjectFetcher.objects : undefined;
         function invalidateQuery(membershipChanged: boolean) {
-            if (grouped.value || explicitGroupSelection) {
+            if (grouped.value || explicitGroupSelection || localSelection) {
                 props.tableObjectFetcher.reset(membershipChanged, true);
             }
         }

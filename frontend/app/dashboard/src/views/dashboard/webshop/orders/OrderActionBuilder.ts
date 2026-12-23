@@ -247,8 +247,9 @@ export class OrderActionBuilder {
                 groupIndex: 5,
                 needsSelection: true,
                 allowAutoSelectAll: false,
-                handler: async (orders: PrivateOrder[]) => {
-                    await this.deleteOrders(orders);
+                recheckAfterConfirmation: true,
+                handler: async (orders: PrivateOrder[], _fetched, stillSelected) => {
+                    await this.deleteOrders(orders, stillSelected);
                 },
             }),
         ];
@@ -583,7 +584,7 @@ export class OrderActionBuilder {
         }
     }
 
-    async deleteOrders(orders: PrivateOrder[]) {
+    async deleteOrders(orders: PrivateOrder[], stillSelected?: () => Promise<boolean>) {
         const confirmText = $t('%CJ');
         if (!await CenteredMessage.confirm({
             title: orders.length === 1
@@ -598,6 +599,9 @@ export class OrderActionBuilder {
             return;
         }
 
+        if (stillSelected && !await stillSelected()) {
+            return;
+        }
         await this.markAs(orders, OrderStatus.Deleted);
     }
 }

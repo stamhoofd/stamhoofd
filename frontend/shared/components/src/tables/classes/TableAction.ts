@@ -1,7 +1,7 @@
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { deepSet } from '@stamhoofd/common-encoding';
 
-import type { LimitedFilteredRequest } from '@stamhoofd/structures';
+import { LimitedFilteredRequest } from '@stamhoofd/structures';
 import type { FetchAllOptions, FetchLimitSettings, ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import { fetchAll } from '#tables/classes/ObjectFetcher.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -23,6 +23,8 @@ export interface TableActionSelection<T extends ObjectWithId> {
     getFilteredCount?: () => number | null;
     isPageCurrent?: () => Promise<boolean>;
     invalidateQuery?: (membershipChanged: boolean) => void;
+    /** A retry on a stale menu must not pick up a different set of rows. */
+    stale?: boolean;
 
     // Manually selected rows that are already in memory
     markedRows: Map<string, T>;
@@ -147,7 +149,8 @@ export class AsyncTableAction<T extends { id: string }> extends TableAction<T> {
 }
 
 export class InMemoryTableAction<T extends { id: string }> extends TableAction<T> {
-    handler: (item: T[], wereItemsFetched: boolean) => Promise<void> | void;
+    handler: (item: T[], wereItemsFetched: boolean, stillSelected?: () => Promise<boolean>) => Promise<void> | void;
+    private readonly recheckAfterConfirmation: boolean;
     fetchLimitSettings?: FetchLimitSettings;
 
     /**
@@ -156,8 +159,14 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
      */
     disableIfAll?: (item: T) => boolean;
 
-    constructor(settings: Partial<TableAction<T>> & { handler: (item: T[], wereItemsFetched: boolean) => Promise<void> | void; fetchLimitSettings?: FetchLimitSettings; disableIfAll?: (item: T) => boolean }) {
+    constructor(settings: Partial<TableAction<T>> & {
+        handler: InMemoryTableAction<T>['handler'];
+        recheckAfterConfirmation?: boolean;
+        fetchLimitSettings?: FetchLimitSettings;
+        disableIfAll?: (item: T) => boolean;
+    }) {
         super(settings);
+        this.recheckAfterConfirmation = settings.recheckAfterConfirmation ?? false;
         this.handler = settings.handler ?? (() => {
             throw new Error('No handler defined');
         });
@@ -316,8 +325,38 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         return { items: fetched, wereItemsFetched: true };
     }
 
+    private confirmationCheck(selection: TableActionSelection<T>, items: T[]) {
+        const ids = items.map(item => item.id);
+        return async () => {
+            if (selection.stale) {
+                return false;
+            }
+            let current = false;
+            try {
+                if (await selection.isPageCurrent?.()) {
+                    current = true;
+                    return true;
+                }
+
+                // A scan can replace an order without changing the count. Read one versioned
+                // page with room for an extra match so the check also catches additions.
+                const page = await selection.fetcher.fetch(new LimitedFilteredRequest({ ...selection.filter, limit: ids.length + 1 }));
+                const matches = new Set(page.results.map(item => item.id));
+                current = !page.next && matches.size === ids.length && ids.every(id => matches.has(id)) && !!await page.isCurrent?.();
+                return current;
+            } finally {
+                // A failed read cannot establish membership either. Never let a retry
+                // from this menu silently pick up a different set of orders.
+                if (!current) {
+                    selection.stale = true;
+                    selection.invalidateQuery?.(true);
+                }
+            }
+        };
+    }
+
     async handle(data: TableActionSelection<T>) {
-        if (this.needsSelection && !this.allowAutoSelectAll && data.markedRowsAreSelected === null && this.getRefreshSort(data)) {
+        if (data.stale || (this.needsSelection && !this.allowAutoSelectAll && data.markedRowsAreSelected === null && this.getRefreshSort(data))) {
             return;
         }
         const toast: Toast = new Toast($t('%jf'), 'spinner').setHide(null);
@@ -333,12 +372,25 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                         },
                     }))
                 : { items: [], wereItemsFetched: false };
-            if (this.needsSelection && !items.length && this.getRefreshSort(data)) {
+            const refreshSort = this.getRefreshSort(data);
+            const checkConfirmation = this.recheckAfterConfirmation && (data.fetcher.preserveExplicitSelection === 'local' || refreshSort);
+            if (this.needsSelection && !items.length && (checkConfirmation || refreshSort)) {
+                if (checkConfirmation) {
+                    data.stale = true;
+                    // Grouped reads already refresh the table when selected orders disappear.
+                    if (!refreshSort) {
+                        data.invalidateQuery?.(true);
+                    }
+                }
                 return;
             }
             toast.setProgress(1);
             toast.message = $t('%jg');
-            await this.handler(items, wereItemsFetched);
+            if (checkConfirmation) {
+                await this.handler(items, wereItemsFetched, this.confirmationCheck(data, items));
+            } else {
+                await this.handler(items, wereItemsFetched);
+            }
         } finally {
             clearTimeout(timer);
             toast.hide();

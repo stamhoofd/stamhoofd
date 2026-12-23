@@ -8,7 +8,7 @@ import { devices, expect } from '@playwright/test';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import type { User } from '@stamhoofd/models';
-import { OrderFactory, Organization, OrganizationFactory, Ticket, Token, UserFactory } from '@stamhoofd/models';
+import { Order, OrderFactory, Organization, OrganizationFactory, Ticket, Token, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     OrderStatus,
@@ -26,6 +26,8 @@ import XLSX from 'xlsx';
 import { WebshopOrderFlow } from '../flows/WebshopOrderFlow.js';
 import { DashboardPage, DashboardTab, TableHelper, waitForAnimationEnd, WorkerData } from '../helpers/index.js';
 import { WebshopOrdersView } from '../helpers/page/webshop/WebshopOrdersView.js';
+import { OrdersTable } from '../helpers/page/webshop/OrdersTable.js';
+import { TestOrders } from '../helpers/test-data/TestOrders.js';
 import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
 async function createWebshopOrganization(prefix: string): Promise<Organization> {
@@ -631,6 +633,48 @@ test.describe('Webshop order list @table-list-view', () => {
         await expect(rows).toHaveCount(2);
         await expect(anne).toContainText('Niet betaald');
         await expect(anne).toContainText(Formatter.price(30_0000));
+    });
+
+    test('keeps both orders when a second tab scans a ticket during deletion', async ({ page }) => {
+        const organization = await createWebshopOrganization('OrderDelete');
+        organization.privateMeta.featureFlags.push('table-list-view');
+        await organization.save();
+        const { webshop } = await TestWebshops.create({ organization, ticketType: WebshopTicketType.SingleTicket });
+        const [anne, bob] = await TestOrders.create(webshop, [
+            { number: 1, firstName: 'Anne', lastName: 'Janssens', tickets: [{}] },
+            { number: 2, firstName: 'Bob', lastName: 'Peeters', tickets: [{}] },
+        ]);
+        const second = await page.context().newPage();
+        await loginAs({ page: second, user: await createAdmin(organization) });
+        await openWebshopOrders(second, organization, webshop.meta.name);
+        await openWebshopOrders(page, organization, webshop.meta.name);
+        const table = new OrdersTable(page);
+        const rows = page.getByTestId('table-list').getByTestId('table-row');
+        await expect(rows).toHaveCount(2);
+        await table.addChoiceFilter('Ticket scanstatus', ['Niet gescand']);
+        await table.clickAction('Selecteer alles');
+        await table.clickAction('Verwijderen');
+        const dialog = page.getByTestId('centered-message');
+        await expect(dialog).toBeVisible();
+
+        const otherRows = second.getByTestId('table-list').getByTestId('table-row');
+        await otherRows.filter({ hasText: anne.name }).getByRole('checkbox').click();
+        await new TableHelper(second).clickActions(['Wijzig ticketstatus', 'Gescand']);
+        await expect.poll(async () => (await Ticket.getByID(anne.tickets[0].id))?.scannedAt ?? null).not.toBeNull();
+        const writes: string[] = [];
+        page.on('request', (request) => {
+            if (request.method() === 'PATCH' && request.url().includes('/webshop/' + webshop.id + '/orders')) {
+                writes.push(request.url());
+            }
+        });
+        await dialog.locator('label').filter({ hasText: 'Ja, ik begrijp het' }).click();
+        await dialog.getByRole('button', { name: 'Verwijderen', exact: true }).click();
+        await expect(dialog).toBeHidden();
+        await expect(rows).toHaveText([/Bob Peeters/]);
+        expect(writes).toEqual([]);
+        for (const { order } of [anne, bob]) {
+            expect((await Order.getByID(order.id))?.status).toBe(OrderStatus.Created);
+        }
     });
 
     test('exports all filtered orders after unchecking every grouped order but keeps status changes disabled', async ({ page }) => {
