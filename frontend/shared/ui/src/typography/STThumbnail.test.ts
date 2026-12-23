@@ -315,6 +315,41 @@ test('shows no count when it is null', () => {
     expect(container.querySelector('.st-count-badge')).toBeNull();
 });
 
+test('shows the progress as a ring in the bottom right corner, only at large size and above 0', () => {
+    const large = render(STThumbnail, { props: { icon: 'group', variant: 'gray', progress: 0.25, size: 'large' } });
+    const thumbnail = large.container.querySelector('.st-thumbnail')!.getBoundingClientRect();
+    const corner = large.container.querySelector('.progress')!;
+    const cornerRect = corner.getBoundingClientRect();
+    const background = 'rgb(254, 253, 252)';
+    large.container.style.setProperty('--color-background', background);
+
+    expect(corner.querySelector('.st-progress-ring')).not.toBeNull();
+    // The 16 px ring on a circle of 20 px, like the aside of the legacy avatars
+    expect(cornerRect.width).toBe(20);
+    expect(cornerRect.height).toBe(20);
+    expect(getComputedStyle(corner).backgroundColor).toBe(background);
+    expect(cornerRect.left + cornerRect.width / 2).toBeCloseTo(thumbnail.right, 0);
+    expect(cornerRect.top + cornerRect.height / 2).toBeCloseTo(thumbnail.bottom, 0);
+
+    large.container.style.setProperty('--block-width', '18px');
+    expect(corner.getBoundingClientRect().height).toBeCloseTo(cornerRect.height / 2, 0);
+
+    const medium = render(STThumbnail, { props: { icon: 'group', progress: 0.25 } });
+    expect(medium.container.querySelector('.st-progress-ring')).toBeNull();
+    const empty = render(STThumbnail, { props: { icon: 'group', progress: 0, size: 'large' } });
+    expect(empty.container.querySelector('.st-progress-ring')).toBeNull();
+});
+
+test.each([
+    ['badge', { badge: 'success' }],
+    ['count', { count: 3 }],
+])('shows the %s instead of the progress', (corner, props) => {
+    const { container } = render(STThumbnail, { props: { icon: 'group', progress: 0.25, size: 'large', ...props } });
+
+    expect(container.querySelector('.' + corner)).not.toBeNull();
+    expect(container.querySelector('.st-progress-ring')).toBeNull();
+});
+
 test('shows a contained image at 24 px with a margin in the color of its variant, like the legacy payment method logos', async () => {
     const { container } = render(STThumbnail, { props: { src: paymentLogo, fit: 'contain', variant: 'gray', size: 'large' } });
     const gray = 'rgb(1, 2, 3)';

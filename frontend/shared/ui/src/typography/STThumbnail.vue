@@ -37,12 +37,16 @@
                     :outlined="badgeSize !== 'medium' || badgeOutlined"
                 />
             </span>
+            <span v-else-if="progress" class="progress">
+                <STProgressRing :progress="progress" :radius="8" :stroke="3" :border-width="2" />
+            </span>
         </template>
     </span>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import STProgressRing from '../feedback/STProgressRing.vue';
 import type { IconVariant } from './IconVariant.ts';
 import STCountBadge from './STCountBadge.vue';
 import STIcon from './STIcon.vue';
@@ -85,6 +89,8 @@ const props = defineProps<{
     badgeOutlined?: boolean;
     /** Number in the bottom right corner, such as the quantity of an item. Replaces the badge icon. Only shown at large size. */
     count?: number | null;
+    /** Progress from 0 to 1, shown as a ring in the bottom right corner when there is no count or badge. Not shown for 0. Only shown at large size. */
+    progress?: number;
     /** Small (14 px, in filter pills), medium (20 px, in lists of values, the default, like the group avatars in the sidebar) or large (36 px, before the title of a list row like the legacy avatars). Inside an STThumbnailStack with a size, the size of the stack applies. */
     size?: ThumbnailSize;
     /** Medium is 24 px instead of 20 px on touch screens (`pointer: coarse`), for the rows of an STMenu, which are larger there too. No effect at the other sizes. */
@@ -411,7 +417,8 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     }
 
     > .badge,
-    > .count {
+    > .count,
+    > .progress {
         position: absolute;
         right: 0;
         bottom: 0;
@@ -447,12 +454,16 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         }
     }
 
-    // A ring in the background color around the count, like the aside of the legacy avatars
-    > .count {
+    // A circle in the background color behind the count or the progress, like the aside of the legacy avatars
+    > .count,
+    > .progress {
         display: flex;
-        padding: 2px;
         background: $color-background;
         border-radius: 40px;
+    }
+
+    > .count {
+        padding: 2px;
     }
 
     // In a stack, a fallback icon stands apart, and a square (image or initials) partly covers the square before it,

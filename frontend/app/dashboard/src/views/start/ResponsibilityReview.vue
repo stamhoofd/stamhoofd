@@ -1,12 +1,8 @@
 <template>
     <STListItem>
         <template #left>
-            <IconContainer :class="color" :icon="'group'">
-                <RegistrationGroupThumbnail v-if="group" :group="group" :variant="color" :badge="null" />
-                <template #aside>
-                    <ProgressIcon :icon="$icon" :count="count" :progress="progress" />
-                </template>
-            </IconContainer>
+            <RegistrationGroupThumbnail v-if="group" :group="group" :variant="color" :badge="badge" :count="visibleCount" :progress="progress" />
+            <STThumbnail v-else icon="group" :variant="color" :badge="badge?.icon" :badge-variant="badge?.variant" :count="visibleCount" :progress="progress" size="large" />
         </template>
         <h3 class="style-title-list">
             {{ name }}
@@ -39,11 +35,11 @@
 
 <script lang="ts" setup>
 import RegistrationGroupThumbnail from '@stamhoofd/components/thumbnails/RegistrationGroupThumbnail.vue';
-import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
-import ProgressIcon from '@stamhoofd/components/icons/ProgressIcon.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { useMemberActions } from '@stamhoofd/components/members/classes/MemberActionBuilder.ts';
 import type { Group, MemberResponsibility, PlatformMember } from '@stamhoofd/structures';
+import type { ThumbnailBadge } from '@stamhoofd/ui/typography/ThumbnailBadge.ts';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { computed } from 'vue';
 
 const props = defineProps<{
@@ -77,6 +73,11 @@ const $icon = computed<'help' | 'success' | 'error' | undefined>(() => {
 
     return undefined;
 });
+
+const badge = computed<ThumbnailBadge | null>(() => $icon.value ? { icon: $icon.value, variant: $icon.value === 'success' ? 'success' : undefined } : null);
+
+/** The badge goes before the count, and no members means no number. */
+const visibleCount = computed(() => badge.value ? undefined : (props.count || undefined));
 
 const $isOptional = computed(() => !props.responsibility.minimumMembers);
 
