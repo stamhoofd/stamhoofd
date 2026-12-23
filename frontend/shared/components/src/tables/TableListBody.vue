@@ -19,7 +19,7 @@
             >
                 <slot :row="row.value" />
             </STTableRow>
-            <STTableRowSkeleton v-else :style="{ height: estimate + 'px', boxSizing: 'border-box' }" />
+            <STTableRowSkeleton v-else :selectable="showSelection" :details="2" :style="{ height: estimate + 'px', boxSizing: 'border-box' }" />
         </template>
     </STList>
 </template>

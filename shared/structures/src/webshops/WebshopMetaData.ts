@@ -199,6 +199,26 @@ export class WebshopTimeSlot extends AutoEncoder {
         return Formatter.minutes(this.startTime) + ' - ' + Formatter.minutes(this.endTime);
     }
 
+    /**
+     * Returns a check that tells whether the day of a time slot is not enough to know which moment it is, given all time slots of the webshop.
+     * That is the case for every time slot as soon as one day has different hours, so all orders are shown the same way.
+     * Also true if the hours of a time slot differ from the ones on its day, e.g. because they were changed or removed after the order.
+     */
+    static needsTimeRange(
+        timeSlots: readonly WebshopTimeSlot[],
+    ): (timeSlot: WebshopTimeSlot) => boolean {
+        const timeByDay = new Map<string, string>();
+        for (const timeSlot of timeSlots) {
+            const day = Formatter.dateIso(timeSlot.date);
+            const time = timeByDay.get(day);
+            if (time !== undefined && time !== timeSlot.timeIndex) {
+                return () => true;
+            }
+            timeByDay.set(day, timeSlot.timeIndex);
+        }
+        return (timeSlot) => timeByDay.get(Formatter.dateIso(timeSlot.date)) !== timeSlot.timeIndex;
+    }
+
     clearStock() {
         this.usedOrders = 0;
         this.usedPersons = 0;

@@ -553,9 +553,9 @@ const configuredColumns = computed((): Column<PrivateOrderWithTickets, any>[] =>
 
 // Keep the table's column objects and their saved widths when the cached webshop is refreshed.
 const allColumns = configuredColumns.value;
-const listFields = shallowReactive(getOrderListFields(allColumns, preview.value.meta.checkoutMethods));
+const listFields = shallowReactive(getOrderListFields(allColumns, () => preview.value.meta.checkoutMethods));
 watch(configuredColumns, (columns) => {
-    listFields.splice(0, listFields.length, ...getOrderListFields(columns, preview.value.meta.checkoutMethods));
+    listFields.splice(0, listFields.length, ...getOrderListFields(columns, () => preview.value.meta.checkoutMethods));
 });
 
 function openOrder(order: PrivateOrder) {

@@ -1,12 +1,13 @@
-import { Address, BalanceItemWithPrivatePayments, CartItem, OrderData, OrderStatus, PrivateOrderWithTickets, Product, RecordSettings, RecordTextAnswer, RecordType, TranslatedString, WebshopTakeoutMethod, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, BalanceItemWithPrivatePayments, CartItem, OrderData, OrderStatus, PrivateOrderWithTickets, Product, RecordSettings, RecordTextAnswer, RecordType, TranslatedString, WebshopTakeoutMethod, WebshopTimeSlot, WebshopTimeSlots } from '@stamhoofd/structures';
 import STTableRowFooter from '@stamhoofd/ui/layout/STTableRowFooter.vue';
 import STTableRowTitle from '@stamhoofd/ui/layout/STTableRowTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
+import { nextTick, shallowRef } from 'vue';
 import { Column } from '#tables/classes/Column';
 import { getOrderListFields } from './getOrderListFields';
 import { getOrderRecordColumn } from './getOrderRecordColumn';
@@ -50,7 +51,7 @@ test.each([390, 834])('updates selected fields immediately at %i px', async (wid
         const product = Product.create({ name });
         return CartItem.create({ product, productPrice: product.prices[0], amount: 2 });
     });
-    order.data.timeSlot = WebshopTimeSlot.create({ date: new Date(2026, 11, 14) });
+    order.data.timeSlot = WebshopTimeSlot.create({ date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), startTime: 14 * 60, endTime: 16 * 60 });
     order.data.checkoutMethod = WebshopTakeoutMethod.create({ name: 'Sporthal', address: Address.create({}) });
     const columns = getOrderListFields([
         new Column({ name: 'name', getValue: () => 'Lotte' }),
@@ -63,7 +64,7 @@ test.each([390, 834])('updates selected fields immediately at %i px', async (wid
         'Niet betaald', '2x Pasta\n2x Soep\n2x IJs\n+ 2 andere artikels', order.data.comments,
     ]);
     expect(wrapper.findAllComponents(STTag).map(tag => tag.props('label'))).toEqual([
-        'Nieuw', order.data.timeSlot.toString(), order.data.checkoutMethod.typeName + ' · Sporthal', 'Kleur: Blauw',
+        'Nieuw', Formatter.dateWithDayShort(order.data.timeSlot.date) + ', 14-16u', order.data.checkoutMethod.typeName + ' · Sporthal', 'Kleur: Blauw',
     ]);
     await wrapper.setProps({ columns: [] });
     expect(wrapper.text()).toBe('Lotte');
@@ -71,6 +72,34 @@ test.each([390, 834])('updates selected fields immediately at %i px', async (wid
     await wrapper.setProps({ columns: columns.filter(field => field.id === 'comments') });
     expect(wrapper.getComponent(STSecondaryText).props()).toMatchObject({ icon: 'feedback-line', label: order.data.comments });
     expect(wrapper.getComponent(STTableRowTitle).text()).toBe('Lotte');
+});
+
+test('shows a short date that fits on a phone, with the hours only while a day has more than one time range', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-24T12:00:00Z') });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
+    await page.viewport(390, 800);
+    const slot = (date: string, startTime: number, endTime: number) => WebshopTimeSlot.create({ date: new Date(date), startTime, endTime });
+    const morning = slot('2027-02-24T11:00:00Z', 10 * 60 + 30, 12 * 60 + 30);
+    const afternoon = slot('2027-02-24T11:00:00Z', 14 * 60, 16 * 60);
+    const nextDay = slot('2027-02-25T11:00:00Z', 14 * 60, 16 * 60);
+    const methods = (...slots: WebshopTimeSlot[]) => slots.map(timeSlot => WebshopTakeoutMethod.create({ address: Address.create({}), timeSlots: WebshopTimeSlots.create({ timeSlots: [timeSlot] }) }));
+    const checkoutMethods = shallowRef(methods(morning, afternoon));
+    const order = createOrder(460000);
+    order.data.timeSlot = morning;
+    order.validAt = new Date('2026-12-10T11:00:00Z');
+    const orderedAt = new Column<PrivateOrderWithTickets, Date>({ id: 'validAt', icon: 'calendar', name: 'Besteld op', getValue: () => order.validAt!, format: date => Formatter.dateWithDay(date) });
+    const wrapper = mount(OrderListRow, { attachTo: document.body, props: { order, columns: getOrderListFields([orderedAt], () => checkoutMethods.value) } });
+    const labels = () => wrapper.findAllComponents(STTag).map(tag => tag.props('label'));
+    expect(labels()).toEqual(['wo 24 feb, 10:30 - 12:30', 'do 10 dec']);
+    for (const tag of wrapper.findAllComponents(STTag)) {
+        const text = tag.get('.text').element;
+        expect(text.scrollWidth).toBe(text.clientWidth);
+    }
+    checkoutMethods.value = methods(morning, nextDay);
+    await nextTick();
+    expect(labels()).toEqual(['wo 24 feb', 'do 10 dec']);
 });
 
 test('omits empty details and the fallback date of the table column', () => {

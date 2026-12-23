@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { CustomerFieldRequirement } from './CustomerFieldRequirement.js';
 import { CustomerSettings } from './CustomerSettings.js';
 import { Version } from '../Version.js';
-import { CheckoutMethodPrice, WebshopMetaData, WebshopOrderMode } from './WebshopMetaData.js';
+import {
+    CheckoutMethodPrice,
+    WebshopMetaData,
+    WebshopOrderMode,
+    WebshopTimeSlot,
+} from './WebshopMetaData.js';
 
 const { Required, Optional, Disabled } = CustomerFieldRequirement;
 
@@ -351,5 +356,46 @@ describe('CheckoutMethodPrice.hasReducedPrice', () => {
             CheckoutMethodPrice.create({ price: 5_0000, minimumPrice: null, discountPrice: 0 })
                 .hasReducedPrice,
         ).toBe(false);
+    });
+});
+
+describe('WebshopTimeSlot.needsTimeRange', () => {
+    // 23:30 UTC is already the next day in Brussels
+    const slot = (date: string, start: number, end: number) =>
+        WebshopTimeSlot.create({ date: new Date(date), startTime: start * 60, endTime: end * 60 });
+    const saturday = slot('2027-02-12T23:30:00Z', 10, 12);
+    const sunday = slot('2027-02-14T11:00:00Z', 14, 16);
+
+    it('is not needed if every day has one time range', () => {
+        expect(WebshopTimeSlot.needsTimeRange([saturday, sunday])(saturday)).toBe(false);
+        expect(WebshopTimeSlot.needsTimeRange([saturday, sunday])(sunday)).toBe(false);
+    });
+
+    it('is not needed if two methods use the same hours on the same day', () => {
+        expect(
+            WebshopTimeSlot.needsTimeRange([saturday, slot('2027-02-13T11:00:00Z', 10, 12)])(
+                saturday,
+            ),
+        ).toBe(false);
+    });
+
+    it('is needed for all days once one day has different hours', () => {
+        const timeSlots = [saturday, slot('2027-02-13T11:00:00Z', 14, 16), sunday];
+        expect(WebshopTimeSlot.needsTimeRange(timeSlots)(saturday)).toBe(true);
+        expect(WebshopTimeSlot.needsTimeRange(timeSlots)(sunday)).toBe(true);
+    });
+
+    it('is needed if the hours or the day are not configured', () => {
+        expect(
+            WebshopTimeSlot.needsTimeRange([saturday, sunday])(
+                slot('2027-02-14T11:00:00Z', 14, 17),
+            ),
+        ).toBe(true);
+        expect(
+            WebshopTimeSlot.needsTimeRange([saturday, sunday])(
+                slot('2027-02-15T11:00:00Z', 14, 16),
+            ),
+        ).toBe(true);
+        expect(WebshopTimeSlot.needsTimeRange([])(saturday)).toBe(true);
     });
 });

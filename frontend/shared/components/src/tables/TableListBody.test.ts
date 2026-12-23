@@ -86,6 +86,7 @@ test('reuses a bounded window and requests the destination when jumping to unloa
     const { viewport, list, items, rows, setVisible, fetcher, find } = await mountList(20);
     const initial = rows();
     expect(initial.length).toBeLessThan(15);
+    const left = initial[0]!.querySelector('.content')!.getBoundingClientRect().left;
     viewport.scrollTop = 1050;
     await expect.poll(() => find('10')).toBeDefined();
     expect(rows().some(row => initial.includes(row))).toBe(true);
@@ -94,7 +95,7 @@ test('reuses a bounded window and requests the destination when jumping to unloa
     expect(setVisible.mock.calls.at(-1)![0]).toBeGreaterThan(9985);
     expect(list.getAttribute('aria-busy')).toBe('true');
     expect(rows()).toHaveLength(0);
-    expect(list.querySelector('.st-table-row-skeleton')).not.toBeNull();
+    expect(list.querySelector('.st-table-row-skeleton .content')!.getBoundingClientRect().left).toBe(left);
     fetcher.objects = items;
     await expect.poll(() => find('9999')?.getBoundingClientRect().bottom).toBe(viewport.getBoundingClientRect().bottom);
     expect(list.getAttribute('aria-busy')).toBe('false');
