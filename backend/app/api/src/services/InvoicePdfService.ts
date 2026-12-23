@@ -18,6 +18,7 @@ import {
     PaymentMethodHelper,
     PaymentStatus,
 } from '@stamhoofd/structures';
+import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import fs from 'fs/promises';
 import { v4 as uuidv4 } from 'uuid';
@@ -97,10 +98,10 @@ export class InvoicePdfService {
             }
         }
 
-        const trimmedVATNumber = company?.VATNumber?.replace(/\D+/g, '').replace(/^\d{0,2}/, '');
+        // A Belgian VAT number contains the company number. In other countries they differ (e.g. KVK in the Netherlands)
         const showCompanyNumber =
             !!company?.companyNumber &&
-            (!company?.VATNumber || company.companyNumber.replace(/\D+/g, '') !== trimmedVATNumber);
+            (!company.VATNumber || company.address?.country !== Country.Belgium);
 
         const showDueDate = !!invoice.number && totalPrice >= 0 && !invoice.isReceipt;
         const hasRoundingAmount = invoice.payableRoundingAmount !== 0;
@@ -186,7 +187,10 @@ export class InvoicePdfService {
                           )
                         : null,
                     companyNumber: company?.companyNumber ?? '',
-                    VATNumber: company?.VATNumber ?? '',
+                    VATNumber:
+                        showCompanyNumber && company.VATNumber
+                            ? $t('%1JE') + ': ' + company.VATNumber
+                            : (company?.VATNumber ?? ''),
                 },
             },
 

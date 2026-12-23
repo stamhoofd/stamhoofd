@@ -178,7 +178,7 @@ export async function createInvoicesFor(
             .limit(maxPaymentsPerPayer)
             .fetch();
 
-        // Group by VATNumber, company number or company name
+        // Group by VATNumber or company number, and keep deductions apart from real payments
         for (const payment of payments) {
             const blob = {
                 // Grouping by payingOrganizationId avoid privacy issues and data leaks
@@ -188,6 +188,7 @@ export async function createInvoicesFor(
                         payment.customer?.company?.companyNumber ??
                         '',
                 ),
+                isAccountDeduction: payment.method === PaymentMethod.AccountDeductions,
                 // Name and adress is ignored, because subject to changes
             };
             const id = JSON.stringify(blob);

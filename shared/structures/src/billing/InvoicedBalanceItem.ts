@@ -9,7 +9,7 @@ import {
     StringDecoder,
 } from '@stamhoofd/common-encoding';
 import { SimpleError } from '@stamhoofd/common-errors';
-import { Sorter, STMath } from '@stamhoofd/utility';
+import { Formatter, Sorter, STMath } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import type { BalanceItem } from '../BalanceItem.js';
 import {
@@ -53,6 +53,9 @@ export class InvoicedBalanceItem extends AutoEncoder {
     })
     relations: Map<BalanceItemRelationType, BalanceItemRelation> = new Map();
 
+    /**
+     * Only used to order the lines. Falls back to the creation date of a balance item without a start date.
+     */
     @field({ decoder: DateDecoder, nullable: true, version: 420 })
     startDate: Date | null = null;
 
@@ -162,7 +165,7 @@ export class InvoicedBalanceItem extends AutoEncoder {
         item.type = balanceItem.type;
         item.balanceItemId = balanceItem.id;
         item.relations = new Map(balanceItem.relations);
-        item.startDate = balanceItem.startDate;
+        item.startDate = balanceItem.startDate ?? balanceItem.createdAt;
         item.endDate = balanceItem.endDate;
         if (balanceItem.relations.size > 0 && !balanceItem.description) {
             item.name = balanceItem.itemTitle;
@@ -242,20 +245,28 @@ export class InvoicedBalanceItem extends AutoEncoder {
 
     /**
      * Orders invoice lines: items with a start date first (oldest first), then items without one.
-     * Within the same date, the highest price comes first.
+     * Within the same day, lines are ordered by type, so e.g. the service fees and transaction fees
+     * of every day are listed in the same order. After that, the highest price comes first.
      */
     static sort<
         T extends {
             startDate: Date | null;
+            type: BalanceItemType;
             totalWithoutVAT: number;
             name: string;
             description: string;
         },
     >(items: T[]): T[] {
+        // Compare days instead of times: Stripe fees start at midnight UTC, other fees at local midnight
+        const days = new Map(
+            items.map((item) => [item, item.startDate ? Formatter.dateIso(item.startDate) : '']),
+        );
+
         return items.sort((a, b) => {
             if (a.startDate && b.startDate) {
                 return Sorter.stack(
-                    Sorter.byDateValue(b.startDate, a.startDate),
+                    Sorter.byStringValue(days.get(a)!, days.get(b)!),
+                    Sorter.byStringValue(a.type, b.type),
                     Sorter.byNumberValue(a.totalWithoutVAT, b.totalWithoutVAT),
                     Sorter.byStringValue(a.name || a.description, b.name || b.description),
                 );

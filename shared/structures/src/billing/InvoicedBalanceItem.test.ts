@@ -371,6 +371,21 @@ describe('InvoicedBalanceItem', () => {
             expect(invoicedItem.startDate).toEqual(new Date('2025-09-01T00:00:00.000Z'));
             expect(invoicedItem.endDate).toEqual(new Date('2026-08-31T00:00:00.000Z'));
         });
+
+        test('falls back to the creation date without a start date', () => {
+            const createdAt = new Date('2026-11-05T10:00:00.000Z');
+            const balanceItem = BalanceItem.create({
+                name: 'Manual item',
+                unitPrice: 5_00_00,
+                amount: 1,
+                VATPercentage: 21,
+                createdAt,
+            });
+
+            const invoicedItem = InvoicedBalanceItem.createFor(balanceItem, 5_00_00);
+
+            expect(invoicedItem.startDate).toEqual(createdAt);
+        });
     });
 
     describe('sort', () => {
@@ -398,6 +413,34 @@ describe('InvoicedBalanceItem', () => {
                 'new cheap',
                 'undated expensive',
                 'undated cheap',
+            ]);
+        });
+
+        test('items of the same day are ordered by type before price', () => {
+            const fee = (name: string, type: BalanceItemType, price: number, startDate: string) => {
+                const fee = item(name, price, new Date(startDate));
+                fee.type = type;
+                return fee;
+            };
+            const { ServiceFee, TransferFee } = BalanceItemType;
+
+            // Stripe fees start at midnight UTC, other fees at midnight in Brussels
+            const items = [
+                fee('transfer 2', TransferFee, 9_00, '2026-12-02T00:00:00Z'),
+                fee('service 2', ServiceFee, 1_00, '2026-12-02T00:00:00Z'),
+                fee('manual service 2', ServiceFee, 5_00, '2026-12-01T23:00:00Z'),
+                fee('manual transfer 1', TransferFee, 3_00, '2026-11-30T23:00:00Z'),
+                fee('service 1', ServiceFee, 8_00, '2026-12-01T00:00:00Z'),
+                fee('transfer 1', TransferFee, 2_00, '2026-12-01T00:00:00Z'),
+            ];
+
+            expect(InvoicedBalanceItem.sort(items).map((i) => i.name)).toEqual([
+                'service 1',
+                'manual transfer 1',
+                'transfer 1',
+                'manual service 2',
+                'service 2',
+                'transfer 2',
             ]);
         });
 
