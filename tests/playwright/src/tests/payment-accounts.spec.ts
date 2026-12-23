@@ -60,7 +60,7 @@ test.describe('Payment accounts', () => {
                 + organization.uri
                 + '/start/betaal-accounts',
         );
-        await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Betaalaccounts' }).first()).toBeVisible();
     }
 
     async function openWebshopPaymentMethods(page: Page, webshopName: string) {
@@ -382,7 +382,7 @@ test.describe('Payment accounts', () => {
 
         const activate = page.locator('label').filter({ has: page.getByRole('heading', { name: 'Bancontact', exact: true }) }).getByRole('button', { name: 'Activeren' });
         await activate.click();
-        await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Betaalaccounts' }).first()).toBeVisible();
 
         await stripeMocker.createStripeAccount(organization.id);
         await page.locator('[data-testid="close-button"]:visible').last().click();
