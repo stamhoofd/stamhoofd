@@ -77,7 +77,6 @@ import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
-import useIsStamhoofd from '../../../../composables/useIsStamhoofd';
 import PaymentAccountIssueListItem from './PaymentAccountIssueListItem.vue';
 import PaymentAccountListItem from './PaymentAccountListItem.vue';
 import { useIsPhoneWidth } from './useIsPhoneWidth';
@@ -102,7 +101,6 @@ const payoutDocs = 'hoe-ontvang-ik-het-geld-op-mijn-rekening';
 
 const isPhoneWidth = useIsPhoneWidth();
 const isTouch = useCoarsePointer();
-const isStamhoofd = useIsStamhoofd();
 
 // The dashboard moves to the menu when there is less room on a phone, or when the button to complete data is more important.
 // The dashboard of a rejected account stays visible, because it is the only next step.
@@ -266,18 +264,16 @@ function showMenu(event: MouseEvent) {
                     })]
                 : []),
         ],
-        props.account.canDelete || isStamhoofd.value
-            ? [
-                    new ContextMenuItem({
-                        name: $t('%Kk'),
-                        icon: 'trash',
-                        destructive: true,
-                        action: () => {
-                            emit('delete');
-                        },
-                    }),
-                ]
-            : [],
+        [
+            new ContextMenuItem({
+                name: $t('%Kk'),
+                icon: 'trash',
+                destructive: true,
+                action: () => {
+                    emit('delete');
+                },
+            }),
+        ],
     ].filter(items => items.length > 0));
     menu.show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }

@@ -225,6 +225,15 @@ test.describe('Payment accounts', () => {
         expect((await StripeAccount.getByID(deleted.id))!.status).toBe('deleted');
     });
 
+    test('Explains why an active Stripe account can not be deleted', async ({ page }) => {
+        await stripeMocker.createStripeAccount(organization.id);
+        await openPaymentAccounts(page);
+
+        await page.getByTestId('stripe-account').getByRole('button', { name: 'Opties' }).click();
+        await page.getByTestId('context-menu-item').filter({ hasText: 'Verwijder' }).click();
+        await expect(page.getByTestId('centered-message')).toContainText('Je kan een actief Stripe-account niet zelf verwijderen');
+    });
+
     test('A rejected Stripe account does not ask to complete data', async ({ page }) => {
         const account = await stripeMocker.createStripeAccount(organization.id);
         stripeMocker.accountChanges.set(account.accountId, {
