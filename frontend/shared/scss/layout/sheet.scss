@@ -143,10 +143,11 @@
 
         --color-current-background: #{$color-background};
         --color-current-background-shade: #{$color-background-shade};
+        @include raised-surface;
 
         border-radius: $border-radius-modals;
-        border: $border-width-thin solid $color-border;
-        @extend %style-overlay-shadow;
+        @include menu-border;
+        @extend %style-overlay-shadow-with-border;
 
         position: absolute;
 

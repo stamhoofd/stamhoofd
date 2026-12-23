@@ -160,13 +160,13 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
 @use '@stamhoofd/scss/base/variables' as *;
 
 // The tone of the primary light and dark colors in the hue of the color prop, like the v-color directive of the legacy avatars.
-// In dark mode the lightness is inverted, like changeHueInvert in @stamhoofd/scss.
-@function tone($original) {
+// In dark mode the lightness is inverted, like changeHueInvert in @stamhoofd/scss. The square ($raised) is lighter on a raised surface.
+@function tone($original, $raised: 0%) {
     $lightness: color.lightness($original);
     @return hsl(
         var(--st-thumbnail-hue),
         calc(var(--color-saturation-factor, 1) * var(--st-thumbnail-saturation-factor) * #{color.saturation($original)}),
-        calc(#{$lightness} + var(--is-dark-mode, 0) * (108% - 2 * #{$lightness}))
+        calc(#{$lightness} + var(--is-dark-mode, 0) * (108% - 2 * #{$lightness} + #{$raised}))
     );
 }
 
@@ -206,7 +206,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     }
 
     &[data-colored] {
-        --st-thumbnail-background: #{tone($color-primary-light-original)};
+        --st-thumbnail-background: #{tone($color-primary-light-original, var(--dark-raised-lightness, 0%))};
         --st-thumbnail-foreground: #{tone($color-primary-dark-original)};
     }
 

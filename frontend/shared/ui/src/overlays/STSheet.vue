@@ -246,8 +246,9 @@ function dismiss(event: MouseEvent) {
     transform: translateY(min(0px, var(--sheet-viewport-height) - var(--sheet-top) - 12px - 100%));
     overscroll-behavior: contain;
     background: $color-background;
+    @include raised-surface;
     color: $color-dark;
-    border: 1px solid $color-border;
+    @include menu-border;
     border-radius: 16px;
     box-shadow: 0 16px 25px rgba(0, 0, 0, 0.15);
 
@@ -326,6 +327,10 @@ function dismiss(event: MouseEvent) {
 
         &::backdrop {
             background: rgba(0, 0, 0, 0.25);
+
+            @include when-dark {
+                background: rgba(0, 0, 0, 0.5);
+            }
         }
     }
 }
