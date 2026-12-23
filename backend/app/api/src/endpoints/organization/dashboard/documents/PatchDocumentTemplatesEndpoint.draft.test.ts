@@ -14,15 +14,18 @@ import {
 } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
 import {
+    Address,
     DocumentStatus,
     DocumentTemplatePrivate,
     Permissions,
+    RecordAddressAnswer,
     RecordCategory,
     RecordSettings,
     RecordTextAnswer,
     RecordType,
 } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
+import { Country } from '@stamhoofd/types/Country';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import { SessionService } from '../../../../services/SessionService.js';
@@ -131,8 +134,27 @@ describe('Endpoint.PatchDocumentTemplatesEndpoint.draft', () => {
      * dashboard refuses to download incomplete certificates, so the drafts could not be checked.
      */
     test('An empty company number does not make the certificates of a new draft incomplete', async () => {
+        // Up to 2025 the template cannot be saved without company number, see FiscalOrganiser.isCompanyNumberRequired
+        template.year = 2026;
         setTemplateAnswer('organization.companyName', 'Scouts', { required: true });
         setTemplateAnswer('organization.companyNumber', '', { required: true });
+        // Without a company number, Belcotax needs the full address of the organiser instead
+        template.settings.fieldAnswers.set(
+            'organization.companyAddress',
+            RecordAddressAnswer.create({
+                settings: RecordSettings.create({
+                    id: 'organization.companyAddress',
+                    type: RecordType.Address,
+                }),
+                address: Address.create({
+                    street: 'Kerkstraat',
+                    number: '1',
+                    postalCode: '9000',
+                    city: 'Gent',
+                    country: Country.Belgium,
+                }),
+            }),
+        );
 
         const created = await createTemplate();
 

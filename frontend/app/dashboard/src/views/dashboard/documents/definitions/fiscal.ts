@@ -1,4 +1,5 @@
-import { DocumentTemplateDefinition, PropertyFilter, RecordCategory, RecordChoice, RecordSettings, RecordType, RecordWarning, RecordWarningType, ResolutionFit, ResolutionRequest, TranslatedString } from '@stamhoofd/structures';
+import { DocumentTemplateDefinition, FiscalOrganiserField, PropertyFilter, RecordCategory, RecordChoice, RecordSettings, RecordType, RecordWarning, RecordWarningType, ResolutionFit, ResolutionRequest, TranslatedString } from '@stamhoofd/structures';
+import { FiscalDocumentYearHelper } from '@stamhoofd/utility';
 
 export const fiscal = DocumentTemplateDefinition.create({
     type: 'fiscal',
@@ -17,6 +18,13 @@ export const fiscal = DocumentTemplateDefinition.create({
                     name: TranslatedString.create($t('%1Os')),
                     required: true,
                     type: RecordType.Text,
+                }),
+                RecordSettings.create({
+                    id: FiscalOrganiserField.DeFactoAssociation,
+                    name: TranslatedString.create($t('%1CH')),
+                    required: false,
+                    type: RecordType.Checkbox,
+                    description: TranslatedString.create($t('%gI')),
                 }),
                 RecordSettings.create({
                     id: 'organization.companyNumber',
@@ -285,3 +293,62 @@ export const fiscal = DocumentTemplateDefinition.create({
     ],
     xmlExportDescription: $t('%yA'),
 });
+
+/**
+ * From income year 2026 onwards there is no XML export: the contact person for Belcotax is asked together with the
+ * organiser when the certificates are set up, so no problem only shows up when they are sent. The company number is
+ * optional from then on, see FiscalOrganiser.isCompanyNumberRequired.
+ *
+ * The contact fields are not required in the definition, because a missing contact person must not make the
+ * certificates incomplete for members. The editor asks them as required and the API refuses to publish without them.
+ */
+export function getFiscalDefinition(year: number): DocumentTemplateDefinition {
+    if (new FiscalDocumentYearHelper().isXmlExportSupported(year)) {
+        return fiscal;
+    }
+
+    const definition = fiscal.clone();
+    // The reference number (refertenummer) for associations without company number no longer exists
+    const companyNumber = definition.fieldCategories.flatMap(c => c.getAllRecords()).find(r => r.id === FiscalOrganiserField.CompanyNumber);
+    if (companyNumber) {
+        companyNumber.name = TranslatedString.create($t('%wa'));
+        companyNumber.description = TranslatedString.create($t('Heeft de organisator geen ondernemingsnummer, dan is het volledige adres verplicht.'));
+    }
+    definition.fieldCategories.splice(1, 0, RecordCategory.create({
+        id: 'contact',
+        name: TranslatedString.create($t('Contactpersoon voor Belcotax')),
+        description: TranslatedString.create($t('Bij vragen over de fiscale attesten neemt de FOD Financiën contact op met deze persoon.')),
+        records: fiscalContactRecords(),
+    }));
+    definition.exportFieldCategories = definition.exportFieldCategories.filter(c => c.id !== 'additional-belcotax');
+    return definition;
+}
+
+/**
+ * The contact fields the editor asks as required, see getFiscalDefinition
+ */
+export const fiscalRequiredContactFields: string[] = [FiscalOrganiserField.ContactName, FiscalOrganiserField.Email];
+
+function fiscalContactRecords() {
+    return [
+        RecordSettings.create({
+            id: FiscalOrganiserField.ContactName,
+            name: TranslatedString.create($t('%y6')),
+            required: false,
+            type: RecordType.Text,
+        }),
+        RecordSettings.create({
+            id: FiscalOrganiserField.Email,
+            name: TranslatedString.create($t('%1FK')),
+            required: false,
+            type: RecordType.Email,
+            description: TranslatedString.create($t('%y7')),
+        }),
+        RecordSettings.create({
+            id: FiscalOrganiserField.Phone,
+            name: TranslatedString.create($t('%wD')),
+            required: false,
+            type: RecordType.Phone,
+        }),
+    ];
+}
