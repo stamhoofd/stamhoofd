@@ -85,7 +85,7 @@ const postalCode = ref('');
 const country = ref<Country>(getDefaultCountry());
 
 const hasFocus = ref(false);
-/** The user is typing in one of the fields, so they can contain something that is not valid yet. */
+/** The fields can contain something that is not valid yet, so it is not in the model. */
 let isTyping = false;
 
 if (props.validator) {
@@ -100,7 +100,7 @@ if (model.value) {
 }
 
 watch(model, (val) => {
-    if (isTyping) {
+    if (hasFocus.value && isTyping) {
         // don't change while typing
         return;
     }
@@ -117,6 +117,7 @@ watch(model, (val) => {
     city.value = val.city;
     postalCode.value = val.postalCode;
     country.value = val.country;
+    isTyping = false;
 }, { deep: true });
 
 watch(() => props.required, () => {
@@ -141,7 +142,6 @@ function updateValues(val: Address | null) {
 
 function onBlur() {
     hasFocus.value = false;
-    isTyping = false;
 
     // Sometimes the blur happens without a onChange event, so we always need to update the address after a blur
     // it will only make the errors visible if hasFocus is still false after 200ms
@@ -160,6 +160,9 @@ async function isValid(isFinal: boolean, silent = false): Promise<boolean> {
 
         if (model.value !== null) {
             model.value = null;
+        }
+        if (!hasFocus.value) {
+            isTyping = false;
         }
         return true;
     }
@@ -219,6 +222,9 @@ async function isValid(isFinal: boolean, silent = false): Promise<boolean> {
             }
         }
 
+        if (!hasFocus.value) {
+            isTyping = false;
+        }
         if (!silent) {
             errorBox.value = null;
             pendingErrorBox.value = null;

@@ -168,6 +168,32 @@ test('does not overwrite the field being edited when the model changes', async (
     expect(streetInput.value).toBe('Draftstraat 3');
 });
 
+test('does not overwrite an incomplete address when the model changes while the user is in the next field', async () => {
+    const result = renderAddressInput({
+        modelValue: createAddress(),
+    });
+    await replaceInputValue(getInput('street-address'), 'Nieuwstraat');
+    await userEvent.click(getInput('postal-code'));
+
+    await result.rerender({ modelValue: createAddress({ street: 'Extern', number: '99' }) });
+    expect(getInput('street-address').value).toBe('Nieuwstraat');
+});
+
+test('takes over the next external model change after an incomplete address was replaced', async () => {
+    const result = renderAddressInput({
+        modelValue: createAddress(),
+    });
+    const streetInput = getInput('street-address');
+    await replaceInputValue(streetInput, 'Nieuwstraat');
+    streetInput.blur();
+    await result.rerender({ modelValue: createAddress({ street: 'Extern', number: '99' }) });
+    expect(streetInput.value).toBe('Extern 99');
+
+    await userEvent.click(streetInput);
+    await result.rerender({ modelValue: createAddress({ street: 'Laatste', number: '1' }) });
+    expect(streetInput.value).toBe('Laatste 1');
+});
+
 test('takes over an external model change while the user is in a field without typing', async () => {
     const result = renderAddressInput({
         modelValue: createAddress(),
