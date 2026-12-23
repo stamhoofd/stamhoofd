@@ -8,7 +8,7 @@
             </template>
         </p>
 
-        <STMessageBox>
+        <STMessageBox class="preparation">
             <template v-if="!isNative">
                 {{ $t('Stripe opent in een nieuw tabblad.') }}
             </template>
@@ -140,3 +140,9 @@ async function create() {
     }
 }
 </script>
+
+<style scoped>
+.preparation {
+    margin-bottom: 15px;
+}
+</style>
