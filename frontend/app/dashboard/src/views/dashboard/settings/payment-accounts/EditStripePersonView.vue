@@ -21,7 +21,7 @@
         <BirthDayInput :model-value="patched.birthDay" :title="$t('%17w')" :required="true" :validator="errors.validator" @update:model-value="addPatch({ birthDay: $event })" />
         <STSplitInputs>
             <EmailInput :model-value="patched.email" :title="$t('%1FK')" nullable :validator="errors.validator" @update:model-value="addPatch({ email: $event })" />
-            <PhoneInput :model-value="patched.phone" :title="$t('%wD')" :required="requirements.needsPhone" nullable :validator="errors.validator" @update:model-value="addPatch({ phone: $event })" />
+            <PhoneInput :model-value="patched.phone" :title="$t('%wD')" :placeholder="requirements.needsPhone ? $t('%R') : $t('%14p')" :required="requirements.needsPhone" nullable :validator="errors.validator" @update:model-value="addPatch({ phone: $event })" />
         </STSplitInputs>
         <AddressInput :model-value="patched.address" :title="$t('Thuisadres')" nullable :validator="errors.validator" @update:model-value="addPatch({ address: $event })" />
         <STMessageBox v-if="hasOrganizationAddress" variant="warning" data-testid="organization-address-warning">
