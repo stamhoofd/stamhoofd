@@ -13,6 +13,7 @@ import { PatchStripeAccountBody } from '@stamhoofd/structures/endpoints/PatchStr
 import { StripeBalanceResponse } from '@stamhoofd/structures/endpoints/StripeBalanceResponse.js';
 import type { Ref } from 'vue';
 import { ref } from 'vue';
+import { saveStripeVisit } from './stripeVisitStorage';
 
 class StripeUrlResponse extends AutoEncoder {
     @field({ decoder: StringDecoder })
@@ -25,9 +26,9 @@ const balanceInterval = 15 * 60 * 1000;
 /**
  * The Stripe accounts of the organization and the requests to manage them.
  *
- * @param getReturnUrl The page to return to from Stripe
+ * @param getReturnUrl The page to return to from Stripe. With an account when its form was closed or completed.
  */
-export function useStripeAccounts(getReturnUrl: () => string) {
+export function useStripeAccounts(getReturnUrl: (accountId?: string) => string) {
     const context = useContext();
     const owner = useRequestOwner();
 
@@ -57,6 +58,15 @@ export function useStripeAccounts(getReturnUrl: () => string) {
             console.error(e);
             return null;
         }
+    }
+
+    /** Load one account again, without showing that the list is loading. */
+    async function reload(id: string): Promise<StripeAccount | null> {
+        const refreshed = await refreshAccount(id);
+        if (refreshed) {
+            accounts.value.find(a => a.id === id)?.deepSet(refreshed);
+        }
+        return refreshed;
     }
 
     /** The answers of a load that is still running don't contain the account that is being created. */
@@ -153,7 +163,7 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         return AppManager.shared.isNative ? null : window.open('about:blank');
     }
 
-    async function openUrl(path: string, body: Record<string, string>, tab: Window | null) {
+    async function requestUrl(path: string, body: Record<string, string>) {
         const response = await context.value.authenticatedServer.request({
             method: 'POST',
             body,
@@ -161,13 +171,26 @@ export function useStripeAccounts(getReturnUrl: () => string) {
             decoder: StripeUrlResponse as Decoder<StripeUrlResponse>,
             owner,
         });
+        return response.data.url;
+    }
 
+    function openUrl(url: string, tab: Window | null) {
         if (tab) {
-            tab.location = response.data.url;
+            tab.location = url;
             tab.focus();
         } else {
-            window.location.href = response.data.url;
+            window.location.href = url;
         }
+    }
+
+    /** A link to the form of Stripe that can be used once. */
+    async function requestFormUrl(account: StripeAccount) {
+        await saveStripeVisit(account);
+        return await requestUrl('/stripe/account-link', {
+            accountId: account.id,
+            returnUrl: getReturnUrl(account.id),
+            refreshUrl: getReturnUrl(),
+        });
     }
 
     function handleError(e: unknown, tab: Window | null) {
@@ -206,7 +229,7 @@ export function useStripeAccounts(getReturnUrl: () => string) {
                 owner,
             });
             accounts.value.push(response.data);
-            await openForm(response.data.id, tab);
+            await openForm(response.data, tab);
         } catch (e) {
             tab?.close();
             isCreating.value = false;
@@ -218,10 +241,9 @@ export function useStripeAccounts(getReturnUrl: () => string) {
     }
 
     /** Open the form of Stripe to complete the data of an account. */
-    async function openForm(accountId: string, tab = openTab()) {
+    async function openForm(account: StripeAccount, tab = openTab()) {
         try {
-            const url = getReturnUrl();
-            await openUrl('/stripe/account-link', { accountId, returnUrl: url, refreshUrl: url }, tab);
+            openUrl(await requestFormUrl(account), tab);
             shouldShowLoader = true;
         } catch (e) {
             handleError(e, tab);
@@ -231,7 +253,7 @@ export function useStripeAccounts(getReturnUrl: () => string) {
     async function openDashboard(accountId: string) {
         const tab = openTab();
         try {
-            await openUrl('/stripe/login-link', { accountId }, tab);
+            openUrl(await requestUrl('/stripe/login-link', { accountId }), tab);
         } catch (e) {
             handleError(e, tab);
         }
@@ -273,5 +295,5 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         }
     }
 
-    return { accounts, balances, isLoading, isLoaded, isCreating, load, create, createStandard, duplicate, openForm, openDashboard, rename, setPaymentMethods, remove };
+    return { accounts, balances, isLoading, isLoaded, isCreating, load, reload, create, createStandard, duplicate, openForm, requestFormUrl, openDashboard, rename, setPaymentMethods, remove };
 }

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="saving" :disabled="!hasChanges" :loading-view="loadingStripeAccounts || loadingMollieAccount" :title="$t(`%40`)" @save="save">
+    <SaveView :loading="saving" :disabled="!hasChanges" :loading-view="loadingStripeAccounts || loadingMollieAccount || checkingStripeReturn" :title="$t(`%40`)" @save="save">
         <h1>
             {{ $t('%40') }}
         </h1>
@@ -41,7 +41,7 @@
                 :disabled="creatingStripeAccount"
                 :can-add-account="canCreateMultipleStripeAccounts"
                 data-testid="stripe-account"
-                @complete="openStripeForm(account.id)"
+                @complete="openStripeForm(account)"
                 @dashboard="openStripeDashboard(account.id)"
                 @rename="renameStripeAccount(account)"
                 @payment-methods="editStripePaymentMethods(account)"
@@ -159,6 +159,7 @@ import MollieAccountListItem from './payment-accounts/MollieAccountListItem.vue'
 import PayconiqAccountListItem from './payment-accounts/PayconiqAccountListItem.vue';
 import StripeAccountListItem from './payment-accounts/StripeAccountListItem.vue';
 import { useStripeAccounts } from './payment-accounts/useStripeAccounts';
+import { useStripeReturn } from './payment-accounts/useStripeReturn';
 
 const errors = useErrors();
 const saving = ref(false);
@@ -183,19 +184,29 @@ const {
     isLoaded: stripeAccountsLoaded,
     isCreating: creatingStripeAccount,
     load: loadStripeAccounts,
+    reload: reloadStripeAccount,
     create: createStripeAccount,
     openForm: openStripeForm,
+    requestFormUrl: requestStripeFormUrl,
     openDashboard: openStripeDashboard,
     duplicate: duplicateStripeAccount,
     rename: saveStripeAccountName,
     createStandard: createStandardStripeAccount,
     setPaymentMethods: saveStripePaymentMethods,
     remove: removeStripeAccount,
-} = useStripeAccounts(() => {
+} = useStripeAccounts((accountId) => {
     const helper = new UrlHelper();
     // Override domain (required for native app)
     helper.setDomain(patchedOrganization.value.dashboardDomain);
+    if (accountId) {
+        helper.setPath(helper.path.replace(/\/$/, '') + '/stripe/' + accountId);
+    }
     return helper.getFullHref();
+});
+
+const { isChecking: checkingStripeReturn, handleReturn: handleStripeReturn } = useStripeReturn({
+    reload: reloadStripeAccount,
+    requestFormUrl: requestStripeFormUrl,
 });
 
 const { patched: patchedOrganization, patch: organizationPatch, hasChanges, addPatch, reset: resetPatch } = usePatch(organization);
@@ -469,6 +480,10 @@ onMounted(() => {
             });
         }
     }
+    const stripeMatch = url.match<{ accountId: string }>('/stripe/@accountId', { accountId: String });
+    if (stripeMatch) {
+        handleStripeReturn(stripeMatch.params.accountId).catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+    }
     doRefresh();
     refreshOnReturn();
 });
@@ -646,7 +661,7 @@ async function editStripePaymentMethods(account: StripeAccount) {
 function askToCompleteStripe(account: StripeAccount) {
     new CenteredMessage($t('Nog één stap bij Stripe'), $t('Je wijziging is opgeslagen. Stripe heeft nog extra gegevens nodig voor het de nieuwe betaalmethode activeert.'))
         .addButton(new CenteredMessageButton($t('Doorgaan naar Stripe'), {
-            action: () => openStripeForm(account.id),
+            action: () => openStripeForm(account),
         }))
         .addCloseButton($t('Later'))
         .show();
