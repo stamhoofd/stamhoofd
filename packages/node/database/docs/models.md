@@ -75,7 +75,7 @@ _After you’ve created a new model, you’ll need to add a migration:_ [Migrati
 
 You can use the `beforeSave` method to define default values for models. This avoids expensive operations in the constructor of the classes (e.g. generating an ID).
 
-Setting `skipUpdate` to true make sure that if you call `dog.save()` it won’t actually send a query to the database if that is the only column that was changed.
+Setting `skipUpdate` to true make sure that if you call `dog.save()` it won’t actually send a query to the database if that is the only column that was changed. In that case the changes of `beforeSave` to that column are undone, so `dog.updatedAt` keeps the value it had before `dog.save()`.
 
 ---
 

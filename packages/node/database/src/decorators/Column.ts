@@ -15,6 +15,7 @@ export function column<Key extends keyof any, Value extends Model>(settings: {
     /**
      * For existing rows, changes consisting only of skipUpdate columns do not trigger SQL.
      * These columns are still written alongside other changes, and on insert.
+     * When nothing is written, the changes beforeSave made to these columns are undone.
      */
     skipUpdate?: boolean;
     /** Synchronous transform before each save attempt; receives the current property value. */

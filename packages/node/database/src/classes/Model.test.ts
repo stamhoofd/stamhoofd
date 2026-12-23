@@ -156,6 +156,48 @@ describe('Model', () => {
         expect(loadedDog!.updatedAt).toEqual(now);
     });
 
+    test('beforeSave of a skipUpdate column is undone when nothing is saved', async () => {
+        let now = new Date(2026, 0, 1);
+
+        class Cat extends Model {
+            static table = 'dogs';
+
+            @column({ primary: true, type: 'integer' })
+            id: number | null = null;
+
+            @column({ type: 'string' })
+            name: string;
+
+            @column({ type: 'datetime', beforeSave: () => now, skipUpdate: true })
+            updatedAt: Date;
+        }
+
+        const cat = new Cat();
+        cat.name = 'My cat';
+        await expect(cat.save()).resolves.toEqual(true);
+        expect(cat.updatedAt).toEqual(new Date(2026, 0, 1));
+
+        now = new Date(2026, 0, 2);
+        await expect(cat.save()).resolves.toEqual(false);
+        expect(cat.updatedAt).toEqual(new Date(2026, 0, 1));
+
+        cat.name = 'My renamed cat';
+        await expect(cat.save()).resolves.toEqual(true);
+        expect(cat.updatedAt).toEqual(new Date(2026, 0, 2));
+        expect((await Cat.getByID(cat.id!))!.updatedAt).toEqual(new Date(2026, 0, 2));
+
+        now = new Date(2026, 0, 3);
+        cat.forceSaveProperty('updatedAt');
+        await expect(cat.save()).resolves.toEqual(true);
+        expect(cat.updatedAt).toEqual(new Date(2026, 0, 3));
+        expect((await Cat.getByID(cat.id!))!.updatedAt).toEqual(new Date(2026, 0, 3));
+
+        // Not loaded, so it should not look like it is loaded afterwards
+        cat.eraseProperty('updatedAt');
+        await expect(cat.save()).resolves.toEqual(false);
+        expect(cat.updatedAt).toBeUndefined();
+    });
+
     test('Force save skip updated field', async () => {
         const now = new Date();
         now.setMilliseconds(0);
