@@ -87,9 +87,28 @@ describe('typing an amount key by key', () => {
             textAfterBlur: `1250${decimalSeparator}50`,
         },
         {
-            // "1.250.", "1.250.0" and "1.250.00" are no valid thousands notation yet, so they read as 1,25
+            // From the second dot on, only the last dot can be a decimal separator
+            text: '1.250.50',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1250_0000, 1250_5000, 1250_5000],
+            afterBlur: 1250_5000,
+            textAfterBlur: `1250${decimalSeparator}50`,
+        },
+        {
+            text: '1.250.',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1250_0000],
+            afterBlur: 1250_0000,
+            textAfterBlur: '1250',
+        },
+        {
+            text: '1.250.0',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1250_0000, 1250_0000],
+            afterBlur: 1250_0000,
+            textAfterBlur: '1250',
+        },
+        {
+            // "1.250.", "1.250.0" and "1.250.00" keep reading as 1250 until the last group is complete
             text: '1.250.000',
-            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1_2500, 1_2500, 1_2500, 1_250_000_0000],
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1250_0000, 1250_0000, 1250_0000, 1_250_000_0000],
             afterBlur: 1_250_000_0000,
             textAfterBlur: '1250000',
         },

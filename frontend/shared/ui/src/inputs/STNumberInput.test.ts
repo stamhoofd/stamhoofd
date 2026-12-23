@@ -46,6 +46,7 @@ describe('parsing', () => {
         { name: 'rounding up to roundFractionDigits', text: '5,015', props: { fractionDigits: 4, roundFractionDigits: 2 }, whileTyping: 50200, afterBlur: 50200, textAfterBlur: `5${decimalSeparator}02` },
         { name: 'whole numbers only', text: '7,5', props: { fractionDigits: 0 }, whileTyping: 8, afterBlur: 8, textAfterBlur: '8' },
         { name: 'a dot before three digits as decimal separator when the thousands are more than max', text: '1.250', props: { max: 10000 }, whileTyping: 125, afterBlur: 125, textAfterBlur: `1${decimalSeparator}25` },
+        { name: 'several thousands separators as thousands, also when that is more than max', text: '1.250.000', props: { max: 2500000, required: false }, whileTyping: 125000, afterBlur: 2500000, textAfterBlur: '25000' },
         { name: 'more than max', text: '4', props: { max: 300, required: false }, whileTyping: null, afterBlur: 300, textAfterBlur: '3' },
         { name: 'less than min', text: '1', props: { min: 200, required: false }, whileTyping: null, afterBlur: 200, textAfterBlur: '2' },
         { name: 'text that is not a number', text: 'abc', props: { required: false }, whileTyping: null, afterBlur: null, textAfterBlur: '' },
