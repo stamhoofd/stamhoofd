@@ -1,6 +1,6 @@
 <template>
-    <div class="dialog-container" @mousedown="onClickOutside">
-        <STDialog ref="dialog" class="dialog" :title="title" :role="role" aria-modal="true" @mousedown.stop>
+    <div class="dialog-container" @mousedown.self="onClickOutside">
+        <STDialog ref="dialog" class="dialog" :title="title" :role="role" aria-modal="true">
             <slot />
             <template #actions>
                 <slot name="actions" />
@@ -11,18 +11,18 @@
 
 <script setup lang="ts">
 import { reportCaughtException } from '#errors/reportCaughtException';
-import { useFocused, usePop } from '@stamhoofd/browser-navigation';
+import { useCurrentComponent, useFocused, usePop } from '@stamhoofd/browser-navigation';
 import STDialog from '@stamhoofd/ui/overlays/STDialog.vue';
 import { useWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
 import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 
 /**
  * An STDialog in the modal stack, shown like a CenteredMessage: toasts, tooltips and menus stay above it.
- * Use it as the root of the view of your dialog, and present that view as an overlay that can have the focus:
+ * Use it as the root of the view of your dialog, and present that view as an overlay:
  *
  * ```ts
  * await present({
- *     components: [new ComponentWithProperties(RemovePasskeyDialog, { passkey }, { forceCanHaveFocus: true })],
+ *     components: [new ComponentWithProperties(RemovePasskeyDialog, { passkey })],
  *     modalDisplayStyle: 'overlay',
  * });
  * ```
@@ -50,17 +50,27 @@ defineSlots<{
 }>();
 
 const pop = usePop();
+const component = useCurrentComponent();
 const focused = useFocused();
 const environment = useWebEnvironment();
 const dialog = useTemplateRef('dialog');
 
+if (component) {
+    // The dialog takes the focus of the modal stack, so the views below it ignore Escape and their shortcuts
+    component.forceCanHaveFocus.value = true;
+}
+
 // Read before the dialog moves the focus to its first button
 const focusedBefore = document.activeElement;
+let closing = false;
 
 function dismiss() {
-    if (!props.disableDismiss) {
-        pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
+    // The dialog stays on screen while it animates away
+    if (props.disableDismiss || closing) {
+        return;
     }
+    closing = true;
+    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
 }
 
 function onClickOutside() {
@@ -153,7 +163,7 @@ onBeforeUnmount(() => {
     &.show-leave-to {
         opacity: 0;
 
-        // With reduced motion, the dialog only fades
+        // With reduced motion, the dialog does not slide
         @media (not (prefers-reduced-motion)) {
             > .dialog {
                 transform: translateY(50vh);

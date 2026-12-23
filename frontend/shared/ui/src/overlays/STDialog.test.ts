@@ -63,3 +63,9 @@ test('focuses the first action that is not disabled or waiting', async () => {
     await expect.element(screen.getByRole('button', { name: 'Annuleren' })).toHaveFocus();
     await expect.element(remove).toBeEnabled();
 });
+
+test('takes the focus itself while no action is enabled', async () => {
+    const screen = await show(() => h(STButton, { variant: 'destructive', availableAt: Date.now() + 400 }, () => 'Verwijderen'));
+
+    await expect.element(screen.getByRole('dialog')).toHaveFocus();
+});

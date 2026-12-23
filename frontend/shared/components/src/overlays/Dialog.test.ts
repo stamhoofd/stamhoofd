@@ -50,6 +50,8 @@ test('shows a modal dialog outside the top layer of the browser, with the focus 
 test('Escape pops the dialog, and the focus returns when it is gone', async () => {
     const { screen, pop, visible } = await open();
     await userEvent.keyboard('[Escape]');
+    // Still on screen while it animates away
+    await userEvent.keyboard('[Escape]');
     expect(pop).toHaveBeenCalledExactlyOnceWith({ force: true });
 
     visible.value = false;
@@ -101,6 +103,10 @@ test('Tab stays inside the dialog', async () => {
     await expect.element(remove).toHaveFocus();
     await userEvent.keyboard('{Shift>}[Tab]{/Shift}');
     await expect.element(cancel).toHaveFocus();
+
+    (document.activeElement as HTMLElement).blur();
+    await userEvent.keyboard('[Tab]');
+    await expect.element(remove).toHaveFocus();
 });
 
 test('in the modal stack, a toast and a tooltip show above the dialog and still work', async () => {
@@ -120,7 +126,7 @@ test('in the modal stack, a toast and a tooltip show above the dialog and still 
         global: { config: { globalProperties: { $t: (value: string) => value } as any } },
     });
     await ModalStackEventBus.sendEvent('present', {
-        components: [new ComponentWithProperties(DialogView, {}, { forceCanHaveFocus: true })],
+        components: [new ComponentWithProperties(DialogView, {})],
         modalDisplayStyle: 'overlay',
     });
     const dialog = page.getByRole('dialog', { name: 'Sleutel verwijderen?' });
@@ -142,6 +148,9 @@ test('in the modal stack, a toast and a tooltip show above the dialog and still 
     await expect.element(toast).not.toBeInTheDocument();
     await expect.element(dialog).toBeVisible();
 
-    await page.getByRole('button', { name: 'Annuleren' }).click();
+    // The dialog has the focus of the modal stack without the view asking for it, so Escape closes it
+    await page.getByRole('button', { name: 'Verwijderen' }).hover();
+    await expect.element(tooltip).not.toBeInTheDocument();
+    await userEvent.keyboard('[Escape]');
     await expect.element(dialog).not.toBeInTheDocument();
 });

@@ -1,5 +1,5 @@
 <template>
-    <div class="st-dialog" :role="role" :aria-labelledby="titleId">
+    <div ref="dialog" class="st-dialog" :role="role" :aria-labelledby="titleId" tabindex="-1">
         <h1 :id="titleId" class="title">
             {{ title }}
         </h1>
@@ -29,18 +29,20 @@ defineSlots<{
     default?(): any;
     /**
      * The buttons, with the main action first. It is shown on the right on wide screens.
-     * The first enabled button gets the focus when the dialog is shown.
+     * The first enabled button gets the focus when the dialog is shown, or the dialog itself while none is enabled.
      * Set the `availableAt` of an STButton at the moment you show the dialog.
      */
     actions(): any;
 }>();
 
+const dialog = useTemplateRef('dialog');
 const actions = useTemplateRef('actions');
 const titleId = useId();
 
 onMounted(() => {
     // Without scrolling: whoever shows the dialog can still be moving it into place
-    actions.value?.querySelector<HTMLElement>('button:not(:disabled), a[href]')?.focus({ preventScroll: true });
+    const target = actions.value?.querySelector<HTMLElement>('button:not(:disabled), a[href]') ?? dialog.value;
+    target?.focus({ preventScroll: true });
 });
 </script>
 
@@ -60,6 +62,11 @@ onMounted(() => {
     background: $color-background;
     color: $color-dark;
     @extend %style-overlay-shadow;
+
+    // Only focused from code, while no button is enabled
+    &:focus {
+        outline: none;
+    }
 
     > .title {
         margin: 10px 0 0;
