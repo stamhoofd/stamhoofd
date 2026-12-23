@@ -17,7 +17,7 @@ import { useValidation } from '../errors/useValidation';
 import type { Validator } from '../errors/Validator';
 import STInputBox from './STInputBox.vue';
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
     title?: string;
     validator?: Validator | null;
     disabled?: boolean;
@@ -47,7 +47,7 @@ const timeRaw = computed({
     },
 });
 
-const errors = useErrors();
+const errors = useErrors({ validator: props.validator });
 
 useValidation(errors.validator, validate);
 
@@ -61,6 +61,12 @@ function formatDate(date: Date | null): string {
 
 function validate() {
     const timeValue = timeRawCache.value;
+
+    // Without a date there is nothing to set a time on: the date field next to this input owns the value
+    if (model.value === null) {
+        errors.errorBox = null;
+        return true;
+    }
 
     const regex = /^(?:\d{1,2}:)?\d{1,2}$/;
 
@@ -84,7 +90,7 @@ function validate() {
             minute = 0;
         }
 
-        if (hour > 24 || minute > 60) {
+        if (hour > 23 || minute > 59) {
             errors.errorBox = new ErrorBox(new SimpleError({
                 code: 'invalid_field',
                 message: $t('%zF'),
@@ -93,18 +99,23 @@ function validate() {
             return false;
         }
 
-        const luxonModelValue = DateTime.fromJSDate(model.value!).setZone(Formatter.timezone);
-        model.value = DateTime.fromObject({
-            year: luxonModelValue.year,
-            month: luxonModelValue.month,
-            day: luxonModelValue.day,
-            hour,
-            minute,
-            second: (minute === 59) ? 59 : 0, // If it's 23:59, we set seconds to 59 to avoid issues with the next day
-            millisecond: (minute === 59) ? 999 : 0, // If it's 23:59, we set milliseconds to 999 to avoid issues with the next day
-        },
-        { zone: Formatter.timezone })
-            .toJSDate();
+        const time = (hour + '').padStart(2, '0') + ':' + (minute + '').padStart(2, '0');
+
+        // Validation also runs when the parent saves: an untouched time should not change the date
+        if (time !== formatDate(model.value)) {
+            const luxonModelValue = DateTime.fromJSDate(model.value).setZone(Formatter.timezone);
+            model.value = DateTime.fromObject({
+                year: luxonModelValue.year,
+                month: luxonModelValue.month,
+                day: luxonModelValue.day,
+                hour,
+                minute,
+                second: (minute === 59) ? 59 : 0, // If it's 23:59, we set seconds to 59 to avoid issues with the next day
+                millisecond: (minute === 59) ? 999 : 0, // If it's 23:59, we set milliseconds to 999 to avoid issues with the next day
+            },
+            { zone: Formatter.timezone })
+                .toJSDate();
+        }
 
         errors.errorBox = null;
         return true;

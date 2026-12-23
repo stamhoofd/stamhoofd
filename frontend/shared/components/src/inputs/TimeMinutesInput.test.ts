@@ -2,7 +2,9 @@ import { Formatter } from '@stamhoofd/utility';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
-import { defineComponent, h, withModifiers } from 'vue';
+import { userEvent } from 'vitest/browser';
+import { defineComponent, h, ref, withModifiers } from 'vue';
+import { Validator } from '../errors/Validator';
 import TimeMinutesInput from './TimeMinutesInput.vue';
 
 // DO NOT COPY THIS PATTERN!
@@ -224,4 +226,44 @@ test('clicking the time input inside a click-preventing option keeps its default
 
     expect(event.defaultPrevented).toBe(false);
     expect(checkbox.checked).toBe(false);
+});
+
+function renderWithParentValidator(modelValue: number | null) {
+    const validator = new Validator();
+    const model = ref<number | null>(modelValue);
+    render(defineComponent({
+        setup() {
+            return () => h(TimeMinutesInput, {
+                validator,
+                'modelValue': model.value,
+                'onUpdate:modelValue': (v: number | null) => {
+                    model.value = v;
+                },
+            });
+        },
+    }));
+    return { validator, input: document.querySelector<HTMLInputElement>('input[type="time"]')! };
+}
+
+test('an invalid time fails the validator of the parent', async () => {
+    const { validator, input } = renderWithParentValidator(600);
+
+    await userEvent.clear(input);
+
+    expect(await validator.validate()).toBe(false);
+});
+
+test('a valid time passes the validator of the parent', async () => {
+    const { validator, input } = renderWithParentValidator(600);
+
+    await userEvent.fill(input, '15:00');
+
+    expect(await validator.validate()).toBe(true);
+});
+
+test('an empty time that is not required passes the validator of the parent', async () => {
+    const validator = new Validator();
+    render(TimeMinutesInput, { props: { validator, modelValue: null, required: false } });
+
+    expect(await validator.validate()).toBe(true);
 });
