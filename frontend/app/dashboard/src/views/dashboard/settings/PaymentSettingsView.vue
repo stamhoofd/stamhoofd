@@ -305,7 +305,7 @@ async function save() {
 
     try {
         await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
-        lastMollieCheck++;
+        organizationChanges++;
         resetPatch();
         Toast.success($t('%HA')).show();
         dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
@@ -375,7 +375,7 @@ async function disconnectMollie() {
                 shouldRetry: false,
             });
 
-            lastMollieCheck++;
+            organizationChanges++;
             context.value.updateOrganization(response.data);
             new Toast($t('Mollie is losgekoppeld'), 'success green').show();
         } catch (e) {
@@ -408,6 +408,7 @@ async function doLinkMollie(code: string, state: string) {
             shouldRetry: false,
         });
 
+        organizationChanges++;
         context.value.updateOrganization(response.data);
         toast.hide();
         // The payment methods can't be enabled before Mollie accepts payments
@@ -535,7 +536,7 @@ async function savePayconiqAccounts(accounts: PayconiqAccount[]) {
             payconiqAccounts: accounts as any,
         }),
     }), { cancelOnUnmount: false });
-    lastMollieCheck++;
+    organizationChanges++;
 }
 
 function editPayconiqAccount() {
@@ -642,10 +643,14 @@ async function deleteStripeAccount(account: StripeAccount) {
 }
 
 /** Raised by every change of the organization, because a check that was already running answers with old data. */
+let organizationChanges = 0;
 let lastMollieCheck = 0;
 
 async function updateMollie({ showError = true } = {}) {
     const id = ++lastMollieCheck;
+    const changes = organizationChanges;
+    let data: CheckMollieResponse | null = null;
+    let error: unknown = null;
     try {
         const response = await context.value.authenticatedServer.request({
             method: 'POST',
@@ -654,19 +659,37 @@ async function updateMollie({ showError = true } = {}) {
             shouldRetry: false,
             owner,
         });
-
-        if (id !== lastMollieCheck) {
-            return;
-        }
-        mollieProfiles.value = response.data.profiles;
-        mollieAccount.value = response.data.account;
-        context.value.updateOrganization(response.data.organization);
+        data = response.data;
     } catch (e) {
         reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
-        if (showError) {
-            Toast.fromError(e).show();
+        error = e;
+    }
+
+    if (id !== lastMollieCheck) {
+        // A newer check is running
+        return;
+    }
+    if (changes !== organizationChanges) {
+        if (mollieOnboarding.value) {
+            await updateMollie({ showError });
         }
+        return;
+    }
+    if (!data) {
+        if (showError) {
+            Toast.fromError(error).show();
+        }
+        return;
+    }
+
+    context.value.updateOrganization(data.organization);
+    // Keep what we already know when Mollie only returned the status
+    if (data.profiles.length || !mollieOnboarding.value) {
+        mollieProfiles.value = data.profiles;
+    }
+    if (data.account || !mollieOnboarding.value) {
+        mollieAccount.value = data.account;
     }
 }
 

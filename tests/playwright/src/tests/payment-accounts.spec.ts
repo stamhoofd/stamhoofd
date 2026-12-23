@@ -393,6 +393,53 @@ test.describe('Payment accounts', () => {
         await expect(account).not.toContainText('Je kan nog geen betalingen verwerken');
     });
 
+    test('A check of Mollie on return shows no error, and can not undo a disconnect', async ({ page }) => {
+        organization.privateMeta.mollieOnboarding = MollieOnboarding.create({ status: MollieStatus.Completed, canReceivePayments: true });
+        await organization.save();
+        await mollieMocker.setupToken(organization);
+        await openPaymentAccounts(page);
+        const account = page.getByTestId('mollie-account');
+        await expect(account).toContainText('BE68 5390 0754 7034');
+        const returnToTab = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+
+        await page.route('**/mollie/check', route => route.fulfill({ status: 500, body: '' }));
+        const failed = page.waitForResponse('**/mollie/check');
+        await returnToTab();
+        await failed;
+        await page.waitForTimeout(500);
+        await expect(page.locator('.toast-view')).toHaveCount(0);
+        await expect(account).toContainText('BE68 5390 0754 7034');
+        await page.unroute('**/mollie/check');
+
+        // The answer still contains the connection, but arrives after disconnecting
+        let answer!: () => void;
+        const isAllowed = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+        let isAnswered!: () => void;
+        const isReady = new Promise<void>((resolve) => {
+            isAnswered = resolve;
+        });
+        await page.route('**/mollie/check', async (route) => {
+            const response = await route.fetch();
+            isAnswered();
+            await isAllowed;
+            await route.fulfill({ response });
+        });
+        await returnToTab();
+        await isReady;
+        await account.getByRole('button', { name: 'Opties' }).click();
+        await page.getByTestId('context-menu-item').filter({ hasText: 'Loskoppelen' }).click();
+        await page.getByTestId('centered-message').getByTestId('centered-message-button').first().click();
+        await expect(account).toHaveCount(0);
+
+        const response = page.waitForResponse('**/mollie/check');
+        answer();
+        await response;
+        await page.waitForTimeout(500);
+        await expect(account).toHaveCount(0);
+    });
+
     for (const isFullAdmin of [true, false]) {
         test(`The payment methods of a webshop ${isFullAdmin ? 'link to the payment accounts for a full administrator' : 'do not link to the payment accounts for an administrator of only that webshop'}`, async ({ page }) => {
             const account = await stripeMocker.createStripeAccount(organization.id);
