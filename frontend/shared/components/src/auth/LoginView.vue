@@ -20,7 +20,7 @@
                             {{ lock }}
                         </p>
 
-                        <STInputBox class="max" :title="$t(`%HK`)">
+                        <STInputBox class="max" :title="$t(`%HK`)" error-fields="password" :error-box="errors.errorBox" data-testid="password-box">
                             <template #right>
                                 <button class="button text" type="button" tabindex="-1" @click.prevent="gotoPasswordForgot">
                                     <span>{{ $t('%Zj') }}</span>
@@ -38,9 +38,9 @@
                                 </button>
                             </LoadingButton>
 
-                            <LoginMethodButton v-if="googleConfig" :config="googleConfig" :provider="LoginProviderType.Google" tabindex="-1" @click="startSSO(LoginProviderType.Google)" />
+                            <LoginMethodButton v-if="googleConfig" :config="googleConfig" :provider="LoginProviderType.Google" @click="startSSO(LoginProviderType.Google)" />
 
-                            <LoginMethodButton v-if="ssoConfig" :config="ssoConfig" :provider="LoginProviderType.SSO" :fallback-text="!passwordConfig ? $t('%Qg') : $t('%Zk')" tabindex="-1" @click="startSSO(LoginProviderType.SSO)" />
+                            <LoginMethodButton v-if="ssoConfig" :config="ssoConfig" :provider="LoginProviderType.SSO" :fallback-text="!passwordConfig ? $t('%Qg') : $t('%Zk')" @click="startSSO(LoginProviderType.SSO)" />
                         </div>
 
                         <hr>
@@ -48,7 +48,7 @@
                             {{ $t('%Zl') }}
                         </p>
 
-                        <button class="button text selected" type="button" tabindex="-1" data-testid="signup-account-link" @click="openSignup">
+                        <button class="button text selected" type="button" data-testid="signup-account-link" @click="openSignup">
                             <span>{{ $t('%ur') }}</span>
                             <span class="icon arrow-right-small" />
                         </button>
@@ -59,8 +59,8 @@
                         </p>
 
                         <div class="style-form-buttons">
-                            <LoginMethodButton v-if="ssoConfig" :config="ssoConfig" :provider="LoginProviderType.SSO" :primary="true" :fallback-text="$t('%Qg')" tabindex="-1" @click="startSSO(LoginProviderType.SSO)" />
-                            <LoginMethodButton v-if="googleConfig" :config="googleConfig" :provider="LoginProviderType.Google" tabindex="-1" @click="startSSO(LoginProviderType.Google)" />
+                            <LoginMethodButton v-if="ssoConfig" :config="ssoConfig" :provider="LoginProviderType.SSO" :primary="true" :fallback-text="$t('%Qg')" @click="startSSO(LoginProviderType.SSO)" />
+                            <LoginMethodButton v-if="googleConfig" :config="googleConfig" :provider="LoginProviderType.Google" @click="startSSO(LoginProviderType.Google)" />
                         </div>
                     </template>
                 </div>
@@ -222,6 +222,18 @@ async function submit() {
     const valid = await errors.validator.validate();
 
     if (!valid) {
+        return;
+    }
+
+    if (password.value.length === 0) {
+        errors.errorBox = new ErrorBox(
+            new SimpleError({
+                code: 'invalid_field',
+                message: 'Password is required',
+                human: $t('Vul jouw wachtwoord in'),
+                field: 'password',
+            }),
+        );
         return;
     }
 

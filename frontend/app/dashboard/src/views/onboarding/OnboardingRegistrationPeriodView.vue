@@ -128,7 +128,9 @@ const initialMonths = (period.endDate.getTime() - period.startDate.getTime()) / 
 // Default to a year based configuration for long periods, otherwise start from the existing dates.
 const configType = ref<ConfigType>(initialMonths > 7 ? 'year' : 'custom');
 const startMonth = ref<number>(Formatter.luxon(period.startDate).month - 1);
-const semester = ref<1 | 2>(1);
+const currentMonth = Formatter.luxon().month;
+// From February until May the first semester is over and the second one is running
+const semester = ref<1 | 2>(currentMonth >= 2 && currentMonth <= 5 ? 2 : 1);
 const customStartDate = ref<Date>(new Date(period.startDate.getTime()));
 const customEndDate = ref<Date>(new Date(period.endDate.getTime()));
 

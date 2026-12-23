@@ -17,7 +17,7 @@
 
             <STInputBox v-if="showPassword" class="max" :title="$t(`%HK`)">
                 <template #right>
-                    <button class="button text" type="button" tabindex="-1" @click.prevent="gotoPasswordForgot">
+                    <button class="button text" type="button" @click.prevent="gotoPasswordForgot">
                         <span>{{ $t('%Zj') }}</span>
                         <span class="icon help" />
                     </button>

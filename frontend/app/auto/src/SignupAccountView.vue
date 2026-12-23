@@ -29,7 +29,7 @@
 
             <PasswordInput v-model="password" :error-box="errors.errorBox" :nullable="false" enterkeyhint="next" class="max" :validator="errors.validator" />
 
-            <div class="checkbox-box">
+            <STErrorsInput class="checkbox-box" error-fields="acceptPrivacy,acceptTerms,acceptDataAgreement" :error-box="errors.errorBox">
                 <Checkbox v-model="acceptPrivacy" class="long-text" data-testid="accept-privacy-input">
                     {{ $t('%Jg') }} <a class="inline-link" :href="'https://'+$domains.marketing+'/terms/privacy'" target="_blank">{{ $t('%Jh') }}</a>.
                 </Checkbox>
@@ -41,7 +41,7 @@
                 <Checkbox v-model="acceptDataAgreement" class="long-text" data-testid="accept-data-agreement-input">
                     {{ $t('%Ji') }} <a class="inline-link" :href="'https://'+$domains.marketing+'/terms/verwerkersovereenkomst'" target="_blank">{{ $t('%Jl') }}</a> {{ $t('%Jk') }}
                 </Checkbox>
-            </div>
+            </STErrorsInput>
 
             <hr>
 
@@ -62,6 +62,7 @@ import { reportException, SimpleError, SimpleErrors } from '@stamhoofd/common-er
 import { useDismiss } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
+import STErrorsInput from '@stamhoofd/components/errors/STErrorsInput.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { useAppNavigate } from '@stamhoofd/components/hooks/useAppNavigate.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
@@ -140,6 +141,7 @@ async function goNext() {
             throw new SimpleError({
                 code: 'read_privacy',
                 message: 'Je moet kennis hebben genomen van het privacybeleid voor je een account kan aanmaken.',
+                field: 'acceptPrivacy',
             });
         }
 
@@ -148,6 +150,7 @@ async function goNext() {
             throw new SimpleError({
                 code: 'read_privacy',
                 message: 'Je moet akkoord gaan met de algemene voorwaarden voor je een account kan aanmaken.',
+                field: 'acceptTerms',
             });
         }
 
@@ -156,6 +159,7 @@ async function goNext() {
             throw new SimpleError({
                 code: 'read_privacy',
                 message: 'Je moet akkoord gaan met de verwerkersovereenkomst voor je een account kan aanmaken.',
+                field: 'acceptDataAgreement',
             });
         }
         props.organization.meta.lastSignedTerms = new Date();
