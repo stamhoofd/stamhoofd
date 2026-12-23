@@ -135,6 +135,18 @@ export class MollieToken extends QueryableModel {
         }
     }
 
+    /**
+     * Whether the organization revoked our access. Only a refresh can tell, and deletes the token in that case.
+     */
+    async isRevoked(): Promise<boolean> {
+        try {
+            await this.refresh();
+            return false;
+        } catch (e) {
+            return e instanceof MollieError && e.invalidGrant;
+        }
+    }
+
     /** Refresh credentials first so the authenticated call has its own request duration. */
     async authRequest<T = PlainObject>(
         method: string,

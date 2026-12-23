@@ -105,12 +105,16 @@ export class MollieService {
      */
     async setupOnboarding() {
         // Submit onboarding data
-        this.sellingOrganization.privateMeta.mollieOnboarding = await this.getOnboardingStatus();
+        const onboarding = await this.getOnboardingStatus();
+        // Also connected when Mollie doesn't return the status: the next check corrects it
+        this.sellingOrganization.privateMeta.mollieOnboarding =
+            onboarding ??
+            MollieOnboarding.create({
+                status: MollieStatus.NeedsData,
+                missingScopes: this.missingScopes,
+            });
 
-        if (
-            this.sellingOrganization.privateMeta.mollieOnboarding &&
-            this.sellingOrganization.privateMeta.mollieOnboarding.status === MollieStatus.NeedsData
-        ) {
+        if (onboarding?.status === MollieStatus.NeedsData) {
             try {
                 await this.client.onboarding.submit({
                     requestBody: {
@@ -412,7 +416,10 @@ export class MollieService {
         return null;
     }
 
-    async getProfiles(): Promise<MollieProfile[]> {
+    /**
+     * Null when the request failed, which is not the same as an account without profiles.
+     */
+    async getProfiles(): Promise<MollieProfile[] | null> {
         try {
             const pages = await this.client.profiles.list({ limit: 250 });
             const profiles: MollieProfile[] = [];
@@ -444,10 +451,13 @@ export class MollieService {
                 body: 'Failed to parse Mollie profiles',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
-            return [];
+            return null;
         }
     }
 
+    /**
+     * Null when the request failed.
+     */
     async getOnboardingStatus() {
         try {
             const response = await this.client.onboarding.get();

@@ -143,6 +143,12 @@ export class MollieMocker {
      */
     extraProfiles: Record<string, unknown>[] = [];
 
+    /** Resources that answer with a 503, such as 'onboarding' or 'profiles'. */
+    unavailableResources = new Set<string>();
+
+    /** The organization revoked the access: Mollie refuses every request and a refresh of the token. */
+    isAccessRevoked = false;
+
     #forceFailure = false;
 
     // The SDK validates responses with zod: these links are required on most resources
@@ -178,6 +184,8 @@ export class MollieMocker {
         this.onboarding = {};
         this.primaryProfile = {};
         this.extraProfiles = [];
+        this.unavailableResources = new Set();
+        this.isAccessRevoked = false;
         this.#forceFailure = false;
     }
 
@@ -235,6 +243,9 @@ export class MollieMocker {
         });
 
         interceptor.post('/oauth2/tokens').reply(() => {
+            if (this.isAccessRevoked) {
+                return [400, { error: 'invalid_grant' }, { 'content-type': 'application/json' }];
+            }
             return [200, this.#oauthTokens(), { 'content-type': 'application/json' }];
         });
     }
@@ -265,6 +276,14 @@ export class MollieMocker {
         const path = uri.split('?')[0].replace(/^\/v2\//, '');
         const parts = path.split('/').filter((p) => p.length > 0);
         const decoded = this.#decodeBody(body);
+
+        if (this.isAccessRevoked) {
+            return [401, this.#errorBody(401, 'Unauthorized Request', 'Invalid access token')];
+        }
+
+        if (this.unavailableResources.has(parts[0])) {
+            return [503, this.#errorBody(503, 'Service Unavailable', 'Try again later')];
+        }
 
         // payments
         if (parts[0] === 'payments') {

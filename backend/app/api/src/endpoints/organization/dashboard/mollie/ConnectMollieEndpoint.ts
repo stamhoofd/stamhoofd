@@ -56,6 +56,7 @@ export class ConnectMollieEndpoint extends Endpoint<Params, Query, Body, Respons
         const service = await MollieService.create({ sellingOrganization: organization });
         if (service) {
             await service.setupOnboarding();
+            await organization.save();
 
             // Check settlements after linking (shouldn't block)
             new MollieSettlementSync({ token: mollieToken })

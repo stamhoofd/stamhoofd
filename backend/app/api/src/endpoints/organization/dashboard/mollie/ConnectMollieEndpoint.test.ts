@@ -1,5 +1,5 @@
 import { Request } from '@stamhoofd/node-endpoints';
-import { MollieToken, OrganizationFactory, UserFactory } from '@stamhoofd/models';
+import { MollieToken, Organization, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Permissions } from '@stamhoofd/structures';
 import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
@@ -52,6 +52,14 @@ describe('Endpoint.ConnectMollie', () => {
         expect(mollieToken?.scopes).toEqual(MollieRequiredScopes);
         expect(mollieToken?.missingScopes).toEqual([]);
         expect(response.body.privateMeta?.mollieOnboarding?.missingScopes).toEqual([]);
+    });
+
+    test('Stays connected when Mollie does not return the status', async () => {
+        mollieMocker.unavailableResources.add('onboarding');
+        const { organization } = await connect();
+
+        const saved = (await Organization.getByID(organization.id))!;
+        expect(saved.privateMeta.mollieOnboarding).not.toBeNull();
     });
 
     test('A connection that was granted fewer scopes reports the missing ones', async () => {
