@@ -594,13 +594,20 @@ export class StripeAccount extends AutoEncoder {
         const { requirements, future_requirements } = this.meta;
         const issues: StripeAccountIssue[] = [];
         const handled = new Set<string>();
+        const persons = new Map<StripeAccountIssue, Set<string>>();
 
         const add = (key: string, description: string | null, type: StripeAccountIssue['type']) => {
             handled.add(key);
             const title = Formatter.capitalizeFirstLetter(requirementToString(key));
             // Multiple requirements can have the same name, such as the documents of two persons
-            if (!issues.some((i) => i.title === title && i.description === description)) {
-                issues.push({ title, description, type, icon: getRequirementIcon(key) });
+            let issue = issues.find((i) => i.title === title && i.description === description);
+            if (!issue) {
+                issue = { title, description, type, icon: getRequirementIcon(key) };
+                issues.push(issue);
+            }
+            const person = key.match(/^person_[^.]+/)?.[0];
+            if (person) {
+                persons.set(issue, (persons.get(issue) ?? new Set()).add(person));
             }
         };
 
@@ -626,6 +633,13 @@ export class StripeAccount extends AutoEncoder {
         }
         for (const key of this.missingRequirements.filter((k) => !handled.has(k))) {
             add(key, null, 'later');
+        }
+        for (const [issue, { size }] of persons) {
+            if (size > 1) {
+                const count = $t('Dit geldt voor {count} personen.', { count: size.toString() });
+                // Not every description ends with a full stop
+                issue.description = (issue.description?.replace(/\.?$/, '. ') ?? '') + count;
+            }
         }
         return issues;
     }

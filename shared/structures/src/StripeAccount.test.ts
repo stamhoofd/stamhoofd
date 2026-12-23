@@ -259,6 +259,21 @@ describe('Stripe account problems', () => {
             ],
         });
         expect(account.issues).toHaveLength(1);
+        expect(account.issues[0].description).toMatch(
+            // $t doesn't fill in the count in these tests
+            /[^.]\. Dit geldt voor \{count\} personen\.$/,
+        );
+    });
+
+    test('shows for how many persons the same data is missing', () => {
+        const account = createProblemAccount({
+            currently_due: ['person_123.address.city', 'person_456.address.city'],
+            eventually_due: ['person_123.phone', 'person_456.phone'],
+        });
+        expect(account.issues.map((i) => i.description)).toEqual([
+            'Ontbreekt nog. Dit geldt voor {count} personen.',
+            'Dit geldt voor {count} personen.',
+        ]);
     });
 
     test.each([
