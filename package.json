@@ -81,12 +81,12 @@
         "postcss-discard-duplicates": "8.0.4",
         "sass": "1.109.0",
         "terser": "5.51.4",
-        "turbo": "2.11.14",
+        "turbo": "2.11.15",
         "typescript": "6.0.3",
         "vite": "8.4.4",
         "vitest": "4.1.12",
         "vitest-browser-vue": "2.1.0",
-        "vue-tsc": "3.4.1",
+        "vue-tsc": "3.4.2",
         "wait-on": "9.5.1"
     },
     "engines": {
