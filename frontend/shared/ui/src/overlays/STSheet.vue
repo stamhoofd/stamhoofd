@@ -1,5 +1,5 @@
 <template>
-    <dialog ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu' }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
+    <dialog ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu', 'fit-content': height === 'content' }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
         <template v-if="variant === 'menu'">
             <STSheetHandle
                 v-if="phone"
@@ -42,6 +42,10 @@ const props = defineProps<{
     closeLabel: string;
     /** Align the sheet below the trailing edge of this element on desktop. */
     anchor?: HTMLElement | null;
+    /** start aligns the sheet with the left edge of the anchor instead, such as for a dropdown. */
+    align?: 'start' | 'end';
+    /** content makes a short menu on a phone as high as its content, instead of almost the full screen. */
+    height?: 'full' | 'content';
 }>();
 defineSlots<{
     default(): any;
@@ -79,7 +83,9 @@ watchPostEffect((cleanup) => {
     let right: number;
     const position = () => {
         const rect = anchor.getBoundingClientRect();
-        const inset = document.documentElement.clientWidth - rect.right;
+        const inset = props.align === 'start'
+            ? document.documentElement.clientWidth - rect.left - sheet.offsetWidth
+            : document.documentElement.clientWidth - rect.right;
         if (top !== rect.bottom || right !== inset) {
             top = rect.bottom;
             right = inset;
@@ -298,8 +304,19 @@ function dismiss(event: MouseEvent) {
         max-height: none;
         border-radius: 16px 16px 0 0;
 
+        &.fit-content {
+            inset: auto 0 0;
+            height: auto;
+            max-height: calc(var(--sheet-viewport-height) - var(--sheet-top));
+        }
+
         &.menu {
             padding-inline: var(--safe-left) var(--safe-right);
+        }
+
+        // A short menu has no scrolling content that runs on to the edges
+        &.menu.fit-content {
+            padding: 6px calc(5px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(5px + var(--safe-left));
         }
 
         .content {

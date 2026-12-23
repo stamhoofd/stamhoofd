@@ -81,3 +81,14 @@ test('keeps the same distance below a list as the legacy button bar', () => {
     expect(distance('new')).toBe(15);
     expect(distance('new')).toBe(distance('legacy'));
 });
+
+test('size small places small buttons 8 px apart, without space above them', () => {
+    const { container } = render(() => h('div', [
+        h('p', 'Kapoenen'),
+        h(STButtonBar, { size: 'small' }, () => [h(STButton, { size: 'small' }, () => 'Oplossen'), h(STButton, { size: 'small' }, () => 'Meer info')]),
+    ]));
+    const [first, second] = [...container.querySelectorAll('.st-button')].map(button => button.getBoundingClientRect());
+
+    expect(second!.left - first!.right).toBe(8);
+    expect(getComputedStyle(container.querySelector('.st-button-bar')!).marginTop).toBe('0px');
+});

@@ -8,6 +8,7 @@
                     {{ $t('%tx') }}
                 </h1>
                 <BillingWarningBox v-if="auth.hasAccessRight(AccessRight.OrganizationFinanceDirector)" />
+                <MollieNoticeBox v-if="!$isPlatform" />
 
                 <p class="style-description-block">
                     <I18nComponent :t="$t('%ZlL')">
@@ -275,6 +276,7 @@ import { BalanceItem, DetailedPayableBalance, DetailedPayableBalanceCollection, 
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { useSalesDisabled } from '@stamhoofd/components/hooks/useSalesDisabled.ts';
+import MollieNoticeBox from '@stamhoofd/components/mollie/MollieNoticeBox.vue';
 
 import BillingWarningBox from './packages/BillingWarningBox.vue';
 

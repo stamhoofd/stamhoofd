@@ -15,6 +15,7 @@ import {
     PaymentProvider,
     PaymentStatus,
 } from '@stamhoofd/structures';
+import { MollieAccount } from '@stamhoofd/structures/MollieAccount.js';
 import {
     PaymentMandate,
     PaymentMandateDetails,
@@ -467,6 +468,43 @@ export class MollieService {
                 boundary: 'backend.mollie.get_onboarding_status',
                 logger,
                 body: 'Failed to request Mollie onboarding status',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
+            return null;
+        }
+    }
+
+    /**
+     * Details of the connected account. An account that was connected before we asked for balances has no IBAN or balance.
+     */
+    async getAccount(): Promise<MollieAccount | null> {
+        try {
+            const [organization, balance] = await Promise.all([
+                this.client.organizations.getCurrent(),
+                this.missingScopes.includes('balances.read')
+                    ? null
+                    : this.client.balances.getPrimary(),
+            ]);
+            const iban = balance?.transferDestination?.bankAccount;
+            // Euros to 4 decimals
+            const toUnits = (value: string) => Math.round(parseFloat(value) * 100) * 100;
+
+            return MollieAccount.create({
+                id: organization.id,
+                name: organization.name,
+                iban: iban ? Formatter.iban(iban) : null,
+                waitingAmount:
+                    balance?.currency === 'EUR'
+                        ? toUnits(balance.availableAmount.value) +
+                          toUnits(balance.pendingAmount.value)
+                        : null,
+            });
+        } catch (error) {
+            void reportException({
+                error,
+                boundary: 'backend.mollie.get_account',
+                logger,
+                body: 'Failed to request Mollie account',
                 attributes: { errorType: errorDiagnostics(error).errorType },
             });
             return null;

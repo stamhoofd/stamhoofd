@@ -9,7 +9,9 @@
             pressable: pressed !== undefined,
             button: dynamicElementName === 'button',
             'left-center': leftAlign === 'center',
-            'right-stack': rightLayout === 'stack'
+            'right-stack': rightLayout === 'stack',
+            'right-top': rightAlign === 'top',
+            'smartphone-inline-left': smartphoneLeft === 'inline'
         }, $attrs.class]"
         :type="dynamicElementName === 'button' ? 'button' : undefined"
         :data-pressed="pressed ? '' : undefined"
@@ -65,6 +67,10 @@ const props = withDefaults(
         leftAlign?: 'top' | 'center';
         /** Stack places the items of the right slot side by side with space between them, such as a tag, a button and an arrow. */
         rightLayout?: 'default' | 'stack';
+        /** Where the right slot sits next to the text: centered, or at the top beside the first line, such as a menu button in a high row. */
+        rightAlign?: 'top' | 'center';
+        /** On a phone, inline places a large STThumbnail before the STListItemTitle (the first element), so what follows the title gets the full width. */
+        smartphoneLeft?: 'beside' | 'inline';
     } & /* @vue-ignore */ ElementAttributes>(),
     // default values
     {
@@ -74,6 +80,8 @@ const props = withDefaults(
         pressed: undefined,
         leftAlign: 'top',
         rightLayout: 'default',
+        rightAlign: 'center',
+        smartphoneLeft: 'beside',
     },
 );
 
@@ -103,6 +111,11 @@ function onClick(event: Event) {
 <style lang="scss">
 @use "@stamhoofd/scss/base/variables" as *;
 @use "@stamhoofd/scss/base/text-styles" as *;
+
+// The row spaces the parts of its footer. With a low specificity, so a part with its own spacing keeps it.
+:where(.st-list-item > .main) > .footer > * + * {
+    margin-top: 10px;
+}
 
 a.st-list-item {
   &,
@@ -348,6 +361,30 @@ button.st-list-item {
                 padding-top: var(--st-list-padding, 15px);
                 padding-right: 0;
                 padding-bottom: 0;
+            }
+        }
+    }
+
+    // A large STThumbnail is 36 px
+    &.smartphone-inline-left {
+        @media (max-width: 450px) {
+            > .left {
+                position: absolute;
+                top: var(--st-list-padding-top, var(--st-list-padding, 15px));
+                left: var(--st-horizontal-padding, 15px);
+                padding: 0;
+            }
+
+            > .left + .main > div > .middle > :first-child {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                align-content: center;
+                box-sizing: border-box;
+                min-height: var(--block-width, 36px);
+                // Room for the badge of the thumbnail
+                margin-bottom: 14px;
+                padding: 0 0 0 calc(var(--block-width, 36px) + 12px);
             }
         }
     }

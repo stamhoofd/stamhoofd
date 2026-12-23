@@ -1,9 +1,9 @@
 <template>
     <p v-for="(stripeWarning, index) of stripeWarnings" :key="'stripe-warning-'+index" :class="stripeWarning.type + '-box'" class="with-button selectable" @click="emit('open')">
-        {{ stripeWarning.text }}
+        {{ stripeWarning.summary }}
 
         <STButton variant="text">
-            {{ $t('%1V8') }}
+            {{ stripeWarning.type === 'info' ? $t('%1EY') : $t('%1V8') }}
         </STButton>
     </p>
 </template>
@@ -31,7 +31,14 @@ const auth = useAuth();
 const stripeAccounts = ref([]) as Ref<StripeAccount[]>;
 let lastLoad = 0;
 const stripeWarnings = computed(() => {
-    return stripeAccounts.value.flatMap(a => a.warning ? [a.warning] : []);
+    return stripeAccounts.value.flatMap(({ warning, name }) => {
+        if (!warning) {
+            return [];
+        }
+        // With multiple accounts, the name tells which one has the problem
+        const summary = stripeAccounts.value.length > 1 && name ? `${name}: ${warning.summary}` : warning.summary;
+        return [{ type: warning.type, summary }];
+    });
 });
 
 loadStripeAccounts().catch(reportCaughtException('browser.components.stripe_warning_box'));

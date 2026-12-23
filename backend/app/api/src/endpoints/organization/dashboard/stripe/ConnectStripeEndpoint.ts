@@ -106,6 +106,11 @@ export class ConnectMollieEndpoint extends Endpoint<Params, Query, Body, Respons
 
         // Return information about the Stripe Account
 
-        return new Response(model.getStructure({ includeBlob: Context.auth.isStamhoofdStaff() }));
+        return new Response(
+            model.getStructure({
+                includeBlob: Context.auth.isStamhoofdStaff(),
+                includeRefusals: true,
+            }),
+        );
     }
 }

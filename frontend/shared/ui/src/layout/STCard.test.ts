@@ -150,3 +150,24 @@ test.each([
     expect(style.marginTop).toBe('-10px');
     expect(style.marginBottom).toBe('-10px');
 });
+
+test('a title above the card is a heading before it, and not part of the header', () => {
+    const { container } = render(STCard, { props: { title: 'Deelnemers', titlePosition: 'above' }, attrs: { 'data-testid': 'card' }, slots: { default: () => 'Leeg' } });
+    const card = container.querySelector('.st-card')!;
+
+    expect(card.previousElementSibling?.tagName).toBe('H4');
+    expect(card.previousElementSibling?.textContent?.trim()).toBe('Deelnemers');
+    expect(card.querySelector('.st-card-header')).toBeNull();
+    expect(card.textContent?.trim()).toBe('Leeg');
+    expect(card.getAttribute('data-testid')).toBe('card');
+});
+
+test('a small card has less padding, also around the rows of its list', async () => {
+    const { container } = render(() => h(STCard, { size: 'small' }, () => h(STList, null, () => h(STListItem, null, () => 'Weekendticket'))));
+    await nextTick();
+    const list = getComputedStyle(container.querySelector('.st-list')!);
+
+    expect(getComputedStyle(container.querySelector('.st-card')!).padding).toBe('12px 15px');
+    expect(list.marginLeft).toBe('-15px');
+    expect(list.getPropertyValue('--st-list-padding')).toBe('10px');
+});

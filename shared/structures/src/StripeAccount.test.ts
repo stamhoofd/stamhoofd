@@ -1,12 +1,17 @@
+import { vi } from 'vitest';
+
 import { AutoEncoder, EncodeMedium, ObjectData } from '@stamhoofd/common-encoding';
-import { PaymentMethod } from './PaymentMethod.js';
-import { StripeAccount, StripeMetaData } from '#StripeAccount.ts';
+import { PaymentMethod, PaymentMethodHelper } from './PaymentMethod.js';
+import { Requirements, StripeAccount, StripeMetaData } from '#StripeAccount.ts';
+import { StripeCapabilityProblem } from './StripeCapabilityProblem.js';
+import { StripeRequirementError } from './StripeRequirementError.js';
 import { Version } from './Version.js';
 
 const createAccount = (options: {
     current_deadline?: number;
     future_deadline?: number;
     missingData?: boolean;
+    laterData?: boolean;
 }): StripeAccount => {
     const account = new StripeAccount();
     const meta = new StripeMetaData();
@@ -15,6 +20,8 @@ const createAccount = (options: {
     if (options.future_deadline)
         meta.future_requirements.current_deadline = options.future_deadline;
     if (options.missingData) meta.requirements.currently_due = ['company.verification.document'];
+    if (options.laterData)
+        meta.future_requirements.currently_due = ['company.verification.document'];
 
     account.meta = meta;
     return account;
@@ -27,33 +34,38 @@ describe('StripeAccount', () => {
             options: {
                 current_deadline: new Date().getTime(),
             },
+            data: { missingData: true },
+            issueType: 'missing',
+            hasDeadlineWithoutData: true,
         },
         {
             type: 'feature',
             options: {
                 future_deadline: new Date().getTime(),
             },
+            data: { laterData: true },
+            issueType: 'later',
+            // Then the account already meets the future requirements
+            hasDeadlineWithoutData: false,
         },
     ].forEach((testSet) => {
-        test(`It shows an error with the details when there are missing details and a ${testSet.type} deadline`, () => {
+        test(`It shows a warning and the missing details for a ${testSet.type} deadline`, () => {
             const account = createAccount({
                 ...testSet.options,
-                missingData: true,
+                ...testSet.data,
             });
 
-            expect(account.warning?.text).toContain('%Zg4');
-            // One sentence after the other, each closed by one period
-            expect(account.warning?.text).toMatch(/^%Zq7 %Zg4 [^.]+\.$/);
+            expect(account.warning?.deadline).toBeInstanceOf(Date);
+            expect(account.issues).toMatchObject([{ type: testSet.issueType }]);
         });
 
-        test(`It show an error without specifics when none are present for a ${testSet.type} deadline`, () => {
+        test(`It has no issues when no data is missing for a ${testSet.type} deadline`, () => {
             const account = createAccount({
                 ...testSet.options,
             });
 
-            expect(account.warning?.text).not.toContain('%Zg4');
-            // The translated sentence already ends with a period
-            expect(account.warning?.text).toBe('%Zq7');
+            expect(!!account.warning?.deadline).toBe(testSet.hasDeadlineWithoutData);
+            expect(account.issues).toEqual([]);
         });
     });
 });
@@ -63,14 +75,748 @@ describe('StripeAccount missing payment methods', () => {
         const account = createAccount({});
         account.meta.charges_enabled = true;
 
-        expect(account.warning?.text).toBe('%ni');
+        expect(account.warning?.text).toBe('Stripe heeft {methods} niet geactiveerd.');
     });
 
-    test('The warning lists the missing data as a separate sentence', () => {
+    test('The missing data is listed separately', () => {
         const account = createAccount({ missingData: true });
         account.meta.charges_enabled = true;
+        account.meta.details_submitted = true;
 
-        expect(account.warning?.text).toMatch(/^%ni %Zg4 \S[^.]*\.$/);
+        // More important than the payment methods that are not active
+        expect(account.warning?.text).toContain('Niet alle gegevens');
+        expect(account.warning?.text).toContain('Stripe heeft {methods} nog niet geactiveerd.');
+        expect(account.issues).toMatchObject([{ type: 'missing' }]);
+    });
+});
+
+describe('Stripe pending verification', () => {
+    const document = 'person_123.verification.document';
+
+    const createReviewedAccount = (requirements: Partial<Requirements>) =>
+        StripeAccount.create({
+            id: 'id',
+            accountId: 'acct_123',
+            meta: StripeMetaData.create({
+                details_submitted: true,
+                charges_enabled: true,
+                capabilities: new Map([['card_payments', 'pending']]),
+                requirements: Requirements.create(requirements),
+            }),
+        });
+
+    test('shows an info message instead of an error while Stripe reviews the data', () => {
+        const account = createReviewedAccount({ pending_verification: [document] });
+        expect(account.isPendingVerification).toBe(true);
+        expect(account.warning?.type).toBe('info');
+    });
+
+    test('shows an info message when only future requirements are reviewed', () => {
+        const account = createReviewedAccount({});
+        account.meta.future_requirements.pending_verification = [document];
+        expect(account.warning?.type).toBe('info');
+    });
+
+    test('keeps the error when a verification failed while another one is pending', () => {
+        // Stripe lists a requirement as both due and pending in this case
+        const account = createReviewedAccount({
+            pending_verification: [document],
+            currently_due: [document],
+            current_deadline: 1800000000,
+        });
+        expect(account.isPendingVerification).toBe(false);
+        expect(account.warning?.type).toBe('error');
+        expect(account.issues).toMatchObject([{ type: 'missing' }]);
+    });
+
+    test.each(['past_due', 'currently_due', 'eventually_due'] as const)(
+        'still asks for action when other data is %s',
+        (list) => {
+            const account = createReviewedAccount({
+                pending_verification: [document],
+                [list]: ['company.phone'],
+            });
+            expect(account.isPendingVerification).toBe(false);
+            expect(account.warning?.type).not.toBe('info');
+        },
+    );
+
+    test.each(['requirements.pending_verification', 'under_review'])(
+        'is pending when the account is disabled because of %s',
+        (disabled_reason) => {
+            const account = createReviewedAccount({
+                pending_verification: [document],
+                disabled_reason,
+            });
+            expect(account.isPendingVerification).toBe(true);
+        },
+    );
+
+    test.each(['rejected.fraud', 'platform_paused', 'listed'])(
+        'is not pending when the account is disabled because of %s',
+        (disabled_reason) => {
+            const account = createReviewedAccount({
+                pending_verification: [document],
+                disabled_reason,
+            });
+            expect(account.isPendingVerification).toBe(false);
+            expect(account.warning?.type).toBe('error');
+        },
+    );
+
+    test('is not pending when the onboarding is not finished', () => {
+        const account = createReviewedAccount({ pending_verification: [document] });
+        account.meta.details_submitted = false;
+        expect(account.isPendingVerification).toBe(false);
+    });
+
+    test('decodes data without pending_verification', () => {
+        const requirements = Requirements.decode(new ObjectData({}, { version: Version }));
+        expect(requirements.pending_verification).toEqual([]);
+    });
+});
+
+describe('Stripe account problems', () => {
+    const document = 'person_123.verification.document';
+
+    const createProblemAccount = (
+        requirements: Partial<Requirements>,
+        meta: Partial<StripeMetaData> = {},
+    ) =>
+        StripeAccount.create({
+            id: 'id',
+            accountId: 'acct_123',
+            meta: StripeMetaData.create({
+                details_submitted: true,
+                charges_enabled: true,
+                payouts_enabled: true,
+                capabilities: new Map([
+                    ['card_payments', 'active'],
+                    ['bancontact_payments', 'active'],
+                    ['ideal_payments', 'active'],
+                ]),
+                requirements: Requirements.create(requirements),
+                ...meta,
+            }),
+        });
+
+    const createError = (code: string, requirement = document) =>
+        StripeRequirementError.create({ code, reason: 'Reason by Stripe', requirement });
+
+    test('has no warning when everything is in order', () => {
+        const account = createProblemAccount({});
+        expect(account.warning).toBeUndefined();
+        expect(account.canCompleteData).toBe(false);
+    });
+
+    test('explains why Stripe refused data', () => {
+        const account = createProblemAccount({
+            currently_due: [document],
+            errors: [createError('verification_document_expired')],
+        });
+        expect(account.warning?.type).toBe('error');
+        // Refused data is not listed as missing too
+        expect(account.issues).toEqual([
+            {
+                title: '%nL',
+                description: expect.stringContaining('Het document is vervallen.'),
+                type: 'refused',
+                icon: 'user',
+            },
+        ]);
+        expect(account.canCompleteData).toBe(true);
+    });
+
+    test('lists refused, missing and later data in that order', () => {
+        const account = createProblemAccount({
+            eventually_due: ['company.tax_id', 'external_account', document],
+            currently_due: ['external_account', document],
+            errors: [createError('verification_document_expired')],
+        });
+        expect(account.issues.map(({ title, type, icon }) => [title, type, icon])).toEqual([
+            ['%nL', 'refused', 'user'],
+            ['Bankrekening', 'missing', 'bank'],
+            ['Ondernemingsnummer of KVK-nummer', 'later', 'company'],
+        ]);
+        expect(account.issues[2].description).toBeNull();
+    });
+
+    test('shows the explanation of Stripe for unknown error codes', () => {
+        const account = createProblemAccount({
+            currently_due: [document],
+            errors: [createError('new_code')],
+        });
+        expect(account.issues[0].description).toBe('Reason by Stripe');
+    });
+
+    test('shows the same refusal for multiple persons once', () => {
+        const other = 'person_456.verification.document';
+        const account = createProblemAccount({
+            currently_due: [document, other],
+            errors: [
+                createError('verification_document_expired'),
+                createError('verification_document_expired', other),
+            ],
+        });
+        expect(account.issues).toHaveLength(1);
+    });
+
+    test.each([
+        ['rejected.fraud', 'geweigerd'],
+        ['listed', 'extra controle'],
+        ['platform_paused', 'geblokkeerd'],
+        ['action_required.requested_capabilities', 'geblokkeerd'],
+        ['other', 'geblokkeerd'],
+    ])('explains that the account is disabled because of %s', (disabled_reason, text) => {
+        const account = createProblemAccount(
+            { disabled_reason },
+            { charges_enabled: false, payouts_enabled: false },
+        );
+        expect(account.warning?.type).toBe('error');
+        expect(account.warning?.text).toContain(text);
+        expect(account.isRejected).toBe(disabled_reason === 'rejected.fraud');
+        expect(account.canCompleteData).toBe(false);
+
+        for (const [charges_enabled, payouts_enabled] of [
+            [false, false],
+            [true, false],
+            [true, true],
+        ]) {
+            Object.assign(account.meta, { charges_enabled, payouts_enabled });
+            expect(account.status?.type).toBe('error');
+        }
+    });
+
+    test.each(['requirements.pending_verification', 'under_review'])(
+        'shows that Stripe is reviewing for %s without a list of requirements',
+        (disabled_reason) => {
+            const account = createProblemAccount({ disabled_reason }, { charges_enabled: false });
+            expect(account.warning?.type).toBe('info');
+        },
+    );
+
+    test.each([
+        [false, false, 'geen online betalingen ontvangen'],
+        [true, false, 'uitbetalingen gepauzeerd'],
+    ])(
+        'explains what works during a review (charges: %s, payouts: %s)',
+        (charges_enabled, payouts_enabled, text) => {
+            const account = createProblemAccount(
+                { pending_verification: [document] },
+                { charges_enabled, payouts_enabled },
+            );
+            expect(account.warning?.text).toContain(text);
+        },
+    );
+
+    test('does not mention a pause when everything works during a review', () => {
+        const account = createProblemAccount({ pending_verification: [document] });
+        expect(account.warning?.type).toBe('info');
+        expect(account.warning?.text).not.toContain('Tot dan');
+    });
+
+    test.each(['requirements.pending_verification', 'under_review'])(
+        'explains the review and the missing data when disabled because of %s',
+        (disabled_reason) => {
+            const account = createProblemAccount(
+                { disabled_reason, currently_due: ['external_account'] },
+                { charges_enabled: false, payouts_enabled: false },
+            );
+            expect(account.warning?.type).toBe('error');
+            expect(account.warning?.text).toContain('geen online betalingen ontvangen');
+            expect(account.warning?.text).toContain('ontbrekende gegevens');
+            expect(account.warning?.text).not.toContain('Je hoeft niets te doen');
+            expect(account.issues).toMatchObject([{ title: 'Bankrekening' }]);
+            // Waiting doesn't help, so not only a review
+            expect(account.status).toEqual({ text: '%Nj', type: 'error' });
+        },
+    );
+
+    test('does not ask to complete data of a rejected account', () => {
+        const account = createProblemAccount(
+            {
+                disabled_reason: 'rejected.incomplete_verification',
+                past_due: ['external_account'],
+                currently_due: ['external_account'],
+            },
+            { charges_enabled: false, payouts_enabled: false },
+        );
+        expect(account.canCompleteData).toBe(false);
+        expect(account.status).toEqual({ text: 'Geweigerd door Stripe', type: 'error' });
+    });
+
+    test.each([
+        [false, 'Online betalingen'],
+        [true, 'Uitbetalingen'],
+    ])('explains a stop without a known reason (charges: %s)', (charges_enabled, text) => {
+        for (const disabled_reason of [null, 'new_reason']) {
+            const account = createProblemAccount(
+                { disabled_reason },
+                { charges_enabled, payouts_enabled: false },
+            );
+            account.meta.capabilities.set('ideal_payments', 'pending');
+            expect(account.warning?.type).toBe(charges_enabled ? 'warning' : 'error');
+            expect(account.warning?.text).toContain(text);
+        }
+    });
+
+    test('a near deadline comes before inactive payment methods', () => {
+        const account = createProblemAccount({});
+        account.meta.capabilities.set('ideal_payments', 'inactive');
+        account.meta.future_requirements.currently_due = [document];
+        const day = 24 * 60 * 60;
+        const now = Math.floor(Date.now() / 1000);
+        account.meta.future_requirements.current_deadline = now + 10 * day;
+        expect(account.warning?.deadline).toBeInstanceOf(Date);
+        account.meta.future_requirements.current_deadline = now + 100 * day;
+        expect(account.warning?.text).toContain('niet geactiveerd');
+    });
+
+    test('a near deadline comes before a review', () => {
+        const account = createProblemAccount({ disabled_reason: 'under_review' });
+        const now = Math.floor(Date.now() / 1000);
+        account.meta.future_requirements.currently_due = ['external_account'];
+        account.meta.future_requirements.current_deadline = now + 100 * 24 * 60 * 60;
+        expect(account.warning?.type).toBe('info');
+        expect(account.status?.type).toBe('pending');
+
+        account.meta.future_requirements.current_deadline = now + 10 * 24 * 60 * 60;
+        for (const payouts_enabled of [true, false]) {
+            account.meta.payouts_enabled = payouts_enabled;
+            expect(account.warning).toMatchObject({ type: 'error', deadline: expect.any(Date) });
+            expect(account.status?.type).toBe('error');
+        }
+    });
+
+    test('keeps the deadline of future data that Stripe refused', () => {
+        const account = createProblemAccount({ eventually_due: ['external_account'] });
+        account.meta.future_requirements.currently_due = [document];
+        account.meta.future_requirements.errors = [createError('verification_document_expired')];
+        account.meta.future_requirements.current_deadline = 1_900_000_000;
+
+        expect(account.warning).toMatchObject({ type: 'error', deadline: expect.any(Date) });
+        // It is not the deadline of the bank account
+        expect(account.laterDeadline).toBeNull();
+    });
+
+    describe('gives a warning, status and message for a payment method that agree', () => {
+        const day = 24 * 60 * 60;
+        const now = Math.floor(Date.now() / 1000);
+        const stops = [
+            { charges_enabled: true, payouts_enabled: true },
+            { charges_enabled: true, payouts_enabled: false },
+            { charges_enabled: false, payouts_enabled: false },
+        ];
+        const reasons = [null, 'under_review', 'requirements.past_due', 'listed', 'rejected.fraud'];
+        const dueData: Partial<Requirements>[] = [
+            {},
+            { eventually_due: [document] },
+            { currently_due: [document] },
+            { currently_due: [document], current_deadline: now + 60 * day },
+            { currently_due: [document], errors: [createError('verification_document_expired')] },
+            { past_due: [document] },
+            { pending_verification: [document] },
+        ];
+        const futureData: Partial<Requirements>[] = [
+            {},
+            { currently_due: ['external_account'], current_deadline: now + 10 * day },
+            { currently_due: ['external_account'], current_deadline: now + 40 * day },
+            { eventually_due: ['external_account'], current_deadline: now + 10 * day },
+            { currently_due: ['external_account'], current_deadline: now + 100 * day },
+            {
+                currently_due: ['external_account'],
+                current_deadline: now + 100 * day,
+                errors: [createError('invalid_value_other', 'external_account')],
+            },
+        ];
+
+        test.each(
+            ['active', 'pending', 'inactive'].flatMap((capability) =>
+                stops.flatMap((stop) => reasons.map((reason) => ({ capability, reason, ...stop }))),
+            ),
+        )(
+            'reason $reason, charges $charges_enabled, payouts $payouts_enabled, iDEAL $capability',
+            ({ capability, reason, ...stop }) => {
+                for (const due of dueData) {
+                    for (const future of futureData) {
+                        const account = createProblemAccount(
+                            { ...due, disabled_reason: reason },
+                            { ...stop, future_requirements: Requirements.create(future) },
+                        );
+                        account.meta.capabilities.set(
+                            'ideal_payments',
+                            capability as 'active' | 'pending' | 'inactive',
+                        );
+                        const { warning, status } = account;
+                        const state = JSON.stringify({ due, future, warning, status });
+
+                        expect(!!warning, state).toBe(!!status);
+                        expect(warning?.type === 'error', state).toBe(status?.type === 'error');
+                        expect(warning?.type === 'warning', state).toBe(
+                            status?.type === 'warning' ||
+                                (status?.type === 'pending' && status.text === '%Nh'),
+                        );
+
+                        const texts = [warning?.text];
+                        if (capability !== 'active') {
+                            const message = account.getUnavailableMessage(PaymentMethod.iDEAL);
+                            texts.push(message.text);
+                        }
+                        if (warning?.deadline && account.laterDeadline) {
+                            expect(warning.deadline.getTime(), state).toBeLessThanOrEqual(
+                                account.laterDeadline.getTime(),
+                            );
+                        }
+                        if (account.laterDeadline || warning?.deadline || account.hasUrgentIssues) {
+                            for (const text of texts) {
+                                expect(text ?? '', state).not.toContain('Je hoeft niets te doen');
+                                expect(text ?? '', state).not.toContain('Intussen blijft');
+                            }
+                        }
+                    }
+                }
+            },
+        );
+    });
+
+    test('does not give the later deadline to data that is needed now', () => {
+        const account = createProblemAccount({
+            currently_due: [document],
+            errors: [createError('verification_document_expired')],
+        });
+        account.meta.future_requirements.currently_due = [document];
+        account.meta.future_requirements.current_deadline = 1_900_000_000;
+        expect(account.laterDeadline).toBeNull();
+
+        account.meta.future_requirements.currently_due = [document, 'external_account'];
+        expect(account.warning?.type).toBe('error');
+        expect(account.warning?.deadline).toBeUndefined();
+        expect(account.laterDeadline).toEqual(new Date(1_900_000_000 * 1000));
+    });
+
+    test('does not count direct debit as a replacement for an inactive method', () => {
+        const account = createProblemAccount({});
+        account.meta.capabilities.set('sepa_debit_payments', 'active');
+        account.meta.capabilities.set('ideal_payments', 'inactive');
+        expect(account.warning?.onlyPaymentMethods).toBe(true);
+    });
+
+    test('shows the status of each payment method', () => {
+        const account = createProblemAccount({});
+        account.meta.capabilities.set('bancontact_payments', 'pending');
+        account.meta.capabilities.delete('ideal_payments');
+        const statuses = () =>
+            account.paymentMethodStatuses.map(({ method, type }) => [method, type]);
+
+        expect(statuses()).toEqual([
+            [PaymentMethod.Bancontact, 'pending'],
+            [PaymentMethod.CreditCard, 'success'],
+            [PaymentMethod.iDEAL, 'error'],
+        ]);
+
+        // An active capability can't be used while charges are disabled
+        account.meta.charges_enabled = false;
+        expect(statuses()[1]).toEqual([PaymentMethod.CreditCard, 'error']);
+    });
+
+    test('has a matching status', () => {
+        const status = (
+            requirements: Partial<Requirements>,
+            charges_enabled: boolean,
+            payouts_enabled: boolean,
+            details_submitted = true,
+        ) =>
+            createProblemAccount(requirements, {
+                charges_enabled,
+                payouts_enabled,
+                details_submitted,
+            }).status?.text;
+
+        expect(status({}, true, true)).toBeUndefined();
+        expect(status({ eventually_due: ['external_account'] }, true, true)).toBe(
+            'Later aan te vullen',
+        );
+        expect(status({ currently_due: ['external_account'] }, true, true)).toBe('Actie nodig');
+        expect(status({ pending_verification: [document] }, true, false)).toBe(
+            'Wordt nagekeken door Stripe',
+        );
+        expect(status({}, true, false)).toBe('%Nh');
+        expect(status({}, false, false, false)).toBe('%Ni');
+        expect(status({}, true, true, false)).toBe('%Ni');
+        expect(status({ past_due: ['external_account'] }, false, true)).toBe('%Nj');
+    });
+
+    test('explains that everything keeps working when data is only needed later', () => {
+        const account = createProblemAccount({ eventually_due: ['external_account'] });
+        expect(account.warning?.type).toBe('warning');
+        expect(account.warning?.text).toContain('Intussen blijft alles gewoon werken');
+
+        account.meta.requirements.currently_due = ['company.tax_id'];
+        expect(account.warning?.text).toContain('Niet alle gegevens');
+    });
+
+    test.each([
+        [false, 'Online betalingen zijn momenteel niet actief'],
+        [true, 'Uitbetalingen zijn momenteel gepauzeerd'],
+    ])(
+        'does not say that everything works during a stop when data is only needed later (charges: %s)',
+        (charges_enabled, text) => {
+            const account = createProblemAccount(
+                { eventually_due: ['external_account'] },
+                { charges_enabled, payouts_enabled: false },
+            );
+            account.meta.capabilities.set('ideal_payments', 'inactive');
+            expect(account.warning?.text).toContain(text);
+        },
+    );
+
+    test('does not ask to complete data during a review when it is only needed later', () => {
+        const account = createProblemAccount(
+            { disabled_reason: 'under_review', eventually_due: ['external_account'] },
+            { payouts_enabled: false },
+        );
+        expect(account.warning?.type).toBe('info');
+        expect(account.warning?.text).toContain('Je hoeft niets te doen');
+        expect(account.status?.type).toBe('pending');
+    });
+
+    test('says that everything keeps working during a review only when it does', () => {
+        const account = createProblemAccount({ pending_verification: [document] });
+        expect(account.warning?.text).toContain('Intussen blijft alles gewoon werken');
+
+        account.meta.capabilities.set('ideal_payments', 'pending');
+        expect(account.warning?.text).not.toContain('Intussen');
+    });
+
+    test('mentions a stop that already happened together with the deadline', () => {
+        const requirements = { currently_due: [document], current_deadline: 1_900_000_000 };
+        const getText = (enabled: { charges_enabled: boolean; payouts_enabled: boolean }) =>
+            createProblemAccount(requirements, enabled).warning?.text;
+
+        expect(getText({ charges_enabled: true, payouts_enabled: true })).toContain('anders');
+        expect(getText({ charges_enabled: true, payouts_enabled: false })).toMatch(
+            /^Uitbetalingen zijn gepauzeerd\. Breng/,
+        );
+        expect(getText({ charges_enabled: false, payouts_enabled: false })).toMatch(
+            /^Je kan momenteel geen online betalingen ontvangen\. Breng/,
+        );
+    });
+
+    test('asks to check a bank account that is already known', () => {
+        const account = createProblemAccount({ past_due: ['external_account'] });
+        expect(account.issues[0].description).toBe('Ontbreekt nog');
+        account.meta.bank_account_last4 = '1234';
+        expect(account.issues[0].description).toContain('Kijk het rekeningnummer na');
+    });
+
+    test('only names the methods that Stripe refused, not the ones it is still activating', () => {
+        const account = createProblemAccount({ eventually_due: ['external_account'] });
+        account.meta.capabilities.set('bancontact_payments', 'pending');
+        expect(account.warning).toMatchObject({ type: 'info' });
+        expect(account.status?.type).toBe('pending');
+
+        account.meta.capabilities.set('ideal_payments', 'inactive');
+        // Translations don't contain their replacements in these tests
+        const translate = vi.fn((key: string) => key);
+        vi.stubGlobal('$t', translate);
+        expect(account.warning?.type).toBe('warning');
+        vi.unstubAllGlobals();
+        expect(translate).toHaveBeenCalledWith('Stripe heeft {methods} niet geactiveerd.', {
+            methods: PaymentMethodHelper.getName(PaymentMethod.iDEAL),
+        });
+        expect(account.getUnavailableMessage(PaymentMethod.Bancontact).type).toBe('info');
+
+        // Activating can wait for data that is missing
+        account.meta.requirements.currently_due = [document];
+        expect(account.getUnavailableMessage(PaymentMethod.Bancontact).type).toBe('error');
+    });
+
+    test('has a short summary for every warning', () => {
+        const now = Math.floor(Date.now() / 1000);
+        const stopped = { charges_enabled: false, payouts_enabled: false };
+        const summary = (...args: Parameters<typeof createProblemAccount>) =>
+            createProblemAccount(...args).warning?.summary;
+
+        expect(summary({ disabled_reason: 'rejected.fraud' }, stopped)).toBe(
+            'Stripe heeft je account geweigerd.',
+        );
+        expect(summary({ disabled_reason: 'listed' }, stopped)).toBe(
+            'Je Stripe-account is geblokkeerd.',
+        );
+        expect(summary({ pending_verification: [document] })).toBe('Stripe kijkt je gegevens na.');
+        expect(summary({ past_due: [document] }, stopped)).toBe(
+            'Stripe heeft online betalingen stopgezet.',
+        );
+        expect(summary({ currently_due: [document], current_deadline: now })).toContain(
+            'Breng je gegevens bij Stripe in orde',
+        );
+        expect(summary({ currently_due: [document] })).toBe(
+            'Stripe heeft nog gegevens van je nodig.',
+        );
+        const withInactiveMethod = createProblemAccount({ currently_due: [document] });
+        withInactiveMethod.meta.capabilities.set('ideal_payments', 'inactive');
+        expect(withInactiveMethod.warning?.summary).toBe('Stripe heeft nog gegevens van je nodig.');
+        // A stop that already happened is more important than the data or the deadline
+        for (const current_deadline of [null, now]) {
+            const requirements = { currently_due: [document], current_deadline };
+            expect(summary(requirements, { payouts_enabled: false })).toBe(
+                'Uitbetalingen zijn gepauzeerd door Stripe.',
+            );
+            expect(summary(requirements, stopped)).toBe(
+                'Online betalingen via Stripe zijn niet actief.',
+            );
+        }
+    });
+
+    test.each([
+        [false, 'online betalingen stopgezet'],
+        [true, 'uitbetalingen stopgezet'],
+    ])('shows an error when data is past due (charges: %s)', (charges_enabled, text) => {
+        const account = createProblemAccount(
+            { past_due: ['external_account'], disabled_reason: 'requirements.past_due' },
+            { charges_enabled, payouts_enabled: false },
+        );
+        expect(account.warning?.type).toBe('error');
+        expect(account.warning?.text).toContain(text);
+    });
+
+    test('has no warning before the onboarding is finished', () => {
+        const account = createProblemAccount(
+            { past_due: ['external_account'], disabled_reason: 'requirements.past_due' },
+            { charges_enabled: false, payouts_enabled: false, details_submitted: false },
+        );
+        expect(account.warning).toBeUndefined();
+        expect(account.canCompleteData).toBe(true);
+    });
+
+    test.each([
+        ['pending', 'info', 'pending'],
+        ['inactive', 'warning', 'warning'],
+    ] as const)('shows %s payment methods as %s', (capability, type, statusType) => {
+        const account = createProblemAccount({});
+        account.meta.capabilities.set('bancontact_payments', capability);
+        expect(account.warning).toMatchObject({ type, onlyPaymentMethods: true });
+        expect(account.status?.type).toBe(statusType);
+    });
+
+    describe('message for a payment method that is not active', () => {
+        const refused = StripeCapabilityProblem.create({ disabled_reason: 'rejected.other' });
+
+        test('asks to wait during a review, but not for a refused method', () => {
+            const account = createProblemAccount({ pending_verification: [document] });
+            account.meta.capabilities.set('bancontact_payments', 'pending');
+            account.meta.capabilities.set('ideal_payments', 'inactive');
+            account.meta.capability_problems.set('ideal_payments', refused);
+
+            const waiting = account.getUnavailableMessage(PaymentMethod.Bancontact);
+            expect(waiting.type).toBe('info');
+            expect(waiting.text).toContain(account.warning!.text);
+
+            const message = account.getUnavailableMessage(PaymentMethod.iDEAL);
+            expect(message.type).toBe('error');
+            expect(message.text).toContain(refused.description!);
+            expect(message.text).not.toContain(account.warning!.text);
+        });
+
+        test('refers to the warning of the account when the reason is not known', () => {
+            const account = createProblemAccount({ currently_due: [document] });
+            account.meta.capabilities.set('ideal_payments', 'inactive');
+            const message = account.getUnavailableMessage(PaymentMethod.iDEAL);
+            expect(message.type).toBe('error');
+            expect(message.text).toContain('Lees de melding over je Stripe account');
+        });
+
+        test('says once that Stripe is still activating a method', () => {
+            const account = createProblemAccount({});
+            account.meta.capabilities.set('ideal_payments', 'pending');
+            for (const eventually_due of [[], ['external_account']]) {
+                account.meta.requirements.eventually_due = eventually_due;
+                expect(account.getUnavailableMessage(PaymentMethod.iDEAL)).toEqual({
+                    text: '{paymentMethod} wordt nog geactiveerd door Stripe. Je hoeft niets te doen.',
+                    type: 'info',
+                });
+            }
+        });
+
+        test.each([
+            [{ disabled_reason: 'listed' }, true],
+            [{ disabled_reason: 'rejected.fraud' }, true],
+            [{}, false],
+        ])('does not ask to wait when the account is stopped (%s)', (requirements, enabled) => {
+            const account = createProblemAccount(requirements, {
+                charges_enabled: enabled,
+                payouts_enabled: enabled,
+            });
+            account.meta.capabilities.set('ideal_payments', 'pending');
+            const message = account.getUnavailableMessage(PaymentMethod.iDEAL);
+            expect(message.type).toBe('error');
+            expect(message.text).toContain('Lees de melding over je Stripe account');
+        });
+
+        test('asks to complete the data before the onboarding is finished', () => {
+            const account = createProblemAccount(
+                {},
+                { charges_enabled: false, payouts_enabled: false, details_submitted: false },
+            );
+            const message = account.getUnavailableMessage(PaymentMethod.Bancontact);
+            expect(message).toMatchObject({ type: 'error' });
+            expect(message.text).toContain('Vul eerst je gegevens bij Stripe verder aan');
+        });
+
+        test('does not ask to wait for a method that is never requested', () => {
+            const account = createProblemAccount({ pending_verification: [document] });
+            expect(account.warning?.type).toBe('info');
+
+            const message = account.getUnavailableMessage(PaymentMethod.DirectDebit);
+            expect(message.type).toBe('error');
+            expect(message.text).toMatch(/is niet beschikbaar voor je Stripe account\.$/);
+        });
+    });
+
+    describe('reason why a payment method is not active', () => {
+        const getMethod = (
+            problem: Partial<StripeCapabilityProblem>,
+            requirements: Partial<Requirements> = {},
+        ) => {
+            const account = createProblemAccount(requirements);
+            account.meta.capabilities.set('ideal_payments', 'inactive');
+            account.meta.capability_problems.set(
+                'ideal_payments',
+                StripeCapabilityProblem.create(problem),
+            );
+            return account.unavailablePaymentMethods[0];
+        };
+
+        test.each([
+            ['rejected.unsupported_business', 'jouw soort vereniging'],
+            ['rejected.other', 'geweigerd'],
+            ['paused.inactivity', 'lang niet gebruikt'],
+            ['platform_paused', 'uitgeschakeld'],
+            ['requirements.fields_needed', 'ontbreken nog gegevens'],
+        ])('explains %s', (disabled_reason, text) => {
+            expect(getMethod({ disabled_reason })).toMatchObject({
+                type: 'error',
+                reason: expect.stringContaining(text),
+            });
+        });
+
+        test.each(['pending.review', 'pending.onboarding'])('is pending for %s', (reason) => {
+            expect(getMethod({ disabled_reason: reason }).type).toBe('pending');
+        });
+
+        test('explains the refused data of the method', () => {
+            const errors = [createError('verification_document_expired')];
+            expect(getMethod({ errors }).reason).toContain('Het document is vervallen.');
+        });
+
+        test('does not repeat that data is missing when the issues already list it', () => {
+            const problem = { disabled_reason: 'requirements.fields_needed' };
+            expect(getMethod(problem, { currently_due: [document] }).reason).toBeNull();
+        });
+
+        test('has no reason when Stripe gives none', () => {
+            expect(getMethod({ disabled_reason: 'new_reason' }).reason).toBeNull();
+        });
     });
 });
 

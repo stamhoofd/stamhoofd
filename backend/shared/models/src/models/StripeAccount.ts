@@ -10,7 +10,17 @@ import {
     StripeMetaAccountSettings,
     StripeMetaData,
 } from '@stamhoofd/structures';
+import { StripeCapabilityProblem } from '@stamhoofd/structures/StripeCapabilityProblem.js';
+import { StripeRequirementError } from '@stamhoofd/structures/StripeRequirementError.js';
 import { v4 as uuidv4 } from 'uuid';
+
+function createRequirementErrors(requirements: any): StripeRequirementError[] {
+    return (requirements?.errors ?? []).map((error: any) => StripeRequirementError.create(error));
+}
+
+function createRequirements(requirements: any) {
+    return Requirements.create({ ...requirements, errors: createRequirementErrors(requirements) });
+}
 
 /**
  * Keeps track of how much a member/user owes or needs to be reimbursed.
@@ -78,9 +88,32 @@ export class StripeAccount extends QueryableModel {
     /**
      * The blob holds the unfiltered Stripe account, including the legal representative's personal
      * data and bank details, so it is only sent to Stamhoofd staff for support questions.
+     *
+     * The refusals explain what is wrong with the documents and personal data of representatives, so they are only for
+     * administrators who can manage the payment accounts.
      */
-    getStructure({ includeBlob = false }: { includeBlob?: boolean } = {}) {
-        const meta = includeBlob ? this.meta : StripeMetaData.create({ ...this.meta, blob: null });
+    getStructure({
+        includeBlob = false,
+        includeRefusals = false,
+    }: { includeBlob?: boolean; includeRefusals?: boolean } = {}) {
+        const meta = StripeMetaData.create({
+            ...this.meta,
+            blob: includeBlob ? this.meta.blob : null,
+        });
+
+        if (!includeRefusals) {
+            meta.requirements = Requirements.create({ ...meta.requirements, errors: [] });
+            meta.future_requirements = Requirements.create({
+                ...meta.future_requirements,
+                errors: [],
+            });
+            meta.capability_problems = new Map(
+                [...meta.capability_problems].map(([id, problem]) => [
+                    id,
+                    StripeCapabilityProblem.create({ ...problem, errors: [] }),
+                ]),
+            );
+        }
 
         return StripeAccountStruct.create({
             id: this.id,
@@ -108,8 +141,14 @@ export class StripeAccount extends QueryableModel {
             capabilities: new Map(
                 Object.entries<'active' | 'pending' | 'inactive'>(account.capabilities ?? {}),
             ),
-            requirements: Requirements.create(account.requirements ?? {}),
-            future_requirements: Requirements.create(account.future_requirements ?? {}),
+            // The account doesn't contain the reasons, so keep the known ones as long as the status is the same
+            capability_problems: new Map(
+                [...this.meta.capability_problems].filter(
+                    ([id]) => account.capabilities?.[id] === this.meta.capabilities.get(id),
+                ),
+            ),
+            requirements: createRequirements(account.requirements),
+            future_requirements: createRequirements(account.future_requirements),
             settings: StripeMetaAccountSettings.create({
                 dashboard: account.settings?.dashboard
                     ? StripeMetaAccountDashboardSettings.create(account.settings?.dashboard)
@@ -122,5 +161,22 @@ export class StripeAccount extends QueryableModel {
                 this.meta.bank_account_bank_name ??
                 '',
         });
+    }
+
+    /**
+     * Stores why capabilities are not active, from the list of capabilities of the Stripe account.
+     */
+    setCapabilityProblems(capabilities: { id: string; status: string; requirements?: any }[]) {
+        this.meta.capability_problems = new Map(
+            capabilities
+                .filter(({ status }) => status !== 'active' && status !== 'unrequested')
+                .map(({ id, requirements }) => [
+                    id,
+                    StripeCapabilityProblem.create({
+                        disabled_reason: requirements?.disabled_reason ?? null,
+                        errors: createRequirementErrors(requirements),
+                    }),
+                ]),
+        );
     }
 }

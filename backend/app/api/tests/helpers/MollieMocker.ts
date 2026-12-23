@@ -127,6 +127,22 @@ export class MollieMocker {
      */
     oauthScopes: string[] = [...MollieRequiredScopes];
 
+    /**
+     * Overrides for the primary balance of the connected account.
+     */
+    primaryBalance: Record<string, unknown> = {};
+
+    /** Overrides of the onboarding status of the connected account. */
+    onboarding: Record<string, unknown> = {};
+
+    /** Overrides of the default profile of the connected account. */
+    primaryProfile: Record<string, unknown> = {};
+
+    /**
+     * Profiles of the connected account besides the default one, as overrides of that one.
+     */
+    extraProfiles: Record<string, unknown>[] = [];
+
     #forceFailure = false;
 
     // The SDK validates responses with zod: these links are required on most resources
@@ -158,6 +174,10 @@ export class MollieMocker {
         this.balanceTransactionsPageSize = null;
         this.balanceTransactionRequests = 0;
         this.oauthScopes = [...MollieRequiredScopes];
+        this.primaryBalance = {};
+        this.onboarding = {};
+        this.primaryProfile = {};
+        this.extraProfiles = [];
         this.#forceFailure = false;
     }
 
@@ -295,11 +315,27 @@ export class MollieMocker {
         }
 
         if (parts[0] === 'profiles' && method === 'GET') {
-            return this.#listResource('profiles', [this.#profile()]);
+            return this.#listResource('profiles', [
+                { ...this.#profile(), ...this.primaryProfile },
+                ...this.extraProfiles.map((profile) => ({ ...this.#profile(), ...profile })),
+            ]);
+        }
+
+        if (parts[0] === 'organizations' && method === 'GET') {
+            return [200, this.#organization()];
+        }
+
+        if (
+            parts[0] === 'balances' &&
+            method === 'GET' &&
+            parts[1] === 'primary' &&
+            parts.length === 2
+        ) {
+            return [200, this.#primaryBalance()];
         }
 
         if (parts[0] === 'onboarding' && method === 'GET') {
-            return [200, this.#onboarding()];
+            return [200, { ...this.#onboarding(), ...this.onboarding }];
         }
 
         if (parts[0] === 'onboarding' && method === 'POST') {
@@ -560,6 +596,34 @@ export class MollieMocker {
                 dashboard: this.#dashboardLink,
                 documentation: this.#documentationLink,
             },
+        };
+    }
+
+    #organization() {
+        return {
+            resource: 'organization',
+            id: 'org_1234567',
+            name: 'Demovereniging',
+            email: 'hallo@stamhoofd.be',
+            locale: 'nl_BE',
+            _links: { documentation: this.#documentationLink },
+        };
+    }
+
+    #primaryBalance() {
+        return {
+            resource: 'balance',
+            id: 'bal_test',
+            mode: 'live',
+            createdAt: new Date().toISOString(),
+            currency: 'EUR',
+            description: 'Primary balance',
+            status: 'active',
+            transferDestination: { type: 'bank-account', bankAccount: 'BE68539007547034' },
+            availableAmount: { currency: 'EUR', value: '0.00' },
+            pendingAmount: { currency: 'EUR', value: '0.00' },
+            _links: { documentation: this.#documentationLink },
+            ...this.primaryBalance,
         };
     }
 

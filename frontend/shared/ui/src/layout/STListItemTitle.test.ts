@@ -2,7 +2,7 @@ import '../../.storybook/preview.scss';
 import { expect, onTestFinished, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { page } from 'vitest/browser';
-import { h } from 'vue';
+import { h, nextTick, ref } from 'vue';
 import type { VNode } from 'vue';
 import STSecondaryText from '../typography/STSecondaryText.vue';
 import STTag from '../typography/STTag.vue';
@@ -49,6 +49,7 @@ test('uses the heading level, and passes attributes to the heading', () => {
 });
 
 test.each([
+    [{ size: 'small' }, 'smaller'],
     [{ size: 'large' }, 'larger'],
     [{ bold: true }, 'bolder'],
 ] as const)('maps %o to the legacy class %s', (props, className) => {
@@ -160,4 +161,18 @@ test('passes a class to the heading, and shows the suffix slot instead of the su
     expect([...title.classList]).toEqual(expect.arrayContaining(['style-title-list', 'larger', 'bolder', 'group-title']));
     expect(container.querySelector('p')!.classList.contains('group-title')).toBe(false);
     expect(title.textContent).toBe('KapoenenStandaard');
+});
+
+test('places the left slot centered before the title, also when it appears later', async () => {
+    const showThumbnail = ref(false);
+    const { container } = render(() => h(STListItemTitle, { title: 'Kapoenen', suffix: '2026-2027', level: 4 }, showThumbnail.value ? { left: () => h('i', { style: 'width: 20px; height: 20px' }) } : {}));
+    expect(container.querySelector('h4')!.textContent?.trim()).toBe('Kapoenen2026-2027');
+
+    showThumbnail.value = true;
+    await nextTick();
+    const thumbnail = container.querySelector('h4 > i')!.getBoundingClientRect();
+    const text = container.querySelector('h4 > span')!.getBoundingClientRect();
+    expect(text.left).toBeGreaterThan(thumbnail.right);
+    expect(text.top + text.height / 2).toBeCloseTo(thumbnail.top + thumbnail.height / 2, 0);
+    expect(container.querySelector('h4')!.textContent?.trim()).toBe('Kapoenen2026-2027');
 });

@@ -1,4 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import STDefinitionList from '../typography/STDefinitionList.vue';
+import STDefinitionListItem from '../typography/STDefinitionListItem.vue';
 import STIcon from '../typography/STIcon.vue';
 import STSecondaryText from '../typography/STSecondaryText.vue';
 import STTag from '../typography/STTag.vue';
@@ -142,4 +144,26 @@ export const Pressed: Story = {
         pressed: true,
     },
     render: Default.render,
+};
+
+/** On phones, `smartphoneLeft: 'inline'` puts a large thumbnail before the title, so the details below it get the full width. */
+export const InlineLeftOnPhone: Story = {
+    args: {
+        rightAlign: 'top',
+        smartphoneLeft: 'inline',
+    },
+    globals: { viewport: { value: 'phone' } },
+    render: args => ({
+        components: { STDefinitionList, STDefinitionListItem, STListItem, STListItemTitle, STThumbnail },
+        setup: () => ({ args }),
+        template: `
+            <STListItem v-bind="args">
+                <template #left><STThumbnail icon="card" size="large" badge="success" badge-variant="success" /></template>
+                <STListItemTitle title="Demovereniging" suffix="acct_demo" bold />
+                <STDefinitionList size="small">
+                    <STDefinitionListItem label="Rekening" value="•••• 1234 (Demobank)" />
+                    <STDefinitionListItem label="Uitbetaling" value="€ 1.234,50 wordt uitbetaald rond 28 december" />
+                </STDefinitionList>
+            </STListItem>`,
+    }),
 };

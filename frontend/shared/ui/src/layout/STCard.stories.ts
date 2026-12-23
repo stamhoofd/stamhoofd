@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import STButton from '../actions/STButton.vue';
+import STSecondaryText from '../typography/STSecondaryText.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 import STCard from './STCard.vue';
 import STList from './STList.vue';
 import STListItem from './STListItem.vue';
+import STListItemTitle from './STListItemTitle.vue';
 
 const components: Record<string, any> = { STCard, STButton, STThumbnail, STList, STListItem };
 
@@ -135,4 +137,28 @@ export const Phone: Story = {
     globals: { viewport: { value: 'phone', isRotated: false } },
     args: LongContent.args,
     render: Selectable.render,
+};
+
+/** For a list inside a row of another list. The title is a small label above the border. */
+export const SmallTitleAbove: Story = {
+    args: { title: 'Niet beschikbare betaalmethodes', titlePosition: 'above', description: '', size: 'small' },
+    render: args => ({
+        components: { ...components, STListItemTitle, STSecondaryText },
+        setup: () => ({ args }),
+        template: `
+            <STCard v-bind="args">
+                <STList>
+                    <STListItem left-align="center">
+                        <template #left><STThumbnail icon="card" variant="gray" /></template>
+                        <STListItemTitle title="Bancontact" size="small" :level="4" />
+                        <STSecondaryText label="Stripe kijkt je gegevens na" />
+                    </STListItem>
+                    <STListItem left-align="center">
+                        <template #left><STThumbnail icon="card" variant="gray" /></template>
+                        <STListItemTitle title="iDEAL" size="small" :level="4" />
+                        <STSecondaryText label="Niet beschikbaar in jouw land" />
+                    </STListItem>
+                </STList>
+            </STCard>`,
+    }),
 };

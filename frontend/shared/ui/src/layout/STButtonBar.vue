@@ -1,5 +1,5 @@
 <template>
-    <div class="style-button-bar st-button-bar" :class="{ 'right-align': align === 'right' }">
+    <div class="st-button-bar" :class="{ 'style-button-bar': size === 'medium', 'right-align': align === 'right' }" :data-size="size">
         <slot />
     </div>
 </template>
@@ -8,8 +8,11 @@
 withDefaults(defineProps<{
     /** Side of the parent the buttons start at. Use `right` below a total or summary that is aligned right. */
     align?: 'left' | 'right';
+    /** Small has less space between the buttons and none above them, for small `STButton`s in the footer of a list row. */
+    size?: 'small' | 'medium';
 }>(), {
     align: 'left',
+    size: 'medium',
 });
 
 defineSlots<{
@@ -20,3 +23,16 @@ defineSlots<{
     default(): any;
 }>();
 </script>
+
+<style lang="scss" scoped>
+.st-button-bar[data-size='small'] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+
+    &.right-align {
+        justify-content: flex-end;
+    }
+}
+</style>

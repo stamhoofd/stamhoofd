@@ -12,7 +12,12 @@
             <h1>
                 {{ centeredMessage.title }}
             </h1>
-            <p>{{ centeredMessage.description }}</p>
+            <!-- Whitespace is visible here (pre-wrap), so without a description the paragraph has to stay empty -->
+            <p>{{ centeredMessage.docs ? centeredMessage.description + ' ' : centeredMessage.description }}<a v-if="centeredMessage.docs" ref="docsLink" class="inline-link" :href="centeredMessage.docs" target="_blank">{{ $t('%19t') }}</a></p>
+
+            <div v-if="input" class="input-container">
+                <STInput ref="inputElement" v-model="input.value" :label="input.label" :placeholder="input.placeholder" :invalid="!!errors.errorBox" autocomplete="off" />
+            </div>
 
             <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -44,6 +49,7 @@
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { usePop } from '@stamhoofd/browser-navigation';
 
+import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import LoadingButton from '../navigation/LoadingButton.vue';
@@ -60,7 +66,10 @@ const isClosing = ref(false);
 const errors = useErrors();
 const pop = usePop();
 const buttonsRef = useTemplateRef<HTMLButtonElement[] | HTMLButtonElement | null>('buttons');
+const inputElement = useTemplateRef('inputElement');
+const docsLink = useTemplateRef('docsLink');
 const isChecked = ref(false);
+const input = props.centeredMessage.input;
 const now = ref(Date.now());
 let animationFrame: number | null = null;
 
@@ -118,6 +127,10 @@ onMounted(() => {
         (document.activeElement as any).blur();
     }
     setTimeout(() => {
+        if (inputElement.value) {
+            inputElement.value.focus();
+            return;
+        }
         focusNextButton();
     }, 200);
 });
@@ -130,8 +143,13 @@ function onClickOutside() {
     dismiss();
 }
 
+/** The message stays open while an action runs, so its result or error is not missed. */
+function isBusy() {
+    return props.centeredMessage.buttons.some(b => b.loading);
+}
+
 function isDisabled(button: CenteredMessageButton) {
-    return button.disabled || (button.requireAcceptCheckbox && !isChecked.value);
+    return button.disabled || (isBusy() && !button.loading) || (button.requireAcceptCheckbox && !isChecked.value) || (button.requireInput && !input?.value.trim());
 }
 
 async function onClickButton(button: CenteredMessageButton) {
@@ -141,7 +159,7 @@ async function onClickButton(button: CenteredMessageButton) {
     if (isDisabled(button)) {
         return;
     }
-    if (button.loading) {
+    if (isBusy()) {
         return;
     }
     if (button.action) {
@@ -198,7 +216,8 @@ function getButtons() {
 }
 
 function focusNextButton() {
-    const buttons = getButtons();
+    // With an input, the button to confirm is disabled until something is filled in
+    const buttons = getButtons().filter((b: HTMLButtonElement) => !input || !b.disabled);
     if (buttons.length === 0) {
         return;
     }
@@ -210,18 +229,23 @@ function focusNextButton() {
         focusedButton = buttons.findIndex((b: any) => b.classList.contains('focus-visible'));
     }
 
-    let button = buttons[0];
-    if (focusedButton !== -1) {
-        if (focusedButton < buttons.length - 1) {
-            button = buttons[focusedButton + 1];
-        } else {
-            button = buttons[0];
-        }
-    }
+    const isLast = focusedButton === buttons.length - 1;
+    const button = isLast ? buttons[0] : buttons[focusedButton + 1];
 
     // Fix unreliable focus visible
     if (focusedButton !== -1 && buttons[focusedButton]) {
         buttons[focusedButton].classList.remove('focus-visible');
+    }
+
+    // The link and the input come before the buttons
+    const isDocsFocused = !!docsLink.value && document.activeElement === docsLink.value;
+    if (isLast && docsLink.value && !isDocsFocused) {
+        docsLink.value.focus();
+        return;
+    }
+    if ((isLast || isDocsFocused) && inputElement.value) {
+        inputElement.value.focus();
+        return;
     }
     button.classList.add('focus-visible');
 
@@ -258,8 +282,8 @@ function onKey(event: KeyboardEvent) {
     }
 
     if (key === 'Enter' || key === 13) {
-        const focusedButton = getButtons().find((b: any) => b === document.activeElement);
-        if (focusedButton) {
+        const focused = [docsLink.value, ...getButtons()].find(b => b && b === document.activeElement);
+        if (focused) {
             // Browser default
             return;
         }
@@ -305,6 +329,10 @@ function onKey(event: KeyboardEvent) {
     overflow-x: hidden;
 
     .checkbox-container {
+        padding-top: 15px;
+    }
+
+    .input-container {
         padding-top: 15px;
     }
 

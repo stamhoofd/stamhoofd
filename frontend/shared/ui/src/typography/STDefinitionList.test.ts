@@ -76,3 +76,12 @@ test('takes no space without items', () => {
 
     expect(container.querySelector('dl')!.getBoundingClientRect().height).toBe(0);
 });
+
+test('size small has the text style of a description and lines up the values of several lists', () => {
+    const { container } = render(() => [['IBAN', 'BE68'], ['Naam', 'Lotte']].map(([label, value]) => h(STDefinitionList, { size: 'small' }, () => h(STDefinitionListItem, { label: label!, value }))));
+    const [first, second] = [...container.querySelectorAll('dd')].map(element => element.getBoundingClientRect());
+
+    expect(getComputedStyle(container.querySelector('dt')!).fontSize).toBe('13px');
+    expect(container.querySelector('.details-grid')).toBeNull();
+    expect(first!.left).toBe(second!.left);
+});

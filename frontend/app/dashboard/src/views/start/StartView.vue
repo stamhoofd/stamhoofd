@@ -21,6 +21,7 @@
             <BillingWarningBox />
             <StripeWarningBox @open="$navigate(Routes.PaymentAccounts)" />
             <MollieAccountWarningBox @open="$navigate(Routes.PaymentAccounts)" />
+            <MollieNoticeBox />
 
             <p v-if="$isPlatform">
                 <a :href="$domains.getDocs('stappenplan-opstart-werkjaar')" target="_blank" class="button text selected">
@@ -42,6 +43,7 @@ import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { useDashboardQuickActions } from '@stamhoofd/components/quick-actions/hooks/useDashboardQuickActions.ts';
 import MollieAccountWarningBox from '@stamhoofd/components/mollie/MollieAccountWarningBox.vue';
+import MollieNoticeBox from '@stamhoofd/components/mollie/MollieNoticeBox.vue';
 import QuickActionsBox from '@stamhoofd/components/quick-actions/QuickActionsBox.vue';
 import BillingWarningBox from '../dashboard/settings/packages/BillingWarningBox.vue';
 import SetupStepsView from './SetupStepsView.vue';

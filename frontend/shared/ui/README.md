@@ -67,10 +67,10 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `layout/STList.vue`, `layout/STListItem.vue` | moved from `@stamhoofd/components`                                                                                                           |
 | `layout/STSeparator.vue`                     | `<hr>` and `<hr class="style-hr">` between the sections of a view                                                                            |
 | `layout/STSplitInputs.vue`                   | `<div class="split-inputs">`: form fields next to each other that stack on phones                                                            |
-| `layout/STButtonBar.vue`                     | `.style-button-bar` on a `p`, `div` or `footer`: a row of `STButton`s below content; `align="right"` replaces `right-align`                  |
+| `layout/STButtonBar.vue`                     | `.style-button-bar` on a `p`, `div` or `footer`: a row of `STButton`s; `align="right"` replaces `right-align`; `size="small"` in list rows   |
 | `navigation/STNavigationBar.vue`             | moved from `@stamhoofd/components`                                                                                                           |
 | `navigation/STToolbar.vue`                   | moved from `@stamhoofd/components`                                                                                                           |
-| `layout/STCard.vue`                          | moved from `@stamhoofd/components`; `align="center"` replaces the `center` class                                                             |
+| `layout/STCard.vue`                          | moved from `@stamhoofd/components`; `align="center"` replaces the `center` class; `size="small"` for a card in a list row                    |
 | `layout/STCardGroup.vue`                     | moved from `@stamhoofd/components`                                                                                                           |
 | `layout/STGrid.vue`, `layout/STGridItem.vue` | moved from `@stamhoofd/components`                                                                                                           |
 | `feedback/STEmptyState.vue`                  | `EmptyStateCard` of `@stamhoofd/components`; the buttons move from the default slot to `actions`                                             |
@@ -82,7 +82,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STPrice.vue`                     | `style-price-base`, `style-price`, `style-discount-old-price` + `style-discount-price`: a formatted amount                                   |
 | `typography/STCopyable.vue`                  | `v-copyable` with `style-copyable`; `Copyable` in `@stamhoofd/components` adds the tooltip                                                   |
 | `typography/STDefinition.vue`                | `h3.style-definition-label` + `p.style-definition-text`: a value with its name above it, in an `STListItem`                                  |
-| `typography/STDefinitionList.vue`            | `dl.details-grid`: names on the left, values on the right                                                                                    |
+| `typography/STDefinitionList.vue`            | `dl.details-grid`: names on the left, values on the right; `size="small"` below the title of a list row                                      |
 | `typography/STDefinitionListItem.vue`        | `dt` + `dd` in a `details-grid`: one row of an `STDefinitionList`                                                                            |
 | `typography/STThumbnail.vue`                 | New: image, initials or icon of a value or resource; `large` replaces `GroupAvatar`, `OrganizationAvatar`, `MemberIcon`, `IconContainer`     |
 | `typography/STCountBadge.vue`                | `style-bubble`: a count on a colored background; `small` in the corner of an `STThumbnail` (`count`)                                         |
@@ -92,6 +92,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `layout/STListItemTitle.vue`                 | `<h3 class="style-title-list">` and `<p class="style-title-prefix-list">` in an `STListItem`; `larger`, `bolder` and `.title-suffix`         |
 | `layout/STListItemArrow.vue`                 | `<span class="icon arrow-right-small gray">` in the right slot of a selectable `STListItem`                                                  |
 | `leftAlign`, `rightLayout` on `STListItem`   | the `left-center` and `right-stack` classes                                                                                                  |
+| `rightAlign` on `STListItem`                 | the `right-top` class                                                                                                                        |
 | `inputs/STCheckbox.vue`                      | `Checkbox` remains a legacy wrapper in `@stamhoofd/components`                                                                               |
 | `inputs/STRadio.vue`                         | `Radio`, which remains a deprecated wrapper with an untyped model in `@stamhoofd/components`: now reachable with the keyboard                |
 | `inputs/STRadioGroup.vue`                    | `RadioGroup`, moved from `@stamhoofd/components`: radios with a label next to each other, as one `radiogroup` with a shared name             |
@@ -104,7 +105,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STPriceInput.vue`                    | `PriceInput`, moved from `@stamhoofd/components`: amounts in 1/10,000 euro                                                                   |
 | `inputs/STSearchBar.vue`                     | `.input-with-buttons` with a search field                                                                                                    |
 | `navigation/STTabs.vue`                      | `ScrollableSegmentedControl`: scrolling tabs with a line below the selected one; the old path adds the legacy margins                        |
-| `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`                                                                                               |
+| `inputs/STDropdown.vue`                      | `Dropdown`, moved from `@stamhoofd/components`; `options` with a description and icon open in an `STMenu`                                    |
 | `inputs/STCheckboxListItem.vue`              | `STListItem` with an `STCheckbox`, title, description, content when checked and a footer                                                     |
 | `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                                                                |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                                                                     |
@@ -124,7 +125,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `overlays/STMenuItem.vue`                    | New: a row of at least 32 px in an `STMenu`, with an optional description line, based on the rows of `ContextMenuView`                       |
 | `inputs/STConditionList.vue`                 | New: the conditions of a relation or filter group, with en/of and an add button                                                              |
 | `typography/STSecondaryText.vue`             | `<p class="style-description-small">` and `style-description` (13 px instead of 14 px); also the lines below a row title                     |
-| `feedback/STMessageBox.vue`                  | `<p class="info-box">`, `warning-box`, `error-box` and `success-box`                                                                         |
+| `feedback/STMessageBox.vue`                  | `<p class="info-box">`, `warning-box`, `error-box` and `success-box`, with an optional button; `size="small"` without icon in a list row     |
 | `inputs/STInputBox.vue`                      | The label and error around a field; `STInputBox` of `@stamhoofd/components` wraps it for `ErrorBox`                                          |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
@@ -237,7 +238,7 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   description (3 px) before any next element that is not a `<p>`. It renders the prefix and the heading as two elements:
   attributes and classes go to the heading, and `v-show` needs an element around it.
 - On `STListItem`, `class="left-center"` becomes `left-align="center"` and `class="right-stack"` becomes
-  `right-layout="stack"`. The arrow of a selectable row becomes `STListItemArrow`. An `<img>` in an
+  `right-layout="stack"` and `class="right-top"` becomes `right-align="top"`. The arrow of a selectable row becomes `STListItemArrow`. An `<img>` in an
   `<STList class="illustration-list">` or with `class="style-illustration-img"` becomes
   `<STIllustration :src="..." />` in the left slot, with the illustration imported in the script. The class on the list can stay while other rows still have an
   `<img>`. The legacy 5 px margin after the illustration is gone, so the text of a migrated row starts 5 px more to the
@@ -265,7 +266,8 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   `.split-inputs`, `.style-button-bar`), so they get the spacing of `@stamhoofd/scss` in a view: 20 px around a separator
   that also covers the horizontal padding of the view, 40 px above a level 2 or 3 `STTitle` without prefix right after it and 15 px above a button bar (10 px after a
   `style-description-small`, 5 px right after a separator). `STSplitInputs` adds no room above or below its fields: use
-  fields with a label, which bring their own. Keep
+  fields with a label, which bring their own. `STButtonBar` with `size="small"` does not use the legacy class and has no
+  room above it: the parent, such as the footer of an `STListItem`, spaces it. Keep
   `.split-inputs.option` in list rows and `.container` around a section as they are: a parent that spaces its children
   replaces them later.
 
@@ -364,8 +366,8 @@ where clicking the text should toggle the checkbox.
 ### Display preferences
 
 - `actions/STFilterButton.vue` accepts a translated `label` and an `icon`. Omit both for Filter. For other actions, describe the active dot with a translated `activeDescription`.
-- `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control.
-- `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use `variant="menu"` for a compact `STMenu` without a separate sheet header. The close button follows the menu and becomes visible on keyboard focus. On phones the sheet spans the available width.
+- `inputs/STDropdown.vue` uses `label` as its accessible name. The story also shows this label above the control. Pass `options` instead of `option` elements when an option needs a description or icon: they open in an `STMenu`, or in a bottom sheet on phones.
+- `overlays/STSheet.vue` uses `v-model:open`, `title`, `closeLabel` and an optional trigger element as `anchor`. Use `variant="menu"` for a compact `STMenu` without a separate sheet header. The close button follows the menu and becomes visible on keyboard focus. On phones the sheet spans the available width. For a short menu, `height="content"` makes it only as high as its content there, and `align="start"` lines it up with the left edge of the anchor.
 - In **Overlays/Weergave**, open Weergave beside Filter. Choose Status, change the order, switch between Kolommen and Lijst and compare the independent selections. Smartphone uses the phone viewport.
 
 ### Table selection and context actions

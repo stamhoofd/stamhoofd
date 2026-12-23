@@ -2,10 +2,11 @@
     <p v-if="prefix" class="style-title-prefix-list">
         {{ prefix }}
     </p>
-    <component :is="tag" v-bind="$attrs" class="style-title-list st-list-item-title" :class="{ larger: size === 'large', bolder: bold, flex: !!$slots.suffix }">
-        <template v-if="$slots.suffix">
-            <span>{{ title }}</span>
-            <span class="st-list-item-title-suffix">
+    <component :is="tag" v-bind="$attrs" class="style-title-list st-list-item-title" :class="{ smaller: size === 'small', larger: size === 'large', bolder: bold, flex: !!$slots.left || !!$slots.suffix }">
+        <template v-if="$slots.left || $slots.suffix">
+            <slot name="left" />
+            <span>{{ title }}<span v-if="suffix && !$slots.suffix" class="title-suffix">{{ suffix }}</span></span>
+            <span v-if="$slots.suffix" class="st-list-item-title-suffix">
                 <slot name="suffix" />
             </span>
         </template>
@@ -29,10 +30,10 @@ const props = withDefaults(defineProps<{
     prefix?: string;
     /** Secondary text immediately following the title, such as a period or an id. */
     suffix?: string;
-    /** Heading level: 3 below a section title (the default), 2 for a list directly below the title of the view. */
-    level?: 2 | 3;
-    /** Large for rows that stand on their own, such as an activity with a cover photo. */
-    size?: 'medium' | 'large';
+    /** Heading level: 3 below a section title (the default), 2 for a list directly below the title of the view, 4 for a list inside a row. */
+    level?: 2 | 3 | 4;
+    /** Large for rows that stand on their own, such as an activity with a cover photo. Small for a list inside a row, such as in a small STCard. */
+    size?: 'small' | 'medium' | 'large';
     /** Emphasises the row among its neighbours, such as an unread notification. */
     bold?: boolean;
 }>(), {
@@ -44,6 +45,8 @@ const props = withDefaults(defineProps<{
 });
 
 defineSlots<{
+    /** A medium STThumbnail before the title, for a row without room for the left slot of the STListItem, such as on a phone. */
+    left?(): any;
     /** A tag next to the title, such as an STTag with a status. It keeps its width while a long title wraps beside it. Replaces the suffix prop. */
     suffix?(): any;
 }>();

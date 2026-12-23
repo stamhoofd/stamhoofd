@@ -4,7 +4,7 @@
             {{ $t('%40') }}
         </h1>
 
-        <p>{{ $t('%NY') }} <a class="inline-link" :href="$domains.getDocs('stripe')" target="_blank">{{ $t('%K') }}</a><span v-if="mollieEnabled"> {{ $t('%GT') }} <a class="inline-link" :href="$domains.getDocs('mollie')" target="_blank">{{ $t('%1Ox') }}</a></span>  {{ $t('%NZ') }} <a class="inline-link" :href="$domains.getDocs('bancontact')" target="_blank">{{ $t('%19t') }}</a>.</p>
+        <p>{{ $t('%NY') }} <a class="inline-link" :href="$domains.getDocs('stripe')" target="_blank">{{ $t('%K') }}</a><span v-if="mollieEnabled">{{ ' ' + $t('%GT') }} <a class="inline-link" :href="$domains.getDocs('mollie')" target="_blank">{{ $t('%1Ox') }}</a></span>  {{ $t('%NZ') }} <a class="inline-link" :href="$domains.getDocs('bancontact')" target="_blank">{{ $t('%19t') }}</a>.</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -23,274 +23,51 @@
             {{ $t('%Nc') }}
         </p>
 
-        <div v-for="account in stripeAccounts" :key="account.id" class="container">
-            <hr>
-            <h2 class="style-with-button">
-                <div>{{ $t('%e') }} <span class="title-suffix">{{ account.accountId }}</span></div>
-                <div>
-                    <button type="button" class="button icon edit gray" @click="editStripeAccount(account)" />
-                </div>
-            </h2>
+        <STMessageBox v-if="!stripeAccountsLoaded" variant="error">
+            {{ $t('We konden je Stripe-accounts niet laden. Probeer het later opnieuw.') }}
+        </STMessageBox>
 
-            <p v-if="account.warning" :class="account.warning.type + '-box'">
-                {{ account.warning.text }}
-                <a :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank" class="button text">
-                    {{ $t('%19t') }}
-                </a>
-            </p>
-
-            <STList class="info">
-                <STListItem v-if="account.meta.settings.dashboard.display_name">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Nd') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ account.meta.settings.dashboard.display_name }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="account.meta.business_profile.name">
-                    <h3 class="style-definition-label">
-                        {{ $t('%Ne') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        {{ account.meta.business_profile.name }}
-                    </p>
-                </STListItem>
-
-                <STListItem v-if="account.meta.bank_account_last4">
-                    <h3 class="style-definition-label">
-                        {{ $t('%1D') }}
-                    </h3>
-                    <p class="style-definition-text">
-                        •••• {{ account.meta.bank_account_last4 }} ({{ account.meta.bank_account_bank_name }})
-                    </p>
-                </STListItem>
-
-                <STListItem>
-                    <h3 class="style-definition-label">
-                        {{ $t('%1A') }}
-                    </h3>
-                    <p v-if="account.meta.charges_enabled && account.meta.payouts_enabled && !account.warning" class="style-definition-text with-icons">
-                        <span>{{ $t('%Nf') }}</span>
-                        <span class="icon success primary small" />
-                    </p>
-                    <p v-else-if="account.meta.charges_enabled && account.meta.payouts_enabled && account.warning" class="style-definition-text with-icons">
-                        <span>{{ $t('%Ng') }}</span>
-                        <span class="icon clock gray small" />
-                    </p>
-                    <p v-else-if="account.meta.charges_enabled && !account.meta.payouts_enabled" class="style-definition-text with-icons">
-                        <span>{{ $t('%Nh') }}</span>
-                        <span class="icon clock gray small" />
-                    </p>
-                    <p v-else-if="!account.meta.charges_enabled && !account.meta.payouts_enabled && !account.meta.details_submitted" class="style-definition-text with-icons">
-                        <span>{{ $t('%Ni') }}</span>
-                        <span class="icon red canceled small" />
-                    </p>
-                    <p v-else-if="!account.meta.charges_enabled && !account.meta.payouts_enabled" class="style-definition-text with-icons">
-                        <span>{{ $t('%Nj') }}</span>
-                        <span class="icon red canceled small" />
-                    </p>
-                </STListItem>
+        <template v-if="hasAccounts">
+            <STSeparator />
+            <STList>
+                <StripeAccountListItem
+                    v-for="account in stripeAccounts"
+                    :key="account.id"
+                    :account="account"
+                    :balance="stripeBalances.get(account.id)?.response"
+                    :disabled="creatingStripeAccount"
+                    data-testid="stripe-account"
+                    @complete="openStripeForm(account.id)"
+                    @dashboard="openStripeDashboard(account.id)"
+                    @edit="editStripeAccount(account)"
+                    @delete="deleteStripeAccount(account)"
+                />
+                <MollieAccountListItem
+                    v-if="mollieOnboarding"
+                    v-model:selected-profile="selectedMollieProfile"
+                    :onboarding="mollieOnboarding"
+                    :account="mollieAccount"
+                    :profiles="mollieProfiles"
+                    :error-box="errors.errorBox"
+                    :loading="loadingMollie"
+                    data-testid="mollie-account"
+                    @dashboard="mollieDashboard"
+                    @reconnect="linkMollie(true)"
+                    @disconnect="disconnectMollie"
+                />
+                <PayconiqAccountListItem v-if="payconiqAccount" :account="payconiqAccount" data-testid="payconiq-account" @edit="editPayconiqAccount" @disconnect="deletePayconiqAccount" />
             </STList>
-
-            <div class="style-button-bar">
-                <button v-if="!account.meta.charges_enabled || !account.meta.payouts_enabled || account.warning" type="button" class="button primary" :disabled="creatingStripeAccount" @click="openStripeAccountLink(account.id)">
-                    <span>{{ $t('%Nk') }}</span>
-                    <span class="icon arrow-right" />
-                </button>
-
-                <button v-else type="button" class="button text" :disabled="creatingStripeAccount" @click="loginStripeAccount(account.id)">
-                    <span class="icon external" />
-                    <span>{{ $t('%1M') }}</span>
-                </button>
-
-                <button v-if="account.canDelete || isStamhoofd" class="button text red" type="button" @click="deleteStripeAccount(account)">
-                    <span class="icon trash" />
-                    <span>{{ $t('%Kk') }}</span>
-                </button>
-            </div>
-        </div>
-
-        <template v-if="stripeAccounts.length && canCreateMultipleStripeAccounts">
-            <hr>
-            <div class="style-button-bar">
-                <LoadingButton v-if="stripeAccounts.length === 0 || creatingStripeAccount || canCreateMultipleStripeAccounts" :loading="creatingStripeAccount">
-                    <button type="button" class="button secundary" :disabled="creatingStripeAccount" @click="createStripeAccount">
-                        <span class="icon add" />
-                        <span>{{ $t('%a') }}*</span>
-                    </button>
-                </LoadingButton>
-                <a class="button text" :href="$domains.getDocs('stripe')" target="_blank">
-                    <span class="icon book" />
-                    <span>{{ $t('%Nl') }}</span>
-                </a>
-            </div>
-
-            <p class="style-description-small for-input">
-                * {{ $t('%C1') }}
-            </p>
         </template>
+        <STMessageBox v-else-if="stripeAccountsLoaded">
+            {{ $t('%1PK') }} <a class="inline-link" :href="$domains.getDocs('stripe')" target="_blank">{{ $t('%No') }}</a>
+        </STMessageBox>
 
-        <div v-if="stripeAccounts.length === 0 || creatingStripeAccount" class="container">
-            <hr>
-            <aside class="style-title-prefix">
-                {{ $t('%Nm') }}
-            </aside>
-
-            <h2 v-if="isBelgium">
-                Bancontact of kredietkaart via Stripe  <span class="style-tag">Snelst + Meest gebruikt</span>
-            </h2>
-            <h2 v-else>
-                iDEAL en kredietkaart via Stripe <span class="style-tag">Snelst + Meest gebruikt</span>
-            </h2>
-            <p v-if="isBelgium">
-                Via Stripe kan je snel en eenvoudig online betalingen accepteren via Bancontact, kredietkaart, iDEAL en meer. <a :href="$domains.getDocs('stripe')" target="_blank" class="inline-link">Meer info</a>. Als je alles zorgvuldig invult en eerst de documentatie naleest, kan je dit in minder dan een half uur activeren.
-            </p>
-            <p v-else>
-                Via Stripe kan je snel en eenvoudig online betalingen accepteren via iDEAL of kredietkaart. <a :href="$domains.getDocs('stripe')" target="_blank" class="inline-link">Meer info</a>. Als je alles zorgvuldig invult en eerst de documentatie naleest, kan je dit in minder dan een half uur activeren.
-            </p>
-
-            <p class="info-box">
-                {{ $t('%1PK') }}
-            </p>
-
-            <div class="style-button-bar">
-                <LoadingButton :loading="creatingStripeAccount">
-                    <button type="button" class="button primary" :disabled="creatingStripeAccount" @click="createStripeAccount">
-                        <span>{{ $t('%Np') }}</span>
-                    </button>
-                </LoadingButton>
-
-                <a class="button secundary" :href="$domains.getDocs('stripe')" target="_blank">
-                    <span>{{ $t('%No') }}</span>
-                    <span class="icon book" />
-                </a>
-            </div>
-        </div>
-
-        <template v-if="!enableBuckaroo && (organization.privateMeta?.mollieOnboarding || mollieEnabled)">
-            <hr>
-            <aside class="style-title-prefix">
-                {{ $t('%1Ox') }}
-            </aside>
-            <h2 v-if="isBelgium">
-                {{ $t('%1P7') }}<span class="style-tag">{{ $t('%1OQ') }}</span> <span class="style-tag discount">{{ $t('%1Nu') }}</span>
-            </h2>
-            <h2 v-else>
-                {{ $t('%1P3') }}<span class="style-tag">{{ $t('%1OQ') }}</span> <span class="style-tag discount">{{ $t('%1Nu') }}</span>
-            </h2>
-
-            <template v-if="!organization.privateMeta?.mollieOnboarding">
-                <p>
-                    {{ $t('%2r') }}
-                </p>
-
-                <p class="info-box">
-                    {{ $t('%1PK') }}
-                </p>
-
-                <div class="style-button-bar">
-                    <button type="button" class="button primary" @click="linkMollie(false)">
-                        <span>{{ $t('%1Nr') }}</span>
-                    </button>
-
-                    <a class="button secundary" :href="$domains.getDocs('mollie')" target="_blank">
-                        <span>{{ $t('%No') }}</span>
-                        <span class="icon book" />
-                    </a>
-                </div>
-            </template>
-            <template v-else>
-                <p v-if="organization.privateMeta.mollieOnboarding.canReceivePayments" class="success-box">
-                    {{ $t('%2q') }}
-                </p>
-                <p v-else class="warning-box">
-                    {{ $t('%Nw') }}
-                </p>
-                <p v-if="!organization.privateMeta.mollieOnboarding.canReceiveSettlements" class="warning-box">
-                    {{ $t('%Nx') }}
-                </p>
-                <MollieWarningBox @reconnect="linkMollie(true)" />
-
-                <p v-if="organization.privateMeta.mollieOnboarding.status === 'NeedsData'" class="style-description-block">
-                    {{ $t('%Ny') }}
-                </p>
-                <p v-if="organization.privateMeta.mollieOnboarding.status === 'InReview'" class="style-description-block">
-                    {{ $t('%Nz') }}
-                </p>
-
-                <p class="style-button-bar">
-                    <LoadingButton :loading="loadingMollie">
-                        <button class="button secundary" type="button" :disabled="loadingMollie" @click="mollieDashboard">
-                            <span class="icon external" />
-                            <span>{{ $t('%O0') }}</span>
-                        </button>
-                    </LoadingButton>
-
-                    <a class="button text" :href="$domains.getDocs('mollie')" target="_blank">
-                        <span class="icon book" />
-                        <span>{{ $t('%1Om') }}</span>
-                    </a>
-                </p>
-                <p class="style-button-bar">
-                    <button class="button text" type="button" @click="disconnectMollie">
-                        <span class="icon trash" />
-                        <span>{{ $t('%5U') }}</span>
-                    </button>
-                </p>
-
-                <STInputBox v-if="mollieProfiles.length > 1" error-fields="mollieProfile" :error-box="errors.errorBox" class="max" :title="$t(`%O9`)">
-                    <STList>
-                        <STListItem v-for="profile in mollieProfiles" :key="profile.id" element-name="label" :selectable="true">
-                            <template #left>
-                                <Radio v-model="selectedMollieProfile" :value="profile.id" />
-                            </template>
-                            <h3 class="style-title-list">
-                                {{ profile.name }}
-                            </h3>
-                            <p class="style-description-small">
-                                {{ profile.website }}
-                            </p>
-
-                            <template v-if="profile.status === 'verified'" #right>
-                                <span v-tooltip="$t('%O1')" class="icon success green" />
-                            </template>
-                            <template v-else-if="profile.status === 'unverified'" #right>
-                                <span v-tooltip="$t('%O2')" class="icon clock gray" />
-                            </template>
-                            <template v-else #right>
-                                <span v-tooltip="$t('%O3')" class="icon canceled red" />
-                            </template>
-                        </STListItem>
-                    </STList>
-                </STInputBox>
-            </template>
-        </template>
-
-        <hr>
-        <aside class="style-title-prefix">
-            {{ $t('%1cA') }}
-        </aside>
-        <h2>{{ $t('%1ab') }}</h2>
-        <p>
-            {{ $t('%1Yg') }} <a :href="$domains.getDocs('payconiq')" target="_blank" class="inline-link">{{ $t('%19t') }}</a>
-        </p>
-
-        <a v-if="payconiqAccount && payconiqAccount.legacyApi" class="warning-box" :href="$domains.getDocs('oude-payconiq-accounts')" target="_blank">
-            {{ $t('%1cW') }}
-
-            <span class="button text">
-                {{ $t('%1Ow') }}
-            </span>
-        </a>
-
-        <STInputBox error-fields="payconiqApiKey" :error-box="errors.errorBox" class="max" :title="$t(`%K9`)">
-            <input v-model="payconiqApiKey" class="input" type="text" placeholder="00000000-0000-0000-0000-000000000000">
-        </STInputBox>
-        <p v-if="payconiqAccount && payconiqAccount.name" class="style-description-small">
-            {{ $t('%Ns') }} {{ payconiqAccount.name }}, {{ payconiqAccount.iban }}
-        </p>
+        <!-- Without the list, somebody could add an account that already exists -->
+        <STButtonBar v-if="stripeAccountsLoaded">
+            <STButton :variant="hasAccounts ? 'outline' : 'primary'" icon="add" :loading="creatingStripeAccount" data-testid="add-payment-account" @click="showAddMenu">
+                {{ $t('Betaalaccount toevoegen') }}
+            </STButton>
+        </STButtonBar>
 
         <template v-if="isStamhoofd">
             <hr>
@@ -335,54 +112,77 @@
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
-import { ArrayDecoder, AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
-import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
+import { SimpleError } from '@stamhoofd/common-errors';
 import { useDismiss, useUrl } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
+import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useContext } from '@stamhoofd/components/hooks/useContext';
-import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
-import Radio from '@stamhoofd/components/inputs/Radio.vue';
 import STInputBox from '@stamhoofd/components/inputs/STInputBox.vue';
-import STList from '@stamhoofd/components/layout/STList.vue';
-import STListItem from '@stamhoofd/components/layout/STListItem.vue';
-import LoadingButton from '@stamhoofd/components/navigation/LoadingButton.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu';
 import { CenteredMessage, CenteredMessageButton } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
+import { UrlHelper } from '@stamhoofd/networking/UrlHelper';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { UrlHelper } from '@stamhoofd/networking/UrlHelper';
-import type { MollieProfile } from '@stamhoofd/structures';
-import { BuckarooSettings, CheckMollieResponse, Organization, OrganizationPrivateMetaData, PayconiqAccount, PaymentMethod, StripeAccount } from '@stamhoofd/structures';
-import MollieWarningBox from '@stamhoofd/components/mollie/MollieWarningBox.vue';
+import type { MollieProfile, StripeAccount } from '@stamhoofd/structures';
+import { BuckarooSettings, CheckMollieResponse, Organization, OrganizationPrivateMetaData, PayconiqAccount, PaymentMethod } from '@stamhoofd/structures';
+import type { MollieAccount } from '@stamhoofd/structures/MollieAccount.js';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
+import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
+import STList from '@stamhoofd/ui/layout/STList.vue';
+import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
+import bancontactPayLogo from '@stamhoofd/assets/images/partners/icons/bancontact-pay.svg';
+import mollieLogo from '@stamhoofd/assets/images/partners/icons/mollie-square.png';
+import stripeLogo from '@stamhoofd/assets/images/partners/icons/stripe-square.svg';
 import { GetMollieDashboardResponse } from '@stamhoofd/structures/endpoints/GetMollieDashboardResponse.js';
 import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import useIsStamhoofd from '../../../composables/useIsStamhoofd';
+import MollieAccountListItem from './payment-accounts/MollieAccountListItem.vue';
+import PayconiqAccountListItem from './payment-accounts/PayconiqAccountListItem.vue';
+import StripeAccountListItem from './payment-accounts/StripeAccountListItem.vue';
+import { useStripeAccounts } from './payment-accounts/useStripeAccounts';
 
 const errors = useErrors();
 const saving = ref(false);
 const loadingMollie = ref(false);
-const loadingStripeAccounts = ref(true);
-const creatingStripeAccount = ref(false);
-const stripeAccounts = ref<StripeAccount[]>([]);
 const mollieProfiles = ref<MollieProfile[]>([]);
+const mollieAccount = ref<MollieAccount | null>(null);
 const organization = useRequiredOrganization();
 const patchOrganization = usePatchOrganization();
 const owner = useRequestOwner();
-const featureFlag = useFeatureFlag();
 const context = useContext();
 const dismiss = useDismiss();
 const url = useUrl();
+
+const {
+    accounts: stripeAccounts,
+    balances: stripeBalances,
+    isLoading: loadingStripeAccounts,
+    isLoaded: stripeAccountsLoaded,
+    isCreating: creatingStripeAccount,
+    load: loadStripeAccounts,
+    create: createStripeAccount,
+    openForm: openStripeForm,
+    openDashboard: openStripeDashboard,
+    remove: removeStripeAccount,
+} = useStripeAccounts(() => {
+    const helper = new UrlHelper();
+    // Override domain (required for native app)
+    helper.setDomain(patchedOrganization.value.dashboardDomain);
+    return helper.getFullHref();
+});
 
 const { patched: patchedOrganization, patch: organizationPatch, hasChanges, addPatch, reset: resetPatch } = usePatch(organization);
 
@@ -415,19 +215,6 @@ function formatJson(blob: any) {
 
 const payconiqAccount = computed(() => {
     return patchedOrganization.value.privateMeta?.payconiqAccounts[0] ?? null;
-});
-
-const payconiqApiKey = computed({
-    get: () => {
-        return patchedOrganization.value.privateMeta?.payconiqApiKey ?? '';
-    },
-    set: (value: string) => {
-        addPatch({
-            privateMeta: OrganizationPrivateMetaData.patch({
-                payconiqAccounts: (value.length === 0 ? [] : [PayconiqAccount.create({ apiKey: value })]) as any,
-            }),
-        });
-    },
 });
 
 const enableBuckaroo = computed({
@@ -469,17 +256,10 @@ const buckarooSecret = computed({
 
 const mollieEnabled = !!STAMHOOFD.MOLLIE_CLIENT_ID;
 
-function setFeatureFlag(flag: string, value: boolean) {
-    const featureFlags = patchedOrganization.value.privateMeta?.featureFlags.filter(f => f !== flag) ?? [];
-    if (value) {
-        featureFlags.push(flag);
-    }
-    addPatch({
-        privateMeta: OrganizationPrivateMetaData.patch({
-            featureFlags: featureFlags as any,
-        }),
-    });
-}
+// Buckaroo replaces Mollie
+const mollieOnboarding = computed(() => enableBuckaroo.value ? null : (organization.value.privateMeta?.mollieOnboarding ?? null));
+
+const hasAccounts = computed(() => stripeAccounts.value.length > 0 || !!mollieOnboarding.value || !!payconiqAccount.value);
 
 const payconiqActive = computed(() => (patchedOrganization.value.privateMeta?.payconiqApiKey ?? '').length > 0);
 
@@ -516,19 +296,8 @@ async function save() {
         return;
     }
 
-    const simpleErrors = new SimpleErrors();
-
-    let valid = false;
-
-    if (simpleErrors.errors.length > 0) {
-        errors.errorBox = new ErrorBox(errors);
-    } else {
-        errors.errorBox = null;
-        valid = true;
-    }
-    valid = valid && await errors.validator.validate();
-
-    if (!valid) {
+    errors.errorBox = null;
+    if (!await errors.validator.validate()) {
         return;
     }
 
@@ -562,6 +331,7 @@ async function linkMollie(skipWarning = false) {
             title: $t('%1Pe'),
             confirmText: $t('%1Oj'),
             description: $t('%1PR'),
+            docs: LocalizedDomains.getDocs('mollie'),
             requireCheckbox: $t('%ZmN'),
             availabilityDelay: 2_000,
         })) {
@@ -593,7 +363,7 @@ async function disconnectMollie() {
     if (await CenteredMessage.confirm({
         title: $t('%a1g'),
         confirmText: $t('%1Ap'),
-        description: $t('%a11'),
+        description: $t('Je kan daarna geen betalingen meer ontvangen via Mollie. Je Mollie-account blijft bestaan en kan je later opnieuw koppelen.'),
     })) {
         try {
             const response = await context.value.authenticatedServer.request({
@@ -605,15 +375,15 @@ async function disconnectMollie() {
             });
 
             context.value.updateOrganization(response.data);
-            new Toast('Mollie is losgekoppeld', 'success green').show();
+            new Toast($t('Mollie is losgekoppeld'), 'success green').show();
         } catch (e) {
-            new Toast('Loskoppelen mislukt', 'error red').show();
+            Toast.fromError(e).show();
         }
     }
 }
 
 async function doLinkMollie(code: string, state: string) {
-    const toast = new Toast('Koppelen...', 'spinner').setHide(null).show();
+    const toast = new Toast($t('Koppelen...'), 'spinner').setHide(null).show();
 
     try {
         const savedState = await Storage.keyValue.getItem('mollie-saved-state');
@@ -621,7 +391,7 @@ async function doLinkMollie(code: string, state: string) {
             throw new SimpleError({
                 code: 'state_verification_failed',
                 message: 'State is not the same',
-                human: 'Er ging iets mis bij het koppelen. Een onbekende pagina probeerde Mollie te koppelen. Contacteer ons via ' + $t('%2a') + ' als je Mollie probeert te koppelen en het blijft mislukken.',
+                human: $t('Er ging iets mis bij het koppelen. Een onbekende pagina probeerde Mollie te koppelen. Contacteer ons via {email} als je Mollie probeert te koppelen en het blijft mislukken.', { email: $t('%2a') }),
             });
         }
         const response = await context.value.authenticatedServer.request({
@@ -637,24 +407,20 @@ async function doLinkMollie(code: string, state: string) {
 
         context.value.updateOrganization(response.data);
         toast.hide();
-        new Toast('Mollie is gekoppeld', 'success green').show();
+        new Toast($t('Mollie is gekoppeld'), 'success green').show();
         await Storage.keyValue.removeItem('mollie-saved-state');
         await Storage.keyValue.removeItem('mollie-saved-redirect-url');
     } catch (e) {
         reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
         toast.hide();
-        new Toast('Koppelen mislukt', 'error red').show();
+        Toast.fromError(e).show();
     }
 
     updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
 }
 
-let lastAddedStripeAccount: string | null = null;
-
 onMounted(() => {
-    const urlParams = UrlHelper.shared.getSearchParams();
-
     const mollieMatch = url.match('/oauth/mollie');
     if (mollieMatch) {
         const code = mollieMatch.query.get('code');
@@ -665,7 +431,7 @@ onMounted(() => {
         } else {
             const error = mollieMatch.query.get('error') ?? '';
             if (error) {
-                new Toast('Koppelen mislukt', 'error red').show();
+                new Toast($t('Koppelen mislukt'), 'error red').show();
             }
             updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
         }
@@ -674,13 +440,12 @@ onMounted(() => {
             updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
         }
     }
-    lastAddedStripeAccount = urlParams.get('recheck-stripe-account');
     doRefresh();
     refreshOnReturn();
 });
 
 function doRefresh() {
-    loadStripeAccounts(lastAddedStripeAccount).catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+    loadStripeAccounts().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
 }
 
 function refreshWhenVisible() {
@@ -695,53 +460,6 @@ function refreshOnReturn() {
     document.addEventListener('visibilitychange', refreshWhenVisible);
 }
 
-async function loadStripeAccounts(recheckStripeAccount: string | null) {
-    try {
-        loadingStripeAccounts.value = true;
-        if (recheckStripeAccount) {
-            try {
-                await context.value.authenticatedServer.request({
-                    method: 'POST',
-                    path: '/stripe/accounts/' + encodeURIComponent(recheckStripeAccount),
-                    decoder: StripeAccount as Decoder<StripeAccount>,
-                    owner,
-                });
-            } catch (e) {
-                reportBrowserException('browser.dashboard.payment_settings_view', e);
-                console.error(e);
-            }
-        }
-        const response = await context.value.authenticatedServer.request({
-            method: 'GET',
-            path: '/stripe/accounts',
-            decoder: new ArrayDecoder(StripeAccount as Decoder<StripeAccount>),
-            owner,
-        });
-        stripeAccounts.value = response.data;
-
-        if (!recheckStripeAccount) {
-            for (const account of stripeAccounts.value) {
-                try {
-                    const response = await context.value.authenticatedServer.request({
-                        method: 'POST',
-                        path: '/stripe/accounts/' + encodeURIComponent(account.id),
-                        decoder: StripeAccount as Decoder<StripeAccount>,
-                        owner,
-                    });
-                    account.deepSet(response.data);
-                } catch (e) {
-                    reportBrowserException('browser.dashboard.payment_settings_view', e);
-                    console.error(e);
-                }
-            }
-        }
-    } catch (e) {
-        reportBrowserException('browser.dashboard.payment_settings_view', e);
-        console.error(e);
-    }
-    loadingStripeAccounts.value = false;
-}
-
 const hasDuplicateNames = computed(() => {
     for (const account of stripeAccounts.value) {
         if (stripeAccounts.value.find(a => a.id !== account.id && a.meta.settings.dashboard.display_name === account.meta.settings.dashboard.display_name)) {
@@ -751,12 +469,105 @@ const hasDuplicateNames = computed(() => {
     return false;
 });
 
+function showAddMenu(event: MouseEvent) {
+    const methods = isBelgium.value ? $t('Bancontact, iDEAL en kredietkaart') : $t('iDEAL en kredietkaart');
+    let stripeDescription = methods + '. ' + $t('Snelst en meest gebruikt.');
+    if (!canCreateMultipleStripeAccounts.value) {
+        stripeDescription = $t('Vervolledig eerst de gegevens van je bestaande Stripe account');
+    } else if (stripeAccounts.value.length) {
+        stripeDescription = $t('Extra account, kost éénmalig 5 euro');
+    }
+    const items = [
+        new ContextMenuItem({
+            name: $t('%K'),
+            description: stripeDescription,
+            image: stripeLogo,
+            disabled: !canCreateMultipleStripeAccounts.value,
+            action: () => {
+                addStripeAccount().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+            },
+        }),
+    ];
+
+    if (mollieEnabled && !enableBuckaroo.value && !mollieOnboarding.value) {
+        items.push(new ContextMenuItem({
+            name: $t('%1Ox'),
+            description: methods + '. ' + $t('Europees en soms goedkoper.'),
+            image: mollieLogo,
+            action: () => {
+                linkMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+            },
+        }));
+    }
+
+    if (!payconiqAccount.value) {
+        items.push(new ContextMenuItem({
+            name: $t('%1cA'),
+            description: $t('Enkel voor de app, vroeger Payconiq. Je hebt een API-key nodig.'),
+            image: bancontactPayLogo,
+            action: () => {
+                editPayconiqAccount();
+            },
+        }));
+    }
+
+    new ContextMenu([items]).show({ button: event.currentTarget as HTMLElement, yOffset: 5 }).catch(reportCaughtException('browser.navigation.context_menu'));
+}
+
+async function savePayconiqAccounts(accounts: PayconiqAccount[]) {
+    await patchOrganization(Organization.patch({
+        privateMeta: OrganizationPrivateMetaData.patch({
+            payconiqAccounts: accounts as any,
+        }),
+    }), { cancelOnUnmount: false });
+}
+
+function editPayconiqAccount() {
+    const isNew = !payconiqAccount.value;
+    CenteredMessage.prompt({
+        title: isNew ? $t('Bancontact Pay | Wero koppelen') : $t('API-key wijzigen'),
+        description: isNew
+            ? $t('Vul je API-key in om betalingen rechtstreeks via Bancontact Pay | Wero te ontvangen.')
+            : $t('Nieuwe betalingen via Bancontact Pay | Wero gebruiken meteen de nieuwe API-key.'),
+        docs: LocalizedDomains.getDocs('payconiq'),
+        confirmText: isNew ? $t('%Zve') : $t('%1Op'),
+        input: {
+            label: $t('%K9'),
+            placeholder: '00000000-0000-0000-0000-000000000000',
+        },
+        action: async (apiKey) => {
+            // The backend validates the key
+            await savePayconiqAccounts([PayconiqAccount.create({ apiKey })]);
+            Toast.success(isNew ? $t('Bancontact Pay | Wero is gekoppeld') : $t('%HA')).show();
+        },
+    });
+}
+
+async function deletePayconiqAccount() {
+    if (!await CenteredMessage.confirm({
+        title: $t('Bancontact Pay | Wero loskoppelen?'),
+        confirmText: $t('Loskoppelen'),
+        description: $t('Je kan daarna geen betalingen meer ontvangen via deze koppeling.'),
+        destructive: true,
+    })) {
+        return;
+    }
+
+    try {
+        await savePayconiqAccounts([]);
+        Toast.success($t('%HA')).show();
+    } catch (e) {
+        reportBrowserException('browser.dashboard.payment_settings_view', e);
+        Toast.fromError(e).show();
+    }
+}
+
 function editStripeAccount(account: StripeAccount) {
     new CenteredMessage($t('%1b1'), $t('%1XG'))
         .addButton(
-            new CenteredMessageButton('Openen', {
+            new CenteredMessageButton($t('%Ob'), {
                 action: async () => {
-                    await loginStripeAccount(account.id);
+                    await openStripeDashboard(account.id);
                 },
             }),
         )
@@ -764,94 +575,35 @@ function editStripeAccount(account: StripeAccount) {
         .show();
 }
 
-async function createStripeAccount() {
+async function addStripeAccount() {
     if (isBelgium.value) {
         if (!await CenteredMessage.confirm({
             title: $t('%1Pe'),
             confirmText: $t('%1Oj'),
             description: $t('%ZgG'),
+            docs: LocalizedDomains.getDocs('stripe'),
             requireCheckbox: $t('%ZmN'),
             availabilityDelay: 2_000,
         })) {
             return;
         }
     }
-
-    let tab: Window | null = null;
-    try {
-        tab = tab ?? (AppManager.shared.isNative ? null : window.open('about:blank'));
-        creatingStripeAccount.value = true;
-        const response = await context.value.authenticatedServer.request({
-            method: 'POST',
-            path: '/stripe/connect',
-            decoder: StripeAccount as Decoder<StripeAccount>,
-            shouldRetry: false,
-            owner,
-        });
-        const account = response.data;
-        stripeAccounts.value.push(account);
-
-        // Open connect url
-        await openStripeAccountLink(account.id, tab);
-    } catch (e) {
-        reportBrowserException('browser.dashboard.payment_settings_view', e);
-        console.error(e);
-        Toast.fromError(e).show();
-        tab?.close();
-    }
-    creatingStripeAccount.value = false;
-}
-
-async function openStripeAccountLink(accountId: string, initialTab?: Window | null) {
-    let tab: Window | null = initialTab ?? null;
-    try {
-        tab = tab ?? (AppManager.shared.isNative ? null : window.open('about:blank'));
-
-        const helper = new UrlHelper();
-        helper.getSearchParams().append('recheck-stripe-account', accountId);
-
-        // Override domain (required for native app)
-        helper.setDomain(patchedOrganization.value.dashboardDomain);
-        lastAddedStripeAccount = accountId;
-
-        class ResponseBody extends AutoEncoder {
-            @field({ decoder: StringDecoder })
-            url: string;
-        }
-
-        const response = await context.value.authenticatedServer.request({
-            method: 'POST',
-            body: {
-                accountId: accountId,
-                returnUrl: helper.getFullHref(),
-                refreshUrl: helper.getFullHref(),
-            },
-            path: '/stripe/account-link',
-            decoder: ResponseBody as Decoder<ResponseBody>,
-            owner,
-        });
-
-        if (tab) {
-            tab.location = response.data.url;
-            tab.focus();
-        } else {
-            window.location.href = response.data.url;
-        }
-    } catch (e) {
-        reportBrowserException('browser.dashboard.payment_settings_view', e);
-        console.error(e);
-        Toast.fromError(e).show();
-        tab?.close();
-    }
+    await createStripeAccount();
 }
 
 async function deleteStripeAccount(account: StripeAccount) {
-    const accountName = account.meta.settings.dashboard.display_name || account.meta.business_profile.name;
+    const waitingAmount = stripeBalances.value.get(account.id)?.response?.waitingAmount ?? null;
+    let description = $t('%1Fc');
+    if (waitingAmount !== null && waitingAmount > 0) {
+        description = $t('Er staat nog {price} in wacht op dit account. Zorg eerst dat dit bedrag uitbetaald is. Je kan dit niet ongedaan maken.', { price: Formatter.price(waitingAmount) });
+    } else if (waitingAmount === null && account.meta.details_submitted) {
+        description = $t('We weten niet of er nog geld in wacht staat op dit account. Kijk dat eerst na in je Stripe Dashboard. Je kan dit niet ongedaan maken.');
+    }
 
     if (!(await CenteredMessage.confirm({
-        title: accountName ? $t('%Zn2', { name: accountName }) : $t('%1ZI'),
+        title: account.name ? $t('%Zn2', { name: account.name }) : $t('%1ZI'),
         confirmText: $t('%CJ'),
-        description: $t('%1Fc'),
+        description,
         destructive: true,
         availabilityDelay: 2_000,
     }))) {
@@ -868,53 +620,7 @@ async function deleteStripeAccount(account: StripeAccount) {
         return;
     }
 
-    try {
-        await context.value.authenticatedServer.request({
-            method: 'DELETE',
-            path: '/stripe/accounts/' + encodeURIComponent(account.id),
-            owner,
-        });
-        stripeAccounts.value = stripeAccounts.value.filter(a => a.id !== account.id);
-    } catch (e) {
-        reportBrowserException('browser.dashboard.payment_settings_view', e);
-        console.error(e);
-        Toast.fromError(e).show();
-    }
-}
-
-async function loginStripeAccount(accountId: string) {
-    let tab: Window | null = null;
-    try {
-        // Immediately open a new tab (otherwise blocked!)
-        tab = (AppManager.shared.isNative ? null : window.open('about:blank'));
-
-        class ResponseBody extends AutoEncoder {
-            @field({ decoder: StringDecoder })
-            url: string;
-        }
-
-        const response = await context.value.authenticatedServer.request({
-            method: 'POST',
-            body: {
-                accountId: accountId,
-            },
-            path: '/stripe/login-link',
-            decoder: ResponseBody as Decoder<ResponseBody>,
-            owner,
-        });
-
-        if (tab) {
-            tab.location = response.data.url;
-            tab.focus();
-        } else {
-            window.location.href = response.data.url;
-        }
-    } catch (e) {
-        reportBrowserException('browser.dashboard.payment_settings_view', e);
-        console.error(e);
-        Toast.fromError(e).show();
-        tab?.close();
-    }
+    await removeStripeAccount(account.id);
 }
 
 async function updateMollie() {
@@ -928,6 +634,7 @@ async function updateMollie() {
         });
 
         mollieProfiles.value = response.data.profiles;
+        mollieAccount.value = response.data.account;
         context.value.updateOrganization(response.data.organization);
     } catch (e) {
         reportBrowserException('browser.dashboard.payment_settings_view', e);
@@ -946,7 +653,7 @@ async function mollieDashboard() {
 
     if (!tab && !AppManager.shared.isNative) {
         loadingMollie.value = false;
-        new Toast('Kon geen scherm openen', 'error red').show();
+        new Toast($t('Je browser blokkeerde het nieuwe tabblad. Sta pop-ups toe en probeer opnieuw.'), 'error red').show();
         return;
     }
 

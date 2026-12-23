@@ -88,6 +88,36 @@ export const LargeFullWidth: Story = {
     render: FullWidth.render,
 };
 
+/** Options with a description and an icon open in a menu, and in a bottom sheet on phones. */
+export const WithOptions: Story = {
+    args: {
+        size: 'small',
+        modelValue: 'main',
+        label: 'Standaardprofiel',
+        options: [
+            { value: 'main', label: 'Demovereniging', description: 'www.demovereniging.be · Geverifieerd', icon: 'success', iconVariant: 'success' },
+            { value: 'webshop', label: 'Webshop', description: 'webshop.demovereniging.be · Wacht op verificatie', icon: 'clock' },
+            { value: 'old', label: 'Oude website', description: 'oud.demovereniging.be · Geblokkeerd', icon: 'canceled', iconVariant: 'error' },
+        ],
+    },
+    render: args => ({
+        components: { STDropdown },
+        setup: () => ({ args, value: ref(args.modelValue) }),
+        template: '<div style="display: flex;"><STDropdown v-bind="args" v-model="value" /></div>',
+    }),
+};
+
+/** While the value is none of the options, such as before the first choice. */
+export const WithPlaceholder: Story = {
+    args: { ...WithOptions.args, modelValue: null, placeholder: 'Kies een profiel' },
+    render: WithOptions.render,
+};
+
+export const WithOptionsDisabled: Story = {
+    args: { ...WithOptions.args, disabled: true },
+    render: WithOptions.render,
+};
+
 /** small in the right slot of a list row, the size for dropdowns next to the text of a row. */
 export const InListItem: Story = {
     render: () => ({

@@ -3,7 +3,7 @@
         <template v-for="(items, groupIndex) of menu.items" :key="groupIndex+'-group'">
             <ContextMenuLine v-if="groupIndex > 0" />
 
-            <ContextMenuItemView v-for="(item, index) of items" :key="index" v-tooltip="typeof item.disabled === 'string' ? item.disabled : undefined" :context-menu-view="(contextMenuView as any)" :class="{'disabled': !!item.disabled, 'with-description': !!item.description, destructive: item.destructive}" :child-context-menu="item.childMenu ? item.childMenu.getComponent() : undefined" @click="handleAction(item)">
+            <ContextMenuItemView v-for="(item, index) of items" :key="index" v-tooltip="typeof item.disabled === 'string' ? item.disabled : undefined" :context-menu-view="(contextMenuView as any)" :class="{'disabled': !!item.disabled, 'with-description': !!item.description, 'with-image': !!item.image, destructive: item.destructive}" :child-context-menu="item.childMenu ? item.childMenu.getComponent() : undefined" @click="handleAction(item)">
                 <template v-if="item.selected !== null || item.icon !== null" #left>
                     <Checkbox v-if="item.selected !== null" :model-value="item.selected" :only-line="true" />
                     <span v-else-if="item.icon" :class="'icon tiny '+item.icon" />
@@ -16,8 +16,9 @@
                     {{ item.description }}
                 </p>
 
-                <template v-if="item.childMenu || item.icon !== null || item.rightText !== null" #right>
+                <template v-if="item.childMenu || item.image !== null || item.icon !== null || item.rightText !== null" #right>
                     <span v-if="item.childMenu" class="icon arrow-right-small" />
+                    <STThumbnail v-else-if="item.image" :src="item.image" size="large" />
                     <span v-else class="style-context-menu-item-description">
                         {{ item.rightText }}
                     </span>
@@ -28,6 +29,7 @@
 </template>
 
 <script setup lang="ts">
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from 'vue';
 
 import Checkbox from '../inputs/Checkbox.vue';

@@ -56,9 +56,11 @@ export class CheckMollieEndpoint extends Endpoint<Params, Query, Body, ResponseB
                 }),
             );
         }
-        const profiles = await service.getProfiles();
-
-        const status = await service.getOnboardingStatus();
+        const [profiles, status, account] = await Promise.all([
+            service.getProfiles(),
+            service.getOnboardingStatus(),
+            service.getAccount(),
+        ]);
         organization.privateMeta.mollieOnboarding = status;
 
         // Check profile is still valid
@@ -82,6 +84,7 @@ export class CheckMollieEndpoint extends Endpoint<Params, Query, Body, ResponseB
             CheckMollieResponse.create({
                 organization: await AuthenticatedStructures.organization(organization),
                 profiles,
+                account,
             }),
         );
     }

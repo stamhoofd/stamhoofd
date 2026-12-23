@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, nextTick, ref } from 'vue';
@@ -406,4 +406,28 @@ test('provides an accessible close button without a header for compact menus', a
     expect(screen.getByRole('button', { name: 'Sluiten' }).element()).toBeInTheDocument();
     expect(dialog.getBoundingClientRect().width).toBeLessThanOrEqual(320);
     await userEvent.keyboard('{Escape}');
+});
+
+test.each([['start', 'left'], ['end', 'right']] as const)('align %s lines the sheet up with the %s edge of the anchor', async (align, edge) => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(900, 800);
+    const anchor = document.createElement('button');
+    anchor.style.cssText = 'position: fixed; left: 380px; width: 120px; top: 10px; height: 24px';
+    document.body.append(anchor);
+    onTestFinished(() => anchor.remove());
+    const { container } = render(() => h(STSheet, { open: true, title: 'Profiel', closeLabel: 'Sluiten', variant: 'menu', align, anchor }, () => 'Inhoud'));
+    const sheet = container.querySelector('dialog')!;
+
+    await expect.poll(() => Math.round(sheet.getBoundingClientRect()[edge])).toBe(Math.round(anchor.getBoundingClientRect()[edge]));
+});
+
+test('height content makes a menu on a phone as high as its content, at the bottom of the screen', async () => {
+    setTestDevice({ platform: 'iOS', phone: true });
+    const { container } = render(() => (['full', 'content'] as const).map(height => h(STSheet, { open: true, title: height, closeLabel: 'Sluiten', variant: 'menu', height }, () => h('div', { style: 'height: 100px' }))));
+    const [full, content] = [...container.querySelectorAll('dialog')].map(sheet => sheet.getBoundingClientRect());
+
+    expect(content!.height).toBeLessThan(200);
+    expect(content!.height).toBeLessThan(full!.height);
+    expect(content!.bottom).toBeCloseTo(window.innerHeight, 0);
 });

@@ -23,7 +23,7 @@ const meta = {
                     '| `text` | `button text` |',
                     '| `icon` | `button icon <name>` |',
                     '',
-                    '`size="small"` adds `small` (text, icon and outline buttons). Outline buttons also have `size="large"` (40 px). `width="full"` adds `full`. While `loading`, the spinner replaces the `LoadingButton` wrapper: it is shown inside the button with the color of its text, instead of over a faded button, so the button keeps its focus and layout.',
+                    '`size="small"` adds `small` (primary, destructive, text, icon and outline buttons). Outline buttons also have `size="large"` (40 px), and icon buttons `size="tiny"` (a 16 px icon inside a line of small text). `width="full"` adds `full`. While `loading`, the spinner replaces the `LoadingButton` wrapper: it is shown inside the button with the color of its text, instead of over a faded button, so the button keeps its focus and layout.',
                     '',
                     'On touch screens, `touchArea` grows the touch area of an icon button to at least 44 × 44 px without moving the icon, within the room set for each side. See the TouchArea story.',
                 ].join('\n'),
@@ -87,13 +87,15 @@ export const VariantsOnPhone: Story = {
     render: () => overview,
 };
 
-/** Text, icon and outline buttons have a small size. Outline buttons also have a large size, to match the filter pills next to them. */
+/** Primary, destructive, text, icon and outline buttons have a small size. Outline buttons also have a large size, to match the filter pills next to them. */
 export const Sizes: Story = {
     render: () => ({
         components: { STButton },
         template: `
             <div style="display: flex; gap: 30px; align-items: center; flex-wrap: wrap;">
                 <STButton variant="text" icon="add">Medium</STButton>
+                <STButton variant="primary" size="small">Small</STButton>
+                <STButton variant="destructive" size="small" icon="external">Small</STButton>
                 <STButton variant="text" size="small" icon="add">Small</STButton>
                 <STButton variant="icon" icon="add" label="Medium" />
                 <STButton variant="icon" size="small" icon="add" label="Small" />
@@ -102,7 +104,10 @@ export const Sizes: Story = {
                 <STButton variant="outline" size="small" icon="plus">Small</STButton>
                 <STButton variant="outline" icon="plus">Medium</STButton>
                 <STButton variant="outline" size="large" icon="plus">Large</STButton>
-            </div>`,
+            </div>
+            <p style="margin: 30px 0 0; font-size: 13px; line-height: 20px;">
+                Tiny staat in een regel met kleine tekst <STButton variant="icon" size="tiny" icon="info-circle" label="Meer info" href="https://www.stamhoofd.be" target="_blank" />
+            </p>`,
     }),
 };
 
