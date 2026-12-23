@@ -36,7 +36,7 @@ import { useOrganization } from '../../hooks/useOrganization.js';
 import { usePlatform } from '../../hooks/usePlatform.js';
 import { getGroupIconImage } from '../../thumbnails/groupSquarePhoto.js';
 import { useVisibilityChange } from '../../hooks/useVisibilityChange.js';
-import RegistrationInvitationIcon from '../RegistrationInvitationIcon.vue';
+import RegistrationInvitationThumbnail from '#thumbnails/RegistrationInvitationThumbnail.vue';
 
 export function useRegistrationQuickActions(): QuickActions {
     const memberManager = useMemberManager();
@@ -273,7 +273,7 @@ export function useRegistrationQuickActions(): QuickActions {
                 }
 
                 arr.push({
-                    leftComponent: RegistrationInvitationIcon,
+                    leftComponent: RegistrationInvitationThumbnail,
                     leftProps: {
                         group: invitationDataForIcon.group,
                         organization: invitationDataForIcon.organization,
@@ -308,7 +308,7 @@ export function useRegistrationQuickActions(): QuickActions {
                     const description = Formatter.capitalizeFirstLetter(Formatter.dateRange(event.startDate, event.endDate));
                     suggestionCount += 1;
                     arr.push({
-                        leftComponent: RegistrationInvitationIcon,
+                        leftComponent: RegistrationInvitationThumbnail,
                         leftProps: { event, group: event.group },
                         prefix: $t('%1S3'),
                         title: $t('%1Mp', { event: event.name }),

@@ -1,15 +1,8 @@
 <template>
     <STListItem v-long-press="editInvitation" v-color="invitationOrganization && (app !== 'dashboard' || !organization || invitationOrganization.id !== organization.id) ? invitationOrganization.meta.color : null" :selectable="isEditable" class="hover-box right-stack" @contextmenu.prevent="editInvitation($event)" @click.prevent="editInvitation($event)">
         <template #left>
-            <RegistrationInvitationIcon v-if="group" :group="group" :organization="invitationOrganization" />
-            <IconContainer v-else>
-                <figure>
-                    <span>{{ Formatter.firstLetters(invitationGroupData.name, 2) }}</span>
-                </figure>
-                <template #aside>
-                    <span class="icon email-filled stroke tiny" />
-                </template>
-            </IconContainer>
+            <RegistrationInvitationThumbnail v-if="group" :group="group" :organization="invitationOrganization" />
+            <STThumbnail v-else :initials="Formatter.firstLetters(invitationGroupData.name, 2)" icon="group" badge="email-filled" size="large" />
         </template>
         <p v-if="invitationOrganization && (app !== 'dashboard' || !organization || invitationOrganization.id !== organization.id)" class="style-title-prefix-list">
             {{ invitationOrganization.name }}
@@ -35,8 +28,8 @@ import { Formatter } from '@stamhoofd/utility';
 import { computed, getCurrentInstance } from 'vue';
 import { useAppContext } from '../../../context/appContext';
 import { useOrganization } from '#hooks/useOrganization.ts';
-import IconContainer from '../../../icons/IconContainer.vue';
-import RegistrationInvitationIcon from '../../../quick-actions/RegistrationInvitationIcon.vue';
+import RegistrationInvitationThumbnail from '#thumbnails/RegistrationInvitationThumbnail.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 
 const props = defineProps<{
     invitation: MemberRegistrationInvitation;
