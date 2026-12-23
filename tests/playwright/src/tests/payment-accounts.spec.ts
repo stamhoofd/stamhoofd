@@ -213,7 +213,11 @@ test.describe('Payment accounts', () => {
         // The loader replaces the view after a transition of 200 ms
         await page.waitForTimeout(500);
         await expect(account).toBeVisible();
+
+        const response = page.waitForResponse('**/stripe/accounts');
         answer();
+        await response;
+        await expect(account).toBeVisible();
     });
 
     test('Deleting a Stripe account keeps the balance of another account that is still loading', async ({ page }) => {
