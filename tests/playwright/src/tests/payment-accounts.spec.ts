@@ -221,6 +221,8 @@ test.describe('Payment accounts', () => {
     });
 
     test('A Stripe account can be added for a new association with its own website', async ({ page }) => {
+        organization.website = 'www.ruimtereis.be/';
+        await organization.save();
         await addStripeAccount(page);
         await expect(page.getByRole('button', { name: /^Doorgaan(?! naar)/ })).toBeDisabled();
 
@@ -235,13 +237,15 @@ test.describe('Payment accounts', () => {
             await page.getByRole('textbox', { name: 'Website' }).fill('https://www.example.com');
             await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
             await expect(page.getByText('Stripe aanvaardt dit websiteadres niet')).toBeVisible();
+            expect(stripeMocker.createdAccounts[0].business_profile.url).toBe('https://www.example.com');
             stripeMocker.refuseAccount = () => undefined;
             stripeMocker.createdAccounts = [];
         });
 
+        await page.getByTestId('stripe-website').filter({ hasText: 'Je eigen website' }).getByRole('radio').click();
         const data = await continueToStripe(page);
         expect(data.company).toMatchObject({ name: organization.name, structure: 'unincorporated_non_profit' });
-        expect(data.business_profile.url).toBe('https://www.example.com');
+        expect(data.business_profile.url).toBe('https://www.ruimtereis.be');
     });
 
     test('A failed load does not look like an organization without accounts', async ({ page }) => {

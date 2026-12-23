@@ -153,7 +153,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
 
             const field = error.param?.match(/^company\[(\w+)\]/)?.[1];
             if (field && companyData.company && field in companyData.company) {
-                // Keep the rest, such as the legal form
+                // Keep the rest, such as the legal form. An address is left out as a whole.
                 const company = Object.fromEntries(
                     Object.entries(companyData.company).filter(([key]) => key !== field),
                 );

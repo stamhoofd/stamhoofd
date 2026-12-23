@@ -68,8 +68,14 @@ const otherUrl = ref<string | null>(null);
 
 const hasOwnWebsite = !!organization.value.website;
 
+/** Older websites can be saved without https://, which Stripe could refuse. */
+function normalizeUrl(url: string) {
+    return (/^https?:\/\//i.test(url) ? url : 'https://' + url).replace(/\/$/, '');
+}
+
 function getSuggestions() {
-    const { meta, webshops, website, registerUrl } = organization.value;
+    const { meta, webshops, registerUrl } = organization.value;
+    const website = organization.value.website ? normalizeUrl(organization.value.website) : null;
     const list: { url: string; description: string }[] = [];
 
     if (website) {
