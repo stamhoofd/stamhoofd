@@ -10,7 +10,7 @@ import Stripe from 'stripe';
 
 import { StripeHelper } from '../helpers/StripeHelper.js';
 
-/** What every new Stripe account of an organization has in common. */
+/** Creates and changes the Stripe accounts of an organization. */
 export class StripeAccountService {
     /** An organization can only add an account when its other accounts are completed. */
     static async throwIfIncomplete(organization: Organization) {

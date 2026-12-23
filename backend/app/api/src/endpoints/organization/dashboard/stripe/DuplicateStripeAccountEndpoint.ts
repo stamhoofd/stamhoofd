@@ -61,7 +61,9 @@ export class DuplicateStripeAccountEndpoint extends Endpoint<Params, Query, Body
         // own website, so Stripe asks for those too.
         const account = await accounts.create(
             StripeAccountService.getCreateParams({
-                type: original.meta.type,
+                // Without a choice between both types, every new account gets the type of the platform
+                type:
+                    STAMHOOFD.STRIPE_CONNECT_METHOD === 'express' ? original.meta.type : undefined,
                 country: country ?? organization.address.country,
                 paymentMethods: original.getStructure().requestedPaymentMethods,
             }),

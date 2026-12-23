@@ -1392,6 +1392,133 @@ describe('StripeSettlementSync', () => {
             expect((await Payment.getByID(payment.id))!.transferFee).toBe(2_50_00);
         });
 
+        describe('An account that the organization manages itself', () => {
+            let account: StripeAccount;
+
+            beforeEach(async () => {
+                account = await stripeMocker.createStripeAccount(organization.id, 'standard');
+            });
+
+            const createDirectCharge = (payout: StripeObject, data: Record<string, unknown>) => {
+                const fee = stripeMocker.createApplicationFee({
+                    amount: 30,
+                    account: account.accountId,
+                });
+                return stripeMocker.createBalanceTransaction({
+                    type: 'charge',
+                    amount: 10000,
+                    fee: 55,
+                    fee_details: [
+                        { type: 'application_fee', amount: 30, description: 'Application fee' },
+                        { type: 'stripe_fee', amount: 25, description: 'Stripe processing fees' },
+                    ],
+                    created,
+                    payout: payout.id,
+                    stripeAccount: account.accountId,
+                    source: stripeMocker.createChargeObject({ application_fee: fee, ...data }),
+                });
+            };
+
+            const sync = async () =>
+                await new StripeSettlementSync({
+                    secretKey: STAMHOOFD.STRIPE_SECRET_KEY!,
+                    stripeAccount: account,
+                }).syncPayouts({ start });
+
+            test('the transaction costs are what Stripe charges, also when we charge a service fee', async () => {
+                const payment = await createPayment();
+                payment.stripeAccountId = account.id;
+                payment.serviceFeePayout = 30_00;
+                payment.transferFee = 25_00;
+                await payment.save();
+                const payout = stripeMocker.createPayout({
+                    amount: 9945,
+                    arrivalDate,
+                    stripeAccount: account.accountId,
+                });
+                createDirectCharge(payout, { metadata: { payment: payment.id } });
+
+                expect(await sync()).toEqual({ synced: 1, skipped: 0, failed: 0 });
+                expect((await Payment.getByID(payment.id))!.transferFee).toBe(25_00);
+                expect((await getSettlement(payout)).unexplainedAmount).toBe(0);
+            });
+
+            test('payments and refunds that are not ours do not fail the payout', async () => {
+                const other = await createPayment();
+                const payout = stripeMocker.createPayout({
+                    amount: 14890,
+                    arrivalDate,
+                    stripeAccount: account.accountId,
+                });
+                createDirectCharge(payout, { metadata: {} });
+                // The organization can write anything in the metadata
+                createDirectCharge(payout, { metadata: { payment: other.id } });
+                stripeMocker.createBalanceTransaction({
+                    type: 'refund',
+                    amount: -5000,
+                    created,
+                    payout: payout.id,
+                    stripeAccount: account.accountId,
+                    source: {
+                        object: 'refund',
+                        id: stripeMocker.createId('re'),
+                        charge: stripeMocker.createChargeObject({ metadata: {} }),
+                    },
+                });
+
+                expect(await sync()).toEqual({ synced: 1, skipped: 0, failed: 0 });
+                const settlement = await getSettlement(payout);
+                expect(settlement.unexplainedAmount).toBe(0);
+                expect(
+                    await PaymentSettlement.select().where('settlementId', settlement.id).count(),
+                ).toBe(0);
+                const movements = await SettlementCharge.select()
+                    .where('settlementId', settlement.id)
+                    .where('type', SettlementChargeType.BalanceMovement)
+                    .fetch();
+                expect(movements.map((m) => m.amount).sort()).toEqual([
+                    -50_00_00, 100_00_00, 100_00_00,
+                ]);
+            });
+
+            test('a payment without our metadata is found with its checkout session', async () => {
+                const payment = await createPayment();
+                payment.stripeAccountId = account.id;
+                await payment.save();
+                const paymentIntent = stripeMocker.createId('pi');
+                const session = new StripeCheckoutSession();
+                session.paymentId = payment.id;
+                session.stripeSessionId = stripeMocker.createCheckoutSession({
+                    paymentIntent,
+                    stripeAccount: account.accountId,
+                }).id;
+                await session.save();
+                const payout = stripeMocker.createPayout({
+                    amount: 9945,
+                    arrivalDate,
+                    stripeAccount: account.accountId,
+                });
+                createDirectCharge(payout, { metadata: {}, payment_intent: paymentIntent });
+
+                expect(await sync()).toEqual({ synced: 1, skipped: 0, failed: 0 });
+                const settlement = await getSettlement(payout);
+                expect(
+                    await PaymentSettlement.select().where('settlementId', settlement.id).fetch(),
+                ).toMatchObject([{ paymentId: payment.id }]);
+            });
+
+            test('a manual payout is skipped', async () => {
+                const payout = stripeMocker.createPayout({
+                    amount: 1000,
+                    arrivalDate,
+                    stripeAccount: account.accountId,
+                    reconciliation_status: 'not_applicable',
+                });
+                expect(await sync()).toEqual({ synced: 0, skipped: 1, failed: 0 });
+                expect((await getSettlement(payout)).syncFailureCount).toBe(0);
+            });
+        });
+
         test('an amount-mismatched charge does not correct the transfer fee', async () => {
             const payment = await createPayment({ price: 100_00_00 });
             payment.transferFee = 12_34;

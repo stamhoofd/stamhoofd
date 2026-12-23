@@ -41,7 +41,7 @@ function withoutPersonalData({ individual: _, ...account }: any) {
 }
 
 /**
- * Keeps track of how much a member/user owes or needs to be reimbursed.
+ * An account of an organization at Stripe, with the last data we loaded from it.
  */
 export class StripeAccount extends QueryableModel {
     static table = 'stripe_accounts';

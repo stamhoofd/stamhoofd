@@ -96,6 +96,12 @@ describe('Endpoint.DuplicateStripeAccount', () => {
         expect(data).toMatchObject({ type: 'standard', country: 'NL' });
     });
 
+    test('A copy gets the only type that the platform offers', async () => {
+        TestUtils.setEnvironment('STRIPE_CONNECT_METHOD', 'standard');
+        await duplicate(await setup());
+        expect(stripeMocker.createdAccounts).toMatchObject([{ type: 'standard' }]);
+    });
+
     test('The first copy has to be completed before a second one', async () => {
         const context = await setup();
         await duplicate(context);

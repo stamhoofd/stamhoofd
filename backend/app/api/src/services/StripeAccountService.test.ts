@@ -26,5 +26,6 @@ describe('StripeAccountService', () => {
         const { meta } = (await StripeAccount.getByID(id))!;
         expect(meta.pendingDisplayName).toBe('Kampwinkel');
         expect(meta.details_submitted).toBe(true);
+        expect([...meta.capability_problems.keys()]).toEqual(['ideal_payments']);
     });
 });
