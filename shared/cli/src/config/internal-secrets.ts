@@ -23,7 +23,8 @@ export async function applyInternalSecrets(
     }
 
     const cacheDir = path.join(context.generatedDir, 'cache', '1password');
-    const read = (key: string) => read1PasswordCli(key, { optional: true, cacheDir });
+    const read = (key: string) =>
+        read1PasswordCli(key, { optional: true, cacheDir, cacheMissing: true });
 
     // The Mollie client id is the only secret the frontend needs.
     if ('frontend' in service) {
@@ -37,8 +38,8 @@ export async function applyInternalSecrets(
         return env;
     }
 
-    // Read serially: 1Password prompts for Touch ID per process, so concurrent reads
-    // would trigger multiple prompts. Serial reads keep it to a single authorization.
+    // Read serially: concurrent reads would each show a Touch ID prompt before the first
+    // one is approved.
     // STRIPE_SECRET_KEY is intentionally left to the CLI's existing resolution
     // (stripe-service / the --stripe listener) and is never touched here.
     return withSecrets(env, {
@@ -53,6 +54,25 @@ export async function applyInternalSecrets(
         GATEWAYAPI_TOKEN: await read('op://DevOps Development/GatewayAPI/token'),
         OPENAI_API_KEY: await read('op://DevOps Development/OpenAI/token'),
     });
+}
+
+/**
+ * Reads the internal secrets into the cache before the app processes start, and returns the
+ * environment that keeps those processes from prompting. They run outside the terminal session, so
+ * 1Password would ask each of them for Touch ID again, also on every restart.
+ */
+export async function prepareInternalSecrets(
+    context: CliContext,
+    service: AppService,
+): Promise<Record<string, string>> {
+    if (
+        process.env.STAMHOOFD_1PASSWORD_CACHE === '0' ||
+        !(await isInternalContributor(context.rootDir))
+    ) {
+        return {};
+    }
+    await applyInternalSecrets(context, service, {} as AppEnvironment);
+    return { STAMHOOFD_1PASSWORD_PROMPT: '0' };
 }
 
 async function isInternalContributor(rootDir: string): Promise<boolean> {

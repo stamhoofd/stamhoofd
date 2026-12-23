@@ -8,10 +8,13 @@ import { processError } from '@stamhoofd/node-opentelemetry-process';
 import { execResult } from '../runtime/process.js';
 import { getCliTelemetry, withCliCleanup } from '../runtime/telemetry.js';
 import { buildBackendEnv, buildDomains } from '../config/build-config.js';
+import { prepareInternalSecrets } from '../config/internal-secrets.js';
 import { successSymbol } from '../config/shared-service-config.js';
 import type { CliContext } from '../context/create-context.js';
 import { buildPorts } from '../context/ports.js';
 import { join } from 'node:path';
+import { BackendApp } from '@stamhoofd/types/BackendApp';
+import { FrontendApp } from '@stamhoofd/types/FrontendApp';
 import { backendDevCommand, devToolPath, shellQuote } from '../runtime/dev-commands.js';
 import type { DevApp } from '../runtime/dev-status.js';
 import { DevStatus, formatDevStatus } from '../runtime/dev-status.js';
@@ -251,6 +254,16 @@ export async function runDev(
                 : {};
         startedStripe = Object.keys(stripeEnv).length > 0;
 
+        const secretsEnv =
+            target === DevTarget.Docs
+                ? {}
+                : await prepareInternalSecrets(
+                      context,
+                      target === DevTarget.Frontend
+                          ? { frontend: FrontendApp.WebApp }
+                          : { backend: BackendApp.Api },
+                  );
+
         if (options.open) {
             const openDomain = target === DevTarget.Docs ? domains.docs : domains.dashboard;
             openUrl(`https://${openDomain}`);
@@ -291,6 +304,7 @@ export async function runDev(
                     ...process.env,
                     ...buildBackendEnv(context),
                     ...stripeEnv,
+                    ...secretsEnv,
                     ...channel.env,
                     OTEL_EXPORTER_OTLP_ENDPOINT: '',
                     OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '',
