@@ -262,7 +262,8 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
 - [Inputs/STStepperInput](http://localhost:6006/?path=/docs/inputs-ststepperinput--docs) is what `StepperInput`
   renders. Keep using `StepperInput` in the apps: it passes the translated `decreaseLabel` and `increaseLabel` and shows
   the toast for the `limit` event. The button at `min` or `max` is now dimmed and `aria-disabled`, arrow up and down
-  step too, and `disabled` switches off both buttons. The component still does not show the value.
+  step too, and `disabled` switches off both buttons. The component still does not show the value. A Playwright test
+  that clicks a button at its limit needs `click({ force: true })`, because the locator waits for an enabled button.
 
 1. Make every common pattern available here. Components that moved keep a deprecated re-export in
    `@stamhoofd/components`, so existing imports and global registrations keep working.

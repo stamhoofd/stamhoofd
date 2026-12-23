@@ -25,7 +25,7 @@
                 <span>{{ text }}</span> {{ modelValue === 1 && suffixSingular !== null ? suffixSingular : suffix }}
             </div>
         </label>
-        <StepperInput v-if="stepper" v-model="stepperValue" :min="min" :max="max" />
+        <StepperInput v-if="stepper" v-model="stepperValue" :min="min" :max="max" :disabled="disabled" />
     </div>
 </template>
 

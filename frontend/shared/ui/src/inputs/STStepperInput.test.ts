@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { cdp, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h, ref } from 'vue';
+import { h, nextTick, ref } from 'vue';
 import { loadLegacyStylesLast } from '../../tests/legacyStyles.ts';
 import STStepperInput from './STStepperInput.vue';
 // The global styles the apps load: the reset of buttons and the icon font classes
@@ -90,6 +90,28 @@ test('marks the button at a limit as disabled, keeps its focus and reports the l
     await userEvent.keyboard('[ArrowUp]');
     expect(value.value).toBe(3);
     expect(onLimit.mock.calls).toEqual([['min'], ['max']]);
+});
+
+test('reports a limit once for a held arrow key and leaves arrow keys with a modifier alone', async () => {
+    const { value, plus, onLimit } = renderStepper({ max: 3 });
+    const press = (init: KeyboardEventInit) => {
+        const event = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true, ...init });
+        plus.element().dispatchEvent(event);
+        return event;
+    };
+    expect(press({ shiftKey: true }).defaultPrevented).toBe(false);
+    expect(press({ metaKey: true }).defaultPrevented).toBe(false);
+    expect(value.value).toBe(2);
+
+    expect(press({}).defaultPrevented).toBe(true);
+    await nextTick();
+    expect(value.value).toBe(3);
+    press({ repeat: true });
+    press({ repeat: true });
+    expect(onLimit).not.toHaveBeenCalled();
+    press({});
+    press({ repeat: true });
+    expect(onLimit.mock.calls).toEqual([['max']]);
 });
 
 test('steps a value outside the range to the nearest limit', async () => {

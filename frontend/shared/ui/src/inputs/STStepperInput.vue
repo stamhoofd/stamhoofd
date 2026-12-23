@@ -3,8 +3,8 @@
         class="stepper-input st-stepper-input"
         :role="label ? 'group' : undefined"
         :aria-label="label"
-        @keydown.up.prevent="step(1)"
-        @keydown.down.prevent="step(-1)"
+        @keydown.up.exact.prevent="step(1, $event.repeat)"
+        @keydown.down.exact.prevent="step(-1, $event.repeat)"
     >
         <button
             class="icon min"
@@ -69,13 +69,16 @@ function constrain(value: number): number {
 const atMinimum = computed(() => constrain(model.value - 1) === model.value);
 const atMaximum = computed(() => constrain(model.value + 1) === model.value);
 
-function step(add: 1 | -1) {
+function step(add: 1 | -1, repeated = false) {
     if (props.disabled) {
         return;
     }
     const value = constrain(model.value + add);
     if (value === model.value) {
-        emit('limit', add > 0 ? 'max' : 'min');
+        // A held arrow key reports the limit once
+        if (!repeated) {
+            emit('limit', add > 0 ? 'max' : 'min');
+        }
         return;
     }
     model.value = value;
@@ -129,6 +132,8 @@ function step(add: 1 | -1) {
         cursor: pointer;
         outline: 0;
         display: block;
+        // For the touch area below
+        position: relative;
         // .icon hides its overflow, which would clip the touch area below
         overflow: visible;
 
