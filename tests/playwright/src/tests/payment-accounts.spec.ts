@@ -166,11 +166,11 @@ test.describe('Payment accounts', () => {
 
         await expect(page.getByText(/40 wordt uitbetaald op/)).toBeVisible();
         await expect(page.getByText(/12,50 in wacht, wordt uitbetaald als de problemen opgelost zijn/)).toBeVisible();
-        await expect(page.getByRole('heading', { name: 'Breng in orde om uitbetalingen te ontvangen' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Ontbreekt nog' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Bankrekening', exact: true })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Later aan te vullen' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Ondernemingsnummer of KVK-nummer' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Problemen oplossen' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Vervolledig gegevens' })).toBeVisible();
     });
 
     async function addStripeAccount(page: Page) {
@@ -456,8 +456,8 @@ test.describe('Payment accounts', () => {
 
         await expect(page.getByText('Stripe heeft dit account geweigerd.')).toBeVisible();
         await expect(page.getByRole('button', { name: 'Stripe Dashboard' })).toBeVisible();
-        await expect(page.getByRole('heading', { name: /Breng in orde/ })).toHaveCount(0);
-        await expect(page.getByRole('button', { name: 'Problemen oplossen' })).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: /Niet in orde|Ontbreekt nog/ })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: /Problemen oplossen|Vervolledig gegevens/ })).toHaveCount(0);
     });
 
     test('A Mollie account shows its details, and can change profile and be disconnected', async ({ page }) => {

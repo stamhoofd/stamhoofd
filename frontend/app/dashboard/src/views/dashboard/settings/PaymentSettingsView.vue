@@ -45,7 +45,6 @@
                     data-testid="stripe-account"
                     @complete="openStripeForm(account.id)"
                     @dashboard="openStripeDashboard(account.id)"
-                    @edit="editStripeAccount(account)"
                     @rename="renameStripeAccount(account)"
                     @payment-methods="editStripePaymentMethods(account)"
                     @duplicate="confirmDuplicateStripeAccount(account)"
@@ -669,19 +668,6 @@ function confirmDuplicateStripeAccount(account: StripeAccount) {
             action: () => duplicateStripeAccount(account.id),
         })))
         .addCloseButton($t('%1Lh'))
-        .show();
-}
-
-function editStripeAccount(account: StripeAccount) {
-    new CenteredMessage($t('%1b1'), $t('%1XG'))
-        .addButton(
-            new CenteredMessageButton($t('%Ob'), {
-                action: async () => {
-                    await openStripeDashboard(account.id);
-                },
-            }),
-        )
-        .addCloseButton()
         .show();
 }
 

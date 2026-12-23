@@ -31,6 +31,20 @@ export class StripeRequirementError extends AutoEncoder {
     }
 
     /**
+     * Whether Stripe never got the data, instead of refusing what it got.
+     */
+    get isMissing() {
+        return [
+            'information_missing',
+            'invalid_url_web_presence_detected',
+            'verification_document_missing_back',
+            'verification_document_missing_front',
+            'verification_missing_executives',
+            'verification_missing_owners',
+        ].includes(this.code);
+    }
+
+    /**
      * Explains what is wrong and how to solve it, following the resolutions in Stripe's documentation:
      * https://docs.stripe.com/connect/handling-api-verification
      */

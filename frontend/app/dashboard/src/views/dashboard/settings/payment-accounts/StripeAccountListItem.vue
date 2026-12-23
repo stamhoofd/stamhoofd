@@ -21,18 +21,18 @@
             </STDefinitionListItem>
         </STDefinitionList>
 
-        <template v-if="!isDashboardInMenu || account.canCompleteData || issueGroups.length || refusedPaymentMethods.length" #footer>
-            <template v-for="(group, index) of issueGroups" :key="group.isLater ? 'later' : 'current'">
+        <template v-if="account.isRejected || account.canCompleteData || issueGroups.length || refusedPaymentMethods.length" #footer>
+            <template v-for="group of issueGroups" :key="group.type">
                 <STCard size="small" :title="group.title" title-position="above">
                     <STList>
                         <PaymentAccountIssueListItem v-for="issue of group.issues" :key="issue.title + issue.description" :title="issue.title" :description="issue.description" :visual="{ icon: issue.icon }" :type="issue.type" />
                     </STList>
                 </STCard>
-                <STButtonBar v-if="index === 0 && (account.canCompleteData || !group.isLater)" size="small">
+                <STButtonBar v-if="group === buttonsGroup && (account.canCompleteData || hasRefusedData)" size="small">
                     <STButton v-if="account.canCompleteData" :variant="getCompleteVariant(group)" size="small" icon="external" :disabled="disabled" @click="emit('complete')">
-                        {{ group.isLater || account.getBlockedText() ? $t('%Nk') : $t('Problemen oplossen') }}
+                        {{ getCompleteText() }}
                     </STButton>
-                    <STButton v-if="!group.isLater" variant="outline" size="small" icon="book" :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank">
+                    <STButton v-if="hasRefusedData" variant="outline" size="small" icon="book" :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank">
                         {{ $t('%19t') }}
                     </STButton>
                 </STButtonBar>
@@ -49,8 +49,8 @@
                 </STList>
             </STCard>
 
-            <STButtonBar v-if="isDashboardVisible || isRefusedMethodDocsVisible || account.needsContactWithStripe" size="small">
-                <STButton v-if="isDashboardVisible" variant="outline" size="small" icon="external" :disabled="disabled" @click="emit('dashboard')">
+            <STButtonBar v-if="account.isRejected || isRefusedMethodDocsVisible || account.needsContactWithStripe" size="small">
+                <STButton v-if="account.isRejected" variant="outline" size="small" icon="external" :disabled="disabled" @click="emit('dashboard')">
                     {{ $t('%1M') }}
                 </STButton>
                 <STButton v-if="isRefusedMethodDocsVisible" variant="outline" size="small" icon="book" :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank">
@@ -101,7 +101,6 @@ const emit = defineEmits<{
     /** Open the form of Stripe to complete or correct data. */
     complete: [];
     dashboard: [];
-    edit: [];
     rename: [];
     paymentMethods: [];
     duplicate: [];
@@ -113,10 +112,6 @@ const payoutDocs = 'hoe-ontvang-ik-het-geld-op-mijn-rekening';
 const isPhoneWidth = useIsPhoneWidth();
 const isTouch = useCoarsePointer();
 
-// The dashboard moves to the menu when there is less room on a phone, or when the button to complete data is more important.
-// The dashboard of a rejected account stays visible, because it is the only next step.
-const isDashboardInMenu = computed(() => props.account.meta.details_submitted && (props.account.canCompleteData || (isPhoneWidth.value && !props.account.isRejected)));
-
 const refusedPaymentMethods = computed(() => {
     if (!props.account.meta.details_submitted || props.account.isRejected) {
         return [];
@@ -127,13 +122,13 @@ const refusedPaymentMethods = computed(() => {
 type IssueGroup = {
     title: string;
     issues: StripeAccountIssue[];
-    isLater: boolean;
+    type: StripeAccountIssue['type'];
     /** Only for data that is needed later. */
     deadline?: Date;
 };
 
 /**
- * Data that is only needed later is listed separately from the current problems.
+ * Separates what Stripe refused from what is missing, and from what is only needed later.
  */
 const issueGroups = computed(() => {
     const groups: IssueGroup[] = [];
@@ -142,50 +137,49 @@ const issueGroups = computed(() => {
         return groups;
     }
 
-    const current = account.issues.filter(i => i.type !== 'later');
+    const refused = account.issues.filter(i => i.type === 'refused');
+    const missing = account.issues.filter(i => i.type === 'missing');
     const later = account.issues.filter(i => i.type === 'later');
-    if (current.length) {
-        groups.push({ title: getCurrentIssuesTitle(), issues: current, isLater: false });
+    if (refused.length) {
+        groups.push({ title: $t('Niet in orde'), issues: refused, type: 'refused' });
+    }
+    if (missing.length) {
+        groups.push({ title: $t('Ontbreekt nog'), issues: missing, type: 'missing' });
     }
     if (later.length) {
-        const deadline = account.laterDeadline ?? (current.length ? undefined : account.warning?.deadline);
+        const deadline = account.laterDeadline ?? (groups.length ? undefined : account.warning?.deadline);
         groups.push({
-            title: deadline ? $t('Breng in orde voor {date}', { date: Formatter.date(deadline) }) : $t('Later aan te vullen'),
+            title: deadline ? $t('Aan te vullen voor {date}', { date: Formatter.date(deadline) }) : $t('Later aan te vullen'),
             issues: later,
-            isLater: true,
+            type: 'later',
             deadline,
         });
     }
     return groups;
 });
 
-const isDashboardVisible = computed(() => !props.account.canCompleteData && !isDashboardInMenu.value);
+const hasRefusedData = computed(() => issueGroups.value.some(g => g.type === 'refused'));
+// The refused data already links to the same documentation
+const isRefusedMethodDocsVisible = computed(() => refusedPaymentMethods.value.length > 0 && !hasRefusedData.value);
 
-// The current problems already link to the same documentation
-const isRefusedMethodDocsVisible = computed(() => refusedPaymentMethods.value.length > 0 && !issueGroups.value.some(g => !g.isLater));
+// Completing data solves everything that is needed now, so the buttons follow the last of those groups
+const buttonsGroup = computed(() => issueGroups.value.filter(g => g.type !== 'later').at(-1) ?? issueGroups.value[0]);
 
-function getCompleteVariant(group: IssueGroup) {
-    if (group.isLater && !group.deadline) {
-        return 'outline';
+function getCompleteText() {
+    if (!hasRefusedData.value || props.account.getBlockedText()) {
+        return $t('%Nk');
     }
-    return props.account.status?.type === 'error' && !props.account.getBlockedText() ? 'destructive' : 'primary';
+    return props.account.needsOnlyIdentityCheck ? $t('Identiteit bevestigen') : $t('Problemen oplossen');
 }
 
-function getCurrentIssuesTitle() {
-    const account = props.account;
-    // Completing the data doesn't help when Stripe blocked the account for another reason
-    if (!account.getBlockedText()) {
-        if (!account.meta.charges_enabled) {
-            return $t('Breng in orde om online betalingen te ontvangen');
-        }
-        if (!account.meta.payouts_enabled) {
-            return $t('Breng in orde om uitbetalingen te ontvangen');
-        }
+function getCompleteVariant(group: IssueGroup) {
+    if (group.type === 'later' && !group.deadline) {
+        return 'outline';
     }
-    if (account.warning?.deadline) {
-        return $t('Breng in orde voor {date}', { date: Formatter.date(account.warning.deadline) });
+    if (props.account.needsOnlyIdentityCheck) {
+        return 'primary';
     }
-    return $t('Breng in orde');
+    return props.account.status?.type === 'error' && !props.account.getBlockedText() ? 'destructive' : 'primary';
 }
 
 const description = computed(() => {
@@ -195,7 +189,7 @@ const description = computed(() => {
             ? $t('Je aansluiting is nog niet klaar.')
             : $t('Je aansluiting is nog niet klaar. Je kan nog geen online betalingen ontvangen.');
     }
-    if (warning?.deadline && issueGroups.value.length && meta.charges_enabled && meta.payouts_enabled) {
+    if (warning?.deadline && issueGroups.value.length && issueGroups.value.every(g => g.deadline) && meta.charges_enabled && meta.payouts_enabled) {
         // The title of the issues contains the date
         return $t('Stripe zet betalingen en uitbetalingen stop als je gegevens niet op tijd in orde zijn.');
     }
@@ -252,21 +246,12 @@ const payouts = computed(() => {
 function showMenu(event: MouseEvent) {
     const menu = new ContextMenu([
         [
-            ...(isDashboardInMenu.value
+            ...(props.account.meta.details_submitted
                 ? [new ContextMenuItem({
                         name: $t('%1M'),
                         icon: 'external',
                         action: () => {
                             emit('dashboard');
-                        },
-                    })]
-                : []),
-            ...(props.account.meta.details_submitted
-                ? [new ContextMenuItem({
-                        name: $t('Bewerken'),
-                        icon: 'edit',
-                        action: () => {
-                            emit('edit');
                         },
                     })]
                 : []),
@@ -300,6 +285,13 @@ function showMenu(event: MouseEvent) {
                         },
                     })]
                 : []),
+            new ContextMenuItem({
+                name: $t('%Nl'),
+                icon: 'book',
+                action: () => {
+                    window.open(LocalizedDomains.getDocs('stripe'), '_blank');
+                },
+            }),
             ...(isPhoneWidth.value || isTouch.value
                 ? [new ContextMenuItem({
                         name: $t('Meer info over uitbetalingen'),
