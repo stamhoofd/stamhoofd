@@ -203,6 +203,20 @@ describe('Endpoint.CheckMollie', () => {
             expect(privateMeta.mollieOnboarding).toBeNull();
         });
 
+        test('Disconnects when two checks at the same time find out that the access was revoked', async () => {
+            const { organization, request } = await setup();
+            mollieMocker.isAccessRevoked = true;
+
+            await Promise.all([
+                testServer.test(endpoint, request),
+                testServer.test(endpoint, request),
+            ]);
+
+            const { privateMeta } = (await Organization.getByID(organization.id))!;
+            expect(privateMeta.mollieOnboarding).toBeNull();
+            expect(await MollieToken.where({ organizationId: organization.id })).toHaveLength(0);
+        });
+
         test('Stays connected when Mollie was connected again while the old access was refused', async () => {
             const { organization, request } = await setup();
             mollieMocker.isAccessRevoked = true;

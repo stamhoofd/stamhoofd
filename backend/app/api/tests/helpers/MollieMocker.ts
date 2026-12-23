@@ -146,8 +146,14 @@ export class MollieMocker {
     /** Resources that answer with a 503, such as 'onboarding' or 'profiles', or 'oauth2' for the tokens. */
     unavailableResources = new Set<string>();
 
-    /** Runs once, before the first answer to a GET request: for what happens while Mollie is answering. */
+    /** Runs once, before the next answer to a GET request or to revoking a token: for what happens while Mollie is answering. */
     beforeAnswer: (() => Promise<void>) | null = null;
+
+    async #runBeforeAnswer() {
+        const { beforeAnswer } = this;
+        this.beforeAnswer = null;
+        await beforeAnswer?.();
+    }
 
     /** The organization revoked the access: Mollie refuses every request and a refresh of the token. */
     isAccessRevoked = false;
@@ -232,9 +238,7 @@ export class MollieMocker {
         const interceptor = nock('https://api.mollie.com').persist();
 
         interceptor.get(matcher).reply(async (uri) => {
-            const { beforeAnswer } = this;
-            this.beforeAnswer = null;
-            await beforeAnswer?.();
+            await this.#runBeforeAnswer();
             const [status, body] = this.#handle('GET', uri, undefined);
             return [status, body, { 'content-type': 'application/hal+json' }];
         });
@@ -247,6 +251,11 @@ export class MollieMocker {
         interceptor.delete(matcher).reply((uri, body) => {
             const [status, responseBody] = this.#handle('DELETE', uri, body);
             return [status, responseBody, { 'content-type': 'application/hal+json' }];
+        });
+
+        interceptor.delete('/oauth2/tokens').reply(async () => {
+            await this.#runBeforeAnswer();
+            return [204];
         });
 
         interceptor.post('/oauth2/tokens').reply(() => {

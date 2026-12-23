@@ -41,6 +41,7 @@ const logger = logs.getLogger('@stamhoofd/backend');
 
 /** Retry for a shorter time than the default of the SDK, because an administrator is waiting for the answer. */
 const interactiveOptions: RequestOptions = {
+    timeoutMs: 10_000,
     retries: {
         strategy: 'backoff',
         backoff: { initialInterval: 300, maxInterval: 1000, exponent: 2, maxElapsedTime: 1500 },

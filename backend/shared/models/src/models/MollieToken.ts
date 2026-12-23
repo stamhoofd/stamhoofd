@@ -297,13 +297,14 @@ export class MollieToken extends QueryableModel {
      * Refresh the token itself, without generating a new token. Everyone who had the token has a new token now
      */
     async refresh(): Promise<void> {
+        const sentRefreshToken = this.refreshToken;
         try {
             const data = await MollieToken.request(
                 'POST',
                 '/oauth2/tokens',
                 {
                     grant_type: 'refresh_token',
-                    refresh_token: this.refreshToken,
+                    refresh_token: sentRefreshToken,
                 },
                 'urlencoded',
             );
@@ -323,21 +324,29 @@ export class MollieToken extends QueryableModel {
             throw new SimpleError({ code: '', message: 'Something went wrong in the response' });
         } catch (e) {
             if (e instanceof MollieError && e.invalidGrant) {
+                if (this.refreshToken !== sentRefreshToken) {
+                    // Another request refreshed this token in the meantime
+                    return;
+                }
                 const [current] = await MollieToken.where({ organizationId: this.organizationId });
-                if (current && current.refreshToken !== this.refreshToken) {
+                if (current && current.refreshToken !== sentRefreshToken) {
                     // The organization connected again in the meantime: only the old credentials are invalid
                     this.refreshToken = current.refreshToken;
                     this.accessToken = current.accessToken;
                     this.scopes = current.scopes;
                     this.expiresOn = current.expiresOn;
                     MollieToken.knownTokens.set(this.organizationId, current);
+                    await this.refreshIfNeeded();
                     return;
                 }
                 logger.emit({
                     severityNumber: SeverityNumber.WARN,
                     body: 'Deleting Mollie Token because invalid refresh token',
                 });
-                await this.delete();
+                // Another request that was refused can already have deleted it
+                if (this.existsInDatabase) {
+                    await this.delete();
+                }
             }
             throw e;
         }
