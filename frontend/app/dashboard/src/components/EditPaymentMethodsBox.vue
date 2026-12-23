@@ -11,7 +11,7 @@
                         {{ $t('%1FW') }}
                     </option>
                     <option v-for="account in stripeAccounts" :key="account.id" :value="account.id">
-                        {{ account.name }}, xxxx {{ account.meta.bank_account_last4 }} - {{ account.accountId }}
+                        {{ account.name }}{{ isOwnStripeAccount(account) ? ` (${$t('eigen beheer')})` : '' }}, xxxx {{ account.meta.bank_account_last4 }} - {{ account.accountId }}
                     </option>
                 </Dropdown>
             </STInputBox>
@@ -121,6 +121,7 @@ import { AdministrationFeeSettings, PaymentConfiguration, PaymentMethod, Payment
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed, nextTick, ref } from 'vue';
+import { isOwnStripeAccount } from '../views/dashboard/settings/payment-accounts/isOwnStripeAccount';
 
 const props = withDefaults(defineProps<{
     type: 'registration' | 'webshop';

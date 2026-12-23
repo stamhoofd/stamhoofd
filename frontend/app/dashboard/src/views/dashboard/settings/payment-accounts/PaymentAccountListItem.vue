@@ -4,7 +4,11 @@
             <STThumbnail :src="logo" :fit="isLogoTransparent ? 'contain' : 'cover'" :variant="isLogoTransparent ? 'white' : 'primary'" icon="card" size="large" :badge="badge.icon" :badge-variant="badge.variant" role="img" :aria-label="`${provider}: ${status.text}`" />
         </template>
 
-        <STListItemTitle :title="title" :suffix="suffix" bold />
+        <STListItemTitle :title="title" :suffix="suffix" bold>
+            <template v-if="tag" #suffix>
+                <STTag v-bind="tag" />
+            </template>
+        </STListItemTitle>
         <STSecondaryText v-if="description" :label="description" />
         <slot />
 
@@ -23,6 +27,7 @@ import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import type { ThumbnailBadge } from '@stamhoofd/ui/typography/ThumbnailBadge';
 import { computed } from 'vue';
@@ -37,6 +42,8 @@ const props = defineProps<{
     status: PaymentAccountStatus;
     title: string;
     suffix?: string;
+    /** Marks an account that works differently from the others. Replaces the suffix. */
+    tag?: { label: string; icon: string };
     description?: string;
 }>();
 

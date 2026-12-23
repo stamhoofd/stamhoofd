@@ -5,10 +5,17 @@
         :status="account.status ?? { type: 'success', text: $t('Actief') }"
         :title="account.name || $t('%e')"
         :suffix="account.accountId"
+        :tag="isOwnAccount ? { label: $t('Eigen beheer'), icon: 'key' } : undefined"
         :description="description"
         @menu="showMenu"
     >
         <STDefinitionList size="small">
+            <STDefinitionListItem v-if="isOwnAccount" :label="$t('Account')">
+                {{ account.accountId }}
+            </STDefinitionListItem>
+            <STDefinitionListItem v-if="isOwnAccount" :label="$t('Tarieven')">
+                {{ $t('Officiële tarieven van Stripe') }}
+            </STDefinitionListItem>
             <STDefinitionListItem v-if="account.meta.business_profile.name && account.meta.business_profile.name !== account.name" :label="$t('%Ne')">
                 {{ account.meta.business_profile.name }}
             </STDefinitionListItem>
@@ -83,6 +90,7 @@ import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
+import { isOwnStripeAccount } from './isOwnStripeAccount';
 import PaymentAccountIssueListItem from './PaymentAccountIssueListItem.vue';
 import PaymentAccountListItem from './PaymentAccountListItem.vue';
 import { useIsPhoneWidth } from './useIsPhoneWidth';
@@ -111,6 +119,7 @@ const payoutDocs = 'hoe-ontvang-ik-het-geld-op-mijn-rekening';
 
 const isPhoneWidth = useIsPhoneWidth();
 const isTouch = useCoarsePointer();
+const isOwnAccount = computed(() => isOwnStripeAccount(props.account));
 
 const refusedPaymentMethods = computed(() => {
     if (!props.account.meta.details_submitted || props.account.isRejected) {
