@@ -50,7 +50,7 @@
 
                 <STListItem v-if="!STAMHOOFD.singleOrganization" :selectable="true" element-name="button" class="left-center" data-testid="app-switcher-search-others" @click="searchOrganizations">
                     <template #left>
-                        <IconContainer icon="search" class="transparent" />
+                        <STThumbnail size="large" icon="search" variant="transparent" />
                     </template>
 
                     <h1 class="style-title-list">
@@ -83,7 +83,7 @@ import { useAppData } from './appContext';
 import ContextLogo from './ContextLogo.vue';
 import type { Option } from './hooks/useContextOptions';
 import { useContextOptions } from './hooks/useContextOptions';
-import IconContainer from '../icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { useUser } from '../hooks/useUser.ts';
 
 const popup = usePopup();

@@ -12,7 +12,7 @@
             <STList>
                 <STListItem v-for="email in emails" :key="email.id" :selectable="true" class="right-stack" @click="editEmail(email)">
                     <template #left>
-                        <IconContainer icon="email-filled" :class="email.default ? 'success' : ''" :aside-icon="email.default ? 'success' : ''" />
+                        <STThumbnail size="large" icon="email-filled" :variant="email.default ? 'success' : undefined" :badge="email.default ? 'success' : undefined" badge-variant="success" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -48,7 +48,7 @@
 <script lang="ts" setup>
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';

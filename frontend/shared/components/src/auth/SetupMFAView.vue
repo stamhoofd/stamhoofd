@@ -20,7 +20,7 @@
             <STList>
                 <STListItem v-if="showPasskeys" :selectable="true" data-testid="mfa-setup-passkey" @click.prevent="startPasskeySetup">
                     <template #left>
-                        <IconContainer icon="key" aside-icon="add" />
+                        <STThumbnail size="large" icon="key" badge="add" />
                     </template>
                     <h3 class="style-title-list">
                         {{ $t('%ZgT') }}
@@ -37,7 +37,7 @@
 
                 <STListItem :selectable="true" data-testid="mfa-setup-totp" @click.prevent="startTotpSetup">
                     <template #left>
-                        <IconContainer icon="smartphone" aside-icon="add" />
+                        <STThumbnail size="large" icon="smartphone" badge="add" />
                     </template>
                     <h3 class="style-title-list">
                         {{ $t('%ZhV') }}
@@ -73,7 +73,7 @@ import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import { useNavigationActions } from '#types/NavigationActions.ts';
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import BoxedController from '#containers/BoxedController.vue';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 

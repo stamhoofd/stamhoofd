@@ -23,7 +23,7 @@
                 <STList>
                     <STListItem v-for="totp of status.totp" :key="totp.id" data-testid="totp-item">
                         <template #left>
-                            <IconContainer icon="smartphone" class="success" aside-icon="success" />
+                            <STThumbnail size="large" icon="smartphone" variant="success" badge="success" badge-variant="success" />
                         </template>
                         <h3 class="style-title-list">
                             {{ totp.name || $t('%ZgY') }}
@@ -46,7 +46,7 @@
 
                     <STListItem :selectable="true" data-testid="add-totp" @click.prevent="addAuthenticator">
                         <template #left>
-                            <IconContainer icon="smartphone" aside-icon="add" />
+                            <STThumbnail size="large" icon="smartphone" badge="add" />
                         </template>
                         <h3 class="style-title-list">
                             {{ $t('%Zgv') }}
@@ -68,7 +68,7 @@
                     <STList>
                         <STListItem v-for="passkey of status.passkeys" :key="passkey.id" data-testid="passkey-item">
                             <template #left>
-                                <IconContainer :icon="passkey.icon" class="success" aside-icon="success" />
+                                <STThumbnail size="large" :icon="passkey.icon" variant="success" badge="success" badge-variant="success" />
                             </template>
                             <h3 class="style-title-list">
                                 {{ passkey.derivedName }}
@@ -91,7 +91,7 @@
 
                         <STListItem v-if="canAddPasskey" :selectable="true" data-testid="add-passkey" @click.prevent="addPasskey">
                             <template #left>
-                                <IconContainer icon="key" aside-icon="add" />
+                                <STThumbnail size="large" icon="key" badge="add" />
                             </template>
                             <h3 class="style-title-list">
                                 {{ $t('%ZgT') }}
@@ -115,7 +115,7 @@
                     <STList>
                         <STListItem :selectable="true" data-testid="regenerate-recovery-codes" @click.prevent="regenerateRecoveryCodes">
                             <template #left>
-                                <IconContainer icon="recovery-keys" aside-icon="trash stroke" class="error" />
+                                <STThumbnail size="large" icon="recovery-keys" variant="error" badge="trash" badge-variant="error" />
                             </template>
                             <h3 class="style-title-list">
                                 {{ $t('%Zi8') }}
@@ -151,7 +151,7 @@ import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import { getPasskeyDomain, getPasskeyUnavailableReason } from './passkeyAvailability.ts';
 import { useFreshAction } from './useFreshAction';

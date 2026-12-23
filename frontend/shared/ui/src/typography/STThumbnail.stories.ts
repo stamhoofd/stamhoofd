@@ -31,7 +31,7 @@ const meta = {
                     '',
                     'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel (of met een rand via `badge-outlined`).',
                     '',
-                    '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `fit="full"` toont de hele afbeelding zo groot mogelijk, zoals een liggend logo, met de kleur van `variant` errond (behalve bij `white`). `variant="white"` geeft een wit vierkant met een lichte schaduw. `src-dark` geeft een andere afbeelding in donkere modus, zoals een licht logo. `radius="fixed"` houdt de hoeken op 9 px, ook als het vierkant kleiner is, zoals bij de bestaande foto\'s en logo\'s.',
+                    '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `fit="full"` toont de hele afbeelding zo groot mogelijk, zoals een liggend logo, met de kleur van `variant` errond (behalve bij `white`). `variant="white"` geeft een wit vierkant met een lichte schaduw, `variant="transparent"` toont een icoon zonder vierkant. `src-dark` geeft een andere afbeelding in donkere modus, zoals een licht logo. `radius="fixed"` houdt de hoeken op 9 px, ook als het vierkant kleiner is, zoals bij de bestaande foto\'s en logo\'s.',
                     '',
                     '`color` geeft het vierkant de tint van een resource (een hexkleur). De kleur afleiden uit een groep, vereniging of lid gebeurt in `@stamhoofd/components`. `variant` kiest een vaste kleur, zoals `gray` of `error` voor een icoon. Initialen en de badge zijn decoratief: de naam en de status staan in de tekst ernaast.',
                     '',
@@ -145,7 +145,7 @@ export const LargeVariants: Story = {
         template: `
             <div style="display: grid; gap: 20px">
                 <div style="display: flex; gap: 20px; align-items: center">
-                    <STThumbnail v-for="variant in [undefined, 'secondary', 'tertiary', 'success', 'warning', 'error', 'gray']" :key="variant ?? 'primary'" icon="email" :variant="variant" size="large" />
+                    <STThumbnail v-for="variant in [undefined, 'secondary', 'tertiary', 'success', 'warning', 'error', 'gray', 'transparent']" :key="variant ?? 'primary'" icon="email" :variant="variant" size="large" />
                 </div>
                 <div style="display: flex; gap: 20px; align-items: center">
                     <STThumbnail :src="welpen" badge="dot" badge-variant="success" size="large" />
