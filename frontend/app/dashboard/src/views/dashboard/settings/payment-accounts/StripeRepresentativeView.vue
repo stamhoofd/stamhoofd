@@ -1,7 +1,7 @@
 <template>
     <SaveView :title="title" :loading="saving" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('Deze persoon vertegenwoordigt je organisatie, rondt de registratie bij Stripe af en toont daar een identiteitsbewijs.') }}</p>
+        <p>{{ $t('Deze persoon vertegenwoordigt je organisatie, rondt de registratie bij Stripe af en toont daar een identiteitsbewijs als Stripe ernaar vraagt.') }}</p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 

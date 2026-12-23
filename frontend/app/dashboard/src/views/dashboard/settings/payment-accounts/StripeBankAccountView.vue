@@ -80,8 +80,8 @@ const props = defineProps<{
 const title = $t('Waar wil je het geld ontvangen?');
 // Without a company number, the form of Stripe goes through every step again
 const preparation = props.company.resolvedLegalForm === CompanyLegalForm.UnincorporatedAssociation
-    ? $t('Stripe toont al je gegevens nog eens. Kijk ze na en ga telkens door. Je toont ook je identiteitsbewijs en aanvaardt de voorwaarden.')
-    : $t('Je kijkt daar alles na, toont je identiteitsbewijs en aanvaardt de voorwaarden.');
+    ? $t('Stripe toont al je gegevens nog eens. Kijk ze na, ga telkens door en aanvaard de voorwaarden. Hou je identiteitsbewijs bij de hand: Stripe kan ernaar vragen.')
+    : $t('Je kijkt daar alles na en aanvaardt de voorwaarden. Hou je identiteitsbewijs bij de hand: Stripe kan ernaar vragen.');
 const errors = useErrors();
 const dismiss = useDismiss();
 const creating = ref(false);
