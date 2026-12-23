@@ -116,7 +116,8 @@ function step(add: 1 | -1, repeated = false) {
         display: block;
     }
 
-    &:active > hr {
+    // The line makes room for the pressed background, so not for a button that does not show one
+    &:has(> button:active:not(:disabled, [aria-disabled='true'])) > hr {
         transition: none;
         opacity: 0;
     }
