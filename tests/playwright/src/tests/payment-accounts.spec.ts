@@ -250,6 +250,13 @@ test.describe('Payment accounts', () => {
         await expect(page.getByTestId('add-company')).toHaveCount(0);
         await page.getByRole('button', { name: /^Rechtsvorm: / }).click();
         await page.getByRole('option', { name: 'Feitelijke vereniging' }).click();
+        await test.step('closing the form asks for a confirmation', async () => {
+            await page.locator('[data-testid="close-button"]:visible').last().click();
+            const dialog = page.getByTestId('centered-message');
+            await dialog.getByRole('button', { name: 'Annuleren' }).click();
+            await expect(dialog).toHaveCount(0);
+            await expect(page.getByTestId('stripe-steps')).toBeVisible();
+        });
         await goNext(page, 'Wat is je website?');
 
         await test.step('a refused website shows an error', async () => {
@@ -344,7 +351,19 @@ test.describe('Payment accounts', () => {
         await organization.save();
         await addStripeAccount(page);
         await expect(page.getByRole('button', { name: 'Rechtsvorm: Vereniging zonder winstoogmerk' })).toBeVisible();
+
+        // Nothing else can be opened or closed while the first step is saving
+        let save!: () => void;
+        const isAllowed = new Promise<void>(resolve => save = resolve);
+        await page.route('**/organization', async (route) => {
+            await isAllowed;
+            await route.continue();
+        });
         await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
+        await expect(page.getByTestId('add-company')).toBeDisabled();
+        await page.locator('[data-testid="close-button"]:visible').last().click();
+        await expect(page.getByTestId('stripe-steps')).toBeVisible();
+        save();
 
         await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
         await organization.refresh();
@@ -497,13 +516,25 @@ test.describe('Payment accounts', () => {
             await page.getByTestId('phone-input').fill('0470 12 34 56');
             await page.getByRole('button', { name: 'Opslaan' }).click();
             await goNext(page, 'Waar wil je het geld ontvangen?');
-            await fillBankAccount(page);
 
-            const data = await continueToStripe(page);
-            expect(data).toMatchObject({
+            await test.step('the account holder is kept while going back', async () => {
+                await page.getByTestId('bank-account-holder').fill('Alex Demo');
+                await page.getByTestId('steps-compact').click();
+                await page.getByTestId('steps-menu').getByRole('button', { name: 'Bestuur' }).click();
+                await goNext(page, 'Waar wil je het geld ontvangen?');
+                await expect(page.getByTestId('bank-account-holder')).toHaveValue('Alex Demo');
+            });
+
+            await page.getByPlaceholder('BE71 6316 1793 1960').fill('BE62 5100 0754 7061');
+            const popupPromise = page.waitForEvent('popup');
+            await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).dblclick();
+            await (await popupPromise).waitForURL('https://connect.stripe.com/setup/test');
+            await expect(page.getByTestId('stripe-account')).toHaveCount(1);
+            expect(stripeMocker.createdAccounts).toHaveLength(1);
+            expect(stripeMocker.createdAccounts[0]).toMatchObject({
                 business_type: 'individual',
                 individual: { first_name: 'Alex', last_name: 'Demo', phone: '+32470123456' },
-                external_account: { account_holder_type: 'individual' },
+                external_account: { account_holder_type: 'individual', account_holder_name: 'Alex Demo' },
             });
             expect(stripeMocker.createdPersons).toEqual([]);
         });
@@ -646,6 +677,14 @@ test.describe('Payment accounts', () => {
             expect(data.company).toBeUndefined();
             await expect(page.getByTestId('stripe-account')).toContainText('Eigen beheer');
         });
+    });
+
+    test('Data for Stripe that is too old is removed when the dashboard opens', async ({ page }) => {
+        await page.addInitScript(() => window.localStorage.setItem('stripe-draft', '{}'));
+        const dashboard = new DashboardPage(page);
+        await login(page, Permissions.create({ level: PermissionLevel.Full }));
+        await page.goto(dashboard.getOrganizationDashboardUrl(organization.uri));
+        await expect.poll(() => page.evaluate(() => window.localStorage.getItem('stripe-draft'))).toBeNull();
     });
 
     test('A failed load does not look like an organization without accounts', async ({ page }) => {

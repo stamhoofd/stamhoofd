@@ -82,6 +82,7 @@ import { useUser } from '@stamhoofd/components/hooks/useUser';
 import LegalFormInput from '@stamhoofd/components/inputs/LegalFormInput.vue';
 import { useOrganizationPaymentMandates } from '@stamhoofd/components/mandates/useOrganizationPaymentMandates';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import OrganizationCompanyInputBox from '@stamhoofd/components/organizations/components/OrganizationCompanyInputBox.vue';
 import { useRegisteredCompany } from '@stamhoofd/components/organizations/useRegisteredCompany.ts';
 import type { PaymentMethod, PlatformMember, User } from '@stamhoofd/structures';
@@ -464,8 +465,17 @@ async function showWebsite(companyId: string) {
     });
 }
 
-defineExpose({
-    // Otherwise the next step still opens after closing the steps
-    shouldNavigateAway: () => !saving.value,
-});
+async function shouldNavigateAway() {
+    if (saving.value) {
+        // Otherwise the next step still opens after closing the steps
+        return false;
+    }
+    // The draft only starts after this step
+    if (companies.value.length || !hasNewCompanyChanges.value) {
+        return true;
+    }
+    return await CenteredMessage.confirm({ title: $t('%A0'), confirmText: $t('%4X') });
+}
+
+defineExpose({ shouldNavigateAway });
 </script>
