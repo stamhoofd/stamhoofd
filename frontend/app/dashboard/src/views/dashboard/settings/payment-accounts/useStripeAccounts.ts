@@ -177,13 +177,22 @@ export function useStripeAccounts(getReturnUrl: () => string) {
 
     /** Throws when the account could not be created, so the view can show why. */
     async function create(body: ConnectStripeBody) {
+        await createAccount('/stripe/connect', body);
+    }
+
+    /** Throws when the account could not be created, so the dialog can show why. */
+    async function duplicate(accountId: string) {
+        await createAccount('/stripe/accounts/' + encodeURIComponent(accountId) + '/duplicate');
+    }
+
+    async function createAccount(path: string, body?: ConnectStripeBody) {
         isCreating.value = true;
         cancelLoad();
         const tab = openTab();
         try {
             const response = await context.value.authenticatedServer.request({
                 method: 'POST',
-                path: '/stripe/connect',
+                path,
                 body,
                 decoder: StripeAccount as Decoder<StripeAccount>,
                 shouldRetry: false,
@@ -248,5 +257,5 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         }
     }
 
-    return { accounts, balances, isLoading, isLoaded, isCreating, load, create, openForm, openDashboard, rename, remove };
+    return { accounts, balances, isLoading, isLoaded, isCreating, load, create, duplicate, openForm, openDashboard, rename, remove };
 }

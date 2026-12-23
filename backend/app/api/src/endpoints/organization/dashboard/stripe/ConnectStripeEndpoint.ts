@@ -2,7 +2,6 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
-import { StripeAccount } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { Company, StripeAccount as StripeAccountStruct } from '@stamhoofd/structures';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
@@ -14,6 +13,7 @@ import { Context } from '../../../../helpers/Context.js';
 import { StripeHelper } from '../../../../helpers/StripeHelper.js';
 import { getStripeCompanyData } from '../../../../helpers/getStripeCompanyData.js';
 import { getStripePersonData } from '../../../../helpers/getStripePersonData.js';
+import { StripeAccountService } from '../../../../services/StripeAccountService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -63,23 +63,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
             throw Context.auth.error();
         }
 
-        const models = await StripeAccount.where({
-            organizationId: organization.id,
-            status: 'active',
-        });
-
-        const canCreateMultipleStripeAccounts = models.every(
-            (a) => (a.meta.charges_enabled && a.meta.payouts_enabled) || a.meta.details_submitted,
-        );
-        if (models.length > 0 && !canCreateMultipleStripeAccounts) {
-            throw new SimpleError({
-                code: 'already_connected',
-                message: 'An existing Stripe account is not completed yet',
-                human: $t(
-                    'Je hebt al een Stripe-account dat nog niet volledig is. Sluit dit venster en vervolledig of verwijder eerst dat account.',
-                ),
-            });
-        }
+        await StripeAccountService.throwIfIncomplete(organization);
 
         const company = organization.meta.companies.find((c) => c.id === request.body.companyId);
         if (!company) {
@@ -91,58 +75,15 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
             });
         }
 
-        const type = STAMHOOFD.STRIPE_CONNECT_METHOD ?? 'standard';
-
-        const sharedData: Stripe.AccountCreateParams = {
-            business_profile: {
-                url: request.body.website,
-            },
-            capabilities: {
-                card_payments: { requested: true },
-                transfers: { requested: true },
-                bancontact_payments: { requested: true },
-                ideal_payments: { requested: true },
-            },
-        };
-
-        let expressData: Stripe.AccountCreateParams = {
-            country: organization.address.country,
-            controller: {
-                requirement_collection: 'application',
-            },
-            settings: {
-                payouts: {
-                    schedule: {
-                        delay_days: 'minimum',
-                        interval: 'weekly',
-                        weekly_anchor: 'monday',
-                    },
-                },
-            },
-        };
-
-        if (type !== 'express') {
-            expressData = {};
-        }
-
-        if (type === 'express') {
-            expressData.controller = undefined;
-        }
-
         // Create a new Stripe account
         const account = await this.createAccount(
-            { type, ...sharedData, ...expressData },
+            StripeAccountService.getCreateParams({
+                website: request.body.website,
+                country: organization.address.country,
+            }),
             this.getPrefilledData(request.body, company, organization.name),
         );
-
-        // Save the Stripe account in the database
-        const model = new StripeAccount();
-        model.organizationId = organization.id;
-        model.accountId = account.id;
-        model.setMetaFromStripeAccount(account);
-        // Stripe gets this name later, because a new account can't be renamed yet
-        model.meta.displayName = organization.name;
-        await model.save();
+        const model = await StripeAccountService.saveNewAccount(organization, account);
 
         // Before the first account link: we can't change these afterwards
         const updatedAccount = await this.createPersons(account, request.body, company);

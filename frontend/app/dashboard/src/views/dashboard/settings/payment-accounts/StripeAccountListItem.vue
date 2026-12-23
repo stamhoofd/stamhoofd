@@ -93,6 +93,8 @@ const props = defineProps<{
     balance?: StripeBalanceResponse | null;
     /** Blocks the buttons that open Stripe. */
     disabled?: boolean;
+    /** Only possible when all accounts are completed. */
+    canAddAccount: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -101,6 +103,7 @@ const emit = defineEmits<{
     dashboard: [];
     edit: [];
     rename: [];
+    duplicate: [];
     delete: [];
 }>();
 
@@ -273,6 +276,17 @@ function showMenu(event: MouseEvent) {
                     emit('rename');
                 },
             }),
+            ...(props.account.meta.details_submitted && !props.account.isRejected
+                ? [new ContextMenuItem({
+                        name: $t('Account dupliceren'),
+                        description: props.canAddAccount ? '' : $t('Vervolledig eerst je andere Stripe-account.'),
+                        icon: 'copy',
+                        disabled: props.disabled || !props.canAddAccount,
+                        action: () => {
+                            emit('duplicate');
+                        },
+                    })]
+                : []),
             ...(isPhoneWidth.value || isTouch.value
                 ? [new ContextMenuItem({
                         name: $t('Meer info over uitbetalingen'),

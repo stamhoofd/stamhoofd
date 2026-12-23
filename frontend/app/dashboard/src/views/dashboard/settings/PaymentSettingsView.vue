@@ -41,11 +41,13 @@
                     :account="account"
                     :balance="stripeBalances.get(account.id)?.response"
                     :disabled="creatingStripeAccount"
+                    :can-add-account="canCreateMultipleStripeAccounts"
                     data-testid="stripe-account"
                     @complete="openStripeForm(account.id)"
                     @dashboard="openStripeDashboard(account.id)"
                     @edit="editStripeAccount(account)"
                     @rename="renameStripeAccount(account)"
+                    @duplicate="confirmDuplicateStripeAccount(account)"
                     @delete="deleteStripeAccount(account)"
                 />
                 <MollieAccountListItem
@@ -155,7 +157,7 @@ import { GetMollieDashboardResponse } from '@stamhoofd/structures/endpoints/GetM
 import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
 import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import useIsStamhoofd from '../../../composables/useIsStamhoofd';
 import MollieAccountListItem from './payment-accounts/MollieAccountListItem.vue';
 import PayconiqAccountListItem from './payment-accounts/PayconiqAccountListItem.vue';
@@ -186,6 +188,7 @@ const {
     create: createStripeAccount,
     openForm: openStripeForm,
     openDashboard: openStripeDashboard,
+    duplicate: duplicateStripeAccount,
     rename: saveStripeAccountName,
     remove: removeStripeAccount,
 } = useStripeAccounts(() => {
@@ -612,6 +615,27 @@ function renameStripeAccount(account: StripeAccount) {
             Toast.success($t('%HA')).show();
         },
     });
+}
+
+function confirmDuplicateStripeAccount(account: StripeAccount) {
+    const steps = [
+        $t('We maken een nieuw account aan en openen Stripe.'),
+        $t('Log bij Stripe in met hetzelfde e-mailadres als bij dit account.'),
+        $t('Kies de vereniging of het bedrijf waarvan je de gegevens wilt overnemen.'),
+    ];
+    const description = [
+        $t('Zo neem je de gegevens over die Stripe al heeft nagekeken:'),
+        steps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
+        $t('Een extra account kost éénmalig 5 euro.'),
+    ].join('\n\n');
+
+    new CenteredMessage($t('Account dupliceren'), description)
+        // Reactive, so the dialog follows the loading state
+        .addButton(reactive(new CenteredMessageButton($t('%1Pj'), {
+            action: () => duplicateStripeAccount(account.id),
+        })))
+        .addCloseButton($t('%1Lh'))
+        .show();
 }
 
 function editStripeAccount(account: StripeAccount) {
