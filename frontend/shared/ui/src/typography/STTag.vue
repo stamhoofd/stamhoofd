@@ -33,7 +33,7 @@ defineProps<{
     border: 1px solid $color-border;
     border-radius: 12px;
     // Never use a gray here: the small text in a thin border is too hard to read. Also applies to a neutral icon.
-    color: $color-dark;
+    color: $color-dark-lighter;
     font-size: 12px;
     font-weight: 500;
     line-height: 16px;

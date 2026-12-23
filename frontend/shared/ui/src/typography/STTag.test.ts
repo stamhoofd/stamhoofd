@@ -26,7 +26,7 @@ test.each([
     const screen = render(STTag, { props });
     const text = 'rgb(90, 91, 92)';
     const accent = 'rgb(67, 45, 205)';
-    screen.container.style.setProperty('--color-dark', text);
+    screen.container.style.setProperty('--color-dark-lighter', text);
     screen.container.style.setProperty(token, accent);
     const icon = screen.container.querySelector('.icon.clock')!;
     const label = screen.container.querySelector('.text')!;
