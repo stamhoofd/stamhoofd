@@ -225,6 +225,81 @@ describe('Local webshop order sorting', () => {
         return { manager, store, fetcher, sort, order };
     }
 
+    it.each(['status', 'payment'].flatMap(action => ['unchanged', 'unrelated', 'canceled', 'reloading'].map(change => ({ action, change }))))('rechecks explicit orders between bulk pages ($action, $change)', async ({ action, change }) => {
+        const { manager, store, order, fetcher } = useGroupedSelection();
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const otherStore = new OrdersStore({ database: second.database });
+        const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher, maxLimit: 100 })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
+        onTestFinished(() => {
+            second.closeDatabase();
+            table.destroy();
+        });
+        const rows = Array.from({ length: 101 }, (_, index) => order(String(index + 1), OrderStatus.Created, index + 1));
+        await store.putAll(rows);
+        const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
+        const column = getOrderListFields([status]).find(field => field.id === 'status')!;
+        table.setFilter({ status: { $eq: OrderStatus.Created } });
+        table.setSort([{ key: 'number', order: ASC }], { column, direction: ASC });
+        table.delayFetchUntil = null;
+        table.setVisible(0, 100);
+        await expect.poll(() => table.objects.length).toBe(101);
+        await expect.poll(() => table.totalFilteredCount).toBe(101);
+        const selection = createApp({}).runWithContext(() => useTableSelection(
+            { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(), ref(true),
+        ));
+        for (const [index, item] of table.objects.entries()) {
+            const row = new VisibleRow<PrivateOrderWithTickets>();
+            row.currentIndex = index;
+            row.value = item;
+            selection.toggleRow(row, true);
+        }
+        if (change === 'reloading') {
+            table.reset(true, true);
+        }
+        const selected = selection.buildMenuSelection().selection;
+        expect(selected.markedRowsAreSelected).toBe(true);
+        expect(selected.markedRows.size).toBe(101);
+        expect(await selected.isPageCurrent?.()).toBe(change === 'reloading' ? undefined : true);
+        const canceled = change === 'canceled' || change === 'reloading';
+        const pages: string[][] = [];
+        const fetch = fetcher.fetch.bind(fetcher);
+        vi.spyOn(fetcher, 'fetch').mockImplementation(async (request, options) => {
+            const page = await fetch(request, options);
+            if (options?.bulk && !options.signal) {
+                pages.push(page.results.map(item => item.id));
+                if (pages.length === 1 && change !== 'unchanged') {
+                    const number = canceled ? 1 : 102;
+                    await otherStore.putAll([order(String(number), OrderStatus.Canceled, number)]);
+                }
+            }
+            return page;
+        });
+        const { builder } = paymentActions(manager, Platform.create({}));
+        const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+        const markPaid = vi.spyOn(builder, 'markPaid').mockResolvedValue();
+        const index = Object.values(OrderStatus).filter(value => value !== OrderStatus.Deleted).indexOf(OrderStatus.Completed);
+        const command = action === 'status' ? builder.getStatusActions()[index] : builder.getPaymentActions()[0];
+        await command.handle(selected);
+        expect(pages.map(page => page.length)).toEqual([100, 1]);
+        expect(pages[0][0]).toBe('1');
+        const acted = () => (action === 'status' ? markAs : markPaid).mock.calls.map(([items]) => items.map(item => item.id));
+        const ids = rows.map(item => item.id);
+        expect(acted()).toEqual(canceled ? [] : [ids]);
+
+        if (canceled) {
+            await expect.poll(() => table.totalFilteredCount).toBe(100);
+            await expect.poll(() => table.objects.length).toBe(100);
+            await command.handle(selected);
+            expect(acted()).toEqual([]);
+            await expect.poll(() => table.totalFilteredCount).toBe(100);
+            await expect.poll(() => table.objects.length).toBe(100);
+            const reopened = selection.buildMenuSelection().selection;
+            expect([...reopened.markedRows.keys()]).toEqual(ids.slice(1));
+            await command.handle(reopened);
+            expect(acted()).toEqual([ids.slice(1)]);
+        }
+    });
+
     it('keeps the click order of ungrouped choices after rechecking the filter', async () => {
         const { store, fetcher, order } = useGroupedSelection();
         const table = new TableObjectFetcher({ objectFetcher: fetcher });

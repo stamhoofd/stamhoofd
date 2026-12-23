@@ -45,6 +45,7 @@ export class OrderActionBuilder {
         return Object.values(OrderStatus).filter(s => s !== OrderStatus.Deleted).map((status) => {
             return new InMemoryTableAction({
                 name: OrderStatusHelper.getName(status),
+                requireCompleteSelection: true,
                 needsSelection: true,
                 allowAutoSelectAll: false,
                 destructive: status === OrderStatus.Canceled,
@@ -107,6 +108,7 @@ export class OrderActionBuilder {
     getPaymentActions(): TableAction<PrivateOrder>[] {
         return [true, false].map(paid => new InMemoryTableAction<PrivateOrder>({
             name: paid ? $t('%1OD') : $t('%18v'),
+            requireCompleteSelection: true,
             allowAutoSelectAll: false,
             handler: orders => this.markPaid(orders, paid),
         }));

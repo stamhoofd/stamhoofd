@@ -61,6 +61,8 @@ export abstract class TableAction<T extends { id: string }> {
     allowAutoSelectAll = true;
 
     singleSelection = false;
+    /** A write must not run on only part of an explicit selection. */
+    requireCompleteSelection = false;
 
     childActions: (TableAction<T>[]) | (() => TableAction<T>[]) = [];
     childMenu: ComponentWithProperties | null = null;
@@ -100,6 +102,7 @@ export abstract class TableAction<T extends { id: string }> {
         this.groupIndex = settings.groupIndex ?? 0;
         this.needsSelection = settings.needsSelection ?? true;
         this.singleSelection = settings.singleSelection ?? false;
+        this.requireCompleteSelection = settings.requireCompleteSelection ?? false;
         this.tooltip = settings.tooltip ?? this.name;
         this.enabled = settings.enabled ?? (() => true);
         this.allowAutoSelectAll = settings.allowAutoSelectAll ?? true;
@@ -278,9 +281,20 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                     membershipChanged ||= fetched.some(item => !live.has(item.id));
                 }
                 // A scan can change filter membership without changing the frozen IDs or their order.
-                if (selection.isPageCurrent && !await selection.isPageCurrent()) {
+                const versionChanged = selection.isPageCurrent && !await selection.isPageCurrent();
+                if (versionChanged) {
                     membershipChanged = true;
                     refreshed = false;
+                }
+                if (this.requireCompleteSelection && selection.markedRowsAreSelected) {
+                    // The explicit filter includes exactly the marked IDs. A change to another
+                    // order also expires the page, so check the intersection before cancelling.
+                    const needsCheck = !selection.isPageCurrent || versionChanged;
+                    if (pending.size || (needsCheck && await selection.fetcher.fetchCount(selection.filter) !== selection.markedRows.size)) {
+                        membershipChanged = true;
+                        refreshed = false;
+                        return { items: [], wereItemsFetched: true };
+                    }
                 }
                 for (const row of selection.getLoadedRows?.() ?? []) {
                     live.set(row.id, row);
