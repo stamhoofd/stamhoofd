@@ -276,6 +276,27 @@ describe('Stripe account problems', () => {
         ]);
     });
 
+    test('counts persons and not requirements', () => {
+        const account = createProblemAccount({
+            currently_due: ['person_123.address.city', 'person_123.address.line1', 'company.name'],
+        });
+        expect(account.issues.map((i) => i.description)).toEqual([
+            'Ontbreekt nog',
+            'Ontbreekt nog',
+        ]);
+    });
+
+    test('shows for how many persons it is when Stripe gives no explanation', () => {
+        const other = 'person_456.verification.document';
+        const errors = [document, other].map((requirement) =>
+            StripeRequirementError.create({ code: 'new_code', reason: '', requirement }),
+        );
+        const account = createProblemAccount({ currently_due: [document, other], errors });
+        expect(account.issues.map((i) => i.description)).toEqual([
+            'Dit geldt voor {count} personen.',
+        ]);
+    });
+
     test.each([
         ['rejected.fraud', 'geweigerd'],
         ['listed', 'extra controle'],

@@ -638,7 +638,9 @@ export class StripeAccount extends AutoEncoder {
             if (size > 1) {
                 const count = $t('Dit geldt voor {count} personen.', { count: size.toString() });
                 // Not every description ends with a full stop
-                issue.description = (issue.description?.replace(/\.?$/, '. ') ?? '') + count;
+                issue.description = issue.description
+                    ? issue.description.replace(/\.?$/, '. ') + count
+                    : count;
             }
         }
         return issues;
