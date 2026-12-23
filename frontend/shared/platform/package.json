@@ -24,7 +24,7 @@
         "@stamhoofd/types": "workspace:*",
         "@types/file-saver": "2.0.7",
         "eslint-plugin-stamhoofd": "workspace:*",
-        "vite": "8.4.3",
+        "vite": "8.4.4",
         "vitest": "4.1.12"
     }
 }

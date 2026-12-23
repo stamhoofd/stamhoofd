@@ -43,7 +43,7 @@
         "@vue/test-utils": "2.6.0",
         "eslint-plugin-stamhoofd": "workspace:*",
         "storybook": "11.0.5",
-        "vite": "8.4.3",
+        "vite": "8.4.4",
         "vitest": "4.1.12",
         "vitest-browser-vue": "2.1.0"
     },
