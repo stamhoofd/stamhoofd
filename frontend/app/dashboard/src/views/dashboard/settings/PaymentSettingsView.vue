@@ -394,6 +394,7 @@ async function doLinkMollie(code: string, state: string) {
                 human: $t('Er ging iets mis bij het koppelen. Een onbekende pagina probeerde Mollie te koppelen. Contacteer ons via {email} als je Mollie probeert te koppelen en het blijft mislukken.', { email: $t('%2a') }),
             });
         }
+        const isReconnect = !!mollieOnboarding.value;
         const response = await context.value.authenticatedServer.request({
             method: 'POST',
             path: '/mollie/connect',
@@ -405,12 +406,15 @@ async function doLinkMollie(code: string, state: string) {
             shouldRetry: false,
         });
 
-        const isReconnect = !!mollieOnboarding.value;
         context.value.updateOrganization(response.data);
         toast.hide();
         // The payment methods can't be enabled before Mollie accepts payments
         if (!isReconnect && response.data.privateMeta?.mollieOnboarding?.canReceivePayments) {
-            Toast.success($t('Mollie is gekoppeld. Vink nu de betaalmethodes aan bij je webshops en inschrijvingen.')).setHide(15_000).show();
+            // Webshops and registrations with a Stripe account keep using it
+            const text = stripeAccounts.value.length
+                ? $t('Mollie is gekoppeld. Kies Mollie als betaalaccount bij je webshops en inschrijvingen, en vink daar de betaalmethodes aan.')
+                : $t('Mollie is gekoppeld. Vink nu de betaalmethodes aan bij je webshops en inschrijvingen.');
+            Toast.success(text).setHide(15_000).show();
         } else {
             Toast.success($t('Mollie is gekoppeld')).show();
         }
