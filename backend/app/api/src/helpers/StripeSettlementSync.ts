@@ -310,9 +310,11 @@ export class StripeSettlementSync {
 
         const originatingCharge = await this.#getChargeOfApplicationFee(fee, payingAccountId);
         const details = ApplicationFeeDetails.fromStripe(transaction);
-        const resolvedPaymentId = await getPaymentIdForStripeCharge(originatingCharge, {
-            stripePlatform: this.stripePlatform,
-        });
+        const resolvedPaymentId =
+            originatingCharge &&
+            (await getPaymentIdForStripeCharge(originatingCharge, {
+                stripePlatform: this.stripePlatform,
+            }));
         const resolvedPayment =
             (resolvedPaymentId ? await Payment.getByID(resolvedPaymentId) : null) ?? null;
 
@@ -404,12 +406,13 @@ export class StripeSettlementSync {
     }
 
     /**
-     * The charge on our platform account, or on the connected account for a direct charge.
+     * The charge on our platform account, or on the connected account for a direct charge. Null when the organization
+     * disconnected its account from our platform: the fee is still ours.
      */
     async #getChargeOfApplicationFee(
         fee: Stripe.ApplicationFee,
         payingAccountId: string,
-    ): Promise<Stripe.Charge> {
+    ): Promise<Stripe.Charge | null> {
         const originatingTransaction = fee.originating_transaction;
         if (typeof originatingTransaction === 'string') {
             throw new SimpleError({
@@ -423,11 +426,22 @@ export class StripeSettlementSync {
         if (typeof fee.charge !== 'string') {
             return fee.charge;
         }
-        return await this.stripePlatform.charges.retrieve(
-            fee.charge,
-            {},
-            { stripeAccount: payingAccountId },
-        );
+        try {
+            return await this.stripePlatform.charges.retrieve(
+                fee.charge,
+                {},
+                { stripeAccount: payingAccountId },
+            );
+        } catch (error) {
+            if (
+                error instanceof Stripe.errors.StripePermissionError ||
+                (error instanceof Stripe.errors.StripeInvalidRequestError &&
+                    error.code === 'resource_missing')
+            ) {
+                return null;
+            }
+            throw error;
+        }
     }
 
     /**
@@ -443,7 +457,7 @@ export class StripeSettlementSync {
      */
     async #resolveApplicationFeePayer(
         payingAccountId: string,
-        originatingCharge: Stripe.Charge,
+        originatingCharge: Stripe.Charge | null,
         payment: Payment | null,
         { isDirectCharge }: { isDirectCharge: boolean },
     ): Promise<ApplicationFeePayer | null> {
@@ -466,7 +480,7 @@ export class StripeSettlementSync {
             return { organizationId: payment.organizationId, stripeAccountId: null, intact: false };
         }
 
-        const organizationId = originatingCharge.metadata?.organization;
+        const organizationId = originatingCharge?.metadata?.organization;
         if (!organizationId || !(await Organization.getByID(organizationId))) {
             return null;
         }

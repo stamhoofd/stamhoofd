@@ -246,12 +246,11 @@ describe('StripeSettlementSync', () => {
     test('the fee of a direct charge is a service fee', async () => {
         const payment = await createPayment({ price: 100_00_00 });
         const account = await stripeMocker.createStripeAccount(organization.id, 'standard');
-        const createFee = (metadata: Record<string, string>) => {
-            const charge = stripeMocker.createChargeObject({ metadata });
-            const source = stripeMocker.createApplicationFee({
-                amount: 30,
-                account: account.accountId,
-            });
+        const disconnected = await stripeMocker.createStripeAccount(organization.id, 'standard');
+        stripeMocker.disconnectedAccounts.add(disconnected.accountId);
+        const createFee = (metadata: Record<string, string>, { accountId } = account) => {
+            const charge = stripeMocker.createChargeObject({ metadata, stripeAccount: accountId });
+            const source = stripeMocker.createApplicationFee({ amount: 30, account: accountId });
             source.charge = charge.id;
             stripeMocker.createBalanceTransaction({
                 type: 'application_fee',
@@ -264,6 +263,8 @@ describe('StripeSettlementSync', () => {
         const fee = createFee({ payment: payment.id });
         // The organization can remove our metadata in its own Stripe Dashboard
         const unknown = createFee({ payment: uuidv4() });
+        // The organization can remove our access, but the fee is still ours
+        const unreachable = createFee({ payment: payment.id }, disconnected);
 
         await createSync().syncFees({ start, end: arrivalDate });
 
@@ -276,6 +277,9 @@ describe('StripeSettlementSync', () => {
         };
         expect(await get(fee.id)).toMatchObject([{ ...expected, payingPaymentId: payment.id }]);
         expect(await get(unknown.id)).toMatchObject([{ ...expected, payingPaymentId: null }]);
+        expect(await get(unreachable.id)).toMatchObject([
+            { ...expected, payingStripeAccountId: disconnected.id, payingPaymentId: null },
+        ]);
     });
 
     test('a refund is stored on the reversing payment', async () => {

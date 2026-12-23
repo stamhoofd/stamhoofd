@@ -556,6 +556,46 @@ describe('Endpoint.ConnectStripe', () => {
             expect(stripeMocker.updatedAccounts).toHaveLength(1);
         });
 
+        test('An account is created without the bank account that Stripe refused', async () => {
+            stripeMocker.refuseAccount = (data) =>
+                data.external_account
+                    ? { param: 'external_account', message: 'Invalid IBAN' }
+                    : undefined;
+
+            await connectWith(association, {
+                bankAccount: StripeBankAccount.create({
+                    iban: 'BE62510007547061',
+                    holderName: 'Ruimtereis vzw',
+                }),
+            });
+
+            expect(stripeMocker.createdAccounts).toHaveLength(2);
+            expect(stripeMocker.createdAccounts[1].external_account).toBeUndefined();
+            expect(stripeMocker.createdAccounts[1].company.name).toBe('Ruimtereis');
+        });
+
+        test.each([
+            [Country.Belgium, false],
+            [Country.Netherlands, true],
+        ])('The default payment methods in %s', async (country, hasIdeal) => {
+            const company = createCompany({}, country);
+            const organization = await setup(company);
+            await connect(organization, company.id);
+
+            const { capabilities } = stripeMocker.createdAccounts[0];
+            expect('ideal_payments' in capabilities).toBe(hasIdeal);
+        });
+
+        test('An account is kept when Stripe fails halfway through the persons', async () => {
+            stripeMocker.failingPerson = 2;
+
+            const account = await connectWith(association, { persons: [representative, director] });
+
+            expect(stripeMocker.createdPersons).toHaveLength(2);
+            expect(stripeMocker.updatedAccounts).toHaveLength(0);
+            expect(await StripeAccount.getByID(account.id)).toBeDefined();
+        });
+
         test('Stripe asks for the directors again when it refused one', async () => {
             stripeMocker.refusePerson = (data) =>
                 data.first_name === 'Alex' ? { message: 'Not possible' } : undefined;

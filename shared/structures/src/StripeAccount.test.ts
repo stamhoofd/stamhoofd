@@ -383,6 +383,30 @@ describe('Stripe account problems', () => {
             expect(account.issues.map((i) => i.type)).toEqual(['refused', 'missing']);
         });
 
+        test.each([
+            // Stripe can report the check on the document itself
+            ['verification_failed_keyed_identity', 'person_123.verification.document', null],
+            ['verification_failed_keyed_match', 'company.verification.document', null],
+            // Another document than the one of the identity
+            [
+                'verification_failed_keyed_identity',
+                'person_123.first_name',
+                'person_123.verification.additional_document',
+            ],
+        ])('asks for the document of %s on %s', (code, requirement, expired) => {
+            const errors = [createError(code, requirement)];
+            if (expired) {
+                errors.unshift(createError('verification_document_expired', expired));
+            }
+            const account = createProblemAccount({
+                currently_due: errors.map((e) => e.requirement),
+                errors,
+            });
+            expect(account.issues.map((i) => i.type)).toEqual(
+                expired ? ['refused', 'missing'] : ['missing'],
+            );
+        });
+
         test('still lists other missing data', () => {
             const account = createIdentityAccount(['external_account']);
             expect(account.issues.map((i) => i.title)).toEqual(['%nL', 'Bankrekening']);

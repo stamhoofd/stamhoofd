@@ -69,8 +69,10 @@ export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
 
         if (isChangingAtStripe || isOlderThan(model.refreshedAt, refreshInterval)) {
             const pendingName = model.meta.pendingDisplayName;
-            const isNameSent =
-                pendingName !== null && (await StripeHelper.sendDisplayName(model, pendingName));
+            const nameResult =
+                pendingName !== null
+                    ? await StripeHelper.sendDisplayName(model, pendingName)
+                    : null;
 
             const stripe = StripeHelper.getInstance();
             const account = await stripe.accounts.retrieve(model.accountId);
@@ -81,8 +83,13 @@ export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
                 { userId: null, source: AuditLogSource.System },
                 async () => {
                     updating.setMetaFromStripeAccount(account);
-                    if (isNameSent && updating.meta.pendingDisplayName === pendingName) {
-                        updating.setDisplayName(pendingName);
+                    if (pendingName !== null && updating.meta.pendingDisplayName === pendingName) {
+                        if (nameResult === 'sent') {
+                            updating.setDisplayName(pendingName);
+                        } else if (nameResult === 'refused') {
+                            // Show the name that the account has at Stripe
+                            updating.meta.pendingDisplayName = null;
+                        }
                     }
                     updating.refreshedAt = new Date();
                     await updating.save();

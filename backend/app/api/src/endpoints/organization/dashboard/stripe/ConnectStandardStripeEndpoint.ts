@@ -50,7 +50,6 @@ export class ConnectStandardStripeEndpoint extends Endpoint<Params, Query, Body,
         const account = await StripeHelper.getInstance().accounts.create(
             StripeAccountService.getCreateParams({
                 type: 'standard',
-                country: organization.address.country,
                 paymentMethods: request.body.paymentMethods,
             }),
         );

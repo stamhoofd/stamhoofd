@@ -44,11 +44,13 @@ export class StripeAccountService {
     }: {
         type?: 'express' | 'standard';
         website?: string;
-        country: string;
+        /** Can't be changed later. Without it, the organization chooses it at Stripe. */
+        country?: string;
         paymentMethods: PaymentMethod[];
     }): Stripe.AccountCreateParams {
         const params: Stripe.AccountCreateParams = {
             type,
+            country,
             business_profile: {
                 url: website,
             },
@@ -65,7 +67,6 @@ export class StripeAccountService {
 
         return {
             ...params,
-            country,
             settings: {
                 payouts: {
                     schedule: {

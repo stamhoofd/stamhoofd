@@ -1,5 +1,10 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
+import {
+    errorDiagnostics,
+    isSimpleError,
+    reportException,
+    SimpleError,
+} from '@stamhoofd/common-errors';
 import type { I18n } from '@stamhoofd/backend-i18n';
 import type { Organization, StripeAccount } from '@stamhoofd/models';
 import { Payment, StripeCheckoutSession, StripePaymentIntent } from '@stamhoofd/models';
@@ -53,23 +58,32 @@ export class StripeHelper {
     }
 
     /**
-     * Changes the name of the account in Stripe. Returns false when Stripe didn't take it over.
-     *
-     * Stripe can refuse this during the first 10 minutes of an account, so keep the name pending until it succeeds.
+     * Changes the name of the account in Stripe. Keep the name pending when it has to be sent again later.
      */
     static async sendDisplayName(
-        { accountId, meta }: StripeAccount,
+        { accountId, meta, createdAt }: StripeAccount,
         displayName: string,
-    ): Promise<boolean> {
+    ): Promise<'sent' | 'refused' | 'later'> {
         // The organization manages the name of a standard account in Stripe itself
         if (meta.type !== 'express' || accountId === STAMHOOFD.STRIPE_ACCOUNT_ID) {
-            return false;
+            return 'later';
         }
 
         try {
             await this.updateDisplayName(accountId, displayName);
-            return true;
+            return 'sent';
         } catch (error) {
+            // Stripe can refuse every name during the first 10 minutes of an account
+            if (createdAt.getTime() > Date.now() - 15 * 60 * 1000) {
+                logger.emit({
+                    severityNumber: SeverityNumber.INFO,
+                    body: 'Could not change the display name of a new Stripe account yet',
+                });
+                return 'later';
+            }
+            if (isSimpleError(error) && error.hasCode('stripe_invalid_display_name')) {
+                return 'refused';
+            }
             // We already show the pending name, so the account can still be used
             void reportException({
                 error,
@@ -77,7 +91,7 @@ export class StripeHelper {
                 logger,
                 body: 'Failed to change the display name of a Stripe account',
             });
-            return false;
+            return 'later';
         }
     }
 
@@ -106,7 +120,7 @@ export class StripeHelper {
         const body = (await response.toJSON()) as { error?: { code?: string } };
         if (status < 200 || status >= 300) {
             throw new SimpleError({
-                code: 'stripe_display_name',
+                code: status === 400 ? 'stripe_invalid_display_name' : 'stripe_display_name',
                 message: `Stripe returned ${status}: ${body.error?.code ?? 'unknown error'}`,
             });
         }

@@ -14,6 +14,16 @@ describe('Model.StripeAccount', () => {
         expect(model.meta.future_requirements.current_deadline).toBeNull();
     });
 
+    test('does not keep the person of a sole proprietorship', () => {
+        const model = new StripeAccount();
+        model.setMetaFromStripeAccount({
+            id: 'acct_123',
+            individual: { first_name: 'Alex', dob: { year: 1990 } },
+        });
+        expect(model.meta.blob.id).toBe('acct_123');
+        expect(JSON.stringify(model.meta.blob)).not.toContain('Alex');
+    });
+
     test('keeps the requirements that Stripe is reviewing', () => {
         const model = new StripeAccount();
         const pending_verification = ['person_123.verification.document'];

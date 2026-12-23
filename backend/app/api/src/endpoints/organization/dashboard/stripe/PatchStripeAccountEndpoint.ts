@@ -9,6 +9,7 @@ import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
 import { Context } from '../../../../helpers/Context.js';
 import { StripeHelper } from '../../../../helpers/StripeHelper.js';
+import { AuditLogService } from '../../../../services/AuditLogService.js';
 import { StripeAccountService } from '../../../../services/StripeAccountService.js';
 
 type Params = { id: string };
@@ -87,16 +88,32 @@ export class PatchStripeAccountEndpoint extends Endpoint<Params, Query, Body, Re
             });
         }
 
-        const isSent = await StripeHelper.sendDisplayName(model, displayName);
+        // Already save it: a refresh at the same time should not send the previous name
+        const previousName = model.meta.pendingDisplayName;
+        model.meta.pendingDisplayName = displayName;
+        await model.save();
+        const result = await StripeHelper.sendDisplayName(model, displayName);
 
         // Stripe also calls our webhook for this change, which saves the account
         const updated = (await StripeAccount.getByID(model.id)) ?? model;
-        if (isSent) {
-            updated.setDisplayName(displayName);
-        } else {
-            updated.meta.pendingDisplayName = displayName;
+        if (updated.meta.pendingDisplayName === displayName && result !== 'later') {
+            if (result === 'sent') {
+                updated.setDisplayName(displayName);
+            } else {
+                updated.meta.pendingDisplayName = previousName;
+            }
+            // The name is already in the audit log
+            await AuditLogService.disable(async () => await updated.save());
         }
-        await updated.save();
+
+        if (result === 'refused') {
+            throw new SimpleError({
+                code: 'invalid_field',
+                message: 'Stripe refused the display name',
+                human: $t('Stripe aanvaardt deze naam niet. Kies een andere naam.'),
+                field: 'displayName',
+            });
+        }
         return updated;
     }
 }

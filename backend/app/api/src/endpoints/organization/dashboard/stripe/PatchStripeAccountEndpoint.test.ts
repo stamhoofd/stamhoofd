@@ -24,11 +24,9 @@ import '../../../../audit-logs/init.js';
 import { AuditLogService } from '../../../../services/AuditLogService.js';
 import { SessionService } from '../../../../services/SessionService.js';
 import { PatchStripeAccountEndpoint } from './PatchStripeAccountEndpoint.js';
-import { UpdateStripeAccountEndpoint } from './UpdateStripeAccountEndpoint.js';
 
 describe('Endpoint.PatchStripeAccount', () => {
     const endpoint = new PatchStripeAccountEndpoint();
-    const refreshEndpoint = new UpdateStripeAccountEndpoint();
     const { Bancontact, CreditCard, iDEAL } = PaymentMethod;
     let stripeMocker: StripeMocker;
 
@@ -79,25 +77,6 @@ describe('Endpoint.PatchStripeAccount', () => {
         return (await testServer.test(endpoint, request)).body;
     }
 
-    /** Also when the account was refreshed a moment ago. */
-    async function refresh({
-        organization,
-        account,
-        accessToken,
-    }: Awaited<ReturnType<typeof setup>>) {
-        const model = (await StripeAccount.getByID(account.id))!;
-        model.refreshedAt = null;
-        await model.save();
-
-        const request = Request.buildJson(
-            'POST',
-            '/stripe/accounts/' + account.id,
-            organization.getApiHost(),
-        );
-        request.headers.authorization = 'Bearer ' + accessToken;
-        return (await testServer.test(refreshEndpoint, request)).body;
-    }
-
     async function createWebshop(organization: Organization, account: StripeAccount) {
         const webshop = await new WebshopFactory({
             organizationId: organization.id,
@@ -128,24 +107,41 @@ describe('Endpoint.PatchStripeAccount', () => {
             organizationId: context.organization.id,
             type: AuditLogType.StripeAccountEdited,
         });
-        expect(logs.map((l) => l.userId)).toContain(context.user.id);
+        expect(logs.map((l) => l.userId)).toEqual([context.user.id]);
     });
 
-    test('A name that Stripe refused is shown already, and sent again until Stripe has it', async () => {
+    test('A name that Stripe does not accept yet is saved to send it again later', async () => {
         const context = await setup();
-        stripeMocker.refuseDisplayName = true;
+        stripeMocker.refuseDisplayName = 404;
+
         expect((await patch(context, { displayName: 'Kampwinkel' })).name).toBe('Kampwinkel');
+        const model = (await StripeAccount.getByID(context.account.id))!;
+        expect(model.meta.pendingDisplayName).toBe('Kampwinkel');
+    });
 
-        stripeMocker.refuseDisplayName = false;
-        expect((await refresh(context)).name).toBe('Kampwinkel');
-        expect(stripeMocker.sentDisplayNames).toEqual(['Kampwinkel', 'Kampwinkel']);
+    test.each([
+        // Every name is refused at first
+        { age: 5, isRefused: false },
+        { age: 60, isRefused: true },
+    ])('An invalid name for an account of $age minutes', async ({ age, isRefused }) => {
+        const context = await setup();
+        const { account } = context;
+        account.meta.pendingDisplayName = 'Ruimtereis';
+        account.createdAt = new Date(Date.now() - age * 60 * 1000);
+        await account.save();
+        stripeMocker.refuseDisplayName = 400;
 
-        // Changed at Stripe, so our name may not come back
-        stripeMocker.accountChanges.set(context.account.accountId, {
-            settings: { dashboard: { display_name: 'Nieuw' } },
-        });
-        expect((await refresh(context)).name).toBe('Nieuw');
-        expect(stripeMocker.sentDisplayNames).toHaveLength(2);
+        const response = patch(context, { displayName: 'Kampwinkel' });
+        if (isRefused) {
+            await expect(response).rejects.toThrow(
+                STExpect.simpleError({ code: 'invalid_field', field: 'displayName' }),
+            );
+        } else {
+            await response;
+        }
+        expect((await StripeAccount.getByID(account.id))!.meta.pendingDisplayName).toBe(
+            isRefused ? 'Ruimtereis' : 'Kampwinkel',
+        );
     });
 
     test('An empty name is refused', async () => {
@@ -178,6 +174,11 @@ describe('Endpoint.PatchStripeAccount', () => {
         expect(stripeMocker.updatedAccounts.at(-1)).toEqual({
             capabilities: { ideal_payments: { requested: true } },
         });
+        const logs = await AuditLog.where({
+            organizationId: context.organization.id,
+            type: AuditLogType.StripeAccountEdited,
+        });
+        expect(logs.map((l) => l.userId)).toEqual([context.user.id, context.user.id]);
     });
 
     test('Stripe gets no request when the payment methods stay the same', async () => {
@@ -197,6 +198,27 @@ describe('Endpoint.PatchStripeAccount', () => {
         // The webshop doesn't use this one
         const body = await patch(context, { paymentMethods: [iDEAL] });
         expect(body.requestedPaymentMethods).toEqual([CreditCard, iDEAL]);
+    });
+
+    test('A payment method of a closed webshop can be turned off', async () => {
+        const context = await setup();
+        const webshop = await createWebshop(context.organization, context.account);
+        webshop.meta.availableUntil = new Date(Date.now() - 60 * 1000);
+        await webshop.save();
+
+        const body = await patch(context, { paymentMethods: [Bancontact] });
+        expect(body.requestedPaymentMethods).toEqual([Bancontact, CreditCard]);
+    });
+
+    test('Stripe can refuse to turn off a payment method', async () => {
+        const context = await setup();
+        stripeMocker.refuseUpdate = () => ({ message: 'This capability can not be unrequested' });
+
+        await expect(patch(context, { paymentMethods: [Bancontact] })).rejects.toThrow(
+            STExpect.simpleError({ code: 'stripe_refused' }),
+        );
+        const model = (await StripeAccount.getByID(context.account.id))!;
+        expect(model.getStructure().requestedPaymentMethods).toContain(iDEAL);
     });
 
     test('A payment method of the registrations can not be turned off', async () => {

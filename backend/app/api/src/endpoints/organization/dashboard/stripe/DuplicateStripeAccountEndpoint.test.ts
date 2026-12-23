@@ -29,9 +29,9 @@ describe('Endpoint.DuplicateStripeAccount', () => {
         stripeMocker.reset();
     });
 
-    async function setup(level = PermissionLevel.Full) {
+    async function setup(level = PermissionLevel.Full, type: 'express' | 'standard' = 'express') {
         const organization = await new OrganizationFactory({}).create();
-        const account = await stripeMocker.createStripeAccount(organization.id);
+        const account = await stripeMocker.createStripeAccount(organization.id, type);
         const user = await new UserFactory({
             organization,
             permissions: Permissions.create({ level }),
@@ -83,6 +83,17 @@ describe('Endpoint.DuplicateStripeAccount', () => {
         expect(body.id).not.toBe(account.id);
         expect(body.name).toBe(organization.name);
         expect(await StripeAccount.where({ organizationId: organization.id })).toHaveLength(2);
+    });
+
+    test('A standard account is copied in the same country', async () => {
+        const context = await setup(PermissionLevel.Full, 'standard');
+        stripeMocker.accountChanges.set(context.account.accountId, { country: 'NL' });
+
+        await duplicate(context);
+
+        const [data] = stripeMocker.createdAccounts;
+        expect(Object.keys(data).sort()).toEqual(['capabilities', 'country', 'type']);
+        expect(data).toMatchObject({ type: 'standard', country: 'NL' });
     });
 
     test('The first copy has to be completed before a second one', async () => {

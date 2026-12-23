@@ -3,6 +3,7 @@ import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { StripeAccount } from '@stamhoofd/models';
 import type { Company, StripeAccount as StripeAccountStruct } from '@stamhoofd/structures';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
@@ -89,11 +90,13 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
             }),
             this.getPrefilledData(request.body, company, organization.name),
         );
-        const model = await StripeAccountService.saveNewAccount(organization, account);
+        let model = await StripeAccountService.saveNewAccount(organization, account);
 
         // Before the first account link: we can't change these afterwards
         const updatedAccount = await this.createPersons(account, request.body, company);
         if (updatedAccount) {
+            // Stripe also calls our webhook for these changes, which saves the account
+            model = (await StripeAccount.getByID(model.id)) ?? model;
             model.setMetaFromStripeAccount(updatedAccount);
             await model.save();
         }
@@ -115,6 +118,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
     ): Stripe.AccountCreateParams {
         const companyData = getStripeCompanyData(company);
         const isIndividual = companyData.business_type === 'individual';
+        const iban = body.bankAccount?.iban.replace(/\s/g, '').toUpperCase();
         const person = body.persons.find((p) => p.isRepresentative);
         const personData = person && getStripePersonData(person);
 
@@ -129,16 +133,17 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
                 product_description: body.productDescription || undefined,
             },
             individual: isIndividual ? personData : undefined,
-            external_account: body.bankAccount
-                ? {
-                      object: 'bank_account',
-                      country: body.bankAccount.iban.trim().slice(0, 2).toUpperCase(),
-                      currency: 'eur',
-                      account_number: body.bankAccount.iban.replace(/\s/g, ''),
-                      account_holder_name: body.bankAccount.holderName,
-                      account_holder_type: isIndividual ? 'individual' : 'company',
-                  }
-                : undefined,
+            external_account:
+                body.bankAccount && iban
+                    ? {
+                          object: 'bank_account',
+                          country: iban.slice(0, 2),
+                          currency: 'eur',
+                          account_number: iban,
+                          account_holder_name: body.bankAccount.holderName,
+                          account_holder_type: isIndividual ? 'individual' : 'company',
+                      }
+                    : undefined,
         };
     }
 

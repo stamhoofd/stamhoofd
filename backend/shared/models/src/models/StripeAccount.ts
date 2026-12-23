@@ -126,7 +126,8 @@ export class StripeAccount extends QueryableModel {
         this.meta = StripeMetaData.create({
             type: account.type ?? 'express',
             pendingDisplayName: this.meta.pendingDisplayName,
-            blob: account,
+            // The person of a sole proprietorship: only Stripe needs that data
+            blob: account.individual ? { ...account, individual: undefined } : account,
             business_profile: StripeBusinessProfile.create(
                 !account.business_profile?.name
                     ? { ...account.business_profile, name: '' }

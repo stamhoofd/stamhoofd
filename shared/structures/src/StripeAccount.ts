@@ -730,7 +730,14 @@ export class StripeAccount extends AutoEncoder {
                 handled.add(requirement);
                 // A refused document or selfie of the same person or company already asks for the same
                 const prefix = missingDocument.replace(/document$/, '');
-                if (!errors.some((e) => e.requirement.startsWith(prefix))) {
+                const isAsked = errors.some(
+                    (e) =>
+                        !e.missingDocument &&
+                        [prefix + 'document', prefix + 'proof_of_liveness'].some(
+                            (key) => e.requirement === key || e.requirement.startsWith(key + '.'),
+                        ),
+                );
+                if (!isAsked) {
                     add(missingDocument, description, 'missing');
                 }
                 continue;
