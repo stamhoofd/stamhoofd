@@ -46,6 +46,7 @@ function selectStep(index: number) {
 }
 
 defineExpose({
+    shouldNavigateAway: () => props.root.shouldNavigateAway(),
     returnToHistoryIndex: () => props.root.returnToHistoryIndex(),
 });
 </script>

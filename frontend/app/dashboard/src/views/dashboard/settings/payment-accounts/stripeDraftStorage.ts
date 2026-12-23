@@ -1,6 +1,7 @@
 import type { Decoder } from '@stamhoofd/common-encoding';
-import { AutoEncoder, DateDecoder, EnumDecoder, field, ObjectData, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
+import { AutoEncoder, BooleanDecoder, DateDecoder, EnumDecoder, field, ObjectData, StringDecoder, VersionBox, VersionBoxDecoder } from '@stamhoofd/common-encoding';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { stripeDraftKey } from '@stamhoofd/frontend-storage/storageKeys';
 import { Version } from '@stamhoofd/structures';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
@@ -12,7 +13,14 @@ const maximumAge = 14 * 24 * 60 * 60 * 1000;
  * What an administrator already filled in for a new Stripe account. Only kept in the browser, until the account is
  * created: an account that already exists at Stripe is harder to change and asks for attention.
  */
-export class SavedStripeDraft extends AutoEncoder {
+export class StripeDraft extends AutoEncoder {
+    @field({ decoder: StringDecoder })
+    organizationId: string;
+
+    /** Administrators who share a computer don't see each other's draft. */
+    @field({ decoder: StringDecoder })
+    userId: string;
+
     @field({ decoder: ConnectStripeBody })
     body: ConnectStripeBody;
 
@@ -20,38 +28,38 @@ export class SavedStripeDraft extends AutoEncoder {
     @field({ decoder: new EnumDecoder(CompanyLegalForm), nullable: true })
     legalForm: CompanyLegalForm | null = null;
 
+    /** The administrator chose that no category fits. Otherwise a missing category still has to be chosen. */
+    @field({ decoder: BooleanDecoder })
+    isOtherCategory = false;
+
     @field({ decoder: DateDecoder })
     savedAt = new Date();
 }
 
-/** Administrators who share a computer don't see each other's draft. */
-function getKey(organizationId: string, userId: string) {
-    return `stripe-draft-${organizationId}-${userId}`;
-}
-
-export async function loadStripeDraft(organizationId: string, userId: string): Promise<SavedStripeDraft | null> {
-    const key = getKey(organizationId, userId);
-    const json = await Storage.keyValue.getItem(key);
+/** Only the last draft is kept, so it is also removed when somebody else starts. */
+export async function loadStripeDraft(organizationId: string, userId: string): Promise<StripeDraft | null> {
+    const json = await Storage.keyValue.getItem(stripeDraftKey);
     if (!json) {
         return null;
     }
     try {
-        const saved = new VersionBoxDecoder(SavedStripeDraft as Decoder<SavedStripeDraft>).decode(new ObjectData(JSON.parse(json), { version: Version })).data;
-        if (saved.savedAt.getTime() > Date.now() - maximumAge) {
-            return saved;
+        const draft = new VersionBoxDecoder(StripeDraft as Decoder<StripeDraft>).decode(new ObjectData(JSON.parse(json), { version: Version })).data;
+        if (draft.savedAt.getTime() > Date.now() - maximumAge) {
+            return draft.organizationId === organizationId && draft.userId === userId ? draft : null;
         }
     } catch (e) {
         // For example a category that doesn't exist anymore
         console.error('Failed to read the saved Stripe draft', e);
     }
-    await Storage.keyValue.removeItem(key);
+    await removeStripeDraft();
     return null;
 }
 
-export async function saveStripeDraft(organizationId: string, userId: string, draft: SavedStripeDraft) {
-    await Storage.keyValue.setItem(getKey(organizationId, userId), JSON.stringify(new VersionBox(draft).encode({ version: Version })));
+export async function saveStripeDraft(draft: StripeDraft) {
+    const saved = StripeDraft.create({ ...draft, savedAt: new Date() });
+    await Storage.keyValue.setItem(stripeDraftKey, JSON.stringify(new VersionBox(saved).encode({ version: Version })));
 }
 
-export async function removeStripeDraft(organizationId: string, userId: string) {
-    await Storage.keyValue.removeItem(getKey(organizationId, userId));
+export async function removeStripeDraft() {
+    await Storage.keyValue.removeItem(stripeDraftKey);
 }

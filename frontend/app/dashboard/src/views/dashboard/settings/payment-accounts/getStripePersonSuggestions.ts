@@ -52,7 +52,8 @@ export function guessStripeRepresentative(persons: StripePerson[], user: UserWit
  * Also uses the address, phone number and birthday if the user is registered as a member or as a parent.
  */
 function createStripePerson(user: User, members: { id: string; details: MemberDetails }[]): StripePerson {
-    const member = members.find(m => m.id === user.memberId || isSameName(m.details, user))?.details;
+    // Somebody else can have the same name
+    const member = members.find(m => user.memberId ? m.id === user.memberId : isSameName(m.details, user))?.details;
     const parent = members.flatMap(m => m.details.parents).find(p => isSameName(p, user));
 
     return StripePerson.create({

@@ -39,15 +39,16 @@ export function useStripeReturn({ reload, requestFormUrl }: {
     let checkingMessageTimeout: ReturnType<typeof setTimeout> | null = null;
     let isStopped = false;
 
-    function showMessage(title: string, description: string, buttons: CenteredMessageButton[]) {
+    function showMessage(title: string, description: string, buttons: CenteredMessageButton[], type = 'loading') {
         if (message) {
+            message.type = type;
             message.title = title;
             message.description = description;
             message.buttons = buttons;
             return;
         }
         // Reactive, because the content changes while the message is visible
-        message = reactive(new CenteredMessage(title, description, 'loading')) as CenteredMessage;
+        message = reactive(new CenteredMessage(title, description, type)) as CenteredMessage;
         message.buttons = buttons;
         message.show();
     }
@@ -81,8 +82,9 @@ export function useStripeReturn({ reload, requestFormUrl }: {
     }
 
     /** Returns the account when Stripe asks for something that wasn't open before the visit. */
-    async function waitForNewRequirements(accountId: string, openBefore: string[]): Promise<StripeAccount | null> {
+    async function waitForNewRequirements(accountId: string, openBefore: string[]): Promise<{ account: StripeAccount; isWaiting: boolean } | null> {
         const end = Date.now() + maximumWait;
+        let isFirstCheck = true;
         while (!isStopped) {
             const account = await reload(accountId);
             isChecking.value = false;
@@ -95,7 +97,8 @@ export function useStripeReturn({ reload, requestFormUrl }: {
                     return null;
                 }
                 if (account.canCompleteData && getOpenRequirements(account).some(key => !openBefore.includes(key))) {
-                    return account;
+                    // Without the message, somebody can already be doing something else
+                    return { account, isWaiting: isFirstCheck || message !== null };
                 }
                 if (isBeingChecked(account)) {
                     showCheckingMessage();
@@ -104,6 +107,7 @@ export function useStripeReturn({ reload, requestFormUrl }: {
                     hideMessage();
                 }
             }
+            isFirstCheck = false;
             if (Date.now() + checkInterval > end) {
                 return null;
             }
@@ -112,15 +116,21 @@ export function useStripeReturn({ reload, requestFormUrl }: {
         return null;
     }
 
-    async function continueAtStripe(account: StripeAccount) {
+    /** Only opens Stripe automatically for somebody who is still waiting for the result. */
+    async function continueAtStripe(account: StripeAccount, isWaiting: boolean) {
         if (checkingMessageTimeout) {
             clearTimeout(checkingMessageTimeout);
         }
-        const urlRequest = requestFormUrl(account);
+        let urlRequest: Promise<string> | null = null;
+        const getUrl = () => urlRequest ??= requestFormUrl(account).catch((e) => {
+            // Request it again when somebody retries
+            urlRequest = null;
+            throw e;
+        });
         let isLeaving = false;
 
         const leave = async () => {
-            const url = await urlRequest;
+            const url = await getUrl();
             if (isLeaving) {
                 // The link only works once
                 return;
@@ -133,13 +143,14 @@ export function useStripeReturn({ reload, requestFormUrl }: {
         };
 
         const buttons = [new CenteredMessageButton($t('Doorgaan naar Stripe'), { action: leave }), createStopButton($t('Later'))];
-        if (account.needsOnlyIdentityCheck) {
-            showMessage($t('Stripe vraagt nog een identiteitsbewijs'), $t('We brengen je terug naar Stripe om dat op te laden.'), buttons);
-        } else {
-            showMessage($t('Stripe vraagt nog extra gegevens'), $t('We brengen je terug naar Stripe om die aan te vullen.'), buttons);
+        const title = account.needsOnlyIdentityCheck ? $t('Stripe vraagt nog een identiteitsbewijs') : $t('Stripe vraagt nog extra gegevens');
+        if (!isWaiting) {
+            showMessage(title, account.needsOnlyIdentityCheck ? $t('Laad dat op bij Stripe.') : $t('Vul die aan bij Stripe.'), buttons, 'none');
+            return;
         }
+        showMessage(title, account.needsOnlyIdentityCheck ? $t('We brengen je terug naar Stripe om dat op te laden.') : $t('We brengen je terug naar Stripe om die aan te vullen.'), buttons);
 
-        await Promise.all([urlRequest, sleep(readingTime)]);
+        await Promise.all([getUrl(), sleep(readingTime)]);
         if (!isStopped && !isLeaving) {
             await leave();
             hideMessage();
@@ -150,9 +161,9 @@ export function useStripeReturn({ reload, requestFormUrl }: {
         isChecking.value = true;
         try {
             const openBefore = await takeStripeVisit(accountId);
-            const account = openBefore ? await waitForNewRequirements(accountId, openBefore) : null;
-            if (account) {
-                await continueAtStripe(account);
+            const result = openBefore ? await waitForNewRequirements(accountId, openBefore) : null;
+            if (result) {
+                await continueAtStripe(result.account, result.isWaiting);
             } else {
                 hideMessage();
             }

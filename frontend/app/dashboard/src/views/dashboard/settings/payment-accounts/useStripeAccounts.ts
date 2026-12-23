@@ -257,8 +257,8 @@ export function useStripeAccounts(getReturnUrl: (accountId?: string) => string) 
         }
     }
 
-    /** Throws when Stripe or the backend refuses the change, so the view can show why. */
-    async function patch(account: StripeAccount, body: PatchStripeAccountBody) {
+    /** Returns the changed account. Throws when Stripe or the backend refuses the change, so the view can show why. */
+    async function patch(account: StripeAccount, body: PatchStripeAccountBody): Promise<StripeAccount> {
         const response = await context.value.authenticatedServer.request({
             method: 'PATCH',
             path: '/stripe/accounts/' + encodeURIComponent(account.id),
@@ -267,7 +267,12 @@ export function useStripeAccounts(getReturnUrl: (accountId?: string) => string) 
             shouldRetry: false,
             owner,
         });
-        account.deepSet(response.data);
+
+        // A load that is still running doesn't contain the change, and could already have replaced the account
+        cancelLoad();
+        accounts.value.find(a => a.id === account.id)?.deepSet(response.data);
+        load().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+        return response.data;
     }
 
     async function rename(account: StripeAccount, displayName: string) {
@@ -275,7 +280,7 @@ export function useStripeAccounts(getReturnUrl: (accountId?: string) => string) 
     }
 
     async function setPaymentMethods(account: StripeAccount, paymentMethods: PaymentMethod[]) {
-        await patch(account, PatchStripeAccountBody.create({ paymentMethods }));
+        return await patch(account, PatchStripeAccountBody.create({ paymentMethods }));
     }
 
     async function remove(accountId: string) {

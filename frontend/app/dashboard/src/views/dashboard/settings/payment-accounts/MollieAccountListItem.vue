@@ -8,7 +8,8 @@
         :description="status.text"
         @menu="showMenu"
     >
-        <STDefinitionList v-if="account?.iban || waitingText || profiles.length > 1" size="small">
+        <STSecondaryText v-if="loadingDetails" loading role="status" :label="$t('Gegevens van Mollie ophalen')" />
+        <STDefinitionList v-else-if="account?.iban || waitingText || profiles.length > 1" size="small">
             <STDefinitionListItem v-if="account?.iban" :label="$t('%zN')">
                 {{ account.iban }}
             </STDefinitionListItem>
@@ -58,6 +59,7 @@ import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
 import STDefinitionList from '@stamhoofd/ui/typography/STDefinitionList.vue';
 import STDefinitionListItem from '@stamhoofd/ui/typography/STDefinitionListItem.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
 import PaymentAccountListItem from './PaymentAccountListItem.vue';
@@ -71,6 +73,8 @@ const props = defineProps<{
     errorBox: ErrorBox | null;
     /** The dashboard is being opened. */
     loading: boolean;
+    /** The account and the profiles are not loaded yet. */
+    loadingDetails: boolean;
 }>();
 
 /** The id of the profile that receives the payments. */

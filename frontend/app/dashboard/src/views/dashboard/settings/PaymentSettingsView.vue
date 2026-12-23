@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="saving" :disabled="!hasChanges" :loading-view="loadingStripeAccounts || loadingMollieAccount || checkingStripeReturn" :title="$t(`%40`)" @save="save">
+    <SaveView :loading="saving" :disabled="!hasChanges" :loading-view="loadingStripeAccounts || checkingStripeReturn" :title="$t(`%40`)" @save="save">
         <h1>
             {{ $t('%40') }}
         </h1>
@@ -56,6 +56,7 @@
                 :profiles="mollieProfiles"
                 :error-box="errors.errorBox"
                 :loading="loadingMollie"
+                :loading-details="loadingMollieAccount"
                 data-testid="mollie-account"
                 @dashboard="mollieDashboard"
                 @reconnect="linkMollie(true)"
@@ -642,12 +643,9 @@ async function editStripePaymentMethods(account: StripeAccount) {
                 account,
                 saveHandler: async (paymentMethods: PaymentMethod[]) => {
                     const hasNewMethod = paymentMethods.some(m => !account.requestedPaymentMethods.includes(m));
-                    await saveStripePaymentMethods(account, paymentMethods);
-                    // Also loads why Stripe doesn't activate a method yet
-                    doRefresh();
-
-                    if (hasNewMethod && account.canCompleteData && account.meta.details_submitted) {
-                        askToCompleteStripe(account);
+                    const updated = await saveStripePaymentMethods(account, paymentMethods);
+                    if (hasNewMethod && updated.canCompleteData && updated.meta.details_submitted) {
+                        askToCompleteStripe(updated);
                     } else {
                         Toast.success($t('%HA')).show();
                     }

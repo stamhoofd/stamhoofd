@@ -71,6 +71,11 @@ async function save() {
         saving.value = false;
     }
 }
+
+defineExpose({
+    // Otherwise an error is not visible, or a second account can be created at the same time
+    shouldNavigateAway: () => !saving.value,
+});
 </script>
 
 <style scoped>

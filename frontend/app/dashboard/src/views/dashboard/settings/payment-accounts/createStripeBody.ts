@@ -11,13 +11,13 @@ const maximumWebshopNames = 3;
 /**
  * The data for a new Stripe account, filled in with what we already know. The administrator checks it in the next steps.
  */
-export function createStripeDraft({ organization, company, user, website, includePersons }: { organization: Organization; company: Company; user: UserWithMembers | null; website: string; includePersons: boolean }): ConnectStripeBody {
+export function createStripeBody({ organization, company, user, website, includePersons }: { organization: Organization; company: Company; user: UserWithMembers | null; website: string; includePersons: boolean }): ConnectStripeBody {
     return ConnectStripeBody.create({
         companyId: company.id,
         website,
         category: guessMerchantCategory(organization, company),
         productDescription: getProductDescription(organization),
-        persons: includePersons ? getPersons(organization, company, user) : [],
+        persons: includePersons ? getInitialPersons(organization, company, user) : [],
     });
 }
 
@@ -38,7 +38,7 @@ function getProductDescription(organization: Organization): string {
 }
 
 /** The current user is most often a director. */
-function getPersons(organization: Organization, company: Company, user: UserWithMembers | null): StripePerson[] {
+export function getInitialPersons(organization: Organization, company: Company, user: UserWithMembers | null): StripePerson[] {
     const stakeholders = company.resolvedLegalForm && CompanyLegalFormHelper.getStakeholders(company.resolvedLegalForm);
     if (!stakeholders) {
         return [];

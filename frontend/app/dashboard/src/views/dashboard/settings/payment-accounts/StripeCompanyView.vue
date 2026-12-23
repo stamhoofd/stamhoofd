@@ -74,6 +74,7 @@ import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { useMembersObjectFetcher } from '@stamhoofd/components/fetchers/useMembersObjectFetcher';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
+import { useAuth } from '@stamhoofd/components/hooks/useAuth';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
@@ -99,10 +100,10 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import { createStripeDraft } from './createStripeDraft';
+import { createStripeBody, getInitialPersons } from './createStripeBody';
 import { getStripeBankAccountSuggestions } from './getStripeBankAccountSuggestions';
 import { getStripePersonSuggestions } from './getStripePersonSuggestions';
-import { loadStripeDraft, removeStripeDraft, SavedStripeDraft, saveStripeDraft } from './stripeDraftStorage';
+import { loadStripeDraft, removeStripeDraft, saveStripeDraft, StripeDraft } from './stripeDraftStorage';
 import type { StripeOnboardingStep } from './useStripeOnboarding';
 import { useStripeOnboarding, useStripeOnboardingStep } from './useStripeOnboarding';
 
@@ -119,6 +120,7 @@ const props = defineProps<{
 const title = $t('Gegevens van je vereniging');
 const organization = useRequiredOrganization();
 const user = useUser();
+const auth = useAuth();
 const present = usePresent();
 const show = useShow();
 const errors = useErrors();
@@ -133,6 +135,10 @@ const loadAdmins = useLoadOrganizationAdmins();
 const memberFetcher = useMembersObjectFetcher();
 
 async function loadPersons() {
+    if (!auth.hasFullAccess()) {
+        // Not allowed to see the other administrators
+        return;
+    }
     admins.value = (await loadAdmins()).users;
 
     // Administrators who have a function are linked to a member, of which we know the birthday, address and phone number
@@ -142,9 +148,9 @@ async function loadPersons() {
         adminMembers.value = results;
     }
 }
-if (hasPersonsAndBankAccount) {
-    loadPersons().catch(reportCaughtException('browser.dashboard.stripe_company_view'));
-}
+const loadingPersons = hasPersonsAndBankAccount
+    ? loadPersons().catch(reportCaughtException('browser.dashboard.stripe_company_view'))
+    : null;
 const sellingOrganizationId = platform.value.membershipOrganizationId;
 const mandates = hasPersonsAndBankAccount && sellingOrganizationId
     ? useOrganizationPaymentMandates({ sellingOrganizationId, errors: { errorBox: null } }).mandates
@@ -154,38 +160,42 @@ const companies = computed(() => organization.value.meta.companies);
 const selectedId = ref<string | undefined>(companies.value[0]?.id);
 
 /** Kept while going back and forth between the steps. Another company or legal form has other directors. */
-const draft = shallowRef<{ body: ConnectStripeBody; legalForm: CompanyLegalForm | null } | null>(null);
+const draft = shallowRef<StripeDraft | null>(null);
 
 // Continue with what was filled in before the steps were interrupted
 const loadingDraft = restoreDraft().catch(reportCaughtException('browser.dashboard.stripe_company_view'));
 
 async function restoreDraft() {
     const saved = user.value && await loadStripeDraft(organization.value.id, user.value.id);
-    if (!saved || !companies.value.some(c => c.id === saved.body.companyId)) {
+    const company = saved && companies.value.find(c => c.id === saved.body.companyId);
+    if (!saved || !company) {
         return;
     }
     if (!hasPersonsAndBankAccount) {
         saved.body.persons = [];
         saved.body.bankAccount = null;
+    } else if (!saved.body.persons.length) {
+        // The feature flag can be off while the draft was made
+        saved.body.persons = getInitialPersons(organization.value, company, user.value);
     }
-    draft.value = { body: reactive(saved.body) as ConnectStripeBody, legalForm: saved.legalForm };
+    draft.value = reactive(saved) as StripeDraft;
     selectedId.value = saved.body.companyId;
 }
 
-watch(() => draft.value?.body, (body) => {
-    if (!body || !user.value) {
-        return;
+watch(() => draft.value, (draft) => {
+    if (draft) {
+        saveStripeDraft(draft).catch(reportCaughtException('browser.dashboard.stripe_company_view'));
     }
-    saveStripeDraft(organization.value.id, user.value.id, SavedStripeDraft.create({ body, legalForm: draft.value?.legalForm ?? null }))
-        .catch(reportCaughtException('browser.dashboard.stripe_company_view'));
 }, { deep: true });
+
+async function removeDraft() {
+    draft.value = null;
+    await removeStripeDraft().catch(reportCaughtException('browser.dashboard.stripe_company_view'));
+}
 
 async function createAccount(body: ConnectStripeBody) {
     await props.createHandler(body);
-    draft.value = null;
-    if (user.value) {
-        await removeStripeDraft(organization.value.id, user.value.id).catch(reportCaughtException('browser.dashboard.stripe_company_view'));
-    }
+    await removeDraft();
 }
 const selected = computed(() => companies.value.find(c => c.id === selectedId.value) ?? null);
 
@@ -314,7 +324,12 @@ async function editCompany(company: Company) {
 async function showStandardAccount(createHandler: (paymentMethods: PaymentMethod[]) => Promise<void>) {
     await show({
         components: [
-            AsyncComponent(() => import('./StripeStandardAccountView.vue'), { createHandler }),
+            AsyncComponent(() => import('./StripeStandardAccountView.vue'), {
+                createHandler: async (paymentMethods: PaymentMethod[]) => {
+                    await createHandler(paymentMethods);
+                    await removeDraft();
+                },
+            }),
         ],
     });
 }
@@ -369,22 +384,28 @@ async function showWebsite() {
     const legalForm = company.resolvedLegalForm;
 
     if (!draft.value || draft.value.body.companyId !== company.id || draft.value.legalForm !== legalForm) {
-        const body = createStripeDraft({
+        const body = createStripeBody({
             organization: organization.value,
             company,
             user: user.value,
             website: draft.value?.body.website ?? '',
             includePersons: hasPersonsAndBankAccount,
         });
-        draft.value = { body: reactive(body) as ConnectStripeBody, legalForm };
+        draft.value = reactive(StripeDraft.create({
+            organizationId: organization.value.id,
+            userId: user.value?.id ?? '',
+            body,
+            legalForm,
+        })) as StripeDraft;
     }
-    const currentDraft = draft.value.body;
+    const currentDraft = draft.value;
+    const currentBody = currentDraft.body;
     const stakeholders = legalForm && CompanyLegalFormHelper.getStakeholders(legalForm);
 
     const showBankAccount = () => show({
         components: [
             AsyncComponent(() => import('./StripeBankAccountView.vue'), {
-                draft: currentDraft,
+                draft: currentBody,
                 company,
                 suggestions: getStripeBankAccountSuggestions({
                     organization: organization.value,
@@ -398,36 +419,39 @@ async function showWebsite() {
     });
     const showRepresentative = () => show({
         components: [
-            AsyncComponent(() => import('./StripeRepresentativeView.vue'), { draft: currentDraft, nextHandler: showBankAccount }),
+            AsyncComponent(() => import('./StripeRepresentativeView.vue'), { draft: currentBody, nextHandler: showBankAccount }),
         ],
     });
-    const showPersons = () => show({
-        components: [
-            AsyncComponent(() => import('./StripePersonsView.vue'), {
-                draft: currentDraft,
-                company,
-                stakeholders,
-                suggestions: stakeholders === 'one-person'
-                    ? []
-                    : getStripePersonSuggestions({ organization: organization.value, user: user.value, admins: admins.value, members: adminMembers.value.map(m => m.member) }),
-                nextHandler: stakeholders === 'one-person' ? showBankAccount : showRepresentative,
-            }),
-        ],
-    });
+    const showPersons = async () => {
+        await loadingPersons;
+        await show({
+            components: [
+                AsyncComponent(() => import('./StripePersonsView.vue'), {
+                    draft: currentBody,
+                    company,
+                    stakeholders,
+                    suggestions: stakeholders === 'one-person'
+                        ? []
+                        : getStripePersonSuggestions({ organization: organization.value, user: user.value, admins: admins.value, members: adminMembers.value.map(m => m.member) }),
+                    nextHandler: stakeholders === 'one-person' ? showBankAccount : showRepresentative,
+                }),
+            ],
+        });
+    };
     const showActivity = () => show({
         components: [
             AsyncComponent(() => import('./StripeActivityView.vue'), {
                 draft: currentDraft,
                 company,
                 isLastStep: !hasPersonsAndBankAccount,
-                nextHandler: hasPersonsAndBankAccount ? (stakeholders ? showPersons : showBankAccount) : () => createAccount(currentDraft),
+                nextHandler: hasPersonsAndBankAccount ? (stakeholders ? showPersons : showBankAccount) : () => createAccount(currentBody),
             }),
         ],
     });
     const showPaymentMethods = () => show({
         components: [
             AsyncComponent(() => import('./StripePaymentMethodsView.vue'), {
-                draft: currentDraft,
+                draft: currentBody,
                 defaultMethods: StripePaymentMethodHelper.getDefaults(company.address?.country ?? organization.value.address.country),
                 nextHandler: showActivity,
             }),
@@ -435,7 +459,7 @@ async function showWebsite() {
     });
     await show({
         components: [
-            AsyncComponent(() => import('./StripeWebsiteView.vue'), { draft: currentDraft, nextHandler: showPaymentMethods }),
+            AsyncComponent(() => import('./StripeWebsiteView.vue'), { draft: currentBody, nextHandler: showPaymentMethods }),
         ],
     });
 }

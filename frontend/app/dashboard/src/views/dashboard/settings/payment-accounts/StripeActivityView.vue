@@ -28,7 +28,6 @@ import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { Company } from '@stamhoofd/structures';
-import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { MerchantCategory, MerchantCategoryHelper } from '@stamhoofd/structures/MerchantCategory.js';
 import type { DropdownOption } from '@stamhoofd/ui/inputs/DropdownOption.ts';
 import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
@@ -39,10 +38,11 @@ import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ref, watch } from 'vue';
 import StripeCompanyNumberMessageBox from './StripeCompanyNumberMessageBox.vue';
 import StripeNewTabMessageBox from './StripeNewTabMessageBox.vue';
+import type { StripeDraft } from './stripeDraftStorage';
 import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
-    draft: ConnectStripeBody;
+    draft: StripeDraft;
     company: Company;
     /** The next handler opens Stripe instead of another step. */
     isLastStep: boolean;
@@ -58,9 +58,9 @@ const dismiss = useDismiss();
 const saving = ref(false);
 
 /** Undefined until something is chosen, null when nothing fits. */
-const category = ref<MerchantCategory | null | undefined>(props.draft.category ?? undefined);
+const category = ref<MerchantCategory | null | undefined>(props.draft.body.category ?? (props.draft.isOtherCategory ? null : undefined));
 const categoryError = ref<string | undefined>();
-const description = ref(props.draft.productDescription ?? '');
+const description = ref(props.draft.body.productDescription ?? '');
 const descriptionError = ref<string | undefined>();
 
 const options: DropdownOption<MerchantCategory | null>[] = [
@@ -70,12 +70,13 @@ const options: DropdownOption<MerchantCategory | null>[] = [
 
 watch(category, (value) => {
     categoryError.value = undefined;
-    props.draft.category = value ?? null;
+    props.draft.body.category = value ?? null;
+    props.draft.isOtherCategory = value === null;
 });
 
 watch(description, (value) => {
     descriptionError.value = undefined;
-    props.draft.productDescription = value.trim();
+    props.draft.body.productDescription = value.trim();
 });
 
 useStripeOnboardingStep('activity', goNext);
@@ -108,6 +109,11 @@ async function goNext() {
         saving.value = false;
     }
 }
+
+defineExpose({
+    // Otherwise an error is not visible, or a second account can be created at the same time
+    shouldNavigateAway: () => !props.isLastStep || !saving.value,
+});
 </script>
 
 <style scoped>
