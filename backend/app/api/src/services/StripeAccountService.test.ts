@@ -16,6 +16,8 @@ describe('StripeAccountService', () => {
                 account.setMetaFromStripeAccount({
                     details_submitted: true,
                     charges_enabled: true,
+                    // A problem is removed when the status of its capability changed
+                    capabilities: Object.fromEntries(account.meta.capabilities),
                 });
             }),
             StripeAccountService.change(id, (account) => {
