@@ -37,6 +37,18 @@ export function createCurrentStripePerson(user: UserWithMembers | null, organiza
 }
 
 /**
+ * The current user most often also completes the registration at Stripe. The name or email address can be typed by hand,
+ * so don't compare the id.
+ */
+export function guessStripeRepresentative(persons: StripePerson[], user: UserWithMembers | null): StripePerson | null {
+    const email = user?.email.toLowerCase();
+    return persons.find(p => p.isRepresentative)
+        ?? persons.find(p => user && (isSameName(p, user) || p.email?.toLowerCase() === email))
+        ?? persons[0]
+        ?? null;
+}
+
+/**
  * Also uses the address, phone number and birthday if the user is registered as a member or as a parent.
  */
 function createStripePerson(user: User | UserWithMembers): StripePerson {

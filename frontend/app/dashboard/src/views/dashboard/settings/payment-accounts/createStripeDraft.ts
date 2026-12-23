@@ -37,12 +37,15 @@ function getProductDescription(organization: Organization): string {
     return sentences.join(' ') || $t('{name} ontvangt online betalingen van leden, deelnemers en klanten.', { name });
 }
 
-/** The current user is the representative by default: this person most often also completes the registration at Stripe. */
+/** The current user is most often a director. */
 function getPersons(organization: Organization, company: Company, user: UserWithMembers | null): StripePerson[] {
     const stakeholders = company.resolvedLegalForm && CompanyLegalFormHelper.getStakeholders(company.resolvedLegalForm);
     if (!stakeholders) {
         return [];
     }
-    const person = createCurrentStripePerson(user, organization) ?? (stakeholders === 'one-person' ? StripePerson.create({}) : null);
-    return person ? [person.patch({ isRepresentative: true })] : [];
+    const person = createCurrentStripePerson(user, organization);
+    if (stakeholders === 'one-person') {
+        return [(person ?? StripePerson.create({})).patch({ isRepresentative: true })];
+    }
+    return person ? [person] : [];
 }

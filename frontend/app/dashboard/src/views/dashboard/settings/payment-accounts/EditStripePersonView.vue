@@ -2,7 +2,7 @@
     <SaveView :title="title" :disabled="!hasChanges && !isNew" @save="save" v-on="deleteHandler ? { delete: deleteMe } : {}">
         <STTitle>{{ title }}</STTitle>
         <p v-if="isNew">
-            {{ $t('Stripe heeft dit van elke persoon nodig. Weet je nog niet alles? Voeg deze persoon dan later toe bij Stripe.') }}
+            {{ $t('Stripe heeft deze gegevens van elke bestuurder nodig.') }}
         </p>
 
         <STSplitInputs>

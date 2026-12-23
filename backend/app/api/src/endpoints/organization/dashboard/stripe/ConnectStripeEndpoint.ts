@@ -259,7 +259,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
      */
     private async createPersons(
         account: Stripe.Account,
-        { persons, hasAllPersons }: ConnectStripeBody,
+        { persons }: ConnectStripeBody,
         company: Company,
     ): Promise<Stripe.Account | null> {
         const legalForm = company.resolvedLegalForm;
@@ -271,7 +271,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
 
         try {
             const { accounts } = StripeHelper.getInstance();
-            let isComplete = hasAllPersons;
+            let isComplete = true;
             for (const person of persons) {
                 const isCreated = await this.createPerson(account.id, {
                     ...getStripePersonData(person),

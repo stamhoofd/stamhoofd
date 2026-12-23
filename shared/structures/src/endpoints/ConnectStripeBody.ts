@@ -79,12 +79,9 @@ export class ConnectStripeBody extends AutoEncoder {
     @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
     productDescription: string | null = null;
 
+    /** All directors, and the owners of a company. */
     @field({ decoder: new ArrayDecoder(StripePerson), ...NextVersion })
     persons: StripePerson[] = [];
-
-    /** The list contains all directors and owners, so Stripe doesn't have to ask for others. */
-    @field({ decoder: BooleanDecoder, ...NextVersion })
-    hasAllPersons = false;
 
     @field({ decoder: StripeBankAccount, nullable: true, ...NextVersion })
     bankAccount: StripeBankAccount | null = null;

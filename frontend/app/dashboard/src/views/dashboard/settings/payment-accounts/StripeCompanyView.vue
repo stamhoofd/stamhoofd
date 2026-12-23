@@ -279,6 +279,11 @@ async function showWebsite() {
             }),
         ],
     });
+    const showRepresentative = () => show({
+        components: [
+            AsyncComponent(() => import('./StripeRepresentativeView.vue'), { draft: currentDraft, nextHandler: showBankAccount }),
+        ],
+    });
     const showPersons = () => show({
         components: [
             AsyncComponent(() => import('./StripePersonsView.vue'), {
@@ -288,7 +293,7 @@ async function showWebsite() {
                 suggestions: stakeholders === 'one-person'
                     ? []
                     : getStripePersonSuggestions({ organization: organization.value, user: user.value, admins: admins.value }),
-                nextHandler: showBankAccount,
+                nextHandler: stakeholders === 'one-person' ? showBankAccount : showRepresentative,
             }),
         ],
     });
