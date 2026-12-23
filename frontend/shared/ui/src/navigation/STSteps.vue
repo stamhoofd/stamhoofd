@@ -25,9 +25,33 @@
                     <span class="title">{{ title }}</span>
                 </component>
             </div>
-            <p v-if="compact" data-testid="steps-compact">
-                {{ compactText }}
-            </p>
+            <div v-if="compact" class="compact" @pointerenter="onPointerEnter" @pointerleave="onPointerLeave">
+                <button ref="compactButton" class="button text" type="button" :aria-expanded="open" data-testid="steps-compact" @click="show">
+                    {{ compactText }}
+                </button>
+                <!-- A child of the hovered element, so moving the mouse into the menu keeps it open -->
+                <div ref="menu" class="menu" popover="auto" role="group" :aria-label="compactText" data-testid="steps-menu" @toggle="open = $event.newState === 'open'">
+                    <component
+                        :is="isClickable(index) ? 'button' : 'div'"
+                        v-for="(title, index) in titles"
+                        :key="index"
+                        :type="isClickable(index) ? 'button' : undefined"
+                        class="context-menu-item"
+                        :class="{ 'current': index === current, 'disable-active': !isClickable(index) }"
+                        :aria-current="index === current ? 'step' : undefined"
+                        @click="isClickable(index) ? selectFromMenu(index) : undefined"
+                    >
+                        <span class="left">
+                            <span v-if="index < current" class="icon success" />
+                            <span v-else class="step-number" aria-hidden="true">
+                                <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9.25" /></svg>
+                                <span>{{ index + 1 }}</span>
+                            </span>
+                        </span>
+                        <span class="middle">{{ title }}</span>
+                    </component>
+                </div>
+            </div>
         </div>
 
         <div class="bar" role="progressbar" :aria-label="compactText" :aria-valuenow="percentage" aria-valuemin="0" aria-valuemax="100">
@@ -38,7 +62,7 @@
 
 <script lang="ts" setup>
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import { useElementSize } from '../hooks/useElementSize.ts';
 
 const props = defineProps<{
@@ -74,11 +98,81 @@ const compactText = computed(() => $t('%1WP', { current: (props.current + 1).toS
 const { width: containerWidth } = useElementSize(useTemplateRef<HTMLElement>('container'));
 const { width: titlesWidth } = useElementSize(useTemplateRef<HTMLElement>('titlesElement'));
 const compact = computed(() => titlesWidth.value > containerWidth.value);
+
+// Without room for the titles, a menu lists the steps. It never takes the focus, so it doesn't interrupt typing.
+const compactButton = useTemplateRef<HTMLElement>('compactButton');
+const menu = useTemplateRef<HTMLElement>('menu');
+const open = ref(false);
+let closeTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Time to move the mouse from the button to the menu. */
+const closeDelay = 200;
+const windowMargin = 8;
+
+function show() {
+    clearTimeout(closeTimer);
+    const panel = menu.value;
+    const button = compactButton.value;
+    if (!panel || !button || panel.matches(':popover-open')) {
+        return;
+    }
+    panel.showPopover();
+    const { left, width, bottom } = button.getBoundingClientRect();
+    const centered = left + (width - panel.offsetWidth) / 2;
+    panel.style.left = Math.max(windowMargin, Math.min(centered, window.innerWidth - panel.offsetWidth - windowMargin)) + 'px';
+    panel.style.top = bottom + 'px';
+}
+
+function onPointerEnter(event: PointerEvent) {
+    // A touch opens the menu with its click
+    if (event.pointerType === 'mouse') {
+        show();
+    }
+}
+
+function onPointerLeave(event: PointerEvent) {
+    if (event.pointerType === 'mouse') {
+        clearTimeout(closeTimer);
+        closeTimer = setTimeout(() => menu.value?.hidePopover(), closeDelay);
+    }
+}
+
+/** Only closes the menu, not the popup around the steps. The focus can be anywhere, because the menu doesn't take it. */
+function onEscape(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        menu.value?.hidePopover();
+    }
+}
+
+watch(open, (isOpen) => {
+    if (isOpen) {
+        document.addEventListener('keydown', onEscape, { capture: true });
+    } else {
+        document.removeEventListener('keydown', onEscape, { capture: true });
+    }
+});
+
+// The toggle event of the menu doesn't reach us anymore when it is removed while it is open
+watch(compact, () => {
+    open.value = false;
+});
+
+onBeforeUnmount(() => {
+    clearTimeout(closeTimer);
+    document.removeEventListener('keydown', onEscape, { capture: true });
+});
+
+async function selectFromMenu(index: number) {
+    menu.value?.hidePopover();
+    await nextTick();
+    emit('select', index);
+}
 </script>
 
 <style lang="scss" scoped>
 @use '@stamhoofd/scss/base/variables' as *;
-@use '@stamhoofd/scss/base/text-styles';
+@use '../overlays/context-menu.scss' as menu;
 
 .st-steps {
     position: relative;
@@ -111,7 +205,6 @@ const compact = computed(() => titlesWidth.value > containerWidth.value);
         justify-content: center;
         // Only horizontally: descenders and the touch area of the buttons stay visible
         overflow-x: clip;
-        container-type: inline-size;
     }
 
     > .steps, > .bar {
@@ -130,11 +223,6 @@ const compact = computed(() => titlesWidth.value > containerWidth.value);
         gap: 32px;
         width: max-content;
 
-        // Keeps the titles of up to six steps visible in a popup
-        @container (max-width: 750px) {
-            gap: 18px;
-        }
-
         &.hidden {
             position: absolute;
             visibility: hidden;
@@ -151,39 +239,74 @@ const compact = computed(() => titlesWidth.value > containerWidth.value);
                 color: $color-primary;
             }
 
-            // An svg circle stays smooth at every zoom level, unlike a rounded border
             > .step-number {
-                flex-shrink: 0;
-                display: grid;
-                place-items: center;
-                width: 20px;
-                height: 20px;
                 margin-right: 7px;
-                font-size: 11px;
-                font-weight: $font-weight-semibold;
-                line-height: 1;
-                font-variant-numeric: tabular-nums;
-
-                > * {
-                    grid-area: 1 / 1;
-                }
-
-                > svg {
-                    width: 100%;
-                    height: 100%;
-                    fill: none;
-                    stroke: currentColor;
-                    stroke-width: 1.5;
-                }
             }
         }
     }
 
-    > .steps > p {
-        @extend %style-button-small;
+    .compact > .button.text {
         color: $color-dark;
-        // Same as the buttons, so it sits at the same height
-        line-height: 34px;
+    }
+
+    .menu {
+        @include menu.panel;
+
+        inset: auto;
+        margin: 0;
+
+        .context-menu-item {
+            &.disable-active {
+                color: $color-gray-text;
+                cursor: default;
+            }
+
+            &.current {
+                color: $color-primary;
+            }
+
+            &:not(.disable-active):hover {
+                background: $color-primary;
+                color: $color-primary-contrast;
+            }
+
+            &:focus-visible {
+                outline: 2px solid currentColor;
+                outline-offset: -2px;
+            }
+
+            // The success icon is wider than the numbers
+            > .left {
+                display: flex;
+                justify-content: center;
+                width: 20px;
+            }
+        }
+    }
+
+    // An svg circle stays smooth at every zoom level, unlike a rounded border
+    .step-number {
+        flex-shrink: 0;
+        display: grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        font-size: 11px;
+        font-weight: $font-weight-semibold;
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+
+        > * {
+            grid-area: 1 / 1;
+        }
+
+        > svg {
+            width: 100%;
+            height: 100%;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 1.5;
+        }
     }
 
     > .bar {

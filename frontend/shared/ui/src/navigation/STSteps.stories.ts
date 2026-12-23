@@ -10,7 +10,7 @@ const meta = {
         layout: 'fullscreen',
         docs: {
             description: {
-                component: 'Toont bovenaan een reeks views hoe ver je bent, zoals bij het afrekenen in een webshop. Klik op een vorige stap om terug te gaan. Met `canContinue` kan je ook op de volgende stap klikken: voer dan dezelfde actie uit als de knop van de view. Als de titels niet passen, staat er "Stap 2 van 4". De ouder bepaalt de hoogte: de lijn staat bovenaan, de stappen onderaan.',
+                component: 'Toont bovenaan een reeks views hoe ver je bent, zoals bij het afrekenen in een webshop. Klik op een vorige stap om terug te gaan. Met `canContinue` kan je ook op de volgende stap klikken: voer dan dezelfde actie uit als de knop van de view. Als de titels niet passen, staat er "Stap 2 van 4". Een menu met alle stappen opent dan als je er met de muis over gaat of erop klikt. De ouder bepaalt de hoogte: de lijn staat bovenaan, de stappen onderaan.',
             },
         },
     },
@@ -34,7 +34,7 @@ export const LastStep: Story = { args: { current: 3 } };
 /** The next step can't be clicked, for example because the view is not complete yet. */
 export const CannotContinue: Story = { args: { canContinue: false } };
 
-/** Without enough room for all titles, only the number of the step is shown. */
+/** Without enough room for all titles, only the number of the step is shown. Hover or click it for a menu with all steps. */
 export const Compact: Story = {
     render: args => ({
         components: { STSteps },
