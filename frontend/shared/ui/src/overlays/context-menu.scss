@@ -10,11 +10,12 @@
     --color-current-background: #{$color-background};
     --color-current-background-shade: #{$color-background-shade};
     --color-current-background-shade-darker: #{$color-background-shade-darker};
+    @include raised-surface;
 
-    border: $border-width-thin solid $color-border;
+    @include menu-border;
     padding: 8px 15px 8px 15px;
 
-    @extend %style-overlay-shadow;
+    @extend %style-overlay-shadow-with-border;
     border-radius: $border-radius-modals;
     box-sizing: border-box;
     min-width: 230px;

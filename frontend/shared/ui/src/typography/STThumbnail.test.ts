@@ -168,6 +168,12 @@ test('inverts the lightness of the initials in dark mode', () => {
     container.style.setProperty('--is-dark-mode', '1');
 
     expect(getComputedStyle(thumbnail).backgroundColor).toBe('rgb(0, 73, 24)');
+
+    // On a raised surface, such as a menu, only the square becomes as much lighter as the surface
+    const { color } = getComputedStyle(thumbnail);
+    container.style.setProperty('--dark-raised-lightness', '10%');
+    expect(getComputedStyle(thumbnail).backgroundColor).toBe('rgb(0, 124, 41)');
+    expect(getComputedStyle(thumbnail).color).toBe(color);
 });
 
 test('uses the primary color for initials without a color, or with a color that is not a hex color', () => {

@@ -153,6 +153,10 @@ defineExpose({
         background: rgba(black, 0.25);
         touch-action: none;
         will-change: opacity;
+
+        @include when-dark {
+            background: rgba(black, 0.5);
+        }
     }
 
     > .surface {
@@ -172,6 +176,8 @@ defineExpose({
         border-radius: $border-radius-modals $border-radius-modals 0 0;
         box-shadow: 0 -10px 30px rgba(black, 0.12);
         will-change: transform;
+
+        @include raised-surface;
 
         // The sheet does not reach the top of the screen
         --st-safe-area-top: 0px;

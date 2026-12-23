@@ -1,4 +1,5 @@
 @use 'sass:color';
+@use 'sass:math';
 
 $input-height-original: 38px;
 $input-height: var(--input-height, $input-height-original);
@@ -420,6 +421,120 @@ $dark-theme-color-box-shadow: rgba(255, 255, 255, 0.05);
 
 $color-current-background: var(--color-current-background, #{$color-background});
 $color-current-background-shade: var(--color-current-background-shade, #{$color-background-shade});
+
+// Styles for dark mode only, whether it comes from the system or from the theme class on the body
+@mixin when-dark {
+    @media (prefers-color-scheme: dark) {
+        body:not(.light) & {
+            @content;
+        }
+    }
+
+    body.dark & {
+        @content;
+    }
+}
+
+// How much lighter than the page a raised surface is in dark mode, in percentage points of lightness
+$dark-theme-raised-lightness: 9%;
+
+@function raised($color) {
+    @return color.adjust($color, $lightness: $dark-theme-raised-lightness, $space: hsl);
+}
+
+// Makes a surface that lies over the page lighter than the page in dark mode. Everything that has to stand out from the
+// surface (fields, lines, pressed rows, gray text, colored squares) becomes lighter by the same amount, so it looks the
+// same as on the page. Light mode does not change. An element with the v-color directive on the surface still gets the
+// colors of the page, because the directive sets all dark colors again.
+@mixin raised-surface {
+    @include when-dark {
+        $raised: (
+            'background': $dark-theme-color-background,
+            'background-shade': $dark-theme-color-background-shade,
+            'background-shade-darker': $dark-theme-color-background-shade-darker,
+            'background-shade-darker-darker': $dark-theme-color-background-shade-darker-darker,
+            'background-shade-4': $dark-theme-color-background-shade-4,
+            'background-shade-5': $dark-theme-color-background-shade-5,
+            // A raised surface has one color, also when it uses the lighter background
+            'background-lighter': $dark-theme-color-background,
+            'background-lighter-shade': $dark-theme-color-background-shade,
+            'background-lighter-shade-darker': $dark-theme-color-background-shade-darker,
+            'gray-1': $dark-theme-color-gray-1,
+            'gray-2': $dark-theme-color-gray-2,
+            'gray-3': $dark-theme-color-gray-3,
+            'gray-4': $dark-theme-color-gray-4,
+            'gray-5': $dark-theme-color-gray-5,
+            'border-shade': $dark-theme-color-border-shade,
+            'border-shade-darker': $dark-theme-color-border-shade-darker,
+            'error-background': $dark-theme-color-error-background,
+            'error-border': $dark-theme-color-error-border,
+            'error-border-shade': $dark-theme-color-error-border-shade,
+            'success-background': $dark-theme-color-success-background,
+            'success-border': $dark-theme-color-success-border,
+            'warning-background': $dark-theme-color-warning-background,
+            'warning-border': $dark-theme-color-warning-border,
+            'secundary-background': $dark-theme-color-secundary-background,
+            'secundary-border': $dark-theme-color-secundary-border,
+            'tertiary-background': $dark-theme-color-tertiary-background,
+            'tertiary-border': $dark-theme-color-tertiary-border,
+            'payconiq-background': $dark-theme-color-payconiq-background,
+            'payconiq-border': $dark-theme-color-payconiq-border,
+            'discount-background': $dark-theme-color-discount-background,
+            'discount-border': $dark-theme-color-discount-border,
+        );
+        @each $name, $color in $raised {
+            --color-#{$name}: #{raised($color)};
+        }
+
+        $primary-offset: -8 - math.div($dark-theme-raised-lightness, 1%);
+        --color-primary-lighter: #{changeHueInvert(
+                $color-primary-lighter-original,
+                $color-primary-hue,
+                $primary-offset
+            )};
+        --color-primary-light: #{changeHueInvert(
+                $color-primary-light-original,
+                $color-primary-hue,
+                $primary-offset
+            )};
+        --color-primary-background: #{changeHueInvert(
+                $color-primary-background-original,
+                $color-primary-hue,
+                $primary-offset
+            )};
+        --color-primary-gray-light: #{changeHueInvert(
+                $color-primary-gray-light-original,
+                $color-primary-hue,
+                $primary-offset
+            )};
+
+        --color-input-background: #{$color-background-shade};
+        --color-current-background: #{$color-background};
+        --color-current-background-shade: #{$color-background-shade};
+        --color-current-background-shade-darker: #{$color-background-shade-darker};
+
+        $channel: color.channel(raised($dark-theme-color-background), 'red', $space: rgb);
+        --rgb-background: #{$channel};
+        --rgb-background-shade: #{color.channel(
+                raised($dark-theme-color-background-shade),
+                'red',
+                $space: rgb
+            )};
+        --rgb-current-background: #{$channel};
+
+        // For components that calculate a dark color themselves, such as STThumbnail
+        --dark-raised-lightness: #{$dark-theme-raised-lightness};
+    }
+}
+
+// The border of a menu, as thin as the screen can show: one pixel on a normal screen, half a pixel on a high-density screen
+@mixin menu-border {
+    border: $border-width solid $color-border;
+
+    @media (min-resolution: 2dppx) {
+        border-width: 0.5px;
+    }
+}
 
 @mixin dark-modus {
     color-scheme: dark;

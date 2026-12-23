@@ -80,6 +80,17 @@
     }
 }
 
+// For an overlay with a border: without the line around it in dark mode, which would double the border
+%style-overlay-shadow-with-border {
+    @extend %style-overlay-shadow;
+
+    @media (prefers-color-scheme: dark) {
+        box-shadow:
+            0px 10px 60px 0px $color-overlay-shadow,
+            0px 15px 30px 0px $color-overlay-shadow;
+    }
+}
+
 %style-nowrap {
     white-space: nowrap;
     overflow: hidden;
