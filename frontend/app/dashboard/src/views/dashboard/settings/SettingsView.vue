@@ -9,9 +9,9 @@
 
             <BillingWarningBox />
 
-            <StripeWarningBox />
+            <StripeWarningBox @open="$navigate(Routes.PaymentAccounts)" />
 
-            <MollieWarningBox @reconnect="$navigate(Routes.PaymentAccounts)" />
+            <MollieAccountWarningBox @open="$navigate(Routes.PaymentAccounts)" />
 
             <STList class="illustration-list">
                 <STListItem :selectable="true" class="left-center" @click="$navigate(Routes.General)">
@@ -323,7 +323,7 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import MollieWarningBox from '@stamhoofd/components/mollie/MollieWarningBox.vue';
+import MollieAccountWarningBox from '@stamhoofd/components/mollie/MollieAccountWarningBox.vue';
 import StripeWarningBox from '@stamhoofd/components/stripe/StripeWarningBox.vue';
 
 import type { AutoEncoderPatchType, ConvertArrayToPatchableArray, Decoder } from '@stamhoofd/common-encoding';
