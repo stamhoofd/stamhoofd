@@ -4,14 +4,14 @@
         provider="Stripe"
         :status="account.status ?? { type: 'success', text: $t('Actief') }"
         :title="account.name || $t('%e')"
-        :suffix="account.accountId"
+        :account-id="account.accountId"
         :tag="isOwnAccount ? { label: $t('Eigen beheer'), icon: 'key' } : undefined"
         :description="description"
         @menu="showMenu"
     >
         <STDefinitionList size="small">
             <STDefinitionListItem v-if="isOwnAccount" :label="$t('Account')">
-                {{ account.accountId }}
+                <Copyable>{{ account.accountId }}</Copyable>
             </STDefinitionListItem>
             <STDefinitionListItem v-if="isOwnAccount" :label="$t('Tarieven')">
                 {{ $t('Officiële tarieven van Stripe') }}
@@ -23,7 +23,10 @@
                 •••• {{ account.meta.bank_account_last4 }} {{ account.meta.bank_account_bank_name && `(${account.meta.bank_account_bank_name})` }}
             </STDefinitionListItem>
             <STDefinitionListItem v-for="(payout, index) of payouts" :key="payout.label" :label="payout.label">
-                {{ payout.text }}
+                <STSkeleton v-if="payout.text === null" class="payout-skeleton" />
+                <template v-else>
+                    {{ payout.text + ' ' }}
+                </template>
                 <STButton v-if="index === 0 && !isPhoneWidth && !isTouch" variant="icon" size="tiny" icon="info-circle" :label="$t('Meer info over uitbetalingen')" :href="$domains.getDocs(payoutDocs)" target="_blank" />
             </STDefinitionListItem>
         </STDefinitionList>
@@ -76,6 +79,7 @@ import logo from '@stamhoofd/assets/images/partners/icons/stripe-square.svg';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu';
 import { getPaymentMethodVisual } from '@stamhoofd/components/payments/paymentIcons';
+import Copyable from '@stamhoofd/components/typography/Copyable.vue';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import type { StripeAccount } from '@stamhoofd/structures';
 import { PaymentMethodHelper } from '@stamhoofd/structures';
@@ -83,6 +87,7 @@ import type { StripeBalanceResponse } from '@stamhoofd/structures/endpoints/Stri
 import type { StripeAccountIssue } from '@stamhoofd/structures/StripeAccount.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import { useCoarsePointer } from '@stamhoofd/ui/hooks/useCoarsePointer';
+import STSkeleton from '@stamhoofd/ui/feedback/STSkeleton.vue';
 import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
 import STCard from '@stamhoofd/ui/layout/STCard.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
@@ -175,10 +180,10 @@ const isRefusedMethodDocsVisible = computed(() => refusedPaymentMethods.value.le
 const buttonsGroup = computed(() => issueGroups.value.filter(g => g.type !== 'later').at(-1) ?? issueGroups.value[0]);
 
 function getCompleteText() {
-    if (!hasRefusedData.value || props.account.getBlockedText()) {
-        return $t('%Nk');
+    if (props.account.needsOnlyIdentityCheck && !props.account.getBlockedText()) {
+        return $t('Identiteitsbewijs opladen');
     }
-    return props.account.needsOnlyIdentityCheck ? $t('Identiteit bevestigen') : $t('Problemen oplossen');
+    return hasRefusedData.value && !props.account.getBlockedText() ? $t('Problemen oplossen') : $t('%Nk');
 }
 
 function getCompleteVariant(group: IssueGroup) {
@@ -210,47 +215,79 @@ const description = computed(() => {
 });
 
 /**
- * The next payout and the money that has to wait longer.
+ * The next payout and the money that has to wait longer. The text is null while it loads.
+ *
+ * Always the same rows, so nothing moves when the balance is loaded.
  */
-const payouts = computed(() => {
-    const list: { label: string; text: string }[] = [];
+const payouts = computed((): { label: string; text: string | null }[] => {
+    if (!props.account.meta.details_submitted) {
+        return [];
+    }
+    return [
+        { label: $t('%MA'), text: getNextPayoutText() },
+        { label: $t('In wacht'), text: getWaitingText() },
+    ];
+});
+
+/**
+ * Null when there is no next payout, or when it isn't known.
+ */
+const nextPayout = computed(() => {
+    const { account, balance } = props;
+    if (!balance || balance.nextPayoutAmount === null || !balance.nextPayoutDate) {
+        return null;
+    }
+    // A payout that is already on its way to the bank still arrives while new payouts are paused
+    if (!account.meta.payouts_enabled && balance.isNextPayoutEstimated) {
+        return null;
+    }
+    return { amount: balance.nextPayoutAmount, date: balance.nextPayoutDate, isEstimated: balance.isNextPayoutEstimated };
+});
+
+function getNextPayoutText() {
     const { account, balance } = props;
     if (balance === undefined) {
-        return list;
+        return null;
+    }
+    if (nextPayout.value) {
+        const { amount, date, isEstimated } = nextPayout.value;
+        const replacements = { price: Formatter.price(amount), date: Formatter.date(date) };
+        return isEstimated ? $t('{price} wordt uitbetaald rond {date}', replacements) : $t('{price} wordt uitbetaald op {date}', replacements);
     }
     if (balance === null) {
-        return [{ label: $t('In wacht'), text: $t('Het bedrag kon niet geladen worden') }];
+        return $t('Niet gekend');
+    }
+    if (account.meta.payouts_enabled) {
+        return $t('Geen uitbetaling gepland');
+    }
+    return account.meta.hadPayoutsEnabled ? $t('Gepauzeerd') : $t('Nog niet mogelijk');
+}
+
+function getWaitingText() {
+    const { account, balance } = props;
+    if (balance === undefined) {
+        return null;
+    }
+    if (balance === null) {
+        return $t('Het bedrag kon niet geladen worden');
     }
 
-    let waiting = balance.waitingAmount;
-    const isPaused = !account.meta.payouts_enabled;
-    // A payout that is already on its way to the bank still arrives while new payouts are paused
-    if (balance.nextPayoutAmount !== null && balance.nextPayoutDate && !(isPaused && balance.isNextPayoutEstimated)) {
-        const replacements = { price: Formatter.price(balance.nextPayoutAmount), date: Formatter.date(balance.nextPayoutDate) };
-        list.push({
-            label: $t('%MA'),
-            text: balance.isNextPayoutEstimated ? $t('{price} wordt uitbetaald rond {date}', replacements) : $t('{price} wordt uitbetaald op {date}', replacements),
-        });
-        waiting -= balance.nextPayoutAmount;
-    }
-
-    if (waiting > 0) {
-        const price = Formatter.price(waiting);
-        let text = list.length ? $t('{price} in wacht voor latere uitbetalingen', { price }) : $t('{price} in wacht voor uitbetaling', { price });
-        if (isPaused) {
-            text = account.hasUrgentIssues && !account.getBlockedText()
-                ? $t('{price} in wacht, wordt uitbetaald als de problemen opgelost zijn', { price })
-                : $t('{price} in wacht, uitbetalingen zijn gepauzeerd', { price });
-        }
-        list.push({ label: $t('In wacht'), text });
-    } else if (waiting < 0) {
+    const waiting = balance.waitingAmount - (nextPayout.value?.amount ?? 0);
+    if (waiting < 0) {
         // Refunds exceed the balance
-        list.push({ label: $t('In wacht'), text: $t('{price} tekort, bijvoorbeeld door terugbetalingen', { price: Formatter.price(-waiting) }) });
-    } else if (!list.length) {
-        list.push({ label: $t('In wacht'), text: $t('Geen geld in wacht voor uitbetaling') });
+        return $t('{price} tekort, bijvoorbeeld door terugbetalingen', { price: Formatter.price(-waiting) });
     }
-    return list;
-});
+    if (waiting === 0) {
+        return nextPayout.value ? $t('Geen ander geld in wacht') : $t('Geen geld in wacht voor uitbetaling');
+    }
+    const price = Formatter.price(waiting);
+    if (!account.meta.payouts_enabled) {
+        return account.hasUrgentIssues && !account.getBlockedText()
+            ? $t('{price} in wacht, wordt uitbetaald als de problemen opgelost zijn', { price })
+            : $t('{price} in wacht, uitbetalingen zijn gepauzeerd', { price });
+    }
+    return nextPayout.value ? $t('{price} in wacht voor latere uitbetalingen', { price }) : $t('{price} in wacht voor uitbetaling', { price });
+}
 
 function showMenu(event: MouseEvent) {
     const menu = new ContextMenu([
@@ -325,3 +362,11 @@ function showMenu(event: MouseEvent) {
     menu.show({ clickEvent: event }).catch(reportCaughtException('browser.navigation.context_menu'));
 }
 </script>
+
+<style lang="scss" scoped>
+.payout-skeleton {
+    --st-skeleton-width: 180px;
+    // Otherwise the row is higher than its text
+    vertical-align: middle;
+}
+</style>

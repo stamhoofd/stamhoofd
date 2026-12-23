@@ -4,7 +4,7 @@
         provider="Mollie"
         :status="{ type: status.type, text: status.text ?? (status.type === 'success' ? $t('Actief') : $t('Actie nodig')) }"
         :title="account?.name || $t('%1Ox')"
-        :suffix="account?.id"
+        :account-id="account?.id"
         :description="status.text"
         @menu="showMenu"
     >

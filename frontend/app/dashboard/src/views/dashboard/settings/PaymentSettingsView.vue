@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="saving" :disabled="!hasChanges" :loading-view="loadingStripeAccounts" :title="$t(`%40`)" @save="save">
+    <SaveView :loading="saving" :disabled="!hasChanges" :loading-view="loadingStripeAccounts || loadingMollieAccount" :title="$t(`%40`)" @save="save">
         <h1>
             {{ $t('%40') }}
         </h1>
@@ -32,40 +32,37 @@
             </template>
         </STMessageBox>
 
-        <template v-if="hasAccounts">
-            <STSeparator />
-            <STList>
-                <StripeAccountListItem
-                    v-for="account in stripeAccounts"
-                    :key="account.id"
-                    :account="account"
-                    :balance="stripeBalances.get(account.id)?.response"
-                    :disabled="creatingStripeAccount"
-                    :can-add-account="canCreateMultipleStripeAccounts"
-                    data-testid="stripe-account"
-                    @complete="openStripeForm(account.id)"
-                    @dashboard="openStripeDashboard(account.id)"
-                    @rename="renameStripeAccount(account)"
-                    @payment-methods="editStripePaymentMethods(account)"
-                    @duplicate="confirmDuplicateStripeAccount(account)"
-                    @delete="deleteStripeAccount(account)"
-                />
-                <MollieAccountListItem
-                    v-if="mollieOnboarding"
-                    v-model:selected-profile="selectedMollieProfile"
-                    :onboarding="mollieOnboarding"
-                    :account="mollieAccount"
-                    :profiles="mollieProfiles"
-                    :error-box="errors.errorBox"
-                    :loading="loadingMollie"
-                    data-testid="mollie-account"
-                    @dashboard="mollieDashboard"
-                    @reconnect="linkMollie(true)"
-                    @disconnect="disconnectMollie"
-                />
-                <PayconiqAccountListItem v-if="payconiqAccount" :account="payconiqAccount" data-testid="payconiq-account" @edit="editPayconiqAccount" @disconnect="deletePayconiqAccount" />
-            </STList>
-        </template>
+        <STList v-if="hasAccounts">
+            <StripeAccountListItem
+                v-for="account in stripeAccounts"
+                :key="account.id"
+                :account="account"
+                :balance="stripeBalances.get(account.id)?.response"
+                :disabled="creatingStripeAccount"
+                :can-add-account="canCreateMultipleStripeAccounts"
+                data-testid="stripe-account"
+                @complete="openStripeForm(account.id)"
+                @dashboard="openStripeDashboard(account.id)"
+                @rename="renameStripeAccount(account)"
+                @payment-methods="editStripePaymentMethods(account)"
+                @duplicate="confirmDuplicateStripeAccount(account)"
+                @delete="deleteStripeAccount(account)"
+            />
+            <MollieAccountListItem
+                v-if="mollieOnboarding"
+                v-model:selected-profile="selectedMollieProfile"
+                :onboarding="mollieOnboarding"
+                :account="mollieAccount"
+                :profiles="mollieProfiles"
+                :error-box="errors.errorBox"
+                :loading="loadingMollie"
+                data-testid="mollie-account"
+                @dashboard="mollieDashboard"
+                @reconnect="linkMollie(true)"
+                @disconnect="disconnectMollie"
+            />
+            <PayconiqAccountListItem v-if="payconiqAccount" :account="payconiqAccount" data-testid="payconiq-account" @edit="editPayconiqAccount" @disconnect="deletePayconiqAccount" />
+        </STList>
         <STMessageBox v-else-if="stripeAccountsLoaded">
             {{ $t('%1PK') }} <a class="inline-link" :href="$domains.getDocs('stripe')" target="_blank">{{ $t('%No') }}</a>
         </STMessageBox>
@@ -149,7 +146,6 @@ import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
-import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import bancontactPayLogo from '@stamhoofd/assets/images/partners/icons/bancontact-pay.svg';
 import mollieLogo from '@stamhoofd/assets/images/partners/icons/mollie-square.png';
 import stripeLogo from '@stamhoofd/assets/images/partners/icons/stripe-square.svg';
@@ -170,6 +166,8 @@ const loadingMollie = ref(false);
 const retryingStripeAccounts = ref(false);
 const mollieProfiles = ref<MollieProfile[]>([]);
 const mollieAccount = ref<MollieAccount | null>(null);
+/** Only the first time, because the name and profiles change the layout. */
+const loadingMollieAccount = ref(false);
 const organization = useRequiredOrganization();
 const patchOrganization = usePatchOrganization();
 const owner = useRequestOwner();
@@ -465,7 +463,10 @@ onMounted(() => {
         }
     } else {
         if (patchedOrganization.value.privateMeta && patchedOrganization.value.privateMeta.mollieOnboarding) {
-            updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+            loadingMollieAccount.value = true;
+            updateMollie().catch(reportCaughtException('browser.dashboard.payment_settings_view')).finally(() => {
+                loadingMollieAccount.value = false;
+            });
         }
     }
     doRefresh();
