@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
+import { Request } from '@stamhoofd/common-networking';
 import { ComponentWithProperties, useDismiss, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions';
@@ -81,6 +82,8 @@ async function checkout(item: DetailedPayableBalance) {
                             return item.organizationId !== platform.value.membershipOrganizationId;
                         },
                         saveHandler: async (navigate: NavigationActions, list: BalanceItemPaymentDetailed[]) => {
+                            await loadDefaultOrganization(checkout, item);
+
                             // First clear
                             for (const g of items) {
                                 checkout.removeBalanceItemByBalance(g);
@@ -94,12 +97,14 @@ async function checkout(item: DetailedPayableBalance) {
                             }
 
                             await navigate.pop({ force: true });
-                            await goToCheckout(checkout, item);
+                            await goToCheckout();
                         },
                     }),
                 ],
             });
         }
+
+        await loadDefaultOrganization(checkout, item);
 
         for (const g of items) {
             const open = g.priceOpen;
@@ -109,7 +114,11 @@ async function checkout(item: DetailedPayableBalance) {
             }
         }
 
-        await goToCheckout(checkout, item);
+        await goToCheckout();
+    } catch (e) {
+        if (!Request.isAbortError(e)) {
+            Toast.fromError(e).show();
+        }
     } finally {
         loadingCheckout = false;
     }
@@ -117,11 +126,14 @@ async function checkout(item: DetailedPayableBalance) {
 
 const loadOrganization = useLoadOrganization();
 
-async function goToCheckout(checkout: RegisterCheckout, item: DetailedPayableBalance) {
+async function loadDefaultOrganization(checkout: RegisterCheckout, item: DetailedPayableBalance) {
     if (!checkout.defaultOrganization || checkout.defaultOrganization?.id !== item.organization.id) {
         const org = await loadOrganization(item.organization.id);
         checkout.defaultOrganization = org;
     }
+}
+
+async function goToCheckout() {
     Toast.success($t('%10h')).setIcon('basket').show();
     await dismiss({ force: true });
     await GlobalEventBus.sendEvent('selectTabById', 'cart');

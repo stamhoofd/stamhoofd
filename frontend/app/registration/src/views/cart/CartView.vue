@@ -42,7 +42,6 @@
 </template>
 
 <script setup lang="ts">
-import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import BalanceItemCartItemRow from '@stamhoofd/components/members/components/group/BalanceItemCartItemRow.vue';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox';
 import PriceBreakdownBox from '@stamhoofd/components/views/PriceBreakdownBox.vue';
@@ -58,6 +57,7 @@ import { ComponentWithProperties, NavigationController } from '@stamhoofd/browse
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
+import { Request } from '@stamhoofd/common-networking';
 
 const memberManager = useMemberManager();
 const checkout = computed(() => memberManager.family.checkout);
@@ -70,7 +70,9 @@ const loading = ref(false);
 
 const showDiscountsSeparately = computed(() => checkout.value.showDiscountsSeparately);
 const visibleBalanceItems = computed(() => showDiscountsSeparately.value ? cart.value.balanceItems.filter(b => b.price >= 0) : cart.value.balanceItems);
-const loadingBalances = computed(() => checkout.value.balanceItems === null);
+const loadingBalancesFailed = ref(false);
+let loadingBalancesPromise: Promise<void> | null = null;
+const loadingBalances = computed(() => checkout.value.balanceItems === null && !loadingBalancesFailed.value);
 
 onMounted(() => {
     checkout.value.updatePrices();
@@ -83,9 +85,29 @@ onMounted(() => {
     }
 });
 onActivated(() => {
-    memberManager.updateBalances(checkout.value, { owner }).catch(reportCaughtException('browser.registration.cart_view'));
+    void updateBalances();
     checkout.value.updatePrices();
 });
+
+function updateBalances() {
+    loadingBalancesPromise ??= loadBalances().finally(() => {
+        loadingBalancesPromise = null;
+    });
+    return loadingBalancesPromise;
+}
+
+async function loadBalances() {
+    loadingBalancesFailed.value = false;
+
+    try {
+        await memberManager.updateBalances(checkout.value, { owner });
+    } catch (e) {
+        if (!Request.isAbortError(e)) {
+            loadingBalancesFailed.value = true;
+        }
+        errors.handle({ error: e });
+    }
+}
 
 async function goToCheckout() {
     if (loading.value) {
@@ -96,6 +118,15 @@ async function goToCheckout() {
     errors.errorBox = null;
 
     try {
+        if (loadingBalancesPromise || loadingBalancesFailed.value || checkout.value.balanceItems === null) {
+            // Wait for the outstanding balance, or try again when loading it failed earlier
+            await updateBalances();
+
+            if (loadingBalancesFailed.value || checkout.value.balanceItems === null) {
+                return;
+            }
+        }
+
         await startCheckout({
             admin: false,
             checkout: checkout.value,

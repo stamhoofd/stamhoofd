@@ -17,6 +17,7 @@
         "@stamhoofd/frontend-storage": "workspace:*",
         "@stamhoofd/common-encoding": "workspace:*",
         "@stamhoofd/common-errors": "workspace:*",
+        "@stamhoofd/common-networking": "workspace:*",
         "@stamhoofd/browser-navigation": "workspace:*",
         "@stamhoofd/assets": "workspace:*",
         "@stamhoofd/components": "workspace:*",
@@ -33,6 +34,8 @@
     },
     "devDependencies": {
         "eslint-plugin-stamhoofd": "workspace:*",
-        "vite": "8.4.4"
+        "vite": "8.4.4",
+        "vitest": "4.1.12",
+        "vitest-browser-vue": "2.1.0"
     }
 }
