@@ -58,6 +58,7 @@ export class WorkerMetrics {
     private static readonly workers = new Set<WorkerMetrics>();
     private static metrics?: ReturnType<typeof instruments>;
     protected readonly attributes: { worker: Job; queue?: string };
+    // oxlint-disable-next-line no-unused-private-class-members -- Read on other instances in the static metrics callback.
     private running = 0;
 
     /**

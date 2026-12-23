@@ -101,6 +101,7 @@ export class OldGroupPrices extends AutoEncoder {
      */
     @field({ decoder: IntegerDecoder })
     @field({ ...upgradePriceFrom2To4DecimalPlaces })
+    // oxlint-disable-next-line no-unused-private-class-members -- Kept for decoding old versions through @field.
     private price = 0;
 
     /**
@@ -108,6 +109,7 @@ export class OldGroupPrices extends AutoEncoder {
      */
     @field({ decoder: IntegerDecoder, nullable: true })
     @field({ ...upgradePriceFrom2To4DecimalPlaces, nullable: true })
+    // oxlint-disable-next-line no-unused-private-class-members -- Kept for decoding old versions through @field.
     private reducedPrice: number | null = null;
 
     /**
@@ -116,6 +118,7 @@ export class OldGroupPrices extends AutoEncoder {
      */
     @field({ decoder: IntegerDecoder, nullable: true, version: 22 })
     @field({ ...upgradePriceFrom2To4DecimalPlaces, nullable: true })
+    // oxlint-disable-next-line no-unused-private-class-members -- Kept for decoding old versions through @field.
     private familyPrice: number | null = null;
 
     /**
@@ -124,5 +127,6 @@ export class OldGroupPrices extends AutoEncoder {
      */
     @field({ decoder: IntegerDecoder, nullable: true, version: 22 })
     @field({ ...upgradePriceFrom2To4DecimalPlaces, nullable: true })
+    // oxlint-disable-next-line no-unused-private-class-members -- Kept for decoding old versions through @field.
     private extraFamilyPrice: number | null = null;
 }
