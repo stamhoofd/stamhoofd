@@ -362,6 +362,7 @@ test.describe('Payment accounts', () => {
         await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
         await expect(page.getByTestId('add-company')).toBeDisabled();
         await page.locator('[data-testid="close-button"]:visible').last().click();
+        await page.waitForTimeout(500);
         await expect(page.getByTestId('stripe-steps')).toBeVisible();
         save();
 
@@ -525,7 +526,23 @@ test.describe('Payment accounts', () => {
                 await expect(page.getByTestId('bank-account-holder')).toHaveValue('Alex Demo');
             });
 
-            await page.getByPlaceholder('BE71 6316 1793 1960').fill('BE62 5100 0754 7061');
+            await test.step('the account holder follows a corrected company name', async () => {
+                await page.getByTestId('bank-account-holder').fill('Ruimtereis');
+                await page.getByPlaceholder('BE71 6316 1793 1960').fill('BE62 5100 0754 7061');
+                await page.getByTestId('steps-compact').click();
+                await page.getByTestId('steps-menu').getByRole('button', { name: 'Gegevens' }).click();
+                await page.getByTestId('stripe-company').getByRole('button', { name: 'Facturatiegegevens bewerken' }).click();
+                await page.getByPlaceholder('bv. Ruimtereis').fill('Maanreis');
+                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await expect(page.getByTestId('stripe-company')).toContainText('Maanreis');
+                for (const title of ['Wat is je website?', 'Welke betaalmethodes wil je aanbieden?', 'Wat organiseer of verkoop je?', 'Wie ben je?', 'Waar wil je het geld ontvangen?']) {
+                    await goNext(page, title);
+                }
+                await expect(page.getByPlaceholder('BE71 6316 1793 1960')).toHaveValue('BE62 5100 0754 7061');
+                await expect(page.getByTestId('bank-account-holder')).toHaveValue('Maanreis');
+                await page.getByTestId('bank-account-holder').fill('Alex Demo');
+            });
+
             const popupPromise = page.waitForEvent('popup');
             await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).dblclick();
             await (await popupPromise).waitForURL('https://connect.stripe.com/setup/test');
@@ -614,6 +631,14 @@ test.describe('Payment accounts', () => {
             await test.step('payment methods', async () => {
                 await openMenuItem(page, 'Betaalmethodes wijzigen');
                 await page.getByRole('checkbox', { name: 'iDEAL' }).click();
+                // Closing it while saving would hide the error
+                await page.route('**/stripe/accounts/*', async (route) => {
+                    await page.locator('[data-testid="close-button"]:visible').last().click();
+                    await page.waitForTimeout(500);
+                    await route.fulfill({ status: 500, body: '' });
+                }, { times: 1 });
+                await page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Betaalmethodes wijzigen' }) }).getByRole('button', { name: 'Opslaan' }).click();
+                await expect(page.locator('.error-box')).toBeVisible();
                 await page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Betaalmethodes wijzigen' }) }).getByRole('button', { name: 'Opslaan' }).click();
                 await expect(page.getByRole('heading', { name: 'Betaalmethodes wijzigen' })).toHaveCount(0);
                 expect(stripeMocker.updatedAccounts).toEqual([{ capabilities: { ideal_payments: { requested: false } } }]);
@@ -679,7 +704,7 @@ test.describe('Payment accounts', () => {
         });
     });
 
-    test('Data for Stripe that is too old is removed when the dashboard opens', async ({ page }) => {
+    test('Data for Stripe that can not be used anymore is removed when the dashboard opens', async ({ page }) => {
         await page.addInitScript(() => window.localStorage.setItem('stripe-draft', '{}'));
         const dashboard = new DashboardPage(page);
         await login(page, Permissions.create({ level: PermissionLevel.Full }));

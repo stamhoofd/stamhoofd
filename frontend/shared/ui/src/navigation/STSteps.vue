@@ -128,9 +128,12 @@ function show() {
     panel.style.top = bottom + 'px';
 }
 
+/** A mouse already opened the menu by hovering the button. Not every browser tells in a click that it is from a mouse. */
+let isHovered = false;
+
 function onClick(event: MouseEvent) {
-    // A mouse already opened the menu by hovering the button
-    if (open.value && (event as PointerEvent).pointerType !== 'mouse') {
+    // A click with the keyboard has no detail
+    if (open.value && (!isHovered || event.detail === 0)) {
         menu.value?.hidePopover();
     } else {
         show();
@@ -140,12 +143,14 @@ function onClick(event: MouseEvent) {
 function onPointerEnter(event: PointerEvent) {
     // A touch opens the menu with its click
     if (event.pointerType === 'mouse') {
+        isHovered = true;
         show();
     }
 }
 
 function onPointerLeave(event: PointerEvent) {
     if (event.pointerType === 'mouse') {
+        isHovered = false;
         clearTimeout(closeTimer);
         closeTimer = setTimeout(() => menu.value?.hidePopover(), closeDelay);
     }

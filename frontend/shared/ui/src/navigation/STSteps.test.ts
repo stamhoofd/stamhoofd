@@ -2,7 +2,7 @@ import '@stamhoofd/scss/base/reset.scss';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h } from 'vue';
+import { h, nextTick } from 'vue';
 import STSteps from './STSteps.vue';
 
 const titles = ['Gegevens', 'Website', 'Betaalmethodes', 'Rekening'];
@@ -66,6 +66,15 @@ test('a click keeps the menu open that the mouse already opened', async () => {
     await expect.element(menu).toBeVisible();
     await screen.getByTestId('steps-compact').click();
     await expect.element(menu).toBeVisible();
+
+    // Older browsers don't send a pointer event
+    const button = screen.getByTestId('steps-compact').element() as HTMLElement;
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await nextTick();
+    await expect.element(menu).toBeVisible();
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(menu).not.toBeVisible();
 });
 
 test('only shows the number of the step in a browser without popovers', async () => {

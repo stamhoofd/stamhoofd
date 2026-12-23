@@ -106,7 +106,7 @@ function getBankAccount(): StripeBankAccount {
     return StripeBankAccount.create({ iban: iban.value ?? '', holderName: holderName.value.trim() });
 }
 
-/** Keeps what was typed while going back and forth between the steps, also when it is not complete yet. */
+/** Keeps the account and its holder while going back and forth between the steps. IBANInput only passes on a valid IBAN. */
 function getBankAccountForDraft(): StripeBankAccount | null {
     const bankAccount = getBankAccount();
     if (selectedIban.value || bankAccount.holderName !== props.company.name) {
