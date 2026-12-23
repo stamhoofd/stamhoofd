@@ -14,6 +14,21 @@ type Body = undefined;
 type Query = undefined;
 type ResponseBody = StripeAccountStruct;
 
+/**
+ * Stripe is asked for an account at most once per interval. Webhooks keep the account up to date in between.
+ */
+const refreshInterval = 15 * 60 * 1000;
+
+/**
+ * After an administrator was sent to Stripe, every refresh asks Stripe: the account is changing and the
+ * administrator expects to see the result when coming back.
+ */
+const sentToStripeWindow = 60 * 60 * 1000;
+
+function isOlderThan(date: Date | null, duration: number) {
+    return date === null || date.getTime() <= Date.now() - duration;
+}
+
 export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     protected doesMatch(request: Request): [true, Params] | [false] {
         if (request.method !== 'POST') {
@@ -46,17 +61,22 @@ export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
             throw Context.auth.notFoundOrNoAccess($t('%FC'));
         }
 
-        // Get account
-        const stripe = StripeHelper.getInstance();
-        const account = await stripe.accounts.retrieve(model.accountId);
+        const isChangingAtStripe = !isOlderThan(model.sentToStripeAt, sentToStripeWindow);
 
-        await AuditLogService.setContext(
-            { userId: null, source: AuditLogSource.System },
-            async () => {
-                model.setMetaFromStripeAccount(account);
-                await model.save();
-            },
-        );
+        if (isChangingAtStripe || isOlderThan(model.refreshedAt, refreshInterval)) {
+            const stripe = StripeHelper.getInstance();
+            const account = await stripe.accounts.retrieve(model.accountId);
+
+            await AuditLogService.setContext(
+                { userId: null, source: AuditLogSource.System },
+                async () => {
+                    model.setMetaFromStripeAccount(account);
+                    model.refreshedAt = new Date();
+                    await model.save();
+                },
+            );
+        }
+
         return new Response(model.getStructure({ includeBlob: Context.auth.isStamhoofdStaff() }));
     }
 }
