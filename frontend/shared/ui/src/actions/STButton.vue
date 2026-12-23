@@ -26,9 +26,13 @@
 </template>
 
 <script setup lang="ts">
+import type { AnchorHTMLAttributes } from 'vue';
 import { computed } from 'vue';
 import STSpinner from '../feedback/STSpinner.vue';
 import STIcon from '../typography/STIcon.vue';
+
+/** Attributes of the rendered link. They are passed on to the element, so they are not props. */
+type LinkAttributes = Pick<AnchorHTMLAttributes, 'target' | 'rel'>;
 
 const props = withDefaults(defineProps<{
     /**
@@ -38,10 +42,11 @@ const props = withDefaults(defineProps<{
      */
     variant?: 'primary' | 'secondary' | 'destructive' | 'outline' | 'text' | 'icon';
     /**
-     * Text and icon buttons have a small size. Outline buttons are 28 px (small), 36 px (medium) or 40 px (large),
+     * Text and icon buttons have a small size. Primary and destructive buttons have a small size of 28 px. Outline buttons are 28 px (small), 36 px (medium) or 40 px (large),
      * to match the height of the filter pills next to them. Only outline buttons have a large size.
+     * Only icon buttons have a tiny size: a 16 px icon inside a line of small text.
      */
-    size?: 'small' | 'medium' | 'large';
+    size?: 'tiny' | 'small' | 'medium' | 'large';
     /** `full` stretches primary, secondary and destructive buttons to the width of their parent. */
     width?: 'auto' | 'full';
     /** Icon name from the Stamhoofd icon set, shown before the text. */
@@ -62,7 +67,7 @@ const props = withDefaults(defineProps<{
      * Assumes the plain icon button, whose size is the size of its icon.
      */
     touchArea?: { top?: number; right?: number; bottom?: number; left?: number };
-}>(), {
+} & /* @vue-ignore */ LinkAttributes>(), {
     variant: 'secondary',
     size: 'medium',
     width: 'auto',
@@ -97,6 +102,7 @@ const classes = computed(() => [
     ...variantClasses[props.variant],
     props.variant === 'icon' ? props.icon : undefined,
     {
+        tiny: props.size === 'tiny',
         small: props.size === 'small',
         full: props.width === 'full',
         disabled: props.disabled && props.href !== undefined,
@@ -105,7 +111,7 @@ const classes = computed(() => [
 
 // The icon sizes that icons.scss gives a span.icon inside these buttons
 const iconSize = computed(() => {
-    if ((props.variant === 'text' || props.variant === 'outline') && props.size === 'small') {
+    if (props.size === 'small' && props.variant !== 'secondary' && props.variant !== 'icon') {
         return 'small';
     }
     if (props.variant === 'destructive') {
@@ -130,7 +136,7 @@ const touchAreaStyle = computed(() => {
         return undefined;
     }
     // The size of the icon, from icons.scss
-    const size = props.size === 'small' ? 20 : 24;
+    const size = { tiny: 16, small: 20, medium: 24, large: 24 }[props.size];
     const [top, bottom] = grow(size, props.touchArea.top, props.touchArea.bottom);
     const [left, right] = grow(size, props.touchArea.left, props.touchArea.right);
     return {
@@ -177,23 +183,39 @@ function onClick(event: MouseEvent) {
     &[data-size='small'] {
         height: 28px;
         padding: 0 10px;
-
-        // Overrides the 20 px icon of .button.secundary
-        > .icon:first-child {
-            width: 16px;
-            height: 16px;
-            margin-right: 6px;
-            margin-left: -2px;
-            font-size: 16px;
-
-            &::before {
-                font-size: 16px;
-            }
-        }
     }
 
     &[data-size='large'] {
         height: 40px;
+    }
+}
+
+// As high as a small outline button
+.button.st-button.primary[data-size='small'],
+.button.st-button.destructive[data-size='small'] {
+    height: 28px;
+    padding: 0 12px;
+}
+
+// Centers the 16 px icon on a line of small text
+.button.st-button.icon[data-size='tiny'] {
+    vertical-align: -3px;
+}
+
+// Overrides the larger icon and margins of the medium buttons
+.button.st-button.overlay[data-size='small'],
+.button.st-button.primary[data-size='small'],
+.button.st-button.destructive[data-size='small'] {
+    > .icon:first-child {
+        width: 16px;
+        height: 16px;
+        margin-right: 6px;
+        margin-left: -2px;
+        font-size: 16px;
+
+        &::before {
+            font-size: 16px;
+        }
     }
 }
 

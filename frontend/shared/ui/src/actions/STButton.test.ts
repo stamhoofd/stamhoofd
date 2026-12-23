@@ -251,3 +251,19 @@ test('keeps the loading spinner centered on the icon with an uneven touch area',
         expect([spinner.left + spinner.width / 2 - area.left, spinner.top + spinner.height / 2 - area.top]).toEqual([20, 19]);
     });
 });
+
+test.each(['primary', 'destructive'] as const)('renders a small %s button as high as a small outline button, with a small icon', (variant) => {
+    const { container } = render(STButton, { props: { variant, size: 'small', icon: 'external' }, slots: { default: () => 'Oplossen' } });
+
+    expect(container.querySelector('.st-button')!.getBoundingClientRect().height).toBe(28);
+    expect(container.querySelector('.icon')!.getBoundingClientRect().width).toBe(16);
+});
+
+test('a tiny icon button fits a line of small text', () => {
+    const { container } = render(() => ['Uitbetaling', h(STButton, { variant: 'icon', size: 'tiny', icon: 'info-circle', label: 'Meer info', href: '#docs', target: '_blank' })]
+        .map((_, index, content) => h('p', { style: 'font-size: 13px; line-height: 20px; margin: 0' }, content.slice(0, index + 1))));
+    const [text, withButton] = [...container.querySelectorAll('p')].map(p => p.getBoundingClientRect().height);
+
+    expect(withButton).toBe(text);
+    expect(container.querySelector('a')!.target).toBe('_blank');
+});

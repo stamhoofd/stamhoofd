@@ -3,6 +3,7 @@ import 'virtual:vite-svg-2-webfont.css';
 import { expect, test } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
+import { h } from 'vue';
 import { paymentLogo, welpen } from '../../tests/sampleImages.ts';
 import STThumbnail from './STThumbnail.vue';
 
@@ -428,4 +429,13 @@ test.each([
     } finally {
         await page.viewport(414, 896);
     }
+});
+
+test('shows a small icon of the gray variant in the dark color', () => {
+    const { container } = render(() => [undefined, 'gray' as const].map(variant => h(STThumbnail, { icon: 'card', variant, size: 'medium' })));
+    container.style.setProperty('--color-dark', 'rgb(1, 2, 3)');
+    const [standard, gray] = [...container.querySelectorAll('.icon')].map(icon => getComputedStyle(icon).color);
+
+    expect(gray).toBe('rgb(1, 2, 3)');
+    expect(standard).not.toBe(gray);
 });

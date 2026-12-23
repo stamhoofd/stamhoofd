@@ -1,9 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import { ref } from 'vue';
 import STSkeleton from '../feedback/STSkeleton.vue';
+import STDropdown from '../inputs/STDropdown.vue';
+import STListItemTitle from '../layout/STListItemTitle.vue';
 import STCopyable from './STCopyable.vue';
 import STDefinitionList from './STDefinitionList.vue';
 import STDefinitionListItem from './STDefinitionListItem.vue';
 import STPrice from './STPrice.vue';
+import STSecondaryText from './STSecondaryText.vue';
 
 const components = { STDefinitionList, STDefinitionListItem, STCopyable, STPrice, STSkeleton };
 
@@ -114,5 +118,31 @@ export const Leeg: Story = {
     render: () => ({
         components,
         template: '<div><p class="style-description">Een lijst zonder rijen neemt geen ruimte in:</p><STDefinitionList /><p class="style-description">Einde.</p></div>',
+    }),
+};
+
+/** Voor enkele korte waarden onder de titel van een rij in een STList. Een keuzelijst staat gecentreerd naast haar naam. */
+export const Klein: Story = {
+    render: () => ({
+        components: { ...components, STDropdown, STListItemTitle, STSecondaryText },
+        setup: () => ({
+            value: ref('main'),
+            options: [
+                { value: 'main', label: 'Demovereniging', description: 'www.demovereniging.be', icon: 'success', iconVariant: 'success' },
+                { value: 'webshop', label: 'Webshop', description: 'webshop.demovereniging.be', icon: 'clock' },
+            ],
+        }),
+        template: `
+            <div>
+                <STListItemTitle title="Demovereniging" suffix="org_demo" bold />
+                <STSecondaryText label="Vervolledig je gegevens om uitbetalingen te ontvangen." />
+                <STDefinitionList size="small">
+                    <STDefinitionListItem label="Rekening" value="•••• 1234 (Demobank)" />
+                    <STDefinitionListItem label="Uitbetaling" value="€ 1.234,50 wordt uitbetaald rond 28 december" />
+                    <STDefinitionListItem label="Profiel">
+                        <STDropdown v-model="value" size="small" label="Profiel" :options="options" />
+                    </STDefinitionListItem>
+                </STDefinitionList>
+            </div>`,
     }),
 };

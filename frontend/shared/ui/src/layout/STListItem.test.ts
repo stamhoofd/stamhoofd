@@ -81,8 +81,36 @@ test('places the items of the right slot side by side with rightLayout stack, li
 });
 
 test('keeps classes of the view next to the classes of the props', () => {
-    const { container } = render(() => h(STListItem, { class: 'right-stack theme-error', leftAlign: 'center' }, { default: () => 'Welpen' }));
+    const { container } = render(() => h(STListItem, { class: 'right-stack theme-error', leftAlign: 'center', rightAlign: 'top' }, { default: () => 'Welpen' }));
     const row = container.querySelector('.st-list-item')!;
 
-    expect([...row.classList]).toEqual(expect.arrayContaining(['left-center', 'right-stack', 'theme-error']));
+    expect([...row.classList]).toEqual(expect.arrayContaining(['left-center', 'right-stack', 'right-top', 'theme-error']));
+});
+
+test('smartphoneLeft inline places the thumbnail before the title on a phone, with the details below both', () => {
+    // The browser tests run at 414 px, the width of a phone
+    const { container } = render(() => h(STListItem, { smartphoneLeft: 'inline' }, {
+        left: () => h('div', { style: 'width: 36px; height: 36px' }),
+        default: () => [h('h3', { style: 'margin-top: 0' }, 'Demovereniging'), h('p', { style: 'margin: 0' }, 'Rekening')],
+    }));
+    const left = container.querySelector('.left')!.getBoundingClientRect();
+    const title = document.createRange();
+    title.selectNodeContents(container.querySelector('h3')!);
+    const text = title.getBoundingClientRect();
+    const details = container.querySelector('p')!.getBoundingClientRect();
+
+    expect(text.left).toBe(left.right + 12);
+    expect(text.top + text.height / 2).toBeCloseTo(left.top + left.height / 2, 0);
+    expect(details.left).toBe(left.left);
+    expect(details.top).toBeGreaterThan(left.bottom);
+});
+
+test('places the parts of the footer 10 px apart, unless a part has its own spacing', () => {
+    const { container } = render(() => h(STListItem, null, {
+        default: () => 'Welpen',
+        footer: () => [h('div', 'Melding'), h('div', 'Knoppen'), h('div', { class: 'spaced' }, 'Meer'), h('style', 'div { margin: 0 } .footer > .spaced { margin-top: 15px }')],
+    }));
+    const margins = [...container.querySelectorAll('.footer > div')].map(part => getComputedStyle(part).marginTop);
+
+    expect(margins).toEqual(['0px', '10px', '15px']);
 });

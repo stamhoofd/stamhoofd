@@ -24,3 +24,20 @@ defineSlots<{
     default?(): any;
 }>();
 </script>
+
+<style lang="scss" scoped>
+dd {
+    margin: 0;
+}
+
+// An input, such as a small STDropdown, is higher than the text of the label
+dt:has(+ dd .input),
+dd:has(.input) {
+    align-self: center;
+}
+
+// The input keeps its own width
+dd:has(.input) {
+    display: flex;
+}
+</style>

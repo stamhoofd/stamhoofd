@@ -64,9 +64,16 @@
             min-height: 42px;
         }
 
+        &.with-image {
+            padding-top: 6px;
+            padding-bottom: 6px;
+        }
+
         .description {
             @extend %style-context-menu-item-description;
             padding-top: 6px;
+            // Opacity instead of a color, so it stays readable on the background of a hovered item
+            opacity: 0.75;
         }
 
         > .left {

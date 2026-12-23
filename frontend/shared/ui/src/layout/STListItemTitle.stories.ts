@@ -160,3 +160,23 @@ export const CompleteList: Story = {
             </STList>`,
     }),
 };
+
+/** For a list inside a row, such as in a small STCard. The left slot holds a thumbnail when there is no room for the left slot of the row. */
+export const SmallWithThumbnail: Story = {
+    args: {
+        title: 'Bancontact',
+        size: 'small',
+        level: 4,
+    },
+    render: args => ({
+        components: { STList, STListItem, STListItemTitle, STSecondaryText, STThumbnail },
+        setup: () => ({ args }),
+        template: `
+            <STList><STListItem>
+                <STListItemTitle v-bind="args">
+                    <template #left><STThumbnail icon="card" variant="gray" /></template>
+                </STListItemTitle>
+                <STSecondaryText label="Stripe kijkt je gegevens na" />
+            </STListItem></STList>`,
+    }),
+};

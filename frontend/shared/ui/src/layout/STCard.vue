@@ -1,9 +1,22 @@
 <template>
+    <div v-if="title && titlePosition === 'above'" class="st-card-with-title">
+        <h4>
+            {{ title }}
+        </h4>
+        <STCard v-bind="{ ...$attrs, ...props, title: '' }" @click="emit('click', $event)">
+            <template v-for="(_, name) of $slots" :key="name" #[name]>
+                <slot :name="name as 'default'" />
+            </template>
+        </STCard>
+    </div>
     <component
+        v-bind="$attrs"
         :is="selectable ? 'button' : 'div'"
+        v-else
         class="st-card"
         :class="{ selectable, disabled }"
         :data-align="align === 'center' ? 'center' : undefined"
+        :data-size="size"
         :type="selectable ? 'button' : undefined"
         :disabled="selectable && disabled ? true : undefined"
         @click="emit('click', $event)"
@@ -42,10 +55,16 @@ import { useTemplateRef } from 'vue';
 import STIcon from '../typography/STIcon.vue';
 import { provideCard } from './useCard.ts';
 
-withDefaults(
+defineOptions({
+    inheritAttrs: false,
+});
+
+const props = withDefaults(
     defineProps<{
         /** Translated title in the header of the card. */
         title?: string;
+        /** Above places the title as a small label above the border instead of in the header, such as for a card with only a list. */
+        titlePosition?: 'inside' | 'above';
         /** Translated text below the title. Only shown in a card with a header: a title, a right slot or `selectable`. */
         description?: string;
         /** The whole card is one button and shows an arrow. Do not put other buttons or inputs in a selectable card. */
@@ -54,13 +73,17 @@ withDefaults(
         disabled?: boolean;
         /** Alignment of the text in the card: center for a card with a single number or statement. */
         align?: 'left' | 'center';
+        /** Small has less padding, also around the rows of a list in the card, for a card inside a list row. */
+        size?: 'small' | 'medium';
     }>(),
     {
         title: '',
+        titlePosition: 'inside',
         description: '',
         selectable: false,
         disabled: false,
         align: 'left',
+        size: 'medium',
     },
 );
 
@@ -90,6 +113,19 @@ provideCard({
 <style lang="scss">
 @use "@stamhoofd/scss/base/variables.scss" as *;
 @use "@stamhoofd/scss/base/text-styles.scss" as *;
+
+.st-card-with-title {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+
+    > h4 {
+        @extend %style-label;
+        margin: 0;
+        padding: 10px 0 0;
+        font-size: 13px;
+    }
+}
 
 .st-card {
     display: flex;
@@ -186,6 +222,7 @@ provideCard({
         // margin, and moves closer to the top and bottom border of the card
         --st-horizontal-padding: 20px;
         --st-card-list-margin-top: -10px;
+        --st-card-list-padding: 15px;
 
         > p {
             @extend %style-description;
@@ -211,6 +248,15 @@ provideCard({
     .st-card-header + .st-card-body {
         padding-top: 10px;
         --st-card-list-margin-top: 0px;
+    }
+
+    &[data-size='small'] {
+        padding: 12px 15px;
+
+        > .st-card-main > .st-card-body {
+            --st-horizontal-padding: 15px;
+            --st-card-list-padding: 10px;
+        }
     }
 
     &[data-align='center'] > .st-card-main {

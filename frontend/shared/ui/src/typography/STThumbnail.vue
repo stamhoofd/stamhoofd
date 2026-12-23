@@ -53,7 +53,7 @@ const props = defineProps<{
     initials?: string;
     /** Hex color (#rrggbb) of the resource, such as the color of an organization. The square behind the initials or icon gets its hue. Omit to use the primary color. */
     color?: string | null;
-    /** Icon from the Stamhoofd icon set, shown when there is no image and no initials. Gray without background at small and medium; on a colored square at large. */
+    /** Icon from the Stamhoofd icon set, shown when there is no image and no initials. Without background at small and medium, light gray or dark with the gray variant; on a colored square at large. */
     icon?: string;
     /** Size of the icon at large size: medium (20 px, the default, like IconContainer) or large (24 px, like the legacy payment method icons). Both are smaller on narrow screens, like the legacy avatars. */
     iconSize?: 'medium' | 'large';
@@ -318,6 +318,10 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
 
     &[data-size='small'] > .fallback-icon {
         --st-icon-size: 14px;
+    }
+
+    &[data-variant='gray'] > .fallback-icon {
+        color: var(--st-thumbnail-foreground);
     }
 
     // The sizes and the visual correction (1.5 px to the right) of the icons in the legacy avatars

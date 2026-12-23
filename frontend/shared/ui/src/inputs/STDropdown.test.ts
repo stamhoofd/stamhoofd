@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
 import STListItem from '../layout/STListItem.vue';
@@ -70,4 +71,68 @@ test('fits the right slot of a list row with a title and description without mak
     const withDropdown = screen.getByTestId('with').element().getBoundingClientRect().height;
     const without = screen.getByTestId('without').element().getBoundingClientRect().height;
     expect(withDropdown).toBe(without);
+});
+
+const options = [
+    { value: 'main', label: 'Demovereniging', description: 'www.demovereniging.be', icon: 'success' },
+    { value: 'webshop', label: 'Webshop', description: 'webshop.demovereniging.be', icon: 'clock' },
+];
+
+function renderOptions(props: Record<string, unknown> = {}) {
+    const value = ref('main');
+    const screen = render(() => h(STDropdown, {
+        'label': 'Profiel',
+        options,
+        ...props,
+        'modelValue': value.value,
+        'onUpdate:modelValue': (newValue: string) => {
+            value.value = newValue;
+        },
+    }));
+    return { screen, value, trigger: screen.getByRole('button', { name: 'Profiel: Demovereniging' }) };
+}
+
+test('options open in a menu with their description, and choosing one closes it', async () => {
+    const { screen, value, trigger } = renderOptions();
+    expect(trigger.element().getAttribute('aria-expanded')).toBe('false');
+    await trigger.click();
+
+    const menu = page.getByRole('dialog', { name: 'Profiel' });
+    await expect.element(menu.getByText('www.demovereniging.be')).toBeVisible();
+    await menu.getByText('Webshop').first().click();
+
+    expect(value.value).toBe('webshop');
+    await expect.element(menu).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', { name: 'Profiel: Webshop' })).toHaveFocus();
+});
+
+test('options can be chosen with the keyboard, and Escape keeps the value', async () => {
+    const { value, trigger } = renderOptions();
+    (trigger.element() as HTMLElement).focus();
+    await userEvent.keyboard('{Enter}');
+    const menu = page.getByRole('dialog', { name: 'Profiel' });
+    await expect.element(menu).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect.element(menu).not.toBeInTheDocument();
+    expect(value.value).toBe('main');
+
+    await userEvent.keyboard('{Enter}');
+    await expect.element(menu).toBeVisible();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    await expect.poll(() => value.value).toBe('webshop');
+});
+
+test('a disabled dropdown with options does not open', () => {
+    const { trigger } = renderOptions({ disabled: true });
+    (trigger.element() as HTMLButtonElement).click();
+    expect(document.querySelector('dialog')).toBeNull();
+});
+
+test('shows the placeholder until one of the options is chosen', async () => {
+    const { screen, value } = renderOptions({ placeholder: 'Kies een profiel' });
+    expect(screen.container.textContent).not.toContain('Kies een profiel');
+
+    value.value = 'unknown';
+    const trigger = screen.getByRole('button', { name: 'Profiel: Kies een profiel' });
+    await expect.element(trigger).toHaveTextContent('Kies een profiel');
 });

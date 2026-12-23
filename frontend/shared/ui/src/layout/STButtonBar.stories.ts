@@ -22,9 +22,10 @@ const meta = {
             },
         },
     },
-    args: { align: 'left' },
+    args: { align: 'left', size: 'medium' },
     argTypes: {
         align: { control: 'inline-radio', options: ['left', 'right'] },
+        size: { control: 'inline-radio', options: ['small', 'medium'] },
     },
 } satisfies Meta<typeof STButtonBar>;
 
@@ -112,4 +113,18 @@ export const BelowList: Story = {
 export const WrapsOnPhone: Story = {
     ...ThreeButtons,
     globals: { viewport: { value: 'phone', isRotated: false } },
+};
+
+/** Small buttons inside a list row, such as below a small STCard. */
+export const Small: Story = {
+    args: { size: 'small' },
+    render: args => ({
+        components: { STButtonBar, STButton },
+        setup: () => ({ args }),
+        template: `
+            <STButtonBar v-bind="args">
+                <STButton variant="primary" size="small" icon="external">Vervolledig gegevens</STButton>
+                <STButton variant="outline" size="small" icon="book">Meer info</STButton>
+            </STButtonBar>`,
+    }),
 };
