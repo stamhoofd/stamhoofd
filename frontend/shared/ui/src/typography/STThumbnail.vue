@@ -26,7 +26,7 @@
             <span v-if="count !== undefined && count !== null" class="count">
                 <STCountBadge :count="count" size="small" />
             </span>
-            <span v-else-if="badgeIcons.length" class="badge" :data-circle="badgeSize === 'medium' && !badgeOutlined ? '' : undefined">
+            <span v-else-if="badgeIcons.length" class="badge" :data-size="badgeSize ?? 'small'" :data-outlined="badgeOutlined ? '' : undefined">
                 <STIcon
                     v-for="(badgeIcon, index) of badgeIcons"
                     :key="index"
@@ -432,7 +432,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
             display: block;
         }
 
-        &[data-circle] {
+        &[data-size='medium']:not([data-outlined]) {
             border-radius: 40px;
             background: $color-background;
         }
