@@ -1426,7 +1426,8 @@ export class OrdersStore {
             for (const id of ids) {
                 missing.push(id);
             }
-        } else if (lookupIds && lookupIds.size <= maxIdsToSortWithoutIndexValues) {
+        } else if (lookupIds && (lookupIds.size <= maxIdsToSortWithoutIndexValues || lookupIds.size * 2 < await requestResult<number>(orders.count()))) {
+            // Like ticket refreshes, avoid a full read when fewer than half the orders can match.
             await Promise.all([...lookupIds].map(async (id) => {
                 const details = await requestResult<FilterDetails | undefined>(settings.get([WebshopSettingsKeys.OrderFilterDetails, id]));
                 if (details) {

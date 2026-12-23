@@ -248,6 +248,45 @@ it.each(['legacy', 'partial', 'current'])('applies the status filter before reco
     expect(decodedIds()).toEqual(cache === 'current' ? [] : [completed.id]);
 });
 
+it.each([
+    { total: 200, directSizes: [100], batchSizes: [101, 200] },
+    { total: 10_000, directSizes: [100, 101], batchSizes: [5_000, 10_000] },
+])('limits detail reads for sparse candidates and batches large selections of $total orders', { timeout: 60_000 }, async ({ total, directSizes, batchSizes }) => {
+    const { store, order, decodedIds } = useCollapsedOrdersTest();
+    const rows = Array.from({ length: total }, (_, i) => order(i + 1, OrderStatus.Created));
+    const sizes = [...directSizes, ...batchSizes];
+    for (const number of sizes) {
+        rows[number - 1].data.discountCodes = [DiscountCode.create({ code: 'winter' })];
+    }
+    await store.putAll(rows);
+    const key = WebshopSettingsKeys.OrderFilterDetails;
+    const all = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+    const get = vi.spyOn(IDBObjectStore.prototype, 'get');
+    onTestFinished(() => {
+        all.mockRestore();
+        get.mockRestore();
+    });
+
+    for (const size of sizes) {
+        all.mockClear();
+        get.mockClear();
+        const filter = { number: { $lte: size }, discountCodes: { code: { $in: ['winter'] } } };
+        const matches = await store.getCandidateIds(filter, { allowGroupFilters: true });
+        expect(matches.ids).toEqual(new Set(sizes.filter(number => number <= size).map(String)));
+        expect(decodedIds()).toEqual([]);
+        const direct = get.mock.calls.filter(([value]) => Array.isArray(value) && value[0] === key);
+        const batches = all.mock.calls.flatMap(([range], i) => {
+            if (range instanceof IDBKeyRange && range.lower?.[0] === key) {
+                return [all.mock.results[i].value.result.length];
+            }
+            return [];
+        });
+        expect({ size, direct: direct.length, batches }).toEqual(directSizes.includes(size)
+            ? { size, direct: size, batches: [] }
+            : { size, direct: 0, batches: [rows.length] });
+    }
+});
+
 it('keeps alternatives together when recovering legacy discount details', async () => {
     const { manager, store, order, decodedIds } = useCollapsedOrdersTest();
     const discounted = order(1, OrderStatus.Prepared);
