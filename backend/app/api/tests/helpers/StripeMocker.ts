@@ -36,6 +36,17 @@ export class StripeMocker {
     /** Refuses a new account when it returns an error, in the format of Stripe. */
     refuseAccount: (data: Record<string, any>) => Record<string, unknown> | undefined = () =>
         undefined;
+    /** What we sent to Stripe for every person of an account, also when Stripe refused it. */
+    createdPersons: Record<string, any>[] = [];
+    /** Refuses a person when it returns an error, in the format of Stripe. */
+    refusePerson: (data: Record<string, any>) => Record<string, unknown> | undefined = () =>
+        undefined;
+    /** What we sent to Stripe for every change of an existing account. */
+    updatedAccounts: Record<string, any>[] = [];
+    /** Every name we sent to Stripe, also when Stripe refused it. */
+    sentDisplayNames: string[] = [];
+    /** Stripe refuses to rename an account that was just created. */
+    refuseDisplayName = false;
     #forceFailure = false;
 
     // Lookups by id, so a mocker with thousands of objects (load tests) stays fast
@@ -56,6 +67,11 @@ export class StripeMocker {
         this.balances.clear();
         this.createdAccounts = [];
         this.refuseAccount = () => undefined;
+        this.createdPersons = [];
+        this.refusePerson = () => undefined;
+        this.updatedAccounts = [];
+        this.sentDisplayNames = [];
+        this.refuseDisplayName = false;
         this.#forceFailure = false;
     }
 
@@ -144,6 +160,16 @@ export class StripeMocker {
                     return [200, { ...defaultBlobData, id, ...this.accountChanges.get(id) }];
                 }
 
+                if (resource === 'accounts' && uri.endsWith('/persons')) {
+                    const data = this.decodeBody(body) as Record<string, any>;
+                    this.createdPersons.push(data);
+                    const error = this.refusePerson(data);
+                    if (error) {
+                        return [400, { error: { type: 'invalid_request_error', ...error } }];
+                    }
+                    return [200, { object: 'person', id: this.createId('person') }];
+                }
+
                 const accountId = uri.match(/\/v1\/accounts\/(\w+)$/)?.[1];
                 if (accountId) {
                     return this.#updateAccount(accountId, body);
@@ -160,6 +186,24 @@ export class StripeMocker {
                 }
 
                 return [500];
+            });
+
+        nock('https://api.stripe.com')
+            .persist()
+            .post(/^\/v2\/core\/accounts\/\w+$/)
+            .delay(latencyMs)
+            .reply((uri, body) => {
+                const { display_name } = body as { display_name: string };
+                this.sentDisplayNames.push(display_name);
+                if (this.refuseDisplayName) {
+                    return [404, { error: { code: 'not_found' } }];
+                }
+                const id = uri.split('/').at(-1)!;
+                this.accountChanges.set(id, {
+                    ...this.accountChanges.get(id),
+                    settings: { dashboard: { display_name } },
+                });
+                return [200, { object: 'v2.core.account', id, display_name }];
             });
 
         nock('https://api.stripe.com')
@@ -426,9 +470,11 @@ export class StripeMocker {
      * Stripe only lists the capabilities that are requested. It activates new ones later.
      */
     #updateAccount(id: string, body: string) {
-        const { capabilities = {} } = this.decodeBody(body) as {
+        const data = this.decodeBody(body) as {
             capabilities?: Record<string, { requested: boolean }>;
         };
+        this.updatedAccounts.push(data);
+        const { capabilities = {} } = data;
         const account = { ...defaultBlobData, id, ...this.accountChanges.get(id) };
         const updated: Record<string, string> = { ...account.capabilities };
         for (const [capability, { requested }] of Object.entries(capabilities)) {

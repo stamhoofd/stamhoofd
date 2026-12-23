@@ -4,12 +4,18 @@ import { OrganizationFactory, StripeAccount, UserFactory } from '@stamhoofd/mode
 import {
     Address,
     Company,
+    PaymentMethod,
     PermissionRole,
     PermissionRoleDetailed,
     Permissions,
 } from '@stamhoofd/structures';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
-import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import {
+    ConnectStripeBody,
+    StripeBankAccount,
+    StripePerson,
+} from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { MerchantCategory } from '@stamhoofd/structures/MerchantCategory.js';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { Country } from '@stamhoofd/types/Country';
@@ -65,6 +71,7 @@ describe('Endpoint.ConnectStripe', () => {
         organization: Organization,
         companyId: string,
         permissions = Permissions.create({ level: PermissionLevel.Full }),
+        data: Partial<ConnectStripeBody> = {},
     ) {
         const user = await new UserFactory({
             organization,
@@ -75,7 +82,7 @@ describe('Endpoint.ConnectStripe', () => {
             'POST',
             '/stripe/connect',
             organization.getApiHost(),
-            ConnectStripeBody.create({ companyId, website }),
+            ConnectStripeBody.create({ companyId, website, ...data }),
         );
         request.headers.authorization = 'Bearer ' + token.accessToken;
         return (await testServer.test(endpoint, request)).body;
@@ -398,4 +405,167 @@ describe('Endpoint.ConnectStripe', () => {
             expect(stripeMocker.createdAccounts).toHaveLength(isAllowed ? 1 : 0);
         },
     );
+
+    describe('Data of the activity, the bank account and the persons', () => {
+        const association = {
+            companyNumber: '0411.905.847',
+            legalForm: CompanyLegalForm.Association,
+        };
+        const representative = StripePerson.create({
+            firstName: 'Alex',
+            lastName: 'Demo',
+            birthDay: new Date('1990-02-28T12:00:00Z'),
+            email: 'alex@example.com',
+            phone: '+32 470 12 34 56',
+            address: Address.create({
+                street: 'Demostraat',
+                number: '12',
+                postalCode: '9000',
+                city: 'Gent',
+                country: Country.Belgium,
+            }),
+            title: 'Voorzitter',
+            isRepresentative: true,
+        });
+        const director = StripePerson.create({
+            firstName: 'Sam',
+            lastName: 'Demo',
+            title: 'Penningmeester',
+        });
+
+        async function connectWith(
+            companyData: Partial<Company>,
+            data: Partial<ConnectStripeBody>,
+        ) {
+            const company = createCompany(companyData);
+            const organization = await setup(company);
+            return await connect(organization, company.id, undefined, data);
+        }
+
+        test('The activity, bank account and payment methods are filled in', async () => {
+            await connectWith(association, {
+                category: MerchantCategory.Association,
+                productDescription: 'Kampen en weekends',
+                paymentMethods: [PaymentMethod.Bancontact],
+                bankAccount: StripeBankAccount.create({
+                    iban: 'be62 5100 0754 7061',
+                    holderName: 'Ruimtereis vzw',
+                }),
+                persons: [representative],
+            });
+
+            const [data] = stripeMocker.createdAccounts;
+            expect(data.business_profile).toMatchObject({
+                url: website,
+                product_description: 'Kampen en weekends',
+            });
+            expect(String(data.business_profile.mcc)).toBe(MerchantCategory.Association);
+            expect(Object.keys(data.capabilities).sort()).toEqual([
+                'bancontact_payments',
+                'card_payments',
+                'transfers',
+            ]);
+            expect(data.external_account).toMatchObject({
+                object: 'bank_account',
+                country: 'BE',
+                currency: 'eur',
+                account_number: 'BE62510007547061',
+                account_holder_name: 'Ruimtereis vzw',
+                account_holder_type: 'company',
+            });
+            expect(data.company.phone).toBe('+32470123456');
+        });
+
+        test('All directors of an association are added', async () => {
+            await connectWith(association, { persons: [representative, director] });
+
+            expect(stripeMocker.createdPersons).toEqual([
+                {
+                    first_name: 'Alex',
+                    last_name: 'Demo',
+                    email: 'alex@example.com',
+                    phone: '+32470123456',
+                    dob: { day: 28, month: 2, year: 1990 },
+                    address: {
+                        line1: 'Demostraat 12',
+                        postal_code: 9000,
+                        city: 'Gent',
+                        country: 'BE',
+                    },
+                    relationship: expect.objectContaining({
+                        representative: true,
+                        director: true,
+                        title: 'Voorzitter',
+                    }),
+                },
+                {
+                    first_name: 'Sam',
+                    last_name: 'Demo',
+                    relationship: expect.objectContaining({
+                        representative: false,
+                        director: true,
+                        title: 'Penningmeester',
+                    }),
+                },
+            ]);
+            expect(stripeMocker.updatedAccounts).toHaveLength(1);
+            expect(stripeMocker.updatedAccounts[0].company.directors_provided).toBe(true);
+        });
+
+        test('The owners of a company are added too', async () => {
+            const owner = StripePerson.create({
+                firstName: 'Kim',
+                lastName: 'Demo',
+                isOwner: true,
+            });
+            await connectWith(
+                { ...association, legalForm: CompanyLegalForm.PrivateLimitedCompany },
+                { persons: [representative, owner] },
+            );
+
+            expect(stripeMocker.createdPersons.map((p) => p.relationship)).toEqual([
+                { representative: true, director: true, owner: false, title: 'Voorzitter' },
+                { representative: false, director: false, owner: true },
+            ]);
+            expect(stripeMocker.updatedAccounts[0].company).toEqual({
+                directors_provided: true,
+                owners_provided: true,
+            });
+        });
+
+        test('The person of a sole proprietorship is the account itself', async () => {
+            await connectWith(
+                { ...association, legalForm: CompanyLegalForm.SoleProprietorship },
+                { persons: [representative] },
+            );
+
+            const [data] = stripeMocker.createdAccounts;
+            expect(data.individual).toMatchObject({ first_name: 'Alex', last_name: 'Demo' });
+            expect(stripeMocker.createdPersons).toHaveLength(0);
+        });
+
+        test('Only the refused data of a person is left out', async () => {
+            stripeMocker.refusePerson = (data) =>
+                data.phone ? { param: 'phone', message: 'Invalid phone' } : undefined;
+
+            await connectWith(association, { persons: [representative, director] });
+
+            expect(stripeMocker.createdPersons).toHaveLength(3);
+            expect(stripeMocker.createdPersons[1]).toMatchObject({ first_name: 'Alex' });
+            expect(stripeMocker.createdPersons[1].phone).toBeUndefined();
+            expect(stripeMocker.updatedAccounts).toHaveLength(1);
+        });
+
+        test('Stripe asks for the directors again when it refused one', async () => {
+            stripeMocker.refusePerson = (data) =>
+                data.first_name === 'Alex' ? { message: 'Not possible' } : undefined;
+
+            const account = await connectWith(association, { persons: [representative, director] });
+
+            expect(stripeMocker.createdPersons.at(-1)!.first_name).toBe('Sam');
+            // We can't say that all directors are filled in
+            expect(stripeMocker.updatedAccounts).toHaveLength(0);
+            expect(await StripeAccount.getByID(account.id)).toBeDefined();
+        });
+    });
 });
