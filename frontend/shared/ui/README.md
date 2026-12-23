@@ -84,7 +84,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STDefinition.vue`                | `h3.style-definition-label` + `p.style-definition-text`: a value with its name above it, in an `STListItem`                                  |
 | `typography/STDefinitionList.vue`            | `dl.details-grid`: names on the left, values on the right; `size="small"` below the title of a list row                                      |
 | `typography/STDefinitionListItem.vue`        | `dt` + `dd` in a `details-grid`: one row of an `STDefinitionList`                                                                            |
-| `typography/STThumbnail.vue`                 | New: image, initials or icon of a value; `large` replaces `OrganizationAvatar`, `MemberIcon`, `IconContainer`; a group has `GroupThumbnail`  |
+| `typography/STThumbnail.vue`                 | New: image, initials or icon of a value; `large` replaces `MemberIcon`, `IconContainer`; `thumbnails/` in `@stamhoofd/components` uses it    |
 | `typography/STCountBadge.vue`                | `style-bubble`: a count on a colored background; `small` in the corner of an `STThumbnail` (`count`)                                         |
 | `typography/STThumbnailStack.vue`            | New: the thumbnails of several values, slightly overlapping                                                                                  |
 | `typography/STIllustration.vue`              | `<img>` in an `illustration-list` and `<img class="style-illustration-img">`: a 32 px illustration before the text of a list row             |

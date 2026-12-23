@@ -19,7 +19,7 @@ export function getGroupInitials(group: Group, name?: string): ThumbnailInitials
     return withLetters(name === undefined ? group.settings.getShortCode(2) : Formatter.firstLetters(name, 2), ColorHelper.getColorForId(group.id));
 }
 
-/** Same letters and color as OrganizationAvatar: the first letters of three words of the name, and the color of the organization. Null when the name has no letters. */
+/** The first letters of three words of the name, and the color of the organization. Null when the name has no letters. */
 export function getOrganizationInitials(organization: BaseOrganization): ThumbnailInitials | null {
     return withLetters(Formatter.firstLetters(organization.name, 3), organization.meta.color);
 }

@@ -7,7 +7,7 @@ import { Formatter, Sorter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, onActivated, onMounted, ref, unref } from 'vue';
 import { useContextOptions } from '#context/hooks/useContextOptions.ts';
-import PlatformAvatar from '../../context/PlatformAvatar.vue';
+import PlatformThumbnail from '../../thumbnails/PlatformThumbnail.vue';
 import { ErrorBox } from '../../errors/ErrorBox';
 import { useErrors } from '../../errors/useErrors';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
@@ -87,7 +87,7 @@ export function useDashboardQuickActions(): QuickActions {
             const registrationActions = unref(registrationQuickActions.actions);
             if (registrationActions.length > 0) {
                 arr.push({
-                    leftComponent: PlatformAvatar,
+                    leftComponent: PlatformThumbnail,
                     title: $t('%6U'),
                     description: registrationActions.length === 1
                         ? $t('%6V')

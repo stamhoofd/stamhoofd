@@ -73,8 +73,8 @@
 
                 <STListItem v-if="isAdmin" class="left-center">
                     <template #left>
-                        <OrganizationAvatar v-if="!isPlatform" :organization="organization" />
-                        <PlatformAvatar v-else />
+                        <OrganizationThumbnail v-if="!isPlatform" :organization="organization" />
+                        <PlatformThumbnail v-else />
                     </template>
                     <h2 class="style-title-list">
                         {{ $t('%ZwX') }}
@@ -137,8 +137,8 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { NavigationActions } from '../types/NavigationActions';
 import { usePlatformFamilyManager } from './PlatformFamilyManager';
 
-import OrganizationAvatar from '#context/OrganizationAvatar.vue';
-import PlatformAvatar from '#context/PlatformAvatar.vue';
+import OrganizationThumbnail from '#thumbnails/OrganizationThumbnail.vue';
+import PlatformThumbnail from '#thumbnails/PlatformThumbnail.vue';
 import IconContainer from '#icons/IconContainer.vue';
 import CategorizedView from '#layout/categorized-view/CategorizedView.vue';
 import SaveView from '#navigation/SaveView.vue';

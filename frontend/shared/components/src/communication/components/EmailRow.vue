@@ -1,10 +1,10 @@
 <template>
     <STListItem v-color="!organization ? (email.organization?.meta.color) : null" class="right-stack" :selectable="true">
         <template v-if="!organization && email.organization" #left>
-            <OrganizationAvatar :organization="email.organization" />
+            <OrganizationThumbnail :organization="email.organization" />
         </template>
         <template v-else-if="!organization && !email.organizationId" #left>
-            <PlatformOrganizationAvatar />
+            <PlatformThumbnail as-organization />
         </template>
 
         <p v-if="status" :class="'style-title-prefix-list flex ' + (status.theme ?? '')">
@@ -46,8 +46,8 @@ import { EmailStatus } from '@stamhoofd/structures';
 import { computed } from 'vue';
 import { useEmailStatus } from '../hooks/useEmailStatus';
 import { useUpdateEmail } from '../hooks/useUpdateEmail';
-import OrganizationAvatar from '../../context/OrganizationAvatar.vue';
-import PlatformOrganizationAvatar from '../../context/PlatformOrganizationAvatar.vue';
+import OrganizationThumbnail from '../../thumbnails/OrganizationThumbnail.vue';
+import PlatformThumbnail from '../../thumbnails/PlatformThumbnail.vue';
 
 const props = defineProps<{
     email: EmailPreview;

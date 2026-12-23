@@ -8,11 +8,15 @@
         :data-fit="fit"
         :data-icon-size="iconSize"
         :data-radius="radius"
+        :data-initials-size="initialsSize"
         :data-colored="hueAndSaturation ? '' : undefined"
         :data-stacked="stack ? '' : undefined"
         :style="colorStyle"
     >
-        <img v-if="kind === 'image'" class="image" :src="src" :srcset="srcset" alt="" @error="failed = true">
+        <picture v-if="kind === 'image'" class="picture">
+            <source v-if="srcDark" :srcset="srcDark" media="(prefers-color-scheme: dark)">
+            <img class="image" :src="src" :srcset="srcset" alt="" @error="failed = true">
+        </picture>
         <!-- Decorative like an image: the letters are generated content, so they are not part of the text of a name or pill beside them -->
         <span v-else-if="kind === 'initials'" class="initials" aria-hidden="true" :data-initials="visibleInitials" :data-length="visibleInitials.length" />
         <STIcon v-else class="fallback-icon" :name="icon!" />
@@ -49,8 +53,12 @@ const props = defineProps<{
     src?: string;
     /** Sources for other pixel densities, in the format of the srcset attribute of img. */
     srcset?: string;
+    /** URL of the image in dark mode, such as a light logo for a dark background. */
+    srcDark?: string;
     /** One to three letters, shown on a colored square when there is no image (or it fails to load). Small and medium show the first two letters, so a group has the same letters at every size. */
     initials?: string;
+    /** Size of the initials at large size: medium (at most 14 px for one or two letters, the default) or small (two letters are as small as three, like the initials of an organization). */
+    initialsSize?: 'small' | 'medium';
     /** Hex color (#rrggbb) of the resource, such as the color of an organization. The square behind the initials or icon gets its hue. Omit to use the primary color. */
     color?: string | null;
     /** Icon from the Stamhoofd icon set, shown when there is no image and no initials. Without background at small and medium, light gray or dark with the gray variant; on a colored square at large. */
@@ -81,7 +89,7 @@ const stack = useThumbnailStack();
 const resolvedSize = computed(() => stack?.size.value ?? props.size ?? 'medium');
 
 const failed = ref(false);
-watch([() => props.src, () => props.srcset], () => {
+watch([() => props.src, () => props.srcset, () => props.srcDark], () => {
     failed.value = false;
 });
 
@@ -244,7 +252,12 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         --st-thumbnail-foreground: #{$color-dark};
     }
 
-    > .image {
+    > .picture {
+        display: contents;
+        border-radius: inherit;
+    }
+
+    > .picture > .image {
         display: block;
         // Also inside a legacy illustration-list, which adds a margin to every image
         margin: 0;
@@ -268,11 +281,11 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         box-shadow: var(--st-thumbnail-shadow, none);
     }
 
-    &[data-fit='full'] > .image {
+    &[data-fit='full'] > .picture > .image {
         object-fit: contain;
     }
 
-    &[data-fit='contain'] > .image {
+    &[data-fit='contain'] > .picture > .image {
         width: calc(var(--st-thumbnail-size) * 2 / 3);
         height: calc(var(--st-thumbnail-size) * 2 / 3);
         border-radius: 0;
@@ -280,7 +293,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     }
 
     // 24 px like the logos in the legacy avatars, also when --block-width makes the square smaller, but never larger than the square
-    &[data-fit='contain'][data-size='large'] > .image {
+    &[data-fit='contain'][data-size='large'] > .picture > .image {
         width: min(24px, var(--st-thumbnail-size));
         height: min(24px, var(--st-thumbnail-size));
     }
@@ -310,7 +323,6 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         letter-spacing: -0.2px;
     }
 
-    // Same font size as OrganizationAvatar for three letters
     &[data-size='large'] > .initials {
         font-size: min(calc(var(--st-thumbnail-size) * 0.4), 14px);
         // Centered in a line of the full height, like the legacy avatars, so the letters land on the same pixels at an odd size
@@ -323,6 +335,17 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         &[data-length='3'] {
             font-size: calc(var(--st-thumbnail-size) * 0.32);
             letter-spacing: -0.5px;
+        }
+    }
+
+    // Same font sizes as an organization with three letters, and slightly larger for one letter
+    &[data-size='large'][data-initials-size='small'] > .initials {
+        &[data-length='1'] {
+            font-size: calc(var(--st-thumbnail-size) * 0.4);
+        }
+
+        &[data-length='2'] {
+            font-size: calc(var(--st-thumbnail-size) * 0.32);
         }
     }
 

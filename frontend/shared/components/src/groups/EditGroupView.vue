@@ -100,7 +100,7 @@
                 <STList>
                     <STListItem v-if="externalOrganization" :selectable="isNew" @click="isNew ? chooseOrganizer($t('%a7t')) : undefined">
                         <template #left>
-                            <OrganizationAvatar :organization="externalOrganization" />
+                            <OrganizationThumbnail :organization="externalOrganization" />
                         </template>
 
                         <h3 class="style-title-list">
@@ -759,7 +759,7 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import { useGroupViewLoaders } from './groupViewLoaders';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';
-import OrganizationAvatar from '#context/OrganizationAvatar.vue';
+import OrganizationThumbnail from '#thumbnails/OrganizationThumbnail.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useValidation } from '#errors/useValidation.ts';
 import { useRegisterItemFilterBuilders } from '#filters/filterBuilders.ts';
