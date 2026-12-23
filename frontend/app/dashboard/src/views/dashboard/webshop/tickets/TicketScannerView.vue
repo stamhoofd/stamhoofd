@@ -140,6 +140,8 @@ const updateCurrentDateInterval = ref<number | null>(null);
 const disableWebVideo = ref(false);
 
 let nativeListener: PluginListenerHandle | null = null;
+// A permission prompt can outlive the view or an intervening camera switch.
+let cameraRequest = 0;
 
 const { isSyncing: isLoading, hasNeverSynced, isCatchingUp, mightMissTickets, progressPercentage } = useTicketSync(() => props.webshopManager);
 
@@ -218,8 +220,11 @@ function switchCamera() {
 
 function toggleFlash() {
     if (AppManager.shared.QRScanner) {
+        const request = cameraRequest;
         AppManager.shared.QRScanner.toggleTorch().then((torch) => {
-            console.log(torch);
+            if (request !== cameraRequest) {
+                return;
+            }
             isFlashOn.value = torch.status;
         }).catch(console.error);
         return;
@@ -403,6 +408,7 @@ async function setStream(constraints: MediaStreamConstraints, force = false) {
         clearInterval(pollInterval.value);
         pollInterval.value = null;
     }
+    const request = ++cameraRequest;
     const video = videoRef.value;
     // iOS fix
     video.setAttribute('autoplay', '');
@@ -417,6 +423,12 @@ async function setStream(constraints: MediaStreamConstraints, force = false) {
         // Not adding `{ audio: true }` since we only want video now
         const mediaStream = await navigator.mediaDevices
             .getUserMedia(constraints);
+        if (request !== cameraRequest || videoRef.value !== video) {
+            for (const track of mediaStream.getTracks()) {
+                track.stop();
+            }
+            return;
+        }
         stream.value = mediaStream;
         video.srcObject = mediaStream;
     }
@@ -424,7 +436,11 @@ async function setStream(constraints: MediaStreamConstraints, force = false) {
     pollInterval.value = window.setInterval(() => pollImage(), 300);
 
     // Only request camera's after we got permission
-    cameras.value = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    if (request !== cameraRequest) {
+        return;
+    }
+    cameras.value = devices.filter(d => d.kind === 'videoinput');
     console.log("Camera's", cameras.value);
 
     try {
@@ -639,12 +655,13 @@ async function startScanning() {
     }
 
     if (AppManager.shared.QRScanner) {
-        // Make document transparent
-
-        // Start (if still needed)
+        const request = ++cameraRequest;
         try {
             await AppManager.shared.QRScanner.startScanning();
         } catch (e: any) {
+            if (request !== cameraRequest) {
+                return;
+            }
             if (e.message && typeof e.message === 'string' && e.message.includes('Permission')) {
                 new Toast($t('%a1Y'), 'error red').show();
                 return;
@@ -655,6 +672,9 @@ async function startScanning() {
 
         // Delay (wait for transition)
         await sleep(300);
+        if (request !== cameraRequest || !rootRef.value) {
+            return;
+        }
 
         // Use native QRScanner
         disableWebVideo.value = true;
@@ -667,14 +687,23 @@ async function startScanning() {
         document.body.style.overflow = 'hidden';
 
         if (!nativeListener) {
-            nativeListener = await AppManager.shared.QRScanner.addListener('scannedQRCode', (result: { value: string }) => {
-                validateQR(result.value);
+            const listener = await AppManager.shared.QRScanner.addListener('scannedQRCode', (result: { value: string }) => {
+                if (request === cameraRequest) {
+                    validateQR(result.value);
+                }
             });
+            if (request !== cameraRequest) {
+                await listener.remove();
+                return;
+            }
+            nativeListener = listener;
         }
 
         try {
             const torch = await AppManager.shared.QRScanner.getTorch();
-            console.log(torch);
+            if (request !== cameraRequest) {
+                return;
+            }
             isFlashOn.value = torch.status;
             hasFlash.value = true;
         } catch (e) {
@@ -714,6 +743,7 @@ async function startScanning() {
 }
 
 function stopTimers() {
+    cameraRequest++;
     if (pollInterval.value) {
         clearInterval(pollInterval.value);
         pollInterval.value = null;

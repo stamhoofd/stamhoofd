@@ -345,7 +345,18 @@ export class WebshopTicketsRepo {
     }
 
     async streamAll(callback: (ticket: TicketPrivate) => void, signal?: AbortSignal): Promise<void> {
-        await this.store.streamAll(callback, signal);
+        signal?.throwIfAborted();
+        const transaction = await this.ticketReadTransaction();
+        // Statistics and graphs must see the same local scans as the order list.
+        // Read pending patches once, in the same snapshot as the ticket cursor.
+        const pending = new Map<string, AutoEncoderPatchType<TicketPrivate>>();
+        await this.patchesStore.streamAll((patch) => {
+            pending.set(patch.secret!, patch);
+        }, signal, transaction);
+        await this.store.streamAll((ticket) => {
+            const patch = pending.get(ticket.secret);
+            callback(patch && patch.id === ticket.id ? ticket.patch(patch) : ticket);
+        }, signal, transaction);
     }
 
     getScanConflict(secret: string, signal: AbortSignal) {
@@ -449,7 +460,7 @@ function readTicketCursor(request: IDBRequest<IDBCursorWithValue | null>, visit:
                     visit(cursor);
                     cursor.continue();
                 } else if (shared) {
-                    // The caller still needs this transaction to read the matching patches.
+                    // The caller still needs this transaction to read the other store.
                     transaction.removeEventListener('abort', aborted);
                     resolve();
                 }
@@ -490,12 +501,10 @@ export class WebshopTicketsStore {
         return undefined;
     }
 
-    async streamAll(callback: (ticket: TicketPrivate) => void, signal?: AbortSignal): Promise<void> {
+    async streamAll(callback: (ticket: TicketPrivate) => void, signal?: AbortSignal, openTransaction?: IDBTransaction): Promise<void> {
         signal?.throwIfAborted();
-        const db = await this.database.get();
+        const transaction = openTransaction ?? (await this.database.get()).transaction(WebshopTicketsStore.storeName, 'readonly');
         signal?.throwIfAborted();
-
-        const transaction = db.transaction([WebshopTicketsStore.storeName], 'readonly');
         const store = transaction.objectStore(WebshopTicketsStore.storeName);
         await readTicketCursor(store.openCursor(), (cursor) => {
             const ticket = TicketPrivate.decode(new ObjectData(cursor.value, { version: Version }));
@@ -807,15 +816,14 @@ export class WebshopTicketPatchesStore {
         });
     }
 
-    async streamAll(callback: (ticket: AutoEncoderPatchType<TicketPrivate>) => void): Promise<void> {
-        const db = await this.database.get();
-
-        const transaction = db.transaction([WebshopTicketPatchesStore.storeName], 'readonly');
+    async streamAll(callback: (ticket: AutoEncoderPatchType<TicketPrivate>) => void, signal?: AbortSignal, openTransaction?: IDBTransaction): Promise<void> {
+        signal?.throwIfAborted();
+        const transaction = openTransaction ?? (await this.database.get()).transaction(WebshopTicketPatchesStore.storeName, 'readonly');
         const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
         const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
         await readTicketCursor(store.openCursor(this.range), (cursor) => {
             callback(decoder.decode(new ObjectData(cursor.value.patch, { version: Version })));
-        });
+        }, { shared: !!openTransaction, signal });
     }
 
     async get(secret: string, openTransaction?: IDBTransaction): Promise<AutoEncoderPatchType<TicketPrivate> | undefined> {

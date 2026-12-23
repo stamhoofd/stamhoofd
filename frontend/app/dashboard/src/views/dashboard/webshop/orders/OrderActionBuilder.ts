@@ -79,52 +79,30 @@ export class OrderActionBuilder {
     }
 
     getTicketStatusActions(): TableAction<PrivateOrderWithTickets>[] {
-        return [
-            new InMemoryTableAction({
-                name: $t('%V1'),
-                needsSelection: true,
-                allowAutoSelectAll: false,
-                handler: async (orders: PrivateOrderWithTickets[]) => {
-                    const patches: AutoEncoderPatchType<TicketPrivate>[] = [];
-                    for (const order of orders) {
-                        for (const ticket of order.tickets) {
-                            if (ticket.scannedAt) {
-                                continue;
-                            }
-                            patches.push(TicketPrivate.patch({
-                                id: ticket.id,
-                                secret: ticket.secret, // needed for lookups
-                                scannedAt: new Date(),
-                                scannedBy: this.organizationManager.$context.user?.firstName ?? null,
-                            }));
+        return [true, false].map(scan => new InMemoryTableAction<PrivateOrderWithTickets>({
+            name: scan ? $t('%V1') : $t('%1MZ'),
+            needsSelection: true,
+            allowAutoSelectAll: false,
+            handler: async (orders: PrivateOrderWithTickets[]) => {
+                const patches: AutoEncoderPatchType<TicketPrivate>[] = [];
+                const expected = new Map<string, Date | null>();
+                for (const order of orders) {
+                    for (const ticket of order.tickets) {
+                        if ((ticket.scannedAt !== null) === scan) {
+                            continue;
                         }
+                        expected.set(ticket.secret, ticket.scannedAt);
+                        patches.push(TicketPrivate.patch({
+                            id: ticket.id,
+                            secret: ticket.secret,
+                            scannedAt: scan ? new Date() : null,
+                            scannedBy: scan ? this.organizationManager.$context.user?.firstName ?? null : null,
+                        }));
                     }
-                    await this.webshopManager.tickets.putPatches(patches);
-                },
-            }),
-            new InMemoryTableAction({
-                name: $t('%1MZ'),
-                needsSelection: true,
-                allowAutoSelectAll: false,
-                handler: async (orders: PrivateOrderWithTickets[]) => {
-                    const patches: AutoEncoderPatchType<TicketPrivate>[] = [];
-                    for (const order of orders) {
-                        for (const ticket of order.tickets) {
-                            if (!ticket.scannedAt) {
-                                continue;
-                            }
-                            patches.push(TicketPrivate.patch({
-                                id: ticket.id,
-                                secret: ticket.secret, // needed for lookups
-                                scannedAt: null,
-                                scannedBy: null,
-                            }));
-                        }
-                    }
-                    await this.webshopManager.tickets.putPatches(patches);
-                },
-            }),
-        ];
+                }
+                await this.webshopManager.tickets.putPatches(patches, expected);
+            },
+        }));
     }
 
     getPaymentActions(): TableAction<PrivateOrder>[] {
