@@ -244,6 +244,31 @@ describe('Endpoint.ConnectStripe', () => {
         expect(await StripeAccount.where({ organizationId: organization.id })).toHaveLength(1);
     });
 
+    test('A standard account is filled in too', async () => {
+        TestUtils.setEnvironment('STRIPE_CONNECT_METHOD', 'standard');
+        const company = createCompany(
+            { companyNumber: '12345678', legalForm: CompanyLegalForm.Association },
+            Country.Netherlands,
+        );
+        const organization = await setup(company);
+        stripeMocker.refuseAccount = (data) =>
+            data.company ? { message: 'These parameters can not be combined' } : undefined;
+
+        await connect(organization, company.id);
+
+        const [first, second] = stripeMocker.createdAccounts;
+        expect(first).toMatchObject({
+            type: 'standard',
+            country: 'NL',
+            business_type: 'non_profit',
+            company: { name: 'Ruimtereis', structure: 'incorporated_non_profit' },
+        });
+        // Also without the refused data, because the country can't be changed later
+        expect(second).toMatchObject({ type: 'standard', country: 'NL' });
+        expect(second.company).toBeUndefined();
+        expect(second.settings).toBeUndefined();
+    });
+
     test('The country of the organization is used when Stripe refuses the country of the company', async () => {
         const company = createCompany({}, Country.Netherlands);
         stripeMocker.refuseAccount = (data) =>

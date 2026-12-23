@@ -111,7 +111,7 @@
 
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import type { Decoder } from '@stamhoofd/common-encoding';
+import type { AutoEncoderPatchType, Decoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, NavigationController, useDismiss, usePresent, useUrl } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -307,8 +307,7 @@ async function save() {
     saving.value = true;
 
     try {
-        await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
-        organizationChanges++;
+        await saveOrganization(organizationPatch.value);
         resetPatch();
         Toast.success($t('%HA')).show();
         dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
@@ -534,12 +533,11 @@ function showAddMenu(event: MouseEvent) {
 }
 
 async function savePayconiqAccounts(accounts: PayconiqAccount[]) {
-    await patchOrganization(Organization.patch({
+    await saveOrganization(Organization.patch({
         privateMeta: OrganizationPrivateMetaData.patch({
             payconiqAccounts: accounts as any,
         }),
-    }), { cancelOnUnmount: false });
-    organizationChanges++;
+    }));
 }
 
 function editPayconiqAccount() {
@@ -605,6 +603,7 @@ async function addStripeAccount() {
             new ComponentWithProperties(NavigationController, {
                 root: AsyncComponent(() => import('./payment-accounts/StripeCompanyView.vue'), {
                     createHandler: createStripeAccount,
+                    patchOrganizationHandler: saveOrganization,
                 }),
             }),
         ],
@@ -644,6 +643,12 @@ async function deleteStripeAccount(account: StripeAccount) {
 
 /** Raised by every change of the organization, because a check that was already running answers with old data. */
 let organizationChanges = 0;
+
+async function saveOrganization(patch: AutoEncoderPatchType<Organization>) {
+    await patchOrganization(patch, { cancelOnUnmount: false });
+    organizationChanges++;
+}
+
 /** Checks can overlap: only the answer to the last one counts. */
 let lastMollieCheck = 0;
 

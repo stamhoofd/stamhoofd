@@ -148,7 +148,10 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
 
             // Stripe asks everything we don't fill in, so refused data should not block a new account
             void reportException({
-                error,
+                // Without the message of Stripe, which can contain personal data
+                error: new Error(
+                    `Stripe refused ${error.param ?? 'the data'} (${error.code ?? 'no code'})`,
+                ),
                 boundary: 'backend.stripe.create_account_with_company',
                 logger,
                 body: 'Stripe refused the company data of a new account',

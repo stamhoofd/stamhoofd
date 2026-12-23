@@ -243,9 +243,26 @@ test.describe('Payment accounts', () => {
         });
 
         await page.getByTestId('stripe-website').filter({ hasText: 'Je eigen website' }).getByRole('radio').click();
+        // Closing the steps while the account is created would hide an error
+        await page.route('**/stripe/connect', async (route) => {
+            await page.getByTestId('close-button').last().click();
+            await page.waitForTimeout(500);
+            await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+            await route.continue();
+        }, { times: 1 });
         const data = await continueToStripe(page);
         expect(data.company).toMatchObject({ name: organization.name, structure: 'unincorporated_non_profit' });
         expect(data.business_profile.url).toBe('https://www.ruimtereis.be');
+    });
+
+    test('The address of a company is asked before its Stripe account', async ({ page }) => {
+        organization.meta.companies = [Company.create({ name: 'Ruimtereis' })];
+        await organization.save();
+        await addStripeAccount(page);
+        await expect(page.getByTestId('stripe-company').getByText('Het adres ontbreekt nog.')).toBeVisible();
+
+        await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
+        await expect(page.getByRole('heading', { name: 'Facturatiegegevens bewerken' }).last()).toBeVisible();
     });
 
     test('A failed load does not look like an organization without accounts', async ({ page }) => {
@@ -534,6 +551,24 @@ test.describe('Payment accounts', () => {
 
             await answer();
             await expect(account).toContainText('BE68 5390 0754 7034');
+        });
+
+        test('Billing details for Stripe that were added during the check are kept', async ({ page }) => {
+            const firstCheck = page.waitForResponse('**/mollie/check');
+            await addStripeAccount(page);
+            const body = await (await firstCheck).body();
+
+            const answer = await holdCheck(page, body);
+            const request = page.waitForRequest('**/mollie/check');
+            await returnToTab(page);
+            await request;
+            await page.getByTestId('add-company').click();
+            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await expect(page.getByTestId('stripe-company')).toBeVisible();
+
+            await answer();
+            await page.waitForTimeout(500);
+            await expect(page.getByTestId('stripe-company')).toBeVisible();
         });
     });
 

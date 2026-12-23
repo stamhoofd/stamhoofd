@@ -55,7 +55,6 @@ import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import LegalFormInput from '@stamhoofd/components/inputs/LegalFormInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
-import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { Company, Organization, OrganizationMetaData } from '@stamhoofd/structures';
 import type { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
@@ -70,11 +69,11 @@ import { computed, ref, watch } from 'vue';
 const props = defineProps<{
     /** Creates the account and opens Stripe. */
     createHandler: (data: { companyId: string; website: string }) => Promise<void>;
+    patchOrganizationHandler: (patch: AutoEncoderPatchType<Organization>) => Promise<void>;
 }>();
 
 const title = $t('Voor wie is dit account?');
 const organization = useRequiredOrganization();
-const patchOrganization = usePatchOrganization();
 const present = usePresent();
 const show = useShow();
 const errors = useErrors();
@@ -111,7 +110,7 @@ function getDescription(company: Company) {
 async function patchCompanies(change: (meta: AutoEncoderPatchType<OrganizationMetaData>) => void) {
     const meta = OrganizationMetaData.patch({});
     change(meta);
-    await patchOrganization(Organization.patch({ meta }), { cancelOnUnmount: false });
+    await props.patchOrganizationHandler(Organization.patch({ meta }));
 }
 
 async function addCompany() {
