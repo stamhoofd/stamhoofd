@@ -833,7 +833,7 @@ function deleteAttachment(attachment: EmailAttachment) {
 async function appendAttachment(file: File) {
     // Add this file as an attachment
     if (file.size > 9.5 * 1024 * 1024) {
-        const error = $t('%vK');
+        const error = $t('Bestanden groter dan 9,5 MB kunnen niet worden verstuurd.');
         Toast.error(error).setHide(20 * 1000).show();
         return;
     }
@@ -844,7 +844,7 @@ async function appendAttachment(file: File) {
     }
 
     if (!file.name) {
-        const error = $t('%182');
+        const error = $t('Jouw bestand in bijlage mist een naam. Probeer eventueel om het document via een ander toestel te uploaden of een andere naam te geven.');
         Toast.error(error).setHide(20 * 1000).show();
         return;
     }
