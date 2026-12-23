@@ -53,7 +53,7 @@ function setup(user: UserWithMembers | null = null) {
         config: { globalProperties: { formatPrice: String, formatDate: String, formatDateTime: String, $t: (globalThis as any).$t } as any },
         stubs: { STNavigationBar: true, PriceBreakdownBox: true },
     };
-    return { context, manager, preview, global, toasts };
+    return { context, manager, preview, global, toasts, media };
 }
 
 test.each(['scanner', 'order'])('closing the webshop during a ticket download shows no error in the %s', async (view) => {
@@ -176,6 +176,39 @@ function setupNativeScanner(offline = false) {
     });
     return { context, manager, toasts, haptic, log, listen, active, unmount, canScan };
 }
+
+test.each(['deactivate', 'unmount'])('stops a late camera stream after scanner %s', async (step) => {
+    const { manager, global, media } = setup();
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    const delayed = pause();
+    const track = document.createElement('canvas').captureStream().getVideoTracks()[0];
+    const stop = vi.spyOn(track, 'stop');
+    const stream = new MediaStream([track]);
+    const getUserMedia = vi.fn(async () => {
+        await delayed.pending;
+        return stream;
+    });
+    media.mockReturnValue({ getUserMedia, enumerateDevices: async () => [] } as unknown as MediaDevices);
+    const active = ref(true);
+    const view = render(defineComponent({
+        render: () => h(KeepAlive, () => active.value ? h(TicketScannerView, { webshopManager: manager, disabledProducts: [] }) : null),
+    }), { global });
+    onTestFinished(async () => {
+        stop.mockRestore();
+        track.stop();
+        await manager.database.delete();
+    });
+    await expect.poll(() => getUserMedia.mock.calls.length).toBe(1);
+    if (step === 'deactivate') {
+        active.value = false;
+        await nextTick();
+    } else {
+        await view.unmount();
+    }
+    delayed.resume();
+    await expect.poll(() => stop.mock.calls.length).toBe(1);
+});
 
 test.each(['deactivate', 'unmount'])('stops native scanner synchronization on %s', async (step) => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });

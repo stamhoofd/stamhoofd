@@ -11,7 +11,7 @@ import { defineComponent, type PropType } from 'vue';
 import { WebshopManager } from '../WebshopManager';
 import { OrdersStore, StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
-import { WebshopTicketsStore } from '../repositories/WebshopTicketsRepo';
+import { WebshopTicketPatchesStore, WebshopTicketsStore } from '../repositories/WebshopTicketsRepo';
 import WebshopStatisticsView from './WebshopStatisticsView.vue';
 
 test('recovers the remaining payment before publishing statistics after an empty sync', async () => {
@@ -271,7 +271,7 @@ test('closing during the statistics payment check stops the offline warning', as
     expect(toasts).toHaveLength(0);
 });
 
-test('loads revenue, order and scan graphs from the same webshop session', async () => {
+test.each(['downloaded', 'offline scan', 'offline undo'])('loads revenue, order and scan graphs from the same webshop session (%s)', async (scenario) => {
     const context = new SessionContext(null, Platform.create({}));
     const preview = WebshopPreview.create({ id: crypto.randomUUID() });
     preview.meta.ticketType = WebshopTicketType.SingleTicket;
@@ -288,6 +288,16 @@ test('loads revenue, order and scan graphs from the same webshop session', async
     vi.spyOn(manager, 'loadWebshopIfNeeded').mockResolvedValue(PrivateWebshop.create({ id: preview.id }));
     vi.spyOn(manager.orders, 'fetchAllUpdated').mockResolvedValue();
     vi.spyOn(manager.tickets, 'fetchAllUpdated').mockResolvedValue();
+    const expected = scenario === 'offline scan' ? 2 : 1;
+    if (scenario !== 'downloaded') {
+        const second = TicketPrivate.create({ orderId: order.id, secret: 'other', index: 2, total: 2, scannedAt: scenario === 'offline scan' ? null : new Date() });
+        await new WebshopTicketsStore({ database: manager.database }).putAll([second]);
+        await new WebshopTicketPatchesStore({ database: manager.database }).putAll([
+            TicketPrivate.patch({ id: second.id, secret: second.secret, scannedAt: scenario === 'offline scan' ? new Date() : null }),
+        ]);
+        await manager.settings.set(WebshopSettingsKeys.TicketsSyncCompleted, true);
+        vi.mocked(manager.tickets.fetchAllUpdated).mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    }
     const scans = vi.spyOn(manager.tickets, 'streamAll');
     let graphs: GraphViewConfiguration[][] = [];
     const GraphView = defineComponent({
@@ -306,12 +316,13 @@ test('loads revenue, order and scan graphs from the same webshop session', async
         },
     });
     await expect.poll(() => graphs.flat().length).toBe(3);
+    await expect.element(page.getByTestId('statistics-tickets-scanned')).toHaveTextContent(`${expected} gescand`);
     scans.mockClear();
     const totals = await Promise.all(graphs.flat().map(async (graph) => {
         const result = await graph.load(graph.options![0]);
         return result.data[0].values.reduce((sum, value) => sum + value, 0);
     }));
-    expect(totals).toEqual([order.data.totalPrice, 1, 1]);
+    expect(totals).toEqual([order.data.totalPrice, 1, expected]);
     expect(scans).toHaveBeenCalledExactlyOnceWith(expect.any(Function), manager.syncSignal);
 });
 

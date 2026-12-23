@@ -2079,7 +2079,7 @@ describe('Local webshop order sorting', () => {
                 expect((await store.get(order.id))!.openBalance).toBe(0);
             }
         }
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
     });
 
     it('skips verification when a sync already confirmed every payment in a bulk PATCH', async () => {
@@ -2259,7 +2259,7 @@ describe('Local webshop order sorting', () => {
         expect(request).toHaveBeenCalledOnce();
         expect(request.mock.calls[0][0].body.changes).toHaveLength(2);
         if (conflict) {
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
             expect.soft(balances).toEqual([]);
             const raw = await manager.database.getItemFromStore({ storeName: OrdersStore.storeName, id: displayed.id });
             expect.soft(raw).toMatchObject({ indexes: { openBalance: paying ? 200 : 0 } });
@@ -2318,7 +2318,7 @@ describe('Local webshop order sorting', () => {
         });
 
         await builder.markPaid(orders);
-        expect(verify).toHaveBeenCalledExactlyOnceWith(other.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(other.id, manager.syncSignal);
         expect((await store.get(displayed.id))!.openBalance).toBe(reversed ? 100 : 0);
         await expect(store.get(other.id)).rejects.toMatchObject({ code: 'loading_failed' });
         expect.soft(fetched).toEqual([[displayed.id, reversed ? 100 : 0]]);
@@ -2347,7 +2347,7 @@ describe('Local webshop order sorting', () => {
 
         await paid.handle(selection(true));
         expect(request).toHaveBeenCalledOnce();
-        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         for (const order of [displayed, (await store.get(displayed.id))!]) {
             expect(order.payments[0]).toMatchObject({ method, status: PaymentStatus.Succeeded, updatedAt: payment.updatedAt });
             expect(order.openBalance).toBe(0);
@@ -2375,7 +2375,7 @@ describe('Local webshop order sorting', () => {
             expect(order.payments[0].status).toBe(status);
             expect(order.openBalance).toBe(status === PaymentStatus.Created ? 100 : 0);
         }
-        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
+        expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
     });
 
     it.each([
@@ -2918,7 +2918,7 @@ describe('Local webshop order sorting', () => {
             expect(request).toHaveBeenCalledOnce();
             expect(reversal.request).toHaveBeenCalledOnce();
             expect(published).not.toContain(PaymentStatus.Succeeded);
-            expect(refresh).toHaveBeenCalledWith(displayed.id);
+            expect(refresh).toHaveBeenCalledWith(displayed.id, manager.syncSignal);
             if (fails) {
                 expect(resultToasts).toMatchObject([{ icon: 'error red' }]);
                 await expect(second.orders.get(displayed.id)).rejects.toMatchObject({ code: 'loading_failed' });
@@ -2979,7 +2979,7 @@ describe('Local webshop order sorting', () => {
             const stored = (await store.get(displayed.id))!;
             expect(stored.openBalance).toBe(200);
             expect(stored.payments.map(p => p.status)).toEqual([PaymentStatus.Created, PaymentStatus.Created]);
-            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id);
+            expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         } finally {
             second.database.close();
         }
@@ -3038,7 +3038,7 @@ describe('Local webshop order sorting', () => {
             expect(reversal.request).not.toHaveBeenCalled();
             reversal.request.mockResolvedValueOnce({ data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Created })] });
             await reversal.unpaid.handle({ ...selection(false), ...selected });
-            expect(refresh).toHaveBeenCalledWith(displayed.id);
+            expect(refresh).toHaveBeenCalledWith(displayed.id, second.syncSignal);
             expect(reversal.request).toHaveBeenCalledOnce();
             expect((await manager.orders.get(displayed.id))!.openBalance).toBe(100);
         } finally {

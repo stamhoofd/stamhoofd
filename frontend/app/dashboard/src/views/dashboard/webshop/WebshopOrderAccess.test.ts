@@ -1,4 +1,6 @@
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
+import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
+import { PatchableArray } from '@stamhoofd/common-encoding';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
 import { ContextMenu } from '@stamhoofd/components/overlays/ContextMenu';
@@ -671,4 +673,48 @@ test.each(['permission_denied', 'not_found', 'ticket_not_found'])('rechecks offl
         await second.checkOrderAccess();
         expect(onDenial).not.toHaveBeenCalled();
     }
+});
+
+test.each(['permission_denied', 'not_found'])('rechecks offline access after an order change returns %s', async (code) => {
+    const { manager, second, request } = await openShop();
+    const onDenial = vi.fn();
+    onTestFinished(second.onOrderAccessDenied(onDenial));
+    const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+    patches.addPatch(PrivateOrder.patch({ id: 'a', status: OrderStatus.Prepared }));
+    const refusal = new SimpleErrors(new SimpleError({ code, message: 'Rejected order change' }));
+    request.mockRejectedValueOnce(refusal);
+    await expect(manager.orders.putPatches(patches)).rejects.toBe(refusal);
+    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: 'PATCH' }));
+    manager.closeDatabase();
+    request.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    if (code === 'permission_denied') {
+        await expect.soft(second.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+        expect(onDenial).toHaveBeenCalledOnce();
+    } else {
+        await second.checkOrderAccess();
+        expect(onDenial).not.toHaveBeenCalled();
+    }
+});
+
+test.each(['scan', 'undo'])('rolls back a stale bulk %s after a scan in another tab', async (action) => {
+    const { manager, second, context } = await openShop();
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    const scannedAt = action === 'undo' ? new Date(1000) : null;
+    const tickets = ['first', 'second'].map((secret, index) => TicketPrivate.create({ orderId: 'a', secret, index: index + 1, total: 2, scannedAt }));
+    await new WebshopTicketsStore({ database: manager.database }).putAll(tickets);
+    const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: manager.preview.id, tickets });
+    const builder = new OrderActionBuilder({
+        webshopManager: manager,
+        organizationManager: new OrganizationManager(context),
+        platform: context.platform,
+        present: vi.fn(),
+    });
+    const selection = builder.getOrderSelection(order);
+    const latest = new Date(3000);
+    await second.tickets.putPatch(TicketPrivate.patch({ secret: 'second', id: tickets[1].id, scannedAt: latest }));
+    const bulk = builder.getTicketStatusActions()[action === 'scan' ? 0 : 1];
+    await expect.soft(bulk.handle(selection)).rejects.toMatchObject({ code: 'ticket_scan_changed' });
+    expect((await manager.tickets.get('first'))?.scannedAt).toEqual(scannedAt);
+    expect((await manager.tickets.get('second'))?.scannedAt).toEqual(latest);
+    expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
 });
