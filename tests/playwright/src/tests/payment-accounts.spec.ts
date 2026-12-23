@@ -215,9 +215,8 @@ test.describe('Payment accounts', () => {
         await page.getByTestId('context-menu-item').filter({ hasText: 'Verwijder' }).click();
         const dialog = page.getByTestId('centered-message');
         await expect(dialog.getByText(/Er staat nog €\s7 in wacht op dit account/)).toBeVisible();
-        for (const title of ['verwijderen?', 'Heel zeker?']) {
-            await dialog.filter({ hasText: title }).getByTestId('centered-message-button').first().click();
-        }
+        await dialog.getByTestId('centered-message-button').first().click();
+        await expect(page.getByText('Het Stripe-account is verwijderd')).toBeVisible();
         await expect(page.getByText(deleted.accountId)).toHaveCount(0);
 
         answerBalance();

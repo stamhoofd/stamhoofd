@@ -220,6 +220,7 @@ export function useStripeAccounts(getReturnUrl: () => string) {
             });
             deletedIds.add(accountId);
             accounts.value = accounts.value.filter(a => a.id !== accountId);
+            Toast.success($t('Het Stripe-account is verwijderd')).show();
         } catch (e) {
             handleError(e, null);
         }

@@ -610,16 +610,6 @@ async function deleteStripeAccount(account: StripeAccount) {
         return;
     }
 
-    if (!(await CenteredMessage.confirm({
-        title: $t('%1b8'),
-        confirmText: $t('%CJ'),
-        description: $t('%1Fc'),
-        destructive: true,
-        availabilityDelay: 2_000,
-    }))) {
-        return;
-    }
-
     await removeStripeAccount(account.id);
 }
 
