@@ -592,6 +592,14 @@ async function addStripeAccount() {
 }
 
 async function deleteStripeAccount(account: StripeAccount) {
+    if (!account.canDelete && !isStamhoofd.value) {
+        new CenteredMessage(
+            $t('Je kan een actief Stripe-account niet zelf verwijderen'),
+            $t('Er kunnen nog betalingen of uitbetalingen lopen. Mail naar {email} als je dit account niet meer gebruikt.', { email: $t('%2a') }),
+        ).addCloseButton().show();
+        return;
+    }
+
     const waitingAmount = stripeBalances.value.get(account.id)?.response?.waitingAmount ?? null;
     let description = $t('%1Fc');
     if (waitingAmount !== null && waitingAmount > 0) {
