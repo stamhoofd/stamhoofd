@@ -389,6 +389,7 @@ export class StripeMocker {
             reconciliation_status: 'completed',
             automatic: true,
             currency: 'eur',
+            created: Math.floor(arrivalDate.getTime() / 1000),
             arrival_date: Math.floor(arrivalDate.getTime() / 1000),
             statement_descriptor: statementDescriptor ?? 'STAMHOOFD',
             stripeAccount: stripeAccount ?? null,

@@ -80,7 +80,12 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
         const account = await this.createAccount(
             StripeAccountService.getCreateParams({
                 website: request.body.website,
-                country: organization.address.country,
+                // Only when Stripe refuses the country of the company. For a standard account, the organization can still
+                // choose it at Stripe.
+                country:
+                    STAMHOOFD.STRIPE_CONNECT_METHOD === 'express'
+                        ? organization.address.country
+                        : undefined,
                 paymentMethods:
                     request.body.paymentMethods ??
                     StripePaymentMethodHelper.getDefaults(

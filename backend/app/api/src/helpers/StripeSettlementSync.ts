@@ -162,6 +162,12 @@ export class StripeSettlementSync {
         })) {
             abort?.throwIfAborted();
 
+            if (this.#isStandardAccount && payout.currency.toUpperCase() !== 'EUR') {
+                // For payments outside Stamhoofd
+                result.skipped += 1;
+                continue;
+            }
+
             try {
                 const { skipped, errors } = await this.syncPayout(payout, { force, abort });
                 if (skipped) {
@@ -192,10 +198,14 @@ export class StripeSettlementSync {
 
     /**
      * The charges of an account that the organization manages itself are direct charges. The organization can change
-     * them, receive other payments and choose manual payouts in its own Stripe Dashboard, so those are not a problem.
+     * them, receive other payments, use other platforms and choose manual payouts in its own Stripe Dashboard, so those
+     * are not a problem. Our own platform account can also have a row, but holds the charges of everybody.
      */
     get #isStandardAccount() {
-        return this.stripeAccount?.meta.type === 'standard';
+        return (
+            this.stripeAccount?.meta.type === 'standard' &&
+            this.stripeAccount.accountId !== STAMHOOFD.STRIPE_ACCOUNT_ID
+        );
     }
 
     #organizationId: string | null = null;
@@ -604,10 +614,11 @@ export class StripeSettlementSync {
                     // and never for manual payouts. Walking anyway would store an empty payout and mark
                     // it synced, which no later run would ever revisit
                     if (payout.reconciliation_status !== 'completed') {
-                        if (
-                            payout.reconciliation_status === 'not_applicable' &&
-                            !this.#isStandardAccount
-                        ) {
+                        if (payout.reconciliation_status === 'not_applicable') {
+                            if (this.#isStandardAccount) {
+                                await this.#storeManualPayout(payout, settlement);
+                                return { settlement, skipped: false, errors: [] };
+                            }
                             throw new SimpleError({
                                 code: 'unsupported_payout',
                                 message:
@@ -618,8 +629,7 @@ export class StripeSettlementSync {
                                     '), which only happens for manual payouts',
                             });
                         }
-                        // Still reconciling at Stripe: it stays unsynced and the next run picks it up.
-                        // Or a manual payout of an organization, which we never know more about
+                        // Still reconciling at Stripe: it stays unsynced and the next run picks it up
                         return { settlement, skipped: true, errors: [] };
                     }
 
@@ -930,6 +940,10 @@ export class StripeSettlementSync {
                 return;
 
             default:
+                if (this.#isStandardAccount) {
+                    await this.#storeBalanceMovement(transaction, settlement);
+                    return;
+                }
                 throw new SimpleError({
                     code: 'unknown_balance_transaction_type',
                     message:
@@ -939,6 +953,20 @@ export class StripeSettlementSync {
                         transaction.id,
                 });
         }
+    }
+
+    /** We never know which payments are in it, so there is nothing to try again later. */
+    async #storeManualPayout(payout: Stripe.Payout, settlement: Settlement) {
+        await SettlementService.upsertCharge({
+            type: SettlementChargeType.BalanceMovement,
+            externalId: payout.id,
+            amount: payout.amount * 100,
+            settlementId: settlement.id,
+            organizationId: settlement.organizationId,
+            description: payout.description ?? 'payout',
+            occurredAt: new Date(payout.created * 1000),
+        });
+        await SettlementService.finishSync(settlement, { transactionCount: 0 });
     }
 
     async #storeBalanceMovement(transaction: Stripe.BalanceTransaction, settlement: Settlement) {
@@ -971,15 +999,34 @@ export class StripeSettlementSync {
                 continue;
             }
 
-            if (detail.type === 'application_fee') {
+            const isApplicationFee = detail.type === 'application_fee';
+            if (
+                isApplicationFee &&
+                (paymentId ||
+                    !this.#isStandardAccount ||
+                    (await this.#isOwnApplicationFee(transaction)))
+            ) {
                 await this.#storePaidApplicationFeeForTransaction(transaction, detail, settlement, {
                     paymentId,
                 });
                 continue;
             }
 
+            const type = isApplicationFee ? null : getFeeDetailType(detail);
+            if (!type && !this.#isStandardAccount) {
+                throw new SimpleError({
+                    code: 'unknown_fee_detail_type',
+                    message:
+                        'Unknown fee detail type ' +
+                        detail.type +
+                        ' on transaction ' +
+                        transaction.id,
+                });
+            }
+
             await SettlementService.upsertCharge({
-                type: getFeeDetailType(detail, transaction),
+                // Neither Stripe nor we invoice the fee of another platform
+                type: type ?? SettlementChargeType.BalanceMovement,
                 externalId: transaction.id + ':fee:' + index,
                 amount: -detail.amount * 100,
                 settlementId: settlement.id,
@@ -987,11 +1034,28 @@ export class StripeSettlementSync {
                 ...(paymentId ? { paymentId } : {}),
                 organizationId: settlement.organizationId,
                 stripeAccountId: this.stripeAccount?.id ?? null,
-                providerInvoiceId: getStripeInvoiceId(occurredAt),
+                providerInvoiceId: type ? getStripeInvoiceId(occurredAt) : undefined,
                 description: detail.description ?? '',
                 occurredAt,
             });
         }
+    }
+
+    /**
+     * Whether we charged the application fee, and not another platform that the organization connected to its account.
+     * The fee walk already stored ours.
+     */
+    async #isOwnApplicationFee(transaction: Stripe.BalanceTransaction): Promise<boolean> {
+        const source = transaction.source;
+        const fee =
+            source && typeof source !== 'string' && source.object === 'charge'
+                ? source.application_fee
+                : null;
+        if (!fee) {
+            return false;
+        }
+        const externalId = typeof fee === 'string' ? fee : fee.id;
+        return !!(await ApplicationFee.select().where('externalId', externalId).first(false));
     }
 
     /**
@@ -1377,7 +1441,11 @@ export class StripeSettlementSync {
         }
 
         const payment = await Payment.getByID(paymentId);
-        if (!payment || payment.organizationId !== settlement.organizationId) {
+        if (
+            !payment ||
+            payment.organizationId !== settlement.organizationId ||
+            this.#isUnknownCharge(payment)
+        ) {
             return null;
         }
         return paymentId;
@@ -1453,10 +1521,10 @@ function getStripeInvoiceId(occurredAt: Date): string {
     );
 }
 
+/** Null for a type we don't know. */
 function getFeeDetailType(
     detail: Stripe.BalanceTransaction.FeeDetail,
-    transaction: Stripe.BalanceTransaction,
-): SettlementChargeType {
+): SettlementChargeType | null {
     switch (detail.type as string) {
         // payment_method_passthrough_fee: network costs itemized on top of the processing fee
         case 'stripe_fee':
@@ -1468,10 +1536,6 @@ function getFeeDetailType(
         case 'withheld_tax':
             return SettlementChargeType.Tax;
         default:
-            throw new SimpleError({
-                code: 'unknown_fee_detail_type',
-                message:
-                    'Unknown fee detail type ' + detail.type + ' on transaction ' + transaction.id,
-            });
+            return null;
     }
 }

@@ -320,6 +320,21 @@ describe('Endpoint.ConnectStripe', () => {
         expect(await StripeAccount.where({ organizationId: organization.id })).toHaveLength(1);
     });
 
+    test('An organization chooses the country of a standard account at Stripe when we can not', async () => {
+        TestUtils.setEnvironment('STRIPE_CONNECT_METHOD', 'standard');
+        const company = createCompany({}, Country.Other);
+        const organization = await setup(company);
+        organization.address.country = Country.Other;
+        await organization.save();
+        stripeMocker.refuseAccount = (data) =>
+            data.country ? { param: 'country', message: 'Not supported' } : undefined;
+
+        await connect(organization, company.id);
+
+        expect(stripeMocker.createdAccounts.at(-1)!.country).toBeUndefined();
+        expect(await StripeAccount.where({ organizationId: organization.id })).toHaveLength(1);
+    });
+
     test('A company number with letters is not changed', async () => {
         const company = createCompany({ companyNumber: 'SC123456' }, Country.UnitedKingdom);
         await connect(await setup(company), company.id);
