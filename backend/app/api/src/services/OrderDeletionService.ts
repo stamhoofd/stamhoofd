@@ -223,26 +223,39 @@ export class OrderDeletionService {
         }
         const paymentIds = Formatter.uniqueArray(links.map((link) => link.paymentId));
 
-        const payments: Payment[] = [];
+        const openPaymentIds: string[] = [];
         for (const batch of this.batches(paymentIds)) {
             const batchPayments = await Payment.getByIDs(...batch);
-            payments.push(...batchPayments.filter((payment) => this.shouldFail(payment)));
+            for (const payment of batchPayments) {
+                if (this.shouldFail(payment)) {
+                    openPaymentIds.push(payment.id);
+                }
+            }
         }
         const balanceItemIdSet = new Set(balanceItemIds);
 
-        const errors: unknown[] = [];
-        for (const { id } of payments) {
+        let firstError: unknown = null;
+        let failedCount = 0;
+        for (const id of openPaymentIds) {
             if (!(await shouldContinue())) {
                 break;
             }
             try {
                 await this.failPayment(id, balanceItemIdSet, organization, shouldContinue);
             } catch (error) {
-                errors.push(error);
+                firstError ??= error;
+                failedCount++;
             }
         }
-        if (errors.length > 0) {
-            throw errors[0];
+        if (failedCount > 0) {
+            if (failedCount > 1) {
+                logger.emit({
+                    severityNumber: SeverityNumber.WARN,
+                    body: 'Could not fail several open payments of deleted orders',
+                    attributes: { failedCount },
+                });
+            }
+            throw firstError;
         }
     }
 
