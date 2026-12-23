@@ -188,6 +188,17 @@ test.each([
     expect(getComputedStyle(thumbnail).borderRadius).toBe(pixels / 4 + 'px');
 });
 
+test.each([
+    [undefined, '28px', 7],
+    ['fixed', '28px', 9],
+    ['fixed', '36px', 9],
+] as const)('a large thumbnail with radius %s has at --block-width %s a corner radius of %i px', (radius, blockWidth, pixels) => {
+    const { container } = render(STThumbnail, { props: { src: welpen, radius, size: 'large' } });
+    container.style.setProperty('--block-width', blockWidth);
+
+    expect(getComputedStyle(container.querySelector('img')!).borderRadius).toBe(pixels + 'px');
+});
+
 test('shows a large icon on a square in the color of its variant, and a small icon without a square', () => {
     const large = render(STThumbnail, { props: { icon: 'email', variant: 'error', size: 'large' } });
     const error = 'rgb(1, 2, 3)';

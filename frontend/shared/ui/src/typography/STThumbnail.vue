@@ -7,6 +7,7 @@
         :data-variant="variant"
         :data-fit="fit"
         :data-icon-size="iconSize"
+        :data-radius="radius"
         :data-colored="hueAndSaturation ? '' : undefined"
         :data-stacked="stack ? '' : undefined"
         :style="colorStyle"
@@ -61,6 +62,8 @@ const props = defineProps<{
     variant?: IconVariant | 'gray' | 'white';
     /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. */
     fit?: 'cover' | 'contain';
+    /** Corner radius at large size: scaled (a quarter of the width, the default) or fixed (always 9 px, like the legacy photos and logos). They only differ where the square is not 36 px, such as on phones and in menus. */
+    radius?: 'scaled' | 'fixed';
     /** Icon in the bottom right corner, such as a status or a waiting list, with an outline in the background color and the bold variant of the icon where there is one. Only shown at large size. */
     badge?: string;
     /** Color of the badge icon. Defaults to the color of the initials or icon. Gray is the light gray of a pending status. */
@@ -181,6 +184,10 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     &[data-size='large'] {
         --st-thumbnail-size: var(--block-width, 36px);
         border-radius: calc(var(--st-thumbnail-size) / 4);
+
+        &[data-radius='fixed'] {
+            border-radius: $border-radius;
+        }
     }
 
     &[data-colored] {
