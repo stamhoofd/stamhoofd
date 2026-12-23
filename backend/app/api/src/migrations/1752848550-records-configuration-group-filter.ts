@@ -963,6 +963,7 @@ class PropertyFilterHandler {
 class PropertyChangesLoggerHelper {
     private static readonly organizionIdsToLog = new Set();
     private readonly logInfo = new Map<string, Map<string, Set<string>>>();
+    private static readonly FILE_PATH: string = 'property-filter-changes.txt';
     static readonly SHOULD_LOG = false;
     private shouldLog = PropertyChangesLoggerHelper.SHOULD_LOG;
 
@@ -974,6 +975,9 @@ class PropertyChangesLoggerHelper {
     ) {
         if (!PropertyChangesLoggerHelper.didInitOneTime) {
             PropertyChangesLoggerHelper.didInitOneTime = true;
+            // clear output
+
+            // fs.writeFileSync(PropertyChangesLoggerHelper.FILE_PATH, '');
             // throw new Error('not implemented');
         }
 
@@ -1008,6 +1012,7 @@ class PropertyChangesLoggerHelper {
 
     private logTextToFile(text: string) {
         try {
+            // fs.appendFileSync(PropertyChangesLoggerHelper.FILE_PATH, text);
             throw new Error('not implemented');
         } catch (err) {
             logger.emit({
