@@ -161,8 +161,8 @@ async function editThisMember() {
 
 useGlobalEventListener('members-deleted', async (members) => {
     if (Array.isArray(members)) {
-        for (const member of members) {
-            if (member !== null && typeof member === 'object' && member.id === member.value.id) {
+        for (const deletedMember of members) {
+            if (deletedMember !== null && typeof deletedMember === 'object' && deletedMember.id === member.value.id) {
                 await dismiss({ force: true });
                 return;
             }
