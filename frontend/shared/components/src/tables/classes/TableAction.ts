@@ -373,9 +373,13 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
             const refreshSort = this.getRefreshSort(data);
             const checkSelection = this.requireUnchangedSelection && data.fetcher.preserveExplicitSelection === 'local';
             const stillSelected = async (isTableRefreshed = false) => {
+                // The check can read the rows again, so first check that this is still allowed.
+                await data.fetcher.assertActionAccess?.();
                 if (await this.isSelectionUnchanged(data, items)) {
                     return true;
                 }
+                // Losing access or closing the table during the check is not a changed selection.
+                await data.fetcher.assertActionAccess?.();
                 data.stale = true;
                 if (!isTableRefreshed) {
                     data.invalidateQuery?.(true);

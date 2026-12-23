@@ -640,6 +640,33 @@ describe('Local webshop order sorting', () => {
         expect(request).toHaveBeenCalledOnce();
     });
 
+    it.each(['before', 'during'])('stops an open menu without a message when the webshop closes %s the selection check', async (step) => {
+        const { manager, fetcher, displayed, request, paid, selection, resultToasts } = await usePaymentSelection(true);
+        const menu = selection(false);
+        const page = await fetcher.fetch(menu.filter);
+        const invalidateQuery = vi.fn();
+        const handle = () => step === 'before'
+            ? paid.handle({ ...menu, isPageCurrent: page.isCurrent, invalidateQuery })
+            : paid.handle({
+                    ...menu, markedRows: new Map(), markedRowsAreSelected: false, invalidateQuery,
+                    shownInverseSelection: { loadedIds: [displayed.id], count: null },
+                    isPageCurrent: async () => {
+                        manager.closeDatabase();
+                        return false;
+                    },
+                });
+        if (step === 'before') {
+            manager.closeDatabase();
+        }
+        const open = vi.spyOn(window.indexedDB, 'open');
+        onTestFinished(() => open.mockRestore());
+        await expect(handle()).rejects.toMatchObject({ name: 'AbortError' });
+        expect(open).not.toHaveBeenCalled();
+        expect(request).not.toHaveBeenCalled();
+        expect(invalidateQuery).not.toHaveBeenCalled();
+        expect(resultToasts).toHaveLength(0);
+    });
+
     it('keeps the click order of ungrouped choices after rechecking the filter', async () => {
         const { store, fetcher, order } = useGroupedSelection();
         const table = new TableObjectFetcher({ objectFetcher: fetcher });

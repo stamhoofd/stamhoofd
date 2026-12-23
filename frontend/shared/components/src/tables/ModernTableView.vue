@@ -159,6 +159,7 @@ import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import { isSimpleError, isSimpleErrors, SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { ComponentWithProperties, defineRoute, useCanPop, useNavigate, usePop, usePresent } from '@stamhoofd/browser-navigation';
 import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { Request } from '@stamhoofd/common-networking';
 import { isEmptyFilter, LimitedFilteredRequest, SortItemDirection } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import type { Component, ComputedRef, Ref } from 'vue';
@@ -626,6 +627,10 @@ async function handleAction(action: TableAction<Value>, event: MouseEvent) {
     }
 
     action.handle(selection)?.catch((e) => {
+        // The table was closed in the meantime
+        if (Request.isAbortError(e) || (e instanceof DOMException && e.name === 'AbortError')) {
+            return;
+        }
         reportBrowserException('browser.components.modern_table_view', e);
         console.error(e);
         Toast.fromError(e).show();

@@ -27,6 +27,7 @@ import { reportBrowserException } from '#errors/reportCaughtException';
 import ContextMenuItemView from '#overlays/ContextMenuItemView.vue';
 import ContextMenuLine from '#overlays/ContextMenuLine.vue';
 import ContextMenuView from '#overlays/ContextMenuView.vue';
+import { Request } from '@stamhoofd/common-networking';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { computed, getCurrentInstance, onUnmounted, useTemplateRef } from 'vue';
@@ -74,6 +75,10 @@ function handleAction(action: TableAction<any>) {
         return;
     }
     action.handle(getActionSelection(action))?.catch((e) => {
+        // The table was closed in the meantime
+        if (Request.isAbortError(e) || (e instanceof DOMException && e.name === 'AbortError')) {
+            return;
+        }
         reportBrowserException('browser.components.table_actions_context_menu', e);
         console.error(e);
         Toast.fromError(e).show();
