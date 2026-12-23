@@ -1,13 +1,13 @@
 <template>
     <LoadingViewTransition :error-box="errors.errorBox">
-        <div v-if="outstandingBalance" class="st-view">
+        <div v-if="!canManageFinances || outstandingBalance" class="st-view">
             <STNavigationBar :title="$t(`%tx`)" />
 
             <main>
                 <h1>
                     {{ $t('%tx') }}
                 </h1>
-                <BillingWarningBox v-if="auth.hasAccessRight(AccessRight.OrganizationFinanceDirector)" />
+                <BillingWarningBox v-if="canManageFinances" />
                 <MollieNoticeBox v-if="!$isPlatform" />
 
                 <p class="style-description-block">
@@ -30,7 +30,7 @@
                 </template>
 
                 <STList class="illustration-list">
-                    <STListItem v-if="auth.hasAccessRight(AccessRight.OrganizationFinanceDirector)" :selectable="true" class="left-center" @click="$navigate(Routes.Export)">
+                    <STListItem v-if="canManageFinances" :selectable="true" class="left-center" @click="$navigate(Routes.Export)">
                         <template #left>
                             <img src="@stamhoofd/assets/images/illustrations/diagram.svg">
                         </template>
@@ -60,7 +60,7 @@
                         </template>
                     </STListItem>
 
-                    <STListItem v-if="auth.hasAccessRight(AccessRight.OrganizationFinanceDirector)" :selectable="true" class="left-center" @click="$navigate(Routes.Payments)">
+                    <STListItem v-if="canManageFinances" :selectable="true" class="left-center" @click="$navigate(Routes.Payments)">
                         <template #left>
                             <img src="@stamhoofd/assets/images/illustrations/creditcards.svg">
                         </template>
@@ -76,13 +76,13 @@
                     </STListItem>
                 </STList>
 
-                <template v-if="organization?.meta.packages.useMembers">
+                <template v-if="organization?.meta.packages.useMembers && canManageFinances">
                     <hr>
                     <h2>{{ $t('%1LA') }}</h2>
                     <p>{{ $t('%Zls') }}</p>
 
                     <STList class="illustration-list">
-                        <STListItem v-if="auth.hasAccessRight(AccessRight.OrganizationFinanceDirector)" :selectable="true" class="left-center" data-testid="open-receivable-balances-table" @click="$navigate(Routes.ReceivableBalance)">
+                        <STListItem :selectable="true" class="left-center" data-testid="open-receivable-balances-table" @click="$navigate(Routes.ReceivableBalance)">
                             <template #left>
                                 <img src="@stamhoofd/assets/images/illustrations/account-balance.svg">
                             </template>
@@ -97,7 +97,7 @@
                             </template>
                         </STListItem>
 
-                        <STListItem v-if="auth.hasAccessRight(AccessRight.OrganizationFinanceDirector)" :selectable="true" class="left-center" @click="$navigate(Routes.BalanceItems)">
+                        <STListItem :selectable="true" class="left-center" @click="$navigate(Routes.BalanceItems)">
                             <template #left>
                                 <img src="@stamhoofd/assets/images/illustrations/box.svg">
                             </template>
@@ -114,7 +114,7 @@
                     </STList>
                 </template>
 
-                <div v-if="organization?.meta.invoicesEnabled && auth.hasAccessRight(AccessRight.OrganizationFinanceDirector)" class="container">
+                <div v-if="organization?.meta.invoicesEnabled && canManageFinances" class="container">
                     <hr>
                     <h2>{{ $t('%1JA') }}</h2>
 
@@ -136,7 +136,7 @@
                     </STList>
                 </div>
 
-                <template v-if="!salesDisabled">
+                <template v-if="canManageFinances && outstandingBalance && !salesDisabled">
                     <div v-for="item of outstandingBalance.organizations" :key="item.organization.id" class="container">
                         <hr>
                         <h2>{{ $t('%NH', {organization: item.organization.name}) }}</h2>
@@ -274,7 +274,7 @@ import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useReque
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { BalanceItem, DetailedPayableBalance, DetailedPayableBalanceCollection, PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useSalesDisabled } from '@stamhoofd/components/hooks/useSalesDisabled.ts';
 import MollieNoticeBox from '@stamhoofd/components/mollie/MollieNoticeBox.vue';
 
@@ -379,7 +379,7 @@ defineRoute({
     },
     component: async () => (await import('./PayableBalanceItemsView.vue')).default,
     async paramsToProps(params) {
-        await balancePromise;
+        await (balancePromise ?? loadBalance());
         const item = outstandingBalance.value?.organizations.find(item => item.organization.uri === params.uri);
 
         if (!item) {
@@ -416,7 +416,7 @@ defineRoute({
     },
     component: async () => (await import('./BillingSettingsView.vue')).default,
     async paramsToProps(params) {
-        await balancePromise;
+        await (balancePromise ?? loadBalance());
         const item = outstandingBalance.value?.organizations.find(item => item.organization.uri === params.uri);
 
         if (!item) {
@@ -474,6 +474,8 @@ const errors = useErrors();
 const organization = useOrganization();
 const platform = usePlatform();
 const outstandingBalance = ref(null) as Ref<DetailedPayableBalanceCollection | null>;
+// Read from the context, because a refresh of the user or organization creates a new auth object
+const canManageFinances = computed(() => context.value.auth.hasAccessRight(AccessRight.OrganizationFinanceDirector));
 
 // Platform tooling: only for full platform admins on the membership organization itself
 const isMembershipOrganizationAdmin = computed(() => {
@@ -489,7 +491,7 @@ const getFeatureFlag = useFeatureFlag();
 // feature flag
 const canExportSettlements = computed(() => {
     // The route only exists outside platform mode
-    return !isPlatform && getFeatureFlag('settlements') && auth.hasAccessRight(AccessRight.OrganizationFinanceDirector);
+    return !isPlatform && getFeatureFlag('settlements') && canManageFinances.value;
 });
 
 // Syncing is platform tooling: only for full platform admins on the membership organization
@@ -497,10 +499,23 @@ const canSyncSettlements = computed(() => {
     return isMembershipOrganizationAdmin.value && getFeatureFlag('settlements');
 });
 
-const balancePromise = updateBalance().catch(reportCaughtException('browser.dashboard.finances_view'));
+let balancePromise: Promise<void> | null = null;
+
+function loadBalance() {
+    balancePromise = updateBalance().catch(reportCaughtException('browser.dashboard.finances_view'));
+    return balancePromise;
+}
+
+watch(canManageFinances, (allowed) => {
+    if (allowed) {
+        void loadBalance();
+    }
+}, { immediate: true });
 
 // Fetch balance
 async function updateBalance() {
+    errors.errorBox = null;
+
     try {
         const response = await context.value.authenticatedServer.request({
             method: 'GET',
@@ -518,7 +533,9 @@ async function updateBalance() {
 }
 
 useGlobalEventListener('payment-succeeded', async () => {
-    updateBalance().catch(reportCaughtException('browser.dashboard.finances_view'));
+    if (canManageFinances.value) {
+        void loadBalance();
+    }
 });
 
 </script>
