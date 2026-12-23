@@ -112,7 +112,7 @@
 <script lang="ts" setup>
 import { reportBrowserException, reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import type { Decoder } from '@stamhoofd/common-encoding';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { isSimpleError, isSimpleErrors, SimpleError } from '@stamhoofd/common-errors';
 import { useDismiss, useUrl } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
@@ -685,9 +685,11 @@ async function mollieDashboard() {
             tab!.focus();
         }
     } catch (e) {
-        await updateMollie();
         tab?.close();
         errors.errorBox = new ErrorBox(e);
+        if ((isSimpleError(e) || isSimpleErrors(e)) && e.hasCode('not_yet_linked')) {
+            await updateMollie();
+        }
     }
 
     loadingMollie.value = false;

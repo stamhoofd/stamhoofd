@@ -1,8 +1,16 @@
 import { Request } from '@stamhoofd/node-endpoints';
-import { OrganizationFactory, UserFactory } from '@stamhoofd/models';
+import { MollieToken, Organization, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { CheckMollieResponse } from '@stamhoofd/structures';
-import { Permissions } from '@stamhoofd/structures';
+import {
+    MollieOnboarding,
+    MollieProfile,
+    MollieProfileMode,
+    MollieProfileStatus,
+    MollieStatus,
+    PayconiqAccount,
+    Permissions,
+} from '@stamhoofd/structures';
 import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 
@@ -102,5 +110,143 @@ describe('Endpoint.CheckMollie', () => {
 
         expect(body.account).toBeNull();
         expect(body.organization.privateMeta?.mollieOnboarding?.canReceivePayments).toBe(true);
+    });
+
+    describe('When Mollie does not answer', () => {
+        async function setup() {
+            const organization = await new OrganizationFactory({}).create();
+            organization.privateMeta.mollieOnboarding = MollieOnboarding.create({
+                canReceivePayments: true,
+                canReceiveSettlements: true,
+                status: MollieStatus.Completed,
+            });
+            organization.privateMeta.mollieProfile = MollieProfile.create({
+                id: 'pfl_chosen',
+                mode: MollieProfileMode.Live,
+                name: 'Demovereniging',
+                website: 'https://demovereniging.be',
+                status: MollieProfileStatus.Verified,
+            });
+            await organization.save();
+            const mollieToken = await mollieMocker.setupToken(organization);
+            MollieService.clearCache(organization.id);
+
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+            const request = Request.buildJson('POST', '/mollie/check', organization.getApiHost());
+            request.headers.authorization = 'Bearer ' + token.accessToken;
+            return { organization, mollieToken, request };
+        }
+
+        test.each([
+            ['the status is unavailable', ['onboarding'], false],
+            ['the status and the token are unavailable', ['onboarding', 'oauth2'], false],
+            ['an expired token can not be refreshed', ['oauth2'], true],
+        ])('Stays connected when %s', async (_, resources, isExpired) => {
+            const { organization, mollieToken, request } = await setup();
+            if (isExpired) {
+                mollieToken.expiresOn = new Date(0);
+                await mollieToken.save();
+            }
+            mollieMocker.unavailableResources = new Set(resources);
+
+            await expect(testServer.test(endpoint, request)).rejects.toMatchObject({
+                code: 'mollie_unavailable',
+            });
+            const { privateMeta } = (await Organization.getByID(organization.id))!;
+            expect(privateMeta.mollieOnboarding?.canReceivePayments).toBe(true);
+            expect(privateMeta.mollieProfile?.id).toBe('pfl_chosen');
+            expect(await MollieToken.where({ organizationId: organization.id })).toHaveLength(1);
+        });
+
+        test('Updates the status and keeps the profile when only the profiles are unavailable', async () => {
+            const { organization, request } = await setup();
+            mollieMocker.unavailableResources.add('profiles');
+            mollieMocker.onboarding = { status: 'in-review' };
+
+            await testServer.test(endpoint, request);
+
+            const { privateMeta } = (await Organization.getByID(organization.id))!;
+            expect(privateMeta.mollieOnboarding?.status).toBe(MollieStatus.InReview);
+            expect(privateMeta.mollieProfile?.id).toBe('pfl_chosen');
+        });
+
+        test('Keeps what was saved while Mollie was answering', async () => {
+            const { organization, request } = await setup();
+            mollieMocker.beforeAnswer = async () => {
+                const updated = (await Organization.getByID(organization.id))!;
+                updated.privateMeta.payconiqAccounts = [PayconiqAccount.create({ apiKey: 'key' })];
+                await updated.save();
+            };
+
+            await testServer.test(endpoint, request);
+
+            const { privateMeta } = (await Organization.getByID(organization.id))!;
+            expect(privateMeta.payconiqAccounts).toHaveLength(1);
+        });
+
+        test('Stays disconnected when Mollie was disconnected while it was answering', async () => {
+            const { organization, mollieToken, request } = await setup();
+            mollieMocker.beforeAnswer = async () => {
+                await mollieToken.delete();
+                const updated = (await Organization.getByID(organization.id))!;
+                updated.privateMeta.mollieOnboarding = null;
+                await updated.save();
+            };
+
+            await testServer.test(endpoint, request);
+
+            const { privateMeta } = (await Organization.getByID(organization.id))!;
+            expect(privateMeta.mollieOnboarding).toBeNull();
+        });
+
+        test('Disconnects when two checks at the same time find out that the access was revoked', async () => {
+            const { organization, request } = await setup();
+            mollieMocker.isAccessRevoked = true;
+
+            await Promise.all([
+                testServer.test(endpoint, request),
+                testServer.test(endpoint, request),
+            ]);
+
+            const { privateMeta } = (await Organization.getByID(organization.id))!;
+            expect(privateMeta.mollieOnboarding).toBeNull();
+            expect(await MollieToken.where({ organizationId: organization.id })).toHaveLength(0);
+        });
+
+        test('Stays connected when Mollie was connected again while the old access was refused', async () => {
+            const { organization, request } = await setup();
+            mollieMocker.isAccessRevoked = true;
+            mollieMocker.beforeAnswer = async () => {
+                await mollieMocker.setupToken(organization);
+            };
+
+            await expect(testServer.test(endpoint, request)).rejects.toMatchObject({
+                code: 'mollie_unavailable',
+            });
+            const { privateMeta } = (await Organization.getByID(organization.id))!;
+            expect(privateMeta.mollieOnboarding?.canReceivePayments).toBe(true);
+            expect(await MollieToken.where({ organizationId: organization.id })).toHaveLength(1);
+        });
+
+        test.each([
+            ['is expired', new Date(0)],
+            ['is not expired yet', new Date(Date.now() + 60 * 60 * 1000)],
+        ])('Disconnects when the access was revoked and the token %s', async (_, expiresOn) => {
+            const { organization, mollieToken, request } = await setup();
+            mollieToken.expiresOn = expiresOn;
+            await mollieToken.save();
+            mollieMocker.isAccessRevoked = true;
+
+            await testServer.test(endpoint, request);
+
+            const { privateMeta } = (await Organization.getByID(organization.id))!;
+            expect(privateMeta.mollieOnboarding).toBeNull();
+            expect(privateMeta.mollieProfile).toBeNull();
+            expect(await MollieToken.where({ organizationId: organization.id })).toHaveLength(0);
+        });
     });
 });

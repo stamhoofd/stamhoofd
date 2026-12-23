@@ -143,6 +143,21 @@ export class MollieMocker {
      */
     extraProfiles: Record<string, unknown>[] = [];
 
+    /** Resources that answer with a 503, such as 'onboarding' or 'profiles', or 'oauth2' for the tokens. */
+    unavailableResources = new Set<string>();
+
+    /** Runs once, before the next answer to a GET request or about a token: for what happens while Mollie is answering. */
+    beforeAnswer: (() => Promise<void>) | null = null;
+
+    async #runBeforeAnswer() {
+        const { beforeAnswer } = this;
+        this.beforeAnswer = null;
+        await beforeAnswer?.();
+    }
+
+    /** The organization revoked the access: Mollie refuses every request and a refresh of the token. */
+    isAccessRevoked = false;
+
     #forceFailure = false;
 
     // The SDK validates responses with zod: these links are required on most resources
@@ -178,6 +193,9 @@ export class MollieMocker {
         this.onboarding = {};
         this.primaryProfile = {};
         this.extraProfiles = [];
+        this.unavailableResources = new Set();
+        this.beforeAnswer = null;
+        this.isAccessRevoked = false;
         this.#forceFailure = false;
     }
 
@@ -219,7 +237,8 @@ export class MollieMocker {
 
         const interceptor = nock('https://api.mollie.com').persist();
 
-        interceptor.get(matcher).reply((uri) => {
+        interceptor.get(matcher).reply(async (uri) => {
+            await this.#runBeforeAnswer();
             const [status, body] = this.#handle('GET', uri, undefined);
             return [status, body, { 'content-type': 'application/hal+json' }];
         });
@@ -234,7 +253,19 @@ export class MollieMocker {
             return [status, responseBody, { 'content-type': 'application/hal+json' }];
         });
 
-        interceptor.post('/oauth2/tokens').reply(() => {
+        interceptor.delete('/oauth2/tokens').reply(async () => {
+            await this.#runBeforeAnswer();
+            return [204];
+        });
+
+        interceptor.post('/oauth2/tokens').reply(async () => {
+            await this.#runBeforeAnswer();
+            if (this.unavailableResources.has('oauth2')) {
+                return [503, { error: 'unavailable' }, { 'content-type': 'application/json' }];
+            }
+            if (this.isAccessRevoked) {
+                return [400, { error: 'invalid_grant' }, { 'content-type': 'application/json' }];
+            }
             return [200, this.#oauthTokens(), { 'content-type': 'application/json' }];
         });
     }
@@ -265,6 +296,14 @@ export class MollieMocker {
         const path = uri.split('?')[0].replace(/^\/v2\//, '');
         const parts = path.split('/').filter((p) => p.length > 0);
         const decoded = this.#decodeBody(body);
+
+        if (this.isAccessRevoked) {
+            return [401, this.#errorBody(401, 'Unauthorized Request', 'Invalid access token')];
+        }
+
+        if (this.unavailableResources.has(parts[0])) {
+            return [503, this.#errorBody(503, 'Service Unavailable', 'Try again later')];
+        }
 
         // payments
         if (parts[0] === 'payments') {

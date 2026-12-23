@@ -135,6 +135,18 @@ export class MollieToken extends QueryableModel {
         }
     }
 
+    /**
+     * Whether the organization revoked our access. Only a refresh can tell, and deletes the token in that case.
+     */
+    async refreshAndCheckRevoked(): Promise<boolean> {
+        try {
+            await this.refresh();
+            return false;
+        } catch (e) {
+            return e instanceof MollieError && e.invalidGrant;
+        }
+    }
+
     /** Refresh credentials first so the authenticated call has its own request duration. */
     async authRequest<T = PlainObject>(
         method: string,
@@ -281,23 +293,50 @@ export class MollieToken extends QueryableModel {
         });
     }
 
+    private async getStored(): Promise<MollieToken | undefined> {
+        return (await MollieToken.where({ organizationId: this.organizationId }))[0];
+    }
+
+    /**
+     * The organization connected again since this object was loaded, so its own credentials are outdated.
+     */
+    private async useCredentialsOf(stored: MollieToken): Promise<void> {
+        this.refreshToken = stored.refreshToken;
+        this.accessToken = stored.accessToken;
+        this.scopes = stored.scopes;
+        this.expiresOn = stored.expiresOn;
+        MollieToken.knownTokens.set(this.organizationId, stored);
+        await this.refreshIfNeeded();
+    }
+
     /**
      * Refresh the token itself, without generating a new token. Everyone who had the token has a new token now
      */
     async refresh(): Promise<void> {
+        const sentRefreshToken = this.refreshToken;
         try {
             const data = await MollieToken.request(
                 'POST',
                 '/oauth2/tokens',
                 {
                     grant_type: 'refresh_token',
-                    refresh_token: this.refreshToken,
+                    refresh_token: sentRefreshToken,
                 },
                 'urlencoded',
             );
 
             if (data && data.access_token && data.refresh_token) {
-                // Delete token if exisitng
+                const stored = await this.getStored();
+                if (stored && stored.refreshToken !== this.refreshToken) {
+                    return await this.useCredentialsOf(stored);
+                }
+                if (!stored) {
+                    MollieToken.knownTokens.delete(this.organizationId);
+                    throw new SimpleError({
+                        code: 'mollie_disconnected',
+                        message: 'Mollie was disconnected during the refresh',
+                    });
+                }
                 this.refreshToken = data.refresh_token;
                 this.accessToken = data.access_token;
                 this.scopes = MollieToken.parseScopes(data.scope) ?? this.scopes;
@@ -311,11 +350,22 @@ export class MollieToken extends QueryableModel {
             throw new SimpleError({ code: '', message: 'Something went wrong in the response' });
         } catch (e) {
             if (e instanceof MollieError && e.invalidGrant) {
-                logger.emit({
-                    severityNumber: SeverityNumber.WARN,
-                    body: 'Deleting Mollie Token because invalid refresh token',
-                });
-                await this.delete();
+                if (this.refreshToken !== sentRefreshToken) {
+                    // Another request refreshed this token in the meantime
+                    return;
+                }
+                const stored = await this.getStored();
+                if (stored && stored.refreshToken !== this.refreshToken) {
+                    return await this.useCredentialsOf(stored);
+                }
+                // Another request that was refused can already have deleted it
+                if (this.existsInDatabase) {
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Deleting Mollie Token because invalid refresh token',
+                    });
+                    await this.delete();
+                }
             }
             throw e;
         }

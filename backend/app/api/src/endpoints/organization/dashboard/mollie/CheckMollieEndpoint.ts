@@ -1,13 +1,18 @@
+import { logs } from '@opentelemetry/api';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { MollieToken } from '@stamhoofd/models';
+import { MollieError, MollieToken, Organization } from '@stamhoofd/models';
 import type { Organization as OrganizationStruct } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { CheckMollieResponse } from '@stamhoofd/structures';
 
 import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../../helpers/Context.js';
+import { mollieUnavailableError } from '../../../../helpers/mollieUnavailableError.js';
 import { MollieService } from '../../../../services/MollieService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Body = undefined;
@@ -38,54 +43,82 @@ export class CheckMollieEndpoint extends Endpoint<Params, Query, Body, ResponseB
             throw Context.auth.error();
         }
 
-        const service = await MollieService.create({ sellingOrganization: organization });
+        const data = await this.requestMollie(organization);
 
-        if (!service) {
-            organization.privateMeta.mollieOnboarding = null;
-            organization.privateMeta.mollieProfile = null;
-            await organization.save();
-
-            if (request.request.getVersion() < 200) {
-                return new Response(await AuthenticatedStructures.organization(organization));
+        // Mollie can answer slowly: don't overwrite what was saved in the meantime
+        const updated = (await Organization.getByID(organization.id))!;
+        const isConnected =
+            (await MollieToken.where({ organizationId: organization.id })).length > 0;
+        // Otherwise Mollie was connected or disconnected while it was answering
+        if (isConnected === !!data) {
+            const { privateMeta } = updated;
+            privateMeta.mollieOnboarding = data?.status ?? null;
+            if (!data) {
+                privateMeta.mollieProfile = null;
+            } else if (data.profiles) {
+                privateMeta.mollieProfile =
+                    data.profiles.find((p) => p.id === privateMeta.mollieProfile?.id) ?? null;
             }
-
-            return new Response(
-                CheckMollieResponse.create({
-                    organization: await AuthenticatedStructures.organization(organization),
-                    profiles: [],
-                }),
-            );
-        }
-        const [profiles, status, account] = await Promise.all([
-            service.getProfiles(),
-            service.getOnboardingStatus(),
-            service.getAccount(),
-        ]);
-        organization.privateMeta.mollieOnboarding = status;
-
-        // Check profile is still valid
-        if (organization.privateMeta.mollieProfile) {
-            const s = organization.privateMeta.mollieProfile.id;
-            const profile = profiles.find((p) => p.id === s);
-            if (!profile) {
-                organization.privateMeta.mollieProfile = null;
-            } else {
-                organization.privateMeta.mollieProfile = profile;
-            }
+            await updated.save();
         }
 
-        await organization.save();
-
+        const struct = await AuthenticatedStructures.organization(updated);
         if (request.request.getVersion() < 200) {
-            return new Response(await AuthenticatedStructures.organization(organization));
+            return new Response(struct);
         }
 
         return new Response(
             CheckMollieResponse.create({
-                organization: await AuthenticatedStructures.organization(organization),
-                profiles,
-                account,
+                organization: struct,
+                profiles: data?.profiles ?? [],
+                account: data?.account ?? null,
             }),
         );
+    }
+
+    /**
+     * Null when the organization is not connected to Mollie, or revoked the access.
+     * Throws when Mollie doesn't return the status, because that says nothing about the connection.
+     */
+    private async requestMollie(organization: Organization) {
+        const token = await MollieToken.getTokenFor(organization.id);
+        if (!token) {
+            return null;
+        }
+
+        try {
+            const service = await MollieService.create({ sellingOrganization: organization });
+            if (!service) {
+                return null;
+            }
+            const [profiles, status, account] = await Promise.all([
+                service.getProfiles(),
+                service.getOnboardingStatus(),
+                service.getAccount(),
+            ]);
+            if (status) {
+                return { profiles, status, account };
+            }
+        } catch (error) {
+            // The token expired and could not be refreshed
+            if (error instanceof MollieError && error.invalidGrant) {
+                return null;
+            }
+            void reportException({
+                error,
+                boundary: 'backend.mollie.check',
+                logger,
+                body: 'Failed to check Mollie',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
+            throw mollieUnavailableError();
+        }
+
+        if (await token.refreshAndCheckRevoked()) {
+            return null;
+        }
+        // The token was refreshed
+        MollieService.clearCache(organization.id);
+        throw mollieUnavailableError();
     }
 }

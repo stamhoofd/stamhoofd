@@ -1,7 +1,12 @@
 import { Request } from '@stamhoofd/node-endpoints';
-import { MollieToken, OrganizationFactory, UserFactory } from '@stamhoofd/models';
+import { MollieToken, Organization, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { Permissions } from '@stamhoofd/structures';
+import {
+    MollieOnboarding,
+    MollieStatus,
+    PayconiqAccount,
+    Permissions,
+} from '@stamhoofd/structures';
 import { MollieRequiredScopes } from '@stamhoofd/structures/MollieScopes.js';
 import { TestUtils } from '@stamhoofd/test-utils';
 
@@ -28,8 +33,16 @@ describe('Endpoint.ConnectMollie', () => {
         mollieMocker.reset();
     });
 
-    async function connect() {
+    async function connect(
+        mollieOnboarding: MollieOnboarding | null = null,
+        beforeAnswer?: (organizationId: string) => Promise<void>,
+    ) {
         const organization = await new OrganizationFactory({}).create();
+        organization.privateMeta.mollieOnboarding = mollieOnboarding;
+        await organization.save();
+        if (beforeAnswer) {
+            mollieMocker.beforeAnswer = () => beforeAnswer(organization.id);
+        }
         const user = await new UserFactory({
             organization,
             permissions: Permissions.create({ level: PermissionLevel.Full }),
@@ -52,6 +65,41 @@ describe('Endpoint.ConnectMollie', () => {
         expect(mollieToken?.scopes).toEqual(MollieRequiredScopes);
         expect(mollieToken?.missingScopes).toEqual([]);
         expect(response.body.privateMeta?.mollieOnboarding?.missingScopes).toEqual([]);
+    });
+
+    test('Stays connected when Mollie does not return the status', async () => {
+        mollieMocker.unavailableResources.add('onboarding');
+        const { organization } = await connect();
+
+        const saved = (await Organization.getByID(organization.id))!;
+        expect(saved.privateMeta.mollieOnboarding).not.toBeNull();
+    });
+
+    test('Can still receive payments when Mollie does not return the status after reconnecting', async () => {
+        mollieMocker.unavailableResources.add('onboarding');
+        const { organization } = await connect(
+            MollieOnboarding.create({
+                canReceivePayments: true,
+                status: MollieStatus.Completed,
+                missingScopes: ['balances.read'],
+            }),
+        );
+
+        const { mollieOnboarding } = (await Organization.getByID(organization.id))!.privateMeta;
+        expect(mollieOnboarding?.canReceivePayments).toBe(true);
+        expect(mollieOnboarding?.missingScopes).toEqual([]);
+    });
+
+    test('Keeps what was saved while Mollie was answering', async () => {
+        const { organization } = await connect(null, async (id) => {
+            const updated = (await Organization.getByID(id))!;
+            updated.privateMeta.payconiqAccounts = [PayconiqAccount.create({ apiKey: 'key' })];
+            await updated.save();
+        });
+
+        const { privateMeta } = (await Organization.getByID(organization.id))!;
+        expect(privateMeta.payconiqAccounts).toHaveLength(1);
+        expect(privateMeta.mollieOnboarding).not.toBeNull();
     });
 
     test('A connection that was granted fewer scopes reports the missing ones', async () => {
