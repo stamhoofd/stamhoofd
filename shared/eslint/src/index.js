@@ -324,6 +324,13 @@ export default {
                     'no-restricted-globals': 'off',
                 },
             },
+            {
+                // Migrations are historical code that is not edited to satisfy new lint rules.
+                files: ['**/migrations/**'],
+                rules: {
+                    'no-unused-private-class-members': 'off',
+                },
+            },
         ],
         shared: [
             ...baseRules,

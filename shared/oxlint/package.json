@@ -13,10 +13,10 @@
         "src"
     ],
     "dependencies": {
-        "@oxlint/migrate": "1.97.0",
+        "@oxlint/migrate": "1.98.0",
         "eslint": "10.17.0",
         "eslint-plugin-stamhoofd": "workspace:*",
-        "oxlint": "1.97.0",
+        "oxlint": "1.98.0",
         "oxlint-tsgolint": "7.0.2009"
     },
     "license": "UNLICENCED",

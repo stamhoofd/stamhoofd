@@ -49,6 +49,7 @@ export class QueueMetrics extends WorkerMetrics {
     private static readonly queues = new Set<QueueMetrics>();
     private static waitDuration?: Histogram;
     private readonly pending = new Set<{ since: number }>();
+    // oxlint-disable-next-line no-unused-private-class-members -- Read on other instances in the static metrics callback.
     private depth = 0;
 
     /** Use the same labels for waiting and execution, across all IDs of a named queue. */

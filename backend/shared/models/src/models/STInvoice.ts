@@ -9,8 +9,6 @@ import { v4 as uuidv4 } from 'uuid';
 export class STInvoice extends QueryableModel {
     static table = 'stamhoofd_invoices';
 
-    private static numberCache: number | null = null;
-
     // Columns
     @column({
         primary: true,
