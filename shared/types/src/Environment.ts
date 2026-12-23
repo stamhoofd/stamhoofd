@@ -206,6 +206,10 @@ export type BackendSpecificEnvironment = {
     readonly UITPAS_API_CLIENT_ID?: string;
     readonly UITPAS_API_CLIENT_SECRET?: string;
 
+    /** KBO Public Search webservice, to look up Belgian companies. Every request is paid. */
+    readonly KBO_USERNAME?: string;
+    readonly KBO_PASSWORD?: string;
+
     // Belcotax API of FOD Financiën (OpenID Connect with private_key_jwt client authentication)
     /**
      * RSA private key (RS256, JWK with `kid`) that signs the client assertion. Its public part is

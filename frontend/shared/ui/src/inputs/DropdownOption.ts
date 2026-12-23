@@ -6,7 +6,11 @@ export interface DropdownOption<T = any> {
     label: string;
     /** Smaller gray text below the label, only in the menu. */
     description?: string;
-    /** Icon before the label, in the menu and in the closed dropdown. */
+    /** URL of a small square image before the label, in the menu and in the closed dropdown, such as the logo of a payment provider. */
+    image?: string;
+    /** URL of a country flag before the label, smaller than an image. */
+    flag?: string;
+    /** Icon before the label, in the menu and in the closed dropdown. With an image, only shown when the image can't be loaded. */
     icon?: string;
     /** Color of the icon, e.g. for a status. */
     iconVariant?: IconVariant;

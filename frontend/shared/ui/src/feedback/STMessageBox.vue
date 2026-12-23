@@ -9,7 +9,7 @@
 withDefaults(defineProps<{
     /** The meaning of the message. It sets the color and the icon. */
     variant?: 'info' | 'warning' | 'error' | 'success';
-    /** Small is only for a message about one row in a list: it has the text size of a description, and no icon because the row already shows its status. */
+    /** Small is for a message about one row in a list or a few fields: it has the text size of a description and no icon. */
     size?: 'small' | 'medium';
 }>(), {
     variant: 'info',

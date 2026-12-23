@@ -814,7 +814,7 @@ function getDefaultGlobalData(): Map<string, RecordAnswer> {
         })],
         ['organization.companyName', RecordTextAnswer.create({
             settings: RecordSettings.create({}),
-            value: organization.value.meta.companies[0]?.name || organization.value.name,
+            value: organization.value.meta.companies[0]?.fullName || organization.value.name,
         })],
         ['organization.companyNumber', RecordTextAnswer.create({
             settings: RecordSettings.create({}), // settings will be overwritten

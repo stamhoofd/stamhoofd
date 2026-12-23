@@ -1,6 +1,6 @@
 import { Address, ValidatedAddress } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { defineComponent, ref } from 'vue';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -57,7 +57,7 @@ test('initializes all fields from the model value', async () => {
     expect(getInput('street-address').value).toBe('Kerkstraat 12');
     expect(getInput('postal-code').value).toBe('9000');
     expect(getInput('city').value).toBe('Gent');
-    expect(document.querySelector<HTMLSelectElement>('select[name="country"]')!.value).toBe(Country.Belgium);
+    expect(document.querySelector('[data-testid="country-select"]')!.textContent).toBe('België');
 });
 
 test('emits a parsed address while typing', async () => {
@@ -104,12 +104,13 @@ test('updates a real parent model while the user completes each address field', 
     await replaceInputValue(getInput('street-address'), 'Nieuwstraat 5');
     await replaceInputValue(getInput('postal-code'), '1000');
     await replaceInputValue(getInput('city'), 'Brussel');
-    await userEvent.click(document.querySelector<HTMLSelectElement>('select[name="country"]')!);
-    await userEvent.click(document.querySelector('[data-testid="parent-address"]')!);
+    await page.getByTestId('country-select').click();
+    await page.getByRole('option', { name: 'Frankrijk' }).click();
 
     await vi.waitFor(() => {
         expect(document.querySelector('[data-testid="parent-address"]')?.textContent).toContain('Nieuwstraat 5');
         expect(document.querySelector('[data-testid="parent-address"]')?.textContent).toContain('1000 Brussel');
+        expect(document.querySelector('[data-testid="parent-address"]')?.textContent).toContain('Frankrijk');
     });
 });
 

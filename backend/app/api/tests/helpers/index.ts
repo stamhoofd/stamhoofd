@@ -1,3 +1,4 @@
+export * from './KboMocker.js';
 export * from './MFATestHelper.js';
 export * from './MollieMocker.js';
 export * from './PayconiqMocker.js';

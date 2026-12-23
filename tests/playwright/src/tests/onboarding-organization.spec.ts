@@ -14,6 +14,7 @@ import { AcquisitionType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { OnboardingScenario } from '../flows/OnboardingScenario.js';
 import { WorkerData } from '../helpers/index.js';
+import { selectCountry } from '../helpers/selectCountry.js';
 
 /**
  * Onboarding a new organization
@@ -422,7 +423,7 @@ class SignupGeneralPage {
     }
 
     async selectCountry(country: string) {
-        await this.page.getByTestId('country-select').selectOption(country);
+        await selectCountry(this.page, this.page, country);
     }
 
     async checkRecommended() {

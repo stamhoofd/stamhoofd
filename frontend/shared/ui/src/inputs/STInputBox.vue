@@ -72,7 +72,7 @@ const hasError = computed(() => !!props.error || props.invalid);
         }
     }
 
-    > h4:has(.button) {
+    > h4:has(.button, [role='status']) {
         max-width: 315px;
 
         @media (max-width: 500px) {

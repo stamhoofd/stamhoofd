@@ -15,6 +15,10 @@
             <!-- Whitespace is visible here (pre-wrap), so without a description the paragraph has to stay empty -->
             <p>{{ centeredMessage.docs ? centeredMessage.description + ' ' : centeredMessage.description }}<a v-if="centeredMessage.docs" ref="docsLink" class="inline-link" :href="centeredMessage.docs" target="_blank">{{ $t('%19t') }}</a></p>
 
+            <div v-if="centeredMessage.diff" class="diff-container">
+                <STDiff v-for="item of centeredMessage.diff.items" :key="item.label" v-bind="item" :before-label="centeredMessage.diff.beforeLabel" :after-label="centeredMessage.diff.afterLabel" />
+            </div>
+
             <div v-if="input" class="input-container">
                 <STInput ref="inputElement" v-model="input.value" :label="input.label" :placeholder="input.placeholder" :invalid="!!errors.errorBox" autocomplete="off" />
             </div>
@@ -50,6 +54,7 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import { usePop } from '@stamhoofd/browser-navigation';
 
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
+import STDiff from '@stamhoofd/ui/typography/STDiff.vue';
 import { ErrorBox } from '../errors/ErrorBox';
 import STErrorsDefault from '../errors/STErrorsDefault.vue';
 import LoadingButton from '../navigation/LoadingButton.vue';
@@ -334,6 +339,13 @@ function onKey(event: KeyboardEvent) {
 
     .input-container {
         padding-top: 15px;
+    }
+
+    .diff-container {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        padding-top: 20px;
     }
 
     // Matches the colors of a disabled button

@@ -14,7 +14,14 @@ type CenteredMessageInput = {
     value: string;
 };
 
-type ConfirmOptions = { title: string; confirmText: string; description?: string; cancelText?: string; destructive?: boolean; requireCheckbox?: string; availabilityDelay?: number; /** Documentation, linked after the description. */ docs?: string };
+type CenteredMessageDiff = {
+    /** Where the red and the green text come from. */
+    beforeLabel: string;
+    afterLabel: string;
+    items: { label: string; before: string; after: string }[];
+};
+
+type ConfirmOptions = { title: string; confirmText: string; description?: string; cancelText?: string; destructive?: boolean; requireCheckbox?: string; availabilityDelay?: number; /** Documentation, linked after the description. */ docs?: string; /** Differences to check, below the description. */ diff?: CenteredMessageDiff };
 
 export class CenteredMessageButton {
     text: string;
@@ -68,6 +75,7 @@ export class CenteredMessage {
     buttons: CenteredMessageButton[] = [];
     checkbox?: CenteredMessageCheckbox;
     input?: CenteredMessageInput;
+    diff?: CenteredMessageDiff;
 
     doHide: (() => void) | null = null;
 
@@ -149,6 +157,7 @@ export class CenteredMessage {
             title: options.title,
             description: options.description,
             docs: options.docs,
+            diff: options.diff,
             buttons: [
                 {
                     text: options.confirmText,
@@ -212,12 +221,14 @@ export class CenteredMessage {
         title: string;
         description?: string;
         docs?: string;
+        diff?: CenteredMessageDiff;
         buttons: Buttons;
         checkbox?: CenteredMessageCheckbox;
     }): Promise<Buttons[number]['value']> {
         return new Promise((resolve) => {
             const message = new CenteredMessage(options.title, options.description);
             message.docs = options.docs ?? null;
+            message.diff = options.diff;
 
             for (const data of options.buttons) {
                 let button = new CenteredMessageButton(data.text, {

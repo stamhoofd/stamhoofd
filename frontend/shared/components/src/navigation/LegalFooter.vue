@@ -10,7 +10,7 @@
                     </button>
                 </div>
                 <div>
-                    <span>{{ company.name || organization.name }}{{ company.VATNumber || company.companyNumber ? (", "+(company.VATNumber || company.companyNumber)) : "" }}</span>
+                    <span>{{ company.fullName || organization.name }}{{ company.VATNumber || company.companyNumber ? (", "+(company.VATNumber || company.companyNumber)) : "" }}</span>
 
                     <a v-if="organization.website" :href="organization.website" class="inline-link secundary" rel="nofollow noreferrer noopener" target="_blank">
                         {{ $t('%G') }}

@@ -147,7 +147,7 @@ export class InvoicePdfService {
             },
 
             sender: {
-                name: seller.name,
+                name: seller.fullName,
                 address: formatAddress(seller.address, false),
                 vatNumber: seller.VATNumber ?? '',
                 bankAccount:

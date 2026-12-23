@@ -1,12 +1,19 @@
 <template>
-    <span class="spinner-container">
+    <span class="spinner-container" :data-size="size">
         <span class="spinner">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <svg width="24" height="24" :viewBox="size === 'small' ? '3 3 18 18' : '0 0 24 24'" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <circle cx="12" cy="12" r="8" stroke="#0053FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
         </span>
     </span>
 </template>
+
+<script setup lang="ts">
+defineProps<{
+    /** Use small (14px) next to a line of small text. */
+    size?: 'small';
+}>();
+</script>
 
 <style lang="scss">
 @use '@stamhoofd/scss/base/variables' as *;
@@ -39,6 +46,13 @@
     display: block;
     width: 24px;
     height: 24px;
+
+    &[data-size='small'] {
+        &, > span.spinner, > span.spinner > svg {
+            width: 14px;
+            height: 14px;
+        }
+    }
 
     &.inline {
         display: inline-block;

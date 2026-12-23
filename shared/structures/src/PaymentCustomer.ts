@@ -33,7 +33,7 @@ export class PaymentCustomer extends AutoEncoder {
 
     get dynamicName() {
         if (this.company) {
-            return this.company.name || this.company.companyNumber || $t('%ma');
+            return this.company.fullName || this.company.companyNumber || $t('%ma');
         }
 
         if (this.firstName && this.lastName) {

@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from '@playwright/test';
 import { WebshopOrderMode } from '@stamhoofd/structures';
+import { selectCountry } from '../helpers/selectCountry.js';
 
 export interface TestAddress {
     street: string;
@@ -320,7 +321,7 @@ export class WebshopOrderFlow {
     }
 
     private async fillAddressInputs(scope: Locator, address: TestAddress) {
-        await scope.locator('select[name="country"]').selectOption(address.country);
+        await selectCountry(this.page, scope, address.country);
         await scope.locator('input[name="street-address"]').fill(`${address.street} ${address.number}`);
         await scope.locator('input[name="postal-code"]').fill(address.postalCode);
         await scope.locator('input[name="city"]').fill(address.city);

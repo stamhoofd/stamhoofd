@@ -1,11 +1,15 @@
 <template>
     <STInputBox :title="calculatedTitle" error-fields="companyNumber" :error-box="errorBox">
         <input v-model="companyNumberRaw" class="input" type="text" :class="{ error: !valid }" :placeholder="placeholder" :autocomplete="autocomplete" @change="validate">
+        <template #right>
+            <slot name="right" />
+        </template>
     </STInputBox>
 </template>
 
 <script lang="ts" setup>
 import { SimpleError } from '@stamhoofd/common-errors';
+import { RegisteredCompany } from '@stamhoofd/structures/endpoints/RegisteredCompany.js';
 import { Country } from '@stamhoofd/types/Country';
 import { computed, ref, watch } from 'vue';
 
@@ -23,6 +27,8 @@ const props = withDefaults(defineProps<{
     required?: boolean;
     placeholder?: string;
     autocomplete?: string;
+    /** Refuse a Belgian number that is incomplete or has a typo. */
+    strict?: boolean;
 }>(), {
     title: '',
     validator: null,
@@ -53,6 +59,13 @@ watch(model, (val) => {
     if (val === null) {
         return;
     }
+    if (props.strict) {
+        // Don't remove BE or the dots while the user is still in the field
+        const number = RegisteredCompany.parseNumber(val);
+        if (number && number === RegisteredCompany.parseNumber(companyNumberRaw.value)) {
+            return;
+        }
+    }
     companyNumberRaw.value = val;
 });
 
@@ -68,7 +81,16 @@ function validate() {
     if (companyNumberRaw.value.length === 0) {
         errorBox.value = new ErrorBox(new SimpleError({
             code: 'invalid_field',
-            message: $t('%yw'),
+            message: 'Company number is required',
+            human: $t('%yw'),
+            field: 'companyNumber',
+        }));
+        return false;
+    } else if (props.strict && props.country === Country.Belgium && !RegisteredCompany.parseNumber(companyNumberRaw.value)) {
+        errorBox.value = new ErrorBox(new SimpleError({
+            code: 'invalid_field',
+            message: 'Invalid company number',
+            human: $t('Dit ondernemingsnummer is ongeldig. Kijk het na.'),
             field: 'companyNumber',
         }));
         return false;

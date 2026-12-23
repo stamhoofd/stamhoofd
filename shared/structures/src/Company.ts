@@ -3,7 +3,7 @@ import { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { Address } from './addresses/Address.js';
-import { CompanyLegalForm } from './CompanyLegalForm.js';
+import { CompanyLegalForm, CompanyLegalFormHelper } from './CompanyLegalForm.js';
 
 /**
  * The PEPPOL schemes (ISO 6523 ICD codes) we currently support for a custom endpoint id.
@@ -109,6 +109,14 @@ export class Company extends AutoEncoder {
         return this.legalForm;
     }
 
+    /** The name with the legal form, for invoices and other places where a company has to mention it. */
+    get fullName(): string {
+        if (this.address?.country !== Country.Belgium) {
+            return this.name;
+        }
+        return CompanyLegalFormHelper.addToBelgianName(this.name, this.resolvedLegalForm);
+    }
+
     get peppolEndpointId(): PeppolEndointId | null {
         if (this.customPeppolEndpointId) {
             return this.customPeppolEndpointId;
@@ -142,7 +150,7 @@ export class Company extends AutoEncoder {
     }
 
     getDiffValue() {
-        return this.name;
+        return this.fullName;
     }
 
     equals(other: Company) {

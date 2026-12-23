@@ -22,18 +22,27 @@
                 @blur="emit('blur', $event)"
                 @focus="emit('focus', $event)"
             >
-                <STIcon v-if="selected?.icon" :name="selected.icon" :variant="selected.iconVariant" size="small" />
+                <img v-if="selected?.flag" class="flag" :src="selected.flag" alt="">
+                <STThumbnail v-else-if="selected?.image" :src="selected.image" :icon="selected.icon" :size="size === 'small' ? 'small' : 'medium'" />
+                <STIcon v-else-if="selected?.icon" :name="selected.icon" :variant="selected.iconVariant" size="small" />
                 <span class="trigger-label" :class="{ placeholder: !selected }">{{ selected?.label ?? placeholder }}</span>
             </button>
             <!-- In the body, so a click in the menu does not reach a label or list row around the dropdown -->
             <Teleport to="body">
-                <STSheet v-if="open" v-model:open="open" variant="menu" height="content" align="start" :anchor="trigger" :title="label ?? closeLabel" :close-label="closeLabel" @keydown.esc.stop.prevent="open = false">
+                <STSheet v-if="open" v-model:open="open" variant="menu" height="content" align="start" :anchor="trigger" :title="label ?? closeLabel" :close-label="closeLabel" @keydown.esc.stop="onEscape">
                     <STMenu disable-pop :label="label" @submit="open = false">
-                        <template v-for="(option, index) of options" :key="index">
-                            <hr v-if="phone && index > 0" class="divider" :data-icon="option.icon ? '' : undefined" aria-hidden="true">
-                            <STMenuItem :label="option.label" :description="option.description" check="checkmark" :checked="option.value === model" @click="choose(option)">
-                                <template v-if="option.icon" #left>
-                                    <STIcon :name="option.icon" :variant="option.iconVariant" size="small" />
+                        <template v-if="searchable" #prefix>
+                            <STMenuSearch v-model="query" />
+                        </template>
+                        <template v-for="(option, index) of visibleOptions" :key="option.value">
+                            <hr v-if="phone && index > 0" class="divider" :data-left="hasImages ? 'image' : (option.icon ? 'icon' : undefined)" aria-hidden="true">
+                            <STMenuItem class="option" :data-phone="phone ? '' : undefined" :label="option.label" :description="option.description" check="checkmark" :checked="option.value === model" @click="choose(option)">
+                                <template v-if="option.icon || hasImages" #left>
+                                    <STThumbnail v-if="option.image" :src="option.image" :icon="option.icon" />
+                                    <span v-else class="option-icon" :data-image-width="hasImages ? '' : undefined">
+                                        <img v-if="option.flag" class="flag" :src="option.flag" alt="">
+                                        <STIcon v-else-if="option.icon" :name="option.icon" :variant="option.iconVariant" size="small" />
+                                    </span>
                                 </template>
                             </STMenuItem>
                         </template>
@@ -53,8 +62,10 @@ import { useIsPhone } from '@stamhoofd/web-environment/WebEnvironment';
 import { computed, nextTick, onMounted, onUpdated, ref, useTemplateRef, watch } from 'vue';
 import STMenu from '../overlays/STMenu.vue';
 import STMenuItem from '../overlays/STMenuItem.vue';
+import STMenuSearch from '../overlays/STMenuSearch.vue';
 import STSheet from '../overlays/STSheet.vue';
 import STIcon from '../typography/STIcon.vue';
+import STThumbnail from '../typography/STThumbnail.vue';
 import type { DropdownOption } from './DropdownOption.ts';
 
 const model = defineModel<any>();
@@ -82,10 +93,12 @@ const props = withDefaults(defineProps<{
     variant?: 'default' | 'pill';
     dataTestid?: string;
     /**
-     * Options with a description or icon, instead of option elements in the slot. They open in a menu below the dropdown,
+     * Options with a description, icon or image, instead of option elements in the slot. They open in a menu below the dropdown,
      * and in a bottom sheet on phones. `autocomplete` has no effect then. Not used by the pill variant.
      */
     options?: DropdownOption[];
+    /** Shows a search field above the `options`, for a long list such as countries. */
+    searchable?: boolean;
     /** Text while the value is none of the `options`. */
     placeholder?: string;
 }>(), {
@@ -98,6 +111,7 @@ const props = withDefaults(defineProps<{
     variant: 'default',
     dataTestid: undefined,
     options: undefined,
+    searchable: false,
     placeholder: undefined,
 });
 
@@ -114,6 +128,30 @@ const phone = useIsPhone();
 const trigger = useTemplateRef('trigger');
 const open = ref(false);
 const selected = computed(() => props.options?.find(option => option.value === model.value));
+const hasImages = computed(() => props.options?.some(option => option.image || option.flag) ?? false);
+
+const query = ref('');
+const visibleOptions = computed(() => {
+    const search = normalize(query.value.trim());
+    return props.options?.filter(option => normalize(option.label).includes(search)) ?? [];
+});
+watch(open, () => {
+    query.value = '';
+});
+
+/** Without accents and capitals, so “belgie” finds “België”. */
+function normalize(text: string) {
+    return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase();
+}
+
+function onEscape(event: KeyboardEvent) {
+    // The first Escape cleared the query of the search field
+    if (event.defaultPrevented) {
+        return;
+    }
+    event.preventDefault();
+    open.value = false;
+}
 
 function choose(option: DropdownOption) {
     model.value = option.value;
@@ -210,15 +248,44 @@ if (props.variant === 'pill') {
     }
 }
 
+// As roomy in the bottom sheet as on a touch screen, also in a narrow window with a mouse
+.option[data-phone] {
+    min-height: 44px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+}
+
+.option-icon {
+    display: flex;
+    flex: none;
+    justify-content: center;
+
+    // The width of a medium STThumbnail, so the labels line up with those of the options with an image
+    &[data-image-width] {
+        width: 20px;
+    }
+}
+
+// 15 px wide without its transparent margin
+.flag {
+    flex: none;
+    width: 18px;
+    height: 18px;
+}
+
 .divider {
     height: $border-width-thin;
     margin: 0 8px;
     border: 0;
     background: $color-border-lighter;
 
-    // Starts at the label of an STMenuItem, after its padding, the small icon and the gap on touch screens
-    &[data-icon] {
+    // Starts at the label of an STMenuItem, after its padding, the small icon or the image, and the gap on touch screens
+    &[data-left='icon'] {
         margin-left: 36px;
+    }
+
+    &[data-left='image'] {
+        margin-left: 40px;
     }
 }
 

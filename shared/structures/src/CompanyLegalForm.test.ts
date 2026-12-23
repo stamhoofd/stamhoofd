@@ -1,4 +1,5 @@
 import { Country } from '@stamhoofd/types/Country';
+import { Address } from './addresses/Address.js';
 import { Company } from './Company.js';
 import { CompanyLegalForm, CompanyLegalFormHelper } from './CompanyLegalForm.js';
 
@@ -19,6 +20,39 @@ describe('CompanyLegalForm', () => {
         ['Ruimtereis CV', null],
     ])('the legal form in the name %s is %s', (name, expected) => {
         expect(CompanyLegalFormHelper.guessFromName(name)).toBe(expected);
+    });
+
+    test.each([
+        ['Ruimtereis', CompanyLegalForm.Association, 'Ruimtereis VZW'],
+        ['Ruimtereis', CompanyLegalForm.LimitedPartnership, 'Ruimtereis CommV'],
+        // Only when it isn't in the name yet
+        ['VZW Ruimtereis', CompanyLegalForm.Association, 'VZW Ruimtereis'],
+        ['Ruimtereis CV', CompanyLegalForm.Cooperative, 'Ruimtereis CV'],
+        ['Ruimtereis', CompanyLegalForm.SoleProprietorship, 'Ruimtereis'],
+        ['Ruimtereis', null, 'Ruimtereis'],
+        ['', CompanyLegalForm.Association, ''],
+    ])('the Belgian name of %s (%s) is %s', (name, form, expected) => {
+        expect(CompanyLegalFormHelper.addToBelgianName(name, form)).toBe(expected);
+    });
+
+    test.each([
+        ['a Belgian association', Country.Belgium, '0411905847', 'Ruimtereis VZW'],
+        ['a Dutch association', Country.Netherlands, '12345678', 'Ruimtereis'],
+        ['an unincorporated association', Country.Belgium, null, 'Ruimtereis'],
+    ])('the full name of %s', (_, country, companyNumber, expected) => {
+        const company = Company.create({
+            name: 'Ruimtereis',
+            companyNumber,
+            legalForm: CompanyLegalForm.Association,
+            address: Address.create({
+                street: 'Demostraat',
+                number: '12',
+                postalCode: '9000',
+                city: 'Gent',
+                country,
+            }),
+        });
+        expect(company.fullName).toBe(expected);
     });
 
     test('a kerkgenootschap only exists in the Netherlands', () => {

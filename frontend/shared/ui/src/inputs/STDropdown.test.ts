@@ -186,3 +186,38 @@ test.each([['small', 24], ['medium', 28], ['large', 40]] as const)('renders a %s
     // The select covers the pill, so a click or tap anywhere on the pill opens it
     expect(select.getBoundingClientRect().width).toBe(pill.width);
 });
+
+test('shows the image of an option in the menu and in the closed dropdown, and the icon of an option without one', async () => {
+    const image = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    const { trigger } = renderOptions({ options: [{ ...options[0], image }, options[1]] });
+    expect(trigger.element().querySelector('img')?.src).toBe(image);
+    expect(trigger.element().querySelector('.icon')).toBeNull();
+
+    await trigger.click();
+    const items = page.getByRole('dialog', { name: 'Profiel' }).getByRole('option');
+    await expect.element(items.first()).toBeVisible();
+    const [withImage, withIcon] = items.elements();
+    expect(withImage.querySelector('img')?.src).toBe(image);
+    expect(withIcon.querySelector('img')).toBeNull();
+    expect(withIcon.querySelector('.icon.clock')).not.toBeNull();
+    expect(withIcon.querySelector('.label')!.getBoundingClientRect().left).toBe(withImage.querySelector('.label')!.getBoundingClientRect().left);
+});
+
+test('a searchable dropdown filters its options, and Escape first clears the search', async () => {
+    const { screen } = renderOptions({ searchable: true, options: [{ value: 'main', label: 'België' }, { value: 'webshop', label: 'Nederland' }] });
+    await screen.getByRole('button', { name: 'Profiel: België' }).click();
+    const menu = page.getByRole('dialog', { name: 'Profiel' });
+    const search = page.getByTestId('menu-search');
+    await expect.element(menu.getByRole('option')).toHaveLength(2);
+
+    await search.fill('belgie');
+    await expect.element(menu.getByRole('option')).toHaveLength(1);
+    await expect.element(menu.getByText('België')).toBeVisible();
+    await search.fill('Demoland');
+    await expect.element(menu.getByRole('option')).toHaveLength(0);
+
+    await userEvent.keyboard('{Escape}');
+    await expect.element(menu.getByRole('option')).toHaveLength(2);
+    await userEvent.keyboard('{Escape}');
+    await expect.element(menu).not.toBeInTheDocument();
+});

@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { PaymentMethod, Product } from '@stamhoofd/structures';
 import { ProductType } from '@stamhoofd/structures';
 import type { TestAddress, TestBirthDay } from '../../../flows/WebshopOrderFlow.js';
+import { selectCountry } from '../../selectCountry.js';
 
 export class EditOrderView {
     constructor(public readonly page: Page) {
@@ -40,7 +41,7 @@ export class EditOrderView {
         }
 
         if (address) {
-            await this.view.locator('select[name="country"]').selectOption(address.country);
+            await selectCountry(this.page, this.view, address.country);
             await this.view.locator('input[name="street-address"]').fill(`${address.street} ${address.number}`);
             await this.view.locator('input[name="postal-code"]').fill(address.postalCode);
             await this.view.locator('input[name="city"]').fill(address.city);

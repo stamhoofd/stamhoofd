@@ -2,11 +2,7 @@
     <STInputBox :title="title" error-fields="address" :error-box="errorBox">
         <div v-if="cityOnly" class="input-group">
             <input v-model="city" :enterkeyhint="(enterkeyhint as any)" class="input" type="text" :placeholder="$t('%1PP')" name="city" autocomplete="address-level2" data-testid="city-only-input" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur"> <!-- name needs to be city for safari autocomplete -->
-            <Dropdown v-model="country" autocomplete="country" name="country" data-skip-enter-focus data-testid="country-select" @change="updateAddress" @focus="onFocus" @blur="onBlur">
-                <option v-for="c in countries" :key="c.value" :value="c.value">
-                    {{ c.text }}
-                </option>
-            </Dropdown>
+            <CountryInput :model-value="country" @update:model-value="changeCountry" @focus="onFocus" @blur="onBlur" />
         </div>
 
         <template v-else>
@@ -19,11 +15,7 @@
                     <input v-model="city" :enterkeyhint="(enterkeyhint as any)" class="input" type="text" :placeholder="$t('%1PP')" name="city" autocomplete="address-level2" @change="updateAddress" @input="updateAddressRealTime" @focus="onFocus" @blur="onBlur"> <!-- name needs to be city for safari autocomplete -->
                 </div>
             </div>
-            <Dropdown v-model="country" autocomplete="country" name="country" data-skip-enter-focus @change="updateAddress" @focus="onFocus" @blur="onBlur">
-                <option v-for="c in countries" :key="c.value" :value="c.value">
-                    {{ c.text }}
-                </option>
-            </Dropdown>
+            <CountryInput :model-value="country" @update:model-value="changeCountry" @focus="onFocus" @blur="onBlur" />
         </template>
     </STInputBox>
 </template>
@@ -34,15 +26,15 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import type { Server } from '@stamhoofd/common-networking';
 import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
-import { Address, CountryHelper, ValidatedAddress } from '@stamhoofd/structures';
+import { Address, ValidatedAddress } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import type { Ref } from 'vue';
-import { computed, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 
 import { ErrorBox } from '../errors/ErrorBox';
 import { useValidation } from '../errors/useValidation';
 import type { Validator } from '../errors/Validator';
-import Dropdown from './Dropdown.vue';
+import CountryInput from './CountryInput.vue';
 import STInputBox from './STInputBox.vue';
 
 // Generic: only becomes null when the field is not required or nullable
@@ -93,8 +85,6 @@ const postalCode = ref('');
 const country = ref<Country>(getDefaultCountry());
 
 const hasFocus = ref(false);
-
-const countries = computed(() => CountryHelper.getList());
 
 if (props.validator) {
     useValidation(props.validator, () => isValid(true, false));
@@ -255,6 +245,11 @@ async function isValid(isFinal: boolean, silent = false): Promise<boolean> {
         }
         return false;
     }
+}
+
+function changeCountry(value: Country) {
+    country.value = value;
+    updateAddress();
 }
 
 function updateAddress() {
