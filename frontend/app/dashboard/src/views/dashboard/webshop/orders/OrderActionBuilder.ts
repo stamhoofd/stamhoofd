@@ -463,15 +463,26 @@ export class OrderActionBuilder {
         }
     }
 
-    private async canContinueAfterConfirmation(signal: AbortSignal) {
+    private async canContinueAfterConfirmation(signal: AbortSignal, stillSelected?: () => Promise<boolean>) {
         try {
             await this.webshopManager.assertCachedOrderAccess(signal);
-            return !signal.aborted;
         } catch (error) {
             if (!signal.aborted) {
                 Toast.fromError(error).show();
             }
             return false;
+        }
+        if (signal.aborted) {
+            return false;
+        }
+        // Only after the access check: this reads the local database, which must stay closed after closing the webshop.
+        try {
+            return (!stillSelected || await stillSelected()) && !signal.aborted;
+        } catch (error) {
+            if (signal.aborted) {
+                return false;
+            }
+            throw error;
         }
     }
 
@@ -531,8 +542,7 @@ export class OrderActionBuilder {
                 })) {
                     return;
                 }
-                // Check access first: the selection check reads the local database, which must stay closed after closing the webshop.
-                if (!await this.canContinueAfterConfirmation(signal) || (stillSelected && !await stillSelected())) {
+                if (!await this.canContinueAfterConfirmation(signal, stillSelected)) {
                     return;
                 }
             }
@@ -656,8 +666,7 @@ export class OrderActionBuilder {
             return;
         }
 
-        // Check access first: the selection check reads the local database, which must stay closed after closing the webshop.
-        if (!await this.canContinueAfterConfirmation(signal) || (stillSelected && !await stillSelected()) || signal.aborted) {
+        if (!await this.canContinueAfterConfirmation(signal, stillSelected)) {
             return;
         }
         await this.markAs(orders, OrderStatus.Deleted);

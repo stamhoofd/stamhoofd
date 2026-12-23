@@ -708,7 +708,7 @@ test.each(['order', 'ticket'])('keeps a late %s PATCH denial after closing witho
     await expect(second.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
 });
 
-test.each([false, true].flatMap(list => ['payment', 'deletion'].flatMap(action => ['close', 'deny'].map(step => ({ list, action, step })))))('stops a confirmed $action after $step (list: $list)', async ({ list, action, step }) => {
+test.each([false, true].flatMap(list => ['payment', 'deletion'].flatMap(action => ['close', 'deny', 'close during the selection check'].map(step => ({ list, action, step })))))('stops a confirmed $action after $step (list: $list)', async ({ list, action, step }) => {
     const { manager, second, request, context } = await openShop();
     if (list) {
         context.platform.config.featureFlags.push('table-list-view');
@@ -730,12 +730,17 @@ test.each([false, true].flatMap(list => ['payment', 'deletion'].flatMap(action =
         return true;
     });
     onTestFinished(() => confirm.mockRestore());
-    const stillSelected = vi.fn().mockResolvedValue(true);
-    const change = action === 'payment' ? builder.markPaid([order]) : builder.deleteOrders([order], stillSelected);
+    const stillSelected = vi.fn(async () => {
+        const signal = manager.syncSignal;
+        manager.closeDatabase();
+        signal.throwIfAborted();
+        return true;
+    });
+    const change = action === 'payment' ? builder.markPaid([order], true, stillSelected) : builder.deleteOrders([order], stillSelected);
     await expect.poll(() => confirm.mock.calls.length).toBe(1);
     if (step === 'close') {
         manager.closeDatabase();
-    } else {
+    } else if (step === 'deny') {
         await second.rememberOrderDenial(second.syncSignal);
     }
     const reopen = vi.spyOn(manager.database, 'get');
@@ -745,7 +750,7 @@ test.each([false, true].flatMap(list => ['payment', 'deletion'].flatMap(action =
         expect.soft(reopen).not.toHaveBeenCalled();
     }
     // The selection check reads the local database, so it may only start after the access check.
-    expect.soft(stillSelected).not.toHaveBeenCalled();
+    expect.soft(stillSelected).toHaveBeenCalledTimes(step === 'close during the selection check' ? 1 : 0);
     expect(request).not.toHaveBeenCalled();
 });
 
