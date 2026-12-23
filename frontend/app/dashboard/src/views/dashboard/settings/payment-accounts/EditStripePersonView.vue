@@ -36,6 +36,12 @@
                 <STCheckboxListItem :model-value="patched.isOwner" :disabled="patched.title === null" :title="$t('Eigenaar')" :description="$t('Bezit minstens 25% van het bedrijf.')" data-testid="is-owner" @update:model-value="addPatch({ isOwner: $event })" />
             </STList>
         </template>
+
+        <STButtonBar v-if="isDevelopment" size="small">
+            <STButton variant="outline" size="small" icon="user" data-testid="stripe-test-person" @click="saveTestPerson">
+                Testpersoon invullen en opslaan
+            </STButton>
+        </STButtonBar>
     </SaveView>
 </template>
 
@@ -49,15 +55,18 @@ import EmailInput from '@stamhoofd/components/inputs/EmailInput.vue';
 import PhoneInput from '@stamhoofd/components/inputs/PhoneInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage';
-import type { Address } from '@stamhoofd/structures';
+import { Address } from '@stamhoofd/structures';
 import type { CompanyStakeholders } from '@stamhoofd/structures/CompanyLegalForm.js';
 import type { StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { Country } from '@stamhoofd/types/Country';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import type { DropdownOption } from '@stamhoofd/ui/inputs/DropdownOption.ts';
 import STDropdown from '@stamhoofd/ui/inputs/STDropdown.vue';
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
+import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSplitInputs from '@stamhoofd/ui/layout/STSplitInputs.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
@@ -110,6 +119,26 @@ async function save() {
         return;
     }
 
+    props.saveHandler(patched.value);
+    await pop({ force: true });
+}
+
+const isDevelopment = STAMHOOFD.environment === 'development';
+
+/**
+ * With a birthday and address that pass the identity check in the test environment of Stripe. Saved right away,
+ * because our inputs don't accept them.
+ */
+async function saveTestPerson() {
+    const { firstName, lastName, email, phone } = patched.value;
+    addPatch({
+        firstName: firstName || 'Test',
+        lastName: lastName || 'Persoon',
+        birthDay: new Date(1901, 0, 1, 12),
+        email: email ?? 'test@example.com',
+        phone: phone ?? '+32 470 12 34 56',
+        address: Address.create({ street: 'address_full_match', number: '', postalCode: '9000', city: 'Gent', country: Country.Belgium }),
+    });
     props.saveHandler(patched.value);
     await pop({ force: true });
 }
