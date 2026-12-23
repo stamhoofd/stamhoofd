@@ -293,6 +293,22 @@ export class MollieToken extends QueryableModel {
         });
     }
 
+    private async getStored(): Promise<MollieToken | undefined> {
+        return (await MollieToken.where({ organizationId: this.organizationId }))[0];
+    }
+
+    /**
+     * The organization connected again since this object was loaded, so its own credentials are outdated.
+     */
+    private async useCredentialsOf(stored: MollieToken): Promise<void> {
+        this.refreshToken = stored.refreshToken;
+        this.accessToken = stored.accessToken;
+        this.scopes = stored.scopes;
+        this.expiresOn = stored.expiresOn;
+        MollieToken.knownTokens.set(this.organizationId, stored);
+        await this.refreshIfNeeded();
+    }
+
     /**
      * Refresh the token itself, without generating a new token. Everyone who had the token has a new token now
      */
@@ -310,7 +326,17 @@ export class MollieToken extends QueryableModel {
             );
 
             if (data && data.access_token && data.refresh_token) {
-                // Delete token if exisitng
+                const stored = await this.getStored();
+                if (stored && stored.refreshToken !== this.refreshToken) {
+                    return await this.useCredentialsOf(stored);
+                }
+                if (!stored) {
+                    MollieToken.knownTokens.delete(this.organizationId);
+                    throw new SimpleError({
+                        code: 'mollie_disconnected',
+                        message: 'Mollie was disconnected during the refresh',
+                    });
+                }
                 this.refreshToken = data.refresh_token;
                 this.accessToken = data.access_token;
                 this.scopes = MollieToken.parseScopes(data.scope) ?? this.scopes;
@@ -328,23 +354,16 @@ export class MollieToken extends QueryableModel {
                     // Another request refreshed this token in the meantime
                     return;
                 }
-                const [current] = await MollieToken.where({ organizationId: this.organizationId });
-                if (current && current.refreshToken !== sentRefreshToken) {
-                    // The organization connected again in the meantime: only the old credentials are invalid
-                    this.refreshToken = current.refreshToken;
-                    this.accessToken = current.accessToken;
-                    this.scopes = current.scopes;
-                    this.expiresOn = current.expiresOn;
-                    MollieToken.knownTokens.set(this.organizationId, current);
-                    await this.refreshIfNeeded();
-                    return;
+                const stored = await this.getStored();
+                if (stored && stored.refreshToken !== this.refreshToken) {
+                    return await this.useCredentialsOf(stored);
                 }
-                logger.emit({
-                    severityNumber: SeverityNumber.WARN,
-                    body: 'Deleting Mollie Token because invalid refresh token',
-                });
                 // Another request that was refused can already have deleted it
                 if (this.existsInDatabase) {
+                    logger.emit({
+                        severityNumber: SeverityNumber.WARN,
+                        body: 'Deleting Mollie Token because invalid refresh token',
+                    });
                     await this.delete();
                 }
             }

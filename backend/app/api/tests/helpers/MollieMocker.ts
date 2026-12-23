@@ -146,7 +146,7 @@ export class MollieMocker {
     /** Resources that answer with a 503, such as 'onboarding' or 'profiles', or 'oauth2' for the tokens. */
     unavailableResources = new Set<string>();
 
-    /** Runs once, before the next answer to a GET request or to revoking a token: for what happens while Mollie is answering. */
+    /** Runs once, before the next answer to a GET request or about a token: for what happens while Mollie is answering. */
     beforeAnswer: (() => Promise<void>) | null = null;
 
     async #runBeforeAnswer() {
@@ -258,7 +258,8 @@ export class MollieMocker {
             return [204];
         });
 
-        interceptor.post('/oauth2/tokens').reply(() => {
+        interceptor.post('/oauth2/tokens').reply(async () => {
+            await this.#runBeforeAnswer();
             if (this.unavailableResources.has('oauth2')) {
                 return [503, { error: 'unavailable' }, { 'content-type': 'application/json' }];
             }

@@ -1,6 +1,11 @@
 import { MollieToken, Organization, OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { Request } from '@stamhoofd/node-endpoints';
-import { MollieOnboarding, MollieStatus, PayconiqAccount, Permissions } from '@stamhoofd/structures';
+import {
+    MollieOnboarding,
+    MollieStatus,
+    PayconiqAccount,
+    Permissions,
+} from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
