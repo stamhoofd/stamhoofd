@@ -10,7 +10,7 @@ describe('thumbnailInitials', () => {
         expect(getGroupInitials(group)).toEqual({ letters: 'JG', color: ColorHelper.getColorForId('group-1') });
     });
 
-    test('an organization gets the first letters of three words of its name and its own color, like OrganizationAvatar', () => {
+    test('an organization gets the first letters of three words of its name and its own color', () => {
         const organization = Organization.create({ name: 'Scouts Sint-Jan Hasselt', meta: OrganizationMetaData.create({ color: '#d6336c' }) });
 
         expect(getOrganizationInitials(organization)).toEqual({ letters: 'SSJ', color: '#d6336c' });

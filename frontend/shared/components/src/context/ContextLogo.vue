@@ -1,15 +1,15 @@
 <template>
     <figure class="context-logo">
-        <OrganizationAvatar v-if="organization" :organization="organization" />
+        <OrganizationThumbnail v-if="organization" :organization="organization" />
         <img v-else-if="app === 'admin'" src="@stamhoofd/assets/images/illustrations/laptop-key.svg" class="illustration">
-        <PlatformAvatar v-else />
+        <PlatformThumbnail v-else />
     </figure>
 </template>
 
 <script setup lang="ts">
 import type { AppType, Organization } from '@stamhoofd/structures';
-import OrganizationAvatar from './OrganizationAvatar.vue';
-import PlatformAvatar from './PlatformAvatar.vue';
+import OrganizationThumbnail from '../thumbnails/OrganizationThumbnail.vue';
+import PlatformThumbnail from '../thumbnails/PlatformThumbnail.vue';
 
 defineProps<{
     organization: Organization | undefined | null;

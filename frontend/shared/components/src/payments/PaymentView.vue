@@ -226,7 +226,7 @@
                     </p>
 
                     <template #right>
-                        <OrganizationAvatar v-if="payment.payingOrganization" :organization="payment.payingOrganization" />
+                        <OrganizationThumbnail v-if="payment.payingOrganization" :organization="payment.payingOrganization" />
                     </template>
                 </STListItem>
 
@@ -323,7 +323,7 @@ import { ComponentWithProperties, NavigationController, usePresent, useShow } fr
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
-import OrganizationAvatar from '../context/OrganizationAvatar.vue';
+import OrganizationThumbnail from '../thumbnails/OrganizationThumbnail.vue';
 
 import IconContainer from '#icons/IconContainer.vue';
 import type { ActionButton } from './components/ActionButtonsBox.vue';

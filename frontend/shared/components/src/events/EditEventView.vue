@@ -105,7 +105,7 @@
             <STList>
                 <STListItem v-if="externalOrganization" :selectable="!organization" @click="organization ? undefined : chooseOrganizer($t('%16V'), canSelectOrganization)">
                     <template #left>
-                        <OrganizationAvatar :organization="externalOrganization" />
+                        <OrganizationThumbnail :organization="externalOrganization" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -285,7 +285,7 @@
 <script setup lang="ts">
 
 import { reportCaughtException } from '#errors/reportCaughtException';
-import OrganizationAvatar from '#context/OrganizationAvatar.vue';
+import OrganizationThumbnail from '#thumbnails/OrganizationThumbnail.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useExternalOrganization } from '#groups/hooks/useExternalOrganization.ts';

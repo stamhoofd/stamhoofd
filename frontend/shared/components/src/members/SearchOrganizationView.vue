@@ -15,7 +15,7 @@
             <STList v-else>
                 <STListItem v-for="organization in results" :key="organization.id" :selectable="true" data-testid="organization-button" @click="doSelectOrganization(organization)">
                     <template #left>
-                        <OrganizationAvatar :organization="organization" />
+                        <OrganizationThumbnail :organization="organization" />
                     </template>
 
                     <h2>{{ organization.name }}</h2>
@@ -39,7 +39,7 @@ import { ArrayDecoder } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import type { NavigationActions } from '#types/NavigationActions.ts';
-import OrganizationAvatar from '#context/OrganizationAvatar.vue';
+import OrganizationThumbnail from '#thumbnails/OrganizationThumbnail.vue';
 import Spinner from '#Spinner.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useErrors } from '#errors/useErrors.ts';

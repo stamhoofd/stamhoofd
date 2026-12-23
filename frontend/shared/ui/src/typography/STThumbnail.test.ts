@@ -500,3 +500,22 @@ test('a full image has the color of its variant around it, except for white', ()
 
     expect([...container.querySelectorAll('.st-thumbnail')].map(thumbnail => getComputedStyle(thumbnail).backgroundColor)).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgb(1, 2, 3)', 'rgb(4, 5, 6)']);
 });
+
+test.each([
+    ['V', '14.4px', '14px'],
+    ['SE', '11.52px', '14px'],
+    ['SSJ', '11.52px', '11.52px'],
+])('small initials %s are %s instead of %s', (initials, small, medium) => {
+    const { container } = render(() => (['small', 'medium'] as const).map(initialsSize => h(STThumbnail, { initials, initialsSize, size: 'large' })));
+
+    expect([...container.querySelectorAll('.initials')].map(element => getComputedStyle(element).fontSize)).toEqual([small, medium]);
+});
+
+test('shows another image in dark mode', () => {
+    const { container } = render(STThumbnail, { props: { src: welpen, srcDark: paymentLogo, size: 'large' } });
+    const source = container.querySelector('source')!;
+
+    expect(source.getAttribute('srcset')).toBe(paymentLogo);
+    expect(source.media).toBe('(prefers-color-scheme: dark)');
+    expect(container.querySelector('img')!.getAttribute('src')).toBe(welpen);
+});

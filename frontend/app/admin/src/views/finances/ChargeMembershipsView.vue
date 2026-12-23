@@ -152,7 +152,7 @@
                     <STList v-if="membershipOrganization">
                         <STListItem :selectable="true" @click="chooseMembershipOrganization">
                             <template #left>
-                                <OrganizationAvatar :organization="membershipOrganization" />
+                                <OrganizationThumbnail :organization="membershipOrganization" />
                             </template>
 
                             <h3 class="style-title-list">
@@ -280,7 +280,7 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
-import OrganizationAvatar from '@stamhoofd/components/context/OrganizationAvatar.vue';
+import OrganizationThumbnail from '@stamhoofd/components/thumbnails/OrganizationThumbnail.vue';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { usePatchPlatform } from '@stamhoofd/components/hooks/usePatchPlatform.ts';

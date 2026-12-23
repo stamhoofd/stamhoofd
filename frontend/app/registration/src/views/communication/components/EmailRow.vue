@@ -1,10 +1,10 @@
 <template>
     <STListItem v-color="!organization ? (email.organization?.meta.color) : null" class="right-stack" :selectable="true">
         <template v-if="!organization && email.organization" #left>
-            <OrganizationAvatar :organization="email.organization" />
+            <OrganizationThumbnail :organization="email.organization" />
         </template>
         <template v-else-if="!organization && !email.organizationId" #left>
-            <PlatformOrganizationAvatar />
+            <PlatformThumbnail as-organization />
         </template>
 
         <p class="style-title-prefix-list flex">
@@ -27,8 +27,8 @@
 
 <script setup lang="ts">
 import { useOrganization } from '@stamhoofd/components/hooks/useOrganization';
-import PlatformOrganizationAvatar from '@stamhoofd/components/context/PlatformOrganizationAvatar.vue';
-import OrganizationAvatar from '@stamhoofd/components/context/OrganizationAvatar.vue';
+import PlatformThumbnail from '@stamhoofd/components/thumbnails/PlatformThumbnail.vue';
+import OrganizationThumbnail from '@stamhoofd/components/thumbnails/OrganizationThumbnail.vue';
 import type { EmailPreview, EmailWithRecipients } from '@stamhoofd/structures';
 
 defineProps<{

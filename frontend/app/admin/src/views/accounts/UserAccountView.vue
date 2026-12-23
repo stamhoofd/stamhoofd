@@ -119,7 +119,7 @@
                 <STList class="illustration-list">
                     <STListItem v-for="row of permissionRows" :key="row.id">
                         <template #left>
-                            <OrganizationAvatar v-if="row.organization" :organization="row.organization" />
+                            <OrganizationThumbnail v-if="row.organization" :organization="row.organization" />
                             <ContextLogo v-else :organization="null" app="admin" />
                         </template>
 
@@ -146,7 +146,7 @@ import { useImpersonation } from '@stamhoofd/components/admins/hooks/useImperson
 import { useFreshAction } from '@stamhoofd/components/auth/useFreshAction.ts';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import ContextLogo from '@stamhoofd/components/context/ContextLogo.vue';
-import OrganizationAvatar from '@stamhoofd/components/context/OrganizationAvatar.vue';
+import OrganizationThumbnail from '@stamhoofd/components/thumbnails/OrganizationThumbnail.vue';
 import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
