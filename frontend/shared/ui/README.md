@@ -112,7 +112,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                                                                |
 | `feedback/STToast.vue`                       | The look of `ToastView`: message, variant, icon, spinner, progress line and button; `ToastView` stays the wrapper that shows a `Toast`       |
 | `overlays/STTooltip.vue`                     | The balloon of `Tooltip` and its place in the window; `v-tooltip` and `Tooltip` stay the wrappers that show and hide it                      |
-| `feedback/STProgressOutline.vue`             | `ProgressOutline`, moved from `@stamhoofd/components`                                                                                        |
+| `feedback/STProgressOutline.vue`             | `ProgressOutline`, moved from `@stamhoofd/components`; `STButton` uses it for its `availableAt`                                              |
 | `overlays/STBottomSheet.vue`                 | new: the surface of `modalDisplayStyle: 'bottom-sheet'` on phones                                                                            |
 | `inputs/STFilterPill.vue`                    | New: one active filter with click zones for name, operator, value and remove                                                                 |
 | `inputs/STFilterPillBar.vue`                 | New: the active filters below a search field, with + and Wissen                                                                              |
@@ -126,6 +126,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `typography/STSecondaryText.vue`             | `<p class="style-description-small">` and `style-description` (13 px instead of 14 px); also the lines below a row title                     |
 | `feedback/STMessageBox.vue`                  | `<p class="info-box">`, `warning-box`, `error-box` and `success-box`                                                                         |
 | `inputs/STInputBox.vue`                      | The label and error around a field; `STInputBox` of `@stamhoofd/components` wraps it for `ErrorBox`                                          |
+| `overlays/STDialog.vue`                      | The look of `CenteredMessage.confirm()` as a surface; `Dialog` in `@stamhoofd/components` shows it in the modal stack, as the root of a view |
 
 Use `STCheckbox` beside a button when they perform different actions. The existing `Checkbox` wrapper keeps
 legacy row and menu buttons as the sole focus targets. A direct re-export would add nested focusable inputs,
