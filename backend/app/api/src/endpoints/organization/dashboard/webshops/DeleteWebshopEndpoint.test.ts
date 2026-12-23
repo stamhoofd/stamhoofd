@@ -454,24 +454,42 @@ describe('Endpoint.DeleteWebshop', () => {
         const { balanceItem, payment } = await placeOrder();
         const { firstStarted, release } = holdPaymentUpdates();
 
-        await requestDelete();
-        await firstStarted;
-        expect((await getPayment(payment.id)).status).toBe(PaymentStatus.Created);
+        try {
+            // Fails instead of hanging when the request waits for the held payment update
+            await Promise.race([
+                requestDelete(),
+                new Promise((_, reject) =>
+                    setTimeout(() => reject(new Error('The request waited')), 5000),
+                ),
+            ]);
+            await firstStarted;
+            expect((await getPayment(payment.id)).status).toBe(PaymentStatus.Created);
+        } finally {
+            release();
+        }
 
-        release();
         await QueueHandler.awaitAll();
         expect((await getPayment(payment.id)).status).toBe(PaymentStatus.Failed);
         expect((await getItem(balanceItem.id)).status).toBe(BalanceItemStatus.Hidden);
     });
 
-    test('When one payment cannot be failed, the other orders are still handled', async () => {
-        const orders = await placeOrders(2);
-        const failing = orders[0];
+    test('When one payment cannot be failed, the other balance items are still handled', async () => {
+        const [first, second] = await placeOrders(2);
+        // Lowered only by the pass after the payments
+        const { balanceItem: onlineItem, payment: onlinePayment } = await placeOrder();
+        await setPayment(onlineItem, onlinePayment, {
+            status: PaymentStatus.Pending,
+            price: 20_0000,
+            method: PaymentMethod.Bancontact,
+        });
+
         const handlePaymentStatusUpdate =
             PaymentService.handlePaymentStatusUpdate.bind(PaymentService);
+        let failedPaymentId: string | null = null;
         vi.spyOn(PaymentService, 'handlePaymentStatusUpdate').mockImplementation(
             async (options) => {
-                if (options.payment.id === failing.payment.id) {
+                if (failedPaymentId === null) {
+                    failedPaymentId = options.payment.id;
                     throw new Error('Failed');
                 }
                 return await handlePaymentStatusUpdate(options);
@@ -480,17 +498,20 @@ describe('Endpoint.DeleteWebshop', () => {
 
         await deleteWebshop();
 
+        const failing = [first, second].find(({ payment }) => payment.id === failedPaymentId)!;
+        const other = [first, second].find(({ payment }) => payment.id !== failedPaymentId)!;
         expect((await getPayment(failing.payment.id)).status).toBe(PaymentStatus.Created);
-        const failingItem = await getItem(failing.balanceItem.id);
-        expect(failingItem.status).toBe(BalanceItemStatus.Due);
-        expect(failingItem.pricePending).toBe(orderPrice);
-
-        const other = orders[1];
+        expect((await getItem(failing.balanceItem.id)).status).toBe(BalanceItemStatus.Due);
         expect((await getPayment(other.payment.id)).status).toBe(PaymentStatus.Failed);
         expect((await getItem(other.balanceItem.id)).status).toBe(BalanceItemStatus.Hidden);
+
+        const item = await getItem(onlineItem.id);
+        expect(item.status).toBe(BalanceItemStatus.Due);
+        expect(item.price).toBe(20_0000);
+        expect(item.priceOpen).toBe(0);
     });
 
-    test('On shutdown, the background work stops between two payments', async () => {
+    test('On shutdown, the background work stops before the next payment', async () => {
         const orders = await placeOrders(2);
         const { spy, firstStarted, release } = holdPaymentUpdates();
 
@@ -501,10 +522,15 @@ describe('Endpoint.DeleteWebshop', () => {
         await QueueHandler.awaitAll();
 
         expect(spy).toHaveBeenCalledTimes(1);
-        const statuses = await Promise.all(
-            orders.map(async ({ payment }) => (await getPayment(payment.id)).status),
-        );
-        expect(statuses.sort()).toEqual([PaymentStatus.Created, PaymentStatus.Failed].sort());
+        const reachedPaymentId = spy.mock.calls[0][0].payment.id;
+        const reached = orders.find(({ payment }) => payment.id === reachedPaymentId)!;
+        const notReached = orders.find(({ payment }) => payment.id !== reachedPaymentId)!;
+        expect((await getPayment(reached.payment.id)).status).toBe(PaymentStatus.Failed);
+        expect((await getItem(reached.balanceItem.id)).status).toBe(BalanceItemStatus.Hidden);
+        expect((await getPayment(notReached.payment.id)).status).toBe(PaymentStatus.Created);
+        const notReachedItem = await getItem(notReached.balanceItem.id);
+        expect(notReachedItem.status).toBe(BalanceItemStatus.Due);
+        expect(notReachedItem.price).toBe(orderPrice);
     });
 
     test('When a failed transfer is pending again after the webshop was deleted, the price is not raised', async () => {

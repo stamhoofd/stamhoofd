@@ -46,8 +46,9 @@ export class OrderDeletionService {
      *
      * Failing the open offline payments takes a few milliseconds per payment, so a webshop with
      * thousands of unpaid orders could outlast the request. That part continues in the background
-     * after the webshop is deleted. It is not resumed after a restart: what it didn't reach keeps
-     * its price and its open payments, as when a webshop was deleted before.
+     * after the webshop is deleted. It is not resumed after a restart or an error: the balance items
+     * it didn't reach keep their price and their open payments, as when a webshop was deleted
+     * before.
      */
     static async deleteWebshop(webshop: Webshop, organization: Organization) {
         const balanceItemIds = await this.markOrdersOfWebshopDeleted(webshop);
@@ -57,12 +58,18 @@ export class OrderDeletionService {
             queue: 'webshop-deletion',
             id: webshop.id,
             handler: async ({ abort }) => {
-                // On shutdown, stop between payments instead of being cut off halfway one
-                await this.keepPaidOrPending(
-                    balanceItemIds,
-                    organization,
-                    async () => !abort.isAborted,
-                );
+                // On shutdown, stop before the next payment or batch
+                try {
+                    await this.keepPaidOrPending(
+                        balanceItemIds,
+                        organization,
+                        async () => !abort.isAborted,
+                    );
+                } catch (error) {
+                    if (!abort.isAborted) {
+                        throw error;
+                    }
+                }
                 if (abort.isAborted) {
                     logger.emit({
                         severityNumber: SeverityNumber.WARN,
@@ -133,7 +140,7 @@ export class OrderDeletionService {
     /**
      * Fails the open offline payments of the balance items, lowers their price to what was paid or
      * is pending, and cancels the ones without any money. Stops when shouldContinue returns false:
-     * the order can be restored in the meantime.
+     * the order can be restored in the meantime, or the server is shutting down.
      */
     private static async keepPaidOrPending(
         balanceItemIds: string[],
@@ -161,7 +168,11 @@ export class OrderDeletionService {
     ) {
         // In batches: a webshop can have thousands of balance items, and each one is locked
         for (const batch of this.batches(balanceItemIds)) {
+            if (!(await shouldContinue())) {
+                return;
+            }
             await BalanceItemService.runLocked(batch, async (lockedItems) => {
+                // Checked again: the order can be restored while waiting for the locks
                 if (!(await shouldContinue())) {
                     return;
                 }
@@ -218,6 +229,9 @@ export class OrderDeletionService {
 
         const errors: unknown[] = [];
         for (const { id } of payments) {
+            if (!(await shouldContinue())) {
+                break;
+            }
             try {
                 await this.failPayment(id, balanceItemIdSet, organization, shouldContinue);
             } catch (error) {
