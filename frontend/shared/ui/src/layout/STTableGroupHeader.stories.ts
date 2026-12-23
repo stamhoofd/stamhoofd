@@ -1,14 +1,11 @@
-import STTag from '#typography/STTag.vue';
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
-import { ref } from 'vue';
-import './STTableGroupHeader.stories.scss';
 import STTableGroupHeader from './STTableGroupHeader.vue';
 
 const meta = {
     title: 'Layout/STTableGroupHeader',
     component: STTableGroupHeader,
     tags: ['autodocs'],
-    args: { label: 'Afhalen' },
+    args: { label: 'Nieuw', icon: 'new', variant: 'primary', count: 3 },
     parameters: {
         layout: 'padded',
         docs: {
@@ -23,46 +20,27 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Static: Story = {};
+export const Expanded: Story = { args: { expanded: true } };
+export const Collapsed: Story = { args: { expanded: false } };
+export const LoadingCount: Story = { args: { count: null } };
+export const LabelOnly: Story = { args: { label: 'Afhalen', icon: undefined, variant: undefined, count: undefined } };
+export const LongLabel: Story = {
+    args: { label: 'Voltooid op alle locaties van de voorbije vijf jaar', icon: 'success', variant: 'success', count: '1.234.567', expanded: true },
+    globals: { viewport: { value: 'phone', isRotated: false } },
+};
 
-const groups: Header[] = [
-    { label: 'Nieuw', icon: 'dot', variant: 'primary', count: 3 },
-    { label: 'In behandeling', icon: 'clock', variant: 'secondary', count: 2 },
-    { label: 'Af te halen', icon: 'box', variant: 'tertiary', count: 5 },
-    { label: 'Voltooid', icon: 'success', variant: 'success', count: 178 },
-    { label: 'Geannuleerd', icon: 'canceled', variant: 'error', count: 4 },
-    { label: 'Ter plaatse', count: 12 },
-];
-
-type Header = InstanceType<typeof STTableGroupHeader>['$props'];
-
-function example(items: Header[], showRows = false): Story {
-    return {
-        render: () => ({
-            components: { STTableGroupHeader, STTag },
-            setup() {
-                const open = ref(items.map((_, index) => !showRows || index !== items.length - 1));
-                return { items, open, showRows };
-            },
-            template: `
-                <div style="display: grid; gap: 6px">
-                    <template v-for="(item, index) in items" :key="item.label">
-                        <STTableGroupHeader v-bind="item" v-model:expanded="open[index]" />
-                        <div v-if="showRows && open[index]" class="st-table-group-header-example-row">
-                            <STTag icon="location" label="Zaal Noord" />
-                        </div>
-                    </template>
-                </div>`,
-        }),
-    };
-}
-
-export const Headings = example(groups);
-export const Disclosure = example(groups.slice(0, 4), true);
-export const Counts = example([
-    groups[0],
-    { ...groups[1], count: null },
-    { ...groups[3], count: '1.234.567', label: 'Voltooid op alle locaties van de voorbije vijf jaar' },
-    { label: 'Afhalen' },
-]);
-
-export const Loading = example(groups.map(group => ({ ...group, count: null })));
+/** The icons and colors of the order statuses. */
+export const Variants: Story = {
+    render: () => ({
+        components: { STTableGroupHeader },
+        template: `
+            <div style="display: grid; gap: 6px">
+                <STTableGroupHeader label="Nieuw" icon="new" variant="primary" :count="3" />
+                <STTableGroupHeader label="Verwerkt" icon="clock" variant="secondary" :count="2" />
+                <STTableGroupHeader label="Ligt klaar" icon="box" variant="tertiary" :count="5" />
+                <STTableGroupHeader label="Voltooid" icon="success" variant="success" :count="178" />
+                <STTableGroupHeader label="Geannuleerd" icon="canceled" variant="error" :count="4" />
+            </div>
+        `,
+    }),
+};

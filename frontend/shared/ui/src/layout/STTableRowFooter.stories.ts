@@ -6,12 +6,14 @@ const meta = {
     title: 'Layout/STTableRowFooter',
     component: STTableRowFooter,
     tags: ['autodocs'],
+    parameters: { layout: 'padded' },
     render: () => ({
         components: { STTableRowFooter, STTag },
         template: `
             <STTableRowFooter>
-                <STTag icon="date-time" label="za 14 dec, 18:00 – 18:30" />
-                <STTag icon="location" label="Afhalen in het ontmoetingscentrum" />
+                <STTag icon="new" variant="primary" label="Nieuw" />
+                <STTag icon="date-time" label="za 13 mrt, 18:00 - 18:30" />
+                <STTag icon="location" label="Afhalen · Sporthal De Linde" />
             </STTableRowFooter>
         `,
     }),

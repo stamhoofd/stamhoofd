@@ -6,11 +6,11 @@ const meta = {
     title: 'Layout/STTableRowAutoColumns',
     component: STTableRowAutoColumns,
     tags: ['autodocs'],
-    args: { columns: ['Lotte Peeters', 'Kapoenen', '8 jaar', '€ 0,00'] },
+    args: { columns: ['Lotte Peeters', 'Kapoenen', '8 jaar', '€ 0'] },
     render: args => ({
         components: { STTableRow, STTableRowAutoColumns },
         setup: () => ({ args }),
-        template: '<STTableRow><STTableRowAutoColumns v-bind="args" /></STTableRow>',
+        template: '<STTableRow :label="`Open ${args.columns[0]}`"><STTableRowAutoColumns v-bind="args" /></STTableRow>',
     }),
 } satisfies Meta<typeof STTableRowAutoColumns>;
 

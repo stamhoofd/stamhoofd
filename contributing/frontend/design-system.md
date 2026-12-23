@@ -162,7 +162,8 @@ them, so views look the same after migrating.
 - **A typed, documented API.** Use `defineProps`, `defineModel` and `defineSlots`, with a short comment on every prop
   and slot that is not obvious. Storybook shows them in the docs tab.
 - **Stories for every state.** Cover the variants, empty, loading, error, disabled and long content, and check them
-  with the Platform and Viewport toolbar buttons.
+  with the Platform and Viewport toolbar buttons. A story shows only the component, composed as in the app: no rebuilt
+  screens, story logic or invented actions.
 - **Tests for behaviour.** Test what is not only styling: events, `v-model`, platform differences
   (`setTestDevice()`), accessibility labels.
 - **Stable API.** Change a component in a way that keeps existing usages working, or migrate them in the same pull

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
+import STList from './STList.vue';
 import STTableRowSkeleton from './STTableRowSkeleton.vue';
 
 const meta = {
@@ -9,7 +10,7 @@ const meta = {
     parameters: {
         docs: {
             description: {
-                component: 'Vervangt een volledige STTableRow tijdens het laden. Geef de lijst aria-busy en kies met details hoeveel tekstregels je onder de titel verwacht. Zie Laden en scrollen voor een volledige lijst.',
+                component: 'Vervangt een volledige STTableRow tijdens het laden. Geef de lijst aria-busy en kies met details hoeveel tekstregels je onder de titel verwacht.',
             },
         },
     },
@@ -21,3 +22,16 @@ type Story = StoryObj<typeof meta>;
 export const Standaard: Story = {};
 export const AlleenTitel: Story = { args: { details: 0 } };
 export const TweeRegels: Story = { args: { details: 2 } };
+
+/** Several rows of a list that is loading. */
+export const Lijst: Story = {
+    render: args => ({
+        components: { STList, STTableRowSkeleton },
+        setup: () => ({ args }),
+        template: `
+            <STList aria-busy="true" style="margin: 0">
+                <STTableRowSkeleton v-for="index in 5" :key="index" v-bind="args" />
+            </STList>
+        `,
+    }),
+};
