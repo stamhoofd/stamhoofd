@@ -25,14 +25,13 @@ test.each([
     const props: InstanceType<typeof STTag>['$props'] = { icon: 'clock', label: 'In behandeling' };
     const screen = render(STTag, { props });
     const text = 'rgb(90, 91, 92)';
-    const neutral = 'rgb(122, 123, 124)';
     const accent = 'rgb(67, 45, 205)';
-    screen.container.style.setProperty('--color-gray-4', text);
-    screen.container.style.setProperty('--color-gray-1', neutral);
+    screen.container.style.setProperty('--color-dark-lighter', text);
     screen.container.style.setProperty(token, accent);
     const icon = screen.container.querySelector('.icon.clock')!;
     const label = screen.container.querySelector('.text')!;
-    expect(getComputedStyle(icon).color).toBe(neutral);
+    // Gray is too light for the small text and icon
+    expect(getComputedStyle(icon).color).toBe(text);
     expect(getComputedStyle(label).color).toBe(text);
 
     await screen.rerender({ ...props, variant });

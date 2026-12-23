@@ -32,7 +32,8 @@ defineProps<{
     padding: 0 9px 0 7px;
     border: 1px solid $color-border;
     border-radius: 12px;
-    color: $color-gray-text;
+    // Never use a gray here: the small text in a thin border is too hard to read. Also applies to a neutral icon.
+    color: $color-dark-lighter;
     font-size: 12px;
     font-weight: 500;
     line-height: 16px;
@@ -50,11 +51,6 @@ defineProps<{
 
     > .tag-icon {
         --st-icon-size: 14px;
-
-        // Without a variant the icon is gray; STIcon colors it for a variant
-        &:not([data-variant]) {
-            color: $color-gray-1;
-        }
     }
 }
 </style>

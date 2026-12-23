@@ -30,7 +30,7 @@ const meta = {
                     '',
                     'Voor dezelfde betekenis wordt `warn` → `warning` en `secundary` → `secondary`. Voor `success`, `error` en `tertiary` blijft de naam gelijk. Laat `variant` weg voor neutrale gegevens zoals `gray`. Kies `primary` alleen voor bewuste nadruk.',
                     '',
-                    'Vervang alleen als de nieuwe vorm past. De oude tag heeft een gekleurde achtergrond en standaard 11 px vette tekst. STTag heeft een rand, donkere tekst van 12 px en een verplicht icoon van 14 px. Alleen het icoon krijgt kleur. De hele tag is 24 px hoog en maximaal 280 px breed. Bij een schermbreedte tot en met 550 px is dat maximaal 200 px. Die breedte omvat de rand, binnenruimte, tussenruimte en het icoon. Te lange tekst eindigt met een beletselteken.',
+                    'Vervang alleen als de nieuwe vorm past. De oude tag heeft een gekleurde achtergrond en standaard 11 px vette tekst. STTag heeft een rand, donkere tekst van 12 px en een verplicht icoon van 14 px. De tekst en een neutraal icoon zijn altijd `$color-dark-lighter`, nooit grijs. Alleen het icoon krijgt kleur, met een variant. De hele tag is 24 px hoog en maximaal 280 px breed. Bij een schermbreedte tot en met 550 px is dat maximaal 200 px. Die breedte omvat de rand, binnenruimte, tussenruimte en het icoon. Te lange tekst eindigt met een beletselteken.',
                     '',
                     'Behoud de oude weergave waar de vulling of een speciaal ontwerp zoals `discount` of `payconiq` nodig is. Voor `small`, `large` en `tags-without-background` bestaat geen equivalent. Laat de ouder de afstand van `inline-first` regelen.',
                 ].join('\n'),
