@@ -146,13 +146,23 @@ defineEditorContext();
 // CMD + S = Save
 useKeyDown((key, modifiers) => {
     if (key === 's' && (modifiers.ctrl || modifiers.meta)) {
-        if (!isSaveDisabled.value) {
-            void emit('save');
-        }
+        void saveWithShortcut();
         return true;
     }
     return false;
 });
+
+async function saveWithShortcut() {
+    // An input can correct or reject its value when it loses focus, which also happens with a click on the save button
+    if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) {
+        document.activeElement.blur();
+        // Wait until the views have the new value: a date input only sets it a tick after it lost the focus
+        await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    if (!isSaveDisabled.value) {
+        emit('save');
+    }
+}
 </script>
 
 <style lang="scss">
