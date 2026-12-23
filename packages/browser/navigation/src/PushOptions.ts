@@ -8,9 +8,6 @@ export interface PushOptions {
      */
     components: ComponentWithProperties[];
 
-    /** Accessible name for the view's container when it supports one. */
-    label?: string | undefined;
-
     /**
      * The url for this new route.
      * Set to null to specifically ignore or extending url (displayed view will copy the previous url - which is not the same as the url of the previous view)

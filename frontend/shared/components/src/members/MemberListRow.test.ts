@@ -243,7 +243,6 @@ test('shows age zero in the list while preserving the original registration colu
 });
 
 test('updates the registration row through Weergave without offering the title or restricted fields', async () => {
-    await page.viewport(1024, 800);
     vi.spyOn(Storage.keyValue, 'getItem').mockResolvedValue(null);
     vi.spyOn(Storage.keyValue, 'setItem').mockResolvedValue(undefined);
     const { registration, settings } = createRows();

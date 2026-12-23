@@ -161,18 +161,14 @@ test.each([320, 390, 510, 2561])('aligns the full list and spaces the search act
 });
 
 test.each([320, 1000])('only offers display settings beside search for an empty filter list at %i px', async (initialWidth) => {
-    const { present } = await useTable(true, { enabled: true, initialWidth, filterBuilders: [] });
+    await useTable(true, { enabled: true, initialWidth, filterBuilders: [] });
     const display = page.getByRole('button', { name: 'Weergave' });
     await expect.element(display).toBeVisible();
     expect(page.getByRole('button', { name: 'Filter' }).query()).toBeNull();
     const search = page.getByTestId('search-input').element();
     const width = search.getBoundingClientRect().width;
     await display.click();
-    if (initialWidth < 800) {
-        expect(present.mock.calls[0][0].modalDisplayStyle).toBe('bottom-sheet');
-    } else {
-        await expect.element(page.getByRole('dialog', { name: 'Weergave' })).toBeVisible();
-    }
+    await expect.element(page.getByRole('dialog', { name: 'Weergave' })).toBeVisible();
     expect(search.getBoundingClientRect().width).toBe(width);
     await userEvent.keyboard('{Escape}');
     expect(search.getBoundingClientRect().width).toBe(width);

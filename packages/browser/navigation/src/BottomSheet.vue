@@ -3,9 +3,8 @@
         :is="surface"
         ref="sheet"
         class="bottom-sheet"
-        :label="label"
         :viewport="viewport"
-        :inert="closing || (modalStack?.activeModal != null && modalStack.activeModal !== component)"
+        :inert="closing"
         @close="onBackdropClose"
         @touchstart.passive="onTouchStart"
         @touchmove="onTouchMove"
@@ -23,7 +22,7 @@
 </template>
 
 <script setup lang="ts">
-import { inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, onUnmounted, provide, ref, shallowRef, useTemplateRef } from 'vue';
+import { inject, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, provide, ref, shallowRef, useTemplateRef } from 'vue';
 
 import { BottomSheetGesture } from './BottomSheetGesture.js';
 import { bottomSheetSurfaceKey, type BottomSheetSurface, type BottomSheetSurfaceInstance } from './BottomSheetSurface.js';
@@ -35,14 +34,10 @@ import { navigationSizeAnimatorKey, type NavigationSizeAnimator } from './Naviga
 import type { PopOptions } from './PopOptions';
 import { useFocused, usePop } from './utils/navigationHooks';
 import { reportNavigationException } from './utils/reportNavigationException.js';
-import { useModalStackComponent } from './utils/useModalStackComponent.js';
 
 const props = defineProps<{
     /** The presented view, wrapped in a NavigationController so it animates height changes. */
     root: ComponentWithProperties;
-    label?: string | undefined;
-    /** Focused control before the modal stack makes the page inert. */
-    opener?: HTMLElement | null;
 }>();
 
 const surface = inject(bottomSheetSurfaceKey, null) as BottomSheetSurface | null;
@@ -52,10 +47,8 @@ if (!surface) {
 
 const sheet = useTemplateRef<BottomSheetSurfaceInstance>('sheet');
 const component = useCurrentComponent();
-const modalStack = useModalStackComponent();
 const pop = usePop();
 const isFocused = useFocused();
-const modalSelector = window.CSS?.supports?.('selector(:modal)') ? ':modal' : 'dialog[open]';
 const reducedMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const animated = props.root.animated && !reducedMotion;
 
@@ -69,7 +62,7 @@ let viewportFrameRequest: number | null = null;
 const keyboardSpring = new KeyboardFollowSpring();
 let keyboardAnimation: Animation | null = null;
 
-const gesture = new BottomSheetGesture({ reducedMotion });
+const gesture = new BottomSheetGesture();
 let frameRequest: number | null = null;
 let openRequest: number | null = null;
 let closeAnimationDone: (() => void) | null = null;
@@ -410,24 +403,7 @@ function listenToViewport(listen: boolean) {
     NativeKeyboard.events[method]('change', onViewportChange);
 }
 
-function keepFocusInside() {
-    const element = getSurfaceElement();
-    const active = document.activeElement;
-    // An overlay outside the modal stack (e.g. a toast) can still receive Tab.
-    if (isFocused.value && !closing.value && element && !element.contains(active) && !active?.closest(modalSelector)) {
-        element.focus({ preventScroll: true });
-    }
-}
-
-onUnmounted(() => {
-    const opener = props.opener;
-    if (opener?.isConnected && document.activeElement === document.body) {
-        opener.focus({ preventScroll: true });
-    }
-});
-
 onMounted(() => {
-    keepFocusInside();
     listenToViewport(true);
     if (!animated) {
         return;
@@ -741,18 +717,14 @@ function onKey(event: KeyboardEvent) {
 
 onActivated(() => {
     document.addEventListener('keydown', onKey);
-    document.addEventListener('focusin', keepFocusInside);
 });
 
-function stopListening() {
+onDeactivated(() => {
     document.removeEventListener('keydown', onKey);
-    document.removeEventListener('focusin', keepFocusInside);
-}
-
-onDeactivated(stopListening);
+});
 
 onBeforeUnmount(() => {
-    stopListening();
+    document.removeEventListener('keydown', onKey);
     listenToViewport(false);
     if (viewportFrameRequest !== null) {
         cancelAnimationFrame(viewportFrameRequest);

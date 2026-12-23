@@ -5,7 +5,6 @@
             ref="surface"
             class="surface"
             role="dialog"
-            tabindex="-1"
             aria-modal="true"
             :aria-label="label"
             :style="surfaceStyle"

@@ -1,18 +1,14 @@
-import { useContext } from '#hooks/useContext';
 import { Column } from '#tables/classes/Column';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
 import TableDisplayMenu from '#tables/TableDisplayMenu.vue';
 import { getOrderListFields } from '#webshops/getOrderListFields';
-import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { SortItemDirection } from '@stamhoofd/structures';
-import STBottomSheet from '@stamhoofd/ui/overlays/STBottomSheet.vue';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, ref, shallowReactive } from 'vue';
-import TestAppWithModalStackComponent from '../../tests/helpers/TestAppWithModalStackComponent.vue';
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -31,9 +27,8 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
     });
     const onSort = vi.fn();
     const pop = vi.fn();
-    const Table = defineComponent({
+    render(defineComponent({
         setup() {
-            useContext().value.platform.config.featureFlags.push('table-list-view');
             const listFields = [status, ...extraColumns];
             const preferences = useTableViewPreferences(crypto.randomUUID(), listFields, ref(mobile), { 'list-row': () => [] });
             return () => h(TableDisplayMenu<string>, {
@@ -41,12 +36,10 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
                 sortBy: name, sortDirection: SortItemDirection.ASC, onSort,
             });
         },
-    });
-    render(TestAppWithModalStackComponent, {
-        props: { root: new ComponentWithProperties(Table) },
+    }), {
         global: {
             provide: {
-                navigation_bottomSheetSurface: STBottomSheet,
+                $context: { platform: { config: { featureFlags: ['table-list-view'] } }, organization: null },
                 reactive_navigation_can_pop: true,
                 reactive_navigation_pop: pop,
             },
@@ -140,9 +133,28 @@ test('does not expose navigation back from the display menu', async () => {
     expect(pop).not.toHaveBeenCalled();
 });
 
+test('drags the phone menu down by its handle and restores focus without navigating', async () => {
+    const { trigger, pop } = await showMenu(true);
+    const dialog = page.getByRole('dialog', { name: 'Weergave' });
+    const handle = dialog.getByTestId('sheet-handle');
+    await expect.element(handle).toBeVisible();
+    const sheet = dialog.element().getBoundingClientRect();
+    const bar = handle.element().getBoundingClientRect();
+    expect(bar.width).toBe(36);
+    expect(bar.height).toBe(5);
+    expect(bar.left + bar.width / 2).toBeCloseTo(sheet.left + sheet.width / 2);
+    const band = handle.element().parentElement!.getBoundingClientRect();
+    const label = page.getByText('Sorteren op', { exact: true }).element().getBoundingClientRect();
+    expect(label.top - band.bottom).toBeCloseTo(8);
+    await userEvent.dragAndDrop(handle, dialog, { targetPosition: { x: 180, y: 380 } });
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(trigger).toHaveFocus();
+    expect(pop).not.toHaveBeenCalled();
+});
+
 test('opens above the mobile list and restores focus on Escape without navigating', async () => {
     const { trigger, pop } = await showMenu(true);
-    await expect.element(page.getByRole('dialog', { name: 'Weergave' })).toHaveAttribute('aria-modal', 'true');
+    expect(page.getByRole('dialog', { name: 'Weergave' }).element().matches(':modal')).toBe(true);
     expect(page.getByRole('radiogroup').query()).toBeNull();
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'true');
     await userEvent.keyboard('{Escape}');

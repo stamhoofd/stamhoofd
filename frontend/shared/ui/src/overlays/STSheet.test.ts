@@ -249,6 +249,121 @@ test('restores the modal when the parent rejects a native form dismissal', async
     expect(screen.getByRole('dialog').element().matches(':modal')).toBe(true);
 });
 
+test.each([
+    { frame: 360, start: 361 },
+    { frame: 298, start: 312 },
+])('starts a new drag at the visible top after lost capture at $start ms', async ({ frame, start }) => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(390, 844);
+    setTestDevice({ platform: 'iOS', phone: true });
+    try {
+        const screen = render(STSheet, {
+            props: { open: true, variant: 'menu', title: 'Weergave', closeLabel: 'Sluiten' },
+            slots: { default: 'Zichtbare gegevens' },
+        });
+        const handle = screen.getByTestId('sheet-handle').element();
+        const dialog = screen.getByRole('dialog').element();
+        const top = () => dialog.getBoundingClientRect().top;
+        const initial = top();
+        const touch = (type: string, clientY: number, timeStamp: number) => {
+            const event = new PointerEvent(type, {
+                bubbles: true, isPrimary: true, pointerId: 1, pointerType: 'touch', clientX: 195, clientY, button: 0,
+            });
+            Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+            handle.dispatchEvent(event);
+        };
+        let nextFrame = 0;
+        const pending = new Map<number, FrameRequestCallback>();
+        const frames = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+            pending.set(++nextFrame, callback);
+            return nextFrame;
+        });
+        const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+            pending.delete(id);
+        });
+        const draw = (time: number) => {
+            expect(pending.size).toBe(1);
+            const [callback] = pending.values();
+            pending.clear();
+            callback(time);
+        };
+        try {
+            touch('pointerdown', 60, 0);
+            touch('pointermove', 280, 100);
+            draw(100);
+            expect(top() - initial).toBeCloseTo(212);
+            touch('lostpointercapture', 280, 110);
+            draw(frame);
+            touch('pointerdown', 60, start);
+            expect(pending.size).toBe(0);
+            touch('pointermove', 160, start + 30);
+            draw(start + 35);
+            expect(top() - initial).toBeCloseTo(92);
+        } finally {
+            cancel.mockRestore();
+            frames.mockRestore();
+        }
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
+test('clears an interrupted drag when switching away from the phone menu', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(390, 844);
+    setTestDevice({ platform: 'iOS', phone: true });
+    try {
+        const screen = render(STSheet, {
+            props: { open: true, variant: 'menu', title: 'Weergave', closeLabel: 'Sluiten' },
+            slots: { default: 'Zichtbare gegevens' },
+        });
+        const handle = screen.getByTestId('sheet-handle');
+        const dialog = screen.getByRole('dialog').element() as HTMLDialogElement;
+        const touch = (type: string, clientY: number) => handle.element().dispatchEvent(new PointerEvent(type, {
+            bubbles: true, isPrimary: true, pointerId: 1, pointerType: 'touch', clientX: 195, clientY, button: 0,
+        }));
+        touch('pointerdown', 60);
+        touch('pointermove', 220);
+        await expect.poll(() => dialog.style.transform).toBe('translateY(152px)');
+        await screen.rerender({ variant: 'default' });
+        expect(dialog.style.transform).toBe('');
+        await screen.rerender({ variant: 'menu' });
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        touch('pointerdown', 60);
+        touch('pointermove', 110);
+        await expect.poll(() => dialog.style.transform).toBe('translateY(42px)');
+        touch('lostpointercapture', 110);
+        await expect.poll(() => dialog.style.transform).toBe('');
+        expect(dialog.open).toBe(true);
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
+test('returns the phone menu to its position when the parent refuses a drag dismissal', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(390, 844);
+    setTestDevice({ platform: 'iOS', phone: true });
+    try {
+        const update = vi.fn();
+        const screen = render(STSheet, {
+            props: { 'open': true, 'variant': 'menu', 'title': 'Weergave', 'closeLabel': 'Sluiten', 'onUpdate:open': update },
+            slots: { default: 'Zichtbare gegevens' },
+        });
+        const dialog = screen.getByRole('dialog');
+        const handle = screen.getByTestId('sheet-handle');
+        const top = () => handle.element().getBoundingClientRect().top;
+        const initial = top();
+        for (const attempt of [1, 2]) {
+            await userEvent.dragAndDrop(handle, dialog, { targetPosition: { x: 180, y: 380 } });
+            await expect.poll(() => update.mock.calls.length).toBe(attempt);
+            await expect.poll(top).toBeCloseTo(initial);
+        }
+    } finally {
+        await page.viewport(innerWidth, innerHeight);
+    }
+});
+
 test('keeps menu controls clear of landscape phone insets', async () => {
     const { innerWidth, innerHeight } = window;
     await page.viewport(844, 390);

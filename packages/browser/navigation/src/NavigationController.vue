@@ -1,5 +1,5 @@
 <template>
-    <div v-if="mainComponent" class="navigation-controller" :inert="inert">
+    <div v-if="mainComponent" class="navigation-controller">
         <transition
 
             :css="false"
@@ -87,7 +87,6 @@ const NavigationController = defineComponent({
         };
     },
     props: {
-        inert: Boolean,
         /** Initial view when initialComponents is absent or empty; later prop changes do not reset the stack. */
         root: {
             default: null,

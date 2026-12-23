@@ -82,15 +82,10 @@ function getComponentWithHistory() {
 
     return null;
 }
-function getFocusedComponent(includeOverlays = true) {
+function getFocusedComponent() {
     for (let i = children.value.length - 1; i >= 0; i--) {
-        const child = children.value[i];
-        // An overlay can own Escape while keeping the input underneath it active.
-        if (!includeOverlays && child.modalDisplayStyle === 'overlay') {
-            continue;
-        }
-        if (child.canHaveFocus() && !child.isDismissing.value) {
-            return child;
+        if (children.value[i].canHaveFocus() && !children.value[i].isDismissing.value) {
+            return children.value[i];
         }
     }
 

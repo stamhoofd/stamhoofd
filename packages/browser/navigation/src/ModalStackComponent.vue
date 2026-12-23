@@ -2,7 +2,6 @@
     <div class="modal-stack-component">
         <NavigationController
             ref="navigationController"
-            :inert="hasBottomSheet"
             animation-type="modal"
             :disable-animations="disableAnimations"
             :root="root"
@@ -61,8 +60,6 @@ function returnToHistoryIndex() {
     return navigationController.value?.returnToHistoryIndex();
 }
 
-const hasBottomSheet = computed(() => stackComponent.value?.children.some((child: ComponentWithProperties) => child.component === BottomSheet) ?? false);
-const activeModal = computed(() => stackComponent.value?.getFocusedComponent(false));
 const navigationFocused = computed(() => parentIsFocused.value && !stackComponent.value?.getFocusedComponent());
 
 const customProvide = computed(() => {
@@ -87,16 +84,15 @@ async function present(options: PushOptions) {
     // A bottom sheet is for phones. Wider screens, and apps without a surface for it, get a sheet.
     if (requestedStyle === 'bottom-sheet' && bottomSheetSurface && getWidth() <= 800) {
         showInStack(new ComponentWithProperties(BottomSheet, {
-            label: options.label,
-            opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
             root: wrapWithNavigationController(component), // Animates height changes of the views inside it
         }), component, options);
         return;
     }
 
     // Views pushed on the root navigation controller would open behind a bottom sheet, so present them above it
+    const aboveBottomSheet = stackComponent.value?.getFocusedComponent()?.component === BottomSheet;
     let style = requestedStyle === 'bottom-sheet' ? 'sheet' : requestedStyle;
-    if (style === 'cover' && hasBottomSheet.value) {
+    if (style === 'cover' && aboveBottomSheet) {
         style = 'popup';
     }
 
@@ -104,7 +100,7 @@ async function present(options: PushOptions) {
         (style === 'popup' || style === 'sheet' || style === 'side-view')
         && (
             options.forceModalDisplay === true
-            || hasBottomSheet.value
+            || aboveBottomSheet
             || getWidth() > 800
             || (style === 'sheet' && getWidth() > 700)
         )
@@ -138,9 +134,6 @@ function showInStack(c: ComponentWithProperties, component: ComponentWithPropert
         adjustHistory,
         invalid: options.invalidHistory ?? false,
     });
-    if (!HistoryManager.active) {
-        c.forceCanHaveFocus.value = true;
-    }
     c.assignHistoryIndex();
     stackComponent.value?.show(c);
 }
@@ -157,8 +150,6 @@ function replace(component: ComponentWithPropertiesType, animated = true) {
 defineExpose({
     present: shallowRef(present),
     stackComponent: stackComponent,
-    hasBottomSheet,
-    activeModal,
     replace,
 });
 
