@@ -409,30 +409,31 @@ export class BalanceItemService {
 
         // For orders, we should always call markPaid on the order - it is safe to call this multiple times
         // we need to call it multiple times, in case the order was previously marked unpaid, and then paid again - then we'll need to recreate the tickets
-        if (balanceItem.orderId) {
-            const order = await Order.getByID(balanceItem.orderId);
-            if (order) {
-                const webshop = await Webshop.getByID(order.webshopId);
-                shouldMarkUpdated = false;
-                const wasDeleted = order.status === OrderStatus.Deleted;
-                if (wasDeleted && !this.restoresDeletedOrder(balanceItem, payment)) {
-                    await this.setPriceToPaymentsForDeletedOrder(balanceItem, order);
-                } else {
-                    await OrderService.markPaid(order, payment, organization, webshop);
+        const order = await this.getOrder(balanceItem);
+        if (order) {
+            const webshop = await Webshop.getByID(order.webshopId);
+            shouldMarkUpdated = false;
+            const wasDeleted = order.status === OrderStatus.Deleted;
+            if (wasDeleted && !this.restoresDeletedOrder(balanceItem, payment)) {
+                await this.setPriceToPaymentsForDeletedOrder(balanceItem, order);
+            } else {
+                await OrderService.markPaid(order, payment, organization, webshop);
 
-                    if (wasDeleted && order.status !== OrderStatus.Deleted) {
-                        // The payment restored the deleted order. Saved below.
-                        this.setFullOrderPrice(balanceItem, order);
-                    }
-                }
-
-                // Save number in balance description, but never the random number a deleted
-                // order got. Not saved here: both paths below save the balance item anyway, which
-                // saves a query per paid order
-                if (order.number !== null && webshop && !OrderService.hasDeletedNumber(order)) {
-                    balanceItem.name = order.generateBalanceDescription(webshop);
+                if (wasDeleted && order.status !== OrderStatus.Deleted) {
+                    // The payment restored the deleted order. Saved below.
+                    this.setFullOrderPrice(balanceItem, order);
                 }
             }
+
+            // Save number in balance description, but never the random number a deleted
+            // order got. Not saved here: both paths below save the balance item anyway, which
+            // saves a query per paid order
+            if (order.number !== null && webshop && !OrderService.hasDeletedNumber(order)) {
+                balanceItem.name = order.generateBalanceDescription(webshop);
+            }
+        } else if (balanceItem.type === BalanceItemType.Order) {
+            // An order balance item without an order: the order was deleted with its webshop
+            await this.setPriceToPaymentsForDeletedOrder(balanceItem, null);
         }
 
         if (balanceItem.paidAt) {
@@ -558,25 +559,32 @@ export class BalanceItemService {
         payment: Payment,
         organization: Organization,
     ) {
-        // If order
-        if (balanceItem.orderId && payment.type === PaymentType.Payment) {
-            const order = await Order.getByID(balanceItem.orderId);
+        if (payment.type === PaymentType.Payment) {
+            const order = await this.getOrder(balanceItem);
             if (order) {
                 await order.onPaymentFailed(payment, organization);
 
                 if (order.status === OrderStatus.Deleted) {
-                    // Without any money paid or on its way, nothing of a deleted order is kept. A
-                    // canceled item stays canceled: it can still have money to refund.
-                    const paidOrPending =
-                        await this.lowerPriceToPaymentsForDeletedOrder(balanceItem);
-                    if (paidOrPending === 0 && balanceItem.status === BalanceItemStatus.Due) {
-                        balanceItem.status = BalanceItemStatus.Hidden;
-                        await balanceItem.save();
-                    }
+                    await this.lowerPriceAfterFailedPaymentForDeletedOrder(balanceItem);
                 }
+            } else if (balanceItem.type === BalanceItemType.Order) {
+                // An order balance item without an order: the order was deleted with its webshop
+                await this.lowerPriceAfterFailedPaymentForDeletedOrder(balanceItem);
             }
         }
         await this.handleChargeback(balanceItem, null, payment, organization);
+    }
+
+    /**
+     * Without any money paid or on its way, nothing of a deleted order is kept. A canceled item
+     * stays canceled: it can still have money to refund.
+     */
+    private static async lowerPriceAfterFailedPaymentForDeletedOrder(balanceItem: BalanceItem) {
+        const paidOrPending = await this.lowerPriceToPaymentsForDeletedOrder(balanceItem);
+        if (paidOrPending === 0 && balanceItem.status === BalanceItemStatus.Due) {
+            balanceItem.status = BalanceItemStatus.Hidden;
+            await balanceItem.save();
+        }
     }
 
     /**
@@ -611,8 +619,14 @@ export class BalanceItemService {
      * deleted, and then the money paid for it still has to be refunded.
      *
      * Unlike lowerPriceToPaymentsForDeletedOrder, this can raise the price and change the status.
+     *
+     * Without the order (it was deleted with its webshop), the order total is unknown: then the
+     * current price is the maximum, so money paid on top of it shows up as money to refund.
      */
-    private static async setPriceToPaymentsForDeletedOrder(balanceItem: BalanceItem, order: Order) {
+    private static async setPriceToPaymentsForDeletedOrder(
+        balanceItem: BalanceItem,
+        order: Order | null,
+    ) {
         if (balanceItem.status === BalanceItemStatus.Canceled) {
             return;
         }
@@ -626,7 +640,7 @@ export class BalanceItemService {
         balanceItem.status = BalanceItemStatus.Due;
         await this.setPriceOfDeletedOrder(
             balanceItem,
-            Math.min(paidOrPending, order.data.totalPrice),
+            Math.min(paidOrPending, order ? order.data.totalPrice : balanceItem.price),
         );
     }
 
@@ -676,25 +690,39 @@ export class BalanceItemService {
         payment: Payment,
         organization: Organization,
     ) {
-        // If order
-        if (balanceItem.orderId && payment.type === PaymentType.Payment) {
-            const order = await Order.getByID(balanceItem.orderId);
-            if (order) {
-                const wasDeleted = order.status === OrderStatus.Deleted;
-                if (wasDeleted && !this.restoresDeletedOrder(balanceItem, payment)) {
-                    await this.setPriceToPaymentsForDeletedOrder(balanceItem, order);
-                    return;
-                }
-                await order.undoPaymentFailed(payment, organization);
-
-                if (wasDeleted && order.status !== OrderStatus.Deleted) {
-                    // The payment is pending again and restored the deleted order
-                    await this.markDue(balanceItem);
-                    this.setFullOrderPrice(balanceItem, order);
-                    await balanceItem.save();
-                }
-            }
+        if (payment.type !== PaymentType.Payment) {
+            return;
         }
+        const order = await this.getOrder(balanceItem);
+        if (order) {
+            const wasDeleted = order.status === OrderStatus.Deleted;
+            if (wasDeleted && !this.restoresDeletedOrder(balanceItem, payment)) {
+                await this.setPriceToPaymentsForDeletedOrder(balanceItem, order);
+                return;
+            }
+            await order.undoPaymentFailed(payment, organization);
+
+            if (wasDeleted && order.status !== OrderStatus.Deleted) {
+                // The payment is pending again and restored the deleted order
+                await this.markDue(balanceItem);
+                this.setFullOrderPrice(balanceItem, order);
+                await balanceItem.save();
+            }
+        } else if (balanceItem.type === BalanceItemType.Order) {
+            // An order balance item without an order: the order was deleted with its webshop
+            await this.setPriceToPaymentsForDeletedOrder(balanceItem, null);
+        }
+    }
+
+    /**
+     * The order of the balance item. The orderId can be outdated: deleting a webshop deletes its
+     * orders, and that doesn't lock their balance items.
+     */
+    private static async getOrder(balanceItem: BalanceItem): Promise<Order | null> {
+        if (!balanceItem.orderId) {
+            return null;
+        }
+        return (await Order.getByID(balanceItem.orderId)) ?? null;
     }
 
     /**

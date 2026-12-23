@@ -1,9 +1,10 @@
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { BalanceItem, Order, Webshop } from '@stamhoofd/models';
+import { Webshop } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
 import { Context } from '../../../../helpers/Context.js';
+import { OrderDeletionService } from '../../../../services/OrderDeletionService.js';
 import { UitpasService } from '../../../../services/uitpas/UitpasService.js';
 import { SimpleError } from '@stamhoofd/common-errors';
 
@@ -52,9 +53,8 @@ export class DeleteWebshopEndpoint extends Endpoint<Params, Query, Body, Respons
             });
         }
 
-        const orders = await Order.where({ webshopId: webshop.id });
-        await BalanceItem.deleteForDeletedOrders(orders.map((o) => o.id));
-        await webshop.delete();
+        // The orders are deleted with the webshop, but the money paid for them stays in the books
+        await OrderDeletionService.deleteWebshop(webshop, organization);
         return new Response(undefined);
     }
 }

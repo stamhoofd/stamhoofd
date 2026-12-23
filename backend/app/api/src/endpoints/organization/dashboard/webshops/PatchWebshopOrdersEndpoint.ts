@@ -442,12 +442,22 @@ export class PatchWebshopOrdersEndpoint extends Endpoint<Params, Query, Body, Re
                             model.markUpdated();
                             const balanceItem = new BalanceItem();
                             balanceItem.orderId = model.id;
+                            balanceItem.type = BalanceItemType.Order;
                             balanceItem.unitPrice = model.data.totalPrice;
                             balanceItem.amount = 1;
                             balanceItem.status = BalanceItemStatus.Due;
                             balanceItem.name = model.generateBalanceDescription(webshop);
                             balanceItem.pricePaid = 0;
                             balanceItem.organizationId = organization.id;
+                            balanceItem.relations = new Map([
+                                [
+                                    BalanceItemRelationType.Webshop,
+                                    BalanceItemRelation.create({
+                                        id: webshop.id,
+                                        name: new TranslatedString(webshop.meta.name),
+                                    }),
+                                ],
+                            ]);
                             await balanceItem.save();
                         }
                     }
