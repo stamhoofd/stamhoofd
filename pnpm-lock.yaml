@@ -2124,6 +2124,9 @@ importers:
       '@stamhoofd/types':
         specifier: workspace:*
         version: link:../../../shared/types
+      '@stamhoofd/ui':
+        specifier: workspace:*
+        version: link:../../shared/ui
       '@stamhoofd/utility':
         specifier: workspace:*
         version: link:../../../shared/utility
