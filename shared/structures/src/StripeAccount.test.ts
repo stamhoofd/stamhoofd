@@ -227,6 +227,27 @@ describe('Stripe account problems', () => {
         expect(account.canCompleteData).toBe(true);
     });
 
+    test.each([
+        ['person_123.verification.document', 'identiteitsbewijs'],
+        ['directors.verification.document', 'identiteitsbewijs'],
+        ['person_123.verification.additional_document', 'adresbewijs'],
+        ['person_123.documents.company_authorization.files', 'recent document'],
+        ['company.verification.document', 'recent document'],
+        ['documents.company_license.files', 'recent document'],
+    ])('asks only for the right document when %s is expired', (requirement, text) => {
+        const { description } = createError('verification_document_expired', requirement);
+        const documents = ['identiteitsbewijs', 'adresbewijs', 'recent document'];
+        expect(documents.filter((d) => description.includes(d))).toEqual([text]);
+    });
+
+    test('names the additional document of a person as proof of address', () => {
+        for (const person of ['person_123', 'representative']) {
+            const requirement = `${person}.verification.additional_document`;
+            const account = createProblemAccount({ currently_due: [requirement] });
+            expect(account.issues[0].title).toBe('Adresbewijs van een persoon');
+        }
+    });
+
     test('lists refused, missing and later data in that order', () => {
         const account = createProblemAccount({
             eventually_due: ['company.tax_id', 'external_account', document],

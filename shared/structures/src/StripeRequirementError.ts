@@ -26,9 +26,22 @@ export class StripeRequirementError extends AutoEncoder {
     get description(): string {
         switch (this.code) {
             case 'verification_document_expired':
-                return $t(
-                    'Het document is vervallen. Upload een identiteitsbewijs dat nog geldig is, of een adresbewijs van minder dan 6 maanden oud.',
-                );
+                // The additional document of a person proves the address
+                if (this.requirement.endsWith('.additional_document')) {
+                    return $t(
+                        'Het document is te oud. Upload een adresbewijs van minder dan 6 maanden oud.',
+                    );
+                }
+                // A person can also have other documents, such as an authorization to represent the company
+                if (
+                    this.requirement.includes('.verification.document') &&
+                    !this.requirement.startsWith('company.')
+                ) {
+                    return $t(
+                        'Het document is vervallen. Upload een identiteitsbewijs dat nog geldig is.',
+                    );
+                }
+                return $t('Het document is vervallen. Upload een recent document.');
             case 'verification_document_failed_copy':
                 return $t(
                     'Het document is een kopie of schermafbeelding. Upload een foto of scan van het originele document.',
