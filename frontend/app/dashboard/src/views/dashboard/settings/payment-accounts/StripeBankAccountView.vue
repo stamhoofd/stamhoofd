@@ -54,8 +54,7 @@ import IBANInput from '@stamhoofd/components/inputs/IBANInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { Company } from '@stamhoofd/structures';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
-import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
-import { StripeBankAccount } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { ConnectStripeBody, StripeBankAccount } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
@@ -91,21 +90,30 @@ const isOther = !!saved && !props.suggestions.some(s => s.bankAccount.iban === s
 /** Null for another bank account. */
 const selectedIban = ref<string | null | undefined>(isOther ? null : saved?.iban ?? props.suggestions[0]?.bankAccount.iban ?? null);
 const iban = ref<string | null>(isOther ? saved.iban || null : null);
-const holderName = ref(isOther ? saved.holderName : props.company.name);
+const holderName = ref((isOther ? saved.holderName : null) || props.company.name);
 const holderNameError = ref<string | undefined>();
 
 watch([selectedIban, iban, holderName], () => {
     holderNameError.value = undefined;
-    props.draft.bankAccount = getBankAccount();
+    props.draft.bankAccount = getBankAccountForDraft();
 }, { immediate: true });
 
-function getBankAccount() {
+function getBankAccount(): StripeBankAccount {
     const suggestion = props.suggestions.find(s => s.bankAccount.iban === selectedIban.value);
     if (suggestion) {
         return suggestion.bankAccount;
     }
-    // Also without an IBAN, to keep the name while going back and forth between the steps. The IBAN is checked before sending it.
     return StripeBankAccount.create({ iban: iban.value ?? '', holderName: holderName.value.trim() });
+}
+
+/** Keeps what was typed while going back and forth between the steps, also when it is not complete yet. */
+function getBankAccountForDraft(): StripeBankAccount | null {
+    const bankAccount = getBankAccount();
+    if (selectedIban.value || bankAccount.holderName !== props.company.name) {
+        return bankAccount;
+    }
+    // Without the name of the company, because that can still change in the first step
+    return bankAccount.iban ? StripeBankAccount.create({ ...bankAccount, holderName: '' }) : null;
 }
 
 const isDevelopment = STAMHOOFD.environment === 'development';
@@ -124,16 +132,16 @@ async function create() {
     }
     errors.errorBox = null;
 
-    // The fields for another bank account are only in the validator while they are visible
-    const isValid = await errors.validator.validate();
-    holderNameError.value = selectedIban.value || holderName.value.trim() ? undefined : $t('Vul de naam van de rekeninghouder in');
-    if (!isValid || holderNameError.value) {
-        return;
-    }
-
+    // Already before validating, because that can take a moment
     creating.value = true;
     try {
-        await props.createHandler(props.draft);
+        // The fields for another bank account are only in the validator while they are visible
+        const isValid = await errors.validator.validate();
+        holderNameError.value = selectedIban.value || holderName.value.trim() ? undefined : $t('Vul de naam van de rekeninghouder in');
+        if (!isValid || holderNameError.value) {
+            return;
+        }
+        await props.createHandler(ConnectStripeBody.create({ ...props.draft, bankAccount: getBankAccount() }));
         await dismiss({ force: true });
     } catch (e) {
         errors.errorBox = new ErrorBox(e);

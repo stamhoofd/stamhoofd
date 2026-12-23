@@ -1,7 +1,7 @@
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { Requirements, StripeAccount, StripeMetaData } from '@stamhoofd/structures';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { createApp, defineComponent } from 'vue';
 import { saveStripeVisit } from './stripeVisitStorage';
 import { useStripeReturn } from './useStripeReturn';
@@ -25,6 +25,19 @@ function createAccount(currentlyDue: string[]) {
     });
 }
 
+function mountStripeReturn(options: Parameters<typeof useStripeReturn>[0]) {
+    let stripeReturn!: ReturnType<typeof useStripeReturn>;
+    const app = createApp(defineComponent({
+        setup() {
+            stripeReturn = useStripeReturn(options);
+            return () => null;
+        },
+    }));
+    app.config.globalProperties.$t = (key: string) => key;
+    app.mount(document.createElement('div'));
+    return { app, stripeReturn };
+}
+
 test.each([
     { isStopped: false, toasts: 1 },
     { isStopped: true, toasts: 0 },
@@ -38,15 +51,7 @@ test.each([
     const requestFormUrl = vi.fn(() => new Promise<string>((_, reject) => {
         refuse = reject;
     }));
-    let stripeReturn!: ReturnType<typeof useStripeReturn>;
-    const app = createApp(defineComponent({
-        setup() {
-            stripeReturn = useStripeReturn({ reload: async () => createAccount(['company.tax_id']), requestFormUrl });
-            return () => null;
-        },
-    }));
-    app.config.globalProperties.$t = (key: string) => key;
-    app.mount(document.createElement('div'));
+    const { app, stripeReturn } = mountStripeReturn({ reload: async () => createAccount(['company.tax_id']), requestFormUrl });
 
     const handled = stripeReturn.handleReturn('account');
     await vi.waitFor(() => expect(requestFormUrl).toHaveBeenCalled());
@@ -60,4 +65,30 @@ test.each([
     if (!isStopped) {
         app.unmount();
     }
+});
+
+test.each([
+    { button: null, hash: '#stripe' },
+    { button: 'Later', hash: '' },
+])('opens Stripe again, unless somebody chooses to do it later: $button', async ({ button, hash }) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+        history.replaceState(null, '', location.pathname + location.search);
+    });
+    const messages: CenteredMessage[] = [];
+    CenteredMessage.addListener(owner, message => messages.push(message));
+    await saveStripeVisit(createAccount([]));
+    const { app, stripeReturn } = mountStripeReturn({ reload: async () => createAccount(['company.tax_id']), requestFormUrl: async () => '#stripe' });
+
+    const handled = stripeReturn.handleReturn('account');
+    await vi.waitFor(() => expect(messages).toHaveLength(1));
+    if (button) {
+        await messages[0].buttons.find(b => b.text === button)!.action!();
+    }
+    await vi.advanceTimersByTimeAsync(20_000);
+    await handled;
+
+    expect(location.hash).toBe(hash);
+    app.unmount();
 });

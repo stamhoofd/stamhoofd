@@ -180,6 +180,10 @@ export function useStripeReturn({ reload, requestFormUrl }: {
     onBeforeUnmount(() => {
         stop();
         hideMessage();
+        window.removeEventListener('pageshow', hideMessage);
+        if (checkingMessageTimeout) {
+            clearTimeout(checkingMessageTimeout);
+        }
     });
 
     return { isChecking, handleReturn };

@@ -55,7 +55,7 @@
         <template v-if="createStandardHandler">
             <STSeparator />
             <STButtonBar size="small">
-                <STButton variant="text" size="small" data-testid="standard-stripe-account" @click="showStandardAccount(createStandardHandler)">
+                <STButton variant="text" size="small" data-testid="standard-stripe-account" :disabled="saving" @click="showStandardAccount(createStandardHandler)">
                     {{ $t('Liever een Stripe-account in eigen beheer?') }}
                 </STButton>
             </STButtonBar>
@@ -201,7 +201,7 @@ const selected = computed(() => companies.value.find(c => c.id === selectedId.va
 
 // Without billing details, the form is part of this step
 const companyInput = useTemplateRef('companyInput');
-const { patched: newCompany, addPatch: patchNewCompany } = usePatch(Company.create({
+const { patched: newCompany, addPatch: patchNewCompany, hasChanges: hasNewCompanyChanges } = usePatch(Company.create({
     name: organization.value.name,
     address: organization.value.address,
 }));
