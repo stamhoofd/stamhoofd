@@ -1,5 +1,5 @@
 <template>
-    <div class="st-view sms-view">
+    <div v-if="visible" class="st-view sms-view">
         <STNavigationBar :title="$t(`%PI`)" />
 
         <main>
@@ -54,16 +54,19 @@ import STInputBox from '#inputs/STInputBox.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import STToolbar from '#navigation/STToolbar.vue';
 import type { Customer, Member } from '@stamhoofd/structures';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, type Ref } from 'vue';
 
 const props = withDefaults(defineProps<{
     members?: Member[];
     customers?: Customer[];
+    useCustomerAccess?: () => { visible: Ref<boolean>; checkAccess: () => Promise<boolean> };
 }>(), {
     members: () => [],
     customers: () => [],
 });
 
+const access = props.useCustomerAccess?.();
+const visible = access?.visible ?? ref(true);
 const smsFilter = ref('all');
 const message = ref('');
 
@@ -157,8 +160,8 @@ const phones = computed(() => {
     return Array.from(recipients.values());
 });
 
-function send() {
-    if (phones.value.length === 0) {
+async function send() {
+    if (phones.value.length === 0 || (access && !await access.checkAccess())) {
         return;
     }
     let url = '';

@@ -364,10 +364,10 @@
 
         <STToolbar v-if="webshopManager.tickets.canScan">
             <template #right>
-                <button v-if="ticket.scannedAt" class="button secundary" type="button" data-testid="cancel-scan-button" @click="saveScan(false)">
+                <button v-if="ticket.scannedAt" class="button secundary" type="button" data-testid="cancel-scan-button" :disabled="savingScan" @click="saveScan(false)">
                     {{ $t('%W9') }}
                 </button>
-                <button class="button primary" type="button" data-testid="scan-button" @click="saveScan(true)">
+                <button class="button primary" type="button" data-testid="scan-button" :disabled="savingScan" @click="saveScan(true)">
                     <span class="icon qr-code" />
                     <span>{{ $t('%WA') }}</span>
                 </button>
@@ -535,10 +535,12 @@ function changePaymentStatus(event: Event) {
 }
 
 const signal = props.webshopManager.syncSignal;
+const savingScan = ref(false);
 async function saveScan(scanned: boolean) {
-    if (signal.aborted) {
+    if (signal.aborted || savingScan.value || !canShowTicket.value) {
         return;
     }
+    savingScan.value = true;
     const { ticket, webshopManager } = props;
     try {
         if (!!ticket.scannedAt !== scanned) {
@@ -555,10 +557,11 @@ async function saveScan(scanned: boolean) {
         }
         Toast.fromError(error).show();
         if (!(error instanceof SimpleError && error.code === 'ticket_scan_changed')) {
+            savingScan.value = false;
             return;
         }
     }
-    if (!signal.aborted) {
+    if (!signal.aborted && canShowTicket.value) {
         pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
     }
 }

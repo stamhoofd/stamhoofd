@@ -21,6 +21,7 @@ import { CustomerFieldRequirement } from '@stamhoofd/structures/webshops/Custome
 import type { WebshopManager } from '../WebshopManager';
 import { StalePaymentError } from '../repositories/WebshopOrdersRepo';
 import { OrderRequiredFilterHelper } from './OrderRequiredFilterHelper';
+import { useOrderPopupAccess } from './useOrderAccess';
 
 export class OrderActionBuilder {
     webshopManager: WebshopManager;
@@ -284,6 +285,7 @@ export class OrderActionBuilder {
     async editOrder(order: PrivateOrder, mode?: 'comments') {
         const displayedComponent = await LoadComponent(() => import(/* webpackChunkName: "EditOrderView" */ './EditOrderView.vue'), {
             initialOrder: order,
+            orderSignal: this.webshopManager.syncSignal,
             webshopManager: this.webshopManager,
             mode,
         });
@@ -293,6 +295,7 @@ export class OrderActionBuilder {
     async sms(orders: PrivateOrder[]) {
         const displayedComponent = await LoadComponent(() => import(/* webpackChunkName: "SMSView" */ '@stamhoofd/components/views/SMSView.vue'), {
             customers: orders.map(o => o.data.customer),
+            useCustomerAccess: useOrderPopupAccess.bind(null, this.webshopManager, this.webshopManager.syncSignal),
         });
         this.present(displayedComponent.setDisplayStyle('popup')).catch(reportCaughtException('browser.navigation.present'));
     }
@@ -460,6 +463,18 @@ export class OrderActionBuilder {
         }
     }
 
+    private async canContinueAfterConfirmation(signal: AbortSignal) {
+        try {
+            await this.webshopManager.assertCachedOrderAccess(signal);
+            return !signal.aborted;
+        } catch (error) {
+            if (!signal.aborted) {
+                Toast.fromError(error).show();
+            }
+            return false;
+        }
+    }
+
     async markPaid(orders: PrivateOrder[], paid = true, stillSelected?: () => Promise<boolean>) {
         const signal = this.webshopManager.syncSignal;
         const session = this.organizationManager.$context;
@@ -516,7 +531,8 @@ export class OrderActionBuilder {
                 })) {
                     return;
                 }
-                if (stillSelected && !await stillSelected()) {
+                // Check access first: the selection check reads the local database, which must stay closed after closing the webshop.
+                if (!await this.canContinueAfterConfirmation(signal) || (stillSelected && !await stillSelected())) {
                     return;
                 }
             }
@@ -625,6 +641,7 @@ export class OrderActionBuilder {
     }
 
     async deleteOrders(orders: PrivateOrder[], stillSelected?: () => Promise<boolean>) {
+        const signal = this.webshopManager.syncSignal;
         const confirmText = $t('%CJ');
         if (!await CenteredMessage.confirm({
             title: orders.length === 1
@@ -639,7 +656,8 @@ export class OrderActionBuilder {
             return;
         }
 
-        if (stillSelected && !await stillSelected()) {
+        // Check access first: the selection check reads the local database, which must stay closed after closing the webshop.
+        if (!await this.canContinueAfterConfirmation(signal) || (stillSelected && !await stillSelected()) || signal.aborted) {
             return;
         }
         await this.markAs(orders, OrderStatus.Deleted);

@@ -180,8 +180,12 @@ export class WebshopManager {
 
     private readonly recordedDenials = new WeakSet<object>();
 
-    async rememberOrderDenial(signal: AbortSignal, error?: object) {
-        signal.throwIfAborted();
+    async rememberOrderDenial(signal: AbortSignal, error?: object, connection?: IDBDatabase | null) {
+        // A submitted write can still report revoked access after the view closes.
+        // Never reopen the database to persist its response.
+        if (connection === undefined) {
+            signal.throwIfAborted();
+        }
         // A failed request can also reach the shared sync and its caller.
         if (error) {
             if (this.recordedDenials.has(error)) {
@@ -195,7 +199,10 @@ export class WebshopManager {
             WebshopManager.unsavedDenials.set(this.denialKey, token);
             WebshopManager.denialChannel?.postMessage({ key: this.denialKey, token });
             try {
-                await this.settings.set(this.orderAccessKey, token);
+                if (connection === null) {
+                    return;
+                }
+                await this.settings.set(this.orderAccessKey, token, connection);
                 if (WebshopManager.unsavedDenials.get(this.denialKey) === token) {
                     WebshopManager.unsavedDenials.delete(this.denialKey);
                 }
@@ -223,12 +230,12 @@ export class WebshopManager {
 
     // Record a refusal as soon as its request finishes. Other downloads may still be
     // running when the user closes this webshop.
-    private async trackOrderAccess<T>(request: Promise<T>, signal: AbortSignal) {
+    private async trackOrderAccess<T>(request: Promise<T>, signal: AbortSignal, connection?: IDBDatabase | null) {
         try {
             return await request;
         } catch (error) {
-            if (isSyncAccessDenied(error) && !signal.aborted) {
-                await this.rememberOrderDenial(signal, error);
+            if (isSyncAccessDenied(error) && (!signal.aborted || connection !== undefined)) {
+                await this.rememberOrderDenial(signal, error, connection);
             }
             throw error;
         }

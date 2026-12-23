@@ -142,6 +142,16 @@ const disableWebVideo = ref(false);
 let nativeListener: PluginListenerHandle | null = null;
 // A permission prompt can outlive the view or an intervening camera switch.
 let cameraRequest = 0;
+let ticketCheck: AbortController | undefined;
+
+function resetCameraRequest() {
+    cameraRequest++;
+    readingQR = false;
+    ticketCheck?.abort();
+    ticketCheck = undefined;
+    checkingTicket.value = false;
+    return cameraRequest;
+}
 
 const { isSyncing: isLoading, hasNeverSynced, isCatchingUp, mightMissTickets, progressPercentage } = useTicketSync(() => props.webshopManager);
 
@@ -336,6 +346,8 @@ function pollImage() {
         return;
     }
 
+    const request = cameraRequest;
+    const signal = props.webshopManager.syncSignal;
     readingQR = true;
 
     QrScanner.scanImage(videoRef.value, {
@@ -345,10 +357,16 @@ function pollImage() {
         returnDetailedScanResult: true,
     })
         .then((result) => {
+            if (request !== cameraRequest || signal.aborted) {
+                return;
+            }
             readingQR = false;
             validateQR(result.data);
         })
         .catch((e: unknown) => {
+            if (request !== cameraRequest || signal.aborted) {
+                return;
+            }
             readingQR = false;
             if (e !== QrScanner.NO_QR_CODE_FOUND) {
                 console.error(e);
@@ -370,10 +388,21 @@ function validateQR(result: string) {
     cooldown.value = new Date(new Date().getTime() + 2 * 1000);
     cooldownResult.value = result;
 
-    // Go a QR-code with value: result
+    const signal = props.webshopManager.syncSignal;
+    if (signal.aborted) {
+        return;
+    }
+    const check = new AbortController();
+    const cancel = () => check.abort();
+    signal.addEventListener('abort', cancel, { once: true });
+    ticketCheck = check;
     checkingTicket.value = true;
-    checkTicket(result).then(() => {
-        checkingTicket.value = false;
+    checkTicket(result, check.signal).finally(() => {
+        signal.removeEventListener('abort', cancel);
+        if (ticketCheck === check) {
+            checkingTicket.value = false;
+            ticketCheck = undefined;
+        }
     }).catch(reportCaughtException('browser.dashboard.ticket_scanner_view'));
 }
 
@@ -408,7 +437,7 @@ async function setStream(constraints: MediaStreamConstraints, force = false) {
         clearInterval(pollInterval.value);
         pollInterval.value = null;
     }
-    const request = ++cameraRequest;
+    const request = resetCameraRequest();
     const video = videoRef.value;
     // iOS fix
     video.setAttribute('autoplay', '');
@@ -455,7 +484,18 @@ async function setStream(constraints: MediaStreamConstraints, force = false) {
     }
 }
 
-async function checkTicket(result: string) {
+async function hasScanConflict(secret: string, signal: AbortSignal) {
+    const conflict = await props.webshopManager.tickets.getScanConflict(secret, signal);
+    signal.throwIfAborted();
+    if (!conflict) {
+        return false;
+    }
+    new Toast(conflict.getHuman(), 'warning yellow').show();
+    AppManager.shared.hapticWarning();
+    return true;
+}
+
+async function checkTicket(result: string, signal: AbortSignal) {
     if (!result.startsWith('https://')) {
         // Invalid ticket
         console.error('Not a url');
@@ -483,32 +523,42 @@ async function checkTicket(result: string) {
         return;
     }
 
-    const signal = props.webshopManager.syncSignal;
+    const manager = props.webshopManager;
     try {
-        await props.webshopManager.assertCachedOrderAccess(signal);
-        props.webshopManager.tickets.assertCanScan();
-        const conflict = await props.webshopManager.tickets.getScanConflict(secret, signal);
-        signal.throwIfAborted();
-        if (conflict) {
-            new Toast(conflict.getHuman(), 'warning yellow').show();
-            AppManager.shared.hapticWarning();
+        await manager.assertCachedOrderAccess(signal);
+        manager.tickets.assertCanScan();
+        if (await hasScanConflict(secret, signal)) {
             return;
         }
-        const ticket = await getTicket(secret, signal);
         signal.throwIfAborted();
-        if (ticket === 'notDownloaded') {
+        const initial = await getTicket(secret, signal);
+        signal.throwIfAborted();
+        if (initial === 'notDownloaded') {
             notYetDownloadedTicket();
             return;
         }
-        if (ticket === 'notChecked') {
+        if (initial === 'notChecked') {
             notCheckedTicket();
             return;
         }
 
-        if (ticket !== 'invalid') {
-            const order = await getTicketOrder(props.webshopManager.orders, ticket.orderId, fetchIfOnline, signal);
-            await props.webshopManager.assertCachedOrderAccess(signal);
-            props.webshopManager.tickets.assertCanScan();
+        if (initial !== 'invalid') {
+            const order = await getTicketOrder(manager.orders, initial.orderId, fetchIfOnline, signal);
+            signal.throwIfAborted();
+            // The order lookup can involve a download. Another tab may have
+            // scanned the ticket or a sync may have removed it in the meantime.
+            await manager.assertCachedOrderAccess(signal);
+            if (await hasScanConflict(secret, signal)) {
+                return;
+            }
+            signal.throwIfAborted();
+            const ticket = await manager.tickets.get(secret);
+            signal.throwIfAborted();
+            manager.tickets.assertCanScan();
+            if (!ticket || ticket.id !== initial.id || ticket.orderId !== initial.orderId) {
+                canceledTicket();
+                return;
+            }
             if (!order && mightMissTickets.value) {
                 notYetDownloadedTicket();
             } else if (!order) {
@@ -655,7 +705,7 @@ async function startScanning() {
     }
 
     if (AppManager.shared.QRScanner) {
-        const request = ++cameraRequest;
+        const request = resetCameraRequest();
         try {
             await AppManager.shared.QRScanner.startScanning();
         } catch (e: any) {
@@ -743,7 +793,7 @@ async function startScanning() {
 }
 
 function stopTimers() {
-    cameraRequest++;
+    resetCameraRequest();
     if (pollInterval.value) {
         clearInterval(pollInterval.value);
         pollInterval.value = null;

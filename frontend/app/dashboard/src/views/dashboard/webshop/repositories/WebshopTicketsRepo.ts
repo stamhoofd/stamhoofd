@@ -57,7 +57,7 @@ export class WebshopTicketsRepo {
     private readonly getSyncSignal: () => AbortSignal;
     private readonly assertAccess: (signal: AbortSignal) => Promise<void>;
 
-    private readonly trackOrderAccess: <T>(request: Promise<T>, signal: AbortSignal) => Promise<T>;
+    private readonly trackOrderAccess: <T>(request: Promise<T>, signal: AbortSignal, connection: IDBDatabase | null) => Promise<T>;
 
     constructor({ database, context, settingsStore, webshopId, getSyncSignal, assertAccess, trackOrderAccess }: {
         database: WebshopDatabase;
@@ -66,7 +66,7 @@ export class WebshopTicketsRepo {
         webshopId: string;
         getSyncSignal: () => AbortSignal;
         assertAccess: (signal: AbortSignal) => Promise<void>;
-        trackOrderAccess: <T>(request: Promise<T>, signal: AbortSignal) => Promise<T>;
+        trackOrderAccess: <T>(request: Promise<T>, signal: AbortSignal, connection: IDBDatabase | null) => Promise<T>;
     }, read: typeof withSyncRequest) {
         this.database = database;
         this.getSyncSignal = getSyncSignal;
@@ -406,7 +406,7 @@ export class WebshopTicketsRepo {
         try {
             // The endpoint uses permission_denied for lost organization access,
             // not_found for scan-only restrictions and ticket_not_found for missing IDs.
-            patched = await this.trackOrderAccess(this.apiClient.patchAll(patches), signal);
+            patched = await this.trackOrderAccess(this.apiClient.patchAll(patches), signal, confirmation.db);
         } catch (e) {
             // The endpoint reports missing IDs only after saving every valid ticket.
             // Never replay those successful scans on the next connection.

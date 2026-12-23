@@ -34,8 +34,8 @@ export class WebshopSettingsStore {
     constructor(private readonly database: WebshopDatabase) {
     }
 
-    async set(key: WebshopSettingsKey, value: any) {
-        const db = await this.database.get();
+    async set(key: WebshopSettingsKey, value: any, connection?: IDBDatabase) {
+        const db = connection ?? await this.database.get();
 
         return new Promise<void>((resolve, reject) => {
             const transaction = db.transaction([WebshopSettingsStore.storeName], 'readwrite');

@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" class="edit-order-view" :disabled="!isChanged" :loading="saving" data-testid="edit-order-view" @save="save">
+    <SaveView v-if="visible" :title="title" class="edit-order-view" :disabled="!isChanged" :loading="saving" data-testid="edit-order-view" @save="save">
         <h1>
             {{ title }}
         </h1>
@@ -228,17 +228,22 @@ import { customerFieldKeys } from '@stamhoofd/structures/webshops/CustomerSettin
 
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { WebshopManager } from '../WebshopManager';
+import { useOrderPopupAccess } from './useOrderAccess';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 
 const props = withDefaults(defineProps<{
     initialOrder?: PrivateOrder | null;
     webshopManager: WebshopManager;
+    orderSignal?: AbortSignal;
     mode?: string;
 }>(), {
     initialOrder: null,
     mode: '',
 });
 
+const signal = props.orderSignal ?? props.webshopManager.syncSignal;
+const access = props.orderSignal ? useOrderPopupAccess(props.webshopManager, signal) : undefined;
+const visible = access?.visible ?? ref(true);
 const organization = useOrganization();
 const order = props.initialOrder ?? PrivateOrder.create({ webshopId: props.webshopManager.preview.id, id: '', payment: null });
 const { patch: patchOrder, addPatch } = usePatch(order);
@@ -603,7 +608,7 @@ const selectedSlot = computed({
 
 // Other
 async function save() {
-    if (saving.value) {
+    if (saving.value || signal.aborted || !visible.value) {
         return;
     }
 
@@ -631,14 +636,25 @@ async function save() {
             patches.addPatch(patch);
         }
 
+        if (signal.aborted || (access && !await access.checkAccess())) {
+            saving.value = false;
+            return;
+        }
+
         let refreshFailed = false;
         const orders = await props.webshopManager.orders.putPatches(patches, () => {
             refreshFailed = true;
         });
 
+        if (signal.aborted || !visible.value) {
+            return;
+        }
         // A stock refresh failure must not invite a second submission of a saved order.
         await props.webshopManager.loadWebshop(false).catch(reportCaughtException('browser.dashboard.edit_order_view'));
 
+        if (signal.aborted || !visible.value) {
+            return;
+        }
         saving.value = false;
         if (refreshFailed) {
             new Toast($t('De bestelling is opgeslagen. Vernieuw de bestellingen om de wijzigingen op dit toestel te zien.'), 'warning yellow').setHide(10000).show();
@@ -657,7 +673,9 @@ async function save() {
         dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
     } catch (e) {
         saving.value = false;
-        errors.errorBox = new ErrorBox(e);
+        if (!signal.aborted && visible.value) {
+            errors.errorBox = new ErrorBox(e);
+        }
     }
 }
 

@@ -92,7 +92,7 @@ export class WebshopOrdersRepo {
     }
 
     private readonly getSyncSignal: () => AbortSignal;
-    private readonly trackOrderAccess: <T>(request: Promise<T>, signal: AbortSignal) => Promise<T>;
+    private readonly trackOrderAccess: <T>(request: Promise<T>, signal: AbortSignal, connection: IDBDatabase | null) => Promise<T>;
 
     constructor({ database, context, settingsStore, webshopId, tickets, getSyncSignal, trackOrderAccess }: {
         database: WebshopDatabase;
@@ -101,7 +101,7 @@ export class WebshopOrdersRepo {
         webshopId: string;
         tickets: WebshopTicketsRepo;
         getSyncSignal: () => AbortSignal;
-        trackOrderAccess: <T>(request: Promise<T>, signal: AbortSignal) => Promise<T>;
+        trackOrderAccess: <T>(request: Promise<T>, signal: AbortSignal, connection: IDBDatabase | null) => Promise<T>;
     }, read: typeof withSyncRequest) {
         this.trackOrderAccess = trackOrderAccess;
         this.getSyncSignal = getSyncSignal;
@@ -395,7 +395,7 @@ export class WebshopOrdersRepo {
         const payments = await this.store.paymentSnapshot({ orderIds, signal });
         signal.throwIfAborted();
         return this.database.withWriteConnection(async (db) => {
-            const patched = await this.trackOrderAccess(this.apiClient.putPatches(patches), signal);
+            const patched = await this.trackOrderAccess(this.apiClient.putPatches(patches), signal, db);
             try {
                 return await this.storePatchedOrders(patched, payments, signal, db);
             } catch (error) {
