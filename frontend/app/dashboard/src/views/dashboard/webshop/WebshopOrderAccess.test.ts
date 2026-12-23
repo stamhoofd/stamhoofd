@@ -775,7 +775,8 @@ test.each([false, true].flatMap(list => ['payment', 'deletion'].flatMap(action =
         return true;
     });
     onTestFinished(() => confirm.mockRestore());
-    const change = action === 'payment' ? builder.markPaid([order]) : builder.deleteOrders([order]);
+    const stillSelected = vi.fn().mockResolvedValue(true);
+    const change = action === 'payment' ? builder.markPaid([order]) : builder.deleteOrders([order], stillSelected);
     await expect.poll(() => confirm.mock.calls.length).toBe(1);
     if (step === 'close') {
         manager.closeDatabase();
@@ -788,6 +789,8 @@ test.each([false, true].flatMap(list => ['payment', 'deletion'].flatMap(action =
     if (step === 'close') {
         expect.soft(reopen).not.toHaveBeenCalled();
     }
+    // The selection check reads the local database, so it may only start after the access check.
+    expect.soft(stillSelected).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
 });
 
