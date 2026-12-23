@@ -56,14 +56,23 @@ test('the save shortcut waits for a field that sets its value a tick after it lo
     await vi.waitFor(() => expect(saved).toHaveBeenCalledExactlyOnceWith('new'));
 });
 
-test('the save shortcut does nothing without changes, and keeps the focus in a text editor', async () => {
-    const { saved } = renderForm(() => h('div', { id: 'field', contenteditable: 'true' }));
+test('the save shortcut does nothing without changes, and saves with the focus still in a text editor', async () => {
+    const { saved } = renderForm(value => h('div', {
+        id: 'field',
+        contenteditable: 'true',
+        onInput: (event: Event) => {
+            value.value = (event.target as HTMLElement).textContent;
+        },
+    }));
     const editor = document.querySelector<HTMLElement>('#field')!;
-
     editor.focus();
+
     await userEvent.keyboard('{Control>}s{/Control}');
     // Longer than the shortcut waits before it saves
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(saved).not.toHaveBeenCalled();
+
+    await userEvent.keyboard('new{Control>}s{/Control}');
+    await vi.waitFor(() => expect(saved).toHaveBeenCalledExactlyOnceWith('new'));
     expect(document.activeElement).toBe(editor);
 });
