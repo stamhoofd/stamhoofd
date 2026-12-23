@@ -7,7 +7,7 @@
 
         <STList>
             <STRadioListItem
-                v-for="person of draft.persons"
+                v-for="person of directors"
                 :key="person.id"
                 v-model="representativeId"
                 :value="person.id"
@@ -16,7 +16,9 @@
                 :description="[person.title, person.email].filter(Boolean).join('\n')"
                 data-testid="stripe-representative"
             >
-                <PhoneInput v-model="phone" :title="$t('%wD')" :placeholder="$t('%2k')" nullable :required="true" :validator="errors.validator" />
+                <template v-if="withoutPhone.has(person.id)" #default>
+                    <PhoneInput v-model="phone" :title="$t('%wD')" :placeholder="$t('%2k')" nullable :required="true" :validator="errors.validator" />
+                </template>
             </STRadioListItem>
         </STList>
     </SaveView>
@@ -46,13 +48,27 @@ const errors = useErrors();
 const user = useUser();
 const saving = ref(false);
 
-const representative = guessStripeRepresentative(props.draft.persons, user.value);
+/** Somebody who only owns a part of a company can't represent it. */
+const directors = props.draft.persons.filter(p => p.title !== null);
+/** Decided once, so the field doesn't disappear while typing. */
+const withoutPhone = new Set(directors.filter(p => !p.phone).map(p => p.id));
+
+const representative = guessStripeRepresentative(directors, user.value);
 const representativeId = ref(representative?.id);
 const phone = ref<string | null>(representative?.phone ?? null);
 
 watch(representativeId, (id) => {
     phone.value = props.draft.persons.find(p => p.id === id)?.phone ?? null;
 });
+watch([representativeId, phone], updateDraft);
+
+function updateDraft() {
+    const { draft } = props;
+    draft.persons = draft.persons.map((person) => {
+        const isRepresentative = person.id === representativeId.value;
+        return person.patch(isRepresentative ? { isRepresentative, phone: phone.value } : { isRepresentative });
+    });
+}
 
 async function goNext() {
     if (saving.value) {
@@ -65,11 +81,7 @@ async function goNext() {
         if (!await errors.validator.validate()) {
             return;
         }
-        const { draft } = props;
-        draft.persons = draft.persons.map((person) => {
-            const isRepresentative = person.id === representativeId.value;
-            return person.patch(isRepresentative ? { isRepresentative, phone: phone.value } : { isRepresentative });
-        });
+        updateDraft();
         await props.nextHandler();
     } catch (e) {
         errors.errorBox = new ErrorBox(e);

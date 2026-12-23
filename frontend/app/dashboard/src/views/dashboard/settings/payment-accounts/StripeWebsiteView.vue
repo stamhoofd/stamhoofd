@@ -45,7 +45,7 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Sorter } from '@stamhoofd/utility';
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
@@ -65,6 +65,10 @@ const isOther = !!props.draft.website && !suggestions.some(s => s.url === props.
 /** Null for another website. */
 const selectedUrl = ref<string | null | undefined>(isOther ? null : props.draft.website || (suggestions[0]?.url ?? null));
 const otherUrl = ref<string | null>(isOther ? props.draft.website : null);
+
+watch([selectedUrl, otherUrl], () => {
+    props.draft.website = selectedUrl.value ?? otherUrl.value ?? '';
+});
 
 const hasOwnWebsite = !!organization.value.website;
 const advice = getAdvice();

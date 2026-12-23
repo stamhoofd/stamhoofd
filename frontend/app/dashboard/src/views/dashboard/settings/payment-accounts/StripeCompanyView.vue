@@ -91,6 +91,7 @@ import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { createStripeDraft } from './createStripeDraft';
 import { getStripeBankAccountSuggestions } from './getStripeBankAccountSuggestions';
 import { getStripePersonSuggestions } from './getStripePersonSuggestions';
+import { loadStripeDraft, removeStripeDraft, SavedStripeDraft, saveStripeDraft } from './stripeDraftStorage';
 
 const props = defineProps<{
     /** Creates the account and opens Stripe. */
@@ -134,12 +135,43 @@ const mandates = hasPersonsAndBankAccount && sellingOrganizationId
     ? useOrganizationPaymentMandates({ sellingOrganizationId, errors: { errorBox: null } }).mandates
     : ref(null);
 
-/** Kept while going back and forth between the steps. Another company or legal form has other directors. */
-let draft: ConnectStripeBody | null = null;
-let draftLegalForm: CompanyLegalForm | null = null;
-
 const companies = computed(() => organization.value.meta.companies);
 const selectedId = ref<string | undefined>(companies.value[0]?.id);
+
+/** Kept while going back and forth between the steps. Another company or legal form has other directors. */
+const draft = shallowRef<{ body: ConnectStripeBody; legalForm: CompanyLegalForm | null } | null>(null);
+
+// Continue with what was filled in before the steps were interrupted
+const loadingDraft = restoreDraft().catch(reportCaughtException('browser.dashboard.stripe_company_view'));
+
+async function restoreDraft() {
+    const saved = user.value && await loadStripeDraft(organization.value.id, user.value.id);
+    if (!saved || !companies.value.some(c => c.id === saved.body.companyId)) {
+        return;
+    }
+    if (!hasPersonsAndBankAccount) {
+        saved.body.persons = [];
+        saved.body.bankAccount = null;
+    }
+    draft.value = { body: reactive(saved.body) as ConnectStripeBody, legalForm: saved.legalForm };
+    selectedId.value = saved.body.companyId;
+}
+
+watch(() => draft.value?.body, (body) => {
+    if (!body || !user.value) {
+        return;
+    }
+    saveStripeDraft(organization.value.id, user.value.id, SavedStripeDraft.create({ body, legalForm: draft.value?.legalForm ?? null }))
+        .catch(reportCaughtException('browser.dashboard.stripe_company_view'));
+}, { deep: true });
+
+async function createAccount(body: ConnectStripeBody) {
+    await props.createHandler(body);
+    draft.value = null;
+    if (user.value) {
+        await removeStripeDraft(organization.value.id, user.value.id).catch(reportCaughtException('browser.dashboard.stripe_company_view'));
+    }
+}
 const selected = computed(() => companies.value.find(c => c.id === selectedId.value) ?? null);
 
 // Without billing details, the form is part of this step
@@ -264,7 +296,7 @@ async function goNext() {
             return;
         }
 
-        await waitUntilLoaded();
+        await Promise.all([waitUntilLoaded(), loadingDraft]);
         if (registeredCompany.value === null) {
             return;
         }
@@ -293,17 +325,17 @@ async function showWebsite() {
     }
     const legalForm = company.resolvedLegalForm;
 
-    if (!draft || draft.companyId !== company.id || draftLegalForm !== legalForm) {
-        draft = reactive(createStripeDraft({
+    if (!draft.value || draft.value.body.companyId !== company.id || draft.value.legalForm !== legalForm) {
+        const body = createStripeDraft({
             organization: organization.value,
             company,
             user: user.value,
-            website: draft?.website ?? '',
+            website: draft.value?.body.website ?? '',
             includePersons: hasPersonsAndBankAccount,
-        })) as ConnectStripeBody;
-        draftLegalForm = legalForm;
+        });
+        draft.value = { body: reactive(body) as ConnectStripeBody, legalForm };
     }
-    const currentDraft = draft;
+    const currentDraft = draft.value.body;
     const stakeholders = legalForm && CompanyLegalFormHelper.getStakeholders(legalForm);
 
     const showBankAccount = () => show({
@@ -317,7 +349,7 @@ async function showWebsite() {
                     mollieAccount: props.mollieAccount,
                     mandates: mandates.value ?? [],
                 }),
-                createHandler: props.createHandler,
+                createHandler: createAccount,
             }),
         ],
     });
@@ -344,7 +376,7 @@ async function showWebsite() {
             AsyncComponent(() => import('./StripeActivityView.vue'), {
                 draft: currentDraft,
                 isLastStep: !hasPersonsAndBankAccount,
-                nextHandler: hasPersonsAndBankAccount ? (stakeholders ? showPersons : showBankAccount) : () => props.createHandler(currentDraft),
+                nextHandler: hasPersonsAndBankAccount ? (stakeholders ? showPersons : showBankAccount) : () => createAccount(currentDraft),
             }),
         ],
     });

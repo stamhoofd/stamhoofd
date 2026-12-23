@@ -13,7 +13,7 @@ import { MerchantCategory } from '../MerchantCategory.js';
 
 /**
  * A director, or the owner of a one-person business. Stripe has to know them because of the law against money laundering.
- * We only pass this on: we never save it.
+ * We only pass this on: the backend never saves it.
  */
 export class StripePerson extends AutoEncoder {
     @field({ decoder: StringDecoder, defaultValue: () => uuidv4() })
@@ -37,7 +37,7 @@ export class StripePerson extends AutoEncoder {
     @field({ decoder: Address, nullable: true })
     address: Address | null = null;
 
-    /** The function in the organization, such as chairperson. */
+    /** The function in the board, such as chairperson. Null for somebody who only owns a part of a company. */
     @field({ decoder: StringDecoder, nullable: true })
     title: string | null = null;
 

@@ -19,7 +19,7 @@
                 <STDiff v-for="item of centeredMessage.diff.items" :key="item.label" v-bind="item" :before-label="centeredMessage.diff.beforeLabel" :after-label="centeredMessage.diff.afterLabel" />
             </div>
 
-            <div v-if="input" class="input-container">
+            <div v-if="input" class="input-container" data-disable-enter-focus>
                 <STInput ref="inputElement" v-model="input.value" :label="input.label" :placeholder="input.placeholder" :invalid="!!errors.errorBox" autocomplete="off" />
             </div>
 

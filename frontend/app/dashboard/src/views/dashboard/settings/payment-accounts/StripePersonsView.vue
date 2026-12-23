@@ -42,7 +42,7 @@
 
         <template v-if="stakeholders !== 'one-person'" #toolbar>
             <STButton variant="secondary" width="full" icon="add" data-testid="add-person" @click="addPerson">
-                {{ $t('Bestuurder') }}
+                {{ stakeholders === 'directors-and-owners' ? $t('Bestuurder of eigenaar') : $t('Bestuurder') }}
             </STButton>
         </template>
     </SaveView>
@@ -85,7 +85,7 @@ const organization = useRequiredOrganization();
 const organizationAddresses = [organization.value.address, props.company.address].filter(a => a !== null);
 const visibleSuggestions = computed(() => props.suggestions.filter(s => !props.draft.persons.some(p => p.id === s.id)));
 
-const privacy = $t('We geven deze gegevens enkel door aan Stripe en bewaren ze niet.');
+const privacy = $t('We geven deze gegevens enkel door aan Stripe. Tot je account aangemaakt is, onthoudt enkel deze browser wat je invult.');
 const { title, description } = {
     'one-person': {
         title: $t('Wie ben je?'),
@@ -112,7 +112,11 @@ function isComplete(person: StripePerson) {
         && (!person.isRepresentative || !!person.phone);
 }
 
-const canContinue = computed(() => props.draft.persons.length > 0 && props.draft.persons.every(isComplete));
+const canContinue = computed(() => {
+    const { persons } = props.draft;
+    const hasDirector = props.stakeholders === 'one-person' || persons.some(p => p.title !== null);
+    return persons.length > 0 && hasDirector && persons.every(isComplete);
+});
 
 async function addSuggestion(person: StripePerson) {
     // The form warns when somebody seems to live at the address of the organization, and asks who owns a company

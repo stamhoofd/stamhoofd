@@ -2,7 +2,7 @@
     <SaveView :title="title" :disabled="!hasChanges && !isNew" @save="save" v-on="deleteHandler ? { delete: deleteMe } : {}">
         <STTitle>{{ title }}</STTitle>
         <p v-if="isNew">
-            {{ $t('Stripe heeft deze gegevens van elke bestuurder nodig.') }}
+            {{ stakeholders === 'directors-and-owners' ? $t('Stripe heeft deze gegevens van elke bestuurder en eigenaar nodig.') : $t('Stripe heeft deze gegevens van elke bestuurder nodig.') }}
         </p>
 
         <STSplitInputs>
@@ -30,10 +30,10 @@
 
         <template v-if="stakeholders !== 'one-person'">
             <STInputBox :label="$t('Functie')">
-                <STDropdown :model-value="patched.title" :options="jobTitles" :label="$t('Functie')" data-testid="job-title" @update:model-value="addPatch({ title: $event })" />
+                <STDropdown :model-value="patched.title" :options="jobTitles" :label="$t('Functie')" data-testid="job-title" @update:model-value="setJobTitle" />
             </STInputBox>
             <STList v-if="stakeholders === 'directors-and-owners'">
-                <STCheckboxListItem :model-value="patched.isOwner" :title="$t('Eigenaar')" :description="$t('Bezit minstens 25% van het bedrijf.')" data-testid="is-owner" @update:model-value="addPatch({ isOwner: $event })" />
+                <STCheckboxListItem :model-value="patched.isOwner" :disabled="patched.title === null" :title="$t('Eigenaar')" :description="$t('Bezit minstens 25% van het bedrijf.')" data-testid="is-owner" @update:model-value="addPatch({ isOwner: $event })" />
             </STList>
         </template>
     </SaveView>
@@ -83,7 +83,16 @@ const hasOrganizationAddress = computed(() => props.organizationAddresses.some(a
 
 const firstNameError = ref<string | undefined>();
 const lastNameError = ref<string | undefined>();
-const jobTitles: DropdownOption<string>[] = [$t('Voorzitter'), $t('Secretaris'), $t('Penningmeester'), $t('Bestuurder')].map(value => ({ value, label: value }));
+const jobTitles: DropdownOption<string | null>[] = [
+    ...[$t('Voorzitter'), $t('Secretaris'), $t('Penningmeester'), $t('Bestuurder')].map(value => ({ value, label: value })),
+    // Only a company has owners who are not a director
+    ...(props.stakeholders === 'directors-and-owners' ? [{ value: null, label: $t('Geen bestuurder') }] : []),
+];
+
+function setJobTitle(title: string | null) {
+    // Stripe only has to know somebody who isn't a director when they own a part of the company
+    addPatch(title === null ? { title, isOwner: true } : { title });
+}
 
 watch(patched, () => {
     firstNameError.value = undefined;
