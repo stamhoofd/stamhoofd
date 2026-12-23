@@ -358,9 +358,7 @@ export class JudicialRecordService {
 
     /**
      * The organizations the member holds a responsibility in, each of which may have turned the
-     * feature on for itself. Read from the records rather than from an organization in scope,
-     * because an extract is delivered from the member portal, which on a platform is in no
-     * organization at all.
+     * feature on for itself in organization mode.
      */
     private static async getOrganizations(
         records: MemberResponsibilityRecord[],
