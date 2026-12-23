@@ -34,6 +34,12 @@
             </STInputBox>
         </template>
 
+        <STButtonBar v-if="isDevelopment" size="small">
+            <STButton variant="outline" size="small" icon="bank" data-testid="stripe-test-bank-account" @click="fillTestBankAccount">
+                Testrekening invullen
+            </STButton>
+        </STButtonBar>
+
         <StripeNewTabMessageBox class="preparation" :text="$t('Je kijkt daar alles na, toont je identiteitsbewijs en aanvaardt de voorwaarden.')" />
     </SaveView>
 </template>
@@ -48,9 +54,11 @@ import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import type { Company } from '@stamhoofd/structures';
 import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { StripeBankAccount } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
 import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
+import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ref, watch } from 'vue';
@@ -90,6 +98,14 @@ function getBankAccount() {
         return suggestion.bankAccount;
     }
     return iban.value ? StripeBankAccount.create({ iban: iban.value, holderName: holderName.value.trim() }) : null;
+}
+
+const isDevelopment = STAMHOOFD.environment === 'development';
+
+/** Stripe refuses real bank accounts in its test environment */
+function fillTestBankAccount() {
+    selectedIban.value = null;
+    iban.value = 'BE62510007547061';
 }
 
 useStripeOnboardingStep('bank-account');
