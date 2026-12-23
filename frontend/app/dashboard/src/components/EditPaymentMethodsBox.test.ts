@@ -21,6 +21,7 @@ function renderBox(administrationFee: AdministrationFeeSettings) {
                     platform: Platform.create({}),
                     organization: Organization.create({ privateMeta: OrganizationPrivateMetaData.create({}) }),
                     authenticatedServer: { request: async () => ({ data: [] }) },
+                    auth: { hasFullAccess: () => true },
                 },
             },
             config: {
