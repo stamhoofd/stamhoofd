@@ -374,7 +374,7 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         expect(item.pricePaid).toBe(orderPrice);
         expect(item.priceOpen).toBe(0);
 
-        // Existing behaviour: a payment that succeeds restores the deleted order (without its personal data)
+        // An online payment that succeeds restores the deleted order (without its personal data)
         expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Created);
     });
 
@@ -498,6 +498,100 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         expect(item.priceOpen).toBe(-orderPrice);
     });
 
+    test('A partial refund of a canceled and deleted order keeps the rest to be refunded', async () => {
+        const { order, balanceItem, payment } = await placeOrder();
+        await setPayment(balanceItem, payment, {
+            status: PaymentStatus.Succeeded,
+            price: orderPrice,
+            method: PaymentMethod.Transfer,
+        });
+
+        await setOrderStatus(order.id, OrderStatus.Canceled);
+        await setOrderStatus(order.id, OrderStatus.Deleted);
+
+        const refund = await addPayment(balanceItem, {
+            status: PaymentStatus.Created,
+            price: -10_0000,
+            method: PaymentMethod.Transfer,
+        });
+        refund.type = PaymentType.Refund;
+        await refund.save();
+
+        await PaymentService.handlePaymentStatusUpdate({
+            payment: await getPayment(refund.id),
+            organization,
+            status: PaymentStatus.Succeeded,
+        });
+
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
+        const item = await getItem(balanceItem.id);
+        expect(item.status).toBe(BalanceItemStatus.Canceled);
+        expect(item.pricePaid).toBe(20_0000);
+        expect(item.priceOpen).toBe(-20_0000);
+    });
+
+    test('An online payment does not restore an order that was canceled before it was deleted', async () => {
+        const { order, balanceItem, payment } = await placeOrder();
+        const onlinePayment = await setPayment(balanceItem, payment, {
+            status: PaymentStatus.Pending,
+            price: orderPrice,
+            method: PaymentMethod.Bancontact,
+        });
+
+        await setOrderStatus(order.id, OrderStatus.Canceled);
+        await setOrderStatus(order.id, OrderStatus.Deleted);
+
+        await PaymentService.handlePaymentStatusUpdate({
+            payment: await getPayment(onlinePayment.id),
+            organization,
+            status: PaymentStatus.Succeeded,
+        });
+
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
+        const item = await getItem(balanceItem.id);
+        expect(item.status).toBe(BalanceItemStatus.Canceled);
+        expect(item.pricePaid).toBe(orderPrice);
+        expect(item.priceOpen).toBe(-orderPrice);
+    });
+
+    test('An online payment that is pending again does not restore an order that was canceled before it was deleted', async () => {
+        const { order, balanceItem, payment } = await placeOrder();
+        const onlinePayment = await setPayment(balanceItem, payment, {
+            status: PaymentStatus.Failed,
+            price: orderPrice,
+            method: PaymentMethod.Bancontact,
+        });
+
+        await setOrderStatus(order.id, OrderStatus.Canceled);
+        await setOrderStatus(order.id, OrderStatus.Deleted);
+
+        await PaymentService.handlePaymentStatusUpdate({
+            payment: await getPayment(onlinePayment.id),
+            organization,
+            status: PaymentStatus.Pending,
+        });
+
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
+        const item = await getItem(balanceItem.id);
+        expect(item.status).toBe(BalanceItemStatus.Canceled);
+        expect(item.pricePending).toBe(orderPrice);
+    });
+
+    test('A canceled order with a pending transfer keeps its canceled balance item when it is deleted', async () => {
+        const { order, balanceItem, payment } = await placeOrder();
+        await setPayment(balanceItem, payment, {
+            status: PaymentStatus.Created,
+            price: orderPrice,
+            method: PaymentMethod.Transfer,
+        });
+
+        await setOrderStatus(order.id, OrderStatus.Canceled);
+        await setOrderStatus(order.id, OrderStatus.Deleted);
+
+        expect((await getPayment(payment.id)).status).toBe(PaymentStatus.Failed);
+        expect((await getItem(balanceItem.id)).status).toBe(BalanceItemStatus.Canceled);
+    });
+
     test('Deleting an order does not fail a pending payment that also pays something else', async () => {
         const { order, balanceItem, payment } = await placeOrder();
         const other = await placeOrder();
@@ -607,11 +701,12 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         expect(item.price).toBe(orderPrice);
     });
 
-    test('When a payment restores a deleted order, its full price is due again', async () => {
+    test('When an online payment restores a deleted order, its full price is due again', async () => {
         const { order, balanceItem, payment } = await placeOrder();
-        const transfer = await setPayment(balanceItem, payment, {
-            status: PaymentStatus.Created,
+        const onlinePayment = await setPayment(balanceItem, payment, {
+            status: PaymentStatus.Pending,
             price: 20_0000,
+            method: PaymentMethod.Bancontact,
         });
         await addPayment(balanceItem, {
             status: PaymentStatus.Succeeded,
@@ -619,11 +714,16 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         });
 
         await setOrderStatus(order.id, OrderStatus.Deleted);
+        await PaymentService.handlePaymentStatusUpdate({
+            payment: await getPayment(onlinePayment.id),
+            organization,
+            status: PaymentStatus.Failed,
+        });
         expect((await getItem(balanceItem.id)).price).toBe(10_0000);
 
-        // The transfer arrives after all
+        // The payment provider reports the payment as paid after all
         await PaymentService.handlePaymentStatusUpdate({
-            payment: await getPayment(transfer.id),
+            payment: await getPayment(onlinePayment.id),
             organization,
             status: PaymentStatus.Succeeded,
         });
@@ -634,6 +734,184 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         expect(item.name).toBe(balanceItem.name);
         expect(item.price).toBe(orderPrice);
         expect(item.pricePaid).toBe(orderPrice);
+        expect(item.priceOpen).toBe(0);
+    });
+
+    test('When the failed online payment of a deleted order is pending again, the order is restored', async () => {
+        const { order, balanceItem, payment } = await placeOrder();
+        const onlinePayment = await setPayment(balanceItem, payment, {
+            status: PaymentStatus.Pending,
+            price: orderPrice,
+            method: PaymentMethod.Bancontact,
+        });
+
+        await setOrderStatus(order.id, OrderStatus.Deleted);
+        await PaymentService.handlePaymentStatusUpdate({
+            payment: await getPayment(onlinePayment.id),
+            organization,
+            status: PaymentStatus.Failed,
+        });
+        expect((await getItem(balanceItem.id)).status).toBe(BalanceItemStatus.Hidden);
+
+        await PaymentService.handlePaymentStatusUpdate({
+            payment: await getPayment(onlinePayment.id),
+            organization,
+            status: PaymentStatus.Pending,
+        });
+
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Created);
+        const item = await getItem(balanceItem.id);
+        expect(item.status).toBe(BalanceItemStatus.Due);
+        expect(item.price).toBe(orderPrice);
+        expect(item.pricePending).toBe(orderPrice);
+    });
+
+    test('When a transfer that was failed by deleting the order is paid after all, the order stays deleted and the paid amount is due', async () => {
+        const { order, balanceItem, payment } = await placeOrder();
+        const transfer = await setPayment(balanceItem, payment, {
+            status: PaymentStatus.Created,
+            price: 20_0000,
+            method: PaymentMethod.Transfer,
+        });
+        await addPayment(balanceItem, {
+            status: PaymentStatus.Succeeded,
+            price: 10_0000,
+        });
+
+        await setOrderStatus(order.id, OrderStatus.Deleted);
+        expect((await getItem(balanceItem.id)).price).toBe(10_0000);
+
+        await PaymentService.handlePaymentStatusUpdate({
+            payment: await getPayment(transfer.id),
+            organization,
+            status: PaymentStatus.Succeeded,
+        });
+
+        const deletedOrder = (await Order.getByID(order.id))!;
+        expect(deletedOrder.status).toBe(OrderStatus.Deleted);
+        expect(deletedOrder.data.customer.email).toBe('');
+        const item = await getItem(balanceItem.id);
+        expect(item.status).toBe(BalanceItemStatus.Due);
+        expect(item.name).toBe(balanceItem.name);
+        expect(item.price).toBe(orderPrice);
+        expect(item.pricePaid).toBe(orderPrice);
+        expect(item.priceOpen).toBe(0);
+    });
+
+    test('When a transfer that was failed by deleting the order is paid after all, a hidden balance item is due for that transfer', async () => {
+        const { order, balanceItem, payment } = await placeOrder();
+        const transfer = await setPayment(balanceItem, payment, {
+            status: PaymentStatus.Created,
+            price: 20_0000,
+            method: PaymentMethod.Transfer,
+        });
+
+        await setOrderStatus(order.id, OrderStatus.Deleted);
+        expect((await getItem(balanceItem.id)).status).toBe(BalanceItemStatus.Hidden);
+
+        await PaymentService.handlePaymentStatusUpdate({
+            payment: await getPayment(transfer.id),
+            organization,
+            status: PaymentStatus.Succeeded,
+        });
+
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
+        const item = await getItem(balanceItem.id);
+        expect(item.status).toBe(BalanceItemStatus.Due);
+        expect(item.price).toBe(20_0000);
+        expect(item.pricePaid).toBe(20_0000);
+        expect(item.priceOpen).toBe(0);
+    });
+
+    test('The balance item of a deleted order is never due for more than the order total', async () => {
+        const { order, balanceItem, payment } = await placeOrder();
+        const pointOfSalePayment = await setPayment(balanceItem, payment, {
+            status: PaymentStatus.Created,
+            price: orderPrice,
+            method: PaymentMethod.PointOfSale,
+        });
+        await addPayment(balanceItem, {
+            status: PaymentStatus.Succeeded,
+            price: 10_0000,
+        });
+
+        await setOrderStatus(order.id, OrderStatus.Deleted);
+
+        // Together with the earlier payment, more than the order total is paid
+        await PaymentService.handlePaymentStatusUpdate({
+            payment: await getPayment(pointOfSalePayment.id),
+            organization,
+            status: PaymentStatus.Succeeded,
+        });
+
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
+        const item = await getItem(balanceItem.id);
+        expect(item.price).toBe(orderPrice);
+        expect(item.pricePaid).toBe(orderPrice + 10_0000);
+        expect(item.priceOpen).toBe(-10_0000);
+    });
+
+    test('A refund of a deleted order that was paid online does not restore it', async () => {
+        const { order, balanceItem, payment } = await placeOrder();
+        await setPayment(balanceItem, payment, {
+            status: PaymentStatus.Succeeded,
+            price: orderPrice,
+            method: PaymentMethod.Bancontact,
+        });
+
+        await setOrderStatus(order.id, OrderStatus.Deleted);
+
+        // A refund has the method of the payment it refunds
+        const refund = await addPayment(balanceItem, {
+            status: PaymentStatus.Created,
+            price: -orderPrice,
+            method: PaymentMethod.Bancontact,
+        });
+        refund.type = PaymentType.Refund;
+        await refund.save();
+
+        await PaymentService.handlePaymentStatusUpdate({
+            payment: await getPayment(refund.id),
+            organization,
+            status: PaymentStatus.Succeeded,
+        });
+
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
+        const item = await getItem(balanceItem.id);
+        expect(item.status).toBe(BalanceItemStatus.Canceled);
+        expect(item.pricePaid).toBe(0);
+        expect(item.priceOpen).toBe(0);
+    });
+
+    test('A partial refund of a deleted order lowers its balance item to what is still paid', async () => {
+        const { order, balanceItem, payment } = await placeOrder();
+        await setPayment(balanceItem, payment, {
+            status: PaymentStatus.Succeeded,
+            price: orderPrice,
+            method: PaymentMethod.Transfer,
+        });
+
+        await setOrderStatus(order.id, OrderStatus.Deleted);
+
+        const refund = await addPayment(balanceItem, {
+            status: PaymentStatus.Created,
+            price: -10_0000,
+            method: PaymentMethod.Transfer,
+        });
+        refund.type = PaymentType.Refund;
+        await refund.save();
+
+        await PaymentService.handlePaymentStatusUpdate({
+            payment: await getPayment(refund.id),
+            organization,
+            status: PaymentStatus.Succeeded,
+        });
+
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
+        const item = await getItem(balanceItem.id);
+        expect(item.status).toBe(BalanceItemStatus.Due);
+        expect(item.price).toBe(20_0000);
+        expect(item.pricePaid).toBe(20_0000);
         expect(item.priceOpen).toBe(0);
     });
 
@@ -670,11 +948,12 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         expect((await getItem(balanceItem.id)).failedAt).toBeNull();
     });
 
-    test('When a transfer that was failed by deleting the order is pending again, the full price is due again', async () => {
+    test('When a transfer that was failed by deleting the order is pending again, the order stays deleted and the pending amount is due', async () => {
         const { order, balanceItem, payment } = await placeOrder();
         const transfer = await setPayment(balanceItem, payment, {
             status: PaymentStatus.Created,
             price: 20_0000,
+            method: PaymentMethod.Transfer,
         });
         await addPayment(balanceItem, {
             status: PaymentStatus.Succeeded,
@@ -690,7 +969,7 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
             status: PaymentStatus.Pending,
         });
 
-        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Created);
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
         const item = await getItem(balanceItem.id);
         expect(item.status).toBe(BalanceItemStatus.Due);
         expect(item.price).toBe(orderPrice);
@@ -699,11 +978,12 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         expect(item.priceOpen).toBe(0);
     });
 
-    test('When a transfer that was failed by deleting the order is pending again, a hidden balance item is due again', async () => {
+    test('When a transfer that was failed by deleting the order is pending again, a hidden balance item is due for that transfer', async () => {
         const { order, balanceItem, payment } = await placeOrder();
         const transfer = await setPayment(balanceItem, payment, {
             status: PaymentStatus.Created,
-            price: orderPrice,
+            price: 20_0000,
+            method: PaymentMethod.Transfer,
         });
 
         await setOrderStatus(order.id, OrderStatus.Deleted);
@@ -715,19 +995,20 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
             status: PaymentStatus.Pending,
         });
 
-        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Created);
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
         const item = await getItem(balanceItem.id);
         expect(item.status).toBe(BalanceItemStatus.Due);
-        expect(item.price).toBe(orderPrice);
-        expect(item.pricePending).toBe(orderPrice);
+        expect(item.price).toBe(20_0000);
+        expect(item.pricePending).toBe(20_0000);
         expect(item.priceOpen).toBe(0);
     });
 
-    test('When the failed payment of a deleted order succeeds after all, the canceled balance item is due again', async () => {
+    test('When the failed transfer of a deleted order succeeds after all, the order stays deleted and the money has to be refunded', async () => {
         const { order, balanceItem, payment } = await placeOrder();
         const transfer = await setPayment(balanceItem, payment, {
             status: PaymentStatus.Failed,
             price: orderPrice,
+            method: PaymentMethod.Transfer,
         });
 
         await setOrderStatus(order.id, OrderStatus.Deleted);
@@ -739,19 +1020,20 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
             status: PaymentStatus.Succeeded,
         });
 
-        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Created);
+        // The order can have been canceled before it was deleted: the balance item stays canceled
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
         const item = await getItem(balanceItem.id);
-        expect(item.status).toBe(BalanceItemStatus.Due);
-        expect(item.price).toBe(orderPrice);
+        expect(item.status).toBe(BalanceItemStatus.Canceled);
         expect(item.pricePaid).toBe(orderPrice);
-        expect(item.priceOpen).toBe(0);
+        expect(item.priceOpen).toBe(-orderPrice);
     });
 
-    test('When the failed payment of a deleted order is pending again, the canceled balance item is due again', async () => {
+    test('When the failed transfer of a deleted order is pending again, the order stays deleted and its balance item stays canceled', async () => {
         const { order, balanceItem, payment } = await placeOrder();
         const transfer = await setPayment(balanceItem, payment, {
             status: PaymentStatus.Failed,
             price: orderPrice,
+            method: PaymentMethod.Transfer,
         });
 
         await setOrderStatus(order.id, OrderStatus.Deleted);
@@ -763,12 +1045,10 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
             status: PaymentStatus.Pending,
         });
 
-        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Created);
+        expect((await Order.getByID(order.id))!.status).toBe(OrderStatus.Deleted);
         const item = await getItem(balanceItem.id);
-        expect(item.status).toBe(BalanceItemStatus.Due);
-        expect(item.price).toBe(orderPrice);
+        expect(item.status).toBe(BalanceItemStatus.Canceled);
         expect(item.pricePending).toBe(orderPrice);
-        expect(item.priceOpen).toBe(0);
     });
 
     test('A restored order keeps the name of its balance item when the cart changes later', async () => {
@@ -817,6 +1097,7 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
         const transfer = await setPayment(balanceItem, payment, {
             status: PaymentStatus.Created,
             price: orderPrice,
+            method: PaymentMethod.Transfer,
         });
 
         await setOrderStatus(order.id, OrderStatus.Deleted);

@@ -18,6 +18,7 @@ import {
     BalanceItemStatus,
     BalanceItemType,
     OrderStatus,
+    PaymentMethodHelper,
     PaymentStatus,
     PaymentType,
     ReceivableBalanceType,
@@ -414,11 +415,15 @@ export class BalanceItemService {
                 const webshop = await Webshop.getByID(order.webshopId);
                 shouldMarkUpdated = false;
                 const wasDeleted = order.status === OrderStatus.Deleted;
-                await OrderService.markPaid(order, payment, organization, webshop);
+                if (wasDeleted && !this.restoresDeletedOrder(balanceItem, payment)) {
+                    await this.setPriceToPaymentsForDeletedOrder(balanceItem, order);
+                } else {
+                    await OrderService.markPaid(order, payment, organization, webshop);
 
-                if (wasDeleted && order.status !== OrderStatus.Deleted) {
-                    // The payment restored the deleted order. Saved below.
-                    this.setFullOrderPrice(balanceItem, order);
+                    if (wasDeleted && order.status !== OrderStatus.Deleted) {
+                        // The payment restored the deleted order. Saved below.
+                        this.setFullOrderPrice(balanceItem, order);
+                    }
                 }
 
                 // Save number in balance description, but never the random number a deleted
@@ -560,10 +565,11 @@ export class BalanceItemService {
                 await order.onPaymentFailed(payment, organization);
 
                 if (order.status === OrderStatus.Deleted) {
-                    // Without any money paid or on its way, nothing of a deleted order is kept
+                    // Without any money paid or on its way, nothing of a deleted order is kept. A
+                    // canceled item stays canceled: it can still have money to refund.
                     const paidOrPending =
                         await this.lowerPriceToPaymentsForDeletedOrder(balanceItem);
-                    if (paidOrPending === 0) {
+                    if (paidOrPending === 0 && balanceItem.status === BalanceItemStatus.Due) {
                         balanceItem.status = BalanceItemStatus.Hidden;
                         await balanceItem.save();
                     }
@@ -579,8 +585,55 @@ export class BalanceItemService {
      * so its payments cover it exactly.
      *
      * Returns that amount: zero means nothing was paid and nothing is pending.
+     *
+     * Used when the order is deleted or a payment fails. When a payment succeeds or is pending
+     * again, setPriceToPaymentsForDeletedOrder can also raise the price.
      */
     static async lowerPriceToPaymentsForDeletedOrder(balanceItem: BalanceItem): Promise<number> {
+        const paidOrPending = await this.refreshPaidOrPending(balanceItem);
+        if (
+            balanceItem.status === BalanceItemStatus.Due &&
+            paidOrPending !== 0 &&
+            paidOrPending < balanceItem.price
+        ) {
+            await this.setPriceOfDeletedOrder(balanceItem, paidOrPending);
+        }
+        return paidOrPending;
+    }
+
+    /**
+     * A payment of a deleted order that succeeds, is refunded or is pending again, but doesn't
+     * restore the order: the balance item has to cover what was paid or is pending, but never more
+     * than the order total. Without any money left, it is canceled like the balance item of a
+     * deleted order that was never paid.
+     *
+     * A canceled balance item is left alone: the order can have been canceled before it was
+     * deleted, and then the money paid for it still has to be refunded.
+     *
+     * Unlike lowerPriceToPaymentsForDeletedOrder, this can raise the price and change the status.
+     */
+    private static async setPriceToPaymentsForDeletedOrder(balanceItem: BalanceItem, order: Order) {
+        if (balanceItem.status === BalanceItemStatus.Canceled) {
+            return;
+        }
+        const paidOrPending = await this.refreshPaidOrPending(balanceItem);
+        if (paidOrPending <= 0) {
+            balanceItem.status = BalanceItemStatus.Canceled;
+            await balanceItem.save();
+            await BalanceItem.updatePricePaid([balanceItem.id]);
+            return;
+        }
+        balanceItem.status = BalanceItemStatus.Due;
+        await this.setPriceOfDeletedOrder(
+            balanceItem,
+            Math.min(paidOrPending, order.data.totalPrice),
+        );
+    }
+
+    /**
+     * Reloads what was paid for the balance item and what is still pending, and returns the sum.
+     */
+    private static async refreshPaidOrPending(balanceItem: BalanceItem): Promise<number> {
         await BalanceItem.updatePricePaid([balanceItem.id]);
         const updated = await BalanceItem.getByID(balanceItem.id);
         if (!updated) {
@@ -588,24 +641,34 @@ export class BalanceItemService {
         }
         balanceItem.pricePaid = updated.pricePaid;
         balanceItem.pricePending = updated.pricePending;
+        return balanceItem.pricePaid + balanceItem.pricePending;
+    }
 
-        const paidOrPending = balanceItem.pricePaid + balanceItem.pricePending;
-        if (
-            balanceItem.status === BalanceItemStatus.Due &&
-            paidOrPending !== 0 &&
-            paidOrPending < balanceItem.price
-        ) {
-            // The price with VAT has to equal unitPrice: VAT is included in it, unless the item is
-            // exempt from VAT (then VAT is zero and must not be subtracted from it)
-            balanceItem.VATIncluded = balanceItem.VATExcempt === null;
-            balanceItem.unitPrice = paidOrPending;
-            balanceItem.amount = 1;
-            await balanceItem.save();
+    private static async setPriceOfDeletedOrder(balanceItem: BalanceItem, price: number) {
+        this.setPriceWithVAT(balanceItem, price);
+        await balanceItem.save();
 
-            // priceOpen is only updated by this query
-            await BalanceItem.updatePricePaid([balanceItem.id]);
+        // priceOpen is only updated by this query
+        await BalanceItem.updatePricePaid([balanceItem.id]);
+    }
+
+    /**
+     * Only an online payment restores a deleted order: the customer paid it through the payment
+     * provider, for example after an earlier attempt failed and deleted the order. A payment that
+     * is marked as paid or pending by hand (such as a transfer) doesn't undo a deletion, and
+     * neither does a refund (it has the method of the payment it refunds).
+     *
+     * A canceled balance item means the order can have been canceled before it was deleted: then
+     * no payment restores it, and its money has to be refunded.
+     */
+    private static restoresDeletedOrder(balanceItem: BalanceItem, payment: Payment | null) {
+        if (balanceItem.status === BalanceItemStatus.Canceled) {
+            return false;
         }
-        return paidOrPending;
+        if (!payment || payment.type !== PaymentType.Payment) {
+            return false;
+        }
+        return PaymentMethodHelper.isOnline(payment.method);
     }
 
     static async undoFailed(
@@ -618,6 +681,10 @@ export class BalanceItemService {
             const order = await Order.getByID(balanceItem.orderId);
             if (order) {
                 const wasDeleted = order.status === OrderStatus.Deleted;
+                if (wasDeleted && !this.restoresDeletedOrder(balanceItem, payment)) {
+                    await this.setPriceToPaymentsForDeletedOrder(balanceItem, order);
+                    return;
+                }
                 await order.undoPaymentFailed(payment, organization);
 
                 if (wasDeleted && order.status !== OrderStatus.Deleted) {
@@ -637,10 +704,16 @@ export class BalanceItemService {
      */
     static setFullOrderPrice(balanceItem: BalanceItem, order: Order) {
         balanceItem.status = BalanceItemStatus.Due;
+        this.setPriceWithVAT(balanceItem, order.data.totalPrice);
+    }
 
-        // The order total includes VAT, unless the item is exempt from VAT
+    /**
+     * Order prices include VAT. The price with VAT has to equal unitPrice: VAT is included in it,
+     * unless the item is exempt from VAT (then VAT is zero and must not be subtracted from it).
+     */
+    private static setPriceWithVAT(balanceItem: BalanceItem, price: number) {
         balanceItem.VATIncluded = balanceItem.VATExcempt === null;
-        balanceItem.unitPrice = order.data.totalPrice;
+        balanceItem.unitPrice = price;
         balanceItem.amount = 1;
     }
 
