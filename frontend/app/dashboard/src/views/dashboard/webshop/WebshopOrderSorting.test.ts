@@ -390,7 +390,10 @@ describe('Local webshop order sorting', () => {
 
     it.each(['grouped', 'columns', 'list'].flatMap(view => ['unchanged', 'irrelevant', 'expired', 'replaced', 'read error', 'irrelevant during check', 'empty before click', 'expired before click', 'replaced before click', 'read error before click', 'explicit', 'explicit irrelevant', 'explicit scan', 'explicit before click', 'row menu', 'row irrelevant', 'row before click'].map(change => ({ view, change }))))('checks ticket matches after the delete dialog and on retry ($view, $change)', async ({ view, change }) => {
         const { manager, store, order, fetcher } = useGroupedSelection();
-        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const second = new WebshopManager({
+            user: { id: 'scanner' },
+            auth: { canAccessWebshop: () => true, canAccessWebshopTickets: () => true },
+        } as unknown as SessionContext, manager.preview);
         const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher, maxLimit: 10 })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
         const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
         const column = getOrderListFields([status]).find(field => field.id === 'status')!;
@@ -546,7 +549,10 @@ describe('Local webshop order sorting', () => {
 
     it.each([true, false].flatMap(grouped => [true, false].flatMap(exclude => ['unchanged', 'count unknown', 'count unknown and added', 'first scanned', 'unloaded scanned', 'added', 'replaced and reloaded'].flatMap(change => ['delete', 'status', 'payment'].map(action => ({ grouped, exclude, change, action }))))))('only changes a partly loaded selection that is unchanged since the menu opened (grouped: $grouped, exclude: $exclude, $change, $action)', async ({ grouped, exclude, change, action }) => {
         const { manager, store, order, fetcher } = useGroupedSelection();
-        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const second = new WebshopManager({
+            user: { id: 'scanner' },
+            auth: { canAccessWebshop: () => true, canAccessWebshopTickets: () => true },
+        } as unknown as SessionContext, manager.preview);
         const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher, maxLimit: 2 })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
         const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
         const column = getOrderListFields([status]).find(field => field.id === 'status')!;
