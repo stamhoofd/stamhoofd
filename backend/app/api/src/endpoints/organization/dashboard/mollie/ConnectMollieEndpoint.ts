@@ -4,8 +4,9 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import { AutoEncoder, field, StringDecoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { MollieToken } from '@stamhoofd/models';
+import { MollieToken, Organization } from '@stamhoofd/models';
 import type { Organization as OrganizationStruct } from '@stamhoofd/structures';
+import { MollieOnboarding, MollieStatus } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
 import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStructures.js';
@@ -54,9 +55,19 @@ export class ConnectMollieEndpoint extends Endpoint<Params, Query, Body, Respons
         const mollieToken = await MollieToken.create(organization, request.body.code);
         MollieService.clearCache(organization.id);
         const service = await MollieService.create({ sellingOrganization: organization });
+        const onboarding = await service?.setupOnboarding();
+
+        // Mollie can answer slowly: don't overwrite what was saved in the meantime
+        const updated = (await Organization.getByID(organization.id))!;
         if (service) {
-            await service.setupOnboarding();
-            await organization.save();
+            // Also connected when Mollie doesn't return the status: the next check corrects it
+            const status =
+                onboarding ??
+                updated.privateMeta.mollieOnboarding ??
+                MollieOnboarding.create({ status: MollieStatus.NeedsData });
+            status.missingScopes = service.missingScopes;
+            updated.privateMeta.mollieOnboarding = status;
+            await updated.save();
 
             // Check settlements after linking (shouldn't block)
             new MollieSettlementSync({ token: mollieToken })
@@ -72,6 +83,6 @@ export class ConnectMollieEndpoint extends Endpoint<Params, Query, Body, Respons
                 });
         }
 
-        return new Response(await AuthenticatedStructures.organization(organization));
+        return new Response(await AuthenticatedStructures.organization(updated));
     }
 }

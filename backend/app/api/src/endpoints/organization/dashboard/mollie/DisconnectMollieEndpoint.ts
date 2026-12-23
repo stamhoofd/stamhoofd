@@ -1,6 +1,6 @@
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { MollieToken } from '@stamhoofd/models';
+import { MollieToken, Organization } from '@stamhoofd/models';
 import type { Organization as OrganizationStruct } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
@@ -38,13 +38,16 @@ export class DisonnectMollieEndpoint extends Endpoint<Params, Query, Body, Respo
 
         const mollieToken = await MollieToken.getTokenFor(organization.id);
         await mollieToken?.revoke();
-        organization.privateMeta.mollieOnboarding = null;
-        organization.privateMeta.mollieProfile = null;
 
-        await organization.save();
+        // Mollie can answer slowly: don't overwrite what was saved in the meantime
+        const updated = (await Organization.getByID(organization.id))!;
+        updated.privateMeta.mollieOnboarding = null;
+        updated.privateMeta.mollieProfile = null;
+
+        await updated.save();
 
         // TODO: disable all payment methods that use this method
 
-        return new Response(await AuthenticatedStructures.organization(organization));
+        return new Response(await AuthenticatedStructures.organization(updated));
     }
 }

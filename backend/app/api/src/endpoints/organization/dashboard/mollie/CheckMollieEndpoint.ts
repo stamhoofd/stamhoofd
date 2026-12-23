@@ -1,3 +1,5 @@
+import { logs } from '@opentelemetry/api';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { MollieError, MollieToken, Organization } from '@stamhoofd/models';
@@ -9,6 +11,8 @@ import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStruct
 import { Context } from '../../../../helpers/Context.js';
 import { mollieUnavailableError } from '../../../../helpers/mollieUnavailableError.js';
 import { MollieService } from '../../../../services/MollieService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Body = undefined;
@@ -43,11 +47,20 @@ export class CheckMollieEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
         // Mollie can answer slowly: don't overwrite what was saved in the meantime
         const updated = (await Organization.getByID(organization.id))!;
-        const { privateMeta } = updated;
-        privateMeta.mollieOnboarding = data?.status ?? null;
-        privateMeta.mollieProfile =
-            data?.profiles.find((p) => p.id === privateMeta.mollieProfile?.id) ?? null;
-        await updated.save();
+        const isConnected =
+            (await MollieToken.where({ organizationId: organization.id })).length > 0;
+        // Otherwise Mollie was connected or disconnected while it was answering
+        if (isConnected === !!data) {
+            const { privateMeta } = updated;
+            privateMeta.mollieOnboarding = data?.status ?? null;
+            if (!data) {
+                privateMeta.mollieProfile = null;
+            } else if (data.profiles) {
+                privateMeta.mollieProfile =
+                    data.profiles.find((p) => p.id === privateMeta.mollieProfile?.id) ?? null;
+            }
+            await updated.save();
+        }
 
         const struct = await AuthenticatedStructures.organization(updated);
         if (request.request.getVersion() < 200) {
@@ -65,7 +78,7 @@ export class CheckMollieEndpoint extends Endpoint<Params, Query, Body, ResponseB
 
     /**
      * Null when the organization is not connected to Mollie, or revoked the access.
-     * Throws when Mollie doesn't answer, because that says nothing about the connection.
+     * Throws when Mollie doesn't return the status, because that says nothing about the connection.
      */
     private async requestMollie(organization: Organization) {
         const token = await MollieToken.getTokenFor(organization.id);
@@ -83,18 +96,25 @@ export class CheckMollieEndpoint extends Endpoint<Params, Query, Body, ResponseB
                 service.getOnboardingStatus(),
                 service.getAccount(),
             ]);
-            if (profiles && status) {
+            if (status) {
                 return { profiles, status, account };
             }
-        } catch (e) {
+        } catch (error) {
             // The token expired and could not be refreshed
-            if (e instanceof MollieError && e.invalidGrant) {
+            if (error instanceof MollieError && error.invalidGrant) {
                 return null;
             }
+            void reportException({
+                error,
+                boundary: 'backend.mollie.check',
+                logger,
+                body: 'Failed to check Mollie',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
             throw mollieUnavailableError();
         }
 
-        if (await token.isRevoked()) {
+        if (await token.refreshAndCheckRevoked()) {
             return null;
         }
         // The token was refreshed

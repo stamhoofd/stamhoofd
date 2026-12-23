@@ -138,7 +138,7 @@ export class MollieToken extends QueryableModel {
     /**
      * Whether the organization revoked our access. Only a refresh can tell, and deletes the token in that case.
      */
-    async isRevoked(): Promise<boolean> {
+    async refreshAndCheckRevoked(): Promise<boolean> {
         try {
             await this.refresh();
             return false;
@@ -323,6 +323,16 @@ export class MollieToken extends QueryableModel {
             throw new SimpleError({ code: '', message: 'Something went wrong in the response' });
         } catch (e) {
             if (e instanceof MollieError && e.invalidGrant) {
+                const [current] = await MollieToken.where({ organizationId: this.organizationId });
+                if (current && current.refreshToken !== this.refreshToken) {
+                    // The organization connected again in the meantime: only the old credentials are invalid
+                    this.refreshToken = current.refreshToken;
+                    this.accessToken = current.accessToken;
+                    this.scopes = current.scopes;
+                    this.expiresOn = current.expiresOn;
+                    MollieToken.knownTokens.set(this.organizationId, current);
+                    return;
+                }
                 logger.emit({
                     severityNumber: SeverityNumber.WARN,
                     body: 'Deleting Mollie Token because invalid refresh token',

@@ -143,8 +143,11 @@ export class MollieMocker {
      */
     extraProfiles: Record<string, unknown>[] = [];
 
-    /** Resources that answer with a 503, such as 'onboarding' or 'profiles'. */
+    /** Resources that answer with a 503, such as 'onboarding' or 'profiles', or 'oauth2' for the tokens. */
     unavailableResources = new Set<string>();
+
+    /** Runs once, before the first answer to a GET request: for what happens while Mollie is answering. */
+    beforeAnswer: (() => Promise<void>) | null = null;
 
     /** The organization revoked the access: Mollie refuses every request and a refresh of the token. */
     isAccessRevoked = false;
@@ -185,6 +188,7 @@ export class MollieMocker {
         this.primaryProfile = {};
         this.extraProfiles = [];
         this.unavailableResources = new Set();
+        this.beforeAnswer = null;
         this.isAccessRevoked = false;
         this.#forceFailure = false;
     }
@@ -227,7 +231,10 @@ export class MollieMocker {
 
         const interceptor = nock('https://api.mollie.com').persist();
 
-        interceptor.get(matcher).reply((uri) => {
+        interceptor.get(matcher).reply(async (uri) => {
+            const { beforeAnswer } = this;
+            this.beforeAnswer = null;
+            await beforeAnswer?.();
             const [status, body] = this.#handle('GET', uri, undefined);
             return [status, body, { 'content-type': 'application/hal+json' }];
         });
@@ -243,6 +250,9 @@ export class MollieMocker {
         });
 
         interceptor.post('/oauth2/tokens').reply(() => {
+            if (this.unavailableResources.has('oauth2')) {
+                return [503, { error: 'unavailable' }, { 'content-type': 'application/json' }];
+            }
             if (this.isAccessRevoked) {
                 return [400, { error: 'invalid_grant' }, { 'content-type': 'application/json' }];
             }

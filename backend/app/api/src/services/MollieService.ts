@@ -25,6 +25,7 @@ import {
 import { Formatter } from '@stamhoofd/utility';
 import { DateTime } from 'luxon';
 import { Client } from 'mollie-api-typescript';
+import type { RequestOptions } from 'mollie-api-typescript/lib/sdks.js';
 import { ClientError, ErrorResponse } from 'mollie-api-typescript/models/errors';
 import type {
     ListMandateResponse,
@@ -37,6 +38,15 @@ import { Context } from '../helpers/Context.js';
 import { mollieHttpClient } from '../helpers/mollieHttpClient.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
+
+/** Retry for a shorter time than the default of the SDK, because an administrator is waiting for the answer. */
+const interactiveOptions: RequestOptions = {
+    retries: {
+        strategy: 'backoff',
+        backoff: { initialInterval: 300, maxInterval: 1000, exponent: 2, maxElapsedTime: 1500 },
+        retryConnectionErrors: true,
+    },
+};
 
 export class MollieService {
     client: Client;
@@ -101,18 +111,11 @@ export class MollieService {
     }
 
     /**
-     * Set initial onboarding values + enable bancontact
+     * Submit the data we already know to Mollie when it still needs data.
+     * @returns The status before submitting, or null when Mollie doesn't return it
      */
-    async setupOnboarding() {
-        // Submit onboarding data
+    async setupOnboarding(): Promise<MollieOnboarding | null> {
         const onboarding = await this.getOnboardingStatus();
-        // Also connected when Mollie doesn't return the status: the next check corrects it
-        this.sellingOrganization.privateMeta.mollieOnboarding =
-            onboarding ??
-            MollieOnboarding.create({
-                status: MollieStatus.NeedsData,
-                missingScopes: this.missingScopes,
-            });
 
         if (onboarding?.status === MollieStatus.NeedsData) {
             try {
@@ -148,6 +151,7 @@ export class MollieService {
                 });
             }
         }
+        return onboarding;
     }
 
     #verifiedCustomerIds: Set<string> = new Set();
@@ -421,7 +425,7 @@ export class MollieService {
      */
     async getProfiles(): Promise<MollieProfile[] | null> {
         try {
-            const pages = await this.client.profiles.list({ limit: 250 });
+            const pages = await this.client.profiles.list({ limit: 250 }, interactiveOptions);
             const profiles: MollieProfile[] = [];
             for await (const page of pages) {
                 for (const profile of page.result.embedded.profiles) {
@@ -460,7 +464,7 @@ export class MollieService {
      */
     async getOnboardingStatus() {
         try {
-            const response = await this.client.onboarding.get();
+            const response = await this.client.onboarding.get(undefined, interactiveOptions);
             return MollieOnboarding.create({
                 canReceivePayments: !!response.canReceivePayments,
                 canReceiveSettlements: !!response.canReceiveSettlements,
@@ -490,10 +494,10 @@ export class MollieService {
     async getAccount(): Promise<MollieAccount | null> {
         try {
             const [organization, balance] = await Promise.all([
-                this.client.organizations.getCurrent(),
+                this.client.organizations.getCurrent(undefined, interactiveOptions),
                 this.missingScopes.includes('balances.read')
                     ? null
-                    : this.client.balances.getPrimary(),
+                    : this.client.balances.getPrimary(undefined, interactiveOptions),
             ]);
             const iban = balance?.transferDestination?.bankAccount;
             // Euros to 4 decimals

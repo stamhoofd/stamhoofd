@@ -1,11 +1,15 @@
+import { logs } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException, SimpleError } from '@stamhoofd/common-errors';
 import { MollieError, MollieToken } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { GetMollieDashboardResponse } from '@stamhoofd/structures/endpoints/GetMollieDashboardResponse.js';
 import { Context } from '../../../../helpers/Context.js';
 import { mollieUnavailableError } from '../../../../helpers/mollieUnavailableError.js';
+import { MollieService } from '../../../../services/MollieService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = Record<string, never>;
 type Body = undefined;
@@ -44,15 +48,24 @@ export class GetMollieDashboardEndpoint extends Endpoint<Params, Query, Body, Re
         try {
             const url = await mollie.getOnboardingLink();
             return new Response(GetMollieDashboardResponse.create({ url }));
-        } catch (e) {
-            if (e instanceof MollieError && e.invalidGrant) {
+        } catch (error) {
+            if (error instanceof MollieError && error.invalidGrant) {
                 throw this.notLinkedError();
             }
+            void reportException({
+                error,
+                boundary: 'backend.mollie.get_dashboard',
+                logger,
+                body: 'Failed to request the Mollie dashboard link',
+                attributes: { errorType: errorDiagnostics(error).errorType },
+            });
         }
 
-        if (await mollie.isRevoked()) {
+        if (await mollie.refreshAndCheckRevoked()) {
             throw this.notLinkedError();
         }
+        // The token was refreshed
+        MollieService.clearCache(organization.id);
         throw mollieUnavailableError();
     }
 
