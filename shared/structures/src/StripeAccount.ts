@@ -210,6 +210,11 @@ function requirementToString(key: string) {
         return $t('%nX');
     }
 
+    // The additional document of a person proves the address
+    if (key.endsWith('.verification.additional_document')) {
+        return $t('adresbewijs van een persoon');
+    }
+
     if (key.match(/(?:representative|person|individual|director)_/)) {
         return $t('%nY');
     }

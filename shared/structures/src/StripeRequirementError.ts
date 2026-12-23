@@ -32,7 +32,11 @@ export class StripeRequirementError extends AutoEncoder {
                         'Het document is te oud. Upload een adresbewijs van minder dan 6 maanden oud.',
                     );
                 }
-                if (this.requirement.match(/^(?:person_|individual|representative)/)) {
+                // A person can also have other documents, such as an authorization to represent the company
+                if (
+                    this.requirement.includes('.verification.document') &&
+                    !this.requirement.startsWith('company.')
+                ) {
                     return $t(
                         'Het document is vervallen. Upload een identiteitsbewijs dat nog geldig is.',
                     );
