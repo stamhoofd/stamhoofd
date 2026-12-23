@@ -271,7 +271,7 @@ test.describe('Payment accounts', () => {
         organization.website = null;
         await organization.save();
         await addStripeAccount(page);
-        await expect(page.getByRole('button', { name: 'Rechtsvorm: Vereniging zonder winstoogmerk (VZW)' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Rechtsvorm: Vereniging zonder winstoogmerk' })).toBeVisible();
         await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
 
         // Only what the organization has
@@ -319,6 +319,20 @@ test.describe('Payment accounts', () => {
 
         await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
         await expect(page.getByRole('heading', { name: 'Facturatiegegevens bewerken' }).last()).toBeVisible();
+    });
+
+    test('The legal form of the company register is already filled in for Stripe', async ({ page }) => {
+        kbo.companies.set('0411905847', { legalFormCode: '017', names: { nl: 'Ruimtereis' } });
+        kbo.start();
+        organization.meta.companies = [Company.create({ name: 'Ruimtereis', companyNumber: '0411905847', address: organization.address })];
+        await organization.save();
+        await addStripeAccount(page);
+        await expect(page.getByRole('button', { name: 'Rechtsvorm: Vereniging zonder winstoogmerk' })).toBeVisible();
+        await page.getByRole('button', { name: /^Doorgaan(?! naar)/ }).click();
+
+        await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+        await organization.refresh();
+        expect(organization.meta.companies[0].legalForm).toBe(CompanyLegalForm.Association);
     });
 
     test('Billing details are filled in with the company register', async ({ page }) => {

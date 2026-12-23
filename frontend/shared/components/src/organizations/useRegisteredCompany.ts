@@ -39,8 +39,14 @@ export function useRegisteredCompany(number: Ref<string>, options: {
 
     /** Wait for the lookup of the current number. */
     async function waitUntilLoaded() {
-        await nextTick();
-        await lookup;
+        let previous: Promise<void>;
+        do {
+            await nextTick();
+            previous = lookup;
+            await previous;
+            // The number can change in the meantime
+            await nextTick();
+        } while (previous !== lookup);
     }
 
     return { registeredCompany, isLoading, waitUntilLoaded };

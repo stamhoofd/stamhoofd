@@ -18,8 +18,8 @@
                 :name="name"
                 :disabled="disabled"
                 :data-testid="dataTestid"
-                @click="open = true"
-                @blur="emit('blur', $event)"
+                @click="show"
+                @blur="onBlur"
                 @focus="emit('focus', $event)"
             >
                 <img v-if="selected?.flag" class="flag" :src="selected.flag" alt="">
@@ -146,6 +146,19 @@ watch(open, () => {
 /** Without accents and capitals, so “belgie” finds “België”. */
 function normalize(text: string) {
     return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase();
+}
+
+function show() {
+    // Safari doesn't focus a button when it is clicked. The sheet gives the focus back when it closes.
+    trigger.value?.focus();
+    open.value = true;
+}
+
+/** The menu takes the focus while it is open, but the user didn't leave the field yet. */
+function onBlur(event: Event) {
+    if (!open.value) {
+        emit('blur', event);
+    }
 }
 
 function onEscape(event: KeyboardEvent) {

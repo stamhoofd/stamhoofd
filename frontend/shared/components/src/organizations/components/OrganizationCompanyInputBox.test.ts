@@ -77,8 +77,8 @@ function renderCompany(name: string, country = Country.Belgium) {
 }
 
 /** Billing details that are not saved yet, with the name and address of the organization. */
-function renderNewCompany() {
-    return renderInputBox(Company.create({ name: 'Demovereniging', address: createAddress('Kerkstraat') }), true);
+function renderNewCompany(name = 'Demovereniging') {
+    return renderInputBox(Company.create({ name, address: createAddress('Kerkstraat') }), true);
 }
 
 const numberField = page.getByRole('textbox', { name: 'Ondernemingsnummer' });
@@ -116,6 +116,22 @@ test('a kerkgenootschap can only be chosen in the Netherlands', async () => {
     expect(await validator.validate()).toBe(false);
 });
 
+async function selectCountry(name: string) {
+    await page.getByTestId('country-select').click();
+    await page.getByRole('option', { name }).click();
+}
+
+test('the VAT number is only asked in the Netherlands', async () => {
+    const { company, validator } = renderInputBox(Company.create({ name: 'Ruimtereis', legalForm: CompanyLegalForm.Association, companyNumber: '68750110', VATNumber: 'NL001234567B01', address: createAddress('Demostraat', Country.Netherlands) }), false);
+    const field = page.getByText('Enkel verplicht als je BTW-plichtig bent');
+    await expect.element(field).toBeVisible();
+
+    await selectCountry('Frankrijk');
+    await expect.element(field).not.toBeInTheDocument();
+    await validator.validate();
+    expect(company.value.VATNumber).toBeNull();
+});
+
 describe('Looking up a company number', () => {
     test('new billing details are filled in, and only visible after the lookup', async () => {
         const { company, input } = renderNewCompany();
@@ -142,6 +158,46 @@ describe('Looking up a company number', () => {
 
         await expect.element(nameField).toHaveValue('Maanreis');
         expect(company.value.legalForm).toBeNull();
+        expect(company.value.address?.street).toBe('Kerkstraat');
+    });
+
+    test('the legal form in the name of the organization is not used for another company', async () => {
+        const { company, validator } = renderNewCompany('Demovereniging VZW');
+        await numberField.fill(numberB);
+        // Before the lookup is done
+        await validator.validate();
+
+        await expect.element(nameField).toHaveValue('Maanreis');
+        await expect.element(page.getByTestId('legal-form')).toHaveTextContent('Kies een rechtsvorm');
+        expect(await validator.validate()).toBe(false);
+        expect(company.value.legalForm).toBeNull();
+    });
+
+    test('the details are filled in after changing the country back to Belgium', async () => {
+        const { company } = renderNewCompany();
+        await selectCountry('Nederland');
+        await expect.element(nameField).toBeVisible();
+        await selectCountry('België');
+
+        await numberField.fill(numberA);
+        await expect.element(nameField).toHaveValue('Ruimtereis');
+
+        // The register doesn't know this address
+        await numberField.fill(numberB);
+        await expect.element(nameField).toHaveValue('Maanreis');
+        expect(company.value.address).toMatchObject({ street: 'Kerkstraat', country: Country.Belgium });
+    });
+
+    test('nothing of the previous number stays behind after checking the address', async () => {
+        register.set(numberA, createRegisteredCompany(numberA, 'Ruimtereis', { address: createAddress('de Merodestraat') }));
+        const { company, validator } = renderNewCompany();
+        await numberField.fill(numberA);
+        await expect.element(nameField).toHaveValue('Ruimtereis');
+        await validator.validate();
+        expect(company.value.address?.street).toBe('De Merodestraat');
+
+        await numberField.fill(numberB);
+        await expect.element(nameField).toHaveValue('Maanreis');
         expect(company.value.address?.street).toBe('Kerkstraat');
     });
 
@@ -262,6 +318,25 @@ describe('Looking up a company number', () => {
         expect(await confirmation).toBe(false);
         expect(company.value.name).toBe('Maanreis');
         // Visible now
+        expect(await input.value!.confirmDifferences()).toBe(true);
+    });
+
+    test('a number that changes while saving is not saved yet', async () => {
+        const { input } = renderCompany('Ruimtereis VZW');
+        expect(await input.value!.confirmDifferences()).toBe(true);
+
+        let answer!: () => void;
+        request.mockImplementationOnce(async () => {
+            await new Promise<void>(resolve => answer = resolve);
+            return { data: register.get(numberB)! };
+        });
+        await numberField.fill(numberB);
+        await vi.waitFor(() => expect(answer).toBeDefined());
+        const confirmation = input.value!.confirmDifferences();
+        await numberField.fill(numberA);
+        answer();
+
+        expect(await confirmation).toBe(false);
         expect(await input.value!.confirmDifferences()).toBe(true);
     });
 

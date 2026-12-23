@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
@@ -120,6 +120,22 @@ test('options can be chosen with the keyboard, and Escape keeps the value', asyn
     await expect.element(menu).toBeVisible();
     await userEvent.keyboard('{ArrowDown}{ArrowDown}{Enter}');
     await expect.poll(() => value.value).toBe('webshop');
+});
+
+test('the field only loses the focus when the user leaves it, not when the menu opens', async () => {
+    const onFocus = vi.fn();
+    const onBlur = vi.fn();
+    const { trigger } = renderOptions({ onFocus, onBlur });
+    await trigger.click();
+    const menu = page.getByRole('dialog', { name: 'Profiel' });
+    await expect.element(menu).toBeVisible();
+    await menu.getByText('www.demovereniging.be').click();
+    await expect.element(menu).not.toBeInTheDocument();
+    expect(onFocus).toHaveBeenCalled();
+    expect(onBlur).not.toHaveBeenCalled();
+
+    (trigger.element() as HTMLElement).blur();
+    expect(onBlur).toHaveBeenCalledOnce();
 });
 
 test('a disabled dropdown with options does not open', () => {

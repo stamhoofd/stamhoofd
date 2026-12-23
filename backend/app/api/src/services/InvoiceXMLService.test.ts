@@ -40,7 +40,8 @@ describe('InvoiceXMlService', () => {
 
     const seller = () =>
         Company.create({
-            name: 'Seller BV',
+            name: 'Seller',
+            legalForm: CompanyLegalForm.PrivateLimitedCompany,
             VATNumber: 'BE0411905847',
             companyNumber: '0411905847',
             address: belgianAddress(),
@@ -115,6 +116,9 @@ describe('InvoiceXMlService', () => {
         const xml = await InvoiceXMlService.buildXml(invoice);
 
         expect(xml).toContain('<cbc:Name>Customer BV</cbc:Name>');
+        // The legal form is mandatory on an invoice
+        expect(xml).toContain('<cbc:Name>Seller BV</cbc:Name>');
+        expect(xml).toContain('<cbc:RegistrationName>Seller BV</cbc:RegistrationName>');
         // No custom PEPPOL id: the endpoint id is the derived KBO number.
         expect(xml).toContain('<cbc:EndpointID schemeID="0208">0123456749</cbc:EndpointID>');
         // The legal entity company id is the derived KBO number.

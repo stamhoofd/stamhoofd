@@ -17,7 +17,7 @@ type ResponseBody = RegisteredCompany;
 const logger = logs.getLogger('@stamhoofd/api');
 
 /** Every lookup is paid. */
-export const registeredCompanyLimiter = new RateLimiter({
+const registeredCompanyLimiter = new RateLimiter({
     limits: [
         {
             limit: 30,

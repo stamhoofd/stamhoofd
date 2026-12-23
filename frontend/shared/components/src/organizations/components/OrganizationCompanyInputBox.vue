@@ -18,7 +18,7 @@
             <STInputBox :title="isRegistered ? $t('%1JI') : $t('%1PW')" error-fields="companyName" :error-box="errors.errorBox">
                 <STInput v-model="name" :placeholder="$t('bv. Ruimtereis')" autocomplete="organization" />
             </STInputBox>
-            <div v-if="isRegistered && !isBelgium">
+            <div v-if="isRegistered && isNetherlands">
                 <VATNumberInput v-model="VATNumber" :country="country" :validator="validator" :required="false" :title="$t('%1CK')" />
                 <STSecondaryText class="field-description" :label="$t('Enkel verplicht als je BTW-plichtig bent')" />
             </div>
@@ -64,6 +64,7 @@ import { Country } from '@stamhoofd/types/Country';
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import STSplitInputs from '@stamhoofd/ui/layout/STSplitInputs.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import { Formatter } from '@stamhoofd/utility';
 import { computed, ref, watch } from 'vue';
 
 import { getRegisteredCompanyDifferences } from '../getRegisteredCompanyDifferences';
@@ -89,14 +90,14 @@ const country = computed(() => props.company.address?.country ?? currentCountry.
 const isBelgium = computed(() => country.value === Country.Belgium);
 const isNetherlands = computed(() => country.value === Country.Netherlands);
 
-// Keep the legal form when the user removes it from the name
-const originalNameLegalForm = CompanyLegalFormHelper.guessFromName(props.company.name);
+// Keep the legal form when the user removes it from the name, until the register fills in another name
+const originalNameLegalForm = ref(CompanyLegalFormHelper.guessFromName(props.company.name));
 const legalForm = computed({
     get: () => {
         if (!props.isNew && props.company.resolvedLegalForm === CompanyLegalForm.UnincorporatedAssociation) {
             return CompanyLegalForm.UnincorporatedAssociation;
         }
-        const form = props.company.legalForm ?? CompanyLegalFormHelper.guessFromName(props.company.name) ?? originalNameLegalForm;
+        const form = props.company.legalForm ?? CompanyLegalFormHelper.guessFromName(props.company.name) ?? originalNameLegalForm.value;
         // Ask it again when the user changes the country and it doesn't exist there
         return form && CompanyLegalFormHelper.getAll(country.value).includes(form) ? form : null;
     },
@@ -122,6 +123,7 @@ const companyNumber = computed({
         VATNumber: isBelgium.value ? null : undefined,
     }),
 });
+/** Only for the Netherlands: the register knows the Belgian numbers, and we can't check those of other countries. */
 const VATNumber = computed({
     get: () => props.company.VATNumber,
     set: VATNumber => addPatch({ VATNumber }),
@@ -149,7 +151,7 @@ function onTypeNumber(event: Event) {
 
 // The details before we filled in anything. For new data, first look up the number: the register already knows the rest.
 // Null when we should not overwrite what the user or somebody else filled in before.
-let original = props.isNew || (!props.company.name && !props.company.address) ? getDetails() : null;
+const original = props.isNew || (!props.company.name && !props.company.address) ? getDetails() : null;
 /** The last details we filled in ourselves, to know what the user changed since. */
 let prefilled = original;
 let prefillCount = 0;
@@ -161,22 +163,39 @@ function getDetails(): Pick<Company, 'name' | 'address' | 'legalForm'> {
     return { name, address, legalForm };
 }
 
+/** Validating an address also changes its capitals, and the country is a separate choice. */
+function isSameAddress(a: Address | null, b: Address | null) {
+    const getText = (address: Address | null) => address ? Formatter.slug([address.street, address.number, address.postalCode, address.city].join(' ')) : '';
+    return getText(a) === getText(b);
+}
+
+/** The address from before we filled in anything, in the country that is chosen now. */
+function getOriginalAddress(original: Address | null) {
+    if (!props.company.address) {
+        return original;
+    }
+    const address = original?.clone() ?? Address.createDefault(country.value);
+    address.country = country.value;
+    return address;
+}
+
 /** Without data, everything we filled in for another number is removed again. */
 function prefill(registeredCompany: RegisteredCompany | null) {
-    if (!original || !prefilled || prefilled.name !== props.company.name || prefilled.address?.toString() !== props.company.address?.toString()) {
+    if (!original || !prefilled || prefilled.name !== props.company.name || !isSameAddress(prefilled.address, props.company.address)) {
         // Don't overwrite what the user changed
         return;
     }
     const isLegalFormChosen = props.company.legalForm !== prefilled.legalForm;
     const details = {
         name: registeredCompany?.name ?? original.name,
-        address: registeredCompany?.address ?? original.address,
+        address: registeredCompany?.address ?? getOriginalAddress(original.address),
         // Don't change the choice of the user: we show the difference instead
         legalForm: isLegalFormChosen ? props.company.legalForm : registeredCompany?.legalForm ?? original.legalForm,
     };
     if (details.name === props.company.name && details.address?.toString() === props.company.address?.toString() && details.legalForm === props.company.legalForm) {
         return;
     }
+    originalNameLegalForm.value = CompanyLegalFormHelper.guessFromName(details.name);
     prefillCount++;
     prefilled = { ...details, legalForm: isLegalFormChosen ? prefilled.legalForm : details.legalForm };
     addPatch(details);
@@ -189,10 +208,6 @@ const selectedCountry = computed({
         const address = props.company.address?.clone() ?? Address.createDefault(country);
         address.country = country;
         addPatch({ address });
-        if (original && prefilled) {
-            original = { ...original, address };
-            prefilled = { ...prefilled, address };
-        }
     },
 });
 
@@ -212,6 +227,10 @@ const { registeredCompany, isLoading, waitUntilLoaded } = useRegisteredCompany(c
     },
 });
 
+function getParsedNumber() {
+    return RegisteredCompany.parseNumber(typedNumber.value ?? companyNumber.value ?? '');
+}
+
 /** The user first has to look up the number, or correct it when it doesn't exist. We don't block when the register is unavailable. */
 const isBlocked = computed(() => !areDetailsVisible.value || registeredCompany.value === null);
 
@@ -220,6 +239,9 @@ const differences = computed(() => {
 });
 
 function fillIn({ name, legalForm, address }: Pick<RegisteredCompany, 'name' | 'legalForm' | 'address'>) {
+    if (name) {
+        originalNameLegalForm.value = CompanyLegalFormHelper.guessFromName(name);
+    }
     addPatch({
         name: name ?? undefined,
         legalForm: legalForm ?? undefined,
@@ -233,14 +255,23 @@ useValidation(props.validator, () => {
     if (!legalForm.value) {
         legalFormError.value = $t('Kies een rechtsvorm');
         isValid = false;
-    } else if (legalForm.value !== props.company.legalForm) {
-        // Save the legal form we recognised in the name
-        addPatch({ legalForm: legalForm.value });
     }
 
     if (!areDetailsVisible.value) {
         // The user has to see the details before saving them
         return false;
+    }
+
+    if (legalForm.value && legalForm.value !== props.company.legalForm) {
+        // Save the legal form we recognised in the name. That is not a choice of the user.
+        if (prefilled) {
+            prefilled = { ...prefilled, legalForm: legalForm.value };
+        }
+        addPatch({ legalForm: legalForm.value });
+    }
+    if (props.company.VATNumber && !isBelgium.value && !isNetherlands.value) {
+        // Filled in before the user chose another country
+        addPatch({ VATNumber: null });
     }
 
     if (name.value.length < 2) {
@@ -260,10 +291,11 @@ useValidation(props.validator, () => {
  */
 async function confirmDifferences(): Promise<boolean> {
     const previousCount = prefillCount;
+    const previousNumber = getParsedNumber();
     await waitUntilLoaded();
 
-    if (isBlocked.value || previousCount !== prefillCount) {
-        // The user first has to see what we just filled in
+    if (isBlocked.value || previousCount !== prefillCount || previousNumber !== getParsedNumber()) {
+        // The user first has to see what we just filled in, or is still changing the number
         return false;
     }
     if (differences.value.length === 0) {
