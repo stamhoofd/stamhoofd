@@ -8,6 +8,9 @@ export interface PushOptions {
      */
     components: ComponentWithProperties[];
 
+    /** Accessible name for the view's container when it supports one. */
+    label?: string | undefined;
+
     /**
      * The url for this new route.
      * Set to null to specifically ignore or extending url (displayed view will copy the previous url - which is not the same as the url of the previous view)
@@ -66,8 +69,6 @@ export interface PushOptions {
     forceModalDisplay?: boolean | undefined;
     /** Requested presentation style; defaults to the component's style, then 'cover'. Popup/sheet may cover on narrow screens. */
     modalDisplayStyle?: ModalDisplayStyle | undefined;
-    /** Accessible name of the bottom sheet dialog. */
-    bottomSheetLabel?: string | undefined;
     modalClass?: string | undefined;
     modalCssStyle?: string | undefined;
 

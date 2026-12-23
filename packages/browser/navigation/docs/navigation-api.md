@@ -4,6 +4,8 @@
 
 These API’s don’t support URL based routing. They are sometimes used in Stamhoofd, but often you better use the [Routes](routes.md) API’s.
 
+Both `show` and `present` accept an optional `label` in `PushOptions`. It gives the view’s container an accessible name. Currently only the bottom sheet uses it, as the dialog’s `aria-label`. Other presentations leave the view’s own labels unchanged.
+
 ### show: Showing a view
 
 ```html

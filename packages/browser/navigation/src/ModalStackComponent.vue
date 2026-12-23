@@ -87,7 +87,7 @@ async function present(options: PushOptions) {
     // A bottom sheet is for phones. Wider screens, and apps without a surface for it, get a sheet.
     if (requestedStyle === 'bottom-sheet' && bottomSheetSurface && getWidth() <= 800) {
         showInStack(new ComponentWithProperties(BottomSheet, {
-            label: options.bottomSheetLabel,
+            label: options.label,
             opener: document.activeElement instanceof HTMLElement ? document.activeElement : null,
             root: wrapWithNavigationController(component), // Animates height changes of the views inside it
         }), component, options);

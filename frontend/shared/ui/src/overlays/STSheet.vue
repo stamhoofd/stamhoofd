@@ -85,7 +85,7 @@ onMounted(() => {
         await present({
             components: [new ComponentWithProperties(Menu)],
             modalDisplayStyle: 'bottom-sheet',
-            bottomSheetLabel: props.title,
+            label: props.title,
         });
     }, { immediate: true });
 });
