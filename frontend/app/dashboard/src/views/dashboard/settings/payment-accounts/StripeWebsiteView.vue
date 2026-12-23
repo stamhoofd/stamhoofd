@@ -1,0 +1,120 @@
+<template>
+    <SaveView :title="title" :loading="creating" :save-text="$t('Doorgaan naar Stripe')" save-icon-right="arrow-right" prefer-large-button @save="create">
+        <STTitle>{{ title }}</STTitle>
+        <p>
+            {{ $t('Stripe kijkt op je website na wat je organiseert of verkoopt. Zorg dat de pagina online staat en ingevuld is.') }}
+            <template v-if="hasStamhoofdPage">
+                {{ $t('Kies bij voorkeur je ledenportaal of een webshop.') }}
+            </template>
+        </p>
+
+        <STErrorsDefault :error-box="errors.errorBox" />
+
+        <STList v-if="suggestions.length">
+            <STRadioListItem
+                v-for="suggestion of suggestions"
+                :key="suggestion.url"
+                v-model="selectedUrl"
+                :value="suggestion.url"
+                name="stripe-website"
+                :title="suggestion.name"
+                :description="suggestion.url.replace('https://', '')"
+                data-testid="stripe-website"
+            />
+            <STRadioListItem v-model="selectedUrl" :value="null" name="stripe-website" :title="hasOwnWebsite ? $t('Andere website') : $t('Eigen website')" :description="hasOwnWebsite ? $t('Een andere website of je Facebookpagina.') : $t('De website van je vereniging of, als je die niet hebt, je Facebookpagina.')" data-testid="stripe-website">
+                <UrlInput v-model="otherUrl" :validator="errors.validator" />
+            </STRadioListItem>
+        </STList>
+        <template v-else>
+            <UrlInput v-model="otherUrl" :title="$t('Website')" :validator="errors.validator" />
+            <STSecondaryText :label="$t('De website van je vereniging of, als je die niet hebt, je Facebookpagina.')" />
+        </template>
+    </SaveView>
+</template>
+
+<script lang="ts" setup>
+import { useDismiss } from '@stamhoofd/browser-navigation';
+import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
+import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
+import { useErrors } from '@stamhoofd/components/errors/useErrors';
+import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
+import UrlInput from '@stamhoofd/components/inputs/UrlInput.vue';
+import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import { WebshopStatus } from '@stamhoofd/structures';
+import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
+import STList from '@stamhoofd/ui/layout/STList.vue';
+import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
+import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
+import { Sorter } from '@stamhoofd/utility';
+import { ref } from 'vue';
+
+const props = defineProps<{
+    /** Creates the account and opens Stripe. */
+    createHandler: (website: string) => Promise<void>;
+}>();
+
+/** Somebody with more webshops can still paste the link of an older one. */
+const maximumWebshops = 3;
+
+const title = $t('Wat is je website?');
+const organization = useRequiredOrganization();
+const errors = useErrors();
+const dismiss = useDismiss();
+const creating = ref(false);
+
+const suggestions = getSuggestions();
+/** Null for another website. */
+const selectedUrl = ref<string | null | undefined>(suggestions[0]?.url ?? null);
+const otherUrl = ref<string | null>(null);
+
+const hasOwnWebsite = !!organization.value.website;
+const hasStamhoofdPage = suggestions.some(s => s.url !== organization.value.website);
+
+function getSuggestions() {
+    const { meta, webshops, website, registerUrl } = organization.value;
+    const list: { name: string; url: string }[] = [];
+
+    if (meta.packages.useMembers) {
+        list.push({ name: $t('Ledenportaal'), url: registerUrl });
+    }
+
+    const openWebshops = webshops
+        .filter(w => w.meta.status === WebshopStatus.Open)
+        .sort((a, b) => Sorter.byDateValue(a.createdAt, b.createdAt))
+        .slice(0, maximumWebshops);
+    for (const webshop of openWebshops) {
+        list.push({ name: webshop.meta.name, url: 'https://' + webshop.getUrl(organization.value) });
+    }
+
+    if (website && !list.some(s => s.url === website)) {
+        list.push({ name: $t('Je eigen website'), url: website });
+    }
+    return list;
+}
+
+async function create() {
+    if (creating.value) {
+        return;
+    }
+    errors.errorBox = null;
+
+    // The field for another website is only in the validator while it is visible
+    if (!await errors.validator.validate()) {
+        return;
+    }
+    const website = selectedUrl.value ?? otherUrl.value;
+    if (!website) {
+        return;
+    }
+
+    creating.value = true;
+    try {
+        await props.createHandler(website);
+        await dismiss({ force: true });
+    } catch (e) {
+        errors.errorBox = new ErrorBox(e);
+    } finally {
+        creating.value = false;
+    }
+}
+</script>

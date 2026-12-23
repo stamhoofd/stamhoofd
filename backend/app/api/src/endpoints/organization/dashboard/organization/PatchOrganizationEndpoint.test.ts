@@ -31,6 +31,7 @@ import {
     ResourcePermissions,
     Version,
 } from '@stamhoofd/structures';
+import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { SessionService } from '../../../../services/SessionService.js';
 
 import type { AutoEncoderPatchType, PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
@@ -38,7 +39,9 @@ import { PatchableArray, PatchMap } from '@stamhoofd/common-encoding';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { Country } from '@stamhoofd/types/Country';
 import { Language } from '@stamhoofd/types/Language';
+import { ViesService } from '@stamhoofd/vies';
 import nock from 'nock';
+import { vi } from 'vitest';
 import { DeletionLogService } from '../../../../services/DeletionLogService.js';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import { PatchOrganizationEndpoint } from './PatchOrganizationEndpoint.js';
@@ -2045,6 +2048,50 @@ describe('Endpoint.PatchOrganization', () => {
                 'You do not have permissions to edit roles',
             );
         });
+    });
+
+    test('changing only the legal form of a company does not check its VAT number again', async () => {
+        const organization = await new OrganizationFactory({}).create();
+        const company = Company.create({
+            name: 'Demo Company',
+            VATNumber: 'BE0411905847',
+            companyNumber: '0411905847',
+            address: Address.create({
+                street: 'Demostraat',
+                number: '12',
+                city: 'Gent',
+                postalCode: '9000',
+                country: Country.Belgium,
+            }),
+        });
+        organization.meta.companies = [company];
+        await organization.save();
+        const user = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        const token = await SessionService.createSession(user);
+        const checkCompany = vi.spyOn(ViesService, 'checkCompany');
+
+        const companies: PatchableArrayAutoEncoder<Company> = new PatchableArray();
+        companies.addPatch(
+            Company.patch({ id: company.id, legalForm: CompanyLegalForm.Association }),
+        );
+        const response = await patchOrganization({
+            patch: OrganizationStruct.patch({
+                id: organization.id,
+                meta: OrganizationMetaData.patch({ companies }),
+            }),
+            organization,
+            token,
+        });
+
+        expect(response.body.meta.companies[0]).toMatchObject({
+            VATNumber: 'BE0411905847',
+            legalForm: CompanyLegalForm.Association,
+        });
+        expect(checkCompany).not.toHaveBeenCalled();
+        checkCompany.mockRestore();
     });
 
     describe('custom PEPPOL endpoint id on companies', () => {

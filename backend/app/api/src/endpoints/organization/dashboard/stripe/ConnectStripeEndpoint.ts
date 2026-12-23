@@ -1,21 +1,28 @@
+import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
-import { SimpleError } from '@stamhoofd/common-errors';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { StripeAccount } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { StripeAccount as StripeAccountStruct } from '@stamhoofd/structures';
-import { AuditLogType } from '@stamhoofd/structures';
-import type Stripe from 'stripe';
+import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { logs } from '@opentelemetry/api';
+import Stripe from 'stripe';
 
 import { Context } from '../../../../helpers/Context.js';
 import { StripeHelper } from '../../../../helpers/StripeHelper.js';
-import { AuditLogService } from '../../../../services/AuditLogService.js';
+import { getStripeCompanyData } from '../../../../helpers/getStripeCompanyData.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
+
 type Params = Record<string, never>;
-type Body = undefined;
+type Body = ConnectStripeBody;
 type Query = undefined;
 type ResponseBody = StripeAccountStruct;
 
-export class ConnectMollieEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
+export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
+    bodyDecoder = ConnectStripeBody as Decoder<ConnectStripeBody>;
+
     protected doesMatch(request: Request): [true, Params] | [false] {
         if (request.method !== 'POST') {
             return [false];
@@ -30,7 +37,7 @@ export class ConnectMollieEndpoint extends Endpoint<Params, Query, Body, Respons
         return [false];
     }
 
-    async handle(_: DecodedRequest<Params, Query, Body>) {
+    async handle(request: DecodedRequest<Params, Query, Body>) {
         const organization = await Context.setOrganizationScope();
         await Context.authenticate();
 
@@ -54,9 +61,22 @@ export class ConnectMollieEndpoint extends Endpoint<Params, Query, Body, Respons
             });
         }
 
+        const company = organization.meta.companies.find((c) => c.id === request.body.companyId);
+        if (!company) {
+            throw new SimpleError({
+                code: 'not_found',
+                message: 'Company not found',
+                human: $t('%1cw'),
+                statusCode: 404,
+            });
+        }
+
         const type = STAMHOOFD.STRIPE_CONNECT_METHOD ?? 'standard';
 
         const sharedData: Stripe.AccountCreateParams = {
+            business_profile: {
+                url: request.body.website,
+            },
             capabilities: {
                 card_payments: { requested: true },
                 transfers: { requested: true },
@@ -90,12 +110,10 @@ export class ConnectMollieEndpoint extends Endpoint<Params, Query, Body, Respons
         }
 
         // Create a new Stripe account
-        const stripe = StripeHelper.getInstance();
-        const account = await stripe.accounts.create({
-            type,
-            ...sharedData,
-            ...expressData,
-        });
+        const account = await this.createAccount(
+            { type, ...sharedData, ...expressData },
+            getStripeCompanyData(company),
+        );
 
         // Save the Stripe account in the database
         const model = new StripeAccount();
@@ -112,5 +130,53 @@ export class ConnectMollieEndpoint extends Endpoint<Params, Query, Body, Respons
                 includeRefusals: true,
             }),
         );
+    }
+
+    private async createAccount(
+        data: Stripe.AccountCreateParams,
+        companyData: Stripe.AccountCreateParams,
+    ): Promise<Stripe.Account> {
+        try {
+            return await this.sendAccount({ ...data, ...companyData });
+        } catch (error) {
+            if (!(error instanceof Stripe.errors.StripeInvalidRequestError)) {
+                throw error;
+            }
+
+            // Stripe asks everything we don't fill in, so refused data should not block a new account
+            void reportException({
+                error,
+                boundary: 'backend.stripe.create_account_with_company',
+                logger,
+                body: 'Stripe refused the company data of a new account',
+            });
+
+            if (companyData.country && error.param !== 'country') {
+                // The country of an account can't be changed later
+                return await this.sendAccount({ ...data, country: companyData.country });
+            }
+            return await this.sendAccount(data);
+        }
+    }
+
+    private async sendAccount(data: Stripe.AccountCreateParams): Promise<Stripe.Account> {
+        try {
+            return await StripeHelper.getInstance().accounts.create(data);
+        } catch (error) {
+            if (
+                error instanceof Stripe.errors.StripeInvalidRequestError &&
+                error.param === 'business_profile[url]'
+            ) {
+                throw new SimpleError({
+                    code: 'invalid_field',
+                    message: error.message,
+                    human: $t(
+                        'Stripe aanvaardt dit websiteadres niet. Kijk het na of kies een ander adres.',
+                    ),
+                    field: 'website',
+                });
+            }
+            throw error;
+        }
     }
 }

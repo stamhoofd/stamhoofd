@@ -1,0 +1,270 @@
+import { Request } from '@stamhoofd/node-endpoints';
+import type { Organization } from '@stamhoofd/models';
+import { OrganizationFactory, StripeAccount, UserFactory } from '@stamhoofd/models';
+import { Address, Company, Permissions } from '@stamhoofd/structures';
+import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
+import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { STExpect, TestUtils } from '@stamhoofd/test-utils';
+import { Country } from '@stamhoofd/types/Country';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+
+import { StripeMocker } from '../../../../../tests/helpers/StripeMocker.js';
+import { testServer } from '../../../../../tests/helpers/TestServer.js';
+import { SessionService } from '../../../../services/SessionService.js';
+import { ConnectStripeEndpoint } from './ConnectStripeEndpoint.js';
+
+describe('Endpoint.ConnectStripe', () => {
+    const endpoint = new ConnectStripeEndpoint();
+    const website = 'https://www.example.com';
+    let stripeMocker: StripeMocker;
+
+    beforeAll(() => {
+        stripeMocker = new StripeMocker();
+        stripeMocker.start();
+    });
+
+    afterAll(() => {
+        stripeMocker.stop();
+    });
+
+    beforeEach(() => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        TestUtils.setEnvironment('STRIPE_CONNECT_METHOD', 'express');
+        stripeMocker.reset();
+    });
+
+    function createCompany(data: Partial<Company> = {}, country = Country.Belgium) {
+        return Company.create({
+            name: 'Ruimtereis',
+            address: Address.create({
+                street: 'Demostraat',
+                number: '12',
+                postalCode: '9000',
+                city: 'Gent',
+                country,
+            }),
+            ...data,
+        });
+    }
+
+    async function setup(company: Company) {
+        const organization = await new OrganizationFactory({}).create();
+        organization.meta.companies = [company];
+        await organization.save();
+        return organization;
+    }
+
+    async function connect(
+        organization: Organization,
+        companyId: string,
+        level = PermissionLevel.Full,
+    ) {
+        const user = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level }),
+        }).create();
+        const token = await SessionService.createSession(user);
+        const request = Request.buildJson(
+            'POST',
+            '/stripe/connect',
+            organization.getApiHost(),
+            ConnectStripeBody.create({ companyId, website }),
+        );
+        request.headers.authorization = 'Bearer ' + token.accessToken;
+        return (await testServer.test(endpoint, request)).body;
+    }
+
+    test('An association is filled in at Stripe', async () => {
+        const company = createCompany({
+            companyNumber: '0411.905.847',
+            VATNumber: 'BE0411905847',
+            legalForm: CompanyLegalForm.Association,
+        });
+        const organization = await setup(company);
+
+        const account = await connect(organization, company.id);
+
+        expect(stripeMocker.createdAccounts).toHaveLength(1);
+        const [data] = stripeMocker.createdAccounts;
+        expect(data).toMatchObject({
+            type: 'express',
+            country: 'BE',
+            business_type: 'non_profit',
+            business_profile: { url: website },
+            company: {
+                name: 'Ruimtereis',
+                structure: 'incorporated_non_profit',
+                vat_id: 'BE0411905847',
+                address: { line1: 'Demostraat 12', city: 'Gent', country: 'BE' },
+            },
+        });
+        // The mocker parses this as a number
+        expect(Number(data.company.tax_id)).toBe(411905847);
+        expect(await StripeAccount.where({ organizationId: organization.id })).toEqual([
+            expect.objectContaining({ id: account.id }),
+        ]);
+    });
+
+    test.each([
+        [CompanyLegalForm.Foundation, 'non_profit', 'incorporated_non_profit'],
+        [CompanyLegalForm.PrivateLimitedCompany, 'company', 'private_corporation'],
+        [CompanyLegalForm.Cooperative, 'company', 'private_corporation'],
+        [CompanyLegalForm.PublicLimitedCompany, 'company', 'public_corporation'],
+        [CompanyLegalForm.GeneralPartnership, 'company', 'incorporated_partnership'],
+        [CompanyLegalForm.LimitedPartnership, 'company', 'incorporated_partnership'],
+    ])('A Belgian %s is a %s with structure %s', async (legalForm, businessType, structure) => {
+        const company = createCompany({ companyNumber: '0411.905.847', legalForm });
+        await connect(await setup(company), company.id);
+
+        const [data] = stripeMocker.createdAccounts;
+        expect(data.business_type).toBe(businessType);
+        expect(data.company.structure).toBe(structure);
+    });
+
+    test('A partnership has no legal personality in the Netherlands', async () => {
+        const company = createCompany(
+            { companyNumber: '12345678', legalForm: CompanyLegalForm.GeneralPartnership },
+            Country.Netherlands,
+        );
+        await connect(await setup(company), company.id);
+
+        const [data] = stripeMocker.createdAccounts;
+        expect(data.country).toBe('NL');
+        expect(data.company.structure).toBe('unincorporated_partnership');
+    });
+
+    test('A company without a company number is an unincorporated association', async () => {
+        const company = createCompany();
+        await connect(await setup(company), company.id);
+
+        const [data] = stripeMocker.createdAccounts;
+        expect(data.business_type).toBe('non_profit');
+        expect(data.company.structure).toBe('unincorporated_non_profit');
+        expect(data.company.tax_id).toBeUndefined();
+    });
+
+    test('Stripe asks the data of the person of a sole proprietorship', async () => {
+        const company = createCompany({
+            companyNumber: '0411.905.847',
+            legalForm: CompanyLegalForm.SoleProprietorship,
+        });
+        await connect(await setup(company), company.id);
+
+        const [data] = stripeMocker.createdAccounts;
+        expect(data.business_type).toBe('individual');
+        expect(data.company).toBeUndefined();
+    });
+
+    test.each([
+        ['another legal form', { legalForm: CompanyLegalForm.Other }],
+        ['a legal form we did not ask yet', { legalForm: null }],
+    ])('Stripe asks the type of a company with %s', async (_, data) => {
+        const company = createCompany({ companyNumber: '0411.905.847', ...data });
+        await connect(await setup(company), company.id);
+
+        const [sent] = stripeMocker.createdAccounts;
+        expect(sent.business_type).toBeUndefined();
+        expect(sent.company.structure).toBeUndefined();
+        expect(sent.company.name).toBe('Ruimtereis');
+    });
+
+    test('An account is still created when Stripe refuses the data of the company', async () => {
+        const company = createCompany({
+            companyNumber: '0411.905.847',
+            legalForm: CompanyLegalForm.Association,
+        });
+        const organization = await setup(company);
+        stripeMocker.refuseAccount = (data) =>
+            data.company ? { param: 'company[tax_id]', message: 'Invalid tax id' } : undefined;
+
+        await connect(organization, company.id);
+
+        expect(stripeMocker.createdAccounts).toHaveLength(2);
+        const [, data] = stripeMocker.createdAccounts;
+        expect(data.company).toBeUndefined();
+        expect(data.business_type).toBeUndefined();
+        expect(data.business_profile.url).toBe(website);
+        expect(await StripeAccount.where({ organizationId: organization.id })).toHaveLength(1);
+    });
+
+    test('The country of the company stays when Stripe refuses its company number', async () => {
+        const company = createCompany(
+            { companyNumber: '12345678', legalForm: CompanyLegalForm.Association },
+            Country.Netherlands,
+        );
+        stripeMocker.refuseAccount = (data) =>
+            data.company ? { param: 'company[tax_id]', message: 'Invalid tax id' } : undefined;
+
+        await connect(await setup(company), company.id);
+
+        expect(stripeMocker.createdAccounts.map((a) => a.country)).toEqual(['NL', 'NL']);
+    });
+
+    test('The country of the organization is used when Stripe refuses the country of the company', async () => {
+        const company = createCompany({}, Country.Netherlands);
+        stripeMocker.refuseAccount = (data) =>
+            data.country === 'NL' ? { param: 'country', message: 'Not supported' } : undefined;
+
+        await connect(await setup(company), company.id);
+
+        expect(stripeMocker.createdAccounts.map((a) => a.country)).toEqual(['NL', 'BE']);
+    });
+
+    test('A company number with letters is not changed', async () => {
+        const company = createCompany({ companyNumber: 'SC123456' }, Country.UnitedKingdom);
+        await connect(await setup(company), company.id);
+
+        const [data] = stripeMocker.createdAccounts;
+        expect(data.company.tax_id).toBe('SC123456');
+    });
+
+    test('A refused website is also an error after Stripe refused the company', async () => {
+        const company = createCompany();
+        const organization = await setup(company);
+        stripeMocker.refuseAccount = (data) =>
+            data.company
+                ? { param: 'company[address][postal_code]', message: 'Invalid postal code' }
+                : { param: 'business_profile[url]', message: 'Not a valid URL' };
+
+        await expect(connect(organization, company.id)).rejects.toThrow(
+            STExpect.simpleError({ code: 'invalid_field', field: 'website' }),
+        );
+        expect(stripeMocker.createdAccounts).toHaveLength(2);
+    });
+
+    test('A refused website is an error of the website, without a new account', async () => {
+        const company = createCompany();
+        const organization = await setup(company);
+        stripeMocker.refuseAccount = () => ({
+            param: 'business_profile[url]',
+            message: 'Not a valid URL',
+        });
+
+        await expect(connect(organization, company.id)).rejects.toThrow(
+            STExpect.simpleError({ code: 'invalid_field', field: 'website' }),
+        );
+        expect(stripeMocker.createdAccounts).toHaveLength(1);
+        expect(await StripeAccount.where({ organizationId: organization.id })).toHaveLength(0);
+    });
+
+    test('A company of another organization cannot be used', async () => {
+        const company = createCompany();
+        await setup(company);
+        const organization = await setup(createCompany());
+
+        await expect(connect(organization, company.id)).rejects.toThrow(
+            STExpect.simpleError({ code: 'not_found' }),
+        );
+        expect(stripeMocker.createdAccounts).toHaveLength(0);
+    });
+
+    test('Only a full administrator can create an account', async () => {
+        const company = createCompany();
+        const organization = await setup(company);
+
+        await expect(connect(organization, company.id, PermissionLevel.Write)).rejects.toThrow(
+            STExpect.simpleError({ code: 'permission_denied' }),
+        );
+        expect(stripeMocker.createdAccounts).toHaveLength(0);
+    });
+});

@@ -5,7 +5,7 @@
         </h1>
 
         <STErrorsDefault :error-box="errors.errorBox" />
-        <CompanyInputBox :company="patched" :validator="errors.validator" @patch:company="addPatch" />
+        <CompanyInputBox ask-legal-form :company="patched" :validator="errors.validator" @patch:company="addPatch" />
     </SaveView>
 </template>
 

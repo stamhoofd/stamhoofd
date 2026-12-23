@@ -14,6 +14,7 @@
             <p v-if="hasCompanyNumber && country === Country.Belgium" class="style-description-small">
                 {{ $t('%gK') }}
             </p>
+            <LegalFormInput v-if="askLegalForm && hasCompanyNumber" v-model="legalForm" :country="country" />
         </div>
         <div>
             <CompanyNumberInput v-if="hasCompanyNumber && (!hasVATNumber || country !== Country.Belgium)" v-model="companyNumber" :country="country" :validator="validator" :required="true" :placeholder="$t(`%wa`)" />
@@ -73,10 +74,12 @@ import CheckboxListItem from '#inputs/CheckboxListItem.vue';
 import CompanyNumberInput from '#inputs/CompanyNumberInput.vue';
 import Dropdown from '#inputs/Dropdown.vue';
 import EmailInput from '#inputs/EmailInput.vue';
+import LegalFormInput from '#inputs/LegalFormInput.vue';
 import VATNumberInput from '#inputs/VATNumberInput.vue';
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { Company } from '@stamhoofd/structures';
 import { PeppolEndointId, PeppolScheme, PeppolSchemeHelper } from '@stamhoofd/structures';
+import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { Country } from '@stamhoofd/types/Country';
 import { computed } from 'vue';
 import { useErrors } from '../../errors/useErrors';
@@ -90,6 +93,8 @@ const peppolSchemes = Object.values(PeppolScheme);
 const props = defineProps<{
     company: Company;
     validator: Validator;
+    /** For the companies of an organization. We don't need it for customers. */
+    askLegalForm?: boolean;
 }>();
 
 const emit = defineEmits(['patch:company']);
@@ -111,6 +116,11 @@ useValidation(props.validator, async () => {
             }),
         );
         return false;
+    }
+
+    if (props.askLegalForm && legalForm.value !== props.company.legalForm) {
+        // Save the legal form we recognised in the name
+        addPatch({ legalForm: legalForm.value });
     }
 
     return true;
@@ -165,6 +175,15 @@ const companyName = computed({
     set: (value) => {
         addPatch({
             name: value,
+        });
+    },
+});
+
+const legalForm = computed({
+    get: () => props.company.legalForm ?? CompanyLegalFormHelper.guessFromName(props.company.name),
+    set: (value) => {
+        addPatch({
+            legalForm: value,
         });
     },
 });
