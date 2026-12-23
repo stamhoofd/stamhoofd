@@ -159,10 +159,10 @@ const uitpasClientCredentialsStatus = computed(() => organizationManager.value.o
 const credentialsVariant = computed(() => {
     switch (uitpasClientCredentialsStatus.value) {
         case UitpasClientCredentialsStatus.NotChecked: return 'error';
-        case UitpasClientCredentialsStatus.NotConfigured: return 'primary';
         case UitpasClientCredentialsStatus.NoPermissions:
         case UitpasClientCredentialsStatus.MissingPermissions: return 'warning';
         case UitpasClientCredentialsStatus.Ok: return 'success';
+        default: return 'primary';
     }
 });
 
