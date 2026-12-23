@@ -121,6 +121,7 @@ import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PrivateWebshop } from '@stamhoofd/structures';
 import { Discount, DiscountRequirement, GeneralDiscount, ProductDiscountSettings, ProductSelector, ProductsSelector } from '@stamhoofd/structures';
 
@@ -188,6 +189,11 @@ function addProductDiscountPatch(d: PatchableArrayAutoEncoder<ProductDiscountSet
 }
 
 function addRequirement() {
+    if (props.webshop.products.length === 0) {
+        new Toast($t('Voeg eerst een artikel toe aan je webshop. Daarna kan je hier artikels kiezen.'), 'error red').show();
+        return;
+    }
+
     const requirement = DiscountRequirement.create({
         product: ProductsSelector.create({
             products: [
@@ -233,6 +239,11 @@ function editRequirement(discountRequirement: DiscountRequirement) {
 }
 
 function addProductDiscount() {
+    if (props.webshop.products.length === 0) {
+        new Toast($t('Voeg eerst een artikel toe aan je webshop. Daarna kan je hier artikels kiezen.'), 'error red').show();
+        return;
+    }
+
     const productDiscount = ProductDiscountSettings.create({
         product: ProductsSelector.create({
             products: [
