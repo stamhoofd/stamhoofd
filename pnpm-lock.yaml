@@ -1921,6 +1921,9 @@ importers:
       '@stamhoofd/browser-navigation':
         specifier: workspace:*
         version: link:../../../packages/browser/navigation
+      '@stamhoofd/common-errors':
+        specifier: workspace:*
+        version: link:../../../packages/common/errors
       '@stamhoofd/components':
         specifier: workspace:*
         version: link:../../shared/components
