@@ -43,6 +43,11 @@ test('shows the letters of a group when its organization has no logo either', ()
     expect(container.querySelector('[data-initials]')?.getAttribute('data-initials')).toBe('JG');
 });
 
+test('shows a count or progress in the corner of a group without a badge', () => {
+    expect(renderThumbnail({ group: createGroup(), badge: null, count: 3 }).querySelector('.st-count-badge')?.textContent).toBe('3');
+    expect(renderThumbnail({ group: createGroup(), badge: null, progress: 0.5 }).querySelector('.st-progress-ring')).not.toBeNull();
+});
+
 test('a waiting list has a clock, unless another badge or none is set', () => {
     const group = createGroup(GroupType.WaitingList);
 

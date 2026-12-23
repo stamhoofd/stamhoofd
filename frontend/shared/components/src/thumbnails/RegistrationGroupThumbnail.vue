@@ -8,6 +8,8 @@
         :variant="variant"
         :badge="visibleBadge?.icon"
         :badge-variant="visibleBadge?.variant"
+        :count="count"
+        :progress="progress"
         size="large"
     />
 </template>
@@ -27,11 +29,17 @@ const props = withDefaults(defineProps<{
     organization?: Organization | null;
     /** Defaults to a clock for a waiting list. Null for no badge. */
     badge?: ThumbnailBadge | null;
+    /** Number in the corner instead of the badge, such as the number of members with a responsibility. */
+    count?: number;
+    /** Progress from 0 to 1 in the corner when there is no badge or count. */
+    progress?: number;
     /** Color of the letters and the square behind them. Defaults to the primary color, not to a color per group. */
     variant?: 'primary' | 'success' | 'gray';
 }>(), {
     organization: null,
     badge: undefined,
+    count: undefined,
+    progress: undefined,
     variant: 'primary',
 });
 

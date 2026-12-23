@@ -27,7 +27,7 @@ const meta = {
                     'Maten (`size`):',
                     '',
                     '- `small` (14 px) in een filterpill en `medium` (20 px, standaard, zoals de groepsiconen in de zijbalk) in een lijst met waarden. Initialen tonen de eerste twee letters, zodat een groep overal dezelfde letters heeft; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven. In een [STMenu](/docs/overlays-stmenu--docs) maakt `larger-on-touch` een `medium` thumbnail 24 px op een touchscreen, waar ook de rijen en de tekst groter zijn.',
-                    '- `large` (36 px) voor de titel van een rij, zoals de bestaande `IconContainer`. Initialen tonen tot drie letters (`initials-size="small"` toont twee letters even klein als drie, zoals bij een vereniging), een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
+                    '- `large` (36 px) voor de titel van een rij, zoals de bestaande `IconContainer`. Initialen tonen tot drie letters (`initials-size="small"` toont twee letters even klein als drie, zoals bij een vereniging), een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item, en `progress` een [STProgressRing](/docs/feedback-stprogressring--docs) met een voortgang van 0 tot 1. Een aantal gaat voor op een badge, en een badge op de voortgang. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
                     '',
                     'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel (of met een rand via `badge-outlined`).',
                     '',
@@ -41,6 +41,7 @@ const meta = {
                     '<STThumbnail :src="group.squarePhotoUrl" :initials="initials.letters" :color="initials.color" size="small" />',
                     '<STThumbnail icon="email" variant="error" badge="add" size="large" />',
                     '<STThumbnail icon="basket" variant="gray" :count="3" size="large" />',
+                    '<STThumbnail icon="group" variant="gray" :progress="0.4" size="large" />',
                     '<STThumbnail :src="logo" fit="contain" variant="gray" icon="card" size="large" />',
                     '<STThumbnail icon="bank" icon-size="large" :badges="[{ icon: \'undo\', variant: \'primary\' }, { icon: \'hourglass\', variant: \'primary\' }]" size="large" />',
                     '<STThumbnail icon="bank" icon-size="large" variant="gray" badge="success" badge-variant="success" badge-size="medium" size="large" />',
@@ -138,7 +139,7 @@ export const Empty: Story = {
 };
 
 export const LargeVariants: Story = {
-    name: 'Large: variants, badges and counts',
+    name: 'Large: variants, badges, counts and progress',
     render: () => ({
         components: { STThumbnail },
         setup: () => ({ welpen, groupColor }),
@@ -160,6 +161,12 @@ export const LargeVariants: Story = {
                     <STThumbnail icon="basket" variant="gray" :count="12" size="large" />
                     <STThumbnail icon="gift" variant="gray" :count="1250" size="large" />
                     <STThumbnail :src="welpen" :count="2" size="large" />
+                </div>
+                <div style="display: flex; gap: 20px; align-items: center">
+                    <STThumbnail icon="group" variant="gray" :progress="0.25" size="large" />
+                    <STThumbnail icon="group" variant="gray" :progress="0.5" size="large" />
+                    <STThumbnail icon="group" variant="gray" :progress="1" size="large" />
+                    <STThumbnail :src="welpen" :progress="0.75" size="large" />
                 </div>
             </div>`,
     }),
