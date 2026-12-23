@@ -10,7 +10,7 @@ import { reactive, toRaw } from 'vue';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { filterNeedsTickets } from '../orderTicketFilters';
 import type { OrderSortItem } from '../ordersIndexedDBSorters';
-import { getFilterConjuncts, getIndexKeysOfFilter, getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
+import { getOrderIdFilter, getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
 import { isSyncAccessDenied, isSyncCancelled, syncFailureKind } from '../repositories/syncProgress';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
@@ -96,11 +96,7 @@ type OrdersObjectFetcher = ObjectFetcher<ObjectType> & {
 export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Partial<ObjectFetcher<ObjectType>>, featureEnabled = useFeatureFlag()): OrdersObjectFetcher {
     // A verified change can bring an order into a status filter. Only the ID selection is stable.
     async function refreshBeforeFiltering(indexFilter: StamhoofdFilter | null, signal?: AbortSignal) {
-        const selection = mergeFilters(getFilterConjuncts(indexFilter).filter((part) => {
-            const keys = getIndexKeysOfFilter(part);
-            return keys?.size === 1 && keys.has('id');
-        }));
-        await manager.orders.refreshBeforeFiltering(selection, signal);
+        await manager.orders.refreshBeforeFiltering(getOrderIdFilter(indexFilter), signal);
     }
 
     // Both counts and all pages share a signal until the table resets. Start tracking each
@@ -427,6 +423,12 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
         },
         get preserveExplicitSelection() {
             return featureEnabled('table-list-view') ? 'local' as const : undefined;
+        },
+        retainSelectionIds(previous: AbortSignal, next: AbortSignal) {
+            const matches = ticketMatches.get(previous);
+            if (matches?.ids) {
+                ticketMatches.set(next, matches);
+            }
         },
         getCachedSelectionIds(signal: AbortSignal) {
             return ticketMatches.get(signal)?.ids;

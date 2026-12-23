@@ -23,6 +23,8 @@ export interface ObjectFetcher<O> {
     requiredFilter?: StamhoofdFilter | null | undefined;
     /** Keep explicit IDs separate from select-all. Verify them against the local store or the server before acting. */
     preserveExplicitSelection?: 'local' | 'server';
+    /** Carry the ID snapshot along when sorting or toggling groups reuses the filtered count. */
+    retainSelectionIds?(previous: AbortSignal, next: AbortSignal): void;
     /** Complete membership already collected for this page's filter, including collapsed groups. */
     getCachedSelectionIds?(signal: AbortSignal): ReadonlySet<string> | undefined;
     /**

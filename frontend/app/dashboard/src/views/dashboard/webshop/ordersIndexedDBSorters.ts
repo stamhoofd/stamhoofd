@@ -1,6 +1,6 @@
 import { AutoEncoder, field, NumberDecoder, StringDecoder } from '@stamhoofd/common-encoding';
 import { compareCheckoutMethods, comparePaymentMethods } from '@stamhoofd/components/webshops/orderListMetadata';
-import { CheckoutMethodType, PaymentMethod } from '@stamhoofd/structures';
+import { CheckoutMethodType, mergeFilters, PaymentMethod } from '@stamhoofd/structures';
 import type { InMemoryFilterCompiler, InMemoryFilterDefinitions } from '@stamhoofd/structures/filters/InMemoryFilter.js';
 import { StringCompare } from '@stamhoofd/utility';
 import type { SortDefinition, SortDefinitions } from '@stamhoofd/common-filters/Sorters';
@@ -223,6 +223,14 @@ export function getFilterConjuncts(filter: StamhoofdFilter | null): StamhoofdFil
         return entries.flatMap(([key, value]) => getFilterConjuncts({ [key]: value } as StamhoofdFilter));
     }
     return [filter];
+}
+
+/** Only independent ID constraints can narrow the candidates before evaluating the rest of the filter. */
+export function getOrderIdFilter(filter: StamhoofdFilter | null) {
+    return mergeFilters(getFilterConjuncts(filter).filter((part) => {
+        const keys = getIndexKeysOfFilter(part);
+        return keys?.size === 1 && keys.has('id');
+    }));
 }
 
 function isGroupEquality(condition: unknown): condition is { $eq: string | null } {

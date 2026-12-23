@@ -452,18 +452,34 @@ async function recipientFilter(manager: WebshopManager, selection: TableActionSe
     return request.filter;
 }
 
-it.each(['send', 'sync', 'status'].flatMap(action => ['collapsed', 'expanded', 'columns'].map(layout => ({ action, layout }))))('keeps the same ticket count selection for $action after another tab scans a ticket ($layout)', async ({ action, layout }) => {
+it.each(['send', 'sync', 'status'].flatMap(action => ['collapsed', 'expanded', 'columns', 'after sorting', 'after expanding'].map(layout => ({ action, layout }))))('keeps the same ticket count selection for $action after another tab scans a ticket ($layout)', async ({ action, layout }) => {
     const { manager, table, grouping, selection, ticket, order } = await useTicketTable(true, OrderStatus.Prepared);
     table.setSort([{ key: 'number', order: SortItemDirection.ASC }], layout === 'columns' ? null : grouping);
-    if (layout === 'collapsed') {
+    const collapsed = layout === 'collapsed' || layout === 'after expanding';
+    if (collapsed) {
         table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
     }
     table.setFilter({ ticketCount: { $gt: 0 } });
     table.delayFetchUntil = null;
     table.setVisible(0, 9);
-    await expect.poll(() => table.objects.map(item => item.id)).toEqual(layout === 'collapsed' ? ['2'] : ['1', '2']);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(collapsed ? ['2'] : ['1', '2']);
     await expect.poll(() => table.totalFilteredCount).toBe(2);
-    selection.isAllSelected.value = true;
+    if (layout !== 'after sorting') {
+        selection.isAllSelected.value = true;
+    }
+    if (layout === 'after sorting' || layout === 'after expanding') {
+        const original = table.firstPageVersionCheck;
+        if (collapsed) {
+            table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 0 });
+        } else {
+            table.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping);
+        }
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2']);
+        expect(table.firstPageVersionCheck).not.toBe(original);
+        if (layout === 'after sorting') {
+            selection.isAllSelected.value = true;
+        }
+    }
     const menu = (await selection.buildMenuSelection())!;
     const second = new WebshopManager(createScannerContext(manager.database.userId), manager.preview);
     onTestFinished(() => second.closeDatabase());
@@ -484,6 +500,47 @@ it.each(['send', 'sync', 'status'].flatMap(action => ['collapsed', 'expanded', '
         const onServer = [order(1), order(2, OrderStatus.Prepared), order(3)];
         expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1', '2']);
     }
+});
+
+it.each([false, true])('rejects a temporary hidden match while opening the menu (exclude: %s)', async (exclude) => {
+    const { manager, table, orders, order, ticket, other, setTicketFilter, selection, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    const replacement = TicketPrivate.create({ orderId: '3', secret: 'ticket-3', index: 1, total: 1, scannedAt: new Date() });
+    await orders.putAll([order(3)]);
+    if (!exclude) {
+        other.scannedAt = new Date();
+    }
+    await tickets.putAll([other, replacement]);
+    setTicketFilter('none');
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.setVisible(0, 9);
+    await expect.poll(() => table.totalFilteredCount).toBe(exclude ? 2 : 1);
+    await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
+    selection.isAllSelected.value = true;
+    if (exclude) {
+        const row = new VisibleRow<PrivateOrderWithTickets>();
+        row.currentIndex = 0;
+        row.value = table.objects[0];
+        selection.toggleRow(row, false);
+    }
+    expect(selection.getExpectedSelectionLength()).toBe(1);
+
+    const fetch = fetcher.fetch.bind(fetcher);
+    const collected: string[] = [];
+    vi.spyOn(fetcher, 'fetch').mockImplementationOnce(async (...args) => {
+        const swapped = [ticket.clone(), replacement.clone()];
+        swapped[0].scannedAt = new Date();
+        swapped[1].scannedAt = null;
+        await tickets.putAll(swapped);
+        const page = await fetch(...args);
+        collected.push(...page.results.map(item => item.id));
+        await tickets.putAll([ticket, replacement]);
+        return page;
+    });
+    const menu = await selection.buildMenuSelection();
+    expect(collected).toEqual(['3']);
+    expect(menu?.singleSelection).toBeUndefined();
+    expect(menu?.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
 });
 
 it.each(['status', 'send', 'sync'].flatMap(action => [false, true].map(exclude => ({ action, exclude }))))('rejects a temporary hidden match collected for $action before a scan is restored (exclude: $exclude)', async ({ action, exclude }) => {

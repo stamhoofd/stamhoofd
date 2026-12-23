@@ -216,7 +216,15 @@ it.each([false, true])('ignores stale filter details after an older tab updates 
     await expect.poll(() => table.totalFilteredCount).toBe(0);
 });
 
-it.each([false, true])('limits legacy filter reads to exact candidates and reuses them across queries (mixed: %s)', async (mixed) => {
+const legacyLookups: { lookup: StamhoofdFilter; mixed: boolean }[] = [
+    { lookup: { number: { $eq: 1 } }, mixed: false },
+    { lookup: { number: { $eq: 1 } }, mixed: true },
+    { lookup: { id: { $eq: '1' } }, mixed: false },
+    { lookup: { id: { $in: ['1', 'missing'] } }, mixed: false },
+    { lookup: { id: { $in: ['1', 'missing'] } }, mixed: true },
+];
+
+it.each(legacyLookups)('limits legacy filter reads to exact candidates and reuses them across queries ($lookup, mixed: $mixed)', async ({ lookup, mixed }) => {
     const { store, manager, order, decodedIds } = useCollapsedOrdersTest();
     const item = order(1, OrderStatus.Created);
     item.data.discountCodes = [DiscountCode.create({ code: 'winter' })];
@@ -226,10 +234,9 @@ it.each([false, true])('limits legacy filter reads to exact candidates and reuse
     db.transaction('settings', 'readwrite').objectStore('settings').delete(IDBKeyRange.bound([key], [key, []]));
     for (const code of ['winter', 'summer']) {
         const discount = { discountCodes: { code: { $in: [code] } } };
-        const number = { number: { $eq: 1 } };
         const ids = mixed
-            ? await manager.orders.getTicketMatches(number, { $or: [{ ticketCount: { $gt: 0 } }, discount] }, new AbortController().signal)
-            : (await store.getCandidateIds({ ...number, ...discount }, { allowGroupFilters: true })).ids;
+            ? await manager.orders.getTicketMatches(lookup, { $or: [{ ticketCount: { $gt: 0 } }, discount] }, new AbortController().signal)
+            : (await store.getCandidateIds({ $and: [lookup, discount] }, { allowGroupFilters: true })).ids;
         expect([...ids]).toEqual(code === 'winter' ? ['1'] : []);
         expect(decodedIds()).toEqual(['1']);
     }

@@ -263,7 +263,11 @@ export class TableObjectFetcher<O extends { id: string }> {
         console.info('Reset');
         this.recoveringGroupedPages = false;
 
+        const previous = this.loadSignal;
         this.abortRunningFetches();
+        if (!total && !filteredCount && this.totalFilteredCount !== null && this.isFirstPageCurrent) {
+            this.objectFetcher.retainSelectionIds?.(previous, this.loadSignal);
+        }
 
         const keep = group?.start ?? 0;
         if (!keep) {

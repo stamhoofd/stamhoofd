@@ -12,7 +12,7 @@ import { compileToInMemoryFilter, CountResponse, LimitedFilteredRequest, OrderSt
 import { toRaw } from 'vue';
 import { IndexBoxDecoder } from '../IndexBox';
 import type { OrderIndexKey, OrderIndexLookup, OrderSortItem } from '../ordersIndexedDBSorters';
-import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getGroupIndexLookup, getIndexKeysOfFilter, getMethodRanks, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, nullableDateIndexes, nullableGroupIndexes, OrderIndexedDBIndex, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
+import { compareIndexKeys, compileOrderIdFilter, createPrivateOrderIndexBox, getExactIndexLookup, getFilterConjuncts, getGroupIndexLookup, getIndexKeysOfFilter, getMethodRanks, getOrderIdFilter, getPrivateOrderIndexes, groupedOrderKey, isIndexableValue, nullableDateIndexes, nullableGroupIndexes, OrderIndexedDBIndex, orderIndexesInMemoryFilterCompilers } from '../ordersIndexedDBSorters';
 import type { UnsavedPaymentUpdate, WebshopDatabase, WebshopStoreName } from './WebshopDatabase';
 import { WebshopSettingsKeys, WebshopSettingsStore } from './WebshopSettingsStore';
 import type { ProgressListener, SyncProgress, withSyncRequest } from './syncProgress';
@@ -1316,6 +1316,16 @@ export class OrdersStore {
             }
             indexFilter = { $and: remaining };
             break;
+        }
+
+        if (allowGroupFilters && getIndexKeysOfFilter(indexFilter, true)?.has('details')) {
+            const selection = getOrderIdFilter(indexFilter);
+            if (selection) {
+                // Older caches need a full order read for each missing detail record.
+                const matches = compileToInMemoryFilter(selection, orderIndexesInMemoryFilterCompilers);
+                const ids = lookupIds ?? await this.getIndexValues('id', token, signals);
+                lookupIds = new Set([...ids.keys()].filter(id => matches({ id })));
+            }
         }
 
         const [ids, test] = await Promise.all([

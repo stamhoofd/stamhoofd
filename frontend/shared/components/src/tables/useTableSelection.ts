@@ -1,7 +1,7 @@
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
-import { AsyncTableAction, getSelectionIdFilter } from '#tables/classes/TableAction.ts';
+import { AsyncTableAction, checkCollectedSelection, getSelectionIdFilter } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
 import { ComponentWithProperties, useFocused, usePresent } from '@stamhoofd/browser-navigation';
 import { CountFilteredRequest, isEqualFilter, LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
@@ -915,18 +915,28 @@ export function useTableSelection<Value extends TableListable>(
                 return;
             }
             const preserveExclusions = !selection.markedRowsAreSelected && selection.markedRows.size > 0;
-            const checkOriginal = async () => {
+            const checkOriginal = async (single?: Value) => {
                 if (!validate) {
                     return true;
                 }
-                if (!failedCount && !preserveExclusions) {
+                const canRefresh = !failedCount && !preserveExclusions;
+                if (single && table.objectFetcher.preserveExplicitSelection === 'local') {
+                    if (await checkCollectedSelection(selection, [single.id])) {
+                        return true;
+                    }
+                    // A temporary replacement can leave the original page valid again.
+                    if (canRefresh && !signal.aborted && !await table.checkPageVersion(validate, signal)) {
+                        return false;
+                    }
+                } else if (canRefresh) {
                     return table.checkPageVersion(validate, signal);
+                } else if (await validate()) {
+                    return true;
                 }
-                const current = await validate();
-                if (!current && !signal.aborted && table.selectionVersionCheck === validate) {
+                if (!signal.aborted && table.selectionVersionCheck === validate) {
                     staleExclusions.value = true;
                 }
-                return current;
+                return false;
             };
             const recoveryMenu = () => {
                 if (!signal.aborted && staleExclusions.value) {
@@ -942,7 +952,7 @@ export function useTableSelection<Value extends TableListable>(
                 return { selection, singleSelection: includeSingle ? buildSelectionObject([row], true) : undefined };
             };
             if (cached) {
-                if (!await checkOriginal() || signal.aborted) {
+                if (!await checkOriginal(cached) || signal.aborted) {
                     return recoveryMenu();
                 }
                 return singleMenu(cached);
@@ -954,10 +964,14 @@ export function useTableSelection<Value extends TableListable>(
                 }
                 throw error;
             });
-            if (signal.aborted || !page || !await checkOriginal()) {
+            if (signal.aborted || !page) {
                 return recoveryMenu();
             }
             const { results, next, isCurrent, isPageCurrent } = page;
+            const single = !next && results.length === 1 ? results[0] : undefined;
+            if (!await checkOriginal(single)) {
+                return recoveryMenu();
+            }
             if (failedCount) {
                 // A fresh probe cannot supply a missing snapshot for a versioned query.
                 // Reloading an unconfirmed exclusion could select a new match on the next page.
@@ -967,13 +981,13 @@ export function useTableSelection<Value extends TableListable>(
                     return;
                 }
                 // A short probe confirms at least these matches, even when the exact total is unknown.
-                verifiedRemaining.value = { count: results.length, single: !next && results.length === 1 ? results[0] : undefined };
+                verifiedRemaining.value = { count: results.length, single };
             }
             if (signal.aborted) {
                 return;
             }
-            if (!next && results.length === 1) {
-                return singleMenu(results[0]);
+            if (single) {
+                return singleMenu(single);
             }
             if (!next && !results.length) {
                 return { selection: buildSelectionObject([], true) };
