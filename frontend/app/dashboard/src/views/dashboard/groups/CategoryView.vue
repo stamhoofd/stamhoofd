@@ -63,7 +63,7 @@
 
                     <STListItem v-for="group in groups" :key="group.id" :selectable="true" @click="openGroup(group)" @contextmenu.prevent="getGroupActions({group, period}).showMenu($event)">
                         <template #left>
-                            <GroupAvatar :group="group" />
+                            <GroupThumbnail :group="group" />
                         </template>
                         <h3 class="style-title-list">
                             {{ group.settings.name }}
@@ -106,7 +106,7 @@ import { ComponentWithProperties, useNavigationController, useShow } from '@stam
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
-import GroupAvatar from '@stamhoofd/components/GroupAvatar.vue';
+import GroupThumbnail from '@stamhoofd/components/thumbnails/GroupThumbnail.vue';
 import { useContext } from '@stamhoofd/components/hooks/useContext.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import STList from '@stamhoofd/components/layout/STList.vue';

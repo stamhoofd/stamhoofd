@@ -450,3 +450,21 @@ test('shows a small icon of the gray variant in the dark color', () => {
     expect(gray).toBe('rgb(1, 2, 3)');
     expect(standard).not.toBe(gray);
 });
+
+test.each([
+    ['contain', '24px', 'contain'],
+    ['full', '36px', 'contain'],
+    ['cover', '36px', 'cover'],
+] as const)('fit %s shows the image at %s', (fit, width, objectFit) => {
+    const { container } = render(STThumbnail, { props: { src: welpen, fit, size: 'large' } });
+    const image = getComputedStyle(container.querySelector('.image')!);
+
+    expect(image.width).toBe(width);
+    expect(image.objectFit).toBe(objectFit);
+});
+
+test('a large thumbnail is not moved down by the line height of the text around it', () => {
+    const { container } = render(() => h('div', { style: 'font-size: 26px; line-height: 60px' }, [h(STThumbnail, { initials: 'JG', size: 'large' })]));
+
+    expect(container.querySelector('.st-thumbnail')!.getBoundingClientRect().top).toBe(container.firstElementChild!.getBoundingClientRect().top);
+});

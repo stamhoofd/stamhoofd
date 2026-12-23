@@ -15,7 +15,7 @@
             <STList v-else-if="groups.length">
                 <STListItem v-for="group in groups" :key="group.id" :selectable="true" @click="openGroup(group)">
                     <template #left>
-                        <GroupAvatar :group="group" />
+                        <GroupThumbnail :group="group" />
                     </template>
 
                     <h2 class="style-title-list">
@@ -40,7 +40,7 @@ import { reportCaughtException } from '@stamhoofd/components/errors/reportCaught
 import { Request } from '@stamhoofd/common-networking';
 import { ComponentWithProperties, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
-import GroupAvatar from '@stamhoofd/components/GroupAvatar.vue';
+import GroupThumbnail from '@stamhoofd/components/thumbnails/GroupThumbnail.vue';
 import Spinner from '@stamhoofd/components/Spinner.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';

@@ -6,7 +6,7 @@
             <main>
                 <h1 class="style-navigation-title with-block-icon-and-description">
                     <span class="block-icon">
-                        <GroupAvatar :group="group" class="inline" :with-aside="false" />
+                        <GroupThumbnail :group="group" hide-badge />
                     </span>
 
                     <div>
@@ -225,7 +225,7 @@ import { SimpleError } from '@stamhoofd/common-errors';
 import GroupTag from '@stamhoofd/components/auth/components/GroupTag.vue';
 import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewTransition.vue';
 import { useRegistrationInvitationsObjectFetcher } from '@stamhoofd/components/fetchers/useRegistrationInvitationsObjectFetcher';
-import GroupAvatar from '@stamhoofd/components/GroupAvatar.vue';
+import GroupThumbnail from '@stamhoofd/components/thumbnails/GroupThumbnail.vue';
 import ActionButtonsBox from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
 import type { ActionButton } from '@stamhoofd/components/payments/components/ActionButtonsBox.vue';
 import { useRegistrationInvitationEventListener } from '@stamhoofd/components/registrations/classes/useRegistrationInvitationEventListener';

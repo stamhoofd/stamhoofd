@@ -1,7 +1,7 @@
 <template>
     <button type="button" class="group-box" @click="navigate(ViewRoute)">
         <div class="left">
-            <GroupAvatar :group="group" />
+            <GroupThumbnail :group="group" />
         </div>
         <div class="middle">
             <h3>
@@ -18,7 +18,7 @@
 </template>
 
 <script lang="ts" setup>
-import GroupAvatar from '#GroupAvatar.vue';
+import GroupThumbnail from '#thumbnails/GroupThumbnail.vue';
 import { defineRoute, useNavigate } from '@stamhoofd/browser-navigation';
 import type { Group } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';

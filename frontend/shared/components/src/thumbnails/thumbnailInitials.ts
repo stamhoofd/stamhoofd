@@ -12,7 +12,7 @@ export type ThumbnailInitials = {
 };
 
 /**
- * Like GroupAvatar: the first letters of two words of the name, and a hue from the id. Null when the name has no letters.
+ * The first letters of two words of the name, and a hue from the id. Null when the name has no letters.
  * @param name The name as it is shown, when it differs from the name of the group, such as a waiting list without “Wachtlijst”.
  */
 export function getGroupInitials(group: Group, name?: string): ThumbnailInitials | null {

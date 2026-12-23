@@ -28,7 +28,7 @@
                     <STList>
                         <STListItem v-for="group in category.groups" :key="group.id" :selectable="true" @click="selectGroup(group)">
                             <template #left>
-                                <GroupAvatar :group="group" />
+                                <GroupThumbnail :group="group" />
                             </template>
 
                             <h3 class="style-title-list">
@@ -52,7 +52,7 @@
                 <STList v-else-if="archivedGroups.length">
                     <STListItem v-for="group in archivedGroups" :key="group.id" :selectable="true" @click="selectGroup(group)">
                         <template #left>
-                            <GroupAvatar :group="group" />
+                            <GroupThumbnail :group="group" />
                         </template>
 
                         <h3 class="style-title-list">
@@ -90,7 +90,7 @@ import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
 import { reportCaughtException } from '#errors/reportCaughtException';
 import EventRow from '#events/components/EventRow.vue';
 import type { UIFilter } from '#filters/UIFilter.ts';
-import GroupAvatar from '#GroupAvatar.vue';
+import GroupThumbnail from '#thumbnails/GroupThumbnail.vue';
 import SegmentedControl from '#inputs/SegmentedControl.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
