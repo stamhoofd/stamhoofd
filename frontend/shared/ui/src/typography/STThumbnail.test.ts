@@ -466,6 +466,17 @@ test('a medium badge is a 20 px regular glyph on a circle, like the legacy manda
     expect(getComputedStyle(badge).borderRadius).toBe('40px');
 });
 
+test('an outlined medium badge is a 20 px regular glyph with an outline instead of a circle', () => {
+    const { container } = render(STThumbnail, { props: { icon: 'email', badge: 'clock', badgeSize: 'medium', badgeOutlined: true, size: 'large' } });
+    const badge = container.querySelector('.badge')!;
+    const icon = badge.querySelector('.icon')!;
+
+    expect(icon.getBoundingClientRect().width).toBe(20);
+    expect(getComputedStyle(icon, '::before').content).toBe(legacyGlyph('clock'));
+    expect(getComputedStyle(icon, '::after').content).toBe(legacyGlyph('clock'));
+    expect(getComputedStyle(badge).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+});
+
 test('the white variant puts the legacy shadow around a photo', () => {
     const { container } = render(STThumbnail, { props: { src: welpen, variant: 'white', size: 'large' } });
 

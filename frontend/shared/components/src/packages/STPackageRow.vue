@@ -1,12 +1,16 @@
 <template>
     <STListItem :selectable="selectable">
         <template #left>
-            <IconContainer :icon="pack.meta.isWebshops ? 'basket' : 'group'" :class="{'gray': !pack.status.isActive, 'secundary': pack.status.isActive && pack.meta.isTrial}">
-                <template #aside>
-                    <span v-if="pack.meta.isTrial" v-tooltip="$t('%1IH')" :class="'icon trial small stroke ' + (pack.status.isActive ? 'secundary' : '')" />
-                    <span v-else-if="pack.status.isActive" class="icon success small primary" />
-                </template>
-            </IconContainer>
+            <STThumbnail
+                v-tooltip="pack.meta.isTrial ? $t('%1IH') : null"
+                size="large"
+                :icon="pack.meta.isWebshops ? 'basket' : 'group'"
+                :variant="variant"
+                :badge="pack.meta.isTrial ? 'trial' : (pack.status.isActive ? 'success' : undefined)"
+                :badge-variant="variant === 'gray' ? undefined : variant"
+                badge-size="medium"
+                :badge-outlined="pack.meta.isTrial"
+            />
         </template>
         <h3 class="style-title-list">
             {{ pack.meta.name }}
@@ -47,8 +51,9 @@
 
 <script lang="ts" setup>
 import type { STPackage } from '@stamhoofd/structures';
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { useNow } from '#hooks/useNow.ts';
+import { computed } from 'vue';
 
 const props = withDefaults(
     defineProps<{
@@ -61,4 +66,10 @@ const props = withDefaults(
 );
 const now = useNow();
 
+const variant = computed(() => {
+    if (!props.pack.status.isActive) {
+        return 'gray';
+    }
+    return props.pack.meta.isTrial ? 'secondary' : 'primary';
+});
 </script>

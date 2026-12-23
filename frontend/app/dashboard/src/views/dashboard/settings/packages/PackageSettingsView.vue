@@ -23,13 +23,7 @@
                 <STList>
                     <STListItem v-for="pack of packages" :key="pack.bundle" :data-testid="'package-' + pack.bundle" element-name="button" :selectable="true" class="right-stack" @click="checkout(pack)">
                         <template #left>
-                            <IconContainer :icon="pack.bundle === STPackageBundle.Webshops ? 'basket' : 'group'" :class="{gray: pack.status === PackageStatus.Inactive, 'secundary': pack.status === PackageStatus.Trial, 'error': pack.status === PackageStatus.Expired}">
-                                <template #aside>
-                                    <span v-if="pack.status === PackageStatus.Active" v-tooltip="$t('%1TO')" class="icon success small primary" />
-                                    <span v-if="pack.status === PackageStatus.ExpiresSoon" v-tooltip="$t('%1VG')" class="icon warning small stroke yellow" />
-                                    <span v-else-if="pack.status === PackageStatus.Trial" v-tooltip="$t('%1TJ')" class="icon trial small stroke secundary" />
-                                </template>
-                            </IconContainer>
+                            <STThumbnail v-tooltip="pack.statusTooltip" size="large" :icon="pack.bundle === STPackageBundle.Webshops ? 'basket' : 'group'" :variant="pack.thumbnailVariant" :badge="pack.badge?.icon" :badge-variant="pack.badge?.variant" badge-size="medium" :badge-outlined="pack.status !== PackageStatus.Active" />
                         </template>
 
                         <p v-if="pack.prefix" :class="'style-title-prefix-list ' + pack.prefixStyle">
@@ -87,7 +81,8 @@ import LoadingViewTransition from '@stamhoofd/components/containers/LoadingViewT
 import { useErrors } from '@stamhoofd/components/errors/useErrors.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { useUser } from '@stamhoofd/components/hooks/useUser';
-import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
+import type { ThumbnailBadge } from '@stamhoofd/ui/typography/ThumbnailBadge.ts';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
@@ -178,6 +173,33 @@ class SelectablePackage {
                 }
                 return $t('%1Zs');
             }
+        }
+    }
+
+    get statusTooltip() {
+        switch (this.status) {
+            case PackageStatus.Active: return $t('%1TO');
+            case PackageStatus.ExpiresSoon: return $t('%1VG');
+            case PackageStatus.Trial: return $t('%1TJ');
+            default: return null;
+        }
+    }
+
+    get thumbnailVariant() {
+        switch (this.status) {
+            case PackageStatus.Inactive: return 'gray';
+            case PackageStatus.Trial: return 'secondary';
+            case PackageStatus.Expired: return 'error';
+            default: return 'primary';
+        }
+    }
+
+    get badge(): ThumbnailBadge | null {
+        switch (this.status) {
+            case PackageStatus.Active: return { icon: 'success', variant: 'primary' };
+            case PackageStatus.ExpiresSoon: return { icon: 'warning', variant: 'warning' };
+            case PackageStatus.Trial: return { icon: 'trial', variant: 'secondary' };
+            default: return null;
         }
     }
 

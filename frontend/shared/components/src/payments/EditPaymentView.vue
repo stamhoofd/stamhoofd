@@ -35,7 +35,7 @@
             <STList v-if="createBalanceItem">
                 <STListItem :selectable="true" element-name="button" @click="createBalanceItem">
                     <template #left>
-                        <IconContainer icon="box" aside-icon="add" />
+                        <STThumbnail size="large" icon="box" badge="add" />
                     </template>
                     <h3 class="style-title-list">
                         {{ $t('%gx') }}
@@ -250,7 +250,7 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useOrganization } from '#hooks/useOrganization';
 import { usePatch } from '#hooks/usePatch';
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import DateSelection from '#inputs/DateSelection.vue';
 import Dropdown from '#inputs/Dropdown.vue';
 import IBANInput from '#inputs/IBANInput.vue';

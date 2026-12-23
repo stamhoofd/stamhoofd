@@ -132,19 +132,15 @@ These important components are used very often. They render multiple items in a 
 </STList>
 ```
 
-**With icon containers:**
+**With icon thumbnails:**
 
-Icon containers are mostly used for secondary actions that can’t be added in the navigation bar. E.g. adding a new balance item, closing a webshop…
+Large `STThumbnail`s with an icon are mostly used for secondary actions that can’t be added in the navigation bar. E.g. adding a new balance item, closing a webshop…
 
 ```html
 <STList>
     <STListItem :selectable="true" element-name="button" @click="createBalanceItem">
         <template #left>
-            <IconContainer icon="box">
-                <template #aside>
-                    <span class="icon add small primary" />
-                </template>
-            </IconContainer>
+            <STThumbnail size="large" icon="box" badge="add" />
         </template>
         <h3 class="style-title-list">Title</h3>
         <p class="style-description-small">Description</p>

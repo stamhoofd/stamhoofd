@@ -1,7 +1,7 @@
 <template>
     <STListItem :selectable="true" :class="'right-stack ' + (invoice.theme ?? '')" @click="navigate(Route)">
         <template #left>
-            <IconContainer icon="receipt" :aside-icon="invoice.type === InvoiceType.CreditNote ? 'undo' : undefined" />
+            <STThumbnail size="large" icon="receipt" :badge="invoice.type === InvoiceType.CreditNote ? 'undo' : undefined" />
         </template>
 
         <h3 class="style-title-list">
@@ -28,7 +28,7 @@ import { InvoiceType, InvoiceTypeHelper } from '@stamhoofd/structures';
 import STPrice from '@stamhoofd/ui/typography/STPrice.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
-import IconContainer from '../../icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 
 const props = withDefaults(
     defineProps<{
