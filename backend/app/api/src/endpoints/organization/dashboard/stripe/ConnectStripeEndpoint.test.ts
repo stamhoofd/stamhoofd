@@ -297,6 +297,22 @@ describe('Endpoint.ConnectStripe', () => {
         expect(stripeMocker.createdAccounts.map((a) => a.country)).toEqual(['NL', 'BE']);
     });
 
+    test('An account is still created when Stripe first refuses the business type and then the country', async () => {
+        const company = createCompany({}, Country.Netherlands);
+        const organization = await setup(company);
+        stripeMocker.refuseAccount = (data) => {
+            if (data.business_type) {
+                return { param: 'business_type', message: 'Not supported' };
+            }
+            return data.country === 'NL' ? { message: 'Not supported' } : undefined;
+        };
+
+        await connect(organization, company.id);
+
+        expect(stripeMocker.createdAccounts.map((a) => a.country)).toEqual(['NL', 'NL', 'BE']);
+        expect(await StripeAccount.where({ organizationId: organization.id })).toHaveLength(1);
+    });
+
     test('A company number with letters is not changed', async () => {
         const company = createCompany({ companyNumber: 'SC123456' }, Country.UnitedKingdom);
         await connect(await setup(company), company.id);

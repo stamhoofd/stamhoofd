@@ -270,6 +270,37 @@ test.describe('Payment accounts', () => {
         expect(organization.meta.companies[0].legalForm).toBe(CompanyLegalForm.Association);
     });
 
+    test('The chosen legal form is kept after changing the billing details', async ({ page }) => {
+        const { address } = organization;
+        organization.meta.companies = [
+            Company.create({ name: 'Ruimtereis VZW', companyNumber: '0411905847', address }),
+            Company.create({ name: 'Maanreis BV', companyNumber: '0123456749', address }),
+        ];
+        await organization.save();
+        await addStripeAccount(page);
+        const legalForm = page.getByTestId('stripe-company').getByRole('button', { name: /^Rechtsvorm: / });
+        await legalForm.click();
+        await page.getByRole('option', { name: 'Stichting' }).click();
+
+        const email = page.getByTestId('email-input');
+        const changeEmail = async (name: string) => {
+            await page.getByTestId('stripe-company').filter({ hasText: name }).getByRole('button', { name: 'Facturatiegegevens bewerken' }).click();
+            await email.fill('facturen@example.com');
+            await page.getByRole('button', { name: 'Opslaan' }).last().click();
+            await expect(email).toHaveCount(0);
+        };
+        await changeEmail('Ruimtereis');
+        await expect(legalForm).toHaveAccessibleName('Rechtsvorm: Stichting');
+
+        // The choice is only for the selected company
+        await changeEmail('Maanreis');
+        await organization.refresh();
+        expect(organization.meta.companies).toMatchObject([
+            { administrationEmail: 'facturen@example.com', legalForm: null },
+            { administrationEmail: 'facturen@example.com', legalForm: CompanyLegalForm.PrivateLimitedCompany },
+        ]);
+    });
+
     test('The address of a company is asked before its Stripe account', async ({ page }) => {
         organization.meta.companies = [Company.create({ name: 'Ruimtereis' })];
         await organization.save();

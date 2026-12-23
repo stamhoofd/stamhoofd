@@ -84,13 +84,18 @@ const companies = computed(() => organization.value.meta.companies);
 const selectedId = ref<string | undefined>(companies.value[0]?.id);
 const selected = computed(() => companies.value.find(c => c.id === selectedId.value) ?? null);
 
-const legalForm = ref<CompanyLegalForm | null>(null);
+/** Only what the user chose, because the suggestion follows the details of the company. */
+const chosenLegalForm = ref<CompanyLegalForm | null>(null);
+const legalForm = computed({
+    get: () => chosenLegalForm.value ?? (selected.value ? CompanyLegalFormHelper.guessFromName(selected.value.name) : null),
+    set: legalForm => chosenLegalForm.value = legalForm,
+});
 const legalFormError = ref<string | undefined>();
 
 // Not every legal form exists in another country
 watch([selectedId, () => selected.value?.address?.country], () => {
-    legalForm.value = selected.value ? CompanyLegalFormHelper.guessFromName(selected.value.name) : null;
-}, { immediate: true });
+    chosenLegalForm.value = null;
+});
 
 watch([selectedId, legalForm], () => {
     legalFormError.value = undefined;
@@ -140,7 +145,8 @@ async function editCompany(company: Company) {
     await present({
         components: [
             AsyncComponent(() => import('@stamhoofd/components/organizations/components/EditCompanyView.vue'), {
-                company,
+                // With the chosen legal form, otherwise the form saves the one in the name
+                company: company.id === selectedId.value && needsLegalForm(company) && chosenLegalForm.value ? company.patch({ legalForm: chosenLegalForm.value }) : company,
                 isNew: false,
                 saveHandler: async (patch: AutoEncoderPatchType<Company>) => {
                     patch.id = company.id;

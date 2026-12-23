@@ -38,8 +38,9 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
     }
 
     async decode(...args: Parameters<Endpoint<Params, Query, Body, ResponseBody>['decode']>) {
-        const [request] = args;
+        const [request, , onRouteMatch] = args;
         if (this.doesMatch(request)[0] && !(await request.body)) {
+            onRouteMatch?.(this.constructor.name);
             // Dashboards from before the prefilled data don't send a body
             throw new SimpleError({
                 code: 'client_update_required',
@@ -181,9 +182,10 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
             }
 
             // The rest depends on the business type or the country, such as the legal form and the number
-            if (companyData.country && error.param !== 'country') {
+            const { country } = companyData;
+            if (country && error.param !== 'country' && Object.keys(companyData).length > 1) {
                 // The country of an account can't be changed later
-                return await this.sendAccount({ ...data, country: companyData.country });
+                return await this.createAccount(data, { country });
             }
             return await this.sendAccount(data);
         }
