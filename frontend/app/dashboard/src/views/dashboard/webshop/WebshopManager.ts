@@ -108,6 +108,7 @@ export class WebshopManager {
             database, context, settingsStore, webshopId,
             getSyncSignal: () => this.syncSignal,
             assertAccess: signal => this.assertCachedOrderAccess(signal),
+            trackOrderAccess: (request, signal) => this.trackOrderAccess(request, signal),
         }, read);
         this.orders = new WebshopOrdersRepo({ database, context, settingsStore, webshopId, tickets: this.tickets, getSyncSignal: () => this.syncSignal }, read);
     }

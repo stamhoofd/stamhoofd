@@ -57,17 +57,21 @@ export class WebshopTicketsRepo {
     private readonly getSyncSignal: () => AbortSignal;
     private readonly assertAccess: (signal: AbortSignal) => Promise<void>;
 
-    constructor({ database, context, settingsStore, webshopId, getSyncSignal, assertAccess }: {
+    private readonly trackOrderAccess: <T>(request: Promise<T>, signal: AbortSignal) => Promise<T>;
+
+    constructor({ database, context, settingsStore, webshopId, getSyncSignal, assertAccess, trackOrderAccess }: {
         database: WebshopDatabase;
         context: SessionContext;
         settingsStore: WebshopSettingsStore;
         webshopId: string;
         getSyncSignal: () => AbortSignal;
         assertAccess: (signal: AbortSignal) => Promise<void>;
+        trackOrderAccess: <T>(request: Promise<T>, signal: AbortSignal) => Promise<T>;
     }, read: typeof withSyncRequest) {
         this.database = database;
         this.getSyncSignal = getSyncSignal;
         this.assertAccess = assertAccess;
+        this.trackOrderAccess = trackOrderAccess;
         this.settingsStore = settingsStore;
         this.apiClient = new WebshopTicketsApiClient({ context, settingsStore, webshopId }, read);
         this.store = new WebshopTicketsStore({ database });
@@ -225,26 +229,34 @@ export class WebshopTicketsRepo {
         return this.patchesStore.applyTo(tickets, openTransaction);
     }
 
-    /**
-     * Put all the patches in the offline database and try to save them to the server.
-     */
-    async putPatches(patches: AutoEncoderPatchType<TicketPrivate>[]) {
-        if (patches.length === 0) {
-            return;
-        }
+    get canScan() {
+        return this.apiClient.canScan(this.database.userId);
+    }
 
-        const signal = this.getSyncSignal();
-        await this.assertAccess(signal);
-        if (!this.apiClient.canScan(this.database.userId)) {
+    assertCanScan() {
+        if (!this.canScan) {
             throw new SimpleError({
                 code: 'permission_denied',
                 message: 'Cannot scan tickets for this webshop',
                 human: $t('Je hebt geen toestemming om tickets te scannen voor deze webshop.'),
             });
         }
+    }
+
+    /**
+     * Put all the patches in the offline database and try to save them to the server.
+     */
+    async putPatches(patches: AutoEncoderPatchType<TicketPrivate>[], expected?: ReadonlyMap<string, Date | null>) {
+        if (patches.length === 0) {
+            return;
+        }
+
+        const signal = this.getSyncSignal();
+        await this.assertAccess(signal);
+        this.assertCanScan();
 
         // First save the patch in the local database
-        await this.patchesStore.putAll(patches);
+        await this.patchesStore.putAll(patches, expected);
         if (signal?.aborted) {
             return;
         }
@@ -261,8 +273,9 @@ export class WebshopTicketsRepo {
     /**
      * Put the patch in the offline database and try to save it to the server.
      */
-    async putPatch(patch: AutoEncoderPatchType<TicketPrivate>) {
-        await this.putPatches([patch]);
+    async putPatch(patch: AutoEncoderPatchType<TicketPrivate>, expectedScannedAt?: Date | null) {
+        const expected = expectedScannedAt === undefined ? undefined : new Map([[patch.secret!, expectedScannedAt]]);
+        await this.putPatches([patch], expected);
     }
 
     /**
@@ -380,7 +393,9 @@ export class WebshopTicketsRepo {
         }
         let patched: TicketPrivate[];
         try {
-            patched = await this.apiClient.patchAll(patches);
+            // The endpoint uses permission_denied for lost organization access,
+            // not_found for scan-only restrictions and ticket_not_found for missing IDs.
+            patched = await this.trackOrderAccess(this.apiClient.patchAll(patches), signal);
         } catch (e) {
             // The endpoint reports missing IDs only after saving every valid ticket.
             // Never replay those successful scans on the next connection.
@@ -828,25 +843,53 @@ export class WebshopTicketPatchesStore {
         return new ArrayDecoder(decoder).decode(new ObjectData(rawPatches, { version: Version }));
     }
 
-    async putAll(patches: AutoEncoderPatchType<TicketPrivate>[]) {
+    private async checkScanStatus(transaction: IDBTransaction, patch: AutoEncoderPatchType<TicketPrivate>, expected: Date | null) {
+        const tickets = new WebshopTicketsStore({ database: this.database });
+        const [ticket, pending] = await Promise.all([tickets.get(patch.secret!, transaction), this.get(patch.secret!, transaction)]);
+        if (!ticket || ticket.deletedAt || ticket.id !== patch.id) {
+            throw new SimpleError({
+                code: 'ticket_not_found',
+                message: 'Ticket no longer available',
+                human: $t('Dit ticket is niet meer beschikbaar. Vernieuw de bestelling.'),
+            });
+        }
+        const current = pending?.scannedAt === undefined ? ticket.scannedAt : pending.scannedAt;
+        if (current?.getTime() !== expected?.getTime()) {
+            throw new SimpleError({
+                code: 'ticket_scan_changed',
+                message: 'Ticket scan status changed since opening',
+                human: current ? $t('Dit ticket is al gescand. Controleer het ticket opnieuw.') : $t('De scan van dit ticket is ongedaan gemaakt. Controleer het ticket opnieuw.'),
+            });
+        }
+    }
+
+    async putAll(patches: AutoEncoderPatchType<TicketPrivate>[], expected?: ReadonlyMap<string, Date | null>) {
         const db = await this.database.get();
 
         return new Promise<void>((resolve, reject) => {
-            const transaction = ticketWriteTransaction(db, WebshopTicketPatchesStore.storeName);
+            const transaction = ticketWriteTransaction(db, WebshopTicketPatchesStore.storeName, WebshopTicketsStore.storeName);
 
-            let conflict: SimpleError | undefined;
+            let conflict: unknown;
             transaction.oncomplete = () => resolve();
             transaction.onabort = () => reject(conflict ?? transaction.error ?? new Error('Ticket patch write aborted'));
 
             // Check and write under the same lock. Aborting also rolls back the
             // ticket revision and any earlier writes in this batch.
             const ticketPatches = transaction.objectStore(WebshopTicketPatchesStore.storeName);
-            this.checkScanKeys(ticketPatches, new Set(patches.map(patch => patch.secret!)), (error) => {
-                conflict = error;
-                transaction.abort();
-            });
+            const abort = (error: unknown) => {
+                if (!conflict) {
+                    conflict = error;
+                    transaction.abort();
+                }
+            };
+            this.checkScanKeys(ticketPatches, new Set(patches.map(patch => patch.secret!)), abort);
 
             for (const patch of patches) {
+                // Both reads precede the put in this transaction. A mismatch rolls back the batch.
+                const scannedAt = expected?.get(patch.secret!);
+                if (scannedAt !== undefined) {
+                    this.checkScanStatus(transaction, patch, scannedAt).catch(abort);
+                }
                 ticketPatches.put({
                     secret: [this.database.userId ?? '', patch.secret!],
                     patch: patch.encode({ version: Version }),

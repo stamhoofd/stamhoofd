@@ -552,7 +552,7 @@ export class WebshopOrdersRepo {
         return this.store.get(id, signal);
     }
 
-    async paymentSnapshot(orders: PrivateOrder[], paymentIds: string[]) {
+    async paymentSnapshot(orders: PrivateOrder[], paymentIds: string[], signal?: AbortSignal) {
         const patched = new Set(paymentIds);
         const byOrder = new Map<string, string[]>();
         for (const order of orders) {
@@ -561,46 +561,52 @@ export class WebshopOrdersRepo {
                 byOrder.set(order.id, ids);
             }
         }
-        return { ...await this.store.paymentSnapshot({ beforePatch: byOrder }), byOrder };
+        return { ...await this.store.paymentSnapshot({ beforePatch: byOrder, signal }), byOrder };
     }
 
-    async includeStoredPaymentLinks(webshopId: string, candidates: Map<string, Set<string>>, byOrder: Map<string, string[]>) {
+    async includeStoredPaymentLinks(webshopId: string, candidates: Map<string, Set<string>>, byOrder: Map<string, string[]>, write?: PaymentWrite) {
         // A failed lookup must not prevent reconciliation of the orders already confirmed by the PATCH.
-        await this.store.includeStoredPaymentLinks(webshopId, candidates, byOrder).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+        await this.store.includeStoredPaymentLinks(webshopId, candidates, byOrder, write).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
     }
 
-    async refreshUnsavedPayments(orders: PrivateOrder[]) {
-        const markers = await this.paymentMarkers(new Set(orders.map(order => order.id)));
+    async refreshUnsavedPayments(orders: PrivateOrder[], signal?: AbortSignal) {
+        const markers = await this.paymentMarkers(new Set(orders.map(order => order.id)), signal);
+        signal?.throwIfAborted();
         if (!markers.size) {
             return;
         }
-        const recovered = await this.recoverPayments(markers);
+        const recovered = await this.recoverPayments(markers, signal);
+        signal?.throwIfAborted();
         const pendingTokens = this.store.pendingPaymentTokens();
         for (const order of orders) {
             if (!markers.has(order.id)) {
                 continue;
             }
             const fresh = recovered.get(order.id);
-            if (!fresh || fresh.status === OrderStatus.Deleted || this.store.needsPaymentRefresh(order.id) || await this.store.paymentInvalidation(order.id, pendingTokens)) {
+            if (!fresh || fresh.status === OrderStatus.Deleted || this.store.needsPaymentRefresh(order.id) || await this.store.paymentInvalidation(order.id, pendingTokens, undefined, signal)) {
+                signal?.throwIfAborted();
                 throw new StalePaymentError();
             }
+            signal?.throwIfAborted();
             order.balanceItems = fresh.balanceItems;
         }
     }
 
     /** Reconcile the PATCH response and return the order IDs whose payments could not be verified. */
-    async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
-        const { conflicts, accepted, registered } = await this.store.updatePayments(ids, payments, snapshot);
+    async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot, write?: PaymentWrite) {
+        const signal = write?.signal;
+        const { conflicts, accepted, registered } = await this.store.updatePayments(ids, payments, snapshot, write);
         const pendingTokens = this.store.pendingPaymentTokens();
         // A failed reversal in another tab leaves a shared marker but no local payment revision.
         for (const id of ids) {
-            const marker = await this.store.paymentInvalidation(id, pendingTokens);
+            const marker = await this.store.paymentInvalidation(id, pendingTokens, undefined, signal);
             if (marker && marker !== this.store.publishedPaymentToken(id)) {
                 conflicts.add(id);
             }
         }
         includeSharedPaymentOrders(conflicts, snapshot);
         if (!conflicts.size) {
+            signal?.throwIfAborted();
             if (accepted.size) {
                 // A newer payment in another tab can also change the order's group without a local write.
                 await this.eventBus.sendEvent('fetched', [...accepted.values()]);
@@ -618,12 +624,24 @@ export class WebshopOrdersRepo {
         if (unregistered.length) {
             await this.store.invalidatePayments(unregistered, { baseRevision: snapshot.revision, payments: new Map() });
         }
+        // Leave unresolved orders marked for the next sync if the webshop closed.
+        signal?.throwIfAborted();
         const conflictTokens = this.store.pendingPaymentTokens();
         for (const id of conflicts) {
-            markers.set(id, await this.store.paymentInvalidation(id, conflictTokens));
+            markers.set(id, await this.store.paymentInvalidation(id, conflictTokens, undefined, signal));
             accepted.delete(id);
         }
-        await this.verifyBatches(markers, accepted, snapshot.revision).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+        signal?.throwIfAborted();
+        try {
+            await this.verifyBatches(markers, accepted, snapshot.revision, signal);
+        } catch (error) {
+            signal?.throwIfAborted();
+            if (isSyncAccessDenied(error)) {
+                throw error;
+            }
+            reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
+        }
+        signal?.throwIfAborted();
 
         // Another tab can reverse an earlier payment while we verify an unrelated conflict.
         await this.store.refreshSyncEvents(accepted, snapshot);
@@ -634,7 +652,7 @@ export class WebshopOrdersRepo {
         const deleted: PrivateOrder[] = [];
         for (const id of ids) {
             const order = accepted.get(id);
-            if (!order || this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id, remainingTokens)) {
+            if (!order || this.store.needsPaymentRefresh(id) || await this.store.paymentInvalidation(id, remainingTokens, undefined, signal)) {
                 unresolved.add(id);
                 continue;
             }
@@ -651,12 +669,15 @@ export class WebshopOrdersRepo {
                 }
             }
         }
+        signal?.throwIfAborted();
         if (fetched.length) {
             await this.eventBus.sendEvent('fetched', fetched);
         }
+        signal?.throwIfAborted();
         if (deleted.length) {
             await this.eventBus.sendEvent('deleted', deleted);
         }
+        signal?.throwIfAborted();
         if (unresolved.size && !fetched.length && !deleted.length) {
             await this.eventBus.sendEvent('invalidated', []);
         }
@@ -907,6 +928,8 @@ type IndexRead = {
     result: Promise<Map<string, IDBValidKey>>;
 };
 type StoredOrder = { value: { id: string }; syncRevision?: unknown };
+type PaymentWrite = { connection: IDBDatabase | null; signal: AbortSignal };
+
 type PaymentSnapshot = {
     byOrder?: Map<string, string[]>;
     trackedOrders?: Set<string>;
@@ -1858,16 +1881,16 @@ export class OrdersStore {
         }));
     }
 
-    async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot) {
+    async updatePayments(ids: string[], payments: Map<string, PrivatePayment>, snapshot: PaymentSnapshot, write?: PaymentWrite) {
         const conflicts = new Set<string>();
         const newerPayments = new Set<string>();
         try {
-            return await this.applyStoredUpdate(ids, payments, snapshot, conflicts, newerPayments);
+            return await this.applyStoredUpdate(ids, payments, snapshot, conflicts, newerPayments, write);
         } catch (error) {
             // Retry only the local transaction, reading any concurrent sync again. The PATCH already succeeded.
             reportCaughtException('browser.dashboard.webshop_orders_repo')(error);
             try {
-                return await this.applyStoredUpdate(ids, payments, snapshot, conflicts, newerPayments);
+                return await this.applyStoredUpdate(ids, payments, snapshot, conflicts, newerPayments, write);
             } catch (retryError) {
                 reportCaughtException('browser.dashboard.webshop_orders_repo')(retryError);
                 // A failed transaction must not turn a known reversal back into a confirmed PATCH.
@@ -1877,7 +1900,7 @@ export class OrdersStore {
                 // A failed write in another tab can leave a marker without an IndexedDB revision.
                 const pendingTokens = this.pendingPaymentTokens();
                 for (const id of ids) {
-                    if (this.needsPaymentRefresh(id) || await this.paymentInvalidation(id, pendingTokens)) {
+                    if (this.needsPaymentRefresh(id) || await this.paymentInvalidation(id, pendingTokens, undefined, write?.signal)) {
                         conflicts.add(id);
                     }
                 }
@@ -1919,10 +1942,13 @@ export class OrdersStore {
         return changed;
     }
 
-    private async applyStoredUpdate(ids: string[], confirmed: Map<string, PrivatePayment>, snapshot: PaymentSnapshot, conflicts: Set<string>, newerPayments: Set<string>) {
+    private async applyStoredUpdate(ids: string[], confirmed: Map<string, PrivatePayment>, snapshot: PaymentSnapshot, conflicts: Set<string>, newerPayments: Set<string>, write?: PaymentWrite) {
         // Reconciliation replaces map entries. A retry must start from the original PATCH response.
         const payments = new Map(confirmed);
-        const db = await this.database.get();
+        if (!write?.connection) {
+            write?.signal.throwIfAborted();
+        }
+        const db = write?.connection ?? await this.database.get();
         const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readwrite');
         const changed: PrivateOrder[] = [];
         const accepted = new Map<string, PrivateOrder>();
@@ -2013,8 +2039,11 @@ export class OrdersStore {
         return { changed: verified, conflicts, accepted, registered: new Set<string>() };
     }
 
-    async includeStoredPaymentLinks(webshopId: string, candidates: Map<string, Set<string>>, byOrder: Map<string, string[]>) {
-        const db = await this.database.get();
+    async includeStoredPaymentLinks(webshopId: string, candidates: Map<string, Set<string>>, byOrder: Map<string, string[]>, write?: PaymentWrite) {
+        if (write?.signal.aborted && !write.connection) {
+            return;
+        }
+        const db = write?.connection ?? await this.database.get();
         const transaction = db.transaction(OrdersStore.storeName, 'readonly');
         await Promise.all([...candidates].map(async ([id, paymentIds]) => {
             // Only inspect the links. The write transaction reconciles payment versions and invalidations.

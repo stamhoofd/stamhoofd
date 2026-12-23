@@ -362,12 +362,12 @@
             <p>{{ $t('%W8') }}</p>
         </main>
 
-        <STToolbar>
+        <STToolbar v-if="webshopManager.tickets.canScan">
             <template #right>
-                <button v-if="ticket.scannedAt" class="button secundary" type="button" data-testid="cancel-scan-button" @click="cancelScan">
+                <button v-if="ticket.scannedAt" class="button secundary" type="button" data-testid="cancel-scan-button" @click="saveScan(false)">
                     {{ $t('%W9') }}
                 </button>
-                <button class="button primary" type="button" data-testid="scan-button" @click="markScanned">
+                <button class="button primary" type="button" data-testid="scan-button" @click="saveScan(true)">
                     <span class="icon qr-code" />
                     <span>{{ $t('%WA') }}</span>
                 </button>
@@ -406,6 +406,9 @@ import { OrderActionBuilder } from '../../orders/OrderActionBuilder';
 
 import type { WebshopManager } from '../../WebshopManager';
 import type { OpenTicketHandler } from '../TicketNavigation';
+import { SimpleError } from '@stamhoofd/common-errors';
+import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { isSyncCancelled } from '../../repositories/syncProgress';
 import { useTicketAccess } from './useTicketAccess';
 
 const props = defineProps<{
@@ -531,29 +534,33 @@ function changePaymentStatus(event: Event) {
     present(displayedComponent.setDisplayStyle('overlay')).catch(reportCaughtException('browser.navigation.present'));
 }
 
-async function cancelScan() {
-    if (props.ticket.scannedAt) {
-        await props.webshopManager.tickets.putPatch(TicketPrivate.patch({
-            id: props.ticket.id,
-            secret: props.ticket.secret, // needed for lookups
-            scannedAt: null,
-            scannedBy: null,
-        }));
+const signal = props.webshopManager.syncSignal;
+async function saveScan(scanned: boolean) {
+    if (signal.aborted) {
+        return;
     }
-    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
-}
-
-async function markScanned() {
-    if (!props.ticket.scannedAt) {
-        await props.webshopManager.tickets.putPatch(TicketPrivate.patch({
-            id: props.ticket.id,
-            secret: props.ticket.secret, // needed for lookups
-            scannedAt: new Date(),
-            scannedBy: context.value.user?.firstName ?? null,
-        }));
+    const { ticket, webshopManager } = props;
+    try {
+        if (!!ticket.scannedAt !== scanned) {
+            await webshopManager.tickets.putPatch(TicketPrivate.patch({
+                id: ticket.id,
+                secret: ticket.secret,
+                scannedAt: scanned ? new Date() : null,
+                scannedBy: scanned ? context.value.user?.firstName ?? null : null,
+            }), ticket.scannedAt);
+        }
+    } catch (error) {
+        if (isSyncCancelled(signal, error)) {
+            return;
+        }
+        Toast.fromError(error).show();
+        if (!(error instanceof SimpleError && error.code === 'ticket_scan_changed')) {
+            return;
+        }
     }
-
-    pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
+    if (!signal.aborted) {
+        pop({ force: true })?.catch(reportCaughtException('browser.navigation.pop'));
+    }
 }
 
 const recordCategories = computed(() => {

@@ -483,10 +483,21 @@ export class OrderActionBuilder {
     }
 
     async markPaid(orders: PrivateOrder[], paid = true, stillSelected?: () => Promise<boolean>) {
+        const signal = this.webshopManager.syncSignal;
         const session = this.organizationManager.$context;
         const listEnabled = manualFeatureFlag('table-list-view', session, this.platform);
         if (listEnabled) {
-            await this.webshopManager.orders.refreshUnsavedPayments(orders);
+            try {
+                await this.webshopManager.orders.refreshUnsavedPayments(orders, signal);
+            } catch (error) {
+                if (signal.aborted) {
+                    return;
+                }
+                throw error;
+            }
+            if (signal.aborted) {
+                return;
+            }
         }
         const data: PatchableArrayAutoEncoder<Payment> = new PatchableArray();
         let willSendEmail = false;
@@ -531,61 +542,70 @@ export class OrderActionBuilder {
                     return;
                 }
             }
+            if (signal.aborted) {
+                return;
+            }
             try {
                 const snapshot = listEnabled
-                    ? await this.webshopManager.orders.paymentSnapshot(orders, data.getPatches().map(patch => patch.id))
+                    ? await this.webshopManager.orders.paymentSnapshot(orders, data.getPatches().map(patch => patch.id), signal)
                     : null;
-                const response = await session.authenticatedServer.request({
-                    method: 'PATCH',
-                    path: '/organization/payments',
-                    body: data,
-                    // TODO: need to confirm response type
-                    decoder: new ArrayDecoder(PaymentGeneral as Decoder<PaymentGeneral>),
-                    shouldRetry: false,
-                });
+                signal.throwIfAborted();
+                const { response, latest, unresolved } = await this.webshopManager.database.withWriteConnection(async (connection) => {
+                    const write = { signal, connection };
+                    const response = await session.authenticatedServer.request({
+                        method: 'PATCH',
+                        path: '/organization/payments',
+                        body: data,
+                        // TODO: need to confirm response type
+                        decoder: new ArrayDecoder(PaymentGeneral as Decoder<PaymentGeneral>),
+                        shouldRetry: false,
+                    });
 
-                const latest = new Map<string, PrivatePayment>(response.data.map(payment => [payment.id, payment]));
-                let unresolved: Set<string> | undefined;
-                if (snapshot) {
-                    // A single payment can cover other orders outside the current selection.
-                    const missingRelations = new Map<string, Set<string>>();
-                    for (const payment of response.data) {
-                        for (const { balanceItem } of payment.balanceItemPayments) {
-                            const id = balanceItem.orderId;
-                            const webshopId = balanceItem.relations.get(BalanceItemRelationType.Webshop)?.id;
-                            if (!id || (webshopId && webshopId !== this.webshopManager.preview.id)) {
-                                continue;
+                    const latest = new Map<string, PrivatePayment>(response.data.map(payment => [payment.id, payment]));
+                    let unresolved: Set<string> | undefined;
+                    if (snapshot) {
+                        // A single payment can cover other orders outside the current selection.
+                        const missingRelations = new Map<string, Set<string>>();
+                        for (const payment of response.data) {
+                            for (const { balanceItem } of payment.balanceItemPayments) {
+                                const id = balanceItem.orderId;
+                                const webshopId = balanceItem.relations.get(BalanceItemRelationType.Webshop)?.id;
+                                if (!id || (webshopId && webshopId !== this.webshopManager.preview.id)) {
+                                    continue;
+                                }
+                                const linked = snapshot.byOrder.get(id) ?? [];
+                                if (linked.includes(payment.id)) {
+                                    continue;
+                                }
+                                if (webshopId) {
+                                    linked.push(payment.id);
+                                    snapshot.byOrder.set(id, linked);
+                                } else {
+                                    // An initially free order can gain a balance item without a webshop relation.
+                                    const candidates = missingRelations.get(id) ?? new Set<string>();
+                                    candidates.add(payment.id);
+                                    missingRelations.set(id, candidates);
+                                }
                             }
-                            const linked = snapshot.byOrder.get(id) ?? [];
-                            if (linked.includes(payment.id)) {
-                                continue;
-                            }
-                            if (webshopId) {
-                                linked.push(payment.id);
-                                snapshot.byOrder.set(id, linked);
-                            } else {
-                                // An initially free order can gain a balance item without a webshop relation.
-                                const candidates = missingRelations.get(id) ?? new Set<string>();
-                                candidates.add(payment.id);
-                                missingRelations.set(id, candidates);
+                        }
+                        if (missingRelations.size) {
+                            await this.webshopManager.orders.includeStoredPaymentLinks(this.webshopManager.preview.id, missingRelations, snapshot.byOrder, write);
+                        }
+                        // Grouping can be enabled after this action, before the next sync.
+                        // A concurrent sync can remove a failed payment from order.payments during the PATCH.
+                        const ids = [...snapshot.byOrder].filter(([, payments]) => payments.some(id => latest.has(id))).map(([id]) => id);
+                        if (ids.length) {
+                            unresolved = await this.webshopManager.orders.updatePayments(ids, latest, snapshot, write);
+                            for (const id of unresolved) {
+                                for (const paymentId of snapshot.byOrder.get(id) ?? []) {
+                                    latest.delete(paymentId);
+                                }
                             }
                         }
                     }
-                    if (missingRelations.size) {
-                        await this.webshopManager.orders.includeStoredPaymentLinks(this.webshopManager.preview.id, missingRelations, snapshot.byOrder);
-                    }
-                    // Grouping can be enabled after this action, before the next sync.
-                    // A concurrent sync can remove a failed payment from order.payments during the PATCH.
-                    const ids = [...snapshot.byOrder].filter(([, payments]) => payments.some(id => latest.has(id))).map(([id]) => id);
-                    if (ids.length) {
-                        unresolved = await this.webshopManager.orders.updatePayments(ids, latest, snapshot);
-                        for (const id of unresolved) {
-                            for (const paymentId of snapshot.byOrder.get(id) ?? []) {
-                                latest.delete(paymentId);
-                            }
-                        }
-                    }
-                }
+                    return { response, latest, unresolved };
+                });
+                signal.throwIfAborted();
                 for (const order of orders) {
                     let changed = false;
                     const payments = listEnabled ? order.balanceItems.flatMap(item => item.payments.map(({ payment }) => payment)) : order.payments;
@@ -609,6 +629,7 @@ export class OrderActionBuilder {
                     if (current !== payment) {
                         payment.set(current);
                     }
+                    signal.throwIfAborted();
                     GlobalEventBus.sendEvent('paymentPatch', payment).catch(reportCaughtException('browser.application.event_listener'));
                 }
                 if (unresolved?.size) {
@@ -616,7 +637,9 @@ export class OrderActionBuilder {
                 }
                 new Toast($t('%Mb'), 'success').setHide(1000).show();
             } catch (e) {
-                Toast.fromError(e).show();
+                if (!signal.aborted) {
+                    Toast.fromError(e).show();
+                }
             }
         } else {
             new Toast(paid ? $t('%Mc') : orders.length === 1 ? $t('%VL') : $t('%VM'), 'error red').setHide(2000).show();

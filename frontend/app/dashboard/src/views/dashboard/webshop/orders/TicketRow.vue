@@ -143,7 +143,7 @@ async function setScanned(scanned: boolean) {
             secret: props.ticket.secret,
             scannedAt: scanned ? new Date() : null,
             scannedBy: scanned ? context.value.user?.firstName ?? null : null,
-        }));
+        }), props.ticket.scannedAt);
     } catch (error) {
         if (!isSyncCancelled(signal, error)) {
             Toast.fromError(error).show();

@@ -470,6 +470,7 @@ async function checkTicket(result: string) {
     const signal = props.webshopManager.syncSignal;
     try {
         await props.webshopManager.assertCachedOrderAccess(signal);
+        props.webshopManager.tickets.assertCanScan();
         const conflict = await props.webshopManager.tickets.getScanConflict(secret, signal);
         signal.throwIfAborted();
         if (conflict) {
@@ -491,6 +492,7 @@ async function checkTicket(result: string) {
         if (ticket !== 'invalid') {
             const order = await getTicketOrder(props.webshopManager.orders, ticket.orderId, fetchIfOnline, signal);
             await props.webshopManager.assertCachedOrderAccess(signal);
+            props.webshopManager.tickets.assertCanScan();
             if (!order && mightMissTickets.value) {
                 notYetDownloadedTicket();
             } else if (!order) {
@@ -711,7 +713,20 @@ async function startScanning() {
         isFlashOn.value = this.scanner.isFlashOn() */
 }
 
+function stopTimers() {
+    if (pollInterval.value) {
+        clearInterval(pollInterval.value);
+        pollInterval.value = null;
+    }
+
+    if (updateCurrentDateInterval.value) {
+        clearInterval(updateCurrentDateInterval.value);
+        updateCurrentDateInterval.value = null;
+    }
+}
+
 function stopScanning() {
+    stopTimers();
     if (rootRef.value === null) {
         return;
     }
@@ -735,22 +750,13 @@ function stopScanning() {
         return;
     }
 
-    if (pollInterval.value) {
-        clearInterval(pollInterval.value);
-        pollInterval.value = null;
-    }
-
-    if (updateCurrentDateInterval.value) {
-        clearInterval(updateCurrentDateInterval.value);
-        updateCurrentDateInterval.value = null;
-    }
-
     // Kill stream
     stopStream();
     disposeQrEngine();
 }
 
 function pauseScanning() {
+    stopTimers();
     if (AppManager.shared.QRScanner) {
         // remove other listeners
         if (nativeListener) {
@@ -767,16 +773,7 @@ function pauseScanning() {
         return;
     }
 
-    if (pollInterval.value) {
-        clearInterval(pollInterval.value);
-        pollInterval.value = null;
-    }
-    // We keep stream alive to prevent slow start / delays / permission dialogs
-
-    if (updateCurrentDateInterval.value) {
-        clearInterval(updateCurrentDateInterval.value);
-        updateCurrentDateInterval.value = null;
-    }
+    // Keep the stream alive to avoid a new camera permission prompt.
 }
 
 onDeactivated(() => {
