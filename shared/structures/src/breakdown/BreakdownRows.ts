@@ -164,12 +164,32 @@ export class BreakdownRow {
 }
 
 /**
+ * Which rows of a tab come first. The ones that don't fit are added together in one row at the end.
+ */
+export type BreakdownRowOrder = {
+    compare: (a: BreakdownGroup, b: BreakdownGroup) => number;
+
+    /**
+     * Describes the rows that didn't fit.
+     */
+    describeRest: (count: string) => string;
+};
+
+export const BIGGEST_FIRST: BreakdownRowOrder = {
+    compare: (a, b) => Sorter.byNumberValue(Math.abs(a.price), Math.abs(b.price)),
+    describeRest: (count) => $t('%ZiR', { count }),
+};
+
+/**
  * The rows of one tab, added up while the objects stream in.
  */
 export class BreakdownRows {
     private rows = new Map<string, BreakdownRow>();
 
-    constructor(private readonly counts: 'payments' | 'balanceItems') {}
+    constructor(
+        private readonly counts: 'payments' | 'balanceItems',
+        private readonly order: BreakdownRowOrder = BIGGEST_FIRST,
+    ) {}
 
     /**
      * @param create Builds the row the first time something lands in it.
@@ -186,13 +206,13 @@ export class BreakdownRows {
     }
 
     /**
-     * The rows with the most money first, so the biggest amounts are on top. Everything below the
-     * biggest MAX_TAB_ROWS is added together in one row at the end.
+     * The rows in the order of this tab. Everything after the first MAX_TAB_ROWS is added together in
+     * one row at the end.
      */
     build(): BreakdownGroup[] {
         const groups = [...this.rows.values()]
             .map((row) => row.finish(this.counts))
-            .sort((a, b) => Sorter.byNumberValue(Math.abs(a.price), Math.abs(b.price)));
+            .sort(this.order.compare);
 
         if (groups.length <= MAX_TAB_ROWS) {
             return groups;
@@ -205,7 +225,7 @@ export class BreakdownRows {
             BreakdownGroup.create({
                 id: OTHER_GROUPS_ID,
                 name: new TranslatedString($t('%mV')),
-                description: $t('%ZiR', { count: Formatter.integer(rest.length) }),
+                description: this.order.describeRest(Formatter.integer(rest.length)),
                 icon: 'box',
                 price: rest.reduce((total, group) => total + group.price, 0),
                 quantity: rest.reduce((total, group) => total + group.quantity, 0),

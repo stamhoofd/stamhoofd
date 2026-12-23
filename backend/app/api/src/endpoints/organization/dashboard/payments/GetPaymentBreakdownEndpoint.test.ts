@@ -951,9 +951,9 @@ describe('Endpoint.GetPaymentBreakdownEndpoint', () => {
                     count: g.count,
                 })),
             ).toEqual([
-                { name: '1234567.0312.01', price: 50_00, count: 2 },
                 { name: $t('%Zjn'), price: 30_00, count: 1 },
                 { name: $t('%ZjN'), price: 20_00, count: 1 },
+                { name: '1234567.0312.01', price: 50_00, count: 2 },
             ]);
         });
 
@@ -1137,8 +1137,8 @@ describe('Endpoint.GetPaymentBreakdownEndpoint', () => {
             ).toEqual([
                 { name: $t('%Zjn'), price: 40_00 },
                 { name: getPaymentProviderName(PaymentProvider.Buckaroo), price: 25_00 },
-                { name: $t('%ZjN'), price: 20_00 },
                 { name: getPaymentProviderName(PaymentProvider.Payconiq), price: 15_00 },
+                { name: $t('%ZjN'), price: 20_00 },
             ]);
 
             const row = all.body.bySettlement.find(

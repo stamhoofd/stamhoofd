@@ -1,4 +1,4 @@
-import { Formatter } from '@stamhoofd/utility';
+import { Formatter, Sorter } from '@stamhoofd/utility';
 import type { StamhoofdFilter } from '@stamhoofd/common-filters/StamhoofdFilter';
 import type { SettlementReference } from './members/Payment.js';
 import { OFFLINE_PAYMENT_METHODS, PaymentMethod, PaymentMethodHelper } from './PaymentMethod.js';
@@ -62,6 +62,20 @@ export function expectsSettlement(payment: { provider: PaymentProvider | null })
 }
 
 /**
+ * The order of the groups in the payout tab of the payments overview: first the money that was not part
+ * of a payout we know about, then the payouts.
+ */
+export enum PaymentSettlementOrder {
+    NotSettled,
+    Pending,
+    Failed,
+    NoPayoutInfo,
+    Offline,
+    AccountDeductions,
+    Settled,
+}
+
+/**
  * The payout a payment was part of: what a payment provider transferred to the bank account in one go,
  * for all the payments it settled together.
  *
@@ -77,6 +91,12 @@ export class PaymentSettlementGroup {
     description: string;
     icon: string;
     asideIcon?: string | null;
+    order: PaymentSettlementOrder;
+
+    /**
+     * When the provider made this payout. Null when this is not a payout.
+     */
+    settledAt: Date | null;
 
     /**
      * Selects the payments that were paid out here, so a breakdown can be narrowed down to this payout.
@@ -90,6 +110,8 @@ export class PaymentSettlementGroup {
         icon,
         filter,
         asideIcon,
+        order,
+        settledAt,
     }: {
         id: string;
         name: string;
@@ -97,6 +119,8 @@ export class PaymentSettlementGroup {
         icon: string;
         asideIcon?: string | null;
         filter: StamhoofdFilter;
+        order: PaymentSettlementOrder;
+        settledAt?: Date | null;
     }) {
         this.id = id;
         this.name = name;
@@ -104,7 +128,22 @@ export class PaymentSettlementGroup {
         this.icon = icon;
         this.filter = filter;
         this.asideIcon = asideIcon;
+        this.order = order;
+        this.settledAt = settledAt ?? null;
     }
+}
+
+/**
+ * Sorts the most recent payouts first, below everything that is not a payout.
+ */
+export function comparePaymentSettlements(
+    a: PaymentSettlementGroup,
+    b: PaymentSettlementGroup,
+): number {
+    if (a.order !== b.order) {
+        return a.order - b.order;
+    }
+    return a.settledAt && b.settledAt ? Sorter.byDateValue(a.settledAt, b.settledAt) : 0;
 }
 
 /**
@@ -133,6 +172,7 @@ export function getPaymentSettlement(payment: SettleablePayment): PaymentSettlem
             name: PaymentMethodHelper.getNameCapitalized(PaymentMethod.AccountDeductions),
             description: $t('%ZjO'),
             icon: 'sync',
+            order: PaymentSettlementOrder.AccountDeductions,
             filter: {
                 $and: [
                     { status: PaymentStatus.Succeeded },
@@ -151,6 +191,7 @@ export function getPaymentSettlement(payment: SettleablePayment): PaymentSettlem
                   description: $t('%Zjd'),
                   icon: 'bank',
                   asideIcon: 'clock',
+                  order: PaymentSettlementOrder.NotSettled,
                   filter: {
                       $and: [
                           { status: PaymentStatus.Succeeded },
@@ -171,6 +212,7 @@ export function getPaymentSettlement(payment: SettleablePayment): PaymentSettlem
             description: $t('%Zj7'),
             icon: 'card',
             asideIcon: 'help',
+            order: PaymentSettlementOrder.NoPayoutInfo,
             filter: {
                 $and: [
                     { status: PaymentStatus.Succeeded },
@@ -186,6 +228,7 @@ export function getPaymentSettlement(payment: SettleablePayment): PaymentSettlem
         name: $t('%ZjN'),
         description: $t('%ZiV'),
         icon: 'card-off',
+        order: PaymentSettlementOrder.Offline,
         filter: {
             $and: [
                 { status: PaymentStatus.Succeeded },
@@ -209,6 +252,7 @@ export function getPendingPaymentGroup(): PaymentSettlementGroup {
         name: $t('%1OL'),
         description: $t('%Ziv'),
         icon: 'clock',
+        order: PaymentSettlementOrder.Pending,
         filter: { status: { $in: PENDING_PAYMENT_STATUSES } },
     });
 }
@@ -219,6 +263,7 @@ export function getFailedPaymentGroup(): PaymentSettlementGroup {
         name: $t('%ZjW'),
         description: $t('%ZjU'),
         icon: 'canceled',
+        order: PaymentSettlementOrder.Failed,
         filter: { status: PaymentStatus.Failed },
     });
 }
@@ -244,6 +289,8 @@ function getSettledGroup(
             ? $t('%ZjR', { date, provider: getPaymentProviderName(provider) })
             : $t('%ZaX', { date }),
         icon: 'download',
+        order: PaymentSettlementOrder.Settled,
+        settledAt: settlement.settledAt,
         filter: {
             $and: [
                 // A payment that failed can still carry the payout it was meant to be part of
