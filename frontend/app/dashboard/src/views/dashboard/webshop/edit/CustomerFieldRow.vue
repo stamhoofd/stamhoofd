@@ -1,7 +1,7 @@
 <template>
     <STListItem v-long-press="(e: MouseEvent) => showContextMenu(e)" :selectable="!fixed" class="customer-field-row left-center right-stack hover-box" :data-testid="dataTestid" @click="showContextMenu" @contextmenu.prevent="showContextMenu">
         <template #left>
-            <IconContainer :icon="icon" :aside-icon="isOptional ? 'help' : null" class="gray" />
+            <STThumbnail size="large" :icon="icon" variant="gray" :badge="isOptional ? 'help' : undefined" />
         </template>
         <h3 class="style-title-list">
             {{ name }}
@@ -22,7 +22,7 @@
 
 <script lang="ts" setup>
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
-import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import { ContextMenu, ContextMenuItem } from '@stamhoofd/components/overlays/ContextMenu';
 import { CustomerFieldRequirement, getCustomerFieldRequirementName } from '@stamhoofd/structures/webshops/CustomerFieldRequirement.js';

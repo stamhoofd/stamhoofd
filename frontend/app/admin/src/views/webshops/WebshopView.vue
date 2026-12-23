@@ -49,7 +49,7 @@
                     :target="$isMobile ? undefined : '_blank'"
                 >
                     <template #left>
-                        <IconContainer icon="settings" />
+                        <STThumbnail size="large" icon="settings" />
                     </template>
                     <h3 class="style-title-list">
                         {{ $t('%1PJ') }}
@@ -70,7 +70,7 @@
                     :target="$isMobile ? undefined : '_blank'"
                 >
                     <template #left>
-                        <IconContainer icon="link" />
+                        <STThumbnail size="large" icon="link" />
                     </template>
                     <h3 class="style-title-list">
                         {{ $t('%1Pf') }}
@@ -88,7 +88,7 @@
 </template>
 
 <script lang="ts" setup>
-import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { useBackForward } from '@stamhoofd/components/hooks/useBackForward.ts';
 import type { WebshopWithOrganization } from '@stamhoofd/structures';
 import { WebshopStatus, getWebshopStatusName, getWebshopTypeName } from '@stamhoofd/structures';

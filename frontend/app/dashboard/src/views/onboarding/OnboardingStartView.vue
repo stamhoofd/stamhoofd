@@ -13,7 +13,7 @@
             <div class="onboarding-options">
                 <button type="button" class="onboarding-option" @click="startMemberAdministration">
                     <figure>
-                        <IconContainer icon="team" class="secundary" />
+                        <STThumbnail size="large" icon="team" variant="secondary" />
                     </figure>
                     <h2>{{ $t('%1X9') }}</h2>
                     <p class="style-description">
@@ -26,7 +26,7 @@
 
                 <button type="button" class="onboarding-option" @click="startSelling">
                     <figure>
-                        <IconContainer icon="basket" class="success" />
+                        <STThumbnail size="large" icon="basket" variant="success" />
                     </figure>
                     <h2>{{ $t('%1VY') }}</h2>
                     <p class="style-description">
@@ -48,7 +48,7 @@ import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import { useUser } from '@stamhoofd/components/hooks/useUser';
-import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import { OrganizationCheckout, PackagePurchases, PaymentCustomer, PaymentMethod, STPackageBundle } from '@stamhoofd/structures';
 import { useActivatePackages } from '../dashboard/settings/packages/hooks/useActivatePackages';

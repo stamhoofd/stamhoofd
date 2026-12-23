@@ -22,11 +22,7 @@
                     @click="openSearchOrganizer"
                 >
                     <template #left>
-                        <IconContainer :icon="'file-filled'" :class="uitpasOrganizerId ? 'success' : 'gray'">
-                            <template #aside>
-                                <ProgressIcon :icon="uitpasOrganizerId ? 'success' : undefined" :progress="uitpasOrganizerId ? 1 : 0" />
-                            </template>
-                        </IconContainer>
+                        <STThumbnail size="large" icon="file-filled" :variant="uitpasOrganizerId ? 'success' : 'gray'" :badge="uitpasOrganizerId ? 'success' : undefined" badge-variant="success" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -51,11 +47,7 @@
                     @click="!!uitpasOrganizerId ? openSetUitpasClientCredentialsView() : undefined"
                 >
                     <template #left>
-                        <IconContainer :icon="'key'" :class="UitpasClientCredentialsStatusHelper.getColor(uitpasClientCredentialsStatus)">
-                            <template #aside>
-                                <ProgressIcon :icon="uitpasClientCredentialsStatus === UitpasClientCredentialsStatus.Ok ? 'success' : undefined" />
-                            </template>
-                        </IconContainer>
+                        <STThumbnail size="large" icon="key" :variant="credentialsVariant" :badge="uitpasClientCredentialsStatus === UitpasClientCredentialsStatus.Ok ? 'success' : undefined" badge-variant="success" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -80,11 +72,7 @@
                     @click="(!!uitpasOrganizerId && uitpasClientCredentialsStatus === UitpasClientCredentialsStatus.Ok) ? openSearchUitpasEvent() : undefined"
                 >
                     <template #left>
-                        <IconContainer :icon="'calendar'" :class="uitpasEventSuccess ? 'success' : 'gray'">
-                            <template #aside>
-                                <ProgressIcon :icon="uitpasEventSuccess ? 'success' : undefined" />
-                            </template>
-                        </IconContainer>
+                        <STThumbnail size="large" icon="calendar" :variant="uitpasEventSuccess ? 'success' : 'gray'" :badge="uitpasEventSuccess ? 'success' : undefined" badge-variant="success" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -116,8 +104,7 @@ import type { UitpasOrganizerResponse, UitpasEventResponse } from '@stamhoofd/st
 import { OrganizationMetaData, UitpasClientCredentialsStatus, UitpasClientCredentialsStatusHelper } from '@stamhoofd/structures';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions.ts';
 
-import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
-import ProgressIcon from '@stamhoofd/components/icons/ProgressIcon.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { usePatch } from '@stamhoofd/components/hooks/usePatch.ts';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 
@@ -168,6 +155,16 @@ const uitpasOrganizerId = computed({
 });
 
 const uitpasClientCredentialsStatus = computed(() => organizationManager.value.organization.meta.uitpasClientCredentialsStatus);
+
+const credentialsVariant = computed(() => {
+    switch (uitpasClientCredentialsStatus.value) {
+        case UitpasClientCredentialsStatus.NotChecked: return 'error';
+        case UitpasClientCredentialsStatus.NotConfigured: return 'primary';
+        case UitpasClientCredentialsStatus.NoPermissions:
+        case UitpasClientCredentialsStatus.MissingPermissions: return 'warning';
+        case UitpasClientCredentialsStatus.Ok: return 'success';
+    }
+});
 
 const openSearchOrganizer = async () => {
     await show(
