@@ -576,29 +576,22 @@ it.each(['scanner', 'stream'])('keeps IndexedDB closed during a local payment ch
     expect(open).not.toHaveBeenCalled();
 });
 
-it.each(['failed open', 'cancelled upgrade', 'successful upgrade'])('preserves an offline scan after a %s', async (step) => {
+it('preserves an offline scan when the webshop closes during a database upgrade', async () => {
     const { manager, ticket, scan } = await useTicketOrders();
     await scan(ticket, 'patched');
     const database = manager.database;
     const version = (await database.get()).version;
     database.close();
     const original = window.indexedDB.open.bind(window.indexedDB);
-    const open = vi.spyOn(window.indexedDB, 'open').mockImplementationOnce(name => original(name, step === 'failed open' ? version - 1 : version + 1));
+    const open = vi.spyOn(window.indexedDB, 'open').mockImplementationOnce(name => original(name, version + 1));
     const remove = vi.spyOn(window.indexedDB, 'deleteDatabase');
     onTestFinished(() => {
         open.mockRestore();
         remove.mockRestore();
     });
     const result = database.get().catch((error: unknown) => error);
-    if (step === 'cancelled upgrade') {
-        database.close();
-        expect(await result).toMatchObject({ name: 'AbortError' });
-    } else if (step === 'successful upgrade') {
-        expect(await result).toBeInstanceOf(IDBDatabase);
-        database.close();
-    } else {
-        expect.soft(await result).toMatchObject({ code: 'not_supported', human: $t('%PU') });
-    }
+    database.close();
+    expect(await result).toMatchObject({ name: 'AbortError' });
     expect.soft(remove).not.toHaveBeenCalled();
     // Opening without a version waits for the previous request and exposes the surviving data.
     const current = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -607,13 +600,40 @@ it.each(['failed open', 'cancelled upgrade', 'successful upgrade'])('preserves a
         request.onerror = () => reject(request.error);
     });
     try {
-        expect.soft(current.version).toBe(step === 'successful upgrade' ? version + 1 : version);
+        expect.soft(current.version).toBe(version);
         const transaction = current.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
         const pending = new WebshopTicketPatchesStore({ database });
         expect((await pending.get(ticket.secret, transaction))?.scannedAt).toBeTruthy();
     } finally {
         current.close();
     }
+});
+
+it.each(['failed open', 'upgrade'])('removes the local data, including pending scans, after a %s', async (step) => {
+    const { manager, preview, ticket, scan } = await useTicketOrders();
+    await scan(ticket, 'patched');
+    await manager.orders.apiClient.state.setCompleted();
+    const version = (await manager.database.get()).version;
+    manager.database.close();
+    const original = window.indexedDB.open.bind(window.indexedDB);
+    const open = vi.spyOn(window.indexedDB, 'open').mockImplementationOnce(name => original(name, step === 'upgrade' ? version + 1 : version - 1));
+    onTestFinished(() => open.mockRestore());
+    if (step === 'upgrade') {
+        const database = await manager.database.get();
+        expect(database.version).toBe(version + 1);
+        expect(await new WebshopTicketPatchesStore({ database: manager.database }).getAll()).toEqual([]);
+        return;
+    }
+    await expect(manager.database.get()).rejects.toMatchObject({ code: 'not_supported' });
+    // The cursor in memory still counts as synced, so this manager may not fill a new database.
+    await expect(manager.database.get()).rejects.toMatchObject({ code: 'not_supported' });
+    expect(open).toHaveBeenCalledOnce();
+
+    const reopened = new WebshopManager({ user: { id: 'scanner' } } as unknown as SessionContext, preview);
+    onTestFinished(() => reopened.closeDatabase());
+    expect(await new WebshopTicketPatchesStore({ database: reopened.database }).getAll()).toEqual([]);
+    await reopened.orders.apiClient.state.load();
+    expect(reopened.orders.hasCompletedSync).toBe(false);
 });
 
 it.each(['request', 'write'])('skips the ticket refresh after closing during a confirmed order %s', async (phase) => {
@@ -761,7 +781,7 @@ it.each(['corrupt', 'aborted'])('rejects a failed offline scan read and releases
     const name = WebshopTicketPatchesStore.storeName;
     if (failure === 'corrupt') {
         const transaction = db.transaction(name, 'readwrite');
-        transaction.objectStore(name).put({ secret: [manager.database.userId, ticket.secret], patch: null });
+        transaction.objectStore(name).put({ secret: ticket.secret, scannedAt: 'corrupt' });
         await new Promise<void>((resolve, reject) => {
             transaction.oncomplete = () => resolve();
             transaction.onabort = () => reject(transaction.error);

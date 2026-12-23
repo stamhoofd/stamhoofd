@@ -16,7 +16,7 @@ import { OrganizationManager } from '@stamhoofd/frontend-application/Organizatio
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { ExcelWorkbookFilter } from '@stamhoofd/structures';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderData, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, Version, WebshopPreview } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderData, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, WebshopPreview } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -204,45 +204,7 @@ test.each(['total', 'group'])('discards a late %s count when another tab lost ac
     await expect(fetcher.fetchCount(new CountFilteredRequest({ filter: query }))).rejects.toMatchObject({ code: 'permission_denied' });
 });
 
-function otherScanner(context: SessionContext, preview: WebshopPreview) {
-    const next = new SessionContext(context.organization, context.platform);
-    next.user = UserWithMembers.create({ email: 'next@example.com' });
-    vi.spyOn(next.auth, 'canAccessWebshop').mockReturnValue(true);
-    vi.spyOn(next.auth, 'canAccessWebshopTickets').mockReturnValue(true);
-    vi.spyOn(next, 'authenticatedServer', 'get').mockReturnValue(context.authenticatedServer);
-    const other = new WebshopManager(next, preview);
-    onTestFinished(() => other.closeDatabase());
-    return other;
-}
-
-test('a scan receipt only clears the submitting account’s patch for the same ticket', async () => {
-    const { manager, context, request } = await openShop();
-    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
-    const other = otherScanner(context, manager.preview);
-    const ticket = TicketPrivate.create({ secret: 'shared', orderId: 'a', index: 1, total: 1 });
-    const patch = TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() });
-    await manager.tickets.putPatch(patch);
-    vi.mocked(manager.tickets.trySavePatches).mockRestore();
-    // A previous app version could queue the same scan for two accounts.
-    const db = await other.database.get();
-    const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readwrite');
-    transaction.objectStore(WebshopTicketPatchesStore.storeName).add({
-        secret: [other.database.userId!, ticket.secret],
-        patch: patch.encode({ version: Version }),
-    });
-    await new Promise<void>((resolve, reject) => {
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () => reject(transaction.error);
-    });
-    request.mockResolvedValueOnce({ data: [ticket.patch(patch)] });
-    await manager.tickets.trySavePatches();
-    expect(request).toHaveBeenCalledOnce();
-    request.mockResolvedValueOnce({ data: [ticket.patch(patch)] });
-    await other.tickets.trySavePatches();
-    expect(request).toHaveBeenCalledTimes(2);
-});
-
-test('isolates pending scans across accounts on the same device and checks scan permission before retrying', async () => {
+test('checks scan permission before retrying a pending scan', async () => {
     const { manager, context, request } = await openShop();
     const scanner = vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
     const ticket = TicketPrivate.create({ secret: 'offline', orderId: 'a', index: 1, total: 1 });
@@ -251,11 +213,6 @@ test('isolates pending scans across accounts on the same device and checks scan 
     await manager.tickets.putPatch(patch);
     vi.mocked(manager.tickets.trySavePatches).mockRestore();
     request.mockResolvedValue({ data: [ticket.patch(patch)] });
-
-    const other = otherScanner(context, manager.preview);
-    expect.soft((await other.tickets.get(ticket.secret))?.scannedAt).toBeNull();
-    await other.tickets.trySavePatches();
-    expect.soft(request).not.toHaveBeenCalled();
 
     scanner.mockReturnValue(false);
     await manager.tickets.trySavePatches();
@@ -645,11 +602,9 @@ test.each(['open', 'scan', 'undo'])('rechecks a ticket row changed while its win
         throw new Error('Expected the ticket row to open the scan menu');
     }
     const item = menu.items[0][step === 'scan' ? 0 : 1];
-    const other = otherScanner(context, manager.preview);
-    vi.spyOn(other.tickets, 'trySavePatches').mockResolvedValue();
-    await other.tickets.putPatch(patch);
+    await second.tickets.putPatch(patch);
     await item.action!();
-    expect(toasts.at(-1)?.message).toContain('ander account');
+    expect(toasts.at(-1)?.message).toContain('al gescand');
     expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
 });
 

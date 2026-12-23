@@ -1,13 +1,12 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { RequestBag } from '@stamhoofd/common-networking';
-import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage';
 import { GlobalEventBus } from '@stamhoofd/frontend-application/EventBus';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, SeatingPlan, TicketPrivate, UserWithMembers, Version, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, SeatingPlan, TicketPrivate, UserWithMembers, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
 import QrScanner from 'qr-scanner';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
@@ -503,56 +502,6 @@ test.each(['before opening', 'while reading', 'on navigation'])('the order detai
     expect(first.tickets).toEqual([]);
 });
 
-test('the scanner setup only recovers legacy scans after explicit confirmation by an authorized account', async () => {
-    const { manager, preview, context, global } = setup(UserWithMembers.create({ email: 'owner@example.com' }));
-    const ticket = TicketPrivate.create({ secret: 'old', orderId: 'a', index: 1, total: 1 });
-    const patch = TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt: new Date() });
-    const docs = vi.spyOn(LocalizedDomains, 'getDocs').mockReturnValue('https://example.com/tickets');
-    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-    const visitor = new SessionContext(context.organization, context.platform);
-    visitor.user = UserWithMembers.create({ email: 'visitor@example.com' });
-    const second = new WebshopManager(visitor, preview);
-    onTestFinished(async () => {
-        confirm.mockRestore();
-        docs.mockRestore();
-        second.closeDatabase();
-        await manager.database.delete();
-    });
-    await new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open(manager.database.databaseName, Version - 1);
-        open.onupgradeneeded = () => {
-            open.result.createObjectStore('orders', { keyPath: 'value.id' });
-            open.result.createObjectStore('tickets', { keyPath: 'secret' });
-            open.result.createObjectStore('settings');
-            open.result.createObjectStore('ticketPatches', { keyPath: 'secret' }).put(patch.encode({ version: Version - 1 }));
-        };
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-            open.result.close();
-            resolve();
-        };
-    });
-    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
-    vi.spyOn(manager, 'syncAll').mockResolvedValue();
-    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
-    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
-    vi.spyOn(visitor.auth, 'canAccessWebshop').mockReturnValue(true);
-    vi.spyOn(visitor.auth, 'canAccessWebshopTickets').mockReturnValue(true);
-    vi.spyOn(second, 'syncAll').mockResolvedValue();
-    vi.spyOn(second, 'loadWebshopIfNeeded').mockResolvedValue(manager.webshop!);
-    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
-    const first = render(TicketScannerSetupView, { props: { webshopManager: second }, global: { ...global, provide: { $context: visitor } } });
-    await expect.poll(() => confirm.mock.calls.length).toBe(1);
-    expect((await second.tickets.get(ticket.secret))?.scannedAt).toBeNull();
-    await first.unmount();
-    render(TicketScannerSetupView, { props: { webshopManager: manager }, global });
-    await expect.poll(() => confirm.mock.calls.length).toBe(2);
-    await expect.poll(async () => (await manager.tickets.get(ticket.secret))?.scannedAt).toEqual(patch.scannedAt);
-    expect((await second.tickets.get(ticket.secret))?.scannedAt).toBeNull();
-    expect(await manager.database.getItemFromStore({ storeName: 'ticketPatches', id: ticket.secret })).toBeUndefined();
-    expect(manager.tickets.trySavePatches).toHaveBeenCalledOnce();
-});
-
 test.each(['background check', 'payment refresh'])('hides an open order without tickets after access loss during a %s', async (step) => {
     const { manager, preview, global, context, toasts } = setup(UserWithMembers.create({ email: 'orders@example.com' }));
     preview.meta.ticketType = WebshopTicketType.None;
@@ -657,74 +606,6 @@ test.each(['open window', 'single PDF', 'all PDFs', 'before saving'])('protects 
     expect(downloadPdf).not.toHaveBeenCalled();
 });
 
-test('an offline scanner warns about an unclaimed legacy scan instead of admitting the ticket', async () => {
-    const { manager, toasts, listen } = setupNativeScanner(true);
-    const ticket = TicketPrivate.create({ secret: 'legacy', orderId: '1', index: 1, total: 1 });
-    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
-    await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({ id: ticket.orderId, number: 1, webshopId: manager.preview.id })]);
-    const patch = TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt: new Date() });
-    const db = await manager.database.get();
-    const transaction = db.transaction('ticketPatches', 'readwrite');
-    transaction.objectStore('ticketPatches').put(patch.encode({ version: Version - 1 }));
-    await new Promise<void>((resolve, reject) => {
-        transaction.oncomplete = () => resolve();
-        transaction.onabort = () => reject(transaction.error);
-    });
-    const warning = vi.spyOn(AppManager.shared, 'hapticWarning').mockImplementation(() => {});
-    const success = vi.spyOn(AppManager.shared, 'hapticSuccess').mockImplementation(() => {});
-    onTestFinished(() => {
-        warning.mockRestore();
-        success.mockRestore();
-    });
-    await expect.poll(() => listen.mock.calls.length).toBe(1);
-    expect(manager.syncAll).toHaveBeenCalled();
-    listen.mock.calls[0][1]({ value: 'https://example.com/tickets/legacy' });
-    await expect.poll(() => warning.mock.calls.length + success.mock.calls.length).toBe(1);
-    expect(success).not.toHaveBeenCalled();
-    expect(toasts.at(-1)?.message).toContain('ticketwijziging');
-    expect(await manager.database.getItemFromStore({ storeName: 'ticketPatches', id: ticket.secret })).toEqual(patch.encode({ version: Version - 1 }));
-    expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
-});
-
-test.each([true, false])('an offline scanner checks for an unsent scan on another account (same ticket: %s)', async (sameTicket) => {
-    const { context, manager, listen, toasts } = setupNativeScanner(true);
-    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
-    const previous = new SessionContext(context.organization, context.platform);
-    previous.user = UserWithMembers.create({ email: 'previous@example.com' });
-    vi.spyOn(previous.auth, 'canAccessWebshop').mockReturnValue(true);
-    vi.spyOn(previous.auth, 'canAccessWebshopTickets').mockReturnValue(true);
-    const owner = new WebshopManager(previous, manager.preview);
-    vi.spyOn(owner.tickets, 'trySavePatches').mockResolvedValue();
-    const warning = vi.spyOn(AppManager.shared, 'hapticWarning').mockImplementation(() => {});
-    const success = vi.spyOn(AppManager.shared, 'hapticSuccess').mockImplementation(() => {});
-    onTestFinished(() => {
-        warning.mockRestore();
-        success.mockRestore();
-        owner.closeDatabase();
-    });
-    const ticket = TicketPrivate.create({ secret: 'shared', orderId: '1', index: 1, total: 1 });
-    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
-    await new OrdersStore({ database: manager.database }).putAll([PrivateOrder.create({ id: ticket.orderId, number: 1, webshopId: manager.preview.id })]);
-    const scannedAt = new Date();
-    const other = TicketPrivate.create({ secret: 'another', orderId: '2', index: 1, total: 1 });
-    await owner.tickets.putPatch(TicketPrivate.patch({ secret: other.secret, id: other.id, scannedAt }));
-    if (sameTicket) {
-        await owner.tickets.putPatch(TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt, scannedBy: 'Previous scanner' }));
-    }
-    await expect.poll(() => listen.mock.calls.length).toBe(1);
-    listen.mock.calls[0][1]({ value: 'https://example.com/tickets/shared' });
-    await expect.poll(() => warning.mock.calls.length + success.mock.calls.length).toBe(1);
-    if (!sameTicket) {
-        expect(success).toHaveBeenCalledOnce();
-        return;
-    }
-    expect(success).not.toHaveBeenCalled();
-    expect(toasts.at(-1)?.message).not.toContain('Previous scanner');
-    expect((await manager.tickets.get(ticket.secret))?.scannedAt).toBeNull();
-    expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
-    expect((await owner.tickets.get(ticket.secret))?.scannedAt).toEqual(scannedAt);
-});
-
 test('the order detail loads local and downloaded tickets while the webshop is loading', async () => {
     const { manager, preview, global } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
     const shop = manager.webshop!;
@@ -748,38 +629,6 @@ test('the order detail loads local and downloaded tickets while the webshop is l
     await expect.poll(() => order.tickets.map(t => t.secret)).toEqual([ticket.secret]);
     expect(manager.tickets.getForOrder).toHaveBeenCalledOnce();
     await expect.poll(() => download.mock.calls.length).toBe(1);
-});
-
-test('the manual ticket detail does not admit a ticket pending on another account', async () => {
-    const { manager, preview, context, global, toasts } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
-    const previous = new SessionContext(context.organization, context.platform);
-    previous.user = UserWithMembers.create({ email: 'previous@example.com' });
-    vi.spyOn(previous.auth, 'canAccessWebshop').mockReturnValue(true);
-    vi.spyOn(previous.auth, 'canAccessWebshopTickets').mockReturnValue(true);
-    const owner = new WebshopManager(previous, preview);
-    vi.spyOn(owner.tickets, 'trySavePatches').mockResolvedValue();
-    onTestFinished(async () => {
-        owner.closeDatabase();
-        await manager.database.delete();
-    });
-    const pop = vi.fn().mockResolvedValue(undefined);
-    const order = PrivateOrderWithTickets.create({ id: 'a', number: 1, webshopId: preview.id });
-    const ticket = TicketPrivate.create({ orderId: order.id, secret: 'private-ticket', index: 1, total: 1 });
-    await owner.tickets.putPatch(TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt: new Date(), scannedBy: 'Previous scanner' }));
-    const screen = render(ValidTicketView, {
-        props: { webshopManager: manager, order, ticket, openTicketHandler: vi.fn() },
-        global: {
-            ...global,
-            provide: { ...global.provide, $organizationManager: new OrganizationManager(context), reactive_navigation_pop: pop },
-            stubs: { ...global.stubs, STToolbar: true },
-        },
-    });
-    const valid = () => screen.container.querySelector('[data-testid="valid-ticket-view"]');
-    await expect.poll(() => !!valid() || pop.mock.calls.length > 0).toBe(true);
-    expect(valid()).toBeNull();
-    expect(pop).toHaveBeenCalledOnce();
-    expect(toasts.at(-1)?.message).toContain('ander account');
-    expect(toasts.at(-1)?.message).not.toContain('Previous scanner');
 });
 
 test.each(['revoked', 'write failed', 'second window', 'simultaneous clicks', 'double click'])('protects the open ticket scan button (%s)', async (step) => {

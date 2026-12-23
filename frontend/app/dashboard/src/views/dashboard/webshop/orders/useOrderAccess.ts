@@ -12,7 +12,7 @@ export function useOrderPopupAccess(manager: WebshopManager, signal: AbortSignal
     });
 }
 
-export function useOrderAccess(manager: WebshopManager, signal: AbortSignal, closeView: () => void, secret?: string) {
+export function useOrderAccess(manager: WebshopManager, signal: AbortSignal, closeView: () => void) {
     const visible = ref(false);
     let active = true;
 
@@ -38,14 +38,6 @@ export function useOrderAccess(manager: WebshopManager, signal: AbortSignal, clo
         }
         try {
             await manager.assertCachedOrderAccess(signal);
-            if (secret) {
-                const conflict = await manager.tickets.getScanConflict(secret, signal);
-                if (conflict && active && !signal.aborted) {
-                    new Toast(conflict.getHuman(), 'warning yellow').show();
-                    close();
-                    return false;
-                }
-            }
             return active && !signal.aborted;
         } catch (error) {
             if (active && !isSyncCancelled(signal, error)) {

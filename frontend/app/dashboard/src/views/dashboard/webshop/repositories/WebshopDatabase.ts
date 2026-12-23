@@ -1,3 +1,4 @@
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { PrivatePayment } from '@stamhoofd/structures';
@@ -29,6 +30,7 @@ export class WebshopDatabase {
 
     private getPromise: Promise<IDBDatabase> | null = null;
     private cancelOpen?: () => void;
+    private openError: SimpleError | null = null;
     private readonly writes = new Map<IDBDatabase, number>();
     private _database: IDBDatabase | null = null;
     private isDeleting = false;
@@ -73,6 +75,10 @@ export class WebshopDatabase {
             return this._database;
         }
 
+        if (this.openError) {
+            throw this.openError;
+        }
+
         if (this.getPromise) {
             return this.getPromise;
         }
@@ -115,13 +121,19 @@ export class WebshopDatabase {
                     return;
                 }
                 resolved = true;
-                // A failed open does not imply corruption. Unsent scans may still be recoverable.
-                event.preventDefault();
-                reject(new SimpleError({
+                console.error(event);
+
+                // Keep failing until the webshop is opened again. The sync cursors in memory still describe the deleted
+                // data, so a sync into a new database would mark a partial download as complete.
+                this.openError = new SimpleError({
                     code: 'not_supported',
                     message: 'Failed to open the webshop database',
                     human: $t('%PU'),
-                }));
+                });
+
+                // Try to delete this database if something goes wrong
+                this.delete().catch(reportCaughtException('browser.dashboard.webshop_database'));
+                reject(this.openError);
             };
 
             DBOpenRequest.onupgradeneeded = (event: IDBVersionChangeEvent) => {
@@ -162,7 +174,7 @@ export class WebshopDatabase {
         }
     }
 
-    async getItemFromStore({ storeName, id, openTransaction }: { storeName: string; id: IDBValidKey; openTransaction?: IDBTransaction }) {
+    async getItemFromStore({ storeName, id, openTransaction }: { storeName: string; id: string; openTransaction?: IDBTransaction }) {
         const transaction = openTransaction ?? (await this.get()).transaction([storeName], 'readonly');
         return new Promise<any | undefined>((resolve, reject) => {
             // The error of a request also reaches the onerror of its transaction, which an openTransaction's owner handles
@@ -384,11 +396,13 @@ function initWebshopTicketsStore({ oldVersion, database, transaction }: { oldVer
     }
 }
 
-function initWebshopTicketPatchesStore({ oldVersion, database }: { oldVersion: number; database: IDBDatabase; transaction: IDBTransaction | null }) {
+function initWebshopTicketPatchesStore({ oldVersion, database, transaction }: { oldVersion: number; database: IDBDatabase; transaction: IDBTransaction | null }) {
     const storeName: WebshopStoreName = 'ticketPatches';
 
-    // Unlike downloaded tickets, these local scans cannot be restored from the server.
     if (oldVersion < 1) {
         database.createObjectStore(storeName, { keyPath: 'secret' });
+    } else if (transaction) {
+        const storeToClear = transaction.objectStore(storeName);
+        storeToClear.clear();
     }
 }

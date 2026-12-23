@@ -1,6 +1,6 @@
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
-import { OrderStatus, LimitedFilteredRequest, SortItemDirection, TicketPrivate } from '@stamhoofd/structures';
+import { OrderStatus, LimitedFilteredRequest, SortItemDirection, TicketPrivate, Version } from '@stamhoofd/structures';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { reactive } from 'vue';
 import { WebshopManager } from './WebshopManager';
@@ -477,6 +477,28 @@ it.each(['request', 'write'])('does not resend a confirmed scan after closing du
     expect(request).toHaveBeenCalledOnce();
 });
 
+it('stores a pending scan as the plain patch, and sends one stored that way by a tab of an older release', async () => {
+    const { manager, ticket, other, request } = await useTicketOrders();
+    const [scan, olderScan] = [ticket, other].map(({ id, secret }) => TicketPrivate.patch({ id, secret, scannedAt: new Date() }));
+    await manager.tickets.putPatch(scan);
+    const transaction = (await manager.database.get()).transaction(WebshopTicketPatchesStore.storeName, 'readwrite');
+    const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
+    const [keys, records] = [store.getAllKeys(), store.getAll()];
+    store.put(olderScan.encode({ version: Version }));
+    await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(transaction.error);
+    });
+    expect(keys.result).toEqual([ticket.secret]);
+    expect(records.result).toEqual([scan.encode({ version: Version })]);
+
+    vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    request.mockResolvedValue({ data: [ticket.patch(scan), other.patch(olderScan)] });
+    await manager.tickets.trySavePatches();
+    expect(request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: 'PATCH', body: [scan, olderScan] }));
+    expect(await new WebshopTicketPatchesStore({ database: manager.database }).getAll()).toEqual([]);
+});
+
 it.each(['scanner', 'detail'])('reads a scan consistently across a concurrent confirmation in the %s', async (step) => {
     const { manager, ticket, scan } = await useTicketOrders();
     await scan(ticket, 'patched');
@@ -651,26 +673,4 @@ it.each([false, true])('removes a rejected ticket from the cache and open orders
     expect.soft(await manager.tickets.get(other.secret)).toBeUndefined();
     expect(loaded.tickets).toHaveLength(0);
     expect((await manager.tickets.get(ticket.secret))?.scannedAt).toEqual(mixed ? patches[0].scannedAt : null);
-});
-
-it.each(['manual', 'bulk'])('rejects a %s scan atomically when another account has a pending change', async (mode) => {
-    const { manager, preview, ticket, other } = await useTicketOrders();
-    const owner = new WebshopManager({
-        user: { id: 'previous-scanner' },
-        auth: { canAccessWebshop: () => true, canAccessWebshopTickets: () => true },
-    } as unknown as SessionContext, preview);
-    onTestFinished(() => owner.closeDatabase());
-    vi.spyOn(owner.tickets, 'trySavePatches').mockResolvedValue();
-    const scannedAt = new Date();
-    const scan = TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt });
-    await owner.tickets.putPatch(scan);
-    const patched = vi.fn();
-    manager.tickets.patchesEventBus.addListener(manager, 'patched', patched);
-    const otherScan = TicketPrivate.patch({ secret: other.secret, id: other.id, scannedAt });
-    const update = mode === 'manual' ? manager.tickets.putPatch(scan) : manager.tickets.putPatches([otherScan, scan]);
-    await expect(update).rejects.toMatchObject({ code: 'ticket_scan_conflict' });
-    expect(patched).not.toHaveBeenCalled();
-    expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
-    expect(await new WebshopTicketPatchesStore({ database: manager.database }).getAll()).toEqual([]);
-    expect((await owner.tickets.get(ticket.secret))?.scannedAt).toEqual(scannedAt);
 });

@@ -359,32 +359,6 @@ export class WebshopTicketsRepo {
         }, signal, transaction);
     }
 
-    getScanConflict(secret: string, signal: AbortSignal) {
-        return this.patchesStore.getScanConflict(secret, signal);
-    }
-
-    async recoverLegacyScans(signal: AbortSignal, confirm: (count: number) => Promise<boolean>) {
-        signal.throwIfAborted();
-        if (!this.apiClient.canScan(this.database.userId)) {
-            return;
-        }
-        await this.assertAccess(signal);
-        const patches = await this.patchesStore.legacyScans(signal);
-        signal.throwIfAborted();
-        if (!patches.length || !await confirm(patches.length) || !this.apiClient.canScan(this.database.userId)) {
-            return;
-        }
-        signal.throwIfAborted();
-        await this.assertAccess(signal);
-        const claimed = await this.patchesStore.claimLegacyScans(patches, signal);
-        signal.throwIfAborted();
-        if (claimed.length) {
-            await this.patchesEventBus.sendEvent('patched', claimed);
-            signal.throwIfAborted();
-            await this.trySavePatches();
-        }
-    }
-
     async streamAllPatches(callback: (ticket: AutoEncoderPatchType<TicketPrivate>) => void): Promise<void> {
         await this.patchesStore.streamAll(callback);
     }
@@ -519,7 +493,7 @@ export class WebshopTicketsStore {
     async confirmPartialBatch({ db, patches }: ScanConfirmation, revision: number, missing: ReadonlySet<string | null | undefined>) {
         return new Promise<{ accepted: TicketPrivate[]; conflicts: Map<string, string | undefined> }>((resolve, reject) => {
             const transaction = ticketWriteTransaction(db, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName);
-            WebshopTicketPatchesStore.deleteIfUnchanged(transaction, patches, this.database.userId);
+            WebshopTicketPatchesStore.deleteIfUnchanged(transaction, patches);
             const tickets = transaction.objectStore(WebshopTicketsStore.storeName);
             const settings = transaction.objectStore(WebshopSettingsStore.storeName);
             const accepted: TicketPrivate[] = [];
@@ -586,7 +560,7 @@ export class WebshopTicketsStore {
                 ? ticketWriteTransaction(db, WebshopTicketsStore.storeName, WebshopTicketPatchesStore.storeName)
                 : ticketWriteTransaction(db, WebshopTicketsStore.storeName);
             if (confirmation) {
-                WebshopTicketPatchesStore.deleteIfUnchanged(transaction, confirmation.patches, this.database.userId);
+                WebshopTicketPatchesStore.deleteIfUnchanged(transaction, confirmation.patches);
             }
             const store = transaction.objectStore(WebshopTicketsStore.storeName);
             const settings = transaction.objectStore(WebshopSettingsStore.storeName);
@@ -669,13 +643,6 @@ export class WebshopTicketPatchesStore {
         this.database = database;
     }
 
-    // Keep the existing keyPath. Legacy records have a string key and no verifiable
-    // owner, so retain them without replaying them under the next user's session.
-    private get range() {
-        const owner = this.database.userId ?? '';
-        return IDBKeyRange.bound([owner], [owner, []], false, true);
-    }
-
     async applyTo(tickets: TicketPrivate[], openTransaction?: IDBTransaction) {
         if (!tickets.length) {
             return [];
@@ -690,130 +657,22 @@ export class WebshopTicketPatchesStore {
     /**
      * Delete the patches, except the ones that were replaced in the meantime.
      */
-    static deleteIfUnchanged(transaction: IDBTransaction, patches: AutoEncoderPatchType<TicketPrivate>[], userId: string | undefined) {
+    static deleteIfUnchanged(transaction: IDBTransaction, patches: AutoEncoderPatchType<TicketPrivate>[]) {
         const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
         const encode = (patch: AutoEncoderPatchType<TicketPrivate>) => JSON.stringify(patch.encode({ version: Version }));
         const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
         for (const patch of patches) {
-            const key = [userId ?? '', patch.secret!];
-            const request = store.get(key);
+            const request = store.get(patch.secret!);
             request.onsuccess = () => {
                 if (request.result === undefined) {
                     return;
                 }
-                const current = decoder.decode(new ObjectData(request.result.patch, { version: Version }));
+                const current = decoder.decode(new ObjectData(request.result, { version: Version }));
                 if (encode(current) === encode(patch)) {
-                    store.delete(key);
+                    store.delete(patch.secret!);
                 }
             };
         }
-    }
-
-    /** Check keys only. Never read or claim another account's pending scan. */
-    private checkScanKeys(store: IDBObjectStore, secrets: Set<string>, onConflict: (error: SimpleError) => void) {
-        const current = this.database.userId ?? '';
-        const check = (key: IDBValidKey, legacy: boolean) => {
-            const match = store.getKey(key);
-            match.onsuccess = () => {
-                if (match.result !== undefined) {
-                    onConflict(new SimpleError({
-                        code: 'ticket_scan_conflict',
-                        message: 'Ticket has a pending scan outside the current account',
-                        human: legacy
-                            ? $t('Dit ticket heeft een oude ticketwijziging op dit toestel. Herstel de wijziging in de scannerinstellingen voordat je dit ticket controleert.')
-                            : $t('Een ander account op dit toestel heeft dit ticket gewijzigd. Synchroniseer eerst met dat account en controleer het ticket daarna opnieuw.'),
-                    }));
-                }
-            };
-        };
-
-        for (const secret of secrets) {
-            check(secret, true);
-        }
-        const accounts = store.openKeyCursor(IDBKeyRange.lowerBound([]));
-        accounts.onsuccess = () => {
-            const cursor = accounts.result;
-            if (!cursor) {
-                return;
-            }
-            const [owner] = cursor.key as string[];
-            if (owner !== current) {
-                for (const secret of secrets) {
-                    check([owner, secret], false);
-                }
-            }
-            // Keys are [owner, secret]. Skip the remaining string secrets for this owner.
-            cursor.continue([owner, []]);
-        };
-    }
-
-    async getScanConflict(secret: string, signal: AbortSignal): Promise<SimpleError | null> {
-        signal.throwIfAborted();
-        const db = await this.database.get();
-        signal.throwIfAborted();
-        const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
-        const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
-        return new Promise((resolve, reject) => {
-            let conflict: SimpleError | null = null;
-            transaction.onabort = () => reject(transaction.error ?? new Error('Ticket scan check aborted'));
-            transaction.oncomplete = () => resolve(conflict);
-            this.checkScanKeys(store, new Set([secret]), (error) => {
-                conflict ??= error;
-            });
-        });
-    }
-
-    async legacyScans(signal: AbortSignal) {
-        const db = await this.database.get();
-        signal.throwIfAborted();
-        const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
-        const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
-        // Array keys sort after all string keys in IndexedDB.
-        const read = store.getAll(IDBKeyRange.bound('', [], false, true));
-        return new Promise<AutoEncoderPatchType<TicketPrivate>[]>((resolve, reject) => {
-            transaction.onabort = () => reject(transaction.error);
-            read.onsuccess = () => {
-                try {
-                    const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
-                    resolve(new ArrayDecoder(decoder).decode(new ObjectData(read.result, { version: Version })));
-                } catch (error) {
-                    reject(error);
-                }
-            };
-        });
-    }
-
-    async claimLegacyScans(patches: AutoEncoderPatchType<TicketPrivate>[], signal: AbortSignal) {
-        const db = await this.database.get();
-        signal.throwIfAborted();
-        const userId = this.database.userId;
-        if (!userId) {
-            return [];
-        }
-        return new Promise<AutoEncoderPatchType<TicketPrivate>[]>((resolve, reject) => {
-            const transaction = ticketWriteTransaction(db, WebshopTicketPatchesStore.storeName);
-            const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
-            const claimed: AutoEncoderPatchType<TicketPrivate>[] = [];
-            transaction.oncomplete = () => resolve(claimed);
-            transaction.onabort = () => reject(transaction.error);
-            for (const patch of patches) {
-                const secret = patch.secret!;
-                const key = [userId, secret];
-                const current = store.get(key);
-                const legacy = store.get(secret);
-                legacy.onsuccess = () => {
-                    // Another tab may have claimed or changed the record during confirmation.
-                    if (!legacy.result || JSON.stringify(legacy.result) !== JSON.stringify(patch.encode({ version: Version }))) {
-                        return;
-                    }
-                    if (!current.result) {
-                        store.add({ secret: key, patch: legacy.result });
-                        claimed.push(patch);
-                    }
-                    store.delete(secret);
-                };
-            }
-        });
     }
 
     async streamAll(callback: (ticket: AutoEncoderPatchType<TicketPrivate>) => void, signal?: AbortSignal, openTransaction?: IDBTransaction): Promise<void> {
@@ -821,15 +680,15 @@ export class WebshopTicketPatchesStore {
         const transaction = openTransaction ?? (await this.database.get()).transaction(WebshopTicketPatchesStore.storeName, 'readonly');
         const store = transaction.objectStore(WebshopTicketPatchesStore.storeName);
         const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
-        await readTicketCursor(store.openCursor(this.range), (cursor) => {
-            callback(decoder.decode(new ObjectData(cursor.value.patch, { version: Version })));
+        await readTicketCursor(store.openCursor(), (cursor) => {
+            callback(decoder.decode(new ObjectData(cursor.value, { version: Version })));
         }, { shared: !!openTransaction, signal });
     }
 
     async get(secret: string, openTransaction?: IDBTransaction): Promise<AutoEncoderPatchType<TicketPrivate> | undefined> {
-        const rawItem = await this.database.getItemFromStore({ storeName: WebshopTicketPatchesStore.storeName, id: [this.database.userId ?? '', secret], openTransaction });
+        const rawItem = await this.database.getItemFromStore({ storeName: WebshopTicketPatchesStore.storeName, id: secret, openTransaction });
         if (rawItem) {
-            return (TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>).decode(new ObjectData(rawItem.patch, { version: Version }));
+            return (TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>).decode(new ObjectData(rawItem, { version: Version }));
         }
 
         return undefined;
@@ -838,7 +697,7 @@ export class WebshopTicketPatchesStore {
     async getAll(): Promise<AutoEncoderPatchType<TicketPrivate>[]> {
         const db = await this.database.get();
         const transaction = db.transaction(WebshopTicketPatchesStore.storeName, 'readonly');
-        const request = transaction.objectStore(WebshopTicketPatchesStore.storeName).getAll(this.range);
+        const request = transaction.objectStore(WebshopTicketPatchesStore.storeName).getAll();
         await new Promise<void>((resolve, reject) => {
             transaction.oncomplete = () => resolve();
             transaction.onabort = () => reject(transaction.error ?? new Error('Ticket patch read aborted'));
@@ -847,8 +706,7 @@ export class WebshopTicketPatchesStore {
         // Decode outside the IndexedDB callback so a corrupt record rejects the
         // read and releases the cross-tab lock held by the writer.
         const decoder = TicketPrivate.patchType() as Decoder<AutoEncoderPatchType<TicketPrivate>>;
-        const rawPatches = request.result.map(record => record.patch);
-        return new ArrayDecoder(decoder).decode(new ObjectData(rawPatches, { version: Version }));
+        return new ArrayDecoder(decoder).decode(new ObjectData(request.result, { version: Version }));
     }
 
     private async checkScanStatus(transaction: IDBTransaction, patch: AutoEncoderPatchType<TicketPrivate>, expected: Date | null) {
@@ -890,7 +748,6 @@ export class WebshopTicketPatchesStore {
                     transaction.abort();
                 }
             };
-            this.checkScanKeys(ticketPatches, new Set(patches.map(patch => patch.secret!)), abort);
 
             for (const patch of patches) {
                 // Both reads precede the put in this transaction. A mismatch rolls back the batch.
@@ -898,10 +755,7 @@ export class WebshopTicketPatchesStore {
                 if (scannedAt !== undefined) {
                     this.checkScanStatus(transaction, patch, scannedAt).catch(abort);
                 }
-                ticketPatches.put({
-                    secret: [this.database.userId ?? '', patch.secret!],
-                    patch: patch.encode({ version: Version }),
-                });
+                ticketPatches.put(patch.encode({ version: Version }));
             }
         });
     }

@@ -484,17 +484,6 @@ async function setStream(constraints: MediaStreamConstraints, force = false) {
     }
 }
 
-async function hasScanConflict(secret: string, signal: AbortSignal) {
-    const conflict = await props.webshopManager.tickets.getScanConflict(secret, signal);
-    signal.throwIfAborted();
-    if (!conflict) {
-        return false;
-    }
-    new Toast(conflict.getHuman(), 'warning yellow').show();
-    AppManager.shared.hapticWarning();
-    return true;
-}
-
 async function checkTicket(result: string, signal: AbortSignal) {
     if (!result.startsWith('https://')) {
         // Invalid ticket
@@ -527,10 +516,6 @@ async function checkTicket(result: string, signal: AbortSignal) {
     try {
         await manager.assertCachedOrderAccess(signal);
         manager.tickets.assertCanScan();
-        if (await hasScanConflict(secret, signal)) {
-            return;
-        }
-        signal.throwIfAborted();
         const initial = await getTicket(secret, signal);
         signal.throwIfAborted();
         if (initial === 'notDownloaded') {
@@ -548,10 +533,6 @@ async function checkTicket(result: string, signal: AbortSignal) {
             // The order lookup can involve a download. Another tab may have
             // scanned the ticket or a sync may have removed it in the meantime.
             await manager.assertCachedOrderAccess(signal);
-            if (await hasScanConflict(secret, signal)) {
-                return;
-            }
-            signal.throwIfAborted();
             const ticket = await manager.tickets.get(secret);
             signal.throwIfAborted();
             manager.tickets.assertCanScan();
