@@ -1,5 +1,5 @@
 <template>
-    <dialog v-if="variant !== 'bottom-sheet'" ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu', 'fit-content': height === 'content' }" :aria-label="title" :autofocus="fullScreenMenu" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
+    <dialog v-if="variant !== 'bottom-sheet'" ref="dialog" class="st-sheet" :class="{ phone, menu: variant === 'menu', 'fit-content': height === 'content' }" :aria-label="title" @close="syncClose" @cancel.prevent="open = false" @pointerdown.capture="onPointerDown" @click.self="dismiss">
         <template v-if="variant === 'menu'">
             <slot />
             <MenuClose />
@@ -96,6 +96,8 @@ watchPostEffect((cleanup) => {
         sheet?.close();
         return;
     }
+    // Let showModal focus the dialog before it can open the first picker on iOS.
+    sheet.autofocus = fullScreenMenu.value;
     if (!sheet.open) {
         sheet.showModal();
     }
