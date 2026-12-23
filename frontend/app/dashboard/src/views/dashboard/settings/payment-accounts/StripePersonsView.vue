@@ -27,15 +27,11 @@
         </STList>
 
         <template v-if="stakeholders !== 'one-person'">
-            <template v-if="visibleSuggestions.length">
-                <STSeparator v-if="draft.persons.length" />
-                <STTitle :level="2">
-                    {{ $t('Suggesties') }}
-                </STTitle>
+            <STCard v-if="visibleSuggestions.length" :title="$t('Suggesties')" title-position="above">
                 <STList>
                     <STListItem v-for="{ person, isCurrentUser } of visibleSuggestions" :key="person.id" data-testid="stripe-person-suggestion">
                         <STListItemTitle :title="person.name || $t('Jij')" />
-                        <STSecondaryText :label="[isCurrentUser ? $t('Jij') : $t('Beheerder'), person.email].filter(Boolean).join(' · ')" />
+                        <STSecondaryText :label="[isCurrentUser ? $t('Jij') : $t('Beheerder'), person.email].filter(Boolean).join('\n')" />
                         <template #right>
                             <STButton variant="outline" size="small" icon="add" @click="addSuggestion(person, isCurrentUser)">
                                 {{ $t('%SN') }}
@@ -43,7 +39,7 @@
                         </template>
                     </STListItem>
                 </STList>
-            </template>
+            </STCard>
 
             <STButtonBar>
                 <STButton variant="text" icon="add" data-testid="add-person" @click="addPerson">
@@ -79,10 +75,10 @@ import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
 import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
+import STCard from '@stamhoofd/ui/layout/STCard.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STListItem from '@stamhoofd/ui/layout/STListItem.vue';
 import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
-import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, ref } from 'vue';
