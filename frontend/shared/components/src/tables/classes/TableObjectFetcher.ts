@@ -388,7 +388,8 @@ export class TableObjectFetcher<O extends { id: string }> {
         this.collapsed = filter === null ? null : { filter, count: null, fetchingCount: false };
         // The visible count can reach zero while the first page is still loading.
         // Without its version we cannot reuse counts or exclusions across a toggle.
-        if (this.fetchingData && !this.isFirstPageCurrent) {
+        // Restarting also cancels a pending sync refresh that would clear waiting headings.
+        if ((this.fetchingData && !this.isFirstPageCurrent) || this.objectFetcher.isGroupRefreshPending?.(this.loadSignal)) {
             this.reset(true, true);
             return;
         }

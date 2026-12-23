@@ -1023,9 +1023,10 @@ type CandidateRead = {
     result: Promise<OrderCandidates>;
 };
 type IndexReader = ReadonlySet<AbortSignal | undefined> | undefined;
-type IndexRead = {
+type FilterDetails = ReturnType<typeof orderFilterDetails>;
+type IndexRead<Value = IDBValidKey> = {
     readers: IndexReader[];
-    result: Promise<Map<string, IDBValidKey>>;
+    result: Promise<Map<string, Value>>;
 };
 type StoredOrder = { value: { id: string }; syncRevision?: unknown };
 type PaymentWrite = { connection: IDBDatabase | null; signal: AbortSignal };
@@ -1140,7 +1141,7 @@ export class OrdersStore {
      */
     private readonly indexValues = new Map<OrderIndexKey, Map<string, IDBValidKey>>();
     private indexValuesToken: string | null = null;
-    private legacyFilterDetails?: { token: string | undefined; values: Map<string, ReturnType<typeof orderFilterDetails>> };
+    private filterDetails?: IndexRead<FilterDetails> & { token: string };
     private readonly indexReads = new Map<OrderIndexKey, IndexRead>();
 
     // Group headings use different filters. Keep the page's set identity for the cached sort.
@@ -1160,7 +1161,7 @@ export class OrdersStore {
     private clearIndexValues() {
         this.indexValues.clear();
         this.indexValuesToken = null;
-        this.legacyFilterDetails = undefined;
+        this.filterDetails = undefined;
         this.pageCandidates = null;
         this.countCandidates = null;
         this.lastSorted = null;
@@ -1353,13 +1354,39 @@ export class OrdersStore {
         return { token, current: token !== undefined && token === detailsToken };
     }
 
-    private async readFilterDetails(signals: IndexReader, lookupIds: Set<string> | null) {
-        type Details = ReturnType<typeof orderFilterDetails>;
+    private async getFilterDetails(token: string, signals: IndexReader, lookupIds: Set<string> | null) {
+        // Pages and headings use different filters but the same underlying details.
+        const cached = this.filterDetails;
+        if (cached?.token === token) {
+            if (cached.readers.length) {
+                cached.readers.push(signals);
+            }
+            return cached.result;
+        }
+        const readers = [signals];
+        const result = this.readFilterDetails(readers, lookupIds);
+        if (lookupIds) {
+            return result;
+        }
+        this.filterDetails = { token, readers, result };
+        try {
+            return await result;
+        } catch (error) {
+            if (this.filterDetails?.result === result) {
+                this.filterDetails = undefined;
+            }
+            throw error;
+        } finally {
+            readers.length = 0;
+        }
+    }
+
+    private async readFilterDetails(readers: IndexReader[], lookupIds: Set<string> | null) {
         const db = await this.database.get();
         const transaction = db.transaction([OrdersStore.storeName, WebshopSettingsStore.storeName], 'readonly');
         const settings = transaction.objectStore(WebshopSettingsStore.storeName);
         const orders = transaction.objectStore(OrdersStore.storeName);
-        const byId = new Map<string, Details>();
+        const byId = new Map<string, FilterDetails>();
         const missing: string[] = [];
         const { token, current } = await this.filterDetailsVersion(settings);
         if (!current) {
@@ -1369,7 +1396,7 @@ export class OrdersStore {
             }
         } else if (lookupIds && lookupIds.size <= maxIdsToSortWithoutIndexValues) {
             await Promise.all([...lookupIds].map(async (id) => {
-                const details = await requestResult<Details | undefined>(settings.get([WebshopSettingsKeys.OrderFilterDetails, id]));
+                const details = await requestResult<FilterDetails | undefined>(settings.get([WebshopSettingsKeys.OrderFilterDetails, id]));
                 if (details) {
                     byId.set(id, details);
                 } else {
@@ -1378,7 +1405,7 @@ export class OrdersStore {
             }));
         } else {
             const [details, ids] = await Promise.all([
-                requestResult<Details[]>(settings.getAll(detailRange())),
+                requestResult<FilterDetails[]>(settings.getAll(detailRange())),
                 lookupIds ?? requestResult<string[]>(orders.getAllKeys()),
             ]);
             for (const detail of details) {
@@ -1390,27 +1417,45 @@ export class OrdersStore {
                 }
             }
         }
-        // Older caches predate the nested filter index. Reuse recovered fields only until the next order write.
-        if (missing.length && isActiveReader(signals)) {
-            if (!token || this.legacyFilterDetails?.token !== token) {
-                this.legacyFilterDetails = { token, values: new Map() };
+        if (missing.length) {
+            if (!readers.some(isActiveReader)) {
+                throw new DOMException('Order detail read cancelled', 'AbortError');
             }
-            const recovered = this.legacyFilterDetails.values;
             await Promise.all(missing.map(async (id) => {
-                const cached = recovered.get(id);
-                if (cached) {
-                    byId.set(id, cached);
-                    return;
-                }
                 const stored = await this.readOrder(id, transaction);
                 if (stored) {
-                    const details = orderFilterDetails(stored.order);
-                    recovered.set(id, details);
-                    byId.set(id, details);
+                    byId.set(id, orderFilterDetails(stored.order));
                 }
             }));
+            if (token) {
+                await this.storeRecoveredDetails(db, token, missing, byId).catch(reportCaughtException('browser.dashboard.webshop_orders_repo'));
+            }
         }
         return byId;
+    }
+
+    private async storeRecoveredDetails(db: IDBDatabase, token: string, missing: string[], byId: Map<string, FilterDetails>) {
+        // A write in another tab may have replaced or deleted the orders since the read.
+        const transaction = db.transaction(WebshopSettingsStore.storeName, 'readwrite');
+        const settings = transaction.objectStore(WebshopSettingsStore.storeName);
+        const version = await this.filterDetailsVersion(settings);
+        if (version.token !== token) {
+            return;
+        }
+        if (!version.current) {
+            settings.delete(detailRange());
+            settings.put(token, WebshopSettingsKeys.OrderFilterDetailsToken);
+        }
+        for (const id of missing) {
+            const details = byId.get(id);
+            if (details) {
+                settings.put(details, [WebshopSettingsKeys.OrderFilterDetails, id]);
+            }
+        }
+        await new Promise<void>((resolve, reject) => {
+            transaction.oncomplete = () => resolve();
+            transaction.onabort = () => reject(transaction.error);
+        });
     }
 
     async compileStoredFilter(filter: StamhoofdFilter, { allowGroupFilters, signals, token, lookupIds = null, withTickets = false }: {
@@ -1426,12 +1471,12 @@ export class OrdersStore {
         }
         const test = compileToInMemoryFilter(filter, orderIndexesInMemoryFilterCompilers);
         const indexKeys = [...keys].filter(key => key !== 'id' && key !== 'details' && key !== 'tickets');
-        if (!token && indexKeys.length) {
+        if (!token && (indexKeys.length || keys.has('details'))) {
             token = await this.getChangeToken();
         }
         const [keyValues, details] = await Promise.all([
             indexKeys.length ? this.getIndexValuesForIds(indexKeys, allowGroupFilters ? null : lookupIds, token!, signals) : [],
-            keys.has('details') ? this.readFilterDetails(signals, lookupIds) : undefined,
+            keys.has('details') ? this.getFilterDetails(token!, signals, lookupIds) : undefined,
         ]);
         const indexes: Record<string, unknown> = {};
         const ticketOrder = withTickets ? PrivateOrderWithTickets.create({}) : undefined;

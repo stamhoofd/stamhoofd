@@ -13,7 +13,7 @@ import type { SelectableWorkbook } from '@stamhoofd/frontend-excel-export/Select
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { Address, CartItem, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, ProductType, SortItemDirection, TicketPrivate, UserWithMembers, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, CartItem, CountFilteredRequest, DiscountCode, LimitedFilteredRequest, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, ProductType, SortItemDirection, TicketPrivate, UserWithMembers, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
 import { MailchimpSettings } from '@stamhoofd/structures/mailchimp/MailchimpSettings.js';
 import type { MockInstance } from 'vitest';
 import { expect, it, onTestFinished, vi } from 'vitest';
@@ -4647,4 +4647,103 @@ it('stops a grouped bulk read when the webshop closes during sorting', async () 
     await expect(read).rejects.toMatchObject({ name: 'AbortError' });
     expect(stream).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
+});
+
+it.each(['retain', 'reload', 'collapse'])('releases pending ticket headings after a slow search (%s)', async (mode) => {
+    const { table, counts, sync, ticket, scan, fetcher, setTicketFilter } = await useTicketTable(true, OrderStatus.Prepared);
+    setTicketFilter('none');
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.length).toBe(2);
+
+    const started = pause();
+    const download = pause();
+    sync.mockImplementationOnce(async () => {
+        started.resume();
+        await download.pending;
+    });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5_001);
+    onTestFinished(() => now.mockRestore());
+    await fetcher.fetchCount(new CountFilteredRequest({ filter: table.filter }));
+    await started.pending;
+    try {
+        table.setSearchQuery('Anne');
+        await scan(ticket);
+        table.delayFetchUntil = null;
+        await table.fetchIfNeeded();
+        await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+        await expect.poll(() => table.totalFilteredCount).toBe(1);
+        await counts.requestGroupCount(OrderStatus.Prepared);
+        expect(counts.groupCounts.get(OrderStatus.Prepared)).toBeNull();
+        if (mode === 'collapse') {
+            table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Prepared } } }, { key: OrderStatus.Prepared, start: 0 });
+        } else if (mode === 'reload') {
+            table.reset(false, false);
+        }
+        await expect.poll(() => table.fetchingData).toBe(false);
+    } finally {
+        download.resume();
+    }
+    await expect.poll(async () => {
+        await counts.requestGroupCount(OrderStatus.Prepared);
+        return counts.groupCounts.get(OrderStatus.Prepared);
+    }).toBe(1);
+    await expect.poll(() => table.totalFilteredCount).toBe(1);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(mode === 'collapse' ? [] : ['2']);
+});
+
+it.each([false, true])('shares detail reads per order version between the page and collapsed time slots (legacy: %s)', async (legacy) => {
+    const { table, orders, order, manager } = await useTicketOrders();
+    const slots = [480, 540, 600].map(startTime => WebshopTimeSlot.create({ date: new Date(), startTime, endTime: startTime + 60 }));
+    const rows = Array.from({ length: 60 }, (_, i) => {
+        const item = order(i + 1);
+        item.data.timeSlot = slots[i % slots.length];
+        if (i % 2 === 0) {
+            item.data.discountCodes = [DiscountCode.create({ code: 'winter' })];
+        }
+        return item;
+    });
+    await orders.putAll(rows);
+    const db = await manager.database.get();
+    const key = WebshopSettingsKeys.OrderFilterDetails;
+    if (legacy) {
+        const settings = db.transaction('settings', 'readwrite').objectStore('settings');
+        settings.delete(IDBKeyRange.bound([key], [key, []]));
+        settings.delete(WebshopSettingsKeys.OrderFilterDetailsToken);
+    }
+    const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
+    const all = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+    const get = vi.spyOn(IDBObjectStore.prototype, 'get');
+    onTestFinished(() => {
+        all.mockRestore();
+        get.mockRestore();
+        decode.mockRestore();
+    });
+    table.baseFilter = { discountCodes: { code: { $in: ['winter'] } } };
+    const groups = slots.map(slot => ({ timeSlotTime: { $eq: slot.timeIndex } }));
+    table.setCollapsedFilter({ $and: groups.map(group => ({ $not: group })) });
+    table.currentEndIndex = 9;
+    for (const phase of ['initial', 'same filter', 'after write']) {
+        if (phase === 'after write') {
+            rows[1].data.discountCodes = [DiscountCode.create({ code: 'winter' })];
+            await orders.putAll([rows[1]]);
+        }
+        decode.mockClear();
+        all.mockClear();
+        get.mockClear();
+        table.reset(true, true);
+        const matches = await Promise.all(groups.map(group => table.fetchGroupCount(group, new AbortController().signal)));
+        expect(matches).toEqual([10, phase === 'after write' ? 11 : 10, 10]);
+        await expect.poll(() => table.totalFilteredCount).toBe(phase === 'after write' ? 31 : 30);
+        await expect.poll(() => table.visibleCount).toBe(0);
+        expect(table.objects).toEqual([]);
+        const details = all.mock.calls.reduce((sum, [range], i) => {
+            if (range instanceof IDBKeyRange && range.lower?.[0] === key) {
+                return sum + all.mock.results[i].value.result.length;
+            }
+            return sum;
+        }, 0) + get.mock.calls.filter(([value]) => Array.isArray(value) && value[0] === key).length;
+        const recover = legacy && phase === 'initial';
+        expect(details, phase).toBe(recover || phase === 'same filter' ? 0 : rows.length);
+        expect(decode, phase).toHaveBeenCalledTimes(recover ? rows.length : 0);
+    }
 });
