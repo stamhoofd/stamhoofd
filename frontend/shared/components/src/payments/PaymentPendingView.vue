@@ -7,7 +7,7 @@
             <p>{{ $t("%kO") }}</p>
         </main>
 
-        <main v-else-if="!payment || PaymentStatus.Failed">
+        <main v-else-if="!payment || payment.status !== PaymentStatus.Failed">
             <p class="style-title-prefix flex">
                 <span>{{ $t('%1RU') }}</span>
                 <ProgressRing :radius="7" :stroke="2" :loading="true" />
@@ -45,6 +45,7 @@ import { reportCaughtException } from '#errors/reportCaughtException';
 import LoadingButton from '#navigation/LoadingButton.vue';
 import STNavigationBar from '#navigation/STNavigationBar.vue';
 import STToolbar from '#navigation/STToolbar.vue';
+import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import type { NavigationActions } from '#types/NavigationActions.ts';
 import { useNavigationActions } from '#types/NavigationActions.ts';
 import type { Decoder } from '@stamhoofd/common-encoding';
@@ -80,13 +81,25 @@ onMounted(() => {
     timeout = setTimeout(() => poll(), 200);
 });
 
-function retry() {
-    if (confirm($t('%12i'))) {
-        if (navigationController.value!.components.length > 1) {
-            navigationActions.pop()?.catch(reportCaughtException('browser.navigation.pop'));
-        } else {
-            props.finishedHandler({ ...navigationActions, popup }, payment.value);
-        }
+async function retry() {
+    const confirmed = await CenteredMessage.confirm({
+        title: $t('Opnieuw proberen?'),
+        description: $t('%12i'),
+        confirmText: $t('%1Et'),
+        cancelText: $t('Blijven wachten'),
+        destructive: false,
+    });
+
+    // The payment can finish while the dialog is open
+    if (!confirmed || didFinish) {
+        return;
+    }
+    didFinish = true;
+
+    if (navigationController.value!.components.length > 1) {
+        navigationActions.pop()?.catch(reportCaughtException('browser.navigation.pop'));
+    } else {
+        props.finishedHandler({ ...navigationActions, popup }, payment.value);
     }
 }
 
