@@ -108,6 +108,7 @@ import { Formatter } from '@stamhoofd/utility';
 
 import { computed } from 'vue';
 import { DocumentActionBuilder } from './DocumentActionBuilder';
+import { getBelcotaxWarnings } from './getBelcotaxWarnings';
 import { getBelcotaxKey, hasDocumentNumbers } from './hasDocumentNumbers';
 
 const props = withDefaults(defineProps<{
@@ -143,6 +144,7 @@ const warnings = computed(() => {
     for (const answer of usedAnswers.value) {
         warnings.push(...answer.getWarnings());
     }
+    warnings.push(...getBelcotaxWarnings(props.template, props.document));
 
     return warnings;
 });
