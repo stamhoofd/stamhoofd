@@ -2,7 +2,7 @@ import '@stamhoofd/scss/base/text-styles-output.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test } from 'vitest';
-import { page } from 'vitest/browser';
+import { cdp, page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import { paymentLogo, welpen } from '../../tests/sampleImages.ts';
@@ -62,6 +62,58 @@ test.each([
 
     expect(icon.getBoundingClientRect().width).toBe(pixels);
     expect(getComputedStyle(icon, '::before').fontSize).toBe(pixels + 'px');
+});
+
+test.each([
+    ['small', 14, '3px'],
+    ['medium', 24, '6px'],
+    ['large', 36, '9px'],
+] as const)('with largerOnTouch, size %s is %i px on touch screens', async (size, pixels, radius) => {
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        const { container } = render(STThumbnail, { props: { src: welpen, size, largerOnTouch: true } });
+        const thumbnail = container.querySelector('.st-thumbnail')!;
+
+        expect(thumbnail.getBoundingClientRect().width).toBe(pixels);
+        expect(thumbnail.getBoundingClientRect().height).toBe(pixels);
+        expect(getComputedStyle(thumbnail).borderRadius).toBe(radius);
+    } finally {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
+});
+
+test('stays 20 px on touch screens without largerOnTouch, and with it on other screens', async () => {
+    const width = (largerOnTouch: boolean) => render(STThumbnail, { props: { src: welpen, largerOnTouch } }).container.querySelector('.st-thumbnail')!.getBoundingClientRect().width;
+
+    expect(width(true)).toBe(20);
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        expect(width(false)).toBe(20);
+    } finally {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
+});
+
+test.each([
+    ['W', '10px', '12px'],
+    ['JG', '8px', '10px'],
+])('with largerOnTouch, the initials %s grow from %s to %s on touch screens', async (initials, normal, touch) => {
+    const { container } = render(STThumbnail, { props: { initials, largerOnTouch: true } });
+    const fontSize = () => getComputedStyle(container.querySelector('.initials')!).fontSize;
+
+    expect(fontSize()).toBe(normal);
+    await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    try {
+        expect(fontSize()).toBe(touch);
+    } finally {
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    }
+});
+
+test('a medium icon uses the bold glyph of an icon that has one, like a small STIcon', () => {
+    const { container } = render(STThumbnail, { props: { icon: 'clock' } });
+
+    expect(getComputedStyle(container.querySelector('.fallback-icon')!, '::before').content).toBe(legacyGlyph('tiny clock'));
 });
 
 test('falls back to the icon when the image fails to load, and tries a new image again', async () => {

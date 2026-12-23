@@ -96,7 +96,7 @@ const ChoiceList = defineComponent({
                 @click="toggle(option.id)"
             >
                 <template #left>
-                    <STThumbnail :src="option.image" />
+                    <STThumbnail :src="option.image" larger-on-touch />
                 </template>
             </STMenuItem>
         </STMenu>`,
@@ -182,7 +182,7 @@ const meta = {
                     '    </template>',
                     '    <STMenuItem v-for="group of groups" :key="group.id" :label="group.name" check="checkbox" :checked="isChecked(group)" :count="group.count" @click="toggle(group)">',
                     '        <template #left>',
-                    '            <STThumbnail :src="group.squarePhotoUrl" />',
+                    '            <STThumbnail :src="group.squarePhotoUrl" larger-on-touch />',
                     '        </template>',
                     '    </STMenuItem>',
                     '</STMenu>',
@@ -232,7 +232,7 @@ export const ChoicesWithoutBack: Story = {
                 </template>
                 <STMenuItem v-for="group of groups" :key="group.id" :label="group.name" check="checkbox" :checked="checked.has(group.id)" :count="group.count" @click="checked.has(group.id) ? checked.delete(group.id) : checked.add(group.id)">
                     <template #left>
-                        <STThumbnail :src="group.image" />
+                        <STThumbnail :src="group.image" larger-on-touch />
                     </template>
                 </STMenuItem>
             </STMenu>`,
@@ -301,7 +301,7 @@ export const ChoicesLoading: Story = {
                 </template>
                 <STMenuItem v-for="group of groups" :key="group.id" :label="group.name" check="checkbox" :count="group.count">
                     <template #left>
-                        <STThumbnail :src="group.image" />
+                        <STThumbnail :src="group.image" larger-on-touch />
                     </template>
                 </STMenuItem>
             </STMenu>`,
@@ -393,7 +393,7 @@ export const PhoneChoices: Story = {
                 </template>
                 <STMenuItem v-for="group of groups" :key="group.id" :label="group.name" check="checkbox" :checked="checked.has(group.id)" :count="group.count" @click="checked.has(group.id) ? checked.delete(group.id) : checked.add(group.id)">
                     <template #left>
-                        <STThumbnail :src="group.image" />
+                        <STThumbnail :src="group.image" larger-on-touch />
                     </template>
                 </STMenuItem>
             </STMenu>`,
