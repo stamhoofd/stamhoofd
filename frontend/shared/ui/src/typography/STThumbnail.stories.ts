@@ -29,7 +29,7 @@ const meta = {
                     '',
                     'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel.',
                     '',
-                    '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `variant="white"` geeft een wit vierkant met een lichte schaduw.',
+                    '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `variant="white"` geeft een wit vierkant met een lichte schaduw. `radius="fixed"` houdt de hoeken op 9 px, ook als het vierkant kleiner is, zoals bij de bestaande foto\'s en logo\'s.',
                     '',
                     '`color` geeft het vierkant de tint van een resource (een hexkleur). De kleur afleiden uit een groep, vereniging of lid gebeurt in `@stamhoofd/components`. `variant` kiest een vaste kleur, zoals `gray` of `error` voor een icoon. Initialen en de badge zijn decoratief: de naam en de status staan in de tekst ernaast.',
                     '',
@@ -236,6 +236,13 @@ export const LegacyComparison: Story = {
                 <figure class="organization-avatar"><div class="logo"><img :src="leiding"></div></figure>
                 <STThumbnail :src="leiding" size="large" />
                 <span class="note">Liggende logo's: cover in plaats van contain; donker logo kiest de wrapper. Onder 400 px breed een hoekstraal zoals GroupAvatar</span>
+
+                <span>Foto in IconContainer, 28 px</span>
+                <figure class="style-image-with-icon" style="--block-width: 28px">
+                    <div class="image-component" style="overflow: hidden"><img :src="leiding" style="display: block; width: 100%"></div>
+                </figure>
+                <STThumbnail :src="leiding" radius="fixed" size="large" style="--block-width: 28px" />
+                <span class="note">-</span>
 
                 <span>MemberIcon</span>
                 <figure class="style-image-with-icon st-color-directive" :style="memberHue">

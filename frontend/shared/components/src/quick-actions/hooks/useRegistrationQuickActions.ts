@@ -24,13 +24,14 @@ import type { QuickAction, QuickActions } from '../classes/QuickActions';
 
 import { ComponentWithProperties, NavigationController, useNavigate, useShow } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import calendarSvg from '@stamhoofd/assets/images/illustrations/calendar.svg';
 import cartSvg from '@stamhoofd/assets/images/illustrations/cart.svg';
 import emailWarningSvg from '@stamhoofd/assets/images/illustrations/email-warning.svg';
 import missingDataSvg from '@stamhoofd/assets/images/illustrations/missing-data.svg';
 import outstandingAmountSvg from '@stamhoofd/assets/images/illustrations/outstanding-amount.svg';
 import privacyPolicySvg from '@stamhoofd/assets/images/illustrations/privacy-policy.svg';
 
-import EventIcon from '../../events/components/EventIcon.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { useOrganization } from '../../hooks/useOrganization.js';
 import { usePlatform } from '../../hooks/usePlatform.js';
 import { getGroupIconImage } from '../../thumbnails/groupSquarePhoto.js';
@@ -327,9 +328,11 @@ export function useRegistrationQuickActions(): QuickActions {
                     }
 
                     suggestionCount += 1;
+                    const coverPhoto = event.meta.coverPhoto;
                     arr.push({
-                        leftComponent: EventIcon,
-                        leftProps: { event },
+                        ...(coverPhoto
+                            ? { leftComponent: STThumbnail, leftProps: { src: coverPhoto.getPathForSize(36, 36), icon: 'calendar', radius: 'fixed', size: 'large' } }
+                            : { illustration: calendarSvg }),
                         prefix: $t('%1SL'),
                         title: event.webshopId ? event.name : $t('%1Mp', { event: event.name }),
                         description: Formatter.capitalizeFirstLetter(Formatter.dateRange(event.startDate, event.endDate)),
