@@ -114,6 +114,28 @@ export class CompanyLegalFormHelper {
     }
 
     /**
+     * Null when we don't know who is behind it, such as for a public body.
+     */
+    static getStakeholders(
+        form: CompanyLegalForm,
+    ): 'one-person' | 'directors' | 'directors-and-owners' | null {
+        switch (form) {
+            case CompanyLegalForm.SoleProprietorship:
+                return 'one-person';
+            case CompanyLegalForm.Association:
+            case CompanyLegalForm.Foundation:
+            case CompanyLegalForm.ReligiousOrganization:
+            case CompanyLegalForm.UnincorporatedAssociation:
+                return 'directors';
+            case CompanyLegalForm.PublicBody:
+            case CompanyLegalForm.Other:
+                return null;
+            default:
+                return 'directors-and-owners';
+        }
+    }
+
+    /**
      * Most names contain the legal form, such as 'Ruimtereis VZW' or 'Ruimtereis B.V.'.
      */
     static guessFromName(name: string): CompanyLegalForm | null {

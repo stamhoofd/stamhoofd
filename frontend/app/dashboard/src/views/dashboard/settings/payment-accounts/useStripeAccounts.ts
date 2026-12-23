@@ -175,7 +175,7 @@ export function useStripeAccounts(getReturnUrl: () => string) {
     }
 
     /** Throws when the account could not be created, so the view can show why. */
-    async function create(data: { companyId: string; website: string }) {
+    async function create(body: ConnectStripeBody) {
         isCreating.value = true;
         cancelLoad();
         const tab = openTab();
@@ -183,7 +183,7 @@ export function useStripeAccounts(getReturnUrl: () => string) {
             const response = await context.value.authenticatedServer.request({
                 method: 'POST',
                 path: '/stripe/connect',
-                body: ConnectStripeBody.create(data),
+                body,
                 decoder: StripeAccount as Decoder<StripeAccount>,
                 shouldRetry: false,
                 owner,

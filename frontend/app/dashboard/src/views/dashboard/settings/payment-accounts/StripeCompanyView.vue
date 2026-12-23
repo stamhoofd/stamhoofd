@@ -62,12 +62,14 @@ import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
+import { useUser } from '@stamhoofd/components/hooks/useUser';
 import LegalFormInput from '@stamhoofd/components/inputs/LegalFormInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { useRegisteredCompany } from '@stamhoofd/components/organizations/useRegisteredCompany.ts';
 import { Company, Organization, OrganizationMetaData } from '@stamhoofd/structures';
 import type { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
+import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { Country } from '@stamhoofd/types/Country';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
@@ -75,20 +77,26 @@ import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
 import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
+import { createStripeDraft } from './createStripeDraft';
 
 const props = defineProps<{
     /** Creates the account and opens Stripe. */
-    createHandler: (data: { companyId: string; website: string }) => Promise<void>;
+    createHandler: (body: ConnectStripeBody) => Promise<void>;
     patchOrganizationHandler: (patch: AutoEncoderPatchType<Organization>) => Promise<void>;
 }>();
 
 const title = $t('Voor wie is dit account?');
 const organization = useRequiredOrganization();
+const user = useUser();
 const present = usePresent();
 const show = useShow();
 const errors = useErrors();
 const saving = ref(false);
+
+/** Kept while going back and forth between the steps. Another company or legal form has other directors. */
+let draft: ConnectStripeBody | null = null;
+let draftLegalForm: CompanyLegalForm | null = null;
 
 const companies = computed(() => organization.value.meta.companies);
 const selectedId = ref<string | undefined>(companies.value[0]?.id);
@@ -201,18 +209,54 @@ async function goNext() {
         if (needsLegalForm(company)) {
             await patchCompanies(meta => meta.companies.addPatch(Company.patch({ id: company.id, legalForm: legalForm.value })));
         }
-        await show({
-            components: [
-                AsyncComponent(() => import('./StripeWebsiteView.vue'), {
-                    createHandler: (website: string) => props.createHandler({ companyId: company.id, website }),
-                }),
-            ],
-        });
+        await showWebsite();
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
     } finally {
         saving.value = false;
     }
+}
+
+async function showWebsite() {
+    // Read again: the legal form can just have been saved
+    const company = selected.value;
+    if (!company) {
+        return;
+    }
+    const legalForm = company.resolvedLegalForm;
+
+    if (!draft || draft.companyId !== company.id || draftLegalForm !== legalForm) {
+        draft = reactive(createStripeDraft({
+            organization: organization.value,
+            company,
+            user: user.value,
+            website: draft?.website ?? '',
+        })) as ConnectStripeBody;
+        draftLegalForm = legalForm;
+    }
+    const currentDraft = draft;
+    const stakeholders = legalForm && CompanyLegalFormHelper.getStakeholders(legalForm);
+
+    const showBankAccount = () => show({
+        components: [
+            AsyncComponent(() => import('./StripeBankAccountView.vue'), { draft: currentDraft, company, createHandler: props.createHandler }),
+        ],
+    });
+    const showPersons = () => show({
+        components: [
+            AsyncComponent(() => import('./StripePersonsView.vue'), { draft: currentDraft, stakeholders, nextHandler: showBankAccount }),
+        ],
+    });
+    const showActivity = () => show({
+        components: [
+            AsyncComponent(() => import('./StripeActivityView.vue'), { draft: currentDraft, nextHandler: stakeholders ? showPersons : showBankAccount }),
+        ],
+    });
+    await show({
+        components: [
+            AsyncComponent(() => import('./StripeWebsiteView.vue'), { draft: currentDraft, nextHandler: showActivity }),
+        ],
+    });
 }
 
 defineExpose({
