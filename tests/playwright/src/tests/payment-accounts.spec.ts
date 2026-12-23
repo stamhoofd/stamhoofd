@@ -509,6 +509,7 @@ test.describe('Payment accounts', () => {
         });
 
         test('A sole proprietor only fills in their own data', async ({ page }) => {
+            organization.meta.registrationPaymentConfiguration.transferSettings.iban = 'BE56 5871 2795 2688';
             await startWithCompany(page, CompanyLegalForm.SoleProprietorship);
             await goNext(page, 'Wie ben je?');
             await expect(page.getByTestId('add-person')).toHaveCount(0);
@@ -517,6 +518,16 @@ test.describe('Payment accounts', () => {
             await page.getByTestId('phone-input').fill('0470 12 34 56');
             await page.getByRole('button', { name: 'Opslaan' }).click();
             await goNext(page, 'Waar wil je het geld ontvangen?');
+
+            await test.step('another bank account than the suggested one is kept while going back', async () => {
+                const other = page.getByTestId('stripe-bank-account').filter({ hasText: 'Andere rekening' }).getByRole('radio');
+                await expect(page.getByTestId('stripe-bank-account').first().getByRole('radio')).toBeChecked();
+                await other.click();
+                await page.getByTestId('steps-compact').click();
+                await page.getByTestId('steps-menu').getByRole('button', { name: 'Bestuur' }).click();
+                await goNext(page, 'Waar wil je het geld ontvangen?');
+                await expect(other).toBeChecked();
+            });
 
             await test.step('the account holder is kept while going back', async () => {
                 await page.getByTestId('bank-account-holder').fill('Alex Demo');

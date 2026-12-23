@@ -62,7 +62,7 @@ export async function loadStripeDraft(organizationId: string, userId: string): P
     return draft?.organizationId === organizationId && draft.userId === userId ? draft : null;
 }
 
-/** When the dashboard opens, because somebody can never open the steps again. */
+/** Runs when the dashboard opens, for somebody who doesn't open the steps again. */
 export async function removeExpiredStripeDraft() {
     await readStripeDraft();
 }

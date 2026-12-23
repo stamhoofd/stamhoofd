@@ -460,11 +460,7 @@ export class StripeSettlementSync {
             this.fetchedCharges.set(fee.charge, charge);
             return charge;
         } catch (error) {
-            if (
-                error instanceof Stripe.errors.StripePermissionError ||
-                (error instanceof Stripe.errors.StripeInvalidRequestError &&
-                    error.code === 'resource_missing')
-            ) {
+            if (isInaccessible(error)) {
                 return null;
             }
             throw error;
@@ -757,6 +753,15 @@ export class StripeSettlementSync {
     ) {
         const occurredAt = new Date(transaction.created * 1000);
 
+        if (
+            this.#isStandardAccount &&
+            /^(?:application_fee|transfer)(?:_|$)/.test(transaction.type as string)
+        ) {
+            // The organization has its own platform at Stripe
+            await this.#storeBalanceMovement(transaction, settlement);
+            return;
+        }
+
         switch (transaction.type as string) {
             case 'charge':
             case 'payment': {
@@ -1043,7 +1048,6 @@ export class StripeSettlementSync {
 
     /**
      * Whether we charged the application fee, and not another platform that the organization connected to its account.
-     * The fee walk already stored ours.
      */
     async #isOwnApplicationFee(transaction: Stripe.BalanceTransaction): Promise<boolean> {
         const source = transaction.source;
@@ -1054,8 +1058,17 @@ export class StripeSettlementSync {
         if (!fee) {
             return false;
         }
-        const externalId = typeof fee === 'string' ? fee : fee.id;
-        return !!(await ApplicationFee.select().where('externalId', externalId).first(false));
+        try {
+            await this.stripePlatform.applicationFees.retrieve(
+                typeof fee === 'string' ? fee : fee.id,
+            );
+            return true;
+        } catch (error) {
+            if (isInaccessible(error)) {
+                return false;
+            }
+            throw error;
+        }
     }
 
     /**
@@ -1299,6 +1312,9 @@ export class StripeSettlementSync {
         }
 
         if (!source.charge) {
+            if (this.#isStandardAccount) {
+                return null;
+            }
             throw new SimpleError({
                 code: 'missing_refund_charge',
                 message:
@@ -1487,6 +1503,15 @@ export class StripeSettlementSync {
             throw e;
         }
     }
+}
+
+/** Something at Stripe that doesn't exist, or that isn't ours (anymore). */
+function isInaccessible(error: unknown) {
+    return (
+        error instanceof Stripe.errors.StripePermissionError ||
+        (error instanceof Stripe.errors.StripeInvalidRequestError &&
+            error.code === 'resource_missing')
+    );
 }
 
 function getSettlementStatus(status: string): SettlementStatus {

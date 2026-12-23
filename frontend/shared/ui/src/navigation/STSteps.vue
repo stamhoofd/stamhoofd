@@ -172,9 +172,10 @@ watch(open, (isOpen) => {
     }
 });
 
-// The toggle event of the menu doesn't reach us anymore when it is removed while it is open
+// The events of the menu and its button don't reach us anymore when they are removed
 watch(compact, () => {
     open.value = false;
+    isHovered = false;
 });
 
 onBeforeUnmount(() => {

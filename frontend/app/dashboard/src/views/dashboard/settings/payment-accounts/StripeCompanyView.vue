@@ -343,6 +343,8 @@ async function goNext() {
 
     saving.value = true;
     try {
+        // Can select another company
+        await loadingDraft;
         if (companies.value.length === 0 && !await saveNewCompany()) {
             return;
         }
@@ -355,7 +357,7 @@ async function goNext() {
             return;
         }
 
-        await Promise.all([waitUntilLoaded(), loadingDraft]);
+        await waitUntilLoaded();
         if (registeredCompany.value === null) {
             return;
         }

@@ -51,6 +51,8 @@ export class StripeMocker {
     sentDisplayNames: string[] = [];
     /** The status that Stripe refuses a new name with, such as 404 for an account that was just created. */
     refuseDisplayName: number | null = null;
+    /** The ids of application fees that another platform charged. */
+    otherApplicationFees = new Set<string>();
     /** The charges of an account that disconnected our platform can't be loaded anymore. */
     disconnectedAccounts = new Set<string>();
     #forceFailure = false;
@@ -81,6 +83,7 @@ export class StripeMocker {
         this.sentDisplayNames = [];
         this.refuseDisplayName = null;
         this.disconnectedAccounts.clear();
+        this.otherApplicationFees.clear();
         this.#forceFailure = false;
     }
 
@@ -254,6 +257,12 @@ export class StripeMocker {
 
         if (resource === 'payment_intents') {
             return this.#getPaymentIntent(id);
+        }
+
+        if (resource === 'application_fees') {
+            return this.otherApplicationFees.has(id)
+                ? [404, { error: { type: 'invalid_request_error', code: 'resource_missing' } }]
+                : [200, { id, object: 'application_fee' }];
         }
 
         if (resource === 'charges') {

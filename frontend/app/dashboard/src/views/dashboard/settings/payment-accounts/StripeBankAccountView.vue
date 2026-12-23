@@ -112,8 +112,9 @@ function getBankAccountForDraft(): StripeBankAccount | null {
     if (selectedIban.value || bankAccount.holderName !== props.company.name) {
         return bankAccount;
     }
-    // Without the name of the company, because that can still change in the first step
-    return bankAccount.iban ? StripeBankAccount.create({ ...bankAccount, holderName: '' }) : null;
+    // Without the name of the company, because that can still change in the first step. An empty account means that
+    // none of the suggestions was right.
+    return bankAccount.iban || props.suggestions.length ? StripeBankAccount.create({ ...bankAccount, holderName: '' }) : null;
 }
 
 const isDevelopment = STAMHOOFD.environment === 'development';
