@@ -221,3 +221,17 @@ test('a searchable dropdown filters its options, and Escape first clears the sea
     await userEvent.keyboard('{Escape}');
     await expect.element(menu).not.toBeInTheDocument();
 });
+
+test('a browser can fill in a dropdown with options', async () => {
+    const { screen, value } = renderDropdown({ label: 'Land', autocomplete: 'country', options: [{ value: 'everyone', label: 'België' }, { value: 'some', label: 'Frankrijk' }] });
+    const select = screen.container.querySelector<HTMLSelectElement>('select[autocomplete="country"]')!;
+    expect(select.value).toBe('everyone');
+    // Browsers skip fields that are not displayed
+    expect(select.checkVisibility({ visibilityProperty: true })).toBe(true);
+
+    select.value = 'some';
+    select.dispatchEvent(new Event('change'));
+    expect(value.value).toBe('some');
+    await expect.element(screen.getByRole('button', { name: 'Land: Frankrijk' })).toBeVisible();
+    expect(screen.getByRole('combobox').query()).toBeNull();
+});

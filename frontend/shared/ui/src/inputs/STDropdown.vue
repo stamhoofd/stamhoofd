@@ -27,6 +27,10 @@
                 <STIcon v-else-if="selected?.icon" :name="selected.icon" :variant="selected.iconVariant" size="small" />
                 <span class="trigger-label" :class="{ placeholder: !selected }">{{ selected?.label ?? placeholder }}</span>
             </button>
+            <!-- A browser can only fill in a select, and skips it when it is not displayed -->
+            <select v-if="autocomplete" v-model="mappedValue" class="autofill" :autocomplete="autocomplete" :disabled="disabled" tabindex="-1" aria-hidden="true">
+                <option v-for="option of options" :key="option.value" :value="option.value">{{ option.label }}</option>
+            </select>
             <!-- In the body, so a click in the menu does not reach a label or list row around the dropdown -->
             <Teleport to="body">
                 <STSheet v-if="open" v-model:open="open" variant="menu" height="content" align="start" :anchor="trigger" :title="label ?? closeLabel" :close-label="closeLabel" @keydown.esc.stop="onEscape">
@@ -94,7 +98,7 @@ const props = withDefaults(defineProps<{
     dataTestid?: string;
     /**
      * Options with a description, icon or image, instead of option elements in the slot. They open in a menu below the dropdown,
-     * and in a bottom sheet on phones. `autocomplete` has no effect then. Not used by the pill variant.
+     * and in a bottom sheet on phones. Not used by the pill variant.
      */
     options?: DropdownOption[];
     /** Shows a search field above the `options`, for a long list such as countries. */
@@ -235,6 +239,13 @@ if (props.variant === 'pill') {
         &:disabled {
             cursor: not-allowed;
         }
+    }
+
+    > .autofill {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        pointer-events: none;
     }
 
     .trigger-label {

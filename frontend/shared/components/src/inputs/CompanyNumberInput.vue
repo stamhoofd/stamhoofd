@@ -63,6 +63,7 @@ watch(model, (val) => {
         // Don't remove BE or the dots while the user is still in the field
         const number = RegisteredCompany.parseNumber(val);
         if (number && number === RegisteredCompany.parseNumber(companyNumberRaw.value)) {
+            errorBox.value = null;
             return;
         }
     }

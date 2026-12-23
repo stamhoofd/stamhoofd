@@ -3,7 +3,7 @@
         {{ $t('We vinden dit ondernemingsnummer niet in de KBO. Kijk het na.') }}
     </STMessageBox>
     <STMessageBox v-else-if="!registeredCompany.isActive" variant="warning" size="small">
-        {{ $t('{name} is stopgezet volgens de KBO. Kijk je ondernemingsnummer na.', { name: registeredCompany.fullName }) }}
+        {{ $t('{name} is stopgezet volgens de KBO. Kijk je ondernemingsnummer na.', { name: registeredCompany.fullName || registeredCompany.companyNumber }) }}
     </STMessageBox>
     <STMessageBox v-else-if="isDifferent" size="small">
         {{ description }}

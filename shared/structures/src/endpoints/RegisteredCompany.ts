@@ -37,7 +37,7 @@ export class RegisteredCompany extends AutoEncoder {
     hasVATNumber: boolean;
 
     /**
-     * The last day that is included in the data, which we have to mention next to it.
+     * The last day that is included in the data, to show when it differs from what the user filled in.
      * Null while the register is being updated at night.
      */
     @field({ decoder: DateDecoder, nullable: true })
@@ -58,7 +58,7 @@ export class RegisteredCompany extends AutoEncoder {
         return checksum === Number(companyNumber.slice(8)) ? companyNumber : null;
     }
 
-    /** The register doesn't include the legal form in the name. */
+    /** The register doesn't include the legal form in the name, only we do for an IVZW. */
     get fullName(): string {
         return CompanyLegalFormHelper.addToBelgianName(this.name ?? '', this.legalForm);
     }

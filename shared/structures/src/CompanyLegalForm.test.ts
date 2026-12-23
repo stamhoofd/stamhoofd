@@ -9,6 +9,7 @@ describe('CompanyLegalForm', () => {
         ['Ruimtereis v.z.w.', CompanyLegalForm.Association],
         ['VZW Ruimtereis', CompanyLegalForm.Association],
         ['Ruimtereis (vzw)', CompanyLegalForm.Association],
+        ['Ruimtereis-VZW', CompanyLegalForm.Association],
         ['Ruimtereis B.V.', CompanyLegalForm.PrivateLimitedCompany],
         ['Stichting Ruimtereis', CompanyLegalForm.Foundation],
         ['Maatschap Ruimtereis', CompanyLegalForm.CivilPartnership],
@@ -28,11 +29,28 @@ describe('CompanyLegalForm', () => {
         // Only when it isn't in the name yet
         ['VZW Ruimtereis', CompanyLegalForm.Association, 'VZW Ruimtereis'],
         ['Ruimtereis CV', CompanyLegalForm.Cooperative, 'Ruimtereis CV'],
+        ['Voyage SA', CompanyLegalForm.PublicLimitedCompany, 'Voyage SA'],
+        ['Voyage S.C.R.L.', CompanyLegalForm.Cooperative, 'Voyage S.C.R.L.'],
+        ['Voyage SComm', CompanyLegalForm.LimitedPartnership, 'Voyage SComm'],
+        ['SA Ruimtereis', CompanyLegalForm.Association, 'SA Ruimtereis VZW'],
         ['Ruimtereis', CompanyLegalForm.SoleProprietorship, 'Ruimtereis'],
         ['Ruimtereis', null, 'Ruimtereis'],
         ['', CompanyLegalForm.Association, ''],
     ])('the Belgian name of %s (%s) is %s', (name, form, expected) => {
         expect(CompanyLegalFormHelper.addToBelgianName(name, form)).toBe(expected);
+    });
+
+    test.each([
+        ['Ruimtereis', 'VZW Ruimtereis', CompanyLegalForm.Association, true],
+        ['Ruimtereis', 'Ruimtereis v.z.w.', CompanyLegalForm.Association, true],
+        ['Ruimtereis IVZW', 'Ruimtereis', CompanyLegalForm.Association, true],
+        ['Ruimtereis', 'Ruimtereis CV', CompanyLegalForm.Cooperative, true],
+        ['Ruimtereis', 'Ruimtereis CV', CompanyLegalForm.Association, false],
+        ['Ruimtereis', 'Ruimtereis NV', CompanyLegalForm.Association, false],
+        ['Café Ruimte-reis', 'CAFE RUIMTEREIS', null, true],
+        ['Ruimtereis', 'Maanreis VZW', CompanyLegalForm.Association, false],
+    ])('%s and %s (%s) are the same name: %s', (a, b, form, expected) => {
+        expect(CompanyLegalFormHelper.isSameName(a, b, form)).toBe(expected);
     });
 
     test.each([

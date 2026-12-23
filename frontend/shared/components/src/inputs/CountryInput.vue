@@ -1,5 +1,5 @@
 <template>
-    <STDropdown v-model="model" width="full" name="country" searchable :label="$t('%Cp')" :options="options" data-testid="country-select" />
+    <STDropdown v-model="model" width="full" name="country" autocomplete="country" searchable :label="$t('%Cp')" :options="options" data-testid="country-select" />
 </template>
 
 <script lang="ts" setup>

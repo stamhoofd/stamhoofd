@@ -216,6 +216,32 @@ describe('Looking up a company number', () => {
         await expect.element(nameField).toHaveValue('Demovereniging');
     });
 
+    test('a stopped company without a name shows its number', async () => {
+        register.set(numberA, RegisteredCompany.create({ companyNumber: numberA, isActive: false, hasVATNumber: false }));
+        renderNewCompany();
+        await numberField.fill(numberA);
+
+        await expect.element(page.getByText(numberA + ' is stopgezet volgens de KBO')).toBeVisible();
+    });
+
+    test('the error of a wrong number disappears as soon as the right number is found', async () => {
+        const { validator } = renderNewCompany();
+        await numberField.fill('0411905848');
+        await validator.validate();
+        const error = page.getByText('Dit ondernemingsnummer is ongeldig');
+        await expect.element(error).toBeVisible();
+
+        // Still in the field
+        await numberField.fill(numberA);
+        await expect.element(nameField).toHaveValue('Ruimtereis');
+        await expect.element(error).not.toBeInTheDocument();
+    });
+
+    test.each(['VZW Ruimtereis', 'Ruimtereis v.z.w.', 'Ruimtereis asbl'])('%s is another way to write the name in the register', async (name) => {
+        const { input } = renderCompany(name);
+        expect(await input.value!.confirmDifferences()).toBe(true);
+    });
+
     test('the user sees what was filled in before it is saved', async () => {
         const { company, validator, input } = renderNewCompany();
         await numberField.fill(numberA);

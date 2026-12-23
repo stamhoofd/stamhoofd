@@ -72,7 +72,7 @@ import CustomPeppolEndpointInput from './CustomPeppolEndpointInput.vue';
 import RegisteredCompanyBox from './RegisteredCompanyBox.vue';
 
 /**
- * The billing details of an organization itself. Customers use CompanyInputBox: they can't use the company register.
+ * The billing details of an organization itself, with the company register. During a checkout we use CompanyInputBox.
  */
 const props = defineProps<{
     company: Company;

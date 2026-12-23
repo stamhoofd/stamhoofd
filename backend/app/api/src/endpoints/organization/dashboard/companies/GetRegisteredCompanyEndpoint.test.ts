@@ -1,9 +1,10 @@
 import { OrganizationFactory, UserFactory } from '@stamhoofd/models';
 import { Request } from '@stamhoofd/node-endpoints';
-import { Permissions } from '@stamhoofd/structures';
+import { PermissionRoleDetailed, Permissions } from '@stamhoofd/structures';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import type { RegisteredCompany } from '@stamhoofd/structures/endpoints/RegisteredCompany.js';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
+import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 
 import { KboMocker } from '../../../../../tests/helpers/KboMocker.js';
@@ -25,11 +26,23 @@ describe('Endpoint.GetRegisteredCompany', () => {
         kbo.stop();
     });
 
-    async function createAdmin(level = PermissionLevel.Full) {
-        const organization = await new OrganizationFactory({}).create();
+    async function createAdmin(
+        level = PermissionLevel.Full,
+        {
+            accessRights = [],
+            isOtherOrganization = false,
+        }: { accessRights?: AccessRight[]; isOtherOrganization?: boolean } = {},
+    ) {
+        const userOrganization = await new OrganizationFactory({}).create();
+        const organization = isOtherOrganization
+            ? await new OrganizationFactory({}).create()
+            : userOrganization;
+        const role = PermissionRoleDetailed.create({ accessRights });
+        userOrganization.privateMeta.roles.push(role);
+        await userOrganization.save();
         const user = await new UserFactory({
-            organization,
-            permissions: Permissions.create({ level }),
+            organization: userOrganization,
+            permissions: Permissions.create({ level, roles: [role] }),
         }).create();
         const token = await SessionService.createSession(user);
         return async (companyNumber: string): Promise<RegisteredCompany> => {
@@ -153,6 +166,39 @@ describe('Endpoint.GetRegisteredCompany', () => {
 
         await expect(getCompany(number)).rejects.toThrow(STExpect.errorWithCode('rate_limit'));
         expect(kbo.requests).toHaveLength(30);
+    });
+
+    test.each(['125', '325'])(
+        'An international association (%s) is an IVZW',
+        async (legalFormCode) => {
+            kbo.companies.set(number, { legalFormCode, names: { nl: 'Ruimtereis' } });
+            const getCompany = await createAdmin();
+
+            expect(await getCompany(number)).toMatchObject({
+                name: 'Ruimtereis IVZW',
+                fullName: 'Ruimtereis IVZW',
+                legalForm: CompanyLegalForm.Association,
+            });
+        },
+    );
+
+    test('A user who can only manage the finances can look up a company for a payment account', async () => {
+        kbo.companies.set(number, { legalFormCode: '017', names: { nl: 'Ruimtereis' } });
+        const getCompany = await createAdmin(PermissionLevel.None, {
+            accessRights: [AccessRight.OrganizationFinanceDirector],
+        });
+
+        expect((await getCompany(number)).name).toBe('Ruimtereis');
+    });
+
+    test('An administrator of another organization can not look up a company', async () => {
+        TestUtils.setEnvironment('userMode', 'platform');
+        const getCompany = await createAdmin(PermissionLevel.Full, { isOtherOrganization: true });
+
+        await expect(getCompany(number)).rejects.toThrow(
+            STExpect.errorWithCode('permission_denied'),
+        );
+        expect(kbo.requests).toHaveLength(0);
     });
 
     test('A user who can not change the companies can not look them up', async () => {

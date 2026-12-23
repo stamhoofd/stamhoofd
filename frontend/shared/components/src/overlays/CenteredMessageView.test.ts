@@ -133,3 +133,20 @@ test('a message without a description has no empty line', () => {
     });
     expect(container.querySelector('h1 + p')!.textContent).toBe('');
 });
+
+test('a confirmation shows the differences to check', async () => {
+    const message = new CenteredMessage('Ben je zeker?');
+    message.diff = { beforeLabel: 'Ingevuld', afterLabel: 'In de KBO', items: [{ label: 'Naam', before: 'Ruimtereis', after: 'Maanreis' }] };
+    const result = render(CenteredMessageView, {
+        props: { centeredMessage: message },
+        global: {
+            provide: { reactive_navigation_pop: vi.fn().mockResolvedValue(undefined) },
+            config: { globalProperties: { $t: (key: string) => $t(key) } as any },
+        },
+    });
+
+    await expect.element(result.getByRole('heading', { name: 'Naam' })).toBeVisible();
+    await expect.element(result.getByText('In de KBO')).toBeVisible();
+    await expect.element(result.getByRole('deletion')).toHaveTextContent('Ruimtereis');
+    await expect.element(result.getByRole('insertion')).toHaveTextContent('Maanreis');
+});

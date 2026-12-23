@@ -8,15 +8,16 @@ import { Formatter } from '@stamhoofd/utility';
  * What is different between the data that is filled in and the company register (KBO).
  */
 export function getRegisteredCompanyDifferences(company: Company, registered: RegisteredCompany) {
-    // Both ways to write the name are right
+    // Suggest the legal form in the name when the user also writes it there
     const name = registered.name && CompanyLegalFormHelper.guessFromName(company.name) ? registered.fullName : registered.name;
     const legalForm = company.legalForm;
+    const isSameName = name !== null && CompanyLegalFormHelper.isSameName(company.name, name, registered.legalForm);
 
     return [
         {
             label: $t('%1JI'),
             before: company.name,
-            after: name,
+            after: isSameName ? null : name,
         },
         {
             label: $t('Rechtsvorm'),

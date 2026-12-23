@@ -1,4 +1,5 @@
 import { Country } from '@stamhoofd/types/Country';
+import { Formatter } from '@stamhoofd/utility';
 
 export enum CompanyLegalForm {
     /** VZW in Belgium, vereniging with full legal capacity in the Netherlands. */
@@ -41,6 +42,13 @@ const belgianAbbreviations = new Map<CompanyLegalForm, string>([
     [CompanyLegalForm.Cooperative, 'CV'],
     [CompanyLegalForm.GeneralPartnership, 'VOF'],
     [CompanyLegalForm.LimitedPartnership, 'CommV'],
+]);
+
+/** Words that only tell the legal form when we already know it: they can also mean something else. */
+const ambiguousNameWords = new Map<CompanyLegalForm, string[]>([
+    [CompanyLegalForm.PublicLimitedCompany, ['sa']],
+    [CompanyLegalForm.Cooperative, ['cv', 'sc', 'scrl']],
+    [CompanyLegalForm.LimitedPartnership, ['cv', 'scomm']],
 ]);
 
 export class CompanyLegalFormHelper {
@@ -118,6 +126,7 @@ export class CompanyLegalFormHelper {
 
     /**
      * Belgian companies have to mention their legal form after their name on documents such as invoices.
+     * A form without an official abbreviation, such as a foundation, is almost always part of the name already.
      */
     static addToBelgianName(name: string, form: CompanyLegalForm | null): string {
         const abbreviation = form && belgianAbbreviations.get(form);
@@ -125,17 +134,35 @@ export class CompanyLegalFormHelper {
             !name ||
             !abbreviation ||
             this.guessFromName(name) ||
-            this.getWords(name).includes(abbreviation.toLowerCase())
+            this.getWords(name).some((word) => ambiguousNameWords.get(form)?.includes(word))
         ) {
             return name;
         }
         return `${name} ${abbreviation}`;
     }
 
+    /**
+     * Whether two names only differ in the way the legal form is written, or in spaces and punctuation.
+     */
+    static isSameName(a: string, b: string, form: CompanyLegalForm | null): boolean {
+        const formWords = new Set([
+            ...nameWords.filter(([other]) => other === form).flatMap(([, words]) => words),
+            ...((form && ambiguousNameWords.get(form)) ?? []),
+        ]);
+        const [simpleA, simpleB] = [a, b].map((name) =>
+            Formatter.slug(
+                this.getWords(name)
+                    .filter((word) => !formWords.has(word))
+                    .join(''),
+            ),
+        );
+        return simpleA === simpleB;
+    }
+
     private static getWords(name: string): string[] {
         return name
             .toLowerCase()
             .replaceAll('.', '')
-            .split(/[\s,()]+/);
+            .split(/[\s,()/-]+/);
     }
 }

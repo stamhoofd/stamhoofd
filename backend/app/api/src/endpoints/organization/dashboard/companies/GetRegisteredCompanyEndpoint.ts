@@ -49,11 +49,8 @@ export class GetRegisteredCompanyEndpoint extends Endpoint<Params, Query, Body, 
         const organization = await Context.setOrganizationScope();
         await Context.authenticate();
 
-        // The same administrators can change the companies or create a payment account for one
-        if (
-            !(await Context.auth.hasFullAccess(organization.id)) &&
-            !(await Context.auth.canManagePaymentAccounts(organization.id, PermissionLevel.Full))
-        ) {
+        // Every administrator that can fill in the data of a company, here or for a payment account
+        if (!(await Context.auth.canManagePaymentAccounts(organization.id, PermissionLevel.Full))) {
             throw Context.auth.error();
         }
 

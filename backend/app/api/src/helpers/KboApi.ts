@@ -86,6 +86,9 @@ const LegalFormCodes: [CompanyLegalForm, string[]][] = [
     ],
 ];
 
+/** We save these as a normal association, so their abbreviation has to be in the name. */
+const InternationalAssociationCodes = new Set(['125', '325']);
+
 type Description = { Value?: string; Language?: string };
 type Described = { Code?: string; Description?: Description[] };
 type Enterprise = {
@@ -208,7 +211,11 @@ export class KboApi {
         const names = (enterprise.Denomination ?? []).filter((d) => d.Code === '001');
         // Every language has its own denomination
         const dutch = names.find((d) => d.Description?.some((text) => text.Language === 'nl'));
-        return getText(dutch ?? names[0]) || null;
+        const name = getText(dutch ?? names[0]);
+        const isInternational = InternationalAssociationCodes.has(
+            enterprise.JuridicalForm?.Code ?? '',
+        );
+        return isInternational && name ? `${name} IVZW` : name || null;
     }
 
     private static getLegalForm(enterprise: Enterprise): CompanyLegalForm | null {
