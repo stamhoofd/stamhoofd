@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
-import { h, ref } from 'vue';
+import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
 import { setTestDevice } from '../../tests/environment.ts';
 import STButton from '#actions/STButton.vue';
 import STDialog from './STDialog.vue';
@@ -132,4 +132,32 @@ test('mounts its content when it opens, so a waiting action starts disabled and 
     await expect.element(remove).toBeDisabled();
     await expect.element(screen.getByRole('button', { name: 'Annuleren' })).toHaveFocus();
     await expect.element(remove).toBeEnabled();
+});
+
+test.each([true, false])('is modal when a kept-alive view comes back with an open dialog (opened before leaving: %s)', async (openedBefore) => {
+    const open = ref(openedBefore);
+    const visible = ref(true);
+    const View = defineComponent({
+        name: 'DialogView',
+        setup: () => () => h(STDialog, {
+            'open': open.value,
+            'title': 'Sleutel verwijderen?',
+            'onUpdate:open': (value: boolean) => {
+                open.value = value;
+            },
+        }, { actions: () => h('button', 'Verwijderen') }),
+    });
+    const Other = defineComponent({ name: 'OtherView', setup: () => () => h('p', 'Andere pagina') });
+    const screen = render(() => h(KeepAlive, () => visible.value ? h(View) : h(Other)));
+
+    visible.value = false;
+    await expect.element(screen.getByText('Andere pagina')).toBeVisible();
+    open.value = true;
+    await new Promise(resolve => setTimeout(resolve, 50));
+    visible.value = true;
+    await nextTick();
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    expect(open.value).toBe(true);
+    expect(screen.getByRole('dialog').element().matches(':modal')).toBe(true);
 });

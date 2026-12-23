@@ -24,7 +24,7 @@
 
 <script setup lang="ts">
 import { useWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
-import { nextTick, onBeforeUnmount, useId, useTemplateRef, watchPostEffect } from 'vue';
+import { nextTick, onActivated, onBeforeUnmount, useId, useTemplateRef, watchPostEffect } from 'vue';
 
 const props = withDefaults(defineProps<{
     /** The question or statement, e.g. ‘Passkey van Sofie verwijderen?’. */
@@ -57,7 +57,17 @@ watchPostEffect(() => {
         element?.close();
         return;
     }
-    if (!element.open) {
+    // A kept-alive view that is not shown has its dialog outside the page, where it cannot open
+    if (!element.open && element.isConnected) {
+        element.showModal();
+    }
+});
+
+// A dialog that leaves the page with a kept-alive view is no longer modal when it comes back
+onActivated(() => {
+    const element = dialog.value;
+    if (open.value && element && !element.matches(':modal')) {
+        element.close();
         element.showModal();
     }
 });
