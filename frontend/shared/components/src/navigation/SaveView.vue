@@ -117,7 +117,8 @@ function save() {
 }
 
 useKeyDown((key, modifiers) => {
-    if (key.toLowerCase() === 's' && (modifiers.ctrl || modifiers.meta)) {
+    // Autofill sends keydown events without a key
+    if ((key === 's' || key === 'S') && (modifiers.ctrl || modifiers.meta)) {
         save();
         return true;
     }

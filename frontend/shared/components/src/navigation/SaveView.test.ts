@@ -70,3 +70,23 @@ test('a parent can extend a deadline and keep a disabled form blocked after it e
     expect(wrapper.emitted('save')).toHaveLength(1);
     expect(wrapper.get('[data-testid="save-button"] .bubble').text()).toBe('3');
 });
+
+test('saves with Caps Lock on and ignores a keydown without a key', async () => {
+    const wrapper = renderSave();
+    await wrapper.setProps({ availabilityDelay: undefined });
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+        errors.push(event.error);
+        event.preventDefault();
+    };
+    window.addEventListener('error', onError);
+
+    // What the autofill of Chrome sends
+    document.dispatchEvent(new Event('keydown'));
+    window.removeEventListener('error', onError);
+    expect(errors).toEqual([]);
+    expect(wrapper.emitted('save')).toBeUndefined();
+
+    expect(keydown('S', { ctrlKey: true })).toBe(true);
+    expect(wrapper.emitted('save')).toHaveLength(1);
+});
