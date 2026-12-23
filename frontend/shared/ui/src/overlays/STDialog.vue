@@ -1,38 +1,27 @@
 <template>
-    <dialog
-        ref="dialog"
-        class="st-dialog"
-        :aria-labelledby="titleId"
-        @close="syncClose"
-        @cancel="onCancel"
-        @pointerdown.capture="onPointerDown"
-        @click.self="onClickBackdrop"
-    >
-        <template v-if="open">
-            <h1 :id="titleId" class="title">
-                {{ title }}
-            </h1>
-            <div v-if="$slots.default" class="body">
-                <slot />
-            </div>
-            <div class="actions">
-                <slot name="actions" />
-            </div>
-        </template>
-    </dialog>
+    <div class="st-dialog" :role="role" :aria-labelledby="titleId">
+        <h1 :id="titleId" class="title">
+            {{ title }}
+        </h1>
+        <div v-if="$slots.default" class="body">
+            <slot />
+        </div>
+        <div ref="actions" class="actions">
+            <slot name="actions" />
+        </div>
+    </div>
 </template>
 
 <script setup lang="ts">
-import { useWebEnvironment } from '@stamhoofd/web-environment/WebEnvironment';
-import { nextTick, onActivated, onBeforeUnmount, onDeactivated, useId, useTemplateRef, watchPostEffect } from 'vue';
+import { onMounted, useId, useTemplateRef } from 'vue';
 
-const props = withDefaults(defineProps<{
+withDefaults(defineProps<{
     /** The question or statement, e.g. ‘Passkey van Sofie verwijderen?’. */
     title: string;
-    /** Ignores Escape and clicks outside the dialog, e.g. while an action is loading. */
-    disableDismiss?: boolean;
+    /** `alertdialog` for a dialog that interrupts the user and needs an answer, such as a confirmation. */
+    role?: 'dialog' | 'alertdialog';
 }>(), {
-    disableDismiss: false,
+    role: 'dialog',
 });
 
 defineSlots<{
@@ -40,102 +29,19 @@ defineSlots<{
     default?(): any;
     /**
      * The buttons, with the main action first. It is shown on the right on wide screens.
-     * The first enabled button gets the focus when the dialog opens. The content is mounted when the dialog opens.
-     * Set the `availableAt` of an STButton at the moment you open the dialog.
+     * The first enabled button gets the focus when the dialog is shown.
+     * Set the `availableAt` of an STButton at the moment you show the dialog.
      */
     actions(): any;
 }>();
 
-const open = defineModel<boolean>('open', { required: true });
-const dialog = useTemplateRef('dialog');
+const actions = useTemplateRef('actions');
 const titleId = useId();
-const environment = useWebEnvironment();
 
-watchPostEffect(() => {
-    const element = dialog.value;
-    if (!element || !open.value) {
-        element?.close();
-        return;
-    }
-    // A kept-alive view that is not shown has its dialog outside the page, where it cannot open
-    if (!element.open && element.isConnected) {
-        element.showModal();
-    }
+onMounted(() => {
+    // Without scrolling: whoever shows the dialog can still be moving it into place
+    actions.value?.querySelector<HTMLElement>('button:not(:disabled), a[href]')?.focus({ preventScroll: true });
 });
-
-// A dialog that leaves the page with a kept-alive view is no longer modal when it comes back
-let leftPage = false;
-
-onDeactivated(() => {
-    leftPage = true;
-});
-
-onActivated(() => {
-    const element = dialog.value;
-    if (!leftPage || !element) {
-        return;
-    }
-    leftPage = false;
-    if (open.value) {
-        element.close();
-        element.showModal();
-    }
-});
-
-// Close while connected so the browser restores focus even with v-if.
-onBeforeUnmount(() => dialog.value?.close());
-
-function dismiss() {
-    if (!props.disableDismiss) {
-        open.value = false;
-    }
-}
-
-// Browsers let a page cancel Escape only a few times in a row. After that they close the dialog anyway.
-let closedAgainstDismiss = false;
-
-function onCancel(event: Event) {
-    closedAgainstDismiss = props.disableDismiss && !event.cancelable;
-    event.preventDefault();
-    dismiss();
-}
-
-async function syncClose() {
-    if (closedAgainstDismiss) {
-        closedAgainstDismiss = false;
-        // Unless the view closed the dialog in the meantime
-        if (open.value && dialog.value && !dialog.value.open) {
-            dialog.value.showModal();
-        }
-        return;
-    }
-    // A native dialog form can close the dialog without going through v-model.
-    if (open.value && dialog.value && !dialog.value.open) {
-        open.value = false;
-        await nextTick();
-        if (open.value && dialog.value && !dialog.value.open) {
-            dialog.value.showModal();
-        }
-    }
-}
-
-let startedOutside = false;
-
-function onPointerDown(event: PointerEvent) {
-    startedOutside = outside(event);
-}
-
-function outside(event: MouseEvent) {
-    const rect = dialog.value!.getBoundingClientRect();
-    return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
-}
-
-function onClickBackdrop(event: MouseEvent) {
-    // On touch devices a tap beside the dialog is too easy to do by accident
-    if (!environment.isTouch && startedOutside && outside(event)) {
-        dismiss();
-    }
-}
 </script>
 
 <style scoped lang="scss">
@@ -146,23 +52,14 @@ function onClickBackdrop(event: MouseEvent) {
 .st-dialog {
     box-sizing: border-box;
     width: 350px;
-    max-width: calc(100vw - 30px);
-    max-height: calc(100 * var(--vh, 1dvh) - 30px);
+    max-width: 100%;
+    max-height: 100%;
     padding: 20px;
     overflow: hidden auto;
-    border: 0;
     border-radius: $border-radius-modals;
     background: $color-background;
     color: $color-dark;
     @extend %style-overlay-shadow;
-
-    &::backdrop {
-        background: rgba(0, 0, 0, 0.3);
-
-        @media (prefers-color-scheme: dark) {
-            background: rgba(8, 8, 8, 0.7);
-        }
-    }
 
     > .title {
         margin: 10px 0 0;
