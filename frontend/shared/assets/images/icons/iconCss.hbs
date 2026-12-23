@@ -1,6 +1,6 @@
 @font-face { font-family: "{{fontName}}"; font-display: block; src:
 {{{src}}}; } /** @preserve SHADOW-DOM */ /*! @preserve SHADOW-DOM */ .icon:before,
-.icon-base:before, .icon.stroke:after { font-family:
+.icon-base:before, .icon.stroke:after, .st-icon[data-outlined]:after { font-family:
 {{fontName}}
 !important; font-style: normal; font-weight: normal !important; }
 
@@ -9,26 +9,30 @@
 {{/each}}
 
 {{#each codepoints}}
-    .icon.{{@key}}:before, .icon-base.{{@key}}:before, .icon.stroke.{{@key}}:after { content: "\\{{this}}";
-    }
+    .icon.{{@key}}:before, .icon-base.{{@key}}:before, .icon.stroke.{{@key}}:after,
+    .st-icon[data-outlined].{{@key}}:after { content: "\\{{this}}"; }
 {{/each}}
 
 {{#each android_icons}}
     body.web-android .icon.{{@key}}:before, body.native-android .icon.{{@key}}:before,
-    body.web-android .icon-base.{{@key}}:before, body.native-android .icon-base.{{@key}}:before {
-    content: "\\{{this}}"; }
+    body.web-android .icon-base.{{@key}}:before, body.native-android .icon-base.{{@key}}:before,
+    body.web-android .st-icon[data-outlined].{{@key}}:after, body.native-android
+    .st-icon[data-outlined].{{@key}}:after { content: "\\{{this}}"; }
 {{/each}}
 
 {{#each ios_icons}}
     body.web-iOS .icon.{{@key}}:before, body.native-iOS .icon.{{@key}}:before, body.web-iOS
-    .icon-base.{{@key}}:before, body.native-iOS .icon-base.{{@key}}:before { content: "\\{{this}}";
-    }
+    .icon-base.{{@key}}:before, body.native-iOS .icon-base.{{@key}}:before, body.web-iOS
+    .st-icon[data-outlined].{{@key}}:after, body.native-iOS .st-icon[data-outlined].{{@key}}:after {
+    content: "\\{{this}}"; }
 {{/each}}
 
 {{#each apple_icons}}
     body.web-iOS .icon.{{@key}}:before, body.native-iOS .icon.{{@key}}:before, body.web-macOS .icon.{{@key}}:before,
     body.web-iOS .icon-base.{{@key}}:before, body.native-iOS .icon-base.{{@key}}:before,
-    body.web-macOS .icon-base.{{@key}}:before { content: "\\{{this}}"; }
+    body.web-macOS .icon-base.{{@key}}:before, body.web-iOS .st-icon[data-outlined].{{@key}}:after,
+    body.native-iOS .st-icon[data-outlined].{{@key}}:after, body.web-macOS .st-icon[data-outlined].{{@key}}:after
+    { content: "\\{{this}}"; }
 {{/each}}
 
 {{#each circle_icons}}
@@ -40,6 +44,7 @@
 
 {{#each bold_icons}}
     .icon.tiny.{{@key}}:before,.icon.text-size.{{@key}}:before, .icon-base.tiny.{{@key}}:before,.icon-base.text-size.{{@key}}:before,
-    .icon.stroke.tiny.{{@key}}:after,.icon.stroke.text-size.{{@key}}:after { content: "\\{{this}}";
-    }
+    .icon.stroke.tiny.{{@key}}:after,.icon.stroke.text-size.{{@key}}:after,
+    .st-icon[data-size='small'].{{@key}}:before, .st-icon[data-size='small'][data-outlined].{{@key}}:after
+    { content: "\\{{this}}"; }
 {{/each}}

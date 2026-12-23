@@ -396,7 +396,7 @@ test('stacks several badges from top to bottom in the corner, like the legacy pa
     expect(top.getBoundingClientRect().bottom).toBeCloseTo(square.bottom, 0);
     expect(bottom.getBoundingClientRect().top).toBeCloseTo(square.bottom, 0);
     expect(bottom.getBoundingClientRect().left + 8).toBeCloseTo(square.right, 0);
-    expect([top, bottom].every(icon => icon.classList.contains('tiny') && icon.classList.contains('stroke'))).toBe(true);
+    expect([top, bottom].every(icon => icon.hasAttribute('data-outlined') && icon.getAttribute('data-size') === 'small')).toBe(true);
 });
 
 test('a medium badge is a 20 px regular glyph on a circle, like the legacy mandate icons', () => {
@@ -407,7 +407,7 @@ test('a medium badge is a 20 px regular glyph on a circle, like the legacy manda
     const icon = badge.querySelector('.icon')!;
 
     expect(icon.getBoundingClientRect().width).toBe(20);
-    expect(icon.classList.contains('stroke')).toBe(false);
+    expect(icon.hasAttribute('data-outlined')).toBe(false);
     expect(getComputedStyle(icon, '::before').content).toBe(legacyGlyph('clock'));
     expect(getComputedStyle(badge).backgroundColor).toBe(background);
     expect(getComputedStyle(badge).borderRadius).toBe('40px');

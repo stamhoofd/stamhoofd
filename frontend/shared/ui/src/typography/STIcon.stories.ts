@@ -42,7 +42,7 @@ const meta = {
                     '<STIcon name="success" />',
                     '```',
                     '',
-                    'Controleer eerst de context. Een oude knop kan het icoon zelf op 20 of 16 px zetten. In STTag is het icoon 14 px. Voor `text-size`, kleurklassen, rotatie, `stroke` en `layered` bestaat geen directe mapping. Behoud die toepassingen tot het ontwerp is afgestemd. Geef geen reeks klassen door aan `name`.',
+                    'Controleer eerst de context. Een oude knop kan het icoon zelf op 20 of 16 px zetten. In STTag is het icoon 14 px. `small` gebruikt net als `tiny` de vette variant van een icoon dat er een heeft (`clock`, `disabled`, `retry`, `reverse` en `search`). `stroke` wordt `outlined`: een rand in de achtergrondkleur, voor een icoon bovenop een afbeelding, zoals de badge van STThumbnail. Voor `text-size`, kleurklassen, rotatie en `layered` bestaat geen directe mapping. Behoud die toepassingen tot het ontwerp is afgestemd. Geef geen reeks klassen door aan `name`.',
                 ].join('\n'),
             },
         },
@@ -86,6 +86,18 @@ export const Variants: Story = {
                     <STIcon name="warning" variant="warning" :size="size" />
                     <STIcon name="location" :size="size" />
                 </div>
+            </div>`,
+    }),
+};
+
+export const Outlined: Story = {
+    args: { name: 'clock', size: 'small', outlined: true },
+    render: args => ({
+        components: { STIcon },
+        setup: () => ({ args }),
+        template: `
+            <div style="display: inline-flex; padding: 12px; border-radius: 9px; background: var(--color-primary-light)">
+                <STIcon v-bind="args" />
             </div>`,
     }),
 };

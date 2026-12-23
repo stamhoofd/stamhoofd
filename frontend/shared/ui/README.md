@@ -206,7 +206,8 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
 
 - [Typography/STIcon](http://localhost:6006/?path=/docs/typography-sticon--docs) replaces plain
   `span.icon` glyphs. Map `tiny` to `small` (16 px), `small` to `medium` (20 px) and the default
-  to `large` (24 px). Check button sizing, layered icons and other modifiers before migrating.
+  to `large` (24 px). `small` uses the bold glyph where there is one, like `tiny`, and `stroke` becomes
+  `outlined`. Check button sizing, layered icons and other modifiers before migrating.
   Never place plain text directly beside `STIcon` or add layout markup in the view. The enclosing
   component wraps text in a `span` internally and aligns it with the icon. Use `STTag` for short
   metadata and statuses with icons.

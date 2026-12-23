@@ -20,17 +20,20 @@ test('exposes an independently meaningful icon as a named image', () => {
     expect(icon.hasAttribute('aria-hidden')).toBe(false);
 });
 
-test.each([
+const sizes = [
     ['small', 'tiny', 16],
     ['medium', 'small', 20],
     ['large', '', 24],
     [undefined, '', 24],
-] as const)('maps size %s to the legacy icon size %s', (size, legacySize, pixels) => {
-    const { container } = render(STIcon, { props: { name: 'calendar', size } });
+] as const;
+
+// Clock has a bold glyph, which the smallest size uses
+test.each(['calendar', 'clock'].flatMap(name => sizes.map(([size, legacySize, pixels]) => ({ name, size, legacySize, pixels }))))('maps $name with size $size to the legacy icon size $legacySize', ({ name, size, legacySize, pixels }) => {
+    const { container } = render(STIcon, { props: { name, size } });
     const icon = container.querySelector('.icon')!;
 
     const legacy = document.createElement('span');
-    legacy.className = 'icon calendar ' + legacySize;
+    legacy.className = `icon ${name} ${legacySize}`;
     container.append(legacy);
 
     const glyph = getComputedStyle(icon, '::before');
@@ -62,4 +65,43 @@ test.each([
     screen.container.style.setProperty(token, accent);
 
     expect(getComputedStyle(screen.container.querySelector('.icon')!).color).toBe(accent);
+});
+
+test.each([
+    ['small', 'tiny'],
+    ['medium', 'small'],
+] as const)('draws the outline of the legacy stroke class at size %s', (size, legacySize) => {
+    const { container } = render(STIcon, { props: { name: 'clock', size, outlined: true } });
+    container.style.setProperty('--color-background', 'rgb(1, 2, 3)');
+    const legacy = document.createElement('span');
+    legacy.className = 'icon clock stroke ' + legacySize;
+    container.append(legacy);
+
+    const outline = getComputedStyle(container.querySelector('.st-icon')!, '::after');
+    const legacyOutline = getComputedStyle(legacy, '::after');
+    expect(outline.content).toMatch(/^".+"$/);
+    expect(outline.getPropertyValue('-webkit-text-stroke-color')).toBe('rgb(1, 2, 3)');
+    for (const property of ['content', 'font-family', 'font-size', 'line-height', 'color', 'z-index', '-webkit-text-stroke-color', '-webkit-text-stroke-width']) {
+        expect(outline.getPropertyValue(property)).toBe(legacyOutline.getPropertyValue(property));
+    }
+});
+
+test('the outline follows the glyph of a platform', () => {
+    const { container } = render(STIcon, { props: { name: 'more', outlined: true } });
+    const icon = container.querySelector('.icon')!;
+    const defaultGlyph = getComputedStyle(icon, '::before').content;
+
+    document.body.classList.add('web-iOS');
+    try {
+        expect(getComputedStyle(icon, '::before').content).not.toBe(defaultGlyph);
+        expect(getComputedStyle(icon, '::after').content).toBe(getComputedStyle(icon, '::before').content);
+    } finally {
+        document.body.classList.remove('web-iOS');
+    }
+});
+
+test('has no outline by default', () => {
+    const { container } = render(STIcon, { props: { name: 'clock', size: 'small' } });
+
+    expect(getComputedStyle(container.querySelector('.icon')!, '::after').content).toBe('none');
 });
