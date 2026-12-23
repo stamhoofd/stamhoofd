@@ -1,5 +1,5 @@
 <template>
-    <SaveView :loading="saving" :title="title" :disabled="!hasChanges" @save="save" v-on="canDeleteOrRename && !isNew && !isRoot ? {delete: deleteMe} : {}">
+    <SaveView :loading="saving" :deleting="deleting" :title="title" :disabled="!hasChanges" @save="save" v-on="canDeleteOrRename && !isNew && !isRoot ? {delete: deleteMe} : {}">
         <h1>
             {{ title }}
 
@@ -116,6 +116,7 @@ if (!props.periods.find(p => p.id === props.period.id)) {
 }
 
 const saving = ref(false);
+const deleting = ref(false);
 const pop = usePop();
 const errors = useErrors();
 const present = usePresent();
@@ -231,7 +232,7 @@ function addCategoryPatch(patch: AutoEncoderPatchType<GroupCategory>) {
 }
 
 async function save() {
-    if (saving.value) {
+    if (saving.value || deleting.value) {
         return;
     }
 
@@ -264,6 +265,10 @@ async function createCategory() {
 }
 
 async function deleteMe() {
+    if (saving.value || deleting.value) {
+        return;
+    }
+
     if (!await CenteredMessage.confirm({
         title: groups.value.length
             ? $t('%ZmQ', { categoryName: name.value })
@@ -283,8 +288,15 @@ async function deleteMe() {
     const arr = new PatchableArray() as PatchableArrayAutoEncoder<OrganizationRegistrationPeriod>;
     arr.addPatch(p);
 
-    await props.saveHandler(arr);
-    await pop({ force: true });
+    deleting.value = true;
+
+    try {
+        await props.saveHandler(arr);
+        await pop({ force: true });
+    } catch (e) {
+        errors.errorBox = new ErrorBox(e);
+    }
+    deleting.value = false;
 }
 
 const shouldNavigateAway = async () => {

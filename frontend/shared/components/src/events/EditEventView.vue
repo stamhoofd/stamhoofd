@@ -201,15 +201,15 @@
 
             <div class="split-inputs">
                 <STInputBox error-fields="settings.minAge" :error-box="errors.errorBox" :title="$t(`%Hm`)">
-                    <AgeInput v-model="minAge" :year="event.startDate.getFullYear()" :nullable="true" :placeholder="$t(`%4a`)" />
+                    <AgeInput v-model="minAge" :year="startDate.getFullYear()" :nullable="true" :placeholder="$t(`%4a`)" />
                 </STInputBox>
 
                 <STInputBox error-fields="settings.maxAge" :error-box="errors.errorBox" :title="$t(`%Hn`)">
-                    <AgeInput v-model="maxAge" :year="event.startDate.getFullYear()" :nullable="true" :placeholder="$t(`%4a`)" />
+                    <AgeInput v-model="maxAge" :year="startDate.getFullYear()" :nullable="true" :placeholder="$t(`%4a`)" />
                 </STInputBox>
             </div>
             <p class="style-description-small">
-                *{{ $t('%cX') }}{{ event.startDate.getFullYear() }}.<template v-if="externalOrganization?.address.country === Country.Belgium">
+                *{{ $t('%cX') }}{{ startDate.getFullYear() }}.<template v-if="externalOrganization?.address.country === Country.Belgium">
                     {{ $t('%cY') }}
                 </template>
             </p>
@@ -832,6 +832,7 @@ async function deleteMe() {
                     } catch (e) {
                         errors.errorBox = new ErrorBox(e);
                     }
+                    deleting.value = false;
 
                     return true;
                 },

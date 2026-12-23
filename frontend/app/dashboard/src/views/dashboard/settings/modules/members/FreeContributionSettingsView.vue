@@ -8,6 +8,8 @@
             {{ $t('%P5') }}
         </p>
 
+        <STErrorsDefault :error-box="errorBox" />
+
         <Checkbox v-model="freeContribution">
             <h3 class="style-title-list">
                 {{ $t('%P6') }}
@@ -54,6 +56,7 @@ import { useDismiss } from '@stamhoofd/browser-navigation';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.ts';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
+import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import PriceInput from '@stamhoofd/components/inputs/PriceInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
@@ -153,7 +156,7 @@ async function save() {
     try {
         await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
         organizationPatch.value = Organization.patch({ id: baseOrganization.value.id });
-        new Toast('De wijzigingen zijn opgeslagen', 'success green').show();
+        new Toast($t('%HA'), 'success green').show();
         await dismiss({ force: true });
     } catch (e) {
         errorBox.value = new ErrorBox(e);
