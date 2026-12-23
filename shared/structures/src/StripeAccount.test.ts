@@ -249,6 +249,34 @@ describe('Stripe account problems', () => {
         expect(account.issues[0].description).toBe('Reason by Stripe');
     });
 
+    test.each([
+        ['verification_document_fraudulent', true],
+        ['verification_document_manipulated', true],
+        ['verification_document_failed_other', true],
+        ['verification_document_expired', false],
+        ['invalid_url_website_empty', false],
+        ['new_code', false],
+    ])('asks to contact Stripe about %s: %s', (code, expected) => {
+        const error = createError(code);
+        expect(error.needsContactWithStripe).toBe(expected);
+        expect(error.description.includes('contact op met Stripe')).toBe(expected);
+    });
+
+    test.each([
+        ['rejected.unsupported_business', true],
+        ['rejected.other', true],
+        ['other', true],
+        ['rejected.inactivity', false],
+        ['paused.inactivity', false],
+        ['platform_disabled', false],
+        ['platform_paused', false],
+        ['requirements.fields_needed', false],
+    ])('asks to contact Stripe about a payment method with %s: %s', (disabled_reason, expected) => {
+        const problem = StripeCapabilityProblem.create({ disabled_reason });
+        expect(problem.needsContactWithStripe).toBe(expected);
+        expect(problem.description?.includes('contact op met Stripe')).toBe(expected);
+    });
+
     test('needs contact with Stripe only when an explanation asks for it', () => {
         const refuse = (code: string) =>
             createProblemAccount({ currently_due: [document], errors: [createError(code)] });

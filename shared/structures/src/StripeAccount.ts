@@ -460,14 +460,14 @@ export class StripeAccount extends AutoEncoder {
             if (this.meta.capabilities.get(capability) === 'pending' || problem?.isPending) {
                 return { method, type: 'pending' };
             }
+            // The issues already list missing data
+            if (problem?.disabled_reason === 'requirements.fields_needed' && this.issues.length) {
+                return { method, type: 'error', reason: null };
+            }
             return {
                 method,
                 type: 'error',
-                // The issues already list missing data
-                reason:
-                    problem?.disabled_reason === 'requirements.fields_needed' && this.issues.length
-                        ? null
-                        : problem?.description,
+                reason: problem?.description,
                 needsContactWithStripe: problem?.needsContactWithStripe,
             };
         });
@@ -491,7 +491,7 @@ export class StripeAccount extends AutoEncoder {
         return (
             [...requirements.errors, ...future_requirements.errors].some(
                 (e) => e.needsContactWithStripe,
-            ) || this.unavailablePaymentMethods.some((s) => s.needsContactWithStripe && s.reason)
+            ) || this.unavailablePaymentMethods.some((s) => s.needsContactWithStripe)
         );
     }
 
