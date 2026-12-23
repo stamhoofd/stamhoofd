@@ -132,6 +132,7 @@ import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useReque
 import { UrlHelper } from '@stamhoofd/networking/UrlHelper';
 import { usePatchOrganization } from '@stamhoofd/components/organizations/usePatchOrganization';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
+import { Request } from '@stamhoofd/common-networking';
 import type { MollieProfile, StripeAccount } from '@stamhoofd/structures';
 import { BuckarooSettings, CheckMollieResponse, Organization, OrganizationPrivateMetaData, PayconiqAccount, PaymentMethod } from '@stamhoofd/structures';
 import type { MollieAccount } from '@stamhoofd/structures/MollieAccount.js';
@@ -644,6 +645,7 @@ async function deleteStripeAccount(account: StripeAccount) {
 
 /** Raised by every change of the organization, because a check that was already running answers with old data. */
 let organizationChanges = 0;
+/** Checks can overlap: only the answer to the last one counts. */
 let lastMollieCheck = 0;
 
 async function updateMollie({ showError = true } = {}) {
@@ -661,6 +663,10 @@ async function updateMollie({ showError = true } = {}) {
         });
         data = response.data;
     } catch (e) {
+        if (Request.isAbortError(e)) {
+            // The view was closed
+            return;
+        }
         reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
         error = e;
