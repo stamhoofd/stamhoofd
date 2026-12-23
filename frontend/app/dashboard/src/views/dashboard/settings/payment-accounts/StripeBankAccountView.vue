@@ -5,24 +5,36 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <IBANInput v-model="iban" :title="$t('Rekeningnummer')" :validator="errors.validator" />
-        <STInputBox :label="$t('Naam van de rekeninghouder')" :error="holderNameError">
-            <template #default="{ id, describedBy }">
-                <STInput :id="id" v-model="holderName" :aria-describedby="describedBy" data-testid="bank-account-holder" />
-            </template>
-        </STInputBox>
+        <STList v-if="suggestions.length">
+            <STRadioListItem
+                v-for="{ bankAccount, description } of suggestions"
+                :key="bankAccount.iban"
+                v-model="selectedIban"
+                :value="bankAccount.iban"
+                name="stripe-bank-account"
+                :title="bankAccount.iban"
+                :description="bankAccount.holderName + '\n' + description"
+                data-testid="stripe-bank-account"
+            />
+            <STRadioListItem v-model="selectedIban" :value="null" name="stripe-bank-account" :title="$t('Andere rekening')" data-testid="stripe-bank-account">
+                <IBANInput v-model="iban" :title="$t('%kc')" :validator="errors.validator" />
+                <STInputBox :label="$t('Naam van de rekeninghouder')" :error="holderNameError">
+                    <template #default="{ id, describedBy }">
+                        <STInput :id="id" v-model="holderName" :aria-describedby="describedBy" data-testid="bank-account-holder" />
+                    </template>
+                </STInputBox>
+            </STRadioListItem>
+        </STList>
+        <template v-else>
+            <IBANInput v-model="iban" :title="$t('%kc')" :validator="errors.validator" />
+            <STInputBox :label="$t('Naam van de rekeninghouder')" :error="holderNameError">
+                <template #default="{ id, describedBy }">
+                    <STInput :id="id" v-model="holderName" :aria-describedby="describedBy" data-testid="bank-account-holder" />
+                </template>
+            </STInputBox>
+        </template>
 
-        <STMessageBox class="preparation">
-            <template v-if="!isNative">
-                {{ $t('Stripe opent in een nieuw tabblad.') }}
-            </template>
-            {{ $t('Je kijkt daar alles na, toont je identiteitsbewijs en aanvaardt de voorwaarden.') }}
-            <template #button>
-                <STButton variant="outline" size="small" icon="book" :href="$domains.getDocs('stripe')" target="_blank">
-                    {{ $t('Lees de gids') }}
-                </STButton>
-            </template>
-        </STMessageBox>
+        <StripeNewTabMessageBox class="preparation" :text="$t('Je kijkt daar alles na, toont je identiteitsbewijs en aanvaardt de voorwaarden.')" />
     </SaveView>
 </template>
 
@@ -33,20 +45,22 @@ import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import IBANInput from '@stamhoofd/components/inputs/IBANInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
-import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import type { Company } from '@stamhoofd/structures';
 import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { StripeBankAccount } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
-import STButton from '@stamhoofd/ui/actions/STButton.vue';
-import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STInput from '@stamhoofd/ui/inputs/STInput.vue';
 import STInputBox from '@stamhoofd/ui/inputs/STInputBox.vue';
+import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
+import STList from '@stamhoofd/ui/layout/STList.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ref, watch } from 'vue';
+import type { StripeBankAccountSuggestion } from './getStripeBankAccountSuggestions';
+import StripeNewTabMessageBox from './StripeNewTabMessageBox.vue';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
     company: Company;
+    suggestions: StripeBankAccountSuggestion[];
     /** Creates the account and opens Stripe. */
     createHandler: (body: ConnectStripeBody) => Promise<void>;
 }>();
@@ -55,16 +69,27 @@ const title = $t('Waar wil je het geld ontvangen?');
 const errors = useErrors();
 const dismiss = useDismiss();
 const creating = ref(false);
-const isNative = AppManager.shared.isNative;
 
-const iban = ref<string | null>(props.draft.bankAccount?.iban ?? null);
-const holderName = ref(props.draft.bankAccount?.holderName ?? props.company.name);
+const saved = props.draft.bankAccount;
+const isOther = !!saved && !props.suggestions.some(s => s.bankAccount.iban === saved.iban);
+/** Null for another bank account. */
+const selectedIban = ref<string | null | undefined>(isOther ? null : saved?.iban ?? props.suggestions[0]?.bankAccount.iban ?? null);
+const iban = ref<string | null>(isOther ? saved.iban : null);
+const holderName = ref(isOther ? saved.holderName : props.company.name);
 const holderNameError = ref<string | undefined>();
 
-watch([iban, holderName], () => {
+watch([selectedIban, iban, holderName], () => {
     holderNameError.value = undefined;
-    props.draft.bankAccount = iban.value ? StripeBankAccount.create({ iban: iban.value, holderName: holderName.value.trim() }) : null;
-});
+    props.draft.bankAccount = getBankAccount();
+}, { immediate: true });
+
+function getBankAccount() {
+    const suggestion = props.suggestions.find(s => s.bankAccount.iban === selectedIban.value);
+    if (suggestion) {
+        return suggestion.bankAccount;
+    }
+    return iban.value ? StripeBankAccount.create({ iban: iban.value, holderName: holderName.value.trim() }) : null;
+}
 
 async function create() {
     if (creating.value) {
@@ -72,8 +97,9 @@ async function create() {
     }
     errors.errorBox = null;
 
+    // The fields for another bank account are only in the validator while they are visible
     const isValid = await errors.validator.validate();
-    holderNameError.value = holderName.value.trim() ? undefined : $t('Vul de naam van de rekeninghouder in');
+    holderNameError.value = selectedIban.value || holderName.value.trim() ? undefined : $t('Vul de naam van de rekeninghouder in');
     if (!isValid || holderNameError.value) {
         return;
     }

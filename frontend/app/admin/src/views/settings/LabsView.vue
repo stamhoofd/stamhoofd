@@ -142,6 +142,9 @@
         <STCheckbox v-if="$isPlatform" :model-value="getFeatureFlag(responsibilityPermissionsStepFeatureFlag)" @update:model-value="setFeatureFlag(responsibilityPermissionsStepFeatureFlag, $event)">
             {{ $t('Vlagmoment om de toegangsrechten van functies na te kijken (uitschakelen wist de bevestigingen van dit vlagmoment)') }}
         </STCheckbox>
+        <STCheckbox :model-value="getFeatureFlag('stripe-kyc')" data-testid="stripe-kyc" @update:model-value="setFeatureFlag('stripe-kyc', $event)">
+            {{ $t('Bestuurders en bankrekening al in Stamhoofd vragen bij een nieuw Stripe-account') }}
+        </STCheckbox>
 
         <Checkbox v-model="onlyAdminCanChangeOrganizationName">
             {{ $t('%Zyq') }}

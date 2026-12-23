@@ -57,18 +57,25 @@
 <script lang="ts" setup>
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePresent, useShow } from '@stamhoofd/browser-navigation';
+import { useLoadOrganizationAdmins } from '@stamhoofd/components/admins/hooks/useLoadAdmins';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
+import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag';
+import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
 import { useUser } from '@stamhoofd/components/hooks/useUser';
 import LegalFormInput from '@stamhoofd/components/inputs/LegalFormInput.vue';
+import { useOrganizationPaymentMandates } from '@stamhoofd/components/mandates/useOrganizationPaymentMandates';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { useRegisteredCompany } from '@stamhoofd/components/organizations/useRegisteredCompany.ts';
+import type { User } from '@stamhoofd/structures';
 import { Company, Organization, OrganizationMetaData } from '@stamhoofd/structures';
 import type { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
+import type { MollieAccount } from '@stamhoofd/structures/MollieAccount.js';
 import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { Country } from '@stamhoofd/types/Country';
 import STButton from '@stamhoofd/ui/actions/STButton.vue';
@@ -79,11 +86,15 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, reactive, ref, watch } from 'vue';
 import { createStripeDraft } from './createStripeDraft';
+import { getStripeBankAccountSuggestions } from './getStripeBankAccountSuggestions';
+import { getStripePersonSuggestions } from './getStripePersonSuggestions';
 
 const props = defineProps<{
     /** Creates the account and opens Stripe. */
     createHandler: (body: ConnectStripeBody) => Promise<void>;
     patchOrganizationHandler: (patch: AutoEncoderPatchType<Organization>) => Promise<void>;
+    /** Null when Mollie is not connected. */
+    mollieAccount: MollieAccount | null;
 }>();
 
 const title = $t('Voor wie is dit account?');
@@ -93,6 +104,21 @@ const present = usePresent();
 const show = useShow();
 const errors = useErrors();
 const saving = ref(false);
+
+// Loaded in the first step, so the suggestions are ready in the next ones. We can do without when this fails.
+const platform = usePlatform();
+const hasPersonsAndBankAccount = useFeatureFlag()('stripe-kyc');
+const admins = ref<User[]>([]);
+const loadAdmins = useLoadOrganizationAdmins();
+if (hasPersonsAndBankAccount) {
+    loadAdmins().then((r) => {
+        admins.value = r.users;
+    }).catch(reportCaughtException('browser.dashboard.stripe_company_view'));
+}
+const sellingOrganizationId = platform.value.membershipOrganizationId;
+const mandates = hasPersonsAndBankAccount && sellingOrganizationId
+    ? useOrganizationPaymentMandates({ sellingOrganizationId, errors: { errorBox: null } }).mandates
+    : ref(null);
 
 /** Kept while going back and forth between the steps. Another company or legal form has other directors. */
 let draft: ConnectStripeBody | null = null;
@@ -231,6 +257,7 @@ async function showWebsite() {
             company,
             user: user.value,
             website: draft?.website ?? '',
+            includePersons: hasPersonsAndBankAccount,
         })) as ConnectStripeBody;
         draftLegalForm = legalForm;
     }
@@ -239,17 +266,39 @@ async function showWebsite() {
 
     const showBankAccount = () => show({
         components: [
-            AsyncComponent(() => import('./StripeBankAccountView.vue'), { draft: currentDraft, company, createHandler: props.createHandler }),
+            AsyncComponent(() => import('./StripeBankAccountView.vue'), {
+                draft: currentDraft,
+                company,
+                suggestions: getStripeBankAccountSuggestions({
+                    organization: organization.value,
+                    company,
+                    mollieAccount: props.mollieAccount,
+                    mandates: mandates.value ?? [],
+                }),
+                createHandler: props.createHandler,
+            }),
         ],
     });
     const showPersons = () => show({
         components: [
-            AsyncComponent(() => import('./StripePersonsView.vue'), { draft: currentDraft, stakeholders, nextHandler: showBankAccount }),
+            AsyncComponent(() => import('./StripePersonsView.vue'), {
+                draft: currentDraft,
+                company,
+                stakeholders,
+                suggestions: stakeholders === 'one-person'
+                    ? []
+                    : getStripePersonSuggestions({ organization: organization.value, user: user.value, admins: admins.value }),
+                nextHandler: showBankAccount,
+            }),
         ],
     });
     const showActivity = () => show({
         components: [
-            AsyncComponent(() => import('./StripeActivityView.vue'), { draft: currentDraft, nextHandler: stakeholders ? showPersons : showBankAccount }),
+            AsyncComponent(() => import('./StripeActivityView.vue'), {
+                draft: currentDraft,
+                isLastStep: !hasPersonsAndBankAccount,
+                nextHandler: hasPersonsAndBankAccount ? (stakeholders ? showPersons : showBankAccount) : () => props.createHandler(currentDraft),
+            }),
         ],
     });
     await show({

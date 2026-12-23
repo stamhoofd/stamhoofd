@@ -1,8 +1,9 @@
-import type { Company, Organization, User } from '@stamhoofd/structures';
+import type { Company, Organization, UserWithMembers } from '@stamhoofd/structures';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
-import { ConnectStripeBody, StripeBankAccount, StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
-import { MerchantCategoryHelper } from '@stamhoofd/structures/MerchantCategory.js';
+import { ConnectStripeBody, StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { Formatter } from '@stamhoofd/utility';
+import { createStripePerson } from './getStripePersonSuggestions';
+import { guessMerchantCategory } from './guessMerchantCategory';
 
 /** Longer lists don't tell Stripe more. */
 const maximumWebshopNames = 3;
@@ -10,14 +11,13 @@ const maximumWebshopNames = 3;
 /**
  * The data for a new Stripe account, filled in with what we already know. The administrator checks it in the next steps.
  */
-export function createStripeDraft({ organization, company, user, website }: { organization: Organization; company: Company; user: User | null; website: string }): ConnectStripeBody {
+export function createStripeDraft({ organization, company, user, website, includePersons }: { organization: Organization; company: Company; user: UserWithMembers | null; website: string; includePersons: boolean }): ConnectStripeBody {
     return ConnectStripeBody.create({
         companyId: company.id,
         website,
-        category: MerchantCategoryHelper.getDefault(organization.meta.type),
+        category: guessMerchantCategory(organization, company),
         productDescription: getProductDescription(organization),
-        persons: getPersons(company, user),
-        bankAccount: getBankAccount(organization, company),
+        persons: includePersons ? getPersons(company, user) : [],
     });
 }
 
@@ -37,29 +37,12 @@ function getProductDescription(organization: Organization): string {
     return sentences.join(' ') || $t('{name} ontvangt online betalingen van leden, deelnemers en klanten.', { name });
 }
 
-function getPersons(company: Company, user: User | null): StripePerson[] {
-    const stakeholders = company.resolvedLegalForm && CompanyLegalFormHelper.getStakeholders(company.resolvedLegalForm);
-    if (!stakeholders) {
+/** For an association or a company, the administrator adds the persons from our suggestions. */
+function getPersons(company: Company, user: UserWithMembers | null): StripePerson[] {
+    if (!company.resolvedLegalForm || CompanyLegalFormHelper.getStakeholders(company.resolvedLegalForm) !== 'one-person') {
         return [];
     }
-    return [
-        StripePerson.create({
-            firstName: user?.firstName ?? '',
-            lastName: user?.lastName ?? '',
-            email: user?.email ?? null,
-            isRepresentative: true,
-            isDirector: stakeholders !== 'one-person',
-        }),
-    ];
-}
-
-function getBankAccount(organization: Organization, company: Company): StripeBankAccount | null {
-    const settings = [
-        organization.meta.registrationPaymentConfiguration.transferSettings,
-        ...organization.webshops.map(w => w.meta.paymentConfiguration.transferSettings),
-    ].find(s => !!s.iban);
-    if (!settings?.iban) {
-        return null;
-    }
-    return StripeBankAccount.create({ iban: settings.iban, holderName: settings.creditor || company.name });
+    const person = user ? createStripePerson(user) : StripePerson.create({});
+    person.isRepresentative = true;
+    return [person];
 }

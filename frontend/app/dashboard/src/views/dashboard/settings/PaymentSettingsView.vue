@@ -616,6 +616,7 @@ async function addStripeAccount() {
                 root: AsyncComponent(() => import('./payment-accounts/StripeCompanyView.vue'), {
                     createHandler: createStripeAccount,
                     patchOrganizationHandler: saveOrganization,
+                    mollieAccount: mollieAccount.value,
                 }),
             }),
         ],

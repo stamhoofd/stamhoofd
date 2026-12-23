@@ -1,5 +1,5 @@
 <template>
-    <SaveView :title="title" :loading="saving" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
+    <SaveView :title="title" :loading="saving" :save-text="isLastStep ? $t('Doorgaan naar Stripe') : $t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
         <STTitle>{{ title }}</STTitle>
         <p>{{ $t('Stripe wil weten waarvoor je betalingen ontvangt. Klanten zien dit niet.') }}</p>
 
@@ -15,10 +15,13 @@
             </template>
         </STInputBox>
         <STSecondaryText :label="$t('We vulden dit al in op basis van wat je in Stamhoofd doet. Pas het aan als het niet klopt.')" />
+
+        <StripeNewTabMessageBox v-if="isLastStep" class="preparation" :text="$t('Hou je identiteitsbewijs, je rekeningnummer en, als je die hebt, je statuten bij de hand.')" />
     </SaveView>
 </template>
 
 <script lang="ts" setup>
+import { useDismiss } from '@stamhoofd/browser-navigation';
 import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
@@ -32,9 +35,12 @@ import STTextarea from '@stamhoofd/ui/inputs/STTextarea.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ref, watch } from 'vue';
+import StripeNewTabMessageBox from './StripeNewTabMessageBox.vue';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
+    /** The next handler opens Stripe instead of another step. */
+    isLastStep: boolean;
     nextHandler: () => Promise<void>;
 }>();
 
@@ -43,6 +49,7 @@ const minimumDescriptionLength = 10;
 
 const title = $t('Wat organiseer of verkoop je?');
 const errors = useErrors();
+const dismiss = useDismiss();
 const saving = ref(false);
 
 /** Undefined until something is chosen, null when nothing fits. */
@@ -85,6 +92,9 @@ async function goNext() {
     saving.value = true;
     try {
         await props.nextHandler();
+        if (props.isLastStep) {
+            await dismiss({ force: true });
+        }
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
     } finally {
@@ -92,3 +102,9 @@ async function goNext() {
     }
 }
 </script>
+
+<style scoped>
+.preparation {
+    margin-top: 15px;
+}
+</style>

@@ -1,0 +1,69 @@
+import type { Organization, User, UserWithMembers } from '@stamhoofd/structures';
+import { StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
+import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
+import { Sorter } from '@stamhoofd/utility';
+
+export interface StripePersonSuggestion {
+    /** Has the id of the user, so we can tell who is already added. */
+    person: StripePerson;
+    isCurrentUser: boolean;
+}
+
+/** An organization can have a lot of administrators. */
+const maximumSuggestions = 5;
+
+/**
+ * The administrators who are most likely behind the organization, starting with the current user.
+ */
+export function getStripePersonSuggestions({ organization, user, admins }: { organization: Organization; user: UserWithMembers | null; admins: User[] }): StripePersonSuggestion[] {
+    const suggestions: StripePersonSuggestion[] = [];
+
+    // Employees of the platform can also open these settings
+    if (user && getPermissions(user, organization)) {
+        suggestions.push({ person: createStripePerson(user), isCurrentUser: true });
+    }
+
+    const others = admins
+        .filter((admin) => {
+            const permissions = getPermissions(admin, organization);
+            return admin.id !== user?.id && !!admin.firstName && !!admin.lastName
+                && (permissions?.level === PermissionLevel.Full || !!permissions?.responsibilities.length);
+        })
+        .sort((a, b) => Sorter.byStringValue(a.name ?? '', b.name ?? ''));
+    for (const admin of others) {
+        const person = createStripePerson(admin);
+        // Some people have an account for each of their email addresses
+        if (!suggestions.some(s => isSameName(s.person, person))) {
+            suggestions.push({ person, isCurrentUser: false });
+        }
+    }
+    return suggestions.slice(0, maximumSuggestions);
+}
+
+/**
+ * Also uses the address, phone number and birthday if the user is registered as a member or as a parent.
+ */
+export function createStripePerson(user: User | UserWithMembers): StripePerson {
+    const details = 'members' in user ? user.members.members.map(m => ({ id: m.id, details: m.details })) : [];
+    const member = details.find(m => m.id === user.memberId || isSameName(m.details, user))?.details;
+    const parent = details.flatMap(m => m.details.parents).find(p => isSameName(p, user));
+
+    return StripePerson.create({
+        id: user.id,
+        firstName: user.firstName ?? member?.firstName ?? '',
+        lastName: user.lastName ?? member?.lastName ?? '',
+        email: user.email,
+        birthDay: member?.birthDay ?? null,
+        phone: member?.phone ?? parent?.phone ?? null,
+        address: member?.address ?? parent?.address ?? null,
+    });
+}
+
+function getPermissions(user: User, organization: Organization) {
+    return user.permissions?.organizationPermissions.get(organization.id) ?? null;
+}
+
+function isSameName(a: { firstName: string | null; lastName: string | null }, b: { firstName: string | null; lastName: string | null }) {
+    const normalize = (n: typeof a) => `${n.firstName ?? ''} ${n.lastName ?? ''}`.trim().toLowerCase();
+    return !!normalize(a) && normalize(a) === normalize(b);
+}

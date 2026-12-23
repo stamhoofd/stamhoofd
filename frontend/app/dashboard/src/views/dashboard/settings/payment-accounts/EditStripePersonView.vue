@@ -24,6 +24,9 @@
             <PhoneInput :model-value="patched.phone" :title="$t('%wD')" :required="patched.isRepresentative" nullable :validator="errors.validator" @update:model-value="addPatch({ phone: $event })" />
         </STSplitInputs>
         <AddressInput :model-value="patched.address" :title="$t('Thuisadres')" :required="patched.isRepresentative" nullable :validator="errors.validator" @update:model-value="addPatch({ address: $event })" />
+        <STMessageBox v-if="hasOrganizationAddress" variant="warning" data-testid="organization-address-warning">
+            {{ $t('Dit is het adres van je organisatie. Vul dit enkel in als deze persoon daar ook echt woont. Anders kan Stripe fraude vermoeden en extra controles uitvoeren.') }}
+        </STMessageBox>
 
         <template v-if="stakeholders !== 'one-person'">
             <STSeparator />
@@ -36,7 +39,7 @@
             <STList>
                 <STCheckboxListItem :model-value="patched.isDirector" :title="$t('Bestuurder')" :description="$t('Staat officieel geregistreerd als bestuurder.')" data-testid="is-director" @update:model-value="addPatch({ isDirector: $event })" />
                 <STCheckboxListItem v-if="stakeholders === 'directors-and-owners'" :model-value="patched.isOwner" :title="$t('Eigenaar')" :description="$t('Bezit minstens 25% van het bedrijf.')" data-testid="is-owner" @update:model-value="addPatch({ isOwner: $event })" />
-                <STCheckboxListItem :model-value="patched.isRepresentative" :disabled="person.isRepresentative" :title="$t('Vertegenwoordiger')" :description="person.isRepresentative ? $t('Rondt de registratie bij Stripe af en toont daar een identiteitsbewijs. Wil je dit veranderen? Duid dan iemand anders aan.') : $t('Rondt de registratie bij Stripe af en toont daar een identiteitsbewijs.')" data-testid="is-representative" @update:model-value="addPatch({ isRepresentative: $event })" />
+                <STCheckboxListItem :model-value="patched.isRepresentative" :title="$t('Vertegenwoordiger')" :description="$t('Rondt de registratie bij Stripe af en toont daar een identiteitsbewijs.')" data-testid="is-representative" @update:model-value="addPatch({ isRepresentative: $event })" />
             </STList>
         </template>
     </SaveView>
@@ -52,6 +55,7 @@ import EmailInput from '@stamhoofd/components/inputs/EmailInput.vue';
 import PhoneInput from '@stamhoofd/components/inputs/PhoneInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage';
+import type { Address } from '@stamhoofd/structures';
 import type { StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import STCheckboxListItem from '@stamhoofd/ui/inputs/STCheckboxListItem.vue';
@@ -61,12 +65,14 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STSplitInputs from '@stamhoofd/ui/layout/STSplitInputs.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const props = defineProps<{
     person: StripePerson;
     isNew: boolean;
     stakeholders: 'one-person' | 'directors' | 'directors-and-owners';
+    /** Often filled in by mistake instead of the home address. */
+    organizationAddresses: Address[];
     saveHandler: (person: StripePerson) => void;
     /** Null when this person can't be removed. */
     deleteHandler: (() => void) | null;
@@ -76,6 +82,8 @@ const title = props.isNew ? $t('Persoon toevoegen') : $t('Persoon bewerken');
 const { patched, hasChanges, addPatch } = usePatch(props.person);
 const errors = useErrors();
 const pop = usePop();
+
+const hasOrganizationAddress = computed(() => props.organizationAddresses.some(a => patched.value.address?.equals(a)));
 
 const firstNameError = ref<string | undefined>();
 const lastNameError = ref<string | undefined>();
