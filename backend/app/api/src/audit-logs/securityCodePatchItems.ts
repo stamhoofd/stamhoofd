@@ -1,4 +1,4 @@
-import { AuditLogPatchItem, AuditLogPatchItemType } from '@stamhoofd/structures';
+import { AuditLogPatchItem } from '@stamhoofd/structures';
 
 /**
  * Audit logs from before MemberLogger marked the security code of a member as sensitive can contain it.
@@ -14,13 +14,15 @@ export function hasSecurityCodeValue(item: AuditLogPatchItem): boolean {
 }
 
 /**
- * Keeps the change itself, in the same way new audit logs store it.
+ * Keeps the change itself (added, changed or removed), in the same way new audit logs store it.
  */
 export function removeSecurityCodeValues(patchList: AuditLogPatchItem[]): AuditLogPatchItem[] {
     return patchList.map((item) => {
         if (!hasSecurityCodeValue(item)) {
             return item;
         }
-        return AuditLogPatchItem.create({ key: item.key, type: AuditLogPatchItemType.Changed });
+        // Older logs do not always have a type: derive it from the values before removing them
+        const type = item.type ?? item.clone().autoType().type;
+        return AuditLogPatchItem.create({ key: item.key, type });
     });
 }

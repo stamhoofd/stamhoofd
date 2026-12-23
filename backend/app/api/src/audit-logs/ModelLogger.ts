@@ -270,10 +270,10 @@ export class ModelLogger<ModelType extends typeof Model, M extends InstanceType<
                         });
                     }
 
-                    // Never store the values of sensitive keys inside a changed field
+                    // Never store the values of sensitive keys inside a changed field. The type stays, so the log
+                    // still tells whether the value was added, changed or removed
                     for (const item of log.patchList) {
                         if (this.sensitiveKeys.includes(item.key.toKey())) {
-                            item.type = AuditLogPatchItemType.Changed;
                             item.oldValue = undefined;
                             item.value = undefined;
                         }

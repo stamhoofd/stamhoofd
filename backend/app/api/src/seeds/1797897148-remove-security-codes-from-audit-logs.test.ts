@@ -57,10 +57,10 @@ describe('Seed.remove-security-codes-from-audit-logs', () => {
     }
 
     test.each([
-        ['added', null, newCode],
-        ['changed', oldCode, newCode],
-        ['removed', oldCode, null],
-    ])('It removes a code that was %s', async (_, before, after) => {
+        ['added', null, newCode, AuditLogPatchItemType.Added],
+        ['changed', oldCode, newCode, AuditLogPatchItemType.Changed],
+        ['removed', oldCode, null, AuditLogPatchItemType.Removed],
+    ])('It removes a code that was %s', async (_, before, after, type) => {
         const log = await createCodeLog(before, after);
         expect(await getStoredPatchList(log.id)).toContain(after ?? before);
 
@@ -73,7 +73,7 @@ describe('Seed.remove-security-codes-from-audit-logs', () => {
         expect(keys.sort()).toEqual(['details.firstName', 'details.securityCode']);
 
         const code = updated.patchList.find((i) => i.key.toKey() === 'details.securityCode')!;
-        expect(code.type).toBe(AuditLogPatchItemType.Changed);
+        expect(code.type).toBe(type);
 
         const firstName = updated.patchList.find((i) => i.key.toKey() === 'details.firstName')!;
         expect(firstName.oldValue?.value).toBe('John');

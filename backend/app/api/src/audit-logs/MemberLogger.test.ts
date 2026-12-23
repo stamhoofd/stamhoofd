@@ -173,10 +173,10 @@ describe('MemberLogger', () => {
 
             expect(items.length).toBeGreaterThan(0);
             for (const item of items) {
-                expect(item.type).toBe(AuditLogPatchItemType.Changed);
                 expect(item.oldValue).toBeUndefined();
                 expect(item.value).toBeUndefined();
             }
+            return items.map((i) => i.type);
         }
 
         test('An organization admin cannot read a hidden code in the audit logs', async () => {
@@ -295,7 +295,11 @@ describe('MemberLogger', () => {
 
             const newCode = await getSecurityCode(member.id);
             expect(newCode).not.toBe(oldCode);
-            await expectLoggedWithoutCodes(member.id, [oldCode, newCode]);
+            // The log still tells that the old code was removed and a new one was added
+            const types = await expectLoggedWithoutCodes(member.id, [oldCode, newCode]);
+            expect(types).toHaveLength(2);
+            expect(types).toContain(AuditLogPatchItemType.Removed);
+            expect(types).toContain(AuditLogPatchItemType.Added);
         });
 
         test('Is not logged when it is generated to send it to the member', async () => {
