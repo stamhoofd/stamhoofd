@@ -247,6 +247,7 @@ export class OrderActionBuilder {
                 groupIndex: 5,
                 needsSelection: true,
                 allowAutoSelectAll: false,
+                requireCompleteSelection: true,
                 recheckAfterConfirmation: true,
                 handler: async (orders: PrivateOrder[], _fetched, stillSelected) => {
                     await this.deleteOrders(orders, stillSelected);

@@ -322,7 +322,7 @@ const titleSuffix = computed(() => {
 const instance = getCurrentInstance();
 const hasClickListener = computed(() => !!instance?.vnode.props?.onClick || props.route !== null);
 const selection = useTableSelection(props, wrapColumns, hasClickListener, openRow, supportsGrouping);
-const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildSelectionObject, getExpectedSelectionLength } = selection;
+const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildMenuSelection, getExpectedSelectionLength } = selection;
 const columnsBody = ref<{ saveColumnConfiguration: () => void; remeasurePosition: () => void } | null>(null);
 
 const sortBy = ref(props.defaultSortColumn ?? columns.value.find(c => c.allowSorting)) as Ref<Column<Value, any>>;
@@ -605,7 +605,7 @@ async function handleAction(action: TableAction<Value>, event: MouseEvent) {
         return;
     }
 
-    const selection: TableActionSelection<Value> = buildSelectionObject();
+    const selection: TableActionSelection<Value> = buildMenuSelection().selection;
 
     if (action.hasChildActions) {
         const el = event.currentTarget as HTMLElement;

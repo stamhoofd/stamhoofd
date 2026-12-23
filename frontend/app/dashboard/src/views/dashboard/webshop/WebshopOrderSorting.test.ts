@@ -301,7 +301,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each(['grouped', 'columns', 'list'].flatMap(view => ['unchanged', 'irrelevant', 'expired', 'replaced', 'read error', 'empty before click', 'explicit', 'row menu'].map(change => ({ view, change }))))('checks ticket matches after the delete dialog and on retry ($view, $change)', async ({ view, change }) => {
+    it.each(['grouped', 'columns', 'list'].flatMap(view => ['unchanged', 'irrelevant', 'expired', 'replaced', 'read error', 'irrelevant during check', 'empty before click', 'expired before click', 'replaced before click', 'read error before click', 'explicit', 'explicit irrelevant', 'explicit scan', 'explicit before click', 'row menu', 'row irrelevant', 'row before click'].map(change => ({ view, change }))))('checks ticket matches after the delete dialog and on retry ($view, $change)', async ({ view, change }) => {
         const { manager, store, order, fetcher } = useGroupedSelection();
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher, maxLimit: 10 })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
@@ -332,37 +332,61 @@ describe('Local webshop order sorting', () => {
         await expect.poll(() => table.totalFilteredCount).toBe(2);
         await expect.poll(() => table.objects.map(item => item.id).sort()).toEqual(['1', '2']);
         selection.setShowSelection(true);
-        if (change === 'explicit') {
+        const rowMenu = change.startsWith('row');
+        const irrelevant = change.includes('irrelevant');
+        const explicit = change.startsWith('explicit');
+        if (explicit) {
             for (const [index, item] of table.objects.entries()) {
                 const row = new VisibleRow<PrivateOrderWithTickets>();
                 row.currentIndex = index;
                 row.value = item;
                 selection.toggleRow(row, true);
             }
-        } else if (change !== 'row menu') {
+        } else if (!rowMenu) {
             selection.isAllSelected.value = true;
         }
-        const selected = change === 'row menu'
+        const selected = rowMenu
             ? selection.buildSelectionObject([table.objects.find(item => item.id === '1')!], true)
             : selection.buildMenuSelection().selection;
-        expect(selected.markedRowsAreSelected).toBe(change === 'explicit' || change === 'row menu');
+        expect(selected.markedRowsAreSelected).toBe(explicit || rowMenu);
         const platform = Platform.create({});
         platform.config.featureFlags.push('table-list-view');
         const { builder } = paymentActions(manager, platform);
         const trash = builder.getActions().find(item => item.icon === 'trash')!;
         const writes = vi.spyOn(manager.orders, 'putPatches').mockResolvedValue([]);
-        if (change === 'empty before click') {
+        if (change.endsWith('before click')) {
             const reset = vi.spyOn(table, 'reset');
-            await second.tickets.putPatches(tickets.slice(0, 2).map(item => TicketPrivate.patch({ id: item.id, secret: item.secret, scannedAt: new Date() })));
+            const patches = tickets.slice(0, change === 'empty before click' ? 2 : 1).map(item => TicketPrivate.patch({ id: item.id, secret: item.secret, scannedAt: new Date() }));
+            const replaced = change === 'replaced before click' || change === 'read error before click';
+            if (replaced) {
+                patches.push(TicketPrivate.patch({ id: replacement.id, secret: replacement.secret, scannedAt: null }));
+            }
+            await second.tickets.putPatches(patches);
+            if (rowMenu) {
+                const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
+                const markPaid = vi.spyOn(builder, 'markPaid').mockResolvedValue();
+                await builder.getStatusActions()[0].handle(selected);
+                await builder.getPaymentActions()[0].handle(selected);
+                expect(markAs).not.toHaveBeenCalled();
+                expect(markPaid).not.toHaveBeenCalled();
+                markAs.mockRestore();
+                markPaid.mockRestore();
+                reset.mockClear();
+            }
+            if (change === 'read error before click') {
+                vi.spyOn(fetcher, 'fetch').mockRejectedValueOnce(new Error('Cannot read selection'));
+                await expect(trash.handle(selected)).rejects.toThrow('Cannot read selection');
+            }
             await trash.handle(selected);
             await trash.handle(selected);
             expect(confirm).not.toHaveBeenCalled();
             expect(writes).not.toHaveBeenCalled();
-            await expect.poll(() => table.objects.length).toBe(0);
+            await expect.poll(() => table.objects.map(item => item.id).sort()).toEqual(change === 'empty before click' ? [] : replaced ? ['2', '3'] : ['2']);
             expect(reset).toHaveBeenCalledOnce();
             return;
         }
 
+        const fetch = fetcher.fetch.bind(fetcher);
         const read = vi.spyOn(fetcher, 'fetch');
         if (change === 'explicit') {
             const count = vi.spyOn(fetcher, 'fetchCount');
@@ -381,8 +405,15 @@ describe('Local webshop order sorting', () => {
         confirm.mockImplementationOnce(async () => {
             read.mockClear();
             expect(writes).not.toHaveBeenCalled();
-            if (change === 'irrelevant') {
+            if (irrelevant) {
                 await second.tickets.putPatch(TicketPrivate.patch({ id: replacement.id, secret: replacement.secret, scannedAt: new Date('2026-02-02') }));
+                if (change === 'irrelevant during check') {
+                    read.mockImplementationOnce(async (...args) => {
+                        const page = await fetch(...args);
+                        await second.tickets.putPatch(TicketPrivate.patch({ id: replacement.id, secret: replacement.secret, scannedAt: new Date('2026-02-03') }));
+                        return page;
+                    });
+                }
             } else if (!unchanged) {
                 const patches = [TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() })];
                 if (change === 'replaced' || change === 'read error') {
@@ -395,7 +426,8 @@ describe('Local webshop order sorting', () => {
             }
             return true;
         });
-        const changed = !unchanged && change !== 'irrelevant';
+        const changed = !unchanged && !irrelevant;
+        const deleted = rowMenu ? ['1'] : ['1', '2'];
         const ids = () => writes.mock.calls.map(([patches]) => {
             expect(patches.getPatches().every(item => item.status === OrderStatus.Deleted)).toBe(true);
             return patches.getPatches().map(item => item.id).sort();
@@ -409,18 +441,90 @@ describe('Local webshop order sorting', () => {
         if (unchanged) {
             expect(read).not.toHaveBeenCalled();
         }
-        expect(ids()).toEqual(changed ? [] : [['1', '2']]);
+        expect(ids()).toEqual(changed ? [] : [deleted]);
         await trash.handle(selected);
-        expect(ids()).toEqual(changed ? [] : [['1', '2'], ['1', '2']]);
+        expect(ids()).toEqual(changed ? [] : [deleted, deleted]);
         if (changed) {
-            const expected = change === 'expired' || change === 'row menu' ? ['2'] : ['2', '3'];
+            const expected = change === 'expired' || rowMenu || explicit ? ['2'] : ['2', '3'];
             await expect.poll(() => table.objects.map(item => item.id).sort()).toEqual(expected);
-            const fresh = change === 'row menu'
+            const fresh = rowMenu
                 ? selection.buildSelectionObject([table.objects[0]], true)
                 : selection.buildMenuSelection().selection;
             await trash.handle(fresh);
             expect(ids()).toEqual([expected]);
         }
+    });
+
+    it.each([true, false].flatMap(grouped => [true, false].flatMap(exclude => ['unchanged', 'first scanned', 'unloaded scanned', 'added', 'replaced and reloaded'].map(change => ({ grouped, exclude, change })))))('only deletes a partly loaded selection that is unchanged since the menu opened (grouped: $grouped, exclude: $exclude, $change)', async ({ grouped, exclude, change }) => {
+        const { manager, store, order, fetcher } = useGroupedSelection();
+        const second = new WebshopManager({} as SessionContext, manager.preview);
+        const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher, maxLimit: 2 })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
+        const status = new Column<PrivateOrderWithTickets, OrderStatus>({ name: 'status', getValue: item => item.status });
+        const column = getOrderListFields([status]).find(field => field.id === 'status')!;
+        const selection = createApp({}).runWithContext(() => useTableSelection(
+            { tableObjectFetcher: table, actions: [] }, ref(true), ref(true), vi.fn(), ref(true),
+        ));
+        vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+        vi.spyOn(manager, 'backgroundReloadWebshop').mockImplementation(() => {});
+        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+        onTestFinished(() => {
+            confirm.mockRestore();
+            second.closeDatabase();
+            table.destroy();
+        });
+        const rows = Array.from({ length: 8 }, (_, index) => order(String(index + 1), OrderStatus.Created, index + 1));
+        const tickets = rows.map(row => TicketPrivate.create({
+            orderId: row.id, secret: 'ticket-' + row.id, index: 1, total: 1, scannedAt: row.id === '8' ? new Date('2026-01-02') : null,
+        }));
+        const scan = (id: string, scannedAt: Date | null) => {
+            const { secret, id: ticketId } = tickets[Number(id) - 1];
+            return TicketPrivate.patch({ id: ticketId, secret, scannedAt });
+        };
+        await store.putAll(rows);
+        await new WebshopTicketsStore({ database: manager.database }).putAll(tickets);
+        table.minimumLimit = 3;
+        table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+        table.setSort([{ key: 'number', order: ASC }], grouped ? { column, direction: ASC } : null);
+        table.delayFetchUntil = null;
+        table.setVisible(0, 0);
+        await expect.poll(() => table.totalFilteredCount).toBe(7);
+        await expect.poll(() => table.objects.length).toBeGreaterThan(0);
+        await expect.poll(() => table.fetchingData).toBe(false);
+        expect(table.objects.length).toBeLessThan(7);
+        selection.setShowSelection(true);
+        selection.isAllSelected.value = true;
+        if (exclude) {
+            const row = new VisibleRow<PrivateOrderWithTickets>();
+            row.currentIndex = 0;
+            row.value = table.objects[0];
+            selection.toggleRow(row, false);
+        }
+        await expect.poll(() => selection.getExpectedSelectionLength()).toBe(exclude ? 6 : 7);
+        const selected = selection.buildMenuSelection().selection;
+        if (change === 'first scanned') {
+            await second.tickets.putPatches([scan('1', new Date())]);
+        } else if (change === 'unloaded scanned') {
+            await second.tickets.putPatches([scan('7', new Date())]);
+        } else if (change === 'added') {
+            await second.tickets.putPatches([scan('8', null)]);
+        } else if (change === 'replaced and reloaded') {
+            await second.tickets.putPatches([scan('2', new Date()), scan('8', null)]);
+            table.reset(true, true);
+            await expect.poll(() => table.objects.map(item => item.id)).toContain('3');
+            await expect.poll(() => table.totalFilteredCount).toBe(7);
+        }
+        const platform = Platform.create({});
+        platform.config.featureFlags.push('table-list-view');
+        const { builder } = paymentActions(manager, platform);
+        const trash = builder.getActions().find(item => item.icon === 'trash')!;
+        const writes = vi.spyOn(manager.orders, 'putPatches').mockResolvedValue([]);
+        await trash.handle(selected);
+        await trash.handle(selected);
+        const deleted = writes.mock.calls.map(([patches]) => patches.getPatches().map(item => item.id).sort());
+        // Scanning an excluded order does not change the selection.
+        const allowed = change === 'unchanged' || (change === 'first scanned' && exclude);
+        const ids = exclude ? ['2', '3', '4', '5', '6', '7'] : ['1', '2', '3', '4', '5', '6', '7'];
+        expect(deleted).toEqual(allowed ? [ids, ids] : []);
     });
 
     it('keeps the click order of ungrouped choices after rechecking the filter', async () => {
@@ -2637,7 +2741,7 @@ describe('Local webshop order sorting', () => {
         });
         request.mockImplementationOnce(async () => {
             const row = serverOrder.clone();
-            await reversal.unpaid.handle({ ...selection(false), markedRows: new Map([[row.id, row]]), getLoadedRows: () => [row] });
+            await reversal.builder.markPaid([row], false);
             published.length = 0;
             resultToasts.length = 0;
             return { data: [PaymentGeneral.create({ ...payment, status: PaymentStatus.Succeeded })] };
@@ -3902,7 +4006,7 @@ describe('Local webshop order sorting', () => {
         expect(await store.paymentInvalidation(other.id)).toBeTruthy();
     });
 
-    it.each([OrderStatus.Canceled, OrderStatus.Deleted])('excludes a recovered %s order before freezing a grouped deletion by indexed status', async (status) => {
+    it.each([OrderStatus.Canceled, OrderStatus.Deleted])('excludes a recovered %s order before freezing a grouped action by indexed status and does not delete the rest', async (status) => {
         const { manager, store, displayed, selection, platform } = await usePaymentSelection(true);
         const other = PrivateOrderWithTickets.create({ id: 'b', number: 2, webshopId: displayed.webshopId, status: OrderStatus.Created });
         await store.putAll([other]);
@@ -3916,18 +4020,22 @@ describe('Local webshop order sorting', () => {
         const remove = vi.spyOn(builder, 'deleteOrders').mockResolvedValue();
         const selected = selection(true);
         const markedRows = new Map([[displayed.id, displayed], [other.id, other]]);
-        await builder.getActions().find(item => item.icon === 'trash')!.handle({
+        const partial = {
             ...selected,
             markedRows,
             filter: new LimitedFilteredRequest({
                 sort: selected.filter.sort, limit: 1,
                 filter: { id: { $in: [...markedRows.keys()] }, status: { $in: [OrderStatus.Created] } },
             }),
-        });
+        };
+        const handler = vi.fn();
+        await new InMemoryTableAction<PrivateOrderWithTickets>({ handler }).handle(partial);
         expect(refresh).toHaveBeenCalledExactlyOnceWith(displayed.id);
-        expect(remove).toHaveBeenCalledOnce();
-        expect(remove.mock.calls[0][0].map(order => order.id)).toEqual([other.id]);
+        expect(handler).toHaveBeenCalledOnce();
+        expect(handler.mock.calls[0][0].map((order: PrivateOrderWithTickets) => order.id)).toEqual([other.id]);
         expect(decode.mock.results.filter(result => result.value instanceof PrivateOrderWithTickets && result.value.id === other.id)).toHaveLength(1);
+        await builder.getActions().find(item => item.icon === 'trash')!.handle(partial);
+        expect(remove).not.toHaveBeenCalled();
     });
 
     it('skips grouped selection handlers when the marked order no longer matches', async () => {

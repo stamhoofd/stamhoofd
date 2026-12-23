@@ -25,6 +25,8 @@ export interface TableActionSelection<T extends ObjectWithId> {
     invalidateQuery?: (membershipChanged: boolean) => void;
     /** A retry on a stale menu must not pick up a different set of rows. */
     stale?: boolean;
+    /** What 'select all' contained when the menu opened. The table can load other rows while the menu stays open. */
+    shownInverseSelection?: { loadedIds: string[]; count: number };
 
     // Manually selected rows that are already in memory
     markedRows: Map<string, T>;
@@ -197,8 +199,10 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
     }
 
     private getRefreshSort(selection: TableActionSelection<T>) {
+        // A menu can stay open on a row that was never marked. Check that row against the filter too.
+        const localRow = this.requireCompleteSelection && selection.markedRowsAreSelected && selection.fetcher.preserveExplicitSelection === 'local';
         // Explicit choices from a grouped list still need to match the current filter in columns.
-        return selection.fetcher.getBulkSort?.(selection.filter.sort) ?? (selection.explicitGroupSelection ? selection.filter.sort : undefined);
+        return selection.fetcher.getBulkSort?.(selection.filter.sort) ?? (selection.explicitGroupSelection || localRow ? selection.filter.sort : undefined);
     }
 
     private getSelectionSync(selection: TableActionSelection<T>) {
@@ -338,12 +342,21 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                     return true;
                 }
 
-                // A scan can replace an order without changing the count. Read one versioned
-                // page with room for an extra match so the check also catches additions.
-                const page = await selection.fetcher.fetch(new LimitedFilteredRequest({ ...selection.filter, limit: ids.length + 1 }));
-                const matches = new Set(page.results.map(item => item.id));
-                current = !page.next && matches.size === ids.length && ids.every(id => matches.has(id)) && !!await page.isCurrent?.();
-                return current;
+                // An unrelated sync can expire the page while it is read, so read it again a few times.
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    // A scan can replace an order without changing the count. Read one versioned
+                    // page with room for an extra match so the check also catches additions.
+                    const page = await selection.fetcher.fetch(new LimitedFilteredRequest({ ...selection.filter, limit: ids.length + 1 }));
+                    const matches = new Set(page.results.map(item => item.id));
+                    if (page.next || matches.size !== ids.length || !ids.every(id => matches.has(id))) {
+                        return false;
+                    }
+                    if (await page.isCurrent?.()) {
+                        current = true;
+                        return true;
+                    }
+                }
+                return false;
             } finally {
                 // A failed read cannot establish membership either. Never let a retry
                 // from this menu silently pick up a different set of orders.
@@ -353,6 +366,17 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 }
             }
         };
+    }
+
+    /** The filter of 'select all' can match other rows by the time the action reads them. */
+    private isInverseSelectionChanged(selection: TableActionSelection<T>, items: T[]) {
+        const shown = selection.shownInverseSelection;
+        if (!this.recheckAfterConfirmation || !shown) {
+            return false;
+        }
+        const ids = new Set(items.map(item => item.id));
+        // Rows on pages that were not loaded yet can only be compared by count.
+        return ids.size !== shown.count || shown.loadedIds.some(id => !ids.has(id));
     }
 
     async handle(data: TableActionSelection<T>) {
@@ -374,7 +398,8 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                 : { items: [], wereItemsFetched: false };
             const refreshSort = this.getRefreshSort(data);
             const checkConfirmation = this.recheckAfterConfirmation && (data.fetcher.preserveExplicitSelection === 'local' || refreshSort);
-            if (this.needsSelection && !items.length && (checkConfirmation || refreshSort)) {
+            const isEmpty = this.needsSelection && !items.length && !!(checkConfirmation || refreshSort);
+            if (isEmpty || this.isInverseSelectionChanged(data, items)) {
                 if (checkConfirmation) {
                     data.stale = true;
                     // Grouped reads already refresh the table when selected orders disappear.

@@ -514,6 +514,11 @@ export function useTableSelection<Value extends TableListable>(
 
     function buildMenuSelection() {
         const selection = buildSelectionObject();
+        if (selection.markedRowsAreSelected === false && selection.fetcher.preserveExplicitSelection === 'local') {
+            const loadedIds = values.value.filter(row => !markedRows.value.has(row.id)).map(row => row.id);
+            const total = props.tableObjectFetcher.totalFilteredCount ?? values.value.length;
+            selection.shownInverseSelection = { loadedIds, count: groupedSelectionCount.value ?? total - markedRows.size };
+        }
         // Pin single-row actions to the remaining order while bulk actions keep the inverse filter.
         if ((grouped.value || selectedInGroup.value) && selection.markedRowsAreSelected === false && groupedSelectionCount.value === 1 && (matchingMarkedRows.value || partialSelectionCount.value === 1)) {
             const remaining = values.value.filter(row => !selection.markedRows.has(row.id));
