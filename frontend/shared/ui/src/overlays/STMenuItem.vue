@@ -83,7 +83,7 @@ const emit = defineEmits<{
 }>();
 
 defineSlots<{
-    /** Before the label, after the checkbox: an STThumbnail or a colored STIcon of a value. */
+    /** Before the label, after the checkbox: an STThumbnail (with `largerOnTouch`, like the row) or a colored STIcon of a value. */
     left?(): any;
     /** Before a checkmark or arrow: a large STThumbnail of an image that is too small to read at the left, such as the cover photo of an activity. The row gets more padding around it and shows no count. */
     right?(): any;

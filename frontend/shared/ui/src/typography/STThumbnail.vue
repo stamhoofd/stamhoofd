@@ -11,6 +11,7 @@
         :data-initials-size="initialsSize"
         :data-colored="hueAndSaturation ? '' : undefined"
         :data-stacked="stack ? '' : undefined"
+        :data-larger-on-touch="largerOnTouch ? '' : undefined"
         :style="colorStyle"
     >
         <picture v-if="kind === 'image'" class="picture">
@@ -19,7 +20,8 @@
         </picture>
         <!-- Decorative like an image: the letters are generated content, so they are not part of the text of a name or pill beside them -->
         <span v-else-if="kind === 'initials'" class="initials" aria-hidden="true" :data-initials="visibleInitials" :data-length="visibleInitials.length" />
-        <STIcon v-else class="fallback-icon" :name="icon!" />
+        <!-- Small is the 16 px of a medium thumbnail, with the bold glyph of an icon that has one, like the other small icons in a list -->
+        <STIcon v-else class="fallback-icon" :name="icon!" :size="resolvedSize === 'medium' ? 'small' : undefined" />
         <template v-if="resolvedSize === 'large'">
             <span v-if="count !== undefined && count !== null" class="count">
                 <STCountBadge :count="count" size="small" />
@@ -83,6 +85,8 @@ const props = defineProps<{
     count?: number | null;
     /** Small (14 px, in filter pills), medium (20 px, in lists of values, the default, like the group avatars in the sidebar) or large (36 px, before the title of a list row like the legacy avatars). Inside an STThumbnailStack with a size, the size of the stack applies. */
     size?: ThumbnailSize;
+    /** Medium is 24 px instead of 20 px on touch screens (`pointer: coarse`), for the rows of an STMenu, which are larger there too. No effect at the other sizes. */
+    largerOnTouch?: boolean;
 }>();
 
 const stack = useThumbnailStack();
@@ -323,6 +327,22 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         letter-spacing: -0.2px;
     }
 
+    // About 1.2 times as large, except an icon without background, which stays as large as the other icons in a menu
+    &[data-size='medium'][data-larger-on-touch] {
+        @media (pointer: coarse) {
+            --st-thumbnail-size: 24px;
+            border-radius: 6px;
+
+            > .initials {
+                font-size: 12px;
+
+                &[data-length='2'] {
+                    font-size: 10px;
+                }
+            }
+        }
+    }
+
     &[data-size='large'] > .initials {
         font-size: min(calc(var(--st-thumbnail-size) * 0.4), 14px);
         // Centered in a line of the full height, like the legacy avatars, so the letters land on the same pixels at an odd size
@@ -350,7 +370,6 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     }
 
     > .fallback-icon {
-        --st-icon-size: 16px;
         color: $color-gray-1;
     }
 

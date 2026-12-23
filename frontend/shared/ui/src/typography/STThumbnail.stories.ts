@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/vue3-vite';
 import { leiding, paymentLogo, welpen } from '../../tests/sampleImages.ts';
+import STMenu from '../overlays/STMenu.vue';
+import STMenuItem from '../overlays/STMenuItem.vue';
 import STThumbnail from './STThumbnail.vue';
 import './STThumbnail.stories.scss';
 
@@ -24,7 +26,7 @@ const meta = {
                     '',
                     'Maten (`size`):',
                     '',
-                    '- `small` (14 px) in een filterpill en `medium` (20 px, standaard, zoals de groepsiconen in de zijbalk) in een lijst met waarden. Initialen tonen de eerste twee letters, zodat een groep overal dezelfde letters heeft; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven.',
+                    '- `small` (14 px) in een filterpill en `medium` (20 px, standaard, zoals de groepsiconen in de zijbalk) in een lijst met waarden. Initialen tonen de eerste twee letters, zodat een groep overal dezelfde letters heeft; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven. In een [STMenu](/docs/overlays-stmenu--docs) maakt `larger-on-touch` een `medium` thumbnail 24 px op een touchscreen, waar ook de rijen en de tekst groter zijn.',
                     '- `large` (36 px) voor de titel van een rij, zoals de bestaande `IconContainer`. Initialen tonen tot drie letters (`initials-size="small"` toont twee letters even klein als drie, zoals bij een vereniging), een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
                     '',
                     'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel.',
@@ -71,6 +73,24 @@ export const Sizes: Story = {
                 <STThumbnail initials="JG" :color="groupColor" size="large" />
                 <STThumbnail icon="group" size="large" />
             </div>`,
+    }),
+};
+
+/**
+ * Use the touch emulation of the browser to see the difference: 24 px instead of 20 px. The names stay aligned.
+ */
+export const LargerOnTouch: Story = {
+    name: 'Larger on touch screens, in a menu',
+    render: () => ({
+        components: { STMenu, STMenuItem, STThumbnail },
+        setup: () => ({ welpen, groupColor, paymentLogo }),
+        template: `
+            <STMenu label="Voorbeeld">
+                <STMenuItem label="Welpen" check="checkbox" checked><template #left><STThumbnail :src="welpen" larger-on-touch /></template></STMenuItem>
+                <STMenuItem label="Jong Givers" check="checkbox"><template #left><STThumbnail initials="JG" :color="groupColor" larger-on-touch /></template></STMenuItem>
+                <STMenuItem label="Kaart" check="checkbox"><template #left><STThumbnail :src="paymentLogo" larger-on-touch /></template></STMenuItem>
+                <STMenuItem label="Overschrijving" check="checkbox"><template #left><STThumbnail icon="bank" variant="gray" larger-on-touch /></template></STMenuItem>
+            </STMenu>`,
     }),
 };
 

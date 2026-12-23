@@ -20,7 +20,7 @@ const meta = {
                 component: [
                     'Een rij van 32 px (44 px op een touchscreen) in een [STMenu](/docs/overlays-stmenu--docs). Links een icoon, checkbox, waarde-icoon of afbeelding; in het midden de tekst; rechts een aantal, vinkje of pijl.',
                     '',
-                    '- `icon`: het grijze icoon van bv. een filter. Een waarde met een eigen icoon of afbeelding gaat in `#left` (een [STThumbnail](/docs/typography-stthumbnail--docs) of een gekleurde [STIcon](/docs/typography-sticon--docs)).',
+                    '- `icon`: het grijze icoon van bv. een filter. Een waarde met een eigen icoon of afbeelding gaat in `#left` (een [STThumbnail](/docs/typography-stthumbnail--docs) met `larger-on-touch` of een gekleurde [STIcon](/docs/typography-sticon--docs)).',
                     '- `check="checkbox"`: meerdere keuzes. `check="checkmark"`: één keuze, met een vinkje rechts.',
                     '- `description`: een kleinere grijze regel onder de tekst, bv. de datum van een activiteit. Lange tekst loopt door op de volgende regel, net als de tekst erboven.',
                     '- `#right`: een grote [STThumbnail](/docs/typography-stthumbnail--docs) (`size="large"`) rechts, voor een afbeelding die links te klein is om te lezen, zoals de omslagfoto van een activiteit.',
@@ -47,7 +47,7 @@ export const Checkbox: Story = {
         template: `
             <STMenuItem v-bind="args">
                 <template #left>
-                    <STThumbnail :src="kapoenen" />
+                    <STThumbnail :src="kapoenen" larger-on-touch />
                 </template>
             </STMenuItem>`,
     }),
@@ -85,7 +85,7 @@ export const DescriptionWithImageAndCount: Story = {
         template: `
             <STMenuItem v-bind="args">
                 <template #left>
-                    <STThumbnail :src="kapoenen" />
+                    <STThumbnail :src="kapoenen" larger-on-touch />
                 </template>
             </STMenuItem>`,
     }),
@@ -126,7 +126,7 @@ export const States: Story = {
             <STMenuItem label="Leeftijdsgroep" icon="group" arrow />
             <STMenuItem label="Kapoenen" check="checkbox" checked :count="24">
                 <template #left>
-                    <STThumbnail :src="kapoenen" />
+                    <STThumbnail :src="kapoenen" larger-on-touch />
                 </template>
             </STMenuItem>
             <STMenuItem label="Welpen" check="checkbox" :count="31" />

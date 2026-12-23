@@ -5,7 +5,7 @@ import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { File, FilterWrapperMarker, Group, GroupSettings, Image, isEqualFilter, LimitedFilteredRequest, TranslatedString } from '@stamhoofd/structures';
 import bancontact from '@stamhoofd/assets/images/partners/icons/bancontact.svg?no-inline';
 import { describe, expect, test } from 'vitest';
-import { page, userEvent } from 'vitest/browser';
+import { cdp, page, userEvent } from 'vitest/browser';
 import { defineComponent, h, reactive } from 'vue';
 import { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
 import { closeAddFilterSheet, openFilterSheet, openInFilterSheet, renderInModalStack } from '../../tests/helpers/openFilterSheet';
@@ -1274,6 +1274,36 @@ describe('UIFilterSheetRootView with groups as values', () => {
 
         await page.getByRole('option', { name: 'Jong Givers' }).click();
         await expect.poll(() => filter.build()).toEqual({ groupId: { $: '$rel', name: 'Jong Givers', value: 'jong-givers' } });
+    });
+
+    test.each([
+        ['with a mouse', false, 20, 32],
+        ['on touch screens', true, 24, 44],
+    ])('%s, lines up the names after a logo and after an icon', async (_, touch, thumbnailSize, rowHeight) => {
+        const methodBuilder = new MultipleChoiceFilterBuilder({
+            name: 'Betaalmethode',
+            icon: 'card',
+            options: [
+                new MultipleChoiceUIFilterOption('Bancontact', 'bancontact', { src: bancontact, icon: 'card' }),
+                new MultipleChoiceUIFilterOption('Overschrijving', 'transfer', { icon: 'bank' }),
+                new MultipleChoiceUIFilterOption('Jong Givers', 'jong-givers', { initials: { letters: 'JG', color: null } }),
+            ],
+            wrapper: { method: { $in: FilterWrapperMarker } },
+        });
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: 1 });
+        try {
+            await open(reactive<object>(new GroupUIFilterBuilder({ builders: [methodBuilder] }).create()) as GroupUIFilter);
+            await page.getByRole('option', { name: 'Betaalmethode' }).click();
+            await expect.element(page.getByRole('option', { name: 'Overschrijving' })).toBeVisible();
+
+            const thumbnails = ['Bancontact', 'Overschrijving', 'Jong Givers'].map(name => thumbnail(name)!);
+            const rows = thumbnails.map(element => element.closest('.st-menu-item')!);
+            expect(thumbnails.map(element => element.getBoundingClientRect().width)).toEqual([thumbnailSize, thumbnailSize, thumbnailSize]);
+            expect(rows.map(row => row.getBoundingClientRect().height)).toEqual([rowHeight, rowHeight, rowHeight]);
+            expect(new Set(rows.map(row => row.querySelector('.text')!.getBoundingClientRect().left)).size).toBe(1);
+        } finally {
+            await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+        }
     });
 
     test('shows the cover photo of an activity large on the right of its row', async () => {

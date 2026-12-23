@@ -1,5 +1,6 @@
 import { File, Image, Resolution } from '@stamhoofd/structures';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
+import { cdp } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import type { FilterOptionVisual } from '../FilterOptionVisual';
 import FilterOptionIcon from './FilterOptionIcon.vue';
@@ -74,6 +75,50 @@ describe('FilterOptionIcon', () => {
         expect(icon?.getAttribute('data-variant')).toBe('secondary');
         expect(icon?.getAttribute('data-size')).toBe('small');
         expect(container.querySelector('img')).toBeNull();
+    });
+
+    test('shows an icon without a color in a square as large as an image, but not in a pill or on the right of a row', () => {
+        const container = renderIcon({ icon: 'bank' });
+        expect(container.querySelector('.st-thumbnail')!.getBoundingClientRect().width).toBe(20);
+        expect(container.querySelector('.st-icon.bank')!.getBoundingClientRect().width).toBe(16);
+
+        for (const size of ['small', 'large'] as const) {
+            const container = renderIcon({ icon: 'bank' }, size);
+            expect(container.querySelector('.st-thumbnail')).toBeNull();
+            expect(container.querySelector('.st-icon.bank')).not.toBeNull();
+        }
+    });
+
+    test('shows the icon of an image that fails to load in the same color as the icons of the other options', async () => {
+        const failed = renderIcon({ src: 'data:image/png;base64,broken', icon: 'card' });
+        const icon = renderIcon({ icon: 'bank' }).querySelector('.st-icon.bank')!;
+
+        await vi.waitFor(() => expect(failed.querySelector('.st-icon.card')).not.toBeNull());
+        expect(getComputedStyle(failed.querySelector('.st-icon.card')!).color).toBe(getComputedStyle(icon).color);
+    });
+
+    test('on touch screens, shows a 24 px image in a list, from a resolution of at least that size, and a 14 px image in a pill', async () => {
+        const file = (path: string) => new File({ id: path, server: 'https://files.example.com', path, size: 1000 });
+        const image = Image.create({
+            source: file('kapoenen.jpg'),
+            resolutions: [new Resolution({ file: file('kapoenen-20.jpg'), width: 20, height: 20 }), new Resolution({ file: file('kapoenen-24.jpg'), width: 24, height: 24 })],
+        });
+        expect(renderIcon({ image }).querySelector('img')?.getAttribute('src')).toBe('https://files.example.com/kapoenen-20.jpg');
+
+        await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+        try {
+            const container = renderIcon({ image });
+            expect(container.querySelector('img')?.getAttribute('src')).toBe('https://files.example.com/kapoenen-24.jpg');
+            expect(container.querySelector('.st-thumbnail')!.getBoundingClientRect().width).toBe(24);
+            expect(renderIcon({ image }, 'small').querySelector('.st-thumbnail')!.getBoundingClientRect().width).toBe(14);
+
+            // The square of an icon grows with the images, the icon itself does not
+            const iconContainer = renderIcon({ icon: 'bank' });
+            expect(iconContainer.querySelector('.st-thumbnail')!.getBoundingClientRect().width).toBe(24);
+            expect(iconContainer.querySelector('.st-icon.bank')!.getBoundingClientRect().width).toBe(16);
+        } finally {
+            await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false });
+        }
     });
 
     test('shows nothing for an option without an image or icon', () => {
