@@ -14,7 +14,9 @@ import {
 } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
+    BalanceItemRelationType,
     BalanceItemStatus,
+    BalanceItemType,
     Cart,
     CartItem,
     Customer,
@@ -248,6 +250,39 @@ describe('Endpoint.PatchWebshopOrders deleting orders', () => {
     async function getPayment(id: string) {
         return (await Payment.getByID(id))!;
     }
+
+    test('An order without a balance item gets an order balance item when it gets a price', async () => {
+        const { order, balanceItem } = await placeOrder();
+
+        // Like an order that had nothing to pay before
+        balanceItem.orderId = null;
+        await balanceItem.save();
+
+        const product = webshop.products[0];
+        const patchArray: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+        patchArray.addPatch(
+            PrivateOrder.patch({
+                id: order.id,
+                data: OrderData.patch({
+                    cart: Cart.create({
+                        items: [
+                            CartItem.create({
+                                product,
+                                productPrice: product.prices[0],
+                                amount: 2,
+                            }),
+                        ],
+                    }),
+                }),
+            }),
+        );
+        await patchOrders(patchArray);
+
+        const [item] = await BalanceItem.where({ orderId: order.id });
+        expect(item.type).toBe(BalanceItemType.Order);
+        expect(item.price).toBe(2 * orderPrice);
+        expect(item.relations.get(BalanceItemRelationType.Webshop)?.id).toBe(webshop.id);
+    });
 
     test('Deleting an order anonymizes it but keeps the balance item and its payments', async () => {
         const { order, balanceItem, payment } = await placeOrder();
