@@ -24,6 +24,7 @@ const auditLogWords: Record<string, () => string> = {
     notes: () => $t('%a7F'),
     name: () => $t('%14R'),
     description: () => $t('%a3Y'),
+    legalForm: () => $t('Rechtsvorm'),
     isLocationRequired: () => $t('%a4v'),
     membershipType: () => $t('%a3H'),
     membershipTypes: () => $t('%a3G'),

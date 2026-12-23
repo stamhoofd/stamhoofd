@@ -37,6 +37,20 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
         return [false];
     }
 
+    async decode(...args: Parameters<Endpoint<Params, Query, Body, ResponseBody>['decode']>) {
+        const [request] = args;
+        if (this.doesMatch(request)[0] && !(await request.body)) {
+            // Dashboards from before the prefilled data don't send a body
+            throw new SimpleError({
+                code: 'client_update_required',
+                statusCode: 400,
+                message: 'A necessary update is available',
+                human: $t('%G8'),
+            });
+        }
+        return await super.decode(...args);
+    }
+
     async handle(request: DecodedRequest<Params, Query, Body>) {
         const organization = await Context.setOrganizationScope();
         await Context.authenticate();

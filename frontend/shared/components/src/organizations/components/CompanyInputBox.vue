@@ -112,7 +112,8 @@ useValidation(props.validator, async () => {
             new SimpleError({
                 code: 'missing_field',
                 field: 'companyName',
-                message: $t('%gL'),
+                message: 'Company name is too short',
+                human: $t('%gL'),
             }),
         );
         return false;

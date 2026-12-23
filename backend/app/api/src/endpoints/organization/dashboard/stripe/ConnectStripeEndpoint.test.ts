@@ -74,6 +74,17 @@ describe('Endpoint.ConnectStripe', () => {
         return (await testServer.test(endpoint, request)).body;
     }
 
+    test('A dashboard that does not send any data yet has to update', async () => {
+        const organization = await setup(createCompany());
+        const request = Request.buildJson('POST', '/stripe/connect', organization.getApiHost());
+        request.bodyPromise = Promise.resolve('');
+
+        await expect(testServer.test(endpoint, request)).rejects.toThrow(
+            STExpect.simpleError({ code: 'client_update_required' }),
+        );
+        expect(stripeMocker.createdAccounts).toHaveLength(0);
+    });
+
     test('An association is filled in at Stripe', async () => {
         const company = createCompany({
             companyNumber: '0411.905.847',

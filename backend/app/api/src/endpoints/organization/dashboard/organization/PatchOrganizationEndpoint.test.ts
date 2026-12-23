@@ -2050,48 +2050,69 @@ describe('Endpoint.PatchOrganization', () => {
         });
     });
 
-    test('changing only the legal form of a company does not check its VAT number again', async () => {
-        const organization = await new OrganizationFactory({}).create();
-        const company = Company.create({
-            name: 'Demo Company',
-            VATNumber: 'BE0411905847',
-            companyNumber: '0411905847',
-            address: Address.create({
-                street: 'Demostraat',
-                number: '12',
-                city: 'Gent',
-                postalCode: '9000',
-                country: Country.Belgium,
-            }),
-        });
-        organization.meta.companies = [company];
-        await organization.save();
-        const user = await new UserFactory({
-            organization,
-            permissions: Permissions.create({ level: PermissionLevel.Full }),
-        }).create();
-        const token = await SessionService.createSession(user);
-        const checkCompany = vi.spyOn(ViesService, 'checkCompany');
-
-        const companies: PatchableArrayAutoEncoder<Company> = new PatchableArray();
-        companies.addPatch(
-            Company.patch({ id: company.id, legalForm: CompanyLegalForm.Association }),
-        );
-        const response = await patchOrganization({
-            patch: OrganizationStruct.patch({
-                id: organization.id,
-                meta: OrganizationMetaData.patch({ companies }),
-            }),
-            organization,
-            token,
+    describe('checking the VAT number of a changed company', () => {
+        const address = Address.create({
+            street: 'Demostraat',
+            number: '12',
+            city: 'Gent',
+            postalCode: '9000',
+            country: Country.Belgium,
         });
 
-        expect(response.body.meta.companies[0]).toMatchObject({
-            VATNumber: 'BE0411905847',
-            legalForm: CompanyLegalForm.Association,
+        afterEach(() => {
+            vi.restoreAllMocks();
         });
-        expect(checkCompany).not.toHaveBeenCalled();
-        checkCompany.mockRestore();
+
+        async function patchCompany(data: Partial<Company>) {
+            const organization = await new OrganizationFactory({}).create();
+            const company = Company.create({
+                name: 'Demo Company',
+                VATNumber: 'BE0411905847',
+                companyNumber: '0411905847',
+                address,
+            });
+            organization.meta.companies = [company];
+            await organization.save();
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = await SessionService.createSession(user);
+            const checkCompany = vi.spyOn(ViesService, 'checkCompany').mockResolvedValue(undefined);
+
+            const companies: PatchableArrayAutoEncoder<Company> = new PatchableArray();
+            companies.addPatch(Company.patch({ id: company.id, ...data }));
+            const response = await patchOrganization({
+                patch: OrganizationStruct.patch({
+                    id: organization.id,
+                    meta: OrganizationMetaData.patch({ companies }),
+                }),
+                organization,
+                token,
+            });
+            return { checkCompany, company: response.body.meta.companies[0] };
+        }
+
+        test('changing only the legal form does not check it again', async () => {
+            const { checkCompany, company } = await patchCompany({
+                legalForm: CompanyLegalForm.Association,
+            });
+            expect(company).toMatchObject({
+                VATNumber: 'BE0411905847',
+                legalForm: CompanyLegalForm.Association,
+            });
+            expect(checkCompany).not.toHaveBeenCalled();
+        });
+
+        test.each<Partial<Company>>([
+            { name: 'Other Company' },
+            { address: Address.create({ ...address, street: 'Voorbeeldstraat' }) },
+            { companyNumber: '0403170701' },
+            { VATNumber: 'BE0403170701' },
+        ])('changing %o checks it again', async (data) => {
+            const { checkCompany } = await patchCompany(data);
+            expect(checkCompany).toHaveBeenCalledOnce();
+        });
     });
 
     describe('custom PEPPOL endpoint id on companies', () => {
