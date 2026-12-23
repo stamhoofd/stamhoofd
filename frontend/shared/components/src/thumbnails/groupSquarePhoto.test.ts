@@ -4,10 +4,10 @@ import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { Component } from 'vue';
 import { h } from 'vue';
-import MemberIcon from '../members/components/MemberIcon.vue';
 import logoUrl from '@stamhoofd/assets/images/logo/logo-small.png?url';
 import { getGroupSquarePhoto } from './groupSquarePhoto';
 import GroupThumbnail from './GroupThumbnail.vue';
+import MemberThumbnail from './MemberThumbnail.vue';
 import RegistrationGroupThumbnail from './RegistrationGroupThumbnail.vue';
 
 /** A bundled image, so it loads in the browser. */
@@ -70,7 +70,7 @@ describe('avatars of a group without a square photo', () => {
         expect(container.querySelector('[data-initials]')?.getAttribute('data-initials')).toBe('K');
     });
 
-    test('MemberIcon shows the square photo of the default age group of the only group of a member', async () => {
+    test('MemberThumbnail shows the square photo of the default age group of the only group of a member', async () => {
         const organization = Organization.create({});
         const group = createGroup({ defaultAgeGroupId: withPhoto.id });
         group.organizationId = organization.id;
@@ -85,10 +85,9 @@ describe('avatars of a group without a square photo', () => {
         });
         family.add(member);
 
-        // Without the styles of the app, the figure of MemberIcon keeps the default margins of a figure
-        const container = render(() => h('div', { style: 'width: 200px' }, [h(MemberIcon, { member })]), {
-            global: { directives: { color: {} } },
-        }).container;
+        const container = render(() => h('div', { style: 'width: 40px' }, [h(MemberThumbnail, { member, badge: { icon: 'canceled' } })])).container;
         await expect.poll(() => container.querySelector('img')?.getAttribute('src')).toBe(location.origin + '/' + logoPath);
+        expect(container.querySelector('.st-thumbnail')?.getAttribute('data-fit')).toBe('full');
+        expect(container.querySelector('.badge')?.getAttribute('data-size')).toBe('medium');
     });
 });

@@ -4,7 +4,7 @@
             <RegistrationGroupThumbnail :group="item.group" :badge="item.replaceRegistrations.length ? { icon: 'sync' } : undefined" />
         </template>
         <template v-else #left>
-            <MemberIcon :member="item.member" :icon="item.group.type === GroupType.WaitingList ? 'clock' : (item.replaceRegistrations.length ? 'sync' : '')" />
+            <MemberThumbnail :member="item.member" :badge="item.group.type === GroupType.WaitingList ? { icon: 'clock' } : (item.replaceRegistrations.length ? { icon: 'sync' } : null)" />
         </template>
 
         <template v-if="showGroup">
@@ -66,7 +66,7 @@ import type { RegisterItem } from '@stamhoofd/structures';
 import { GroupType } from '@stamhoofd/structures';
 import { computed } from 'vue';
 import { useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
-import MemberIcon from '../MemberIcon.vue';
+import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
 import RegistrationGroupThumbnail from '#thumbnails/RegistrationGroupThumbnail.vue';
 
 const props = withDefaults(
