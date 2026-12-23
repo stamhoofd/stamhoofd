@@ -132,7 +132,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
         // Create a new Stripe account
         const account = await this.createAccount(
             { type, ...sharedData, ...expressData },
-            this.getPrefilledData(request.body, company),
+            this.getPrefilledData(request.body, company, organization.name),
         );
 
         // Save the Stripe account in the database
@@ -162,6 +162,7 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
     private getPrefilledData(
         body: ConnectStripeBody,
         company: Company,
+        name: string,
     ): Stripe.AccountCreateParams {
         const companyData = getStripeCompanyData(company);
         const isIndividual = companyData.business_type === 'individual';
@@ -173,6 +174,8 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
             // Stripe requires a phone number of the company, and the representative is who it can reach
             company: companyData.company && { ...companyData.company, phone: personData?.phone },
             business_profile: {
+                // Otherwise Stripe uses the domain of the website, which can be a social network or one of our domains
+                name,
                 mcc: body.category ?? undefined,
                 product_description: body.productDescription || undefined,
             },

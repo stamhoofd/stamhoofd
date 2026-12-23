@@ -1,13 +1,13 @@
 <template>
-    <SaveView :title="title" :loading="saving" :disabled="!selected || registeredCompany === null" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
+    <SaveView :title="title" :loading="saving" :disabled="companies.length ? !selected || registeredCompany === null : companyInput?.isBlocked" :save-text="$t('%16p')" save-icon-right="arrow-right" prefer-large-button @save="goNext">
         <STTitle>{{ title }}</STTitle>
-        <p>{{ $t('We vullen deze gegevens al voor je in bij Stripe. Kies de vereniging of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.') }}</p>
+        <p>
+            {{ companies.length ? $t('We vullen deze gegevens al voor je in bij Stripe. Kies de vereniging of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.') : $t('We vullen deze gegevens al voor je in bij Stripe. Gebruik de gegevens van de vereniging of het bedrijf van de bankrekening waarop je het geld wilt ontvangen.') }}
+        </p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <STMessageBox v-if="companies.length === 0">
-            {{ $t('Je hebt nog geen facturatiegegevens. Voeg ze eerst toe.') }}
-        </STMessageBox>
+        <OrganizationCompanyInputBox v-if="companies.length === 0" ref="companyInput" :company="newCompany" :validator="errors.validator" is-new @patch:company="patchNewCompany" />
 
         <STList v-else>
             <STRadioListItem
@@ -46,8 +46,8 @@
             </STRadioListItem>
         </STList>
 
-        <STButtonBar>
-            <STButton :variant="companies.length ? 'text' : 'primary'" icon="add" data-testid="add-company" :disabled="saving" @click="addCompany">
+        <STButtonBar v-if="companies.length">
+            <STButton variant="text" icon="add" data-testid="add-company" :disabled="saving" @click="addCompany">
                 {{ $t('Facturatiegegevens toevoegen') }}
             </STButton>
         </STButtonBar>
@@ -63,16 +63,19 @@ import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useErrors } from '@stamhoofd/components/errors/useErrors';
+import { useMembersObjectFetcher } from '@stamhoofd/components/fetchers/useMembersObjectFetcher';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag';
+import { usePatch } from '@stamhoofd/components/hooks/usePatch';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
 import { useUser } from '@stamhoofd/components/hooks/useUser';
 import LegalFormInput from '@stamhoofd/components/inputs/LegalFormInput.vue';
 import { useOrganizationPaymentMandates } from '@stamhoofd/components/mandates/useOrganizationPaymentMandates';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
+import OrganizationCompanyInputBox from '@stamhoofd/components/organizations/components/OrganizationCompanyInputBox.vue';
 import { useRegisteredCompany } from '@stamhoofd/components/organizations/useRegisteredCompany.ts';
-import type { User } from '@stamhoofd/structures';
-import { Company, Organization, OrganizationMetaData } from '@stamhoofd/structures';
+import type { PlatformMember, User } from '@stamhoofd/structures';
+import { Company, LimitedFilteredRequest, Organization, OrganizationMetaData } from '@stamhoofd/structures';
 import type { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import type { MollieAccount } from '@stamhoofd/structures/MollieAccount.js';
@@ -84,7 +87,7 @@ import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
 import STButtonBar from '@stamhoofd/ui/layout/STButtonBar.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { createStripeDraft } from './createStripeDraft';
 import { getStripeBankAccountSuggestions } from './getStripeBankAccountSuggestions';
 import { getStripePersonSuggestions } from './getStripePersonSuggestions';
@@ -97,7 +100,7 @@ const props = defineProps<{
     mollieAccount: MollieAccount | null;
 }>();
 
-const title = $t('Voor wie is dit account?');
+const title = $t('Gegevens van je vereniging');
 const organization = useRequiredOrganization();
 const user = useUser();
 const present = usePresent();
@@ -109,11 +112,22 @@ const saving = ref(false);
 const platform = usePlatform();
 const hasPersonsAndBankAccount = useFeatureFlag()('stripe-kyc');
 const admins = ref<User[]>([]);
+const adminMembers = shallowRef<PlatformMember[]>([]);
 const loadAdmins = useLoadOrganizationAdmins();
+const memberFetcher = useMembersObjectFetcher();
+
+async function loadPersons() {
+    admins.value = (await loadAdmins()).users;
+
+    // Administrators who have a function are linked to a member, of which we know the birthday, address and phone number
+    const memberIds = admins.value.flatMap(a => a.memberId ?? []).slice(0, 100);
+    if (memberIds.length) {
+        const { results } = await memberFetcher.fetch(new LimitedFilteredRequest({ filter: { id: { $in: memberIds } }, limit: 100 }));
+        adminMembers.value = results;
+    }
+}
 if (hasPersonsAndBankAccount) {
-    loadAdmins().then((r) => {
-        admins.value = r.users;
-    }).catch(reportCaughtException('browser.dashboard.stripe_company_view'));
+    loadPersons().catch(reportCaughtException('browser.dashboard.stripe_company_view'));
 }
 const sellingOrganizationId = platform.value.membershipOrganizationId;
 const mandates = hasPersonsAndBankAccount && sellingOrganizationId
@@ -128,10 +142,20 @@ const companies = computed(() => organization.value.meta.companies);
 const selectedId = ref<string | undefined>(companies.value[0]?.id);
 const selected = computed(() => companies.value.find(c => c.id === selectedId.value) ?? null);
 
+// Without billing details, the form is part of this step
+const companyInput = useTemplateRef('companyInput');
+const { patched: newCompany, addPatch: patchNewCompany } = usePatch(Company.create({
+    name: organization.value.name,
+    address: organization.value.address,
+}));
+
+/** The form already looked up the number of this company. */
+const checkedCompanyId = ref<string | null>(null);
+
 // A number that doesn't exist has to be corrected before we send it to Stripe
 const { registeredCompany, waitUntilLoaded } = useRegisteredCompany(computed(() => {
     const company = selected.value;
-    return company?.address?.country === Country.Belgium ? company.VATNumber ?? company.companyNumber ?? '' : '';
+    return company?.id !== checkedCompanyId.value && company?.address?.country === Country.Belgium ? company.VATNumber ?? company.companyNumber ?? '' : '';
 }));
 
 /** Only what the user chose, because the suggestion follows the details of the company. */
@@ -168,6 +192,18 @@ async function patchCompanies(change: (meta: AutoEncoderPatchType<OrganizationMe
     const meta = OrganizationMetaData.patch({});
     change(meta);
     await props.patchOrganizationHandler(Organization.patch({ meta }));
+}
+
+/** Returns false when the user still has to change something. */
+async function saveNewCompany(): Promise<boolean> {
+    if (!await errors.validator.validate() || !await companyInput.value?.confirmDifferences()) {
+        return false;
+    }
+    const company = newCompany.value;
+    checkedCompanyId.value = company.id;
+    await patchCompanies(meta => meta.companies.addPut(company));
+    selectedId.value = company.id;
+    return true;
 }
 
 async function addCompany() {
@@ -209,19 +245,25 @@ async function editCompany(company: Company) {
 }
 
 async function goNext() {
-    const company = selected.value;
-    if (saving.value || !company) {
+    if (saving.value) {
         return;
     }
     errors.errorBox = null;
 
-    if (!company.address) {
-        await editCompany(company);
-        return;
-    }
-
     saving.value = true;
     try {
+        if (companies.value.length === 0 && !await saveNewCompany()) {
+            return;
+        }
+        const company = selected.value;
+        if (!company) {
+            return;
+        }
+        if (!company.address) {
+            await editCompany(company);
+            return;
+        }
+
         await waitUntilLoaded();
         if (registeredCompany.value === null) {
             return;
@@ -292,7 +334,7 @@ async function showWebsite() {
                 stakeholders,
                 suggestions: stakeholders === 'one-person'
                     ? []
-                    : getStripePersonSuggestions({ organization: organization.value, user: user.value, admins: admins.value }),
+                    : getStripePersonSuggestions({ organization: organization.value, user: user.value, admins: admins.value, members: adminMembers.value.map(m => m.member) }),
                 nextHandler: stakeholders === 'one-person' ? showBankAccount : showRepresentative,
             }),
         ],

@@ -1,4 +1,4 @@
-import type { Organization, User, UserWithMembers } from '@stamhoofd/structures';
+import type { MemberDetails, Organization, User, UserWithMembers } from '@stamhoofd/structures';
 import { StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { Sorter } from '@stamhoofd/utility';
@@ -10,7 +10,7 @@ const maximumSuggestions = 5;
  * The administrators who are most likely behind the organization, starting with the current user. Every person has the
  * id of the user, so we can tell who is already added.
  */
-export function getStripePersonSuggestions({ organization, user, admins }: { organization: Organization; user: UserWithMembers | null; admins: User[] }): StripePerson[] {
+export function getStripePersonSuggestions({ organization, user, admins, members }: { organization: Organization; user: UserWithMembers | null; admins: User[]; members: { id: string; details: MemberDetails }[] }): StripePerson[] {
     const currentPerson = createCurrentStripePerson(user, organization);
     const suggestions = currentPerson ? [currentPerson] : [];
 
@@ -22,7 +22,7 @@ export function getStripePersonSuggestions({ organization, user, admins }: { org
         })
         .sort((a, b) => Sorter.byStringValue(a.name ?? '', b.name ?? ''));
     for (const admin of others) {
-        const person = createStripePerson(admin);
+        const person = createStripePerson(admin, members);
         // Some people have an account for each of their email addresses
         if (!suggestions.some(s => isSameName(s, person))) {
             suggestions.push(person);
@@ -33,7 +33,7 @@ export function getStripePersonSuggestions({ organization, user, admins }: { org
 
 /** Null for employees of the platform, who can also open these settings. */
 export function createCurrentStripePerson(user: UserWithMembers | null, organization: Organization): StripePerson | null {
-    return user && getPermissions(user, organization) ? createStripePerson(user) : null;
+    return user && getPermissions(user, organization) ? createStripePerson(user, user.members.members) : null;
 }
 
 /**
@@ -51,10 +51,9 @@ export function guessStripeRepresentative(persons: StripePerson[], user: UserWit
 /**
  * Also uses the address, phone number and birthday if the user is registered as a member or as a parent.
  */
-function createStripePerson(user: User | UserWithMembers): StripePerson {
-    const details = 'members' in user ? user.members.members.map(m => ({ id: m.id, details: m.details })) : [];
-    const member = details.find(m => m.id === user.memberId || isSameName(m.details, user))?.details;
-    const parent = details.flatMap(m => m.details.parents).find(p => isSameName(p, user));
+function createStripePerson(user: User, members: { id: string; details: MemberDetails }[]): StripePerson {
+    const member = members.find(m => m.id === user.memberId || isSameName(m.details, user))?.details;
+    const parent = members.flatMap(m => m.details.parents).find(p => isSameName(p, user));
 
     return StripePerson.create({
         id: user.id,

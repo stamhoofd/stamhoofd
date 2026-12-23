@@ -41,7 +41,7 @@
         </STCard>
 
         <template v-if="stakeholders !== 'one-person'" #toolbar>
-            <STButton variant="outline" size="large" icon="add" data-testid="add-person" @click="addPerson">
+            <STButton variant="secondary" width="full" icon="add" data-testid="add-person" @click="addPerson">
                 {{ $t('Bestuurder') }}
             </STButton>
         </template>
