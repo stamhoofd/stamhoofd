@@ -363,7 +363,7 @@ async function disconnectMollie() {
     if (await CenteredMessage.confirm({
         title: $t('%a1g'),
         confirmText: $t('%1Ap'),
-        description: $t('Je kan daarna geen betalingen meer ontvangen via Mollie. Je Mollie-account blijft bestaan en kan je later opnieuw koppelen.'),
+        description: $t('Je kan daarna geen betalingen meer ontvangen via Mollie. Vink de betaalmethodes ook uit bij webshops en inschrijvingen die Mollie gebruiken, of kies daar een ander betaalaccount. Anders mislukken nieuwe betalingen. Je Mollie-account blijft bestaan en kan je later opnieuw koppelen.'),
     })) {
         try {
             const response = await context.value.authenticatedServer.request({
@@ -547,7 +547,7 @@ async function deletePayconiqAccount() {
     if (!await CenteredMessage.confirm({
         title: $t('Bancontact Pay | Wero loskoppelen?'),
         confirmText: $t('Loskoppelen'),
-        description: $t('Je kan daarna geen betalingen meer ontvangen via deze koppeling.'),
+        description: $t('Je kan daarna geen betalingen meer ontvangen via deze koppeling. Vink Bancontact Pay | Wero ook uit bij je webshops en inschrijvingen. Anders mislukken nieuwe betalingen.'),
         destructive: true,
     })) {
         return;
