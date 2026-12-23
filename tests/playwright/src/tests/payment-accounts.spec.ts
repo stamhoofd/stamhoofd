@@ -194,6 +194,33 @@ test.describe('Payment accounts', () => {
         await expect(page.getByTestId('add-payment-account')).toBeVisible();
     });
 
+    test('Returning to the tab keeps the accounts visible while they are refreshed', async ({ page }) => {
+        await stripeMocker.createStripeAccount(organization.id);
+        await openPaymentAccounts(page);
+        const account = page.getByTestId('stripe-account');
+        await expect(account).toBeVisible();
+
+        let answer!: () => void;
+        const isAllowed = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+        await page.route('**/stripe/accounts', async (route) => {
+            await isAllowed;
+            await route.continue();
+        });
+        const request = page.waitForRequest('**/stripe/accounts');
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await request;
+        // The loader replaces the view after a transition of 200 ms
+        await page.waitForTimeout(500);
+        await expect(account).toBeVisible();
+
+        const response = page.waitForResponse('**/stripe/accounts');
+        answer();
+        await response;
+        await expect(account).toBeVisible();
+    });
+
     test('Deleting a Stripe account keeps the balance of another account that is still loading', async ({ page }) => {
         const deleted = await stripeMocker.createStripeAccount(organization.id);
         stripeMocker.accountChanges.set(deleted.accountId, { payouts_enabled: false });

@@ -34,6 +34,8 @@ export function useStripeAccounts(getReturnUrl: () => string) {
     const isLoaded = ref(false);
     const isCreating = ref(false);
     let lastLoad = 0;
+    /** Only for the first load and after opening the form of Stripe, when the accounts probably changed. */
+    let shouldShowLoader = true;
     /** The answers of a load that is still running can contain an account that is already deleted. */
     const deletedIds = new Set<string>();
 
@@ -69,7 +71,10 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         const id = ++lastLoad;
         const isOutdated = () => id !== lastLoad;
 
-        isLoading.value = true;
+        if (shouldShowLoader) {
+            isLoading.value = true;
+            shouldShowLoader = false;
+        }
         try {
             const response = await context.value.authenticatedServer.request({
                 method: 'GET',
@@ -197,6 +202,7 @@ export function useStripeAccounts(getReturnUrl: () => string) {
         try {
             const url = getReturnUrl();
             await openUrl('/stripe/account-link', { accountId, returnUrl: url, refreshUrl: url }, tab);
+            shouldShowLoader = true;
         } catch (e) {
             handleError(e, tab);
         }
