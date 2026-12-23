@@ -8,14 +8,14 @@
         @contextmenu.prevent="showMenu($event)"
     >
         <template #icon>
-            <GroupAvatar :group="group" :allow-empty="false" />
+            <GroupThumbnail :group="group" />
         </template>
     </STMenuItem>
 </template>
 
 <script setup lang="ts">
 import type { useCheckRoute, useNavigate } from '@stamhoofd/browser-navigation';
-import GroupAvatar from '@stamhoofd/components/GroupAvatar.vue';
+import GroupThumbnail from '@stamhoofd/components/thumbnails/GroupThumbnail.vue';
 import STMenuItem from '@stamhoofd/components/menu/STMenuItem.vue';
 import type { Group, GroupCategory, OrganizationRegistrationPeriod } from '@stamhoofd/structures';
 import { useGroupActions } from './useGroupActions';

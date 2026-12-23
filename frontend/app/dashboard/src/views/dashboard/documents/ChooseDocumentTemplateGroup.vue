@@ -28,7 +28,7 @@
                     <STList>
                         <STListItem v-for="group in category.groups" :key="group.id" :selectable="true" :disabled="!filterGroup(group)" @click="selectGroup(group)">
                             <template #left>
-                                <GroupAvatar :group="group" />
+                                <GroupThumbnail :group="group" />
                             </template>
 
                             <h3 class="style-title-list">
@@ -52,7 +52,7 @@
                 <STList v-else-if="archivedGroups.length">
                     <STListItem v-for="group in archivedGroups" :key="group.id" :selectable="true" @click="selectGroup(group)">
                         <template #left>
-                            <GroupAvatar :group="group" />
+                            <GroupThumbnail :group="group" />
                         </template>
 
                         <h3 class="style-title-list">
@@ -93,7 +93,7 @@ import EventRow from '@stamhoofd/components/events/components/EventRow.vue';
 import { useEventsObjectFetcher } from '@stamhoofd/components/fetchers/useEventsObjectFetcher.ts';
 import { useEventUIFilterBuilders } from '@stamhoofd/components/filters/filterBuilders.ts';
 import type { UIFilter } from '@stamhoofd/components/filters/UIFilter.ts';
-import GroupAvatar from '@stamhoofd/components/GroupAvatar.vue';
+import GroupThumbnail from '@stamhoofd/components/thumbnails/GroupThumbnail.vue';
 import { useOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { useSwitchableOrganizationPeriod } from '@stamhoofd/components/hooks/useSwitchablePeriod.ts';

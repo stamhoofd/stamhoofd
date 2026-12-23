@@ -1,7 +1,7 @@
 <template>
     <STListItem v-long-press="(e: any) => canShowMenu && showContextMenu(e)" :selectable="true" class="right-stack" @click="canShowMenu && editGroup()" @contextmenu.prevent="canShowMenu && showContextMenu($event)">
         <template #left>
-            <GroupAvatar :group="group" />
+            <GroupThumbnail :group="group" />
         </template>
 
         <h2 class="style-title-list">
@@ -17,7 +17,7 @@
 
 <script lang="ts" setup>
 import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
-import GroupAvatar from '@stamhoofd/components/GroupAvatar.vue';
+import GroupThumbnail from '@stamhoofd/components/thumbnails/GroupThumbnail.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import type { Group, Organization, OrganizationRegistrationPeriod } from '@stamhoofd/structures';
 import { useGroupActions } from '../../members/useGroupActions';

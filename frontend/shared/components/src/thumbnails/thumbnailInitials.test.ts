@@ -4,7 +4,7 @@ import { ColorHelper } from '../ColorHelper';
 import { getGroupInitials, getOrganizationInitials } from './thumbnailInitials';
 
 describe('thumbnailInitials', () => {
-    test('a group gets the first letters of two words of its name and a color from its id, like GroupAvatar', () => {
+    test('a group gets the first letters of two words of its name and a color from its id', () => {
         const group = Group.create({ id: 'group-1', settings: GroupSettings.create({ name: new TranslatedString('Jong Givers en Gidsen') }) });
 
         expect(getGroupInitials(group)).toEqual({ letters: 'JG', color: ColorHelper.getColorForId('group-1') });

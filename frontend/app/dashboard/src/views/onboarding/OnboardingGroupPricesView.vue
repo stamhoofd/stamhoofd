@@ -15,7 +15,7 @@
         <STList>
             <STListItem v-for="group in groups" :key="group.id" element-name="label" class="right-stack" :selectable="true" @contextmenu.prevent="openMenu($event, group)">
                 <template #left>
-                    <GroupAvatar :group="group" />
+                    <GroupThumbnail :group="group" />
                 </template>
 
                 <h3 class="style-title-list">
@@ -56,7 +56,7 @@ import { Group, GroupPrice, GroupSettings, OrganizationRegistrationPeriod, Reduc
 import { computed, reactive, ref } from 'vue';
 import { useGroupActions } from '../members/useGroupActions';
 import type { OnboardingStepProps } from './OnboardingStepProps';
-import GroupAvatar from '@stamhoofd/components/GroupAvatar.vue';
+import GroupThumbnail from '@stamhoofd/components/thumbnails/GroupThumbnail.vue';
 
 const props = defineProps<OnboardingStepProps>();
 const navigationActions = useNavigationActions();

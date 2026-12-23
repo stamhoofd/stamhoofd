@@ -87,7 +87,7 @@
                         <STGridItem v-else class="no-border">
                             <template #default>
                                 <div :class="'group-cell ' + row.type" :style="{ '--depth': row.depth }">
-                                    <GroupAvatar :group="row.old" />
+                                    <GroupThumbnail :group="row.old" />
                                     <div>
                                         <h2 class="style-title-list">
                                             {{ row.old.settings.name }}
@@ -105,7 +105,7 @@
                             </template>
                             <template #right>
                                 <div :class="'group-cell ' + row.type" :style="{ '--depth': row.depth }">
-                                    <GroupAvatar :group="row.new" />
+                                    <GroupThumbnail :group="row.new" />
                                     <div>
                                         <h2 class="style-title-list">
                                             {{ row.new.settings.name }}
@@ -153,7 +153,7 @@ import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { Request } from '@stamhoofd/common-networking';
 import { usePop } from '@stamhoofd/browser-navigation';
-import GroupAvatar from '#GroupAvatar.vue';
+import GroupThumbnail from '#thumbnails/GroupThumbnail.vue';
 import STGrid from '#layout/STGrid.vue';
 import STGridItem from '#layout/STGridItem.vue';
 import { useFetchOrganizationRegistrationPeriods } from '#hooks/networking/useFetchOrganizationRegistrationPeriods';

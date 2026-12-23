@@ -108,7 +108,7 @@
             <STList v-if="patchedGroups !== null">
                 <STListItem v-for="group of patchedGroups" :key="group.id" class="container" :selectable="true" @click="editGroup(group)">
                     <template #left>
-                        <GroupAvatar :group="group" />
+                        <GroupThumbnail :group="group" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -130,7 +130,7 @@
 
 <script setup lang="ts">
 import { reportCaughtException } from '#errors/reportCaughtException';
-import GroupAvatar from '#GroupAvatar.vue';
+import GroupThumbnail from '#thumbnails/GroupThumbnail.vue';
 import LoadingBoxTransition from '#containers/LoadingBoxTransition.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
 import { useErrors } from '#errors/useErrors.ts';

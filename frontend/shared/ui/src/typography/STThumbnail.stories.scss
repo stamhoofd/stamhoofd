@@ -1,41 +1,7 @@
 @use '@stamhoofd/scss/base/variables' as *;
 
-// Copies of the global styles in GroupAvatar.vue and OrganizationAvatar.vue (@stamhoofd/components), so the story can
-// show the legacy avatars next to STThumbnail. Remove them once those components use STThumbnail.
-
-.group-avatar {
-    user-select: none;
-
-    .letter-logo {
-        width: var(--block-width, 40px);
-        height: var(--block-width, 40px);
-        border-radius: min($border-radius, var(--block-width, 40px) / 4);
-        text-align: center;
-        background: $color-primary-light;
-        color: $color-primary-dark;
-        text-transform: uppercase;
-        line-height: var(--block-width, 40px);
-        font-weight: $font-weight-bold;
-        font-size: min(calc(var(--block-width, 40px) / 2.5), 14px);
-
-        &[data-length='1'] {
-            font-size: min(calc(var(--block-width, 40px) / 2), 14px);
-        }
-    }
-
-    .logo {
-        width: var(--block-width, 40px);
-        height: var(--block-width, 40px);
-        border-radius: min($border-radius, var(--block-width, 40px) / 4);
-        overflow: hidden;
-
-        img {
-            width: var(--block-width, 40px);
-            height: var(--block-width, 40px);
-            object-fit: contain;
-        }
-    }
-}
+// A copy of the global styles in OrganizationAvatar.vue (@stamhoofd/components), so the story can
+// show the legacy avatar next to STThumbnail. Remove it once that component uses STThumbnail.
 
 .organization-avatar {
     .letter-logo {

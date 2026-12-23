@@ -59,8 +59,8 @@ const props = defineProps<{
     iconSize?: 'medium' | 'large';
     /** Color of the square behind the initials, a large icon or a contained image. Defaults to primary (or the hue of color). White adds a light shadow, also around a photo, like the legacy white avatars. */
     variant?: IconVariant | 'gray' | 'white';
-    /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. */
-    fit?: 'cover' | 'contain';
+    /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. Full shows the whole image as large as the square allows, without a color behind it, such as a wide logo. */
+    fit?: 'cover' | 'contain' | 'full';
     /** Corner radius at large size: scaled (a quarter of the width, the default) or fixed (always 9 px, like the legacy photos and logos). They only differ where the square is not 36 px, such as on phones and in menus. */
     radius?: 'scaled' | 'fixed';
     /** Icon in the bottom right corner, such as a status or a waiting list, with an outline in the background color and the bold variant of the icon where there is one. Only shown at large size. */
@@ -182,6 +182,8 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     // replaced without changing its size
     &[data-size='large'] {
         --st-thumbnail-size: var(--block-width, 36px);
+        // A block like the legacy avatars: in a title, a line of text can be higher than the thumbnail
+        display: flex;
         border-radius: calc(var(--st-thumbnail-size) / 4);
 
         &[data-radius='fixed'] {
@@ -258,9 +260,13 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         box-shadow: var(--st-thumbnail-shadow, none);
     }
 
-    // The shadow of the white variant also goes around a photo, like GroupAvatar with a photo
+    // The shadow of the white variant also goes around a photo
     &[data-kind='image'] {
         box-shadow: var(--st-thumbnail-shadow, none);
+    }
+
+    &[data-fit='full'] > .image {
+        object-fit: contain;
     }
 
     &[data-fit='contain'] > .image {
@@ -301,7 +307,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         letter-spacing: -0.2px;
     }
 
-    // Same font sizes as GroupAvatar (one or two letters) and OrganizationAvatar (three letters)
+    // Same font size as OrganizationAvatar for three letters
     &[data-size='large'] > .initials {
         font-size: min(calc(var(--st-thumbnail-size) * 0.4), 14px);
         // Centered in a line of the full height, like the legacy avatars, so the letters land on the same pixels at an odd size
@@ -359,9 +365,10 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         right: 0;
         bottom: 0;
         transform-origin: bottom right;
-        transform: scale(var(--st-thumbnail-badge-scale, 1)) translate(50%, 50%);
+        transform: scale(var(--st-thumbnail-badge-scale, var(--block-aside-scale, 1))) translate(50%, 50%);
 
-        // Smaller with a smaller --block-width, like the aside of the legacy avatars. Firefox has no typed arithmetic (px / px) and keeps 1.
+        // Smaller with a smaller --block-width, like the aside of the legacy avatars. Firefox has no typed arithmetic (px / px)
+        // and uses the scale that a view with a smaller --block-width sets for the legacy avatars.
         @supports (transform: scale(calc(10px / 15px))) {
             --st-thumbnail-badge-scale: min(1, calc(var(--st-thumbnail-size) / 36px));
         }
