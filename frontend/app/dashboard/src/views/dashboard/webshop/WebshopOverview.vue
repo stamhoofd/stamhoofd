@@ -55,6 +55,7 @@
             </template>
 
             <BillingWarningBox filter-types="webshops" class="data-table-prefix" />
+            <MollieNoticeBox v-if="!$isPlatform" />
 
             <STList class="illustration-list">
                 <STListItem v-if="hasReadPermissions" :selectable="true" class="left-center" data-testid="open-orders-button" @click="$navigate(Routes.Orders)">
@@ -487,6 +488,7 @@ import { EmailTemplate, EmailTemplateType, PaymentMethod, PrivateWebshop, Websho
 import { Country } from '@stamhoofd/types/Country';
 import type { Ref } from 'vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import MollieNoticeBox from '@stamhoofd/components/mollie/MollieNoticeBox.vue';
 import BillingWarningBox from '../settings/packages/BillingWarningBox.vue';
 
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';

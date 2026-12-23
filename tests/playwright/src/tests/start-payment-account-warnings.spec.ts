@@ -137,12 +137,17 @@ test.describe('Payment account warnings on Start', () => {
         await expect.poll(() => stripeMocker.accountRetrievals).toBeGreaterThanOrEqual(1);
     });
 
-    test('Other administrators see no payment account problems', async ({ page }) => {
+    test('Other administrators are asked to tell a full administrator about the Mollie problem', async ({
+        page,
+    }) => {
         await openStart(page, PermissionLevel.Read);
         const start = page.getByTestId('dashboard-start-view');
 
         await page.waitForLoadState('networkidle');
-        await expect(start.locator('.warning-box, .error-box')).toHaveCount(0);
+        // The Stripe problem is only for full administrators
+        const warnings = start.locator('.warning-box, .error-box');
+        await expect(warnings).toHaveCount(1);
+        await expect(warnings).toContainText('Vraag een hoofdbeheerder');
 
         // The payment accounts cannot be opened through the url either
         await page.goto(domain + '/beheerders/' + organization.uri + '/start/betaal-accounts');

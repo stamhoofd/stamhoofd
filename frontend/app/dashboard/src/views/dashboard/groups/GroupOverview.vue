@@ -29,6 +29,7 @@
                 </h1>
 
                 <BillingWarningBox filter-types="members" class="data-table-prefix" />
+                <MollieNoticeBox v-if="!$isPlatform" />
 
                 <p v-if="canCreateEvent" class="info-box">
                     {{ $t('%1NE') }}
@@ -232,6 +233,7 @@ import { countAll } from '@stamhoofd/components/tables/classes/ObjectFetcher';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import { useGroupActions } from '../../members/useGroupActions';
+import MollieNoticeBox from '@stamhoofd/components/mollie/MollieNoticeBox.vue';
 import BillingWarningBox from '../settings/packages/BillingWarningBox.vue';
 
 const props = defineProps<{
