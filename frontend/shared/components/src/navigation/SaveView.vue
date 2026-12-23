@@ -100,7 +100,9 @@ const saveVariant = computed(() => {
     }
     return props.saveButtonClass === 'secundary' || props.saveButtonClass === 'secondary' ? 'secondary' : 'primary';
 });
-const isIOSOrAndroid = useIsIOS() || useIsAndroid();
+const isIOS = useIsIOS();
+const isAndroid = useIsAndroid();
+const isIOSOrAndroid = isIOS || isAndroid;
 const mobileIcon = computed(() => props.saveIconMobile || (isIOSOrAndroid ? props.saveIcon ?? 'success' : undefined));
 
 const canDismiss = useCanDismiss();
