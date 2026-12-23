@@ -22,12 +22,12 @@
                 <EmailInput v-model="email" class="max" :validator="validator" autocomplete="username" :title="$t(`%1FK`)" :placeholder="$t(`%WT`)" />
                 <div class="split-inputs">
                     <div>
-                        <STInputBox class="max" :title="$t(`%ZV`)">
-                            <input v-model="password" class="input" autocomplete="new-password" type="password" :placeholder="$t(`%ZV`)">
+                        <STInputBox class="max" :title="hasAccount ? $t(`%ZV`) : $t(`%WV`)">
+                            <input v-model="password" class="input" autocomplete="new-password" type="password" :placeholder="hasAccount ? $t(`%ZV`) : $t(`%WV`)">
                         </STInputBox>
 
                         <STInputBox class="max" :title="$t(`%WW`)">
-                            <input v-model="passwordRepeat" class="input" autocomplete="new-password" type="password" :placeholder="$t(`%WX`)">
+                            <input v-model="passwordRepeat" class="input" autocomplete="new-password" type="password" :placeholder="hasAccount ? $t(`%WX`) : $t(`%WW`)">
                         </STInputBox>
                     </div>
                     <div>

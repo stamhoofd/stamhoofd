@@ -3,7 +3,7 @@
         <form v-if="!loadingRegisterCode" id="signup-general-view" ref="formEl" class="st-view" :class="{complete: isComplete}" data-testid="signup-form" @submit.prevent="goNext">
             <STNavigationBar title="Registreren">
                 <template #right>
-                    <button v-if="isComplete" type="button" class="button text selected" @click.prevent="goNext">
+                    <button v-if="isComplete" type="button" class="button text selected" data-testid="signup-next-navigation-button" @click.prevent="goNext">
                         Volgende
                     </button>
                 </template>
@@ -257,7 +257,7 @@ watch(formEl, (el) => {
     }
 });
 
-const isComplete = computed(() => name.value.length > 2 && address.value !== null && type.value !== null && address.value.city.length >= 3);
+const isComplete = computed(() => name.value.length >= 4 && address.value !== null && type.value !== null && address.value.city.length >= 3);
 
 async function loadRegisterCode() {
     if (props.initialRegisterCode) {
@@ -361,7 +361,7 @@ async function goNext() {
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Organization name is too short',
-                human: $t('%aDt'),
+                human: $t('%D0'),
                 field: 'name',
             });
         }
