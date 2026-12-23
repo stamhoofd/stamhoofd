@@ -10,7 +10,7 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-function mountRow(objectId: string | null, canFilter = true, customRenderers?: AuditLogCustomRenderers, ip: string | null = null) {
+function mountRow(objectId: string | null, canFilter = true, customRenderers?: AuditLogCustomRenderers, ip: string | null = null, type = AuditLogType.Unknown) {
     const openLogs = vi.fn<(objectId: string) => Promise<void>>().mockResolvedValue(undefined);
     const wrapper = mount(AuditLogRow, {
         props: {
@@ -19,7 +19,7 @@ function mountRow(objectId: string | null, canFilter = true, customRenderers?: A
                 ip,
                 description: 'Audit entry',
                 createdAt: new Date(),
-                type: AuditLogType.Unknown,
+                type,
                 source: AuditLogSource.User,
                 user: NamedObject.create({ id: 'user-id', name: 'Original user' }),
                 replacements: new Map(),
@@ -35,11 +35,10 @@ function mountRow(objectId: string | null, canFilter = true, customRenderers?: A
             stubs: {
                 STListItem: defineComponent({
                     setup(_, { slots }) {
-                        return () => h('div', slots.default?.());
+                        return () => h('div', [slots.left?.(), slots.default?.()]);
                     },
                 }),
-                IconContainer: true,
-                ProgressIcon: true,
+                STThumbnail: true,
                 PatchListText: true,
             },
         },
@@ -109,6 +108,22 @@ test('shows no IP address when the audit log has none', () => {
     const { wrapper } = mountRow('selected-object', true, undefined, null);
     try {
         expect(wrapper.text()).not.toContain('IP-adres');
+    } finally {
+        wrapper.unmount();
+    }
+});
+
+test.each([
+    [AuditLogType.GroupAdded, 'success', { badge: 'add', badgeVariant: 'success' }],
+    [AuditLogType.GroupDeleted, 'error', { badge: 'trash', badgeVariant: 'error' }],
+    [AuditLogType.EmailSent, 'primary', { badge: 'send', badgeVariant: 'primary' }],
+    [AuditLogType.GroupEdited, 'gray', { badge: 'edit', badgeVariant: undefined }],
+    [AuditLogType.MemberRegistered, 'gray', { badge: 'success', badgeVariant: undefined }],
+    [AuditLogType.Unknown, 'gray', { badge: undefined, badgeVariant: undefined }],
+])('the thumbnail of %s has the color and badge of its icon', (type, variant, badge) => {
+    const { wrapper } = mountRow(null, true, undefined, null, type);
+    try {
+        expect(wrapper.getComponent({ name: 'STThumbnail' }).props()).toMatchObject({ variant, ...badge });
     } finally {
         wrapper.unmount();
     }

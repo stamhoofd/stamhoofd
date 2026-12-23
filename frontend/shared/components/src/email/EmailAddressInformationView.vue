@@ -74,11 +74,7 @@
                     <STList>
                         <STListItem v-if="isBlocked" :selectable="true" element-name="button" @click="unblockEmailAddress">
                             <template #left>
-                                <IconContainer icon="email" class="error">
-                                    <template #aside>
-                                        <span class="icon unlock small stroke" />
-                                    </template>
-                                </IconContainer>
+                                <STThumbnail size="large" icon="email" variant="error" badge="unlock" badge-variant="error" badge-size="medium" badge-outlined />
                             </template>
                             <h3 class="style-title-list">
                                 {{ $t('%1Gg') }}
@@ -95,11 +91,7 @@
 
                         <STListItem v-else-if="wasBlocked">
                             <template #left>
-                                <IconContainer icon="email" class="theme-success">
-                                    <template #aside>
-                                        <span class="icon success small stroke" />
-                                    </template>
-                                </IconContainer>
+                                <STThumbnail size="large" icon="email" variant="success" badge="success" badge-size="medium" badge-outlined />
                             </template>
                             <h3 class="style-title-list">
                                 {{ $t('%1Gi') }}
@@ -122,7 +114,7 @@ import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { EmailInformation } from '@stamhoofd/structures';
 import { computed, ref } from 'vue';
-import IconContainer from '../icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import LoadingViewTransition from '#containers/LoadingViewTransition.vue';

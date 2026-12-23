@@ -21,11 +21,7 @@
             <STList>
                 <STListItem v-if="!isDefault" :selectable="true" element-name="button" @click="isDefault = true">
                     <template #left>
-                        <IconContainer icon="email-filled" class="">
-                            <template #aside>
-                                <span class="icon attachment stroke small" />
-                            </template>
-                        </IconContainer>
+                        <STThumbnail size="large" icon="email-filled" badge="attachment" badge-size="medium" badge-outlined />
                     </template>
 
                     <h3 class="style-title-list">
@@ -42,11 +38,7 @@
 
                 <STListItem v-else :selectable="false">
                     <template #left>
-                        <IconContainer icon="email-filled" class="success">
-                            <template #aside>
-                                <span class="icon attachment stroke small" />
-                            </template>
-                        </IconContainer>
+                        <STThumbnail size="large" icon="email-filled" variant="success" badge="attachment" badge-variant="success" badge-size="medium" badge-outlined />
                     </template>
 
                     <h3 class="style-title-list">
@@ -59,11 +51,7 @@
 
                 <STListItem :selectable="true" element-name="button" @click="editPermissions">
                     <template #left>
-                        <IconContainer icon="privacy" class="">
-                            <template #aside>
-                                <span class="icon success small" />
-                            </template>
-                        </IconContainer>
+                        <STThumbnail size="large" icon="privacy" badge="success" badge-size="medium" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -131,7 +119,7 @@ import Checkbox from '#inputs/Checkbox.vue';
 
 import EmailInput from '#inputs/EmailInput.vue';
 import { ErrorBox } from '#errors/ErrorBox.ts';
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import SaveView from '#navigation/SaveView.vue';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import STInputBox from '#inputs/STInputBox.vue';

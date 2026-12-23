@@ -356,6 +356,22 @@ test('the white variant has a white square with a light shadow, like the legacy 
     expect(style.boxShadow).toContain('rgba(0, 0, 0, 0.03) 0px 10px 20px 5px');
 });
 
+test('the transparent variant shows an icon in the primary color without a square', () => {
+    const { container } = render(STThumbnail, { props: { icon: 'search', variant: 'transparent', size: 'large' } });
+    const thumbnail = container.querySelector('.st-thumbnail')!;
+    const primary = getComputedStyle(render(STThumbnail, { props: { icon: 'search', size: 'large' } }).container.querySelector('.st-thumbnail')!).color;
+
+    expect(getComputedStyle(thumbnail).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(thumbnail).color).toBe(primary);
+    expect(thumbnail.getBoundingClientRect().width).toBe(36);
+});
+
+test('a large icon with its own color keeps it, such as the Stripe icon', () => {
+    const { container } = render(STThumbnail, { props: { icon: 'stripe', variant: 'gray', size: 'large' } });
+
+    expect(getComputedStyle(container.querySelector('.fallback-icon')!).color).toBe('rgb(99, 91, 255)');
+});
+
 test('an image without fit fills the square without a background', () => {
     const { container } = render(STThumbnail, { props: { src: paymentLogo, size: 'large' } });
     const thumbnail = container.querySelector('.st-thumbnail')!;

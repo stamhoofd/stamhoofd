@@ -67,8 +67,8 @@ const props = defineProps<{
     icon?: string;
     /** Size of the icon at large size: medium (20 px, the default, like IconContainer) or large (24 px, like the legacy payment method icons). Both are smaller on narrow screens, like the legacy avatars. */
     iconSize?: 'medium' | 'large';
-    /** Color of the square behind the initials, a large icon or a contained image, and of the badge. Defaults to primary (or the hue of color), but the badge on a photo is dark gray without a variant. White adds a light shadow, also around a photo, like the legacy white avatars. */
-    variant?: IconVariant | 'gray' | 'white';
+    /** Color of the square behind the initials, a large icon or a contained image, and of the badge. Defaults to primary (or the hue of color), but the badge on a photo is dark gray without a variant. White adds a light shadow, also around a photo, like the legacy white avatars. Transparent shows a large icon in the primary color without a square. */
+    variant?: IconVariant | 'gray' | 'white' | 'transparent';
     /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. Full shows the whole image as large as the square allows, such as a wide logo. The color of a variant shows around it, except for white. */
     fit?: 'cover' | 'contain' | 'full';
     /** Corner radius at large size: scaled (a quarter of the width, the default) or fixed (always 9 px, like the legacy photos and logos). They only differ where the square is not 36 px, such as on phones and in menus. */
@@ -240,6 +240,10 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         --st-thumbnail-foreground: #{$color-dark};
     }
 
+    &[data-variant='transparent'] {
+        --st-thumbnail-background: transparent;
+    }
+
     // Same as the white class of the legacy style-image-with-icon
     &[data-variant='white'] {
         --st-thumbnail-background: #{$color-background};
@@ -371,7 +375,8 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         }
     }
 
-    > .fallback-icon {
+    // A large icon has the color of the thumbnail, or its own color, such as the Stripe icon
+    &:not([data-size='large']) > .fallback-icon {
         color: $color-gray-1;
     }
 
@@ -379,7 +384,7 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
         --st-icon-size: 14px;
     }
 
-    &[data-variant='gray'] > .fallback-icon {
+    &[data-variant='gray']:not([data-size='large']) > .fallback-icon {
         color: var(--st-thumbnail-foreground);
     }
 
@@ -387,7 +392,6 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
     &[data-size='large'] > .fallback-icon {
         --st-icon-size: 20px;
         margin-right: -3px;
-        color: inherit;
 
         @media (max-width: 350px) {
             --st-icon-size: 14px;

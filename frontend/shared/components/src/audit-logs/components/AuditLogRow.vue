@@ -1,11 +1,7 @@
 <template>
     <STListItem class="right-stack" @contextmenu.prevent="canFilter ? showContext($event) : undefined">
         <template #left>
-            <IconContainer :icon="log.icon" :class="log.subIcon && log.subIcon.includes('primary') ? 'primary' : (log.subIcon && log.subIcon.includes('green') ? 'theme-success' : (log.subIcon && log.subIcon.includes('red') ? 'theme-error' : 'gray'))">
-                <template v-if="log.subIcon" #aside>
-                    <ProgressIcon :icon="log.subIcon + ' tiny'" />
-                </template>
-            </IconContainer>
+            <STThumbnail size="large" :icon="log.icon" :variant="badge?.variant ?? 'gray'" :badge="badge?.icon" :badge-variant="badge?.variant" />
         </template>
         <p class="style-title-prefix-list">
             {{ Formatter.relativeTime(log.createdAt, {hours: false}) }}
@@ -38,8 +34,8 @@ import type { AuditLog } from '@stamhoofd/structures';
 import { AuditLogReplacement, AuditLogReplacementType, AuditLogSource, AuditLogType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
 import { computed } from 'vue';
-import IconContainer from '../../icons/IconContainer.vue';
-import ProgressIcon from '../../icons/ProgressIcon.vue';
+import type { ThumbnailBadge } from '@stamhoofd/ui/typography/ThumbnailBadge.ts';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import { ContextMenu, ContextMenuItem } from '../../overlays/ContextMenu';
 
 import PatchListText from './PatchListText.vue';
@@ -56,6 +52,24 @@ const props = withDefaults(
         canFilter: true,
         customRenderers: undefined,
     });
+
+/** The log has a legacy icon class, such as 'trash red stroke'. */
+const badge = computed<ThumbnailBadge | null>(() => {
+    if (!props.log.subIcon) {
+        return null;
+    }
+    const [icon, ...classes] = props.log.subIcon.split(' ');
+    if (classes.includes('primary')) {
+        return { icon, variant: 'primary' };
+    }
+    if (classes.includes('green')) {
+        return { icon, variant: 'success' };
+    }
+    if (classes.includes('red')) {
+        return { icon, variant: 'error' };
+    }
+    return { icon };
+});
 
 const userDescription: unknown[] = [];
 

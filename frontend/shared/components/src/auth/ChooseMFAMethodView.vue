@@ -20,7 +20,7 @@
             <STList>
                 <STListItem v-if="showPasskey" :selectable="true" data-testid="mfa-choose-passkey" @click.prevent="verifyPasskey">
                     <template #left>
-                        <IconContainer icon="key" />
+                        <STThumbnail size="large" icon="key" />
                     </template>
                     <h3 class="style-title-list">
                         {{ $t('%Zi0') }}
@@ -37,7 +37,7 @@
 
                 <STListItem v-if="hasMethod(MFAMethodType.TOTP)" :selectable="true" data-testid="mfa-choose-totp" @click.prevent="chooseTotp">
                     <template #left>
-                        <IconContainer icon="smartphone" />
+                        <STThumbnail size="large" icon="smartphone" />
                     </template>
                     <h3 class="style-title-list">
                         {{ $t('%ZgY') }}
@@ -52,7 +52,7 @@
 
                 <STListItem v-if="hasMethod(MFAMethodType.RecoveryCode)" :selectable="true" data-testid="mfa-choose-recovery" @click.prevent="chooseRecovery">
                     <template #left>
-                        <IconContainer icon="recovery-keys" />
+                        <STThumbnail size="large" icon="recovery-keys" />
                     </template>
                     <h3 class="style-title-list">
                         {{ $t('%Zhk') }}
@@ -81,7 +81,7 @@ import { ErrorBox } from '#errors/ErrorBox.ts';
 import STErrorsDefault from '#errors/STErrorsDefault.vue';
 import { useErrors } from '#errors/useErrors.ts';
 import { useContext } from '#hooks/useContext.ts';
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STList from '#layout/STList.vue';
 import STListItem from '#layout/STListItem.vue';
 import LoadingButton from '#navigation/LoadingButton.vue';

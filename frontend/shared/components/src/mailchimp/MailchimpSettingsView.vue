@@ -16,11 +16,7 @@
             <STCardGroup>
                 <STCard :selectable="true" :title="$t('%Zu2')" :description="settings ? $t(`%ZvN`, { account: settings.accountName, dataCenter: settings.dataCenter }) : $t('%Zuu')" data-testid="mailchimp-api-key" @click="openApiKey">
                     <template #left>
-                        <IconContainer icon="key" :class="settings ? 'success' : 'gray'">
-                            <template #aside>
-                                <ProgressIcon :icon="settings ? 'success' : undefined" :progress="settings ? 1 : 0" />
-                            </template>
-                        </IconContainer>
+                        <STThumbnail size="large" icon="key" :variant="settings ? 'success' : 'gray'" :badge="settings ? 'success' : undefined" badge-variant="success" />
                     </template>
                     <template #right>
                         <span class="button text">{{ settings ? $t('%1Ki') : $t('%Zve') }}</span>
@@ -29,11 +25,7 @@
 
                 <STCard :selectable="!!settings" :disabled="!settings" :title="$t('%ZvC')" :description="settings?.audienceName ?? $t('%ZxP')" data-testid="mailchimp-audience" @click="settings ? openAudience() : undefined">
                     <template #left>
-                        <IconContainer icon="group" :class="settings?.audienceId ? 'success' : 'gray'">
-                            <template #aside>
-                                <ProgressIcon :icon="settings?.audienceId ? 'success' : undefined" :progress="settings?.audienceId ? 1 : 0" />
-                            </template>
-                        </IconContainer>
+                        <STThumbnail size="large" icon="group" :variant="settings?.audienceId ? 'success' : 'gray'" :badge="settings?.audienceId ? 'success' : undefined" badge-variant="success" />
                     </template>
                     <template v-if="settings" #right>
                         <span class="button text">{{ settings.audienceId ? $t('%1Ki') : $t('%a4') }}</span>
@@ -52,7 +44,7 @@
                 <STCardGroup>
                     <STCard :selectable="true" :title="$t('%Zux')" :description="newsletterDescription" data-testid="mailchimp-newsletter-record" @click="openNewsletterRecord">
                         <template #left>
-                            <IconContainer icon="privacy" :class="settings.newsletterRecordId ? 'success' : 'gray'" />
+                            <STThumbnail size="large" icon="privacy" :variant="settings.newsletterRecordId ? 'success' : 'gray'" />
                         </template>
                         <template #right>
                             <span class="button text">{{ settings.newsletterRecordId ? $t('%1Ki') : $t('%a4') }}</span>
@@ -61,7 +53,7 @@
 
                     <STCard v-if="newsletterRecord && newsletterRecord.type !== RecordType.Checkbox" :selectable="true" :title="$t(`%Zu1`)" :description="newsletterChoiceNames.length ? newsletterChoiceNames.join(', ') : $t('%ZvY')" data-testid="mailchimp-newsletter-choices" @click="openNewsletterChoices">
                         <template #left>
-                            <IconContainer icon="success" :class="newsletterChoiceNames.length ? 'success' : 'gray'" />
+                            <STThumbnail size="large" icon="success" :variant="newsletterChoiceNames.length ? 'success' : 'gray'" />
                         </template>
                         <template #right>
                             <span class="button text">{{ $t('%1Ki') }}</span>
@@ -70,7 +62,7 @@
 
                     <STCard :selectable="true" :title="$t('%ZvP')" :description="tagRecordNames.length ? tagRecordNames.join(', ') : $t('%Zwh')" data-testid="mailchimp-tag-records" @click="openTagRecords">
                         <template #left>
-                            <IconContainer icon="label" :class="tagRecordNames.length ? 'success' : 'gray'" />
+                            <STThumbnail size="large" icon="label" :variant="tagRecordNames.length ? 'success' : 'gray'" />
                         </template>
                         <template #right>
                             <span class="button text">{{ $t('%a4') }}</span>
@@ -80,7 +72,7 @@
 
                 <STCard :title="$t('%Zws')" :description="$t('%ZwL')">
                     <template #left>
-                        <IconContainer icon="sync" class="primary" />
+                        <STThumbnail size="large" icon="sync" />
                     </template>
                     <template #right>
                         <button class="button primary" type="button" data-testid="mailchimp-sync-all-members" @click="syncAllMembers">
@@ -96,7 +88,7 @@
                 <h2>{{ $t('%Zva') }}</h2>
                 <STCard :title="$t('%ZxE')">
                     <template #left>
-                        <IconContainer icon="basket" class="gray" />
+                        <STThumbnail size="large" icon="basket" variant="gray" />
                     </template>
                     <template #description>
                         {{ $t('%Zw2') }}
@@ -163,8 +155,7 @@ import { useContext } from '#hooks/useContext.ts';
 import { useMembersPackage } from '#hooks/useMembersPackage.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
-import IconContainer from '#icons/IconContainer.vue';
-import ProgressIcon from '#icons/ProgressIcon.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 import STCard from '#layout/STCard.vue';
 import STCardGroup from '#layout/STCardGroup.vue';
 import STList from '#layout/STList.vue';

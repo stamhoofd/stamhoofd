@@ -46,7 +46,7 @@
             <STList>
                 <STListItem v-if="hasLanguages" :selectable="true" @click.prevent="switchLanguage">
                     <template #left>
-                        <IconContainer icon="translate" aside-icon="arrow-down reverse" />
+                        <STThumbnail size="large" icon="translate" badge="reverse" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -63,7 +63,7 @@
 
                 <STListItem v-if="passwordEnabled && canEditAccount" :selectable="true" @click.prevent="openChangePassword">
                     <template #left>
-                        <IconContainer icon="key" aside-icon="retry" />
+                        <STThumbnail size="large" icon="key" badge="retry" />
                     </template>
 
                     <h3 v-if="usesPassword" class="style-title-list">
@@ -76,7 +76,7 @@
 
                 <STListItem v-if="(twoFactorEnabled || $user?.hasTwoFactor) && canEditAccount" :selectable="true" data-testid="open-mfa-settings" @click.prevent="openMFASettings">
                     <template #left>
-                        <IconContainer icon="privacy" />
+                        <STThumbnail size="large" icon="privacy" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -103,7 +103,7 @@
 
                 <STListItem v-if="ssoEnabled && !usesSSO && canEditAccount" :selectable="true" @click.prevent="connectProvider(LoginProviderType.SSO)">
                     <template #left>
-                        <IconContainer icon="lock" />
+                        <STThumbnail size="large" icon="lock" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -113,7 +113,7 @@
 
                 <STListItem :selectable="true" @click.prevent="logout">
                     <template #left>
-                        <IconContainer icon="logout" class="error" />
+                        <STThumbnail size="large" icon="logout" variant="error" />
                     </template>
 
                     <h3 class="style-title-list">
@@ -124,7 +124,7 @@
                 <STListItem v-if="canEditAccount" :selectable="true" data-testid="delete-account" @click.prevent="deleteRequest">
                     <template #left>
                         <LoadingButton>
-                            <IconContainer icon="trash" class="error" />
+                            <STThumbnail size="large" icon="trash" variant="error" />
                         </LoadingButton>
                     </template>
 
@@ -250,7 +250,7 @@ import { LanguageHelper, LoginMethod, LoginProviderType, NewUser, UserMeta } fro
 import { computed, onMounted, ref } from 'vue';
 
 import { useSwitchLanguage } from './hooks/useSwitchLanguage';
-import IconContainer from '#icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 
 const $context = useContext();
 const runFresh = useFreshAction();

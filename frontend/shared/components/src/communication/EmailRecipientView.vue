@@ -141,11 +141,7 @@
                     <STList>
                         <STListItem v-if="emailAddresSettings && (emailAddresSettings.markedAsSpam || emailAddresSettings.hardBounce || emailAddresSettings.unsubscribedAll)" :selectable="true" element-name="button" @click="unblockEmailAddress">
                             <template #left>
-                                <IconContainer icon="email" class="error">
-                                    <template #aside>
-                                        <span class="icon unlock tiny stroke" />
-                                    </template>
-                                </IconContainer>
+                                <STThumbnail size="large" icon="email" variant="error" badge="unlock" badge-variant="error" />
                             </template>
                             <h3 class="style-title-list">
                                 {{ $t('%1Gg') }}
@@ -162,11 +158,7 @@
 
                         <STListItem v-if="emailAddresSettings && !(emailAddresSettings.markedAsSpam || emailAddresSettings.hardBounce || emailAddresSettings.unsubscribedAll)">
                             <template #left>
-                                <IconContainer icon="email" class="theme-success">
-                                    <template #aside>
-                                        <span class="icon success tiny stroke" />
-                                    </template>
-                                </IconContainer>
+                                <STThumbnail size="large" icon="email" variant="success" badge="success" />
                             </template>
                             <h3 class="style-title-list">
                                 {{ $t('%1Gi') }}
@@ -178,11 +170,7 @@
 
                         <STListItem v-if="!recipient.sentAt && email && email.status === EmailStatus.Sent && (!emailAddresSettings || !(emailAddresSettings.markedAsSpam || emailAddresSettings.hardBounce || emailAddresSettings.unsubscribedAll))" :selectable="true" element-name="button" @click="retrySending">
                             <template #left>
-                                <IconContainer icon="email" class="theme-secundary">
-                                    <template #aside>
-                                        <span class="icon retry tiny stroke" />
-                                    </template>
-                                </IconContainer>
+                                <STThumbnail size="large" icon="email" variant="secondary" badge="retry" />
                             </template>
                             <h3 class="style-title-list">
                                 {{ $t('%1Gk') }}
@@ -221,7 +209,7 @@ import { useMembersObjectFetcher } from '#fetchers/useMembersObjectFetcher.ts';
 import { useAuth } from '#hooks/useAuth.ts';
 import { useBackForward } from '#hooks/useBackForward.ts';
 import { useContext } from '#hooks/useContext.ts';
-import IconContainer from '../icons/IconContainer.vue';
+import STThumbnail from '@stamhoofd/ui/typography/STThumbnail.vue';
 
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
