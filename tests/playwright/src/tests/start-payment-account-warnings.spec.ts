@@ -99,7 +99,7 @@ test.describe('Payment account warnings on Start', () => {
 
         await stripeWarning.click();
         await expect(page).toHaveURL(/\/start\/betaal-accounts$/);
-        await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Betaalaccounts' }).first()).toBeVisible();
 
         await test.step('the warning disappears from Start once the account is fixed', async () => {
             // The payment accounts refresh the account when they open
@@ -133,7 +133,7 @@ test.describe('Payment account warnings on Start', () => {
 
         await page.goto(domain + '/beheerders/' + organization.uri + '/start/betaal-accounts');
 
-        await expect(page.getByRole('heading', { name: 'Betaalaccounts' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Betaalaccounts' }).first()).toBeVisible();
         await expect.poll(() => stripeMocker.accountRetrievals).toBeGreaterThanOrEqual(1);
     });
 
