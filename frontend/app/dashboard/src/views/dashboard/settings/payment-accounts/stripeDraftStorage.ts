@@ -11,7 +11,8 @@ const maximumAge = 14 * 24 * 60 * 60 * 1000;
 
 /**
  * What an administrator already filled in for a new Stripe account. Only kept in the browser, until the account is
- * created: an account that already exists at Stripe is harder to change and asks for attention.
+ * created: an account that already exists at Stripe is harder to change and asks for attention. It is removed when
+ * signing out, but not when the session expired: the same administrator can continue after signing in again.
  */
 export class StripeDraft extends AutoEncoder {
     @field({ decoder: StringDecoder })
@@ -36,8 +37,8 @@ export class StripeDraft extends AutoEncoder {
     savedAt = new Date();
 }
 
-/** Only the last draft is kept, so it is also removed when somebody else starts. */
-export async function loadStripeDraft(organizationId: string, userId: string): Promise<StripeDraft | null> {
+/** Also removes the draft when it is too old or can't be read anymore. */
+async function readStripeDraft(): Promise<StripeDraft | null> {
     const json = await Storage.keyValue.getItem(stripeDraftKey);
     if (!json) {
         return null;
@@ -45,7 +46,7 @@ export async function loadStripeDraft(organizationId: string, userId: string): P
     try {
         const draft = new VersionBoxDecoder(StripeDraft as Decoder<StripeDraft>).decode(new ObjectData(JSON.parse(json), { version: Version })).data;
         if (draft.savedAt.getTime() > Date.now() - maximumAge) {
-            return draft.organizationId === organizationId && draft.userId === userId ? draft : null;
+            return draft;
         }
     } catch (e) {
         // For example a category that doesn't exist anymore
@@ -53,6 +54,17 @@ export async function loadStripeDraft(organizationId: string, userId: string): P
     }
     await removeStripeDraft();
     return null;
+}
+
+/** Only the last draft is kept, so it is also removed when somebody else starts. */
+export async function loadStripeDraft(organizationId: string, userId: string): Promise<StripeDraft | null> {
+    const draft = await readStripeDraft();
+    return draft?.organizationId === organizationId && draft.userId === userId ? draft : null;
+}
+
+/** For somebody who never opens the steps again. */
+export async function removeExpiredStripeDraft() {
+    await readStripeDraft();
 }
 
 export async function saveStripeDraft(draft: StripeDraft) {

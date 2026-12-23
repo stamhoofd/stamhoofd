@@ -90,7 +90,7 @@ const saved = props.draft.bankAccount;
 const isOther = !!saved && !props.suggestions.some(s => s.bankAccount.iban === saved.iban);
 /** Null for another bank account. */
 const selectedIban = ref<string | null | undefined>(isOther ? null : saved?.iban ?? props.suggestions[0]?.bankAccount.iban ?? null);
-const iban = ref<string | null>(isOther ? saved.iban : null);
+const iban = ref<string | null>(isOther ? saved.iban || null : null);
 const holderName = ref(isOther ? saved.holderName : props.company.name);
 const holderNameError = ref<string | undefined>();
 
@@ -104,7 +104,8 @@ function getBankAccount() {
     if (suggestion) {
         return suggestion.bankAccount;
     }
-    return iban.value ? StripeBankAccount.create({ iban: iban.value, holderName: holderName.value.trim() }) : null;
+    // Also without an IBAN, to keep the name while going back and forth between the steps. The IBAN is checked before sending it.
+    return StripeBankAccount.create({ iban: iban.value ?? '', holderName: holderName.value.trim() });
 }
 
 const isDevelopment = STAMHOOFD.environment === 'development';

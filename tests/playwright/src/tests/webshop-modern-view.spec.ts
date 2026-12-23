@@ -158,6 +158,13 @@ test.describe('Modern webshop view @webshop-modern', () => {
         await page.setViewportSize({ width: 360, height: 700 });
         await expect(page.getByTestId('steps-compact')).toHaveText('Stap 3 van 4');
         await expect(progress).toBeInViewport();
+        await page.getByTestId('steps-compact').click();
+        await page.getByTestId('steps-menu').getByRole('button', { name: 'Leveringsadres' }).click();
+        await expect(page.getByTestId('address-step')).toBeVisible();
+        await expect(page.getByTestId('steps-compact')).toHaveText('Stap 2 van 4');
+        await page.getByTestId('steps-compact').click();
+        await page.getByTestId('steps-menu').getByRole('button', { name: 'Contactgegevens' }).click();
+        await expect(page.getByTestId('customer-step')).toBeVisible();
 
         await page.setViewportSize({ width: 1280, height: 800 });
         await expect(page.getByTestId('steps-compact')).toHaveCount(0);

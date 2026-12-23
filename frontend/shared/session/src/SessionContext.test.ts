@@ -110,14 +110,16 @@ describe('SessionContext.checkImpersonation', () => {
     });
 });
 
-test('a logout removes the personal data of a Stripe account that was not created yet', async () => {
+test.each(['logout', 'deleteAccount'] as const)('%s removes the personal data of a Stripe account that was not created yet', async (method) => {
     const session = new SessionContext(null, Platform.create({}));
     session.setTokenWithoutSaving(new Token({ accessToken: 'access', refreshToken: 'refresh', accessTokenValidUntil: new Date() }));
     const request = vi.fn().mockResolvedValue(undefined);
-    vi.spyOn(session, 'authenticatedIdentityServer', 'get').mockReturnValue({ request } as unknown as typeof session.authenticatedIdentityServer);
+    const server = { request } as unknown as typeof session.authenticatedServer;
+    vi.spyOn(session, 'authenticatedServer', 'get').mockReturnValue(server);
+    vi.spyOn(session, 'authenticatedIdentityServer', 'get').mockReturnValue(server);
     await Storage.keyValue.setItem(stripeDraftKey, 'draft');
 
-    await session.logout(false);
+    await session[method]();
 
     expect(request).toHaveBeenCalledOnce();
     expect(await Storage.keyValue.getItem(stripeDraftKey)).toBeNull();

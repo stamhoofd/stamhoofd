@@ -53,6 +53,10 @@ async function save() {
 }
 
 async function shouldNavigateAway() {
+    if (saving.value) {
+        // Otherwise an error is not visible
+        return false;
+    }
     if (!hasChanges.value) {
         return true;
     }

@@ -26,11 +26,13 @@
                 </component>
             </div>
             <div v-if="compact" class="compact" @pointerenter="onPointerEnter" @pointerleave="onPointerLeave">
-                <button ref="compactButton" class="button text" type="button" :aria-expanded="open" data-testid="steps-compact" @click="show">
+                <!-- With the popovertarget, a press on the button doesn't already close the menu before its click -->
+                <button v-if="native" ref="compactButton" class="button text" type="button" v-bind="{ popovertarget: menuId }" :aria-expanded="open" data-testid="steps-compact" @click.prevent="onClick">
                     {{ compactText }}
                 </button>
+                <span v-else class="button text" data-testid="steps-compact">{{ compactText }}</span>
                 <!-- A child of the hovered element, so moving the mouse into the menu keeps it open -->
-                <div ref="menu" class="menu" popover="auto" role="group" :aria-label="compactText" data-testid="steps-menu" @toggle="open = $event.newState === 'open'">
+                <div v-if="native" :id="menuId" ref="menu" class="menu" popover="auto" role="group" :aria-label="compactText" data-testid="steps-menu" @toggle="open = $event.newState === 'open'">
                     <component
                         :is="isClickable(index) ? 'button' : 'div'"
                         v-for="(title, index) in titles"
@@ -62,7 +64,7 @@
 
 <script lang="ts" setup>
 import { useTranslate } from '@stamhoofd/web-environment/Translate';
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import { useElementSize } from '../hooks/useElementSize.ts';
 
 const props = defineProps<{
@@ -100,6 +102,9 @@ const { width: titlesWidth } = useElementSize(useTemplateRef<HTMLElement>('title
 const compact = computed(() => titlesWidth.value > containerWidth.value);
 
 // Without room for the titles, a menu lists the steps. It never takes the focus, so it doesn't interrupt typing.
+// Older browsers without popovers only show the number of the step.
+const native = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function';
+const menuId = useId();
 const compactButton = useTemplateRef<HTMLElement>('compactButton');
 const menu = useTemplateRef<HTMLElement>('menu');
 const open = ref(false);
@@ -121,6 +126,15 @@ function show() {
     const centered = left + (width - panel.offsetWidth) / 2;
     panel.style.left = Math.max(windowMargin, Math.min(centered, window.innerWidth - panel.offsetWidth - windowMargin)) + 'px';
     panel.style.top = bottom + 'px';
+}
+
+function onClick(event: MouseEvent) {
+    // A mouse already opened the menu by hovering the button
+    if (open.value && (event as PointerEvent).pointerType !== 'mouse') {
+        menu.value?.hidePopover();
+    } else {
+        show();
+    }
 }
 
 function onPointerEnter(event: PointerEvent) {

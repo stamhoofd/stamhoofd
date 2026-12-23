@@ -466,6 +466,28 @@ test.describe('Payment accounts', () => {
             expect(await page.evaluate(() => window.localStorage.getItem('stripe-draft'))).toBeNull();
         });
 
+        test('Going back is not possible while the next step loads', async ({ page }) => {
+            let load!: () => void;
+            const isAllowed = new Promise<void>(resolve => load = resolve);
+            await page.route('**/organization/admins*', async (route) => {
+                await isAllowed;
+                await route.continue();
+            });
+            const goBackToPaymentMethods = async () => {
+                await page.getByTestId('steps-compact').click();
+                await page.getByTestId('steps-menu').getByRole('button', { name: 'Betaalmethodes' }).click();
+            };
+            await startWithCompany(page, CompanyLegalForm.Association);
+            await page.getByRole('button', { name: /^Doorgaan/ }).click();
+            await goBackToPaymentMethods();
+            await expect(page.getByRole('heading', { name: 'Wat organiseer of verkoop je?' }).last()).toBeVisible();
+
+            load();
+            await expect(page.getByRole('heading', { name: 'Wie zit er in het bestuur?' }).last()).toBeVisible();
+            await goBackToPaymentMethods();
+            await expect(page.getByRole('heading', { name: 'Welke betaalmethodes wil je aanbieden?' }).last()).toBeVisible();
+        });
+
         test('A sole proprietor only fills in their own data', async ({ page }) => {
             await startWithCompany(page, CompanyLegalForm.SoleProprietorship);
             await goNext(page, 'Wie ben je?');
@@ -564,6 +586,23 @@ test.describe('Payment accounts', () => {
                 await page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Betaalmethodes wijzigen' }) }).getByRole('button', { name: 'Opslaan' }).click();
                 await expect(page.getByRole('heading', { name: 'Betaalmethodes wijzigen' })).toHaveCount(0);
                 expect(stripeMocker.updatedAccounts).toEqual([{ capabilities: { ideal_payments: { requested: false } } }]);
+            });
+
+            await test.step('Stripe needs more data for a new payment method', async () => {
+                const [{ accountId }] = await StripeAccount.where({ organizationId: organization.id });
+                stripeMocker.accountChanges.set(accountId, { ...stripeMocker.accountChanges.get(accountId), requirements: { currently_due: ['company.tax_id'] } });
+                await openMenuItem(page, 'Betaalmethodes wijzigen');
+                await page.getByRole('checkbox', { name: 'iDEAL' }).click();
+                await page.getByTestId('save-view').filter({ has: page.getByRole('heading', { name: 'Betaalmethodes wijzigen' }) }).getByRole('button', { name: 'Opslaan' }).click();
+                await expect(dialog).toContainText('Nog één stap bij Stripe');
+
+                const popupPromise = page.waitForEvent('popup');
+                const linkRequest = page.waitForRequest('**/stripe/account-link');
+                await dialog.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
+                await (await popupPromise).waitForURL('https://connect.stripe.com/setup/test');
+                const { accountId: id, returnUrl } = (await linkRequest).postDataJSON() as { accountId: string; returnUrl: string };
+                expect(new URL(returnUrl).pathname).toMatch(new RegExp(`/stripe/${id}$`));
+                await expect(dialog).toHaveCount(0);
             });
 
             await test.step('duplicate', async () => {

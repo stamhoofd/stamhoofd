@@ -3,7 +3,7 @@ import { stripeDraftKey } from '@stamhoofd/frontend-storage/storageKeys';
 import { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { ConnectStripeBody, StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { afterEach, expect, test, vi } from 'vitest';
-import { loadStripeDraft, removeStripeDraft, saveStripeDraft, StripeDraft } from './stripeDraftStorage';
+import { loadStripeDraft, removeExpiredStripeDraft, removeStripeDraft, saveStripeDraft, StripeDraft } from './stripeDraftStorage';
 
 afterEach(async () => {
     vi.useRealTimers();
@@ -46,11 +46,12 @@ test('removes a draft after two weeks', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-01T12:00:00Z') });
     await save();
     vi.setSystemTime(new Date('2026-01-14T12:00:00Z'));
+    await removeExpiredStripeDraft();
     expect(await loadStripeDraft('organization', 'user')).not.toBeNull();
 
     vi.setSystemTime(new Date('2026-01-16T12:00:00Z'));
-    // Also when somebody else opens the steps
-    expect(await loadStripeDraft('organization', 'other')).toBeNull();
+    // Also when nobody opens the steps again
+    await removeExpiredStripeDraft();
     expect(await Storage.keyValue.getItem(stripeDraftKey)).toBeNull();
 });
 

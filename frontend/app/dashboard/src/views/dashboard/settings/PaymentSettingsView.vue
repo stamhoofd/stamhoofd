@@ -160,6 +160,7 @@ import MollieAccountListItem from './payment-accounts/MollieAccountListItem.vue'
 import PayconiqAccountListItem from './payment-accounts/PayconiqAccountListItem.vue';
 import StripeAccountListItem from './payment-accounts/StripeAccountListItem.vue';
 import { useStripeAccounts } from './payment-accounts/useStripeAccounts';
+import { removeExpiredStripeDraft } from './payment-accounts/stripeDraftStorage';
 import { useStripeReturn } from './payment-accounts/useStripeReturn';
 
 const errors = useErrors();
@@ -459,6 +460,8 @@ async function doLinkMollie(code: string, state: string) {
 }
 
 onMounted(() => {
+    removeExpiredStripeDraft().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+
     const mollieMatch = url.match('/oauth/mollie');
     if (mollieMatch) {
         const code = mollieMatch.query.get('code');
@@ -658,9 +661,9 @@ async function editStripePaymentMethods(account: StripeAccount) {
 
 function askToCompleteStripe(account: StripeAccount) {
     new CenteredMessage($t('Nog één stap bij Stripe'), $t('Je wijziging is opgeslagen. Stripe heeft nog extra gegevens nodig voor het de nieuwe betaalmethode activeert.'))
-        .addButton(new CenteredMessageButton($t('Doorgaan naar Stripe'), {
+        .addButton(reactive(new CenteredMessageButton($t('Doorgaan naar Stripe'), {
             action: () => openStripeForm(account),
-        }))
+        })))
         .addCloseButton($t('Later'))
         .show();
 }

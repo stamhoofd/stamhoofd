@@ -169,7 +169,9 @@ export function useStripeReturn({ reload, requestFormUrl }: {
             }
         } catch (e) {
             hideMessage();
-            Toast.fromError(e).show();
+            if (!isStopped) {
+                Toast.fromError(e).show();
+            }
         } finally {
             isChecking.value = false;
         }

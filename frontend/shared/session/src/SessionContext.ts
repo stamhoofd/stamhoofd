@@ -1155,6 +1155,7 @@ export class SessionContext implements RequestMiddleware {
                 this.isLoggingOut = false;
             }
 
+            await Storage.keyValue.removeItem(stripeDraftKey);
             await this.unsetToken(true);
         }
     }

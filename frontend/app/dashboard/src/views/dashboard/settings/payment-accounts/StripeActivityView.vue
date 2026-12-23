@@ -111,8 +111,8 @@ async function goNext() {
 }
 
 defineExpose({
-    // Otherwise an error is not visible, or a second account can be created at the same time
-    shouldNavigateAway: () => !props.isLastStep || !saving.value,
+    // Otherwise the next step opens after going back, or a second account can be created at the same time
+    shouldNavigateAway: () => !saving.value,
 });
 </script>
 

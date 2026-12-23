@@ -367,7 +367,7 @@ async function goNext() {
         if (needsLegalForm(company)) {
             await patchCompanies(meta => meta.companies.addPatch(Company.patch({ id: company.id, legalForm: legalForm.value })));
         }
-        await showWebsite();
+        await showWebsite(company.id);
     } catch (e) {
         errors.errorBox = new ErrorBox(e);
     } finally {
@@ -375,9 +375,9 @@ async function goNext() {
     }
 }
 
-async function showWebsite() {
+async function showWebsite(companyId: string) {
     // Read again: the legal form can just have been saved
-    const company = selected.value;
+    const company = companies.value.find(c => c.id === companyId);
     if (!company) {
         return;
     }

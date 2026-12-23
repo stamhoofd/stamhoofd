@@ -1,5 +1,5 @@
 import '@stamhoofd/scss/base/reset.scss';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
@@ -46,4 +46,37 @@ test('a menu lists the steps when the titles do not fit', async () => {
     await menu.getByRole('button', { name: 'Gegevens' }).click();
     await expect.element(menu).not.toBeVisible();
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(0);
+});
+
+test('pressing the button again closes the menu', async () => {
+    const { screen } = renderSteps({ width: 200 });
+    const menu = screen.getByTestId('steps-menu');
+    await expect.element(screen.getByTestId('steps-compact')).toBeVisible();
+    (screen.getByTestId('steps-compact').element() as HTMLElement).focus();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(menu).toBeVisible();
+    await userEvent.keyboard('{Enter}');
+    await expect.element(menu).not.toBeVisible();
+});
+
+test('a click keeps the menu open that the mouse already opened', async () => {
+    const { screen } = renderSteps({ width: 200 });
+    const menu = screen.getByTestId('steps-menu');
+    await screen.getByTestId('steps-compact').hover();
+    await expect.element(menu).toBeVisible();
+    await screen.getByTestId('steps-compact').click();
+    await expect.element(menu).toBeVisible();
+});
+
+test('only shows the number of the step in a browser without popovers', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'showPopover')!;
+    Object.defineProperty(HTMLElement.prototype, 'showPopover', { value: undefined, configurable: true });
+    onTestFinished(() => {
+        Object.defineProperty(HTMLElement.prototype, 'showPopover', descriptor);
+    });
+    const { screen } = renderSteps({ width: 200 });
+    await expect.element(screen.getByTestId('steps-compact')).toBeVisible();
+    expect(screen.getByTestId('steps-menu').query()).toBeNull();
+    // The titles stay in the page to measure them, but nobody can reach them
+    expect(screen.getByRole('button').query()).toBeNull();
 });
