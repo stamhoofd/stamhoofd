@@ -305,6 +305,7 @@ async function save() {
 
     try {
         await patchOrganization(organizationPatch.value, { cancelOnUnmount: false });
+        lastMollieCheck++;
         resetPatch();
         Toast.success($t('%HA')).show();
         dismiss({ force: true }).catch(reportCaughtException('browser.navigation.dismiss'));
@@ -374,6 +375,7 @@ async function disconnectMollie() {
                 shouldRetry: false,
             });
 
+            lastMollieCheck++;
             context.value.updateOrganization(response.data);
             new Toast($t('Mollie is losgekoppeld'), 'success green').show();
         } catch (e) {
@@ -464,6 +466,9 @@ function refreshWhenVisible() {
         return;
     }
     doRefresh();
+    if (mollieOnboarding.value) {
+        updateMollie({ showError: false }).catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+    }
 }
 
 function refreshOnReturn() {
@@ -530,6 +535,7 @@ async function savePayconiqAccounts(accounts: PayconiqAccount[]) {
             payconiqAccounts: accounts as any,
         }),
     }), { cancelOnUnmount: false });
+    lastMollieCheck++;
 }
 
 function editPayconiqAccount() {
@@ -635,7 +641,11 @@ async function deleteStripeAccount(account: StripeAccount) {
     await removeStripeAccount(account.id);
 }
 
-async function updateMollie() {
+/** Raised by every change of the organization, because a check that was already running answers with old data. */
+let lastMollieCheck = 0;
+
+async function updateMollie({ showError = true } = {}) {
+    const id = ++lastMollieCheck;
     try {
         const response = await context.value.authenticatedServer.request({
             method: 'POST',
@@ -645,13 +655,18 @@ async function updateMollie() {
             owner,
         });
 
+        if (id !== lastMollieCheck) {
+            return;
+        }
         mollieProfiles.value = response.data.profiles;
         mollieAccount.value = response.data.account;
         context.value.updateOrganization(response.data.organization);
     } catch (e) {
         reportBrowserException('browser.dashboard.payment_settings_view', e);
         console.error(e);
-        Toast.fromError(e).show();
+        if (showError) {
+            Toast.fromError(e).show();
+        }
     }
 }
 

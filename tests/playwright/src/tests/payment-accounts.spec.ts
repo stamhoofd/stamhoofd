@@ -369,6 +369,30 @@ test.describe('Payment accounts', () => {
         });
     });
 
+    test('A completed Mollie account is updated when returning to the tab', async ({ page }) => {
+        const setStatus = (canReceivePayments: boolean) => {
+            mollieMocker.onboarding = {
+                status: canReceivePayments ? 'completed' : 'needs-data',
+                canReceivePayments,
+                canReceiveSettlements: canReceivePayments,
+            };
+        };
+        setStatus(false);
+        organization.privateMeta.mollieOnboarding = MollieOnboarding.create({ status: MollieStatus.NeedsData });
+        await organization.save();
+        await mollieMocker.setupToken(organization);
+        await openPaymentAccounts(page);
+        const account = page.getByTestId('mollie-account');
+        await expect(account).toContainText('Je kan nog geen betalingen verwerken');
+        // Only the check returns the IBAN, so the first one is done
+        await expect(account).toContainText('BE68 5390 0754 7034');
+
+        setStatus(true);
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await expect(account.getByRole('button', { name: 'Mollie Dashboard' })).toBeVisible();
+        await expect(account).not.toContainText('Je kan nog geen betalingen verwerken');
+    });
+
     for (const isFullAdmin of [true, false]) {
         test(`The payment methods of a webshop ${isFullAdmin ? 'link to the payment accounts for a full administrator' : 'do not link to the payment accounts for an administrator of only that webshop'}`, async ({ page }) => {
             const account = await stripeMocker.createStripeAccount(organization.id);
