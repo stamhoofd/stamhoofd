@@ -23,7 +23,7 @@
                     </h2>
                 </STListItem>
 
-                <STListItem v-if="email.fromName">
+                <STListItem v-if="email.fromAddress">
                     <template #left>
                         <span class="icon email small" />
                     </template>
