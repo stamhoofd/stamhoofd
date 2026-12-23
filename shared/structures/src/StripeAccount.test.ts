@@ -227,6 +227,16 @@ describe('Stripe account problems', () => {
         expect(account.canCompleteData).toBe(true);
     });
 
+    test.each([
+        ['person_123.verification.document', 'identiteitsbewijs'],
+        ['person_123.verification.additional_document', 'adresbewijs'],
+        ['company.verification.document', 'recent document'],
+        ['documents.company_license.files', 'recent document'],
+    ])('asks for the right document when %s is expired', (requirement, text) => {
+        const { description } = createError('verification_document_expired', requirement);
+        expect(description).toContain(text);
+    });
+
     test('lists refused, missing and later data in that order', () => {
         const account = createProblemAccount({
             eventually_due: ['company.tax_id', 'external_account', document],
