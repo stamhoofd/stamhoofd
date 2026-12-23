@@ -25,7 +25,7 @@ const meta = {
                     'Maten (`size`):',
                     '',
                     '- `small` (14 px) in een filterpill en `medium` (20 px, standaard, zoals de groepsiconen in de zijbalk) in een lijst met waarden. Initialen tonen de eerste twee letters, zodat een groep overal dezelfde letters heeft; een icoon is grijs, zonder vierkant, zodat namen uitgelijnd blijven.',
-                    '- `large` (36 px) voor de titel van een rij, zoals de bestaande avatars (`MemberIcon`, `IconContainer`). Initialen tonen tot drie letters (`initials-size="small"` toont twee letters even klein als drie, zoals bij een vereniging), een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
+                    '- `large` (36 px) voor de titel van een rij, zoals de bestaande `IconContainer`. Initialen tonen tot drie letters (`initials-size="small"` toont twee letters even klein als drie, zoals bij een vereniging), een icoon staat op een gekleurd vierkant en `badge` toont een icoon rechtsonder. `count` toont in plaats daarvan een [STCountBadge](/docs/typography-stcountbadge--docs) met een aantal, zoals het aantal stuks van een item. De maat volgt `--block-width`, zoals de bestaande avatars: kleiner op smalle schermen en in menu\'s.',
                     '',
                     'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel.',
                     '',
@@ -193,8 +193,6 @@ export const LegacyComparison: Story = {
         setup: () => ({
             paymentLogo,
             leiding,
-            memberColor,
-            memberHue: { '--color-primary-hue': '20deg', '--color-primary-saturation-factor': '1' },
         }),
         template: `
             <div class="legacy-comparison">
@@ -206,13 +204,6 @@ export const LegacyComparison: Story = {
                 </figure>
                 <STThumbnail :src="leiding" radius="fixed" size="large" style="--block-width: 28px" />
                 <span class="note">-</span>
-
-                <span>MemberIcon</span>
-                <figure class="style-image-with-icon st-color-directive" :style="memberHue">
-                    <figure><span>E</span></figure>
-                </figure>
-                <STThumbnail initials="E" :color="memberColor" size="large" />
-                <span class="note">Legacy zet de letter 1,5 px rechts van het midden (de visuele correctie voor iconen); STThumbnail centreert ze</span>
 
                 <span>IconContainer</span>
                 <figure class="style-image-with-icon error">
@@ -227,14 +218,6 @@ export const LegacyComparison: Story = {
                     <aside><span class="icon tiny add" /></aside>
                 </figure>
                 <STThumbnail icon="key" badge="add" size="large" />
-                <span class="note">Badge met stroke-effect in plaats van een cirkel (STA-1895)</span>
-
-                <span>CompanyIcon</span>
-                <figure class="style-image-with-icon gray">
-                    <figure><span class="icon small company" /></figure>
-                    <aside><span class="icon tiny success green" /></aside>
-                </figure>
-                <STThumbnail icon="company" variant="gray" badge="success" badge-variant="success" size="large" />
                 <span class="note">Badge met stroke-effect in plaats van een cirkel (STA-1895)</span>
 
                 <span>PaymentMethodIcon (logo)</span>

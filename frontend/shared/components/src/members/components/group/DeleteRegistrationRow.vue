@@ -1,7 +1,7 @@
 <template>
     <STListItem class="right-stack">
         <template #left>
-            <MemberIcon :member="registration.member" icon="red canceled" />
+            <MemberThumbnail :member="registration.member" :badge="{ icon: 'canceled', variant: 'error' }" />
         </template>
 
         <h3 class="style-title-list">
@@ -25,7 +25,7 @@
 <script setup lang="ts">
 import type { RegisterCheckout, RegistrationWithPlatformMember } from '@stamhoofd/structures';
 import { computed } from 'vue';
-import MemberIcon from '../MemberIcon.vue';
+import MemberThumbnail from '#thumbnails/MemberThumbnail.vue';
 
 const props = withDefaults(
     defineProps<{

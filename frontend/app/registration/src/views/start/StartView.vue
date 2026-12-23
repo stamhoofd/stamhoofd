@@ -41,7 +41,7 @@
                 <STList class="illustration-list">
                     <STListItem v-for="member of members" :key="member.id" class="right-stack" :selectable="true" data-testid="open-member-button" @click="$navigate(Routes.ViewMember, {properties: {member}})">
                         <template #left>
-                            <MemberIcon :member="member" :icon="getRegistrationsForMember(member).length === 0 ? 'canceled' : ''" />
+                            <MemberThumbnail :member="member" :badge="getRegistrationsForMember(member).length === 0 ? { icon: 'canceled' } : null" />
                         </template>
 
                         <h3 class="style-title-list">
@@ -171,7 +171,7 @@ import { useAuth } from '@stamhoofd/components/hooks/useAuth.ts';
 import { useContext } from '@stamhoofd/components/hooks/useContext';
 import { useUser } from '@stamhoofd/components/hooks/useUser';
 import { useChooseGroupForMember } from '@stamhoofd/components/members/checkout/useCheckoutRegisterItem.ts';
-import MemberIcon from '@stamhoofd/components/members/components/MemberIcon.vue';
+import MemberThumbnail from '@stamhoofd/components/thumbnails/MemberThumbnail.vue';
 import { useAddMember } from '@stamhoofd/components/members/hooks/useAddMember.ts';
 import { judicialRecordDeliveryFlowFirstStep } from '@stamhoofd/components/judicial-record/judicialRecordDeliveryFlow.ts';
 import { Toast, ToastButton } from '@stamhoofd/frontend-notifications/Toast';

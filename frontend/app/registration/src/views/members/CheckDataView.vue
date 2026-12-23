@@ -14,7 +14,7 @@
                 <STList class="illustration-list">
                     <STListItem v-for="member in members" :key="member.id" class="right-stack" :selectable="true" @click.stop="checkAllMemberData(member)">
                         <template #left>
-                            <MemberIcon :member="member" />
+                            <MemberThumbnail :member="member" />
                         </template>
 
                         <h2 class="style-title-list">
@@ -99,7 +99,7 @@
 import { ComponentWithProperties, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 
-import MemberIcon from '@stamhoofd/components/members/components/MemberIcon.vue';
+import MemberThumbnail from '@stamhoofd/components/thumbnails/MemberThumbnail.vue';
 import { useEditMember } from '@stamhoofd/components/members/hooks/useEditMember';
 import { usePlatformFamilyManager } from '@stamhoofd/components/members/PlatformFamilyManager';
 import type { NavigationActions } from '@stamhoofd/components/types/NavigationActions';

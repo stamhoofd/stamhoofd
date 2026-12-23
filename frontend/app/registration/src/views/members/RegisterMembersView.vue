@@ -8,7 +8,7 @@
             <STList class="illustration-list">
                 <STListItem v-for="member in members" :key="member.member.id" class="right-stack" :selectable="true" data-testid="member-button" @click.stop="selectMember(member)">
                     <template #left>
-                        <MemberIcon :member="member" />
+                        <MemberThumbnail :member="member" />
                     </template>
 
                     <h2 class="style-title-list">
@@ -43,7 +43,7 @@
 </template>
 
 <script setup lang="ts">
-import MemberIcon from '@stamhoofd/components/members/components/MemberIcon.vue';
+import MemberThumbnail from '@stamhoofd/components/thumbnails/MemberThumbnail.vue';
 import { useAddMember } from '@stamhoofd/components/members/hooks/useAddMember';
 import { useChooseGroupForMember } from '@stamhoofd/components/members/checkout/useCheckoutRegisterItem.ts';
 import { useUser } from '@stamhoofd/components/hooks/useUser';
