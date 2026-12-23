@@ -1,5 +1,6 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { Group } from '@stamhoofd/structures';
+import { GroupType } from '@stamhoofd/structures';
 import { StringCompare } from '@stamhoofd/utility';
 import type XLSX from 'xlsx';
 import type { ColumnMatcher } from '../ColumnMatcher';
@@ -32,6 +33,10 @@ export class GroupColumnMatcher implements ColumnMatcher {
         return false;
     }
 
+    private getDigits(value: string): string {
+        return value.replace(/\D/g, '');
+    }
+
     setValue(cell: XLSX.CellObject | undefined, importResult: ImportMemberResult) {
         if (!cell) {
             throw new SimpleError({
@@ -40,27 +45,54 @@ export class GroupColumnMatcher implements ColumnMatcher {
             });
         }
 
-        // Check if string value
-        if (cell.t !== 's' || typeof cell.v !== 'string' || !cell.v) {
+        // A group name that is a number is stored as a numeric cell
+        const value = typeof cell.v === 'number' ? cell.v.toString() : cell.v;
+
+        if (typeof value !== 'string' || !value) {
             throw new SimpleError({
                 code: 'invalid_type',
                 message: $t('%18T'),
             });
         }
 
-        const value = cell.v;
-        let minErrorGroup: Group | null = null;
-        const minError = 0;
+        // A group column never selects a waiting list
+        const groups = this.getGroups().filter(group => group.type === GroupType.Membership);
+        const cleaned = value.trim().toLowerCase();
+        const exactMatches = groups.filter(group => group.settings.name.toString().trim().toLowerCase() === cleaned);
+        let matchedGroup: Group | null = null;
 
-        for (const group of this.getGroups()) {
-            const err = StringCompare.typoCount(group.settings.name.toString(), value);
-            if (err < 2 && (minErrorGroup === null || err < minError)) {
-                minErrorGroup = group;
+        if (exactMatches.length === 1) {
+            matchedGroup = exactMatches[0];
+        } else if (exactMatches.length === 0) {
+            const digits = this.getDigits(value);
+            let minError = 2;
+            let ambiguous = false;
+
+            for (const group of groups) {
+                const name = group.settings.name.toString();
+                if (this.getDigits(name) !== digits) {
+                    // A different number is a different group, not a typo
+                    continue;
+                }
+
+                const err = StringCompare.typoCount(name, value);
+                if (err < minError) {
+                    matchedGroup = group;
+                    minError = err;
+                    ambiguous = false;
+                } else if (err === minError && matchedGroup) {
+                    ambiguous = true;
+                }
+            }
+
+            if (ambiguous) {
+                // Two groups are equally close: do not guess
+                matchedGroup = null;
             }
         }
-        importResult.importRegistrationResult.group = minErrorGroup;
+        importResult.importRegistrationResult.group = matchedGroup;
 
-        if (!minErrorGroup) {
+        if (!matchedGroup) {
             throw new SimpleError({
                 code: 'invalid_type',
                 message: $t('%18U', { group: value }),

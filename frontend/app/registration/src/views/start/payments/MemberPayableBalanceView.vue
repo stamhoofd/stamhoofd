@@ -1,6 +1,6 @@
 <template>
     <LoadingViewTransition :error-box="errors.errorBox">
-        <PayableBalanceCollectionView v-if="payableBalanceCollection" :collection="payableBalanceCollection" :single-organization="false" @checkout="checkout" />
+        <PayableBalanceCollectionView v-if="payableBalanceCollection" :collection="payableBalanceCollection" :single-organization="false" :checkout-text="addToCartText" @checkout="checkout" />
     </LoadingViewTransition>
 </template>
 
@@ -35,6 +35,7 @@ const memberManager = useMemberManager();
 const show = useShow();
 const platform = usePlatform();
 const dismiss = useDismiss();
+const addToCartText = $t('Toevoegen aan mandje');
 
 updateBalance().catch(reportCaughtException('browser.registration.member_payable_balance_view'));
 
@@ -72,6 +73,7 @@ async function checkout(item: DetailedPayableBalance) {
                 components: [
                     AsyncComponent(() => import('@stamhoofd/components/payments/SelectBalanceItemsView.vue'), {
                         title: $t('%1Qf'),
+                        saveText: addToCartText,
                         items,
                         isPayable: true,
                         openBalanceItems: item.balanceItems,
