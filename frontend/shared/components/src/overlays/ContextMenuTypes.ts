@@ -18,6 +18,11 @@ export class ContextMenuItem {
     icon: string | null = null;
 
     /**
+     * URL of a square image, shown large at the right
+     */
+    image: string | null = null;
+
+    /**
      * Shows a checkbox on the left if true/false.
      * You can  alter the selected value in action() to adjust it.
      */

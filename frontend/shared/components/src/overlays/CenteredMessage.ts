@@ -7,7 +7,14 @@ type CenteredMessageCheckbox = {
     text: string;
 };
 
-type ConfirmOptions = { title: string; confirmText: string; description?: string; cancelText?: string; destructive?: boolean; requireCheckbox?: string; availabilityDelay?: number };
+type CenteredMessageInput = {
+    /** Accessible name of the text field. */
+    label: string;
+    placeholder?: string;
+    value: string;
+};
+
+type ConfirmOptions = { title: string; confirmText: string; description?: string; cancelText?: string; destructive?: boolean; requireCheckbox?: string; availabilityDelay?: number; /** Documentation, linked after the description. */ docs?: string };
 
 export class CenteredMessageButton {
     text: string;
@@ -25,6 +32,8 @@ export class CenteredMessageButton {
      * Do not forget to add a checkbox to the CenteredMessage first.
      */
     requireAcceptCheckbox = false;
+    /** If true, the button will only be enabled if the input of the CenteredMessage is not empty. */
+    requireInput = false;
 
     constructor(text: string, settings?: {
         action?: (() => Promise<any>);
@@ -33,6 +42,7 @@ export class CenteredMessageButton {
         href?: string;
         disabled?: boolean;
         requireAcceptCheckbox?: boolean;
+        requireInput?: boolean;
     }) {
         this.text = text;
         this.action = settings?.action ?? null;
@@ -41,6 +51,7 @@ export class CenteredMessageButton {
         this.href = settings?.href;
         this.disabled = settings?.disabled ?? false;
         this.requireAcceptCheckbox = settings?.requireAcceptCheckbox ?? false;
+        this.requireInput = settings?.requireInput ?? false;
     }
 }
 
@@ -51,8 +62,12 @@ export class CenteredMessage {
     title = '';
     description = '';
 
+    /** Documentation, linked as 'Meer info' after the description. */
+    docs: string | null = null;
+
     buttons: CenteredMessageButton[] = [];
     checkbox?: CenteredMessageCheckbox;
+    input?: CenteredMessageInput;
 
     doHide: (() => void) | null = null;
 
@@ -133,6 +148,7 @@ export class CenteredMessage {
         return this.show({
             title: options.title,
             description: options.description,
+            docs: options.docs,
             buttons: [
                 {
                     text: options.confirmText,
@@ -155,6 +171,32 @@ export class CenteredMessage {
         });
     }
 
+    /**
+     * Ask for one short text. The message stays open with a loading button while the action runs, and shows its error
+     * if it fails. Use InputSheet for a longer text or a text that already exists.
+     */
+    static prompt(options: {
+        title: string;
+        description?: string;
+        docs?: string;
+        confirmText: string;
+        input: Omit<CenteredMessageInput, 'value'>;
+        action: (value: string) => Promise<void>;
+    }) {
+        const message = new CenteredMessage(options.title, options.description);
+        message.docs = options.docs ?? null;
+        // Reactive, so the view follows the value and the loading state
+        const input = reactive({ ...options.input, value: '' });
+        message.input = input;
+        return message
+            .addButton(reactive(new CenteredMessageButton(options.confirmText, {
+                action: () => options.action(input.value.trim()),
+                requireInput: true,
+            })))
+            .addCloseButton($t('%1Lh'))
+            .show();
+    }
+
     /** Resolve the chosen button's value; displaying/hiding the message alone does not resolve the promise. */
     static show<
         // Some magic to make sure TypeScript infers the return type of the promise based on the value of the buttons
@@ -169,11 +211,13 @@ export class CenteredMessage {
     >(options: {
         title: string;
         description?: string;
+        docs?: string;
         buttons: Buttons;
         checkbox?: CenteredMessageCheckbox;
     }): Promise<Buttons[number]['value']> {
         return new Promise((resolve) => {
             const message = new CenteredMessage(options.title, options.description);
+            message.docs = options.docs ?? null;
 
             for (const data of options.buttons) {
                 let button = new CenteredMessageButton(data.text, {
