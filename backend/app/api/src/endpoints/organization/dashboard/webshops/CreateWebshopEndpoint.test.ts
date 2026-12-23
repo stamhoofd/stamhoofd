@@ -261,14 +261,10 @@ describe('Endpoint.CreateWebshop', () => {
         request.headers.authorization = 'Bearer ' + token.accessToken;
 
         const response = await testServer.test(endpoint, request);
-        expect(response.body.meta.description.html).toBe(
-            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
-        );
+        expect(response.body.meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
         expect(response.body.meta.description.text).toBe('Welkom klik');
 
         const stored = await Webshop.getByID(response.body.id);
-        expect(stored!.meta.description.html).toBe(
-            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
-        );
+        expect(stored!.meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
     });
 });

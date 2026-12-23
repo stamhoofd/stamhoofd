@@ -500,8 +500,7 @@ describe('Endpoint.PatchPlatform', () => {
 
         const maliciousHtml =
             '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>';
-        const sanitizedHtml =
-            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>';
+        const sanitizedHtml = '<p>Welkom</p><p>klik</p>';
         const before = (await Platform.getForEditing()).config.clone();
 
         try {
@@ -642,12 +641,12 @@ describe('Endpoint.PatchPlatform', () => {
                 token,
             });
             expect(response.body.config.privacy.policies[0].richText.html).toBe(
-                '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
+                '<p>Welkom</p><p>klik</p>',
             );
 
             const stored = await Platform.getForEditing();
             expect(stored.config.privacy.policies[0].richText.html).toBe(
-                '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
+                '<p>Welkom</p><p>klik</p>',
             );
             expect(stored.config.privacy.policies[0].richText.text).toBe('Oud');
         } finally {

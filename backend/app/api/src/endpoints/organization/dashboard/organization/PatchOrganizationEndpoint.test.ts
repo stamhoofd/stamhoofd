@@ -2908,9 +2908,7 @@ describe('Endpoint.PatchOrganization', () => {
         });
 
         const stored = await WebshopModel.getByID(webshop.id);
-        expect(stored!.meta.description.html).toBe(
-            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
-        );
+        expect(stored!.meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
         expect(stored!.meta.description.text).toBe('Welkom klik');
     });
 

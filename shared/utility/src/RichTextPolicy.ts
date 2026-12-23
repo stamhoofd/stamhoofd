@@ -369,6 +369,14 @@ function copyNodes<N>(
         }
 
         if (isAllowedRichTextElement(tagName)) {
+            const attributes = sanitizeRichTextAttributes(tagName, adapter.getAttributes(node));
+
+            if (tagName === 'a' && !attributes.some((a) => a.name === 'href')) {
+                // A link without an allowed address would still look like a link: only keep its text
+                copyNodes(adapter, node, target, state, depth + 1, budget);
+                continue;
+            }
+
             if (tagName === 'br' || RichTextPolicy.blockElements.includes(tagName)) {
                 state.pendingBreak = false;
                 state.hasInline = false;
@@ -376,11 +384,7 @@ function copyNodes<N>(
                 beforeInline();
             }
 
-            const element = adapter.appendElement(
-                target,
-                tagName,
-                sanitizeRichTextAttributes(tagName, adapter.getAttributes(node)),
-            );
+            const element = adapter.appendElement(target, tagName, attributes);
             copyNodes(
                 adapter,
                 node,

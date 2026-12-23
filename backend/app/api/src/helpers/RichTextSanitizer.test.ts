@@ -138,10 +138,18 @@ describe('RichTextSanitizer', () => {
             'example.com',
             'www.example.com',
             '',
-        ])('removes the href %j', (href) => {
-            expect(sanitizeRichTextHtml(`<p><a href="${href}">klik</a></p>`)).toBe(
-                '<p><a>klik</a></p>',
+        ])('only keeps the text of a link to %j', (href) => {
+            expect(sanitizeRichTextHtml(`<p><a href="${href}">klik</a></p>`)).toBe('<p>klik</p>');
+        });
+
+        test('keeps the allowed content of a link without an allowed address', () => {
+            expect(sanitizeRichTextHtml('<p><a href="#x"><strong>a</strong></a></p>')).toBe(
+                '<p><strong>a</strong></p>',
             );
+            expect(
+                sanitizeRichTextHtml('<p><a href="#x"><img src="x" onerror="alert(1)">a</a></p>'),
+            ).toBe('<p>a</p>');
+            expect(sanitizeRichTextHtml('<div>a</div><a href="#x">b</a>')).toBe('a<br>b');
         });
 
         test('accepts sms links', () => {

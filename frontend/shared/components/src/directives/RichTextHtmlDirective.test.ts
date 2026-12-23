@@ -140,7 +140,7 @@ describe('RichTextHtmlDirective', () => {
             expectOnlyAllowedContent(box);
             expect(box.innerHTML).toBe(
                 '<p>Welkom</p>in een div'
-                + '<p><a>js</a><a>js2</a><a>data</a><a href="https://example.com" target="_blank" rel="noopener noreferrer">ok</a></p>',
+                + '<p>jsjs2data<a href="https://example.com" target="_blank" rel="noopener noreferrer">ok</a></p>',
             );
 
             // Give handlers the time to run if they were inserted

@@ -1148,8 +1148,7 @@ describe('Endpoint.PatchEventsEndpoint', () => {
     describe('description html', () => {
         const maliciousHtml =
             '<p>Welkom</p><img src="x" onerror="alert(1)"><script>alert(1)</script><p><a href="javascript:alert(1)" target="_blank">klik</a></p>';
-        const sanitizedHtml =
-            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>';
+        const sanitizedHtml = '<p>Welkom</p><p>klik</p>';
 
         test('The description of a new event is stored sanitized', async () => {
             const organization = await new OrganizationFactory({}).create();
@@ -1290,15 +1289,11 @@ describe('Endpoint.PatchEventsEndpoint', () => {
         );
 
         const result = await TestRequest.patch({ body, user, organization });
-        expect(result.body[0].meta.description.html).toBe(
-            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
-        );
+        expect(result.body[0].meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
         expect(result.body[0].meta.description.text).toBe('Oud');
 
         const stored = await EventModel.getByID(event.id);
-        expect(stored!.meta.description.html).toBe(
-            '<p>Welkom</p><p><a target="_blank" rel="noopener noreferrer">klik</a></p>',
-        );
+        expect(stored!.meta.description.html).toBe('<p>Welkom</p><p>klik</p>');
     });
 
     test('A description that is too long or too complex is refused', async () => {
