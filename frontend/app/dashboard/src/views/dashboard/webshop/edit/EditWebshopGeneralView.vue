@@ -262,7 +262,7 @@ import { I18nController } from '@stamhoofd/frontend-i18n/I18nController';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { PaymentConfiguration, PaymentMethod, PaymentMethodHelper, PrivatePaymentConfiguration, PrivateWebshop, Product, ProductType, StripeAccount, WebshopAuthType, WebshopMetaData, WebshopNumberingType, WebshopOrderMode, WebshopPrivateMetaData, WebshopStatus, WebshopTicketType, WebshopType } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
-import { Sorter } from '@stamhoofd/utility';
+import { Formatter, Sorter } from '@stamhoofd/utility';
 import { computed, nextTick, onMounted, ref } from 'vue';
 import EditPaymentMethodsBox from '../../../../components/EditPaymentMethodsBox.vue';
 import type { UseEditWebshopProps } from './useEditWebshop';
@@ -572,6 +572,13 @@ const availableUntil = computed({
     },
 });
 
+function getDefaultAvailableUntil() {
+    return Formatter.luxon()
+        .plus({ month: 1 })
+        .set({ hour: 23, minute: 59, second: 0, millisecond: 0 })
+        .toJSDate();
+}
+
 const useAvailableUntil = computed({
     get: () => webshop.value.meta.availableUntil !== null,
     set: (use: boolean) => {
@@ -581,7 +588,12 @@ const useAvailableUntil = computed({
         const p = PrivateWebshop.patch({});
         const meta = WebshopMetaData.patch({});
         if (use) {
-            meta.availableUntil = new Date();
+            const saved = originalWebshop.meta.availableUntil;
+            if (saved && saved > new Date()) {
+                meta.availableUntil = saved;
+            } else {
+                meta.availableUntil = getDefaultAvailableUntil();
+            }
         } else {
             meta.availableUntil = null;
         }
