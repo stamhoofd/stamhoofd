@@ -510,7 +510,7 @@ function showAddMenu(event: MouseEvent) {
     if (!canCreateMultipleStripeAccounts.value) {
         stripeDescription = $t('Vervolledig of verwijder eerst je bestaande Stripe-account.');
     } else if (stripeAccounts.value.length) {
-        stripeDescription = $t('Extra account, bijvoorbeeld voor een andere bankrekening');
+        stripeDescription = $t('Extra account, bijvoorbeeld voor een andere bankrekening.');
     }
     const items = [
         new ContextMenuItem({
@@ -626,7 +626,6 @@ function confirmDuplicateStripeAccount(account: StripeAccount) {
     const description = [
         $t('Zo neem je de gegevens over die Stripe al heeft nagekeken:'),
         steps.map((step, index) => `${index + 1}. ${step}`).join('\n'),
-        $t('Een extra account kost éénmalig 5 euro.'),
     ].join('\n\n');
 
     new CenteredMessage($t('Account dupliceren'), description)
