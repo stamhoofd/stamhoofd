@@ -4747,3 +4747,104 @@ it.each([false, true])('shares detail reads per order version between the page a
         expect(decode, phase).toHaveBeenCalledTimes(recover ? rows.length : 0);
     }
 });
+
+it.each([false, true])('evaluates each ID at most once across collapsed time slot headings (filtered: %s)', { timeout: 60_000 }, async (filtered) => {
+    const { table, orders, order } = await useTicketOrders();
+    const slots = Array.from({ length: 20 }, (_, i) => WebshopTimeSlot.create({ date: new Date(), startTime: 480 + i * 30, endTime: 510 + i * 30 }));
+    await orders.putAll(Array.from({ length: 10_000 }, (_, i) => {
+        const item = order(i + 1);
+        item.data.timeSlot = slots[i % slots.length];
+        return item;
+    }));
+    const groups = slots.map(slot => ({ timeSlotTime: { $eq: slot.timeIndex } }));
+    if (filtered) {
+        table.baseFilter = { number: { $lte: 5_000 } };
+    }
+    table.setCollapsedFilter({ $and: groups.map(group => ({ $not: group })) });
+    table.sort = [{ key: 'timeSlotTime', order: SortItemDirection.ASC }, { key: 'number', order: SortItemDirection.ASC }];
+    table.setVisible(0, 9);
+    await expect.poll(() => table.totalFilteredCount, { timeout: 15_000 }).toBe(filtered ? 5_000 : 10_000);
+    await expect.poll(() => table.visibleCount, { timeout: 15_000 }).toBe(0);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    const key = filtered ? 'number' : 'timeSlotTime';
+    const compile = orderIndexesInMemoryFilterCompilers.get(key);
+    if (typeof compile !== 'function') {
+        throw new Error('Missing group filter compiler');
+    }
+    let evaluations = 0;
+    orderIndexesInMemoryFilterCompilers.set(key, (...args) => {
+        const matches = compile(...args)!;
+        return (value) => {
+            evaluations++;
+            return matches(value);
+        };
+    });
+    onTestFinished(() => {
+        orderIndexesInMemoryFilterCompilers.set(key, compile);
+    });
+    const perHeading = [];
+    for (const group of groups) {
+        const before = evaluations;
+        expect(await table.fetchGroupCount(group, new AbortController().signal)).toBe(filtered ? 250 : 500);
+        perHeading.push(evaluations - before);
+    }
+    expect(perHeading[0]).toBeLessThanOrEqual(filtered ? 10_000 : 0);
+    expect(perHeading.slice(1)).toEqual(groups.slice(1).map(() => 0));
+
+    await orders.putAll([order(1)]);
+    table.reset(true, true);
+    await expect.poll(() => table.visibleCount, { timeout: 10_000 }).toBe(1);
+    expect(await table.fetchGroupCount(groups[0], new AbortController().signal)).toBe(filtered ? 249 : 499);
+    expect(await table.fetchGroupCount({ timeSlotTime: { $eq: null } }, new AbortController().signal)).toBe(1);
+});
+
+it.each([false, true])('checks only the remaining ticket match after an exclusion count fails (swap: %s)', { timeout: 60_000 }, async (swap) => {
+    const { manager, table, orders, order, other, ticket, grouping, selection, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
+    const size = swap ? 10 : 10_000;
+    await orders.putAll(Array.from({ length: size - 1 }, (_, i) => order(i + 3)));
+    const last = TicketPrivate.create({ orderId: String(size + 1), secret: 'last', index: 1, total: 1, scannedAt: new Date() });
+    other.scannedAt = new Date();
+    const tickets = new WebshopTicketsStore({ database: manager.database });
+    await tickets.putAll([other, last]);
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], grouping);
+    table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.totalFilteredCount, { timeout: 10_000 }).toBe(size + 1);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['2']);
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PrivateOrderWithTickets>();
+    excluded.currentIndex = 0;
+    excluded.value = table.objects[0];
+    selection.toggleRow(excluded, false);
+    const recount = vi.spyOn(table, 'fetchGroupCount').mockRejectedValue(new Error('Selection count unavailable'));
+    table.setFilter({ ticketScanStatus: { $in: ['all'] } });
+    await expect.poll(() => table.totalFilteredCount, { timeout: 10_000 }).toBe(2);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    expect(recount).toHaveBeenCalledWith({ id: { $in: ['2'] } }, expect.any(AbortSignal), undefined, 'preserve-selection');
+    const decode = vi.spyOn(IndexBoxDecoder.prototype, 'decode');
+    onTestFinished(() => decode.mockRestore());
+    const fetch = fetcher.fetch.bind(fetcher);
+    const probe = vi.spyOn(fetcher, 'fetch').mockImplementationOnce(async (...args) => {
+        if (swap) {
+            const changed = [ticket.clone(), last.clone()];
+            changed[0].scannedAt = new Date();
+            changed[1].scannedAt = null;
+            await tickets.putAll(changed);
+        }
+        const page = await fetch(...args);
+        if (swap) {
+            await tickets.putAll([ticket, last]);
+        }
+        return page;
+    });
+    const menu = await selection.buildMenuSelection();
+    expect(probe).toHaveBeenCalledWith(expect.objectContaining({ limit: 2 }), expect.objectContaining({ bulk: false }));
+    if (swap) {
+        expect(menu?.singleSelection).toBeUndefined();
+        expect(menu?.actions?.map(item => item.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
+    } else {
+        expect([...menu!.singleSelection!.markedRows.keys()]).toEqual([last.orderId]);
+    }
+    expect(decode).toHaveBeenCalledTimes(1);
+});

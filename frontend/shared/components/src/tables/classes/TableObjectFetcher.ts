@@ -126,7 +126,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         const count = await this.objectFetcher.fetchCount(new CountFilteredRequest({
             filter: mergeFilters([this.filter, groupFilter]),
             search: this.searchQuery,
-        }), { signal, allowCachedRead: this.objectFetcher.isOffline && !!this.searchQuery, onMatch, versionSignal: this.loadSignal, uncollapsedQuery: this.uncollapsedQuery });
+        }), { signal, allowCachedRead: this.objectFetcher.isOffline && !!this.searchQuery, onMatch, groupFilter, versionSignal: this.loadSignal, uncollapsedQuery: this.uncollapsedQuery });
         // A toggle at row zero replaces the page but keeps this generation's headings.
         let validate = this.isFirstPageCurrent;
         while (recovery === 'refresh' && validate && !signal.aborted && generation === this.groupCountGeneration) {

@@ -349,7 +349,7 @@ export function useTableSelection<Value extends TableListable>(
 
     function fetchRemainingRows(filter: LimitedFilteredRequest, options: { signal: AbortSignal; bulk: boolean }) {
         const request = new LimitedFilteredRequest({ ...filter, limit: 2 });
-        return props.tableObjectFetcher.objectFetcher.fetch(request, options).then(page => ({
+        return props.tableObjectFetcher.objectFetcher.fetch(request, { ...options, selectionProbe: true }).then(page => ({
             ...page,
             isCurrent: page.isSelectionCurrent ?? page.isCurrent,
         }));

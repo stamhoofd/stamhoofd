@@ -37,6 +37,8 @@ export interface ObjectFetcher<O> {
         shouldRetry?: boolean;
         signal?: AbortSignal;
         bulk?: boolean;
+        /** Probe the remaining selection without losing the page version checks. */
+        selectionProbe?: boolean;
         /** The table can read cached results while a background refresh is in progress. */
         allowCachedRead?: boolean;
         uncollapsedQuery?: CountFilteredRequest;
@@ -61,6 +63,8 @@ export interface ObjectFetcher<O> {
         versionSignal?: AbortSignal;
         /** The common query for total, visible and heading counts when groups are collapsed. */
         uncollapsedQuery?: CountFilteredRequest;
+        /** The heading condition added to the uncollapsed query. */
+        groupFilter?: StamhoofdFilter;
         onMatch?: (id: string) => void;
     }): Promise<number>;
 

@@ -10,7 +10,7 @@ import { reactive, toRaw } from 'vue';
 import { useFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { filterNeedsTickets } from '../orderTicketFilters';
 import type { OrderSortItem } from '../ordersIndexedDBSorters';
-import { getOrderIdFilter, getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
+import { getExactIndexLookup, getFilterConjuncts, getGroupIndexLookup, getOrderIdFilter, getOrderIndexKey, OrderIndexedDBIndex, ordersIndexedDBSorters, splitIndexFilter } from '../ordersIndexedDBSorters';
 import type { WebshopManager } from '../WebshopManager';
 import { isSyncAccessDenied, isSyncCancelled, syncFailureKind } from '../repositories/syncProgress';
 import { WebshopSettingsKeys } from '../repositories/WebshopSettingsStore';
@@ -781,7 +781,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                 signal.throwIfAborted();
                 const visited = await manager.streamOrdersWithPatchedTickets({ ...pageOptions, ...bulk });
                 bulk = { ids: bulk.ids, idOffset: bulk.idOffset + visited };
-            } else if (indexFilter || grouped) {
+            } else if (indexFilter || grouped || (options?.selectionProbe && ticketFilter)) {
                 if (grouped) {
                     const needsTickets = filterNeedsTickets(filter);
                     const version = await readVersion(options?.signal, needsTickets);
@@ -798,8 +798,12 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     }
                 }
                 // Find and sort the matching orders on their stored index values, so only the orders of this page get decoded
-                const candidates = indexFilter ? await manager.orders.getCandidateIds(indexFilter, { signal, allowGroupFilters: listEnabled }) : null;
-                const ids = candidates?.ids ?? null;
+                let ids: Set<string> | null = null;
+                if (options?.selectionProbe && ticketFilter) {
+                    ids = await manager.orders.getTicketMatches(indexFilter, ticketFilter, signal);
+                } else if (indexFilter) {
+                    ids = (await manager.orders.getCandidateIds(indexFilter, { signal, allowGroupFilters: listEnabled })).ids;
+                }
                 const page = grouped
                     ? await manager.orders.sortGroupedIds(ids, grouped, indexKeyToResumeAfter as IDBValidKey[] | null, signal)
                     : null;
@@ -913,7 +917,7 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
             signal?.throwIfAborted();
             return count;
         },
-        async countCachedOrders(data: CountFilteredRequest, { signal: loadSignal, onMatch, versionSignal = loadSignal, uncollapsedQuery }: CountOptions = {}, limit?: number) {
+        async countCachedOrders(data: CountFilteredRequest, { signal: loadSignal, onMatch, versionSignal = loadSignal, uncollapsedQuery, groupFilter }: CountOptions = {}, limit?: number) {
             // Only a table load can share a version. Standalone counts still stop on close.
             const signal = loadSignal ?? actionSignal;
             const listEnabled = featureEnabled('table-list-view');
@@ -962,6 +966,21 @@ export function useOrdersObjectFetcher(manager: WebshopManager, overrides?: Part
                     }
                 }
                 return sorted.count;
+            }
+            // The sorted page omits collapsed headings. Count them against the common query.
+            if (listEnabled && !sorted && groupFilter && uncollapsedQuery && versionSignal && !onMatch && (coversFilter || ticketFilter)) {
+                const group = getGroupIndexLookup(groupFilter);
+                const base = splitIndexFilter(getOrderQueryFilter(uncollapsedQuery), required, true).indexFilter;
+                // Exact searches already seek directly to each candidate in the group index.
+                if (group && !group.exclude && !getFilterConjuncts(base).some(part => getExactIndexLookup(part))) {
+                    let ids: Set<string> | null = null;
+                    if (ticketFilter) {
+                        ids = await getTicketMatches(uncollapsedQuery, ticketFilter, versionSignal, signal);
+                    } else if (base) {
+                        ids = (await manager.orders.getCandidateIds(base, { signal, count: true, allowGroupFilters: true })).ids;
+                    }
+                    return manager.orders.countGroup(group, ids, signal);
+                }
             }
             const candidates = !sorted && indexFilter
                 ? await manager.orders.getCandidateIds(indexFilter, {

@@ -905,6 +905,10 @@ export class WebshopOrdersRepo {
         return this.store.getSortedGroup(filter);
     }
 
+    countGroup(group: GroupLookup, ids: Set<string> | null, signal: AbortSignal) {
+        return this.store.countGroup(group, ids, signal);
+    }
+
     /** Evaluate ticket predicates without loading the orders, including orders without tickets. */
     async getTicketMatches(indexFilter: StamhoofdFilter | null, ticketFilter: StamhoofdFilter, signal: AbortSignal, candidateIds?: Iterable<string>) {
         signal.throwIfAborted();
@@ -1023,6 +1027,7 @@ type CandidateRead = {
     result: Promise<OrderCandidates>;
 };
 type IndexReader = ReadonlySet<AbortSignal | undefined> | undefined;
+type GroupLookup = NonNullable<ReturnType<typeof getGroupIndexLookup>>;
 type FilterDetails = ReturnType<typeof orderFilterDetails>;
 type IndexRead<Value = IDBValidKey> = {
     readers: IndexReader[];
@@ -1147,6 +1152,7 @@ export class OrdersStore {
     // Group headings use different filters. Keep the page's set identity for the cached sort.
     private pageCandidates: CandidateRead | null = null;
     private countCandidates: CandidateRead | null = null;
+    private groupCounts?: { index: OrderIndexedDBIndex; ids: Set<string>; token: string; counts: Map<string, number> };
 
     /**
      * The last candidate ids that sortIds sorted, so the next pages of the same sort only need to find where they start.
@@ -1166,6 +1172,7 @@ export class OrdersStore {
         this.countCandidates = null;
         this.lastSorted = null;
         this.lastGrouped = null;
+        this.groupCounts = undefined;
     }
 
     reset() {
@@ -1655,6 +1662,41 @@ export class OrdersStore {
             return this.readStoredIndexValues(ids, keys);
         }
         return Promise.all(keys.map(key => this.getIndexValues(key, token, signals)));
+    }
+
+    async countGroup(group: GroupLookup, ids: Set<string> | null, signal: AbortSignal) {
+        signal.throwIfAborted();
+        if (!ids) {
+            const db = await this.database.get();
+            signal.throwIfAborted();
+            const store = db.transaction(OrdersStore.storeName, 'readonly').objectStore(OrdersStore.storeName);
+            const index = store.index(group.index);
+            const count = requestResult<number>(index.count(group.key));
+            if (group.key === '' && nullableGroupIndexes.has(group.index)) {
+                // Older orders can omit the empty key altogether.
+                const [empty, total, indexed] = await Promise.all([count, requestResult<number>(store.count()), requestResult<number>(index.count())]);
+                return empty + total - indexed;
+            }
+            return count;
+        }
+
+        const token = await this.getChangeToken();
+        const values = await this.getIndexValues(group.index, token, new Set([signal]));
+        signal.throwIfAborted();
+        // Candidate sets are shared by all headings of the same filter and order version.
+        const cached = this.groupCounts;
+        if (cached?.token === token && cached.index === group.index && toRaw(cached.ids) === toRaw(ids)) {
+            return cached.counts.get(group.key) ?? 0;
+        }
+        const counts = new Map<string, number>();
+        for (const id of ids) {
+            const value = values.get(id) ?? '';
+            if (typeof value === 'string') {
+                counts.set(value, (counts.get(value) ?? 0) + 1);
+            }
+        }
+        this.groupCounts = { index: group.index, token, ids, counts };
+        return counts.get(group.key) ?? 0;
     }
 
     /** Reuse a sorted page only if the count adds exactly one heading to its filter. */
