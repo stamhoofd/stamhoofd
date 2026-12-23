@@ -49,9 +49,12 @@
                 </STList>
             </STCard>
 
-            <STButtonBar v-if="!account.canCompleteData && !isDashboardInMenu" size="small">
-                <STButton variant="outline" size="small" icon="external" :disabled="disabled" @click="emit('dashboard')">
+            <STButtonBar v-if="isDashboardVisible || isRefusedMethodDocsVisible" size="small">
+                <STButton v-if="isDashboardVisible" variant="outline" size="small" icon="external" :disabled="disabled" @click="emit('dashboard')">
                     {{ $t('%1M') }}
+                </STButton>
+                <STButton v-if="isRefusedMethodDocsVisible" variant="outline" size="small" icon="book" :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank">
+                    {{ $t('%19t') }}
                 </STButton>
             </STButtonBar>
         </template>
@@ -149,6 +152,11 @@ const issueGroups = computed(() => {
     }
     return groups;
 });
+
+const isDashboardVisible = computed(() => !props.account.canCompleteData && !isDashboardInMenu.value);
+
+// The current problems already link to the same documentation
+const isRefusedMethodDocsVisible = computed(() => refusedPaymentMethods.value.length > 0 && !issueGroups.value.some(g => !g.isLater));
 
 function getCompleteVariant(group: IssueGroup) {
     if (group.isLater && !group.deadline) {

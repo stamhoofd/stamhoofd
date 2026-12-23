@@ -132,6 +132,7 @@ test.describe('Payment accounts', () => {
         await expect(page.getByText(/12,50 wordt uitbetaald rond/)).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Niet beschikbare betaalmethodes' })).toBeVisible();
         await expect(page.getByText('Stripe laat deze betaalmethode niet toe voor jouw soort vereniging')).toBeVisible();
+        await expect(page.getByTestId('stripe-account').getByRole('link', { name: 'Meer info', exact: true })).toBeVisible();
     });
 
     test('Paused payouts: shows what to fix now and later, and the payout that is still on its way', async ({ page }) => {
