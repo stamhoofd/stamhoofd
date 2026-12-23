@@ -49,12 +49,15 @@
                 </STList>
             </STCard>
 
-            <STButtonBar v-if="isDashboardVisible || isRefusedMethodDocsVisible" size="small">
+            <STButtonBar v-if="isDashboardVisible || isRefusedMethodDocsVisible || account.needsContactWithStripe" size="small">
                 <STButton v-if="isDashboardVisible" variant="outline" size="small" icon="external" :disabled="disabled" @click="emit('dashboard')">
                     {{ $t('%1M') }}
                 </STButton>
                 <STButton v-if="isRefusedMethodDocsVisible" variant="outline" size="small" icon="book" :href="$domains.getDocs('documenten-stripe-afgekeurd')" target="_blank">
                     {{ $t('%19t') }}
+                </STButton>
+                <STButton v-if="account.needsContactWithStripe" variant="outline" size="small" icon="email" :href="$domains.getDocs('contacteer-stripe')" target="_blank">
+                    {{ $t('Contacteer Stripe') }}
                 </STButton>
             </STButtonBar>
         </template>

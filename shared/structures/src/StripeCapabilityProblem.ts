@@ -22,6 +22,25 @@ export class StripeCapabilityProblem extends AutoEncoder {
         );
     }
 
+    /**
+     * Whether the description asks to contact Stripe.
+     */
+    get needsContactWithStripe() {
+        switch (this.disabled_reason) {
+            case 'rejected.unsupported_business':
+            case 'rejected.other':
+            case 'other':
+                return true;
+            case 'rejected.inactivity':
+            case 'paused.inactivity':
+            case 'platform_disabled':
+            case 'platform_paused':
+                // These ask to contact Stamhoofd
+                return false;
+        }
+        return this.errors[0]?.needsContactWithStripe ?? false;
+    }
+
     get description(): string | null {
         switch (this.disabled_reason) {
             case 'rejected.unsupported_business':

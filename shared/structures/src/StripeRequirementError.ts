@@ -20,6 +20,17 @@ export class StripeRequirementError extends AutoEncoder {
     requirement = '';
 
     /**
+     * Whether the description asks to contact Stripe.
+     */
+    get needsContactWithStripe() {
+        return [
+            'verification_document_fraudulent',
+            'verification_document_manipulated',
+            'verification_document_failed_other',
+        ].includes(this.code);
+    }
+
+    /**
      * Explains what is wrong and how to solve it, following the resolutions in Stripe's documentation:
      * https://docs.stripe.com/connect/handling-api-verification
      */
