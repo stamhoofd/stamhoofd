@@ -21,15 +21,14 @@
                 <STCountBadge :count="count" size="small" />
             </span>
             <span v-else-if="badgeIcons.length" class="badge" :data-size="badgeSize ?? 'small'">
-                <!-- Small: the icon font styles of tiny (the bold glyph, where there is one) and stroke (an outline in the background color), like the legacy avatars -->
                 <STIcon
                     v-for="(badgeIcon, index) of badgeIcons"
                     :key="index"
-                    :class="badgeSize === 'medium' ? undefined : 'tiny stroke'"
                     :data-badge-color="badgeIcon.variant === 'gray' ? 'gray' : undefined"
                     :name="badgeIcon.icon"
                     :variant="badgeIcon.variant === 'gray' ? undefined : badgeIcon.variant"
-                    :size="badgeSize === 'medium' ? 'medium' : 'small'"
+                    :size="badgeSize ?? 'small'"
+                    :outlined="badgeSize !== 'medium'"
                 />
             </span>
         </template>
