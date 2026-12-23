@@ -405,9 +405,15 @@ async function doLinkMollie(code: string, state: string) {
             shouldRetry: false,
         });
 
+        const isReconnect = !!mollieOnboarding.value;
         context.value.updateOrganization(response.data);
         toast.hide();
-        new Toast($t('Mollie is gekoppeld'), 'success green').show();
+        // The payment methods can't be enabled before Mollie accepts payments
+        if (!isReconnect && response.data.privateMeta?.mollieOnboarding?.canReceivePayments) {
+            Toast.success($t('Mollie is gekoppeld. Vink nu de betaalmethodes aan bij je webshops en inschrijvingen.')).setHide(15_000).show();
+        } else {
+            Toast.success($t('Mollie is gekoppeld')).show();
+        }
         await Storage.keyValue.removeItem('mollie-saved-state');
         await Storage.keyValue.removeItem('mollie-saved-redirect-url');
     } catch (e) {
@@ -538,7 +544,11 @@ function editPayconiqAccount() {
         action: async (apiKey) => {
             // The backend validates the key
             await savePayconiqAccounts([PayconiqAccount.create({ apiKey })]);
-            Toast.success(isNew ? $t('Bancontact Pay | Wero is gekoppeld') : $t('%HA')).show();
+            if (isNew) {
+                Toast.success($t('Bancontact Pay | Wero is gekoppeld. Vink de betaalmethode nu aan bij je webshops en inschrijvingen.')).setHide(15_000).show();
+            } else {
+                Toast.success($t('%HA')).show();
+            }
         },
     });
 }
