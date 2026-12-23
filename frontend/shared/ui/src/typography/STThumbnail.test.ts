@@ -468,3 +468,19 @@ test('a large thumbnail is not moved down by the line height of the text around 
 
     expect(container.querySelector('.st-thumbnail')!.getBoundingClientRect().top).toBe(container.firstElementChild!.getBoundingClientRect().top);
 });
+
+test('the badge of an image with a variant has the color of that variant', () => {
+    const { container } = render(STThumbnail, { props: { src: welpen, variant: 'primary', badge: 'clock', size: 'large' } });
+    const primary = 'rgb(1, 2, 3)';
+    container.style.setProperty('--color-primary-dark', primary);
+
+    expect(getComputedStyle(container.querySelector('.badge .icon')!).color).toBe(primary);
+});
+
+test('a full image has the color of its variant around it, except for white', () => {
+    const { container } = render(() => ([undefined, 'white', 'primary', 'success'] as const).map(variant => h(STThumbnail, { src: paymentLogo, fit: 'full', variant, size: 'large' })));
+    container.style.setProperty('--color-primary-light', 'rgb(1, 2, 3)');
+    container.style.setProperty('--color-success-background', 'rgb(4, 5, 6)');
+
+    expect([...container.querySelectorAll('.st-thumbnail')].map(thumbnail => getComputedStyle(thumbnail).backgroundColor)).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgb(1, 2, 3)', 'rgb(4, 5, 6)']);
+});

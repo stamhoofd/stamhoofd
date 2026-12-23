@@ -57,15 +57,15 @@ const props = defineProps<{
     icon?: string;
     /** Size of the icon at large size: medium (20 px, the default, like IconContainer) or large (24 px, like the legacy payment method icons). Both are smaller on narrow screens, like the legacy avatars. */
     iconSize?: 'medium' | 'large';
-    /** Color of the square behind the initials, a large icon or a contained image. Defaults to primary (or the hue of color). White adds a light shadow, also around a photo, like the legacy white avatars. */
+    /** Color of the square behind the initials, a large icon or a contained image, and of the badge. Defaults to primary (or the hue of color), but the badge on a photo is dark gray without a variant. White adds a light shadow, also around a photo, like the legacy white avatars. */
     variant?: IconVariant | 'gray' | 'white';
-    /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. Full shows the whole image as large as the square allows, without a color behind it, such as a wide logo. */
+    /** How the image fills the square. Cover (the default) fills the whole square. Contain shows the whole image smaller (24 px at large size), with a margin of the variant color around it, such as the logo of a payment method. Full shows the whole image as large as the square allows, such as a wide logo. The color of a variant shows around it, except for white. */
     fit?: 'cover' | 'contain' | 'full';
     /** Corner radius at large size: scaled (a quarter of the width, the default) or fixed (always 9 px, like the legacy photos and logos). They only differ where the square is not 36 px, such as on phones and in menus. */
     radius?: 'scaled' | 'fixed';
     /** Icon in the bottom right corner, such as a status or a waiting list, with an outline in the background color and the bold variant of the icon where there is one. Only shown at large size. */
     badge?: string;
-    /** Color of the badge icon. Defaults to the color of the initials or icon. Gray is the light gray of a pending status. */
+    /** Color of the badge icon. Defaults to the color of the variant. Gray is the light gray of a pending status. */
     badgeVariant?: IconVariant | 'gray';
     /** Several badge icons, stacked from top to bottom in the corner, such as the type and the status of a payment. Replaces badge and badgeVariant. */
     badges?: ThumbnailBadge[];
@@ -239,8 +239,8 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
             0px 10px 20px 5px rgba(0, 0, 0, 0.03);
     }
 
-    // An image that fills the square has no color of its own: its badge is dark gray, like the legacy avatars with a photo
-    &[data-kind='image']:not([data-fit='contain']) {
+    // An image that fills the square has no color of its own: without a variant its badge is dark gray, like the legacy avatars with a photo
+    &[data-kind='image']:not([data-fit='contain'], [data-variant]) {
         --st-thumbnail-foreground: #{$color-dark};
     }
 
@@ -254,7 +254,8 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
 
     &[data-kind='initials'],
     &[data-kind='icon'][data-size='large'],
-    &[data-kind='image'][data-fit='contain'] {
+    &[data-kind='image'][data-fit='contain'],
+    &[data-kind='image'][data-fit='full'][data-variant]:not([data-variant='white']) {
         background: var(--st-thumbnail-background);
         color: var(--st-thumbnail-foreground);
         box-shadow: var(--st-thumbnail-shadow, none);
