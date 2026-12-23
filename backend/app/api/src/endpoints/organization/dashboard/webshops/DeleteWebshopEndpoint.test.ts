@@ -454,17 +454,19 @@ describe('Endpoint.DeleteWebshop', () => {
         const { balanceItem, payment } = await placeOrder();
         const { firstStarted, release } = holdPaymentUpdates();
 
+        let timeout: NodeJS.Timeout | undefined;
         try {
             // Fails instead of hanging when the request waits for the held payment update
             await Promise.race([
                 requestDelete(),
-                new Promise((_, reject) =>
-                    setTimeout(() => reject(new Error('The request waited')), 5000),
-                ),
+                new Promise((_, reject) => {
+                    timeout = setTimeout(() => reject(new Error('The request waited')), 5000);
+                }),
             ]);
             await firstStarted;
             expect((await getPayment(payment.id)).status).toBe(PaymentStatus.Created);
         } finally {
+            clearTimeout(timeout);
             release();
         }
 
@@ -515,10 +517,13 @@ describe('Endpoint.DeleteWebshop', () => {
         const orders = await placeOrders(2);
         const { spy, firstStarted, release } = holdPaymentUpdates();
 
-        await requestDelete();
-        await firstStarted;
-        QueueHandler.abort({ queue: 'webshop-deletion', id: webshop.id });
-        release();
+        try {
+            await requestDelete();
+            await firstStarted;
+            QueueHandler.abort({ queue: 'webshop-deletion', id: webshop.id });
+        } finally {
+            release();
+        }
         await QueueHandler.awaitAll();
 
         expect(spy).toHaveBeenCalledTimes(1);
@@ -627,7 +632,7 @@ describe('Endpoint.DeleteWebshop', () => {
         expect(item.priceOpen).toBe(0);
     });
 
-    test('An order change during the delete cannot raise the price of its balance item again', async () => {
+    test('An order change before the webshop is deleted cannot raise the price of its balance item again', async () => {
         const { balanceItem, payment } = await placeOrder();
         await setPayment(balanceItem, payment, {
             status: PaymentStatus.Created,

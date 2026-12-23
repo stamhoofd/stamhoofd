@@ -1,5 +1,5 @@
 import { logs, SeverityNumber } from '@opentelemetry/api';
-import { reportException } from '@stamhoofd/common-errors';
+import { errorDiagnostics, reportException } from '@stamhoofd/common-errors';
 import type { Organization, Webshop } from '@stamhoofd/models';
 import { BalanceItem, BalanceItemPayment, Order, Payment } from '@stamhoofd/models';
 import { QueueHandler } from '@stamhoofd/queues';
@@ -45,10 +45,10 @@ export class OrderDeletionService {
      * those of a deleted order.
      *
      * Failing the open offline payments takes a few milliseconds per payment, so a webshop with
-     * thousands of unpaid orders could outlast the request. That part continues in the background
-     * after the webshop is deleted. It is not resumed after a restart or an error: the balance items
-     * it didn't reach keep their price and their open payments, as when a webshop was deleted
-     * before.
+     * thousands of unpaid orders could outlast the request. Updating the balance items and failing
+     * their open payments continues in the background after the webshop is deleted. It is not
+     * resumed after a restart or an error: the balance items it didn't reach keep their price and
+     * their open payments.
      */
     static async deleteWebshop(webshop: Webshop, organization: Organization) {
         const balanceItemIds = await this.markOrdersOfWebshopDeleted(webshop);
@@ -59,6 +59,7 @@ export class OrderDeletionService {
             id: webshop.id,
             handler: async ({ abort }) => {
                 // On shutdown, stop before the next payment or batch
+                let errorType: string | undefined;
                 try {
                     await this.keepPaidOrPending(
                         balanceItemIds,
@@ -69,12 +70,14 @@ export class OrderDeletionService {
                     if (!abort.isAborted) {
                         throw error;
                     }
+                    // Shutdown also cancels the queues a running payment update waits for
+                    errorType = errorDiagnostics(error).errorType;
                 }
                 if (abort.isAborted) {
                     logger.emit({
                         severityNumber: SeverityNumber.WARN,
                         body: 'Stopped updating the balance items of a deleted webshop on shutdown',
-                        attributes: { webshopId: webshop.id },
+                        attributes: { webshopId: webshop.id, ...(errorType ? { errorType } : {}) },
                     });
                 }
             },
