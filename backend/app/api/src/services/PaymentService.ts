@@ -2216,13 +2216,19 @@ export class PaymentService {
         ) {
             // Mark valid (not same as paid) if needed
             let hasBundleDiscount = false;
-            for (const [balanceItem] of payableBalanceItems) {
-                // Mark valid
-                await BalanceItemService.markPaid(balanceItem, payment, organization);
+            try {
+                for (const [balanceItem] of payableBalanceItems) {
+                    // Mark valid
+                    await BalanceItemService.markPaid(balanceItem, payment, organization);
 
-                if (balanceItem.type === BalanceItemType.RegistrationBundleDiscount) {
-                    hasBundleDiscount = true;
+                    if (balanceItem.type === BalanceItemType.RegistrationBundleDiscount) {
+                        hasBundleDiscount = true;
+                    }
                 }
+            } finally {
+                // markPaid makes hidden balance items due and saves them with the pending amount from
+                // before this payment, which resets their open amount to the full price: calculate it again
+                await BalanceItemService.updatePaidAndPending([...payableBalanceItems.keys()]);
             }
 
             // Flush balance caches so we return an up-to-date balance

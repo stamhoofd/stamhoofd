@@ -4,6 +4,7 @@ import {
     BalanceItem,
     BalanceItemFactory,
     BlockedPaymentMandate,
+    CachedBalance,
     GroupFactory,
     MemberFactory,
     Organization,
@@ -23,6 +24,7 @@ import {
     PackagePurchases,
     PaymentCustomer,
     PaymentMethod,
+    PaymentStatus,
     STPackageBundle,
     STPackageBundleHelper,
     STPackageType,
@@ -35,6 +37,7 @@ import { Country } from '@stamhoofd/types/Country';
 import { chargeMemberFeesForOrganization } from '../../../../crons/members-fees.js';
 import { PaymentMandateService } from '../../../../services/PaymentMandateService.js';
 import { STPackageService } from '../../../../services/STPackageService.js';
+import type { MollieMockMandate } from '../../../../../tests/helpers/MollieMocker.js';
 import { MollieMocker } from '../../../../../tests/helpers/MollieMocker.js';
 import { testServer } from '../../../../../tests/helpers/TestServer.js';
 import { initAdmin } from '../../../../../tests/init/index.js';
@@ -266,10 +269,13 @@ describe('Endpoint.OrganizationCheckoutEndpoint', () => {
      * Simulate a previously saved (default) Mollie mandate for the buyer, and return it as a
      * PaymentMandate the checkout can reference.
      */
-    const setupExistingMandate = async (organization: Organization): Promise<PaymentMandate> => {
+    const setupExistingMandate = async (
+        organization: Organization,
+        method?: MollieMockMandate['method'],
+    ): Promise<PaymentMandate> => {
         const customerId = mollieMocker.createId('cst');
         mollieMocker.customers.push({ id: customerId });
-        const mandate = mollieMocker.addMandate({ customerId });
+        const mandate = mollieMocker.addMandate({ customerId, method });
 
         const fresh = (await Organization.getByID(organization.id))!;
         fresh.serverMeta.mollieCustomerId = customerId;
@@ -831,6 +837,98 @@ describe('Endpoint.OrganizationCheckoutEndpoint', () => {
             await renewed.refresh();
             expect(renewed.validAt).not.toBeNull();
             expectStartsAtEndOfCurrent(renewed, current);
+        });
+
+        test('Paying a renewal and an open balance by direct debit moves both amounts from open to pending to paid', async () => {
+            freezeDate();
+            const { organization, token, customerCompany } = await createBuyer();
+            const mandate = await setupExistingMandate(organization, 'directdebit');
+            const current = await createActivePackage(organization, {
+                bundle: STPackageBundle.Members,
+                validUntil: new Date(Date.now() + 30 * DAY),
+            });
+            const openItem = await new BalanceItemFactory({
+                organizationId: membershipOrganization.id,
+                payingOrganizationId: organization.id,
+                type: BalanceItemType.Other,
+                amount: 1,
+                unitPrice: 50_0000,
+            }).create();
+
+            const checkout = buildRenewalCheckout({
+                customerCompany,
+                renewPackageIds: [current.id],
+                mandate,
+            });
+            checkout.balances.set(openItem.id, 50_0000);
+
+            const response = await post(membershipOrganization.id, checkout, organization, token);
+            expect(response.status).toBe(200);
+            expect(response.body.payment).toMatchObject({
+                method: PaymentMethod.DirectDebit,
+                status: PaymentStatus.Created,
+            });
+
+            const renewed = findRenewed(
+                await getPackages(organization),
+                STPackageType.Members,
+                current.id,
+            )!;
+            const renewalItem = await getPackageBalanceItem(renewed);
+            expect(renewalItem).toMatchObject({
+                status: BalanceItemStatus.Due,
+                pricePending: renewalItem.priceWithVAT,
+                priceOpen: 0,
+            });
+
+            const [balance] = await CachedBalance.getForObjects(
+                [organization.id],
+                membershipOrganization.id,
+            );
+            const total = 50_0000 + renewalItem.priceWithVAT;
+            expect(balance).toMatchObject({ amountOpen: 0, amountPending: total, amountPaid: 0 });
+
+            await mollieMocker.succeedPayment();
+            await balance.refresh();
+            expect(balance).toMatchObject({ amountOpen: 0, amountPending: 0, amountPaid: total });
+        });
+
+        test('The open amount is also correct when activating the package fails after creating the direct debit', async () => {
+            freezeDate();
+            const { organization, token, customerCompany } = await createBuyer();
+            const mandate = await setupExistingMandate(organization, 'directdebit');
+            const current = await createActivePackage(organization, {
+                bundle: STPackageBundle.Members,
+                validUntil: new Date(Date.now() + 30 * DAY),
+            });
+            const checkout = buildRenewalCheckout({
+                customerCompany,
+                renewPackageIds: [current.id],
+                mandate,
+            });
+
+            const markValid = vitest
+                .spyOn(STPackageService, 'markValid')
+                .mockRejectedValueOnce(new Error('Activation failed'));
+            try {
+                await expect(
+                    post(membershipOrganization.id, checkout, organization, token),
+                ).rejects.toThrow('Activation failed');
+            } finally {
+                markValid.mockRestore();
+            }
+
+            const renewed = findRenewed(
+                await getPackages(organization),
+                STPackageType.Members,
+                current.id,
+            )!;
+            const renewalItem = await getPackageBalanceItem(renewed);
+            expect(renewalItem).toMatchObject({
+                status: BalanceItemStatus.Due,
+                pricePending: renewalItem.priceWithVAT,
+                priceOpen: 0,
+            });
         });
 
         test('Members renewal with a blocked mandate is refused', async () => {
