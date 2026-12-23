@@ -3,9 +3,8 @@ import bwipjs from '@bwip-js/node';
 import { ObjectData } from '@stamhoofd/common-encoding';
 import { reportException } from '@stamhoofd/common-errors';
 import { Image } from '@stamhoofd/structures';
-import { Formatter } from '@stamhoofd/utility';
+import { countDays, Formatter } from '@stamhoofd/utility';
 import Handlebars from 'handlebars';
-import { countDays } from './countDays.js';
 
 const logger = logs.getLogger('@stamhoofd/models');
 
