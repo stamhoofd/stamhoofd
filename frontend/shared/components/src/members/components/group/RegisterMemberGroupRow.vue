@@ -1,7 +1,7 @@
 <template>
     <STListItem :selectable="true">
         <template #left>
-            <GroupIconWithWaitingList :group="group" :icon="willChangeToWaitingList ? 'clock' : ''" />
+            <RegistrationGroupThumbnail :group="group" :badge="willChangeToWaitingList ? { icon: 'clock' } : undefined" />
         </template>
 
         <h4 class="style-title-list ">
@@ -31,7 +31,7 @@
 import type { Group, Organization, PlatformMember } from '@stamhoofd/structures';
 import { RegisterItem } from '@stamhoofd/structures';
 import { computed } from 'vue';
-import GroupIconWithWaitingList from './GroupIconWithWaitingList.vue';
+import RegistrationGroupThumbnail from '#thumbnails/RegistrationGroupThumbnail.vue';
 import GroupTag from '#auth/components/GroupTag.vue';
 
 const props = defineProps<{

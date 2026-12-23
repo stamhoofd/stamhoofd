@@ -1,7 +1,7 @@
 <template>
     <STListItem :selectable="true">
         <template #left>
-            <GroupIconWithWaitingList :group="group" :icon="groupIcon" />
+            <RegistrationGroupThumbnail :group="group" :badge="badge" />
         </template>
 
         <h3 class="style-title-list">
@@ -23,7 +23,7 @@
 </template>
 
 <script lang="ts" setup>
-import GroupIconWithWaitingList from '@stamhoofd/components/members/components/group/GroupIconWithWaitingList.vue';
+import RegistrationGroupThumbnail from '@stamhoofd/components/thumbnails/RegistrationGroupThumbnail.vue';
 import STListItemGrid from '@stamhoofd/components/layout/STListItemGrid.vue';
 import STListItemGridRow from '@stamhoofd/components/layout/STListItemGridRow.vue';
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
@@ -35,22 +35,22 @@ import { computed } from 'vue';
 const props = defineProps<{ group: Group }>();
 const platform = usePlatform();
 
-const groupIcon = computed(() => {
+const badge = computed(() => {
     const group = props.group;
 
     if (group.status !== GroupStatus.Open) {
-        return 'stroke lock';
+        return { icon: 'lock' };
     }
 
     if (group.defaultAgeGroupId === null) {
-        return 'stroke warning';
+        return { icon: 'warning' };
     }
 
     if (group.settings.prices.length === 1 && group.settings.prices[0].price.price === 0) {
-        return 'stroke gift';
+        return { icon: 'gift' };
     }
 
-    return '';
+    return undefined;
 });
 
 const name = computed(() => props.group.settings.name);

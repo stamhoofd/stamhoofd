@@ -4,11 +4,11 @@ import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { Component } from 'vue';
 import { h } from 'vue';
-import GroupIcon from '../members/components/group/GroupIcon.vue';
 import MemberIcon from '../members/components/MemberIcon.vue';
 import logoUrl from '@stamhoofd/assets/images/logo/logo-small.png?url';
 import { getGroupSquarePhoto } from './groupSquarePhoto';
 import GroupThumbnail from './GroupThumbnail.vue';
+import RegistrationGroupThumbnail from './RegistrationGroupThumbnail.vue';
 
 /** A bundled image, so it loads in the browser. */
 function createImage(path: string) {
@@ -55,7 +55,7 @@ describe('avatars of a group without a square photo', () => {
 
     test.each([
         ['GroupThumbnail', GroupThumbnail],
-        ['GroupIcon', GroupIcon],
+        ['RegistrationGroupThumbnail', RegistrationGroupThumbnail],
     ])('%s shows the square photo of the default age group', async (_, component) => {
         const container = renderAvatar(component, createGroup({ defaultAgeGroupId: withPhoto.id }));
         await expect.poll(() => container.querySelector('img')?.getAttribute('src')).toBe(location.origin + '/' + logoPath);
@@ -63,11 +63,11 @@ describe('avatars of a group without a square photo', () => {
 
     test.each([
         ['GroupThumbnail', GroupThumbnail],
-        ['GroupIcon', GroupIcon],
+        ['RegistrationGroupThumbnail', RegistrationGroupThumbnail],
     ])('%s shows the letters of a group whose default age group has no square photo', (_, component) => {
         const container = renderAvatar(component, createGroup({ defaultAgeGroupId: withoutPhoto.id }));
         expect(container.querySelector('img')).toBeNull();
-        expect(container.querySelector('[data-initials]')?.getAttribute('data-initials') ?? container.textContent?.trim()).toMatch(/^K/i);
+        expect(container.querySelector('[data-initials]')?.getAttribute('data-initials')).toBe('K');
     });
 
     test('MemberIcon shows the square photo of the default age group of the only group of a member', async () => {

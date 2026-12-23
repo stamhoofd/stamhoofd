@@ -1,7 +1,7 @@
 <template>
     <STListItem class="right-stack" :selectable="canEdit" data-testid="register-item-row" @click="canEdit ? editMe() : undefined">
         <template v-if="showGroup" #left>
-            <GroupIconWithWaitingList :group="item.group" :icon="item.replaceRegistrations.length ? 'sync' : ''" />
+            <RegistrationGroupThumbnail :group="item.group" :badge="item.replaceRegistrations.length ? { icon: 'sync' } : undefined" />
         </template>
         <template v-else #left>
             <MemberIcon :member="item.member" :icon="item.group.type === GroupType.WaitingList ? 'clock' : (item.replaceRegistrations.length ? 'sync' : '')" />
@@ -67,7 +67,7 @@ import { GroupType } from '@stamhoofd/structures';
 import { computed } from 'vue';
 import { useCheckoutRegisterItem } from '#members/checkout/useCheckoutRegisterItem.ts';
 import MemberIcon from '../MemberIcon.vue';
-import GroupIconWithWaitingList from './GroupIconWithWaitingList.vue';
+import RegistrationGroupThumbnail from '#thumbnails/RegistrationGroupThumbnail.vue';
 
 const props = withDefaults(
     defineProps<{

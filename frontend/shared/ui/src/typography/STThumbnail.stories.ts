@@ -29,7 +29,7 @@ const meta = {
                     '',
                     'Voor de exacte look van de legacy betaalmethodes en domiciliëringen: `icon-size="large"` toont het icoon op 24 px, `badges` zet meerdere iconen onder elkaar (zoals het type en de status van een betaling) en `badge-size="medium"` toont een icoon van 20 px op een cirkel.',
                     '',
-                    '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `fit="full"` toont de hele afbeelding zo groot mogelijk, zonder kleur erachter, zoals een liggend logo. `variant="white"` geeft een wit vierkant met een lichte schaduw. `radius="fixed"` houdt de hoeken op 9 px, ook als het vierkant kleiner is, zoals bij de bestaande foto\'s en logo\'s.',
+                    '`fit="contain"` toont een afbeelding kleiner (24 px bij `large`) met een marge in de kleur van `variant` rond, zoals het logo van een betaalmethode. `fit="full"` toont de hele afbeelding zo groot mogelijk, zoals een liggend logo, met de kleur van `variant` errond (behalve bij `white`). `variant="white"` geeft een wit vierkant met een lichte schaduw. `radius="fixed"` houdt de hoeken op 9 px, ook als het vierkant kleiner is, zoals bij de bestaande foto\'s en logo\'s.',
                     '',
                     '`color` geeft het vierkant de tint van een resource (een hexkleur). De kleur afleiden uit een groep, vereniging of lid gebeurt in `@stamhoofd/components`. `variant` kiest een vaste kleur, zoals `gray` of `error` voor een icoon. Initialen en de badge zijn decoratief: de naam en de status staan in de tekst ernaast.',
                     '',
@@ -175,6 +175,8 @@ export const ContainedImage: Story = {
                 <STThumbnail :src="paymentLogo" fit="contain" variant="white" icon="card" size="large" />
                 <STThumbnail :src="paymentLogo" fit="contain" variant="gray" icon="card" badge="success" badge-variant="success" size="large" />
                 <STThumbnail :src="paymentLogo" fit="contain" variant="error" icon="card" badge="error" badge-variant="error" size="large" />
+                <STThumbnail :src="paymentLogo" fit="full" size="large" />
+                <STThumbnail :src="paymentLogo" fit="full" variant="primary" badge="clock" size="large" />
                 <STThumbnail :src="paymentLogo" fit="contain" variant="gray" size="medium" />
                 <STThumbnail :src="paymentLogo" fit="contain" variant="gray" size="small" />
             </div>`,
@@ -199,14 +201,6 @@ export const LegacyComparison: Story = {
         template: `
             <div class="legacy-comparison">
                 <span class="header">Component</span><span class="header">Legacy</span><span class="header">STThumbnail</span><span class="header">Verschil</span>
-
-                <span>GroupIconWithWaitingList</span>
-                <figure class="style-image-with-icon">
-                    <figure><span>JG</span></figure>
-                    <aside><span class="icon tiny clock" /></aside>
-                </figure>
-                <STThumbnail initials="JG" badge="clock" size="large" />
-                <span class="note">Legacy zet de letters 1,5 px rechts van het midden (de visuele correctie voor iconen raakt ook de letters van GroupIcon); STThumbnail centreert ze. Badge met stroke-effect in plaats van een cirkel (STA-1895). Beide in de primaire kleur, zoals legacy</span>
 
                 <span>OrganizationAvatar (initialen)</span>
                 <figure class="organization-avatar"><div class="letter-logo st-color-directive" data-length="3" :style="organizationHue">SSJ</div></figure>

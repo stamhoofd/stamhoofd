@@ -2,7 +2,7 @@
     <STListItem>
         <template #left>
             <IconContainer :class="color" :icon="'group'">
-                <GroupIcon v-if="group" :group="group" />
+                <RegistrationGroupThumbnail v-if="group" :group="group" :variant="color" :badge="null" />
                 <template #aside>
                     <ProgressIcon :icon="$icon" :count="count" :progress="progress" />
                 </template>
@@ -38,7 +38,7 @@
 </template>
 
 <script lang="ts" setup>
-import GroupIcon from '@stamhoofd/components/members/components/group/GroupIcon.vue';
+import RegistrationGroupThumbnail from '@stamhoofd/components/thumbnails/RegistrationGroupThumbnail.vue';
 import IconContainer from '@stamhoofd/components/icons/IconContainer.vue';
 import ProgressIcon from '@stamhoofd/components/icons/ProgressIcon.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';

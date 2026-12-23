@@ -1,7 +1,7 @@
 <template>
     <STListItem v-long-press="editRegistration" v-color="registrationOrganization && (app !== 'dashboard' || !organization || registrationOrganization.id !== organization.id) ? registrationOrganization.meta.color : null" :selectable="isEditable" class="hover-box right-stack" :class="{'theme-secundary': !registration.deactivatedAt && registration.isTrial, 'theme-error': !!registration.deactivatedAt}" @contextmenu.prevent="editRegistration($event)" @click.prevent="editRegistration($event)">
         <template #left>
-            <GroupIconWithWaitingList :group="group" :icon="registration.deactivatedAt ? 'disabled error' : (registration.isTrial? 'trial secundary' : '')" :organization="registrationOrganization && (app !== 'dashboard' || !organization || registrationOrganization.id !== organization.id) ? registrationOrganization : null" />
+            <RegistrationGroupThumbnail :group="group" :badge="registration.deactivatedAt ? { icon: 'disabled' } : (registration.isTrial ? { icon: 'trial', variant: 'secondary' } : undefined)" :organization="registrationOrganization && (app !== 'dashboard' || !organization || registrationOrganization.id !== organization.id) ? registrationOrganization : null" />
         </template>
         <p v-if="registrationOrganization && (app !== 'dashboard' || !organization || registrationOrganization.id !== organization.id)" class="style-title-prefix-list">
             {{ registrationOrganization.name }}
@@ -76,7 +76,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useNow } from '#hooks/useNow.ts';
 import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
-import GroupIconWithWaitingList from '../group/GroupIconWithWaitingList.vue';
+import RegistrationGroupThumbnail from '#thumbnails/RegistrationGroupThumbnail.vue';
 
 const props = defineProps<{
     registration: Registration;
