@@ -127,7 +127,7 @@ import { useRequestOwner } from '#hooks/networking/useRequestOwner';
 import type { EmailContent, EmailRecipientSubfilter, File } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { Email, EmailAttachment, EmailPreview, EmailRecipientFilter, EmailStatus, EmailTemplate } from '@stamhoofd/structures';
+import { Email, EmailAttachment, EmailPreview, EmailRecipientFilter, EmailStatus, EmailTemplate, Version } from '@stamhoofd/structures';
 import type { Language } from '@stamhoofd/types/Language';
 import { Formatter, sleep, throttle } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
@@ -150,6 +150,7 @@ import UploadFileButton from '../inputs/UploadFileButton.vue';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import { EncodeMedium } from '@stamhoofd/common-encoding';
 
 import ProgressRing from '../icons/ProgressRing.vue';
 import EmailLanguageButton from './EmailLanguageButton.vue';
@@ -259,7 +260,14 @@ const patchedEmail = computed(() => {
     return email.value;
 });
 
+/**
+ * Whether anything changed in the message or the user tried to send it since this view was opened. A new
+ * message that was never touched is deleted again when the view closes, so it does not stay behind as an empty draft.
+ */
+let touchedByUser = false;
+
 function addPatch(newPatch: PartialWithoutMethods<AutoEncoderPatchType<Email>>) {
+    touchedByUser = true;
     patch.value = patch.value ? patch.value.patch(Email.patch(newPatch)) : Email.patch(newPatch);
 }
 
@@ -392,6 +400,79 @@ async function doDelete() {
         // Handled by the hook
         Toast.fromError(e).show();
         return false;
+    } finally {
+        isDeletingEmail.value = false;
+    }
+}
+
+function sortedJson(value: unknown) {
+    // The database medium sorts the keys: the server returns them in a different order than the editor
+    return JSON.stringify(encodeObject(value, { version: Version, medium: EncodeMedium.Database }));
+}
+
+/**
+ * Whether the subject and the editor still hold what this view was opened with.
+ */
+function hasInitialContent() {
+    if (!initialEmail) {
+        return true;
+    }
+    const initialContent = initialEmail.getContentForLanguage(contentLanguage.currentLanguage.value);
+    if (initialContent.subject !== subject.value) {
+        return false;
+    }
+    if (!editor.value) {
+        return true;
+    }
+    if (!(initialContent.json as { type?: string } | null)?.type) {
+        // Without a document the editor was opened empty
+        return editor.value.isEmpty;
+    }
+    return sortedJson(initialContent.json) === sortedJson(editor.value.getJSON());
+}
+
+/**
+ * Whether the draft on the server still is what this view was opened with: it can be changed in
+ * another tab or by a colleague in the meantime.
+ */
+function isUnchangedDraft(current: EmailPreview) {
+    if (!initialEmail || current.status !== EmailStatus.Draft || current.deletedAt !== null) {
+        return false;
+    }
+    return current.subject === initialEmail.subject
+        && sortedJson(current.json) === sortedJson(initialEmail.json)
+        && sortedJson(current.translations) === sortedJson(initialEmail.translations)
+        && sortedJson(current.recipientFilter) === sortedJson(initialEmail.recipientFilter)
+        && sortedJson(current.attachments) === sortedJson(initialEmail.attachments);
+}
+
+/**
+ * Relies on the view closing right after shouldNavigateAway answered true: the composer would otherwise
+ * keep editing a deleted draft.
+ */
+async function deleteUntouchedDraft() {
+    if (!email.value || email.value.deletedAt !== null) {
+        return;
+    }
+    isDeletingEmail.value = true;
+    try {
+        const response = await context.value.authenticatedServer.request({
+            method: 'GET',
+            path: '/email/' + email.value.id,
+            decoder: EmailPreview as Decoder<EmailPreview>,
+            owner,
+            shouldRetry: false,
+        });
+        if (!isUnchangedDraft(response.data)) {
+            return;
+        }
+        await doPatchEmail(email.value, EmailPreview.patch({
+            id: email.value.id,
+            deletedAt: new Date(),
+        }));
+    } catch (e) {
+        // Closing the view is more important than removing the empty draft
+        reportBrowserException('browser.components.email_view', e);
     } finally {
         isDeletingEmail.value = false;
     }
@@ -619,6 +700,7 @@ async function confirmStaleTranslations(): Promise<boolean> {
 }
 
 async function send() {
+    touchedByUser = true;
     autoSaveSuspended.value = true;
     let done = false;
     try {
@@ -943,6 +1025,15 @@ async function openTemplates() {
 const shouldNavigateAway = async () => {
     if (sending.value || savingPatch.value) {
         return false;
+    }
+
+    if (isDeletingEmail.value) {
+        return false;
+    }
+
+    if (!props.editEmail && !touchedByUser && hasInitialContent()) {
+        await deleteUntouchedDraft();
+        return true;
     }
 
     if (props.editEmail) {
