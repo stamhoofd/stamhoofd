@@ -672,6 +672,7 @@ function confirmDuplicateStripeAccount(account: StripeAccount) {
         $t('We maken een nieuw account aan en openen Stripe.'),
         $t('Log bij Stripe in met hetzelfde e-mailadres als bij dit account.'),
         $t('Kies de vereniging of het bedrijf waarvan je de gegevens wilt overnemen.'),
+        $t('Vul de website en activiteit van het nieuwe account in.'),
     ];
     const description = [
         $t('Zo neem je de gegevens over die Stripe al heeft nagekeken:'),

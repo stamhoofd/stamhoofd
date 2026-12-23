@@ -55,22 +55,17 @@ export class DuplicateStripeAccountEndpoint extends Endpoint<Params, Query, Body
         await StripeAccountService.throwIfIncomplete(organization);
 
         const { accounts } = StripeHelper.getInstance();
-        const { business_profile: profile, country } = await accounts.retrieve(original.accountId);
+        const { country } = await accounts.retrieve(original.accountId);
 
-        // Stripe only offers data that matches what we fill in, so leave out everything else
-        const params = StripeAccountService.getCreateParams({
-            type: original.meta.type,
-            website: profile?.url ?? undefined,
-            country: country ?? organization.address.country,
-            paymentMethods: original.getStructure().requestedPaymentMethods,
-        });
-        const account = await accounts.create({
-            ...params,
-            business_profile: {
-                ...params.business_profile,
-                product_description: profile?.product_description ?? undefined,
-            },
-        });
+        // Stripe only offers data that matches what we fill in. An extra account is often for another activity with its
+        // own website, so Stripe asks for those too.
+        const account = await accounts.create(
+            StripeAccountService.getCreateParams({
+                type: original.meta.type,
+                country: country ?? organization.address.country,
+                paymentMethods: original.getStructure().requestedPaymentMethods,
+            }),
+        );
         const model = await StripeAccountService.saveNewAccount(organization, account);
 
         return new Response(
