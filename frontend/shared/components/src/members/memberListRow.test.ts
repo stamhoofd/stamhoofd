@@ -8,6 +8,7 @@ import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { GenericBalance, Group, GroupOption, GroupOptionMenu, GroupPrice, GroupSettings, judicialRecordFeatureFlag, MemberDetails, MemberResponsibility, MemberResponsibilityRecord, MembershipStatus, MemberWithRegistrationsBlob, Permissions, Platform, PlatformFamily, PlatformMember, PlatformRegistration, RecordCategory, RecordCheckboxAnswer, RecordSettings, RecordType, RegisterItemOption, SortItemDirection, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
+import { TestUtils } from '@stamhoofd/test-utils';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import STTag from '@stamhoofd/ui/typography/STTag.vue';
 import { Formatter } from '@stamhoofd/utility';
@@ -253,6 +254,7 @@ test('shows the full outstanding balance on a phone', async () => {
 });
 
 test('wraps the full judicial record status in both lists on a narrow screen', () => {
+    TestUtils.setEnvironment('userMode', 'platform');
     const { member, registration, settings } = createRows();
     const responsibility = MemberResponsibility.create({ name: 'Leiding', judicialRecordMinimumAge: 18 });
     settings.platform.config.responsibilities = [responsibility];

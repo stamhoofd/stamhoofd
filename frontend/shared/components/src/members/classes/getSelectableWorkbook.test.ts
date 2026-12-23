@@ -20,7 +20,7 @@ describe('getSelectableColumns', () => {
         const organization = organizationAge === undefined
             ? null
             : Organization.create({
-                    privateMeta: OrganizationPrivateMetaData.create({ responsibilities: [createResponsibility(organizationAge)] }),
+                    privateMeta: OrganizationPrivateMetaData.create({ responsibilities: [createResponsibility(organizationAge)], featureFlags: [judicialRecordFeatureFlag] }),
                 });
 
         return getSelectableColumns({
@@ -31,6 +31,7 @@ describe('getSelectableColumns', () => {
     }
 
     it('offers the judicial record status when a platform responsibility asks for an extract', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
         expect(getColumnIds({ platformAge: 18 })).toContain('judicialRecordStatus');
     });
 

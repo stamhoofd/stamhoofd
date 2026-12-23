@@ -1,4 +1,4 @@
-import { AccessRightHelper, judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPackages, PermissionRoleDetailed, Platform, PlatformConfig, STPackageStatus, STPackageType } from '@stamhoofd/structures';
+import { AccessRightHelper, judicialRecordFeatureFlag, Organization, OrganizationMetaData, OrganizationPackages, OrganizationPrivateMetaData, PermissionRoleDetailed, Platform, PlatformConfig, STPackageStatus, STPackageType } from '@stamhoofd/structures';
 import { TestUtils } from '@stamhoofd/test-utils';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { expect, test, vi } from 'vitest';
@@ -59,9 +59,10 @@ function renderView({ organization, role = PermissionRoleDetailed.create({ name:
     });
 }
 
-function createOrganization() {
+function createOrganization(featureFlags: string[] = []) {
     return Organization.create({
-        name: 'KSA Sint-Jan',
+        name: 'Sint-Jan',
+        privateMeta: OrganizationPrivateMetaData.create({ featureFlags }),
         meta: OrganizationMetaData.create({
             packages: OrganizationPackages.create({
                 packages: new Map([[STPackageType.Members, STPackageStatus.create({ startDate: new Date(2020, 0, 1) })]]),
@@ -88,14 +89,14 @@ test('a role of an organization only reads the status in platform mode, because 
 
 test('a role of an organization also reviews in organization mode', () => {
     TestUtils.setEnvironment('userMode', 'organization');
-    renderView({ organization: createOrganization() });
+    renderView({ organization: createOrganization([judicialRecordFeatureFlag]), withFeature: false });
 
     expect(checkboxOf(AccessRight.MemberViewJudicialRecord)).not.toBeNull();
     expect(checkboxOf(AccessRight.MemberReviewJudicialRecord)).not.toBeNull();
 });
 
-test.each(['platform', 'organization'] as const)('a role of the platform reads and reviews, and nothing else about members (userMode %s)', (userMode) => {
-    TestUtils.setEnvironment('userMode', userMode);
+test('a role of the platform reads and reviews, and nothing else about members', () => {
+    TestUtils.setEnvironment('userMode', 'platform');
     renderView({ organization: null });
 
     expect(checkboxOf(AccessRight.MemberViewJudicialRecord)).not.toBeNull();

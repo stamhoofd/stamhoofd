@@ -306,7 +306,7 @@
                     </p>
                 </STListItem>
 
-                <STListItem v-if="!platform.config.featureFlags.includes(judicialRecordFeatureFlag)" :selectable="true" element-name="label" data-testid="judicial-record-checkbox">
+                <STListItem v-if="STAMHOOFD.userMode === 'organization'" :selectable="true" element-name="label" data-testid="judicial-record-checkbox">
                     <template #left>
                         <Checkbox :model-value="getFeatureFlag(judicialRecordFeatureFlag)" @update:model-value="setFeatureFlag(judicialRecordFeatureFlag, !!$event)" />
                     </template>

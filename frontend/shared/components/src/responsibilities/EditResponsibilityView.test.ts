@@ -68,7 +68,8 @@ function extractCheckbox() {
 }
 
 test('asks to add a security key first, and asks for the extract right after', async () => {
-    const { present } = renderView({ organization: null, hasSecurityKey: false });
+    TestUtils.setEnvironment('userMode', 'organization');
+    const { present } = renderView({ organization: createOrganization([judicialRecordFeatureFlag]), hasSecurityKey: false });
     await expect.poll(() => byTestId('judicial-record-security-key-notice')).not.toBeNull();
     expect(extractCheckbox().disabled).toBe(true);
 
@@ -83,18 +84,21 @@ test('asks to add a security key first, and asks for the extract right after', a
 });
 
 test('sends an administrator who cannot add a security key to a full administrator', async () => {
-    renderView({ organization: null, hasSecurityKey: false, isFullAdmin: false });
+    TestUtils.setEnvironment('userMode', 'organization');
+    renderView({ organization: createOrganization([judicialRecordFeatureFlag]), hasSecurityKey: false, isFullAdmin: false });
     await expect.poll(() => byTestId('judicial-record-security-key-notice')?.textContent).toContain('Vraag een hoofdbeheerder');
     expect(byTestId('judicial-record-add-security-key')).toBeNull();
 });
 
 test('can stop asking for an extract without a security key', async () => {
-    renderView({ organization: null, hasSecurityKey: false, minimumAge: 18 });
+    TestUtils.setEnvironment('userMode', 'organization');
+    renderView({ organization: createOrganization([judicialRecordFeatureFlag]), hasSecurityKey: false, minimumAge: 18 });
     await expect.poll(() => byTestId('judicial-record-security-key-notice')).not.toBeNull();
     expect(extractCheckbox().disabled).toBe(false);
 });
 
 test('a platform responsibility can ask for a judicial record extract', () => {
+    TestUtils.setEnvironment('userMode', 'platform');
     renderView({ organization: null });
 
     expect(document.body.textContent).toContain('Uittreksel uit het strafregister');

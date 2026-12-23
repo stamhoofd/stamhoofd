@@ -181,6 +181,8 @@ describe('JudicialRecordService.deliver', () => {
 
     beforeAll(async () => {
         organization = await new OrganizationFactory({}).create();
+        organization.privateMeta.featureFlags = [judicialRecordFeatureFlag];
+        await organization.save();
         await EncryptionKeyTestHelper.deletePlatformKeys();
         platformKey = await EncryptionKeyTestHelper.createUnlockableKey(null);
         organizationKey = await EncryptionKeyTestHelper.createUnlockableKey(organization);
@@ -260,14 +262,22 @@ describe('JudicialRecordService.deliver', () => {
         return JudicialRecordService.deliver(options.member ?? member, PDF);
     }
 
-    async function setPlatformFeatureFlags(featureFlags: string[]) {
+    async function setFeatureFlags(enabled: { platform: boolean; organization: boolean }) {
         const platform = await Platform.getForEditing();
-        platform.config.featureFlags = featureFlags;
+        platform.config.featureFlags = enabled.platform
+            ? [...originalFeatureFlags, judicialRecordFeatureFlag]
+            : originalFeatureFlags;
         await platform.save();
         await Platform.clearCache();
+
+        organization.privateMeta.featureFlags = enabled.organization
+            ? [judicialRecordFeatureFlag]
+            : [];
+        await organization.save();
     }
 
     test('refuses a member no responsibility asks an extract of, without reading the document', async () => {
+        TestUtils.setEnvironment('userMode', 'platform');
         checkJudicialRecordMock.mockResolvedValue({
             report: report(),
             certificatePath: CERTIFICATE_PATH,
@@ -288,7 +298,7 @@ describe('JudicialRecordService.deliver', () => {
             certificatePath: CERTIFICATE_PATH,
         });
 
-        await setPlatformFeatureFlags([]);
+        await setFeatureFlags({ platform: false, organization: false });
 
         try {
             const error = await deliver().then(
@@ -299,30 +309,39 @@ describe('JudicialRecordService.deliver', () => {
             expect(isSimpleError(error) && error.code).toBe('judicial_record_feature_disabled');
             expect(checkJudicialRecordMock).not.toHaveBeenCalled();
         } finally {
-            await setPlatformFeatureFlags([...originalFeatureFlags, judicialRecordFeatureFlag]);
+            await setFeatureFlags({ platform: true, organization: true });
         }
     });
 
-    test('accepts a delivery an organization turned the feature on for, with the platform flag off', async () => {
-        checkJudicialRecordMock.mockResolvedValue({
-            report: report(),
-            certificatePath: CERTIFICATE_PATH,
-        });
+    test.each([
+        ['organization', 'organization', JudicialRecordStatus.Ok],
+        ['organization', 'platform', 'judicial_record_feature_disabled'],
+        ['platform', 'organization', 'judicial_record_feature_disabled'],
+        ['platform', 'platform', JudicialRecordStatus.Ok],
+    ] as const)(
+        'in userMode %s a delivery when only the %s turned the feature on gives %s',
+        async (userMode, turnedOnBy, expected) => {
+            TestUtils.setEnvironment('userMode', userMode);
+            checkJudicialRecordMock.mockResolvedValue({
+                report: report(),
+                certificatePath: CERTIFICATE_PATH,
+            });
 
-        await setPlatformFeatureFlags([]);
-        organization.privateMeta.featureFlags.push(judicialRecordFeatureFlag);
-        await organization.save();
+            await setFeatureFlags({
+                platform: turnedOnBy === 'platform',
+                organization: turnedOnBy === 'organization',
+            });
 
-        try {
-            expect(await deliver()).toBe(JudicialRecordStatus.Ok);
-        } finally {
-            organization.privateMeta.featureFlags = organization.privateMeta.featureFlags.filter(
-                (flag) => flag !== judicialRecordFeatureFlag,
-            );
-            await organization.save();
-            await setPlatformFeatureFlags([...originalFeatureFlags, judicialRecordFeatureFlag]);
-        }
-    });
+            try {
+                const result = await deliver().catch((error: unknown) =>
+                    isSimpleError(error) ? error.code : error,
+                );
+                expect(result).toBe(expected);
+            } finally {
+                await setFeatureFlags({ platform: true, organization: true });
+            }
+        },
+    );
 
     test('answers Ok when every check passed', async () => {
         checkJudicialRecordMock.mockResolvedValue({
@@ -750,6 +769,8 @@ describe('JudicialRecordService.review', () => {
 
     beforeAll(async () => {
         organization = await new OrganizationFactory({}).create();
+        organization.privateMeta.featureFlags = [judicialRecordFeatureFlag];
+        await organization.save();
         await EncryptionKeyTestHelper.createUnlockableKey(organization);
 
         const platform = await Platform.getForEditing();
@@ -1012,6 +1033,8 @@ describe('JudicialRecordService.review with NotAdmitted', () => {
 
     beforeAll(async () => {
         organization = await new OrganizationFactory({}).create();
+        organization.privateMeta.featureFlags = [judicialRecordFeatureFlag];
+        await organization.save();
         await EncryptionKeyTestHelper.createUnlockableKey(organization);
 
         const platform = await Platform.getForEditing();

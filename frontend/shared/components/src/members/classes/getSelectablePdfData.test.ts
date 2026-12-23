@@ -21,7 +21,7 @@ describe('getSelectablePdfData', () => {
         const organization = organizationAge === undefined
             ? null
             : Organization.create({
-                    privateMeta: OrganizationPrivateMetaData.create({ responsibilities: [createResponsibility(organizationAge)] }),
+                    privateMeta: OrganizationPrivateMetaData.create({ responsibilities: [createResponsibility(organizationAge)], featureFlags: [judicialRecordFeatureFlag] }),
                 });
 
         return { platform, organization, auth: new ContextPermissions(statusReader, organization, platform) };
@@ -32,6 +32,7 @@ describe('getSelectablePdfData', () => {
     }
 
     it('offers the judicial record status when a platform responsibility asks for an extract', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
         expect(getDataIds({ platformAge: 18 })).toContain('judicialRecordStatus');
     });
 
@@ -48,6 +49,7 @@ describe('getSelectablePdfData', () => {
     });
 
     it('exports the name of the status', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
         const responsibility = createResponsibility(18);
         const platform = Platform.create({ config: PlatformConfig.create({ responsibilities: [responsibility], featureFlags: [judicialRecordFeatureFlag] }) });
         const organization = Organization.create({});

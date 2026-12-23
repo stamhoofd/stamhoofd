@@ -589,6 +589,7 @@ describe('JudicialRecordHelper.asksForExtract', () => {
     });
 
     test('true when a platform responsibility asks for an extract', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
         expect(
             JudicialRecordHelper.asksForExtract({
                 platform: createPlatform([createResponsibility(18)]),
@@ -601,8 +602,11 @@ describe('JudicialRecordHelper.asksForExtract', () => {
         TestUtils.setEnvironment('userMode', 'organization');
         expect(
             JudicialRecordHelper.asksForExtract({
-                platform: createPlatform([createResponsibility(null)]),
-                organization: createOrganization([createResponsibility(18)]),
+                platform: createPlatform([createResponsibility(null)], []),
+                organization: createOrganization(
+                    [createResponsibility(18)],
+                    [judicialRecordFeatureFlag],
+                ),
             }),
         ).toBe(true);
     });
@@ -618,6 +622,7 @@ describe('JudicialRecordHelper.asksForExtract', () => {
     });
 
     test('the organization is optional', () => {
+        TestUtils.setEnvironment('userMode', 'platform');
         expect(
             JudicialRecordHelper.asksForExtract({
                 platform: createPlatform([createResponsibility(18)]),
@@ -648,17 +653,42 @@ describe('JudicialRecordHelper.asksForExtract', () => {
         ).toBe(false);
     });
 
-    test('an organization can turn the feature on for itself', () => {
-        expect(
-            JudicialRecordHelper.asksForExtract({
-                platform: createPlatform([createResponsibility(18)], []),
-                organization: createOrganization(
-                    [createResponsibility(null)],
-                    [judicialRecordFeatureFlag],
-                ),
-            }),
-        ).toBe(true);
-    });
+    test.each([
+        ['organization', false],
+        ['platform', true],
+    ] as const)(
+        'in userMode %s the platform turning the feature on gives %s',
+        (userMode, expected) => {
+            TestUtils.setEnvironment('userMode', userMode);
+
+            expect(
+                JudicialRecordHelper.asksForExtract({
+                    platform: createPlatform([createResponsibility(18)]),
+                    organization: createOrganization([createResponsibility(18)]),
+                }),
+            ).toBe(expected);
+        },
+    );
+
+    test.each([
+        ['organization', true],
+        ['platform', false],
+    ] as const)(
+        'in userMode %s an organization turning the feature on for itself gives %s',
+        (userMode, expected) => {
+            TestUtils.setEnvironment('userMode', userMode);
+
+            expect(
+                JudicialRecordHelper.asksForExtract({
+                    platform: createPlatform([createResponsibility(18)], []),
+                    organization: createOrganization(
+                        [createResponsibility(null)],
+                        [judicialRecordFeatureFlag],
+                    ),
+                }),
+            ).toBe(expected);
+        },
+    );
 });
 
 describe('JudicialRecordHelper.getStoredStatus', () => {
