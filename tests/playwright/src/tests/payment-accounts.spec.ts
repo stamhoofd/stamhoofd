@@ -194,6 +194,9 @@ test.describe('Payment accounts', () => {
         organization.meta.companies = [company];
         await organization.save();
         await new WebshopFactory({ organizationId: organization.id, name: 'Wafelverkoop' }).create();
+        const ended = await new WebshopFactory({ organizationId: organization.id, name: 'Eetfestijn' }).create();
+        ended.meta.availableUntil = new Date(Date.now() - 60_000);
+        await ended.save();
         await addStripeAccount(page);
 
         await test.step('the legal form is asked once', async () => {
@@ -229,7 +232,7 @@ test.describe('Payment accounts', () => {
         await test.step('a refused website shows an error', async () => {
             stripeMocker.refuseAccount = () => ({ param: 'business_profile[url]', message: 'Not a valid URL' });
             await page.getByTestId('stripe-website').filter({ hasText: 'Andere website' }).getByRole('radio').click();
-            await page.getByTestId('stripe-website').getByRole('textbox').fill('https://www.example.com');
+            await page.getByRole('textbox', { name: 'Website' }).fill('https://www.example.com');
             await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
             await expect(page.getByText('Stripe aanvaardt dit websiteadres niet')).toBeVisible();
             stripeMocker.refuseAccount = () => undefined;

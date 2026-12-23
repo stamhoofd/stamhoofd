@@ -22,7 +22,7 @@
                 data-testid="stripe-website"
             />
             <STRadioListItem v-model="selectedUrl" :value="null" name="stripe-website" :title="hasOwnWebsite ? $t('Andere website') : $t('Eigen website')" :description="hasOwnWebsite ? $t('Een andere website of je Facebookpagina.') : $t('De website van je vereniging of, als je die niet hebt, je Facebookpagina.')" data-testid="stripe-website">
-                <UrlInput v-model="otherUrl" :validator="errors.validator" />
+                <UrlInput v-model="otherUrl" :label="$t('Website')" :validator="errors.validator" />
             </STRadioListItem>
         </STList>
         <template v-else>
@@ -40,7 +40,6 @@ import { useErrors } from '@stamhoofd/components/errors/useErrors';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization';
 import UrlInput from '@stamhoofd/components/inputs/UrlInput.vue';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
-import { WebshopStatus } from '@stamhoofd/structures';
 import STRadioListItem from '@stamhoofd/ui/inputs/STRadioListItem.vue';
 import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
@@ -82,7 +81,7 @@ function getSuggestions() {
     }
 
     const openWebshops = webshops
-        .filter(w => w.meta.status === WebshopStatus.Open)
+        .filter(w => !w.isClosed())
         .sort((a, b) => Sorter.byDateValue(a.createdAt, b.createdAt))
         .slice(0, maximumWebshops);
     for (const webshop of openWebshops) {

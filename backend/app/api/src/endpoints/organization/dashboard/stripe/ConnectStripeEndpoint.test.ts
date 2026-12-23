@@ -168,36 +168,50 @@ describe('Endpoint.ConnectStripe', () => {
         expect(sent.company.name).toBe('Ruimtereis');
     });
 
-    test('An account is still created when Stripe refuses the data of the company', async () => {
+    test('Only the refused data of a company is left out', async () => {
         const company = createCompany({
             companyNumber: '0411.905.847',
             legalForm: CompanyLegalForm.Association,
         });
         const organization = await setup(company);
+        stripeMocker.refuseAccount = (data) => {
+            if (data.company?.tax_id) {
+                return { param: 'company[tax_id]', message: 'Invalid tax id' };
+            }
+            if (data.company?.address) {
+                return { param: 'company[address][postal_code]', message: 'Invalid postal code' };
+            }
+        };
+
+        await connect(organization, company.id);
+
+        const data = stripeMocker.createdAccounts.at(-1)!;
+        expect(data.business_type).toBe('non_profit');
+        expect(data.company).toEqual({
+            name: 'Ruimtereis',
+            structure: 'incorporated_non_profit',
+        });
+        expect(await StripeAccount.where({ organizationId: organization.id })).toHaveLength(1);
+    });
+
+    test('An account is still created when Stripe refuses the company, in the same country', async () => {
+        const company = createCompany(
+            { companyNumber: '12345678', legalForm: CompanyLegalForm.Association },
+            Country.Netherlands,
+        );
+        const organization = await setup(company);
         stripeMocker.refuseAccount = (data) =>
-            data.company ? { param: 'company[tax_id]', message: 'Invalid tax id' } : undefined;
+            data.company ? { message: 'These parameters can not be combined' } : undefined;
 
         await connect(organization, company.id);
 
         expect(stripeMocker.createdAccounts).toHaveLength(2);
         const [, data] = stripeMocker.createdAccounts;
+        expect(data.country).toBe('NL');
         expect(data.company).toBeUndefined();
         expect(data.business_type).toBeUndefined();
         expect(data.business_profile.url).toBe(website);
         expect(await StripeAccount.where({ organizationId: organization.id })).toHaveLength(1);
-    });
-
-    test('The country of the company stays when Stripe refuses its company number', async () => {
-        const company = createCompany(
-            { companyNumber: '12345678', legalForm: CompanyLegalForm.Association },
-            Country.Netherlands,
-        );
-        stripeMocker.refuseAccount = (data) =>
-            data.company ? { param: 'company[tax_id]', message: 'Invalid tax id' } : undefined;
-
-        await connect(await setup(company), company.id);
-
-        expect(stripeMocker.createdAccounts.map((a) => a.country)).toEqual(['NL', 'NL']);
     });
 
     test('The country of the organization is used when Stripe refuses the country of the company', async () => {
@@ -222,7 +236,7 @@ describe('Endpoint.ConnectStripe', () => {
         const company = createCompany();
         const organization = await setup(company);
         stripeMocker.refuseAccount = (data) =>
-            data.company
+            data.company?.address
                 ? { param: 'company[address][postal_code]', message: 'Invalid postal code' }
                 : { param: 'business_profile[url]', message: 'Not a valid URL' };
 

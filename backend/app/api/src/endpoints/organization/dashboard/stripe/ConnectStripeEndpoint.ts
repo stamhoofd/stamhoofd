@@ -151,6 +151,15 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
                 body: 'Stripe refused the company data of a new account',
             });
 
+            const field = error.param?.match(/^company\[(\w+)\]/)?.[1];
+            if (field && companyData.company && field in companyData.company) {
+                // Keep the rest, such as the legal form
+                const company = Object.fromEntries(
+                    Object.entries(companyData.company).filter(([key]) => key !== field),
+                );
+                return await this.createAccount(data, { ...companyData, company });
+            }
+
             if (companyData.country && error.param !== 'country') {
                 // The country of an account can't be changed later
                 return await this.sendAccount({ ...data, country: companyData.country });
