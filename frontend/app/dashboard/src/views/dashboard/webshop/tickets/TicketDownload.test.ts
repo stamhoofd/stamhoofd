@@ -212,7 +212,9 @@ test.each(['deactivate', 'unmount'])('stops a late camera stream after scanner %
 
 test.each(['deactivate', 'unmount'])('stops native scanner synchronization on %s', async (step) => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    onTestFinished(() => vi.useRealTimers());
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
     const { manager, listen, active, unmount } = setupNativeScanner();
     await expect.poll(() => listen.mock.calls.length).toBe(1);
     expect(manager.syncAll).toHaveBeenCalledOnce();
