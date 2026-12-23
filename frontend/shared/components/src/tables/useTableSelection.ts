@@ -516,8 +516,12 @@ export function useTableSelection<Value extends TableListable>(
         const selection = buildSelectionObject();
         if (selection.markedRowsAreSelected === false && selection.fetcher.preserveExplicitSelection === 'local') {
             const loadedIds = values.value.filter(row => !markedRows.value.has(row.id)).map(row => row.id);
-            const total = props.tableObjectFetcher.totalFilteredCount ?? values.value.length;
-            selection.shownInverseSelection = { loadedIds, count: groupedSelectionCount.value ?? total - markedRows.size };
+            const total = props.tableObjectFetcher.totalFilteredCount;
+            const unloaded = total === null ? null : total - values.value.length;
+            const allMarksLoaded = values.value.length - loadedIds.length === markedRows.size;
+            // An excluded row on a page that is not loaded only counts once partialSelectionCount is known.
+            const count = unloaded !== null && (unloaded === 0 || allMarksLoaded) ? loadedIds.length + unloaded : partialSelectionCount.value;
+            selection.shownInverseSelection = { loadedIds, count: typeof count === 'number' ? count : null };
         }
         // Pin single-row actions to the remaining order while bulk actions keep the inverse filter.
         if ((grouped.value || selectedInGroup.value) && selection.markedRowsAreSelected === false && groupedSelectionCount.value === 1 && (matchingMarkedRows.value || partialSelectionCount.value === 1)) {

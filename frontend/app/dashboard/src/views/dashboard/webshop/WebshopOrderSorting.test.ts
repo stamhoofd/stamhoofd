@@ -226,6 +226,19 @@ describe('Local webshop order sorting', () => {
         return { manager, store, fetcher, sort, order };
     }
 
+    /** The warnings that tell the user that nothing was changed. */
+    function collectWarnings() {
+        const warnings: string[] = [];
+        const show = vi.spyOn(Toast.prototype, 'show').mockImplementation(function (this: Toast) {
+            if (this.icon === 'warning yellow') {
+                warnings.push(this.message);
+            }
+            return this;
+        });
+        onTestFinished(() => show.mockRestore());
+        return warnings;
+    }
+
     it.each(['status', 'payment'].flatMap(action => ['unchanged', 'unrelated', 'canceled', 'reloading'].map(change => ({ action, change }))))('rechecks explicit orders between bulk pages ($action, $change)', async ({ action, change }) => {
         const { manager, store, order, fetcher } = useGroupedSelection();
         const second = new WebshopManager({} as SessionContext, manager.preview);
@@ -280,7 +293,9 @@ describe('Local webshop order sorting', () => {
         const markPaid = vi.spyOn(builder, 'markPaid').mockResolvedValue();
         const index = Object.values(OrderStatus).filter(value => value !== OrderStatus.Deleted).indexOf(OrderStatus.Completed);
         const command = action === 'status' ? builder.getStatusActions()[index] : builder.getPaymentActions()[0];
+        const warnings = collectWarnings();
         await command.handle(selected);
+        expect(warnings).toHaveLength(canceled ? 1 : 0);
         expect(pages.map(page => page.length)).toEqual([100, 1]);
         expect(pages[0][0]).toBe('1');
         const acted = () => (action === 'status' ? markAs : markPaid).mock.calls.map(([items]) => items.map(item => item.id));
@@ -292,6 +307,7 @@ describe('Local webshop order sorting', () => {
             await expect.poll(() => table.objects.length).toBe(100);
             await command.handle(selected);
             expect(acted()).toEqual([]);
+            expect(warnings).toHaveLength(2);
             await expect.poll(() => table.totalFilteredCount).toBe(100);
             await expect.poll(() => table.objects.length).toBe(100);
             const reopened = selection.buildMenuSelection().selection;
@@ -354,6 +370,7 @@ describe('Local webshop order sorting', () => {
         const { builder } = paymentActions(manager, platform);
         const trash = builder.getActions().find(item => item.icon === 'trash')!;
         const writes = vi.spyOn(manager.orders, 'putPatches').mockResolvedValue([]);
+        const warnings = collectWarnings();
         if (change.endsWith('before click')) {
             const reset = vi.spyOn(table, 'reset');
             const patches = tickets.slice(0, change === 'empty before click' ? 2 : 1).map(item => TicketPrivate.patch({ id: item.id, secret: item.secret, scannedAt: new Date() }));
@@ -371,7 +388,6 @@ describe('Local webshop order sorting', () => {
                 expect(markPaid).not.toHaveBeenCalled();
                 markAs.mockRestore();
                 markPaid.mockRestore();
-                reset.mockClear();
             }
             if (change === 'read error before click') {
                 vi.spyOn(fetcher, 'fetch').mockRejectedValueOnce(new Error('Cannot read selection'));
@@ -383,6 +399,7 @@ describe('Local webshop order sorting', () => {
             expect(writes).not.toHaveBeenCalled();
             await expect.poll(() => table.objects.map(item => item.id).sort()).toEqual(change === 'empty before click' ? [] : replaced ? ['2', '3'] : ['2']);
             expect(reset).toHaveBeenCalledOnce();
+            expect(warnings).toHaveLength(rowMenu ? 4 : 2);
             return;
         }
 
@@ -444,6 +461,7 @@ describe('Local webshop order sorting', () => {
         expect(ids()).toEqual(changed ? [] : [deleted]);
         await trash.handle(selected);
         expect(ids()).toEqual(changed ? [] : [deleted, deleted]);
+        expect(warnings).toHaveLength(!changed ? 0 : change === 'read error' ? 1 : 2);
         if (changed) {
             const expected = change === 'expired' || rowMenu || explicit ? ['2'] : ['2', '3'];
             await expect.poll(() => table.objects.map(item => item.id).sort()).toEqual(expected);
@@ -455,7 +473,7 @@ describe('Local webshop order sorting', () => {
         }
     });
 
-    it.each([true, false].flatMap(grouped => [true, false].flatMap(exclude => ['unchanged', 'first scanned', 'unloaded scanned', 'added', 'replaced and reloaded'].map(change => ({ grouped, exclude, change })))))('only deletes a partly loaded selection that is unchanged since the menu opened (grouped: $grouped, exclude: $exclude, $change)', async ({ grouped, exclude, change }) => {
+    it.each([true, false].flatMap(grouped => [true, false].flatMap(exclude => ['unchanged', 'count unknown', 'count unknown and added', 'first scanned', 'unloaded scanned', 'added', 'replaced and reloaded'].flatMap(change => ['delete', 'status', 'payment'].map(action => ({ grouped, exclude, change, action }))))))('only changes a partly loaded selection that is unchanged since the menu opened (grouped: $grouped, exclude: $exclude, $change, $action)', async ({ grouped, exclude, change, action }) => {
         const { manager, store, order, fetcher } = useGroupedSelection();
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher, maxLimit: 2 })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
@@ -500,12 +518,15 @@ describe('Local webshop order sorting', () => {
             selection.toggleRow(row, false);
         }
         await expect.poll(() => selection.getExpectedSelectionLength()).toBe(exclude ? 6 : 7);
+        if (change.startsWith('count unknown')) {
+            table.totalFilteredCount = null;
+        }
         const selected = selection.buildMenuSelection().selection;
         if (change === 'first scanned') {
             await second.tickets.putPatches([scan('1', new Date())]);
         } else if (change === 'unloaded scanned') {
             await second.tickets.putPatches([scan('7', new Date())]);
-        } else if (change === 'added') {
+        } else if (change.endsWith('added')) {
             await second.tickets.putPatches([scan('8', null)]);
         } else if (change === 'replaced and reloaded') {
             await second.tickets.putPatches([scan('2', new Date()), scan('8', null)]);
@@ -516,15 +537,30 @@ describe('Local webshop order sorting', () => {
         const platform = Platform.create({});
         platform.config.featureFlags.push('table-list-view');
         const { builder } = paymentActions(manager, platform);
-        const trash = builder.getActions().find(item => item.icon === 'trash')!;
-        const writes = vi.spyOn(manager.orders, 'putPatches').mockResolvedValue([]);
-        await trash.handle(selected);
-        await trash.handle(selected);
-        const deleted = writes.mock.calls.map(([patches]) => patches.getPatches().map(item => item.id).sort());
+        const command = action === 'delete'
+            ? builder.getActions().find(item => item.icon === 'trash')!
+            : action === 'status' ? builder.getStatusActions()[0] : builder.getPaymentActions()[0];
+        const writes = vi.spyOn(builder, action === 'payment' ? 'markPaid' : 'markAs').mockResolvedValue();
+        const warnings = collectWarnings();
+        await command.handle(selected);
+        await command.handle(selected);
+        const changed = writes.mock.calls.map(([orders]) => orders.map(item => item.id).sort());
         // Scanning an excluded order does not change the selection.
-        const allowed = change === 'unchanged' || (change === 'first scanned' && exclude);
+        const allowed = change === 'unchanged' || change === 'count unknown' || (change === 'first scanned' && exclude);
         const ids = exclude ? ['2', '3', '4', '5', '6', '7'] : ['1', '2', '3', '4', '5', '6', '7'];
-        expect(deleted).toEqual(allowed ? [ids, ids] : []);
+        expect(changed).toEqual(allowed ? [ids, ids] : []);
+        expect(warnings).toHaveLength(allowed ? 0 : 2);
+    });
+
+    it('uses the stored payment status for a row menu when another tab changed it', async () => {
+        const { store, displayed, request, unpaid, selection } = await usePaymentSelection(true);
+        const update = displayed.clone();
+        update.balanceItems[0].payments[0].payment.status = PaymentStatus.Succeeded;
+        update.updatePricePaid();
+        await store.putAll([update]);
+        request.mockResolvedValue({ data: [] });
+        await unpaid.handle({ ...selection(false), isPageCurrent: () => Promise.resolve(false) });
+        expect(request).toHaveBeenCalledOnce();
     });
 
     it('keeps the click order of ungrouped choices after rechecking the filter', async () => {
@@ -798,7 +834,7 @@ describe('Local webshop order sorting', () => {
             markedRows: new Map([[displayed.id, displayed]]),
             markedRowsAreSelected: true,
         });
-        return { manager, store, fetcher, displayed, payment, request, paid, unpaid, selection, platform, resultToasts };
+        return { manager, store, fetcher, displayed, payment, request, paid, unpaid, selection, sort, platform, resultToasts };
     }
 
     function paymentActions(manager: WebshopManager, platform: Platform) {
@@ -812,6 +848,30 @@ describe('Local webshop order sorting', () => {
         const [paid, unpaid] = builder.getPaymentActions();
         return { request, paid, unpaid, builder };
     }
+
+    it.each([false, true])('checks the order again after asking to send a payment e-mail (canceled in another tab: %s)', async (canceled) => {
+        const { store, displayed, request, paid, selection, sort, resultToasts } = await usePaymentSelection(true);
+        displayed.balanceItems[0].payments[0].payment.method = PaymentMethod.Transfer;
+        displayed.data.paymentMethod = PaymentMethod.Transfer;
+        await store.putAll([displayed]);
+        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockImplementationOnce(async () => {
+            if (canceled) {
+                const update = displayed.clone();
+                update.status = OrderStatus.Canceled;
+                await store.putAll([update]);
+            }
+            return true;
+        });
+        onTestFinished(() => confirm.mockRestore());
+        request.mockResolvedValue({ data: [] });
+        await paid.handle({
+            ...selection(true),
+            filter: new LimitedFilteredRequest({ limit: 2, sort, filter: { id: displayed.id, status: { $in: [OrderStatus.Created] } } }),
+        });
+        expect(confirm).toHaveBeenCalledOnce();
+        expect(request).toHaveBeenCalledTimes(canceled ? 0 : 1);
+        expect(resultToasts.filter(toast => toast.icon === 'warning yellow')).toHaveLength(canceled ? 1 : 0);
+    });
 
     it.each([false, true])('refreshes the unpaid list after payment so the next grouped row can be opened (failed writes: %s)', async (failed) => {
         const { manager, store, fetcher, displayed, payment, request, paid } = await usePaymentSelection(true);

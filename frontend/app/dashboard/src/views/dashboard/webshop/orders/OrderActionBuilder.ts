@@ -45,7 +45,7 @@ export class OrderActionBuilder {
         return Object.values(OrderStatus).filter(s => s !== OrderStatus.Deleted).map((status) => {
             return new InMemoryTableAction({
                 name: OrderStatusHelper.getName(status),
-                requireCompleteSelection: true,
+                requireUnchangedSelection: true,
                 needsSelection: true,
                 allowAutoSelectAll: false,
                 destructive: status === OrderStatus.Canceled,
@@ -108,9 +108,9 @@ export class OrderActionBuilder {
     getPaymentActions(): TableAction<PrivateOrder>[] {
         return [true, false].map(paid => new InMemoryTableAction<PrivateOrder>({
             name: paid ? $t('%1OD') : $t('%18v'),
-            requireCompleteSelection: true,
+            requireUnchangedSelection: true,
             allowAutoSelectAll: false,
-            handler: orders => this.markPaid(orders, paid),
+            handler: (orders, _fetched, stillSelected) => this.markPaid(orders, paid, stillSelected),
         }));
     }
 
@@ -247,8 +247,7 @@ export class OrderActionBuilder {
                 groupIndex: 5,
                 needsSelection: true,
                 allowAutoSelectAll: false,
-                requireCompleteSelection: true,
-                recheckAfterConfirmation: true,
+                requireUnchangedSelection: true,
                 handler: async (orders: PrivateOrder[], _fetched, stillSelected) => {
                     await this.deleteOrders(orders, stillSelected);
                 },
@@ -449,7 +448,7 @@ export class OrderActionBuilder {
         }
     }
 
-    async markPaid(orders: PrivateOrder[], paid = true) {
+    async markPaid(orders: PrivateOrder[], paid = true, stillSelected?: () => Promise<boolean>) {
         const session = this.organizationManager.$context;
         const listEnabled = manualFeatureFlag('table-list-view', session, this.platform);
         if (listEnabled) {
@@ -486,12 +485,17 @@ export class OrderActionBuilder {
         }
 
         if (data.changes.length) {
-            if (willSendEmail && !await CenteredMessage.confirm({
-                title: $t('%MY'),
-                confirmText: paid ? $t('%1JQ') : $t('%MZ'),
-                description: paid ? $t('%VK') : undefined,
-            })) {
-                return;
+            if (willSendEmail) {
+                if (!await CenteredMessage.confirm({
+                    title: $t('%MY'),
+                    confirmText: paid ? $t('%1JQ') : $t('%MZ'),
+                    description: paid ? $t('%VK') : undefined,
+                })) {
+                    return;
+                }
+                if (stillSelected && !await stillSelected()) {
+                    return;
+                }
             }
             try {
                 const snapshot = listEnabled

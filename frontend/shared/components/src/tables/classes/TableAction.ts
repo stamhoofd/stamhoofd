@@ -25,8 +25,8 @@ export interface TableActionSelection<T extends ObjectWithId> {
     invalidateQuery?: (membershipChanged: boolean) => void;
     /** A retry on a stale menu must not pick up a different set of rows. */
     stale?: boolean;
-    /** What 'select all' contained when the menu opened. The table can load other rows while the menu stays open. */
-    shownInverseSelection?: { loadedIds: string[]; count: number };
+    /** What 'select all' contained when the menu opened, without a count while that is still loading. The table can load other rows while the menu stays open. */
+    shownInverseSelection?: { loadedIds: string[]; count: number | null };
 
     // Manually selected rows that are already in memory
     markedRows: Map<string, T>;
@@ -65,8 +65,6 @@ export abstract class TableAction<T extends { id: string }> {
     allowAutoSelectAll = true;
 
     singleSelection = false;
-    /** A write must not run on only part of an explicit selection. */
-    requireCompleteSelection = false;
 
     childActions: (TableAction<T>[]) | (() => TableAction<T>[]) = [];
     childMenu: ComponentWithProperties | null = null;
@@ -106,7 +104,6 @@ export abstract class TableAction<T extends { id: string }> {
         this.groupIndex = settings.groupIndex ?? 0;
         this.needsSelection = settings.needsSelection ?? true;
         this.singleSelection = settings.singleSelection ?? false;
-        this.requireCompleteSelection = settings.requireCompleteSelection ?? false;
         this.tooltip = settings.tooltip ?? this.name;
         this.enabled = settings.enabled ?? (() => true);
         this.allowAutoSelectAll = settings.allowAutoSelectAll ?? true;
@@ -152,7 +149,8 @@ export class AsyncTableAction<T extends { id: string }> extends TableAction<T> {
 
 export class InMemoryTableAction<T extends { id: string }> extends TableAction<T> {
     handler: (item: T[], wereItemsFetched: boolean, stillSelected?: () => Promise<boolean>) => Promise<void> | void;
-    private readonly recheckAfterConfirmation: boolean;
+    /** Stops a write when the selected rows are no longer the same as when the menu opened. Only for tables that read their rows from local storage. */
+    private readonly requireUnchangedSelection: boolean;
     fetchLimitSettings?: FetchLimitSettings;
 
     /**
@@ -163,12 +161,12 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
 
     constructor(settings: Partial<TableAction<T>> & {
         handler: InMemoryTableAction<T>['handler'];
-        recheckAfterConfirmation?: boolean;
+        requireUnchangedSelection?: boolean;
         fetchLimitSettings?: FetchLimitSettings;
         disableIfAll?: (item: T) => boolean;
     }) {
         super(settings);
-        this.recheckAfterConfirmation = settings.recheckAfterConfirmation ?? false;
+        this.requireUnchangedSelection = settings.requireUnchangedSelection ?? false;
         this.handler = settings.handler ?? (() => {
             throw new Error('No handler defined');
         });
@@ -199,10 +197,8 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
     }
 
     private getRefreshSort(selection: TableActionSelection<T>) {
-        // A menu can stay open on a row that was never marked. Check that row against the filter too.
-        const localRow = this.requireCompleteSelection && selection.markedRowsAreSelected && selection.fetcher.preserveExplicitSelection === 'local';
         // Explicit choices from a grouped list still need to match the current filter in columns.
-        return selection.fetcher.getBulkSort?.(selection.filter.sort) ?? (selection.explicitGroupSelection || localRow ? selection.filter.sort : undefined);
+        return selection.fetcher.getBulkSort?.(selection.filter.sort) ?? (selection.explicitGroupSelection ? selection.filter.sort : undefined);
     }
 
     private getSelectionSync(selection: TableActionSelection<T>) {
@@ -294,20 +290,9 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                     membershipChanged ||= fetched.some(item => !live.has(item.id));
                 }
                 // A scan can change filter membership without changing the frozen IDs or their order.
-                const versionChanged = selection.isPageCurrent && !await selection.isPageCurrent();
-                if (versionChanged) {
+                if (selection.isPageCurrent && !await selection.isPageCurrent()) {
                     membershipChanged = true;
                     refreshed = false;
-                }
-                if (this.requireCompleteSelection && selection.markedRowsAreSelected) {
-                    // The explicit filter includes exactly the marked IDs. A change to another
-                    // order also expires the page, so check the intersection before cancelling.
-                    const needsCheck = !selection.isPageCurrent || versionChanged;
-                    if (pending.size || (needsCheck && await selection.fetcher.fetchCount(selection.filter) !== selection.markedRows.size)) {
-                        membershipChanged = true;
-                        refreshed = false;
-                        return { items: [], wereItemsFetched: true };
-                    }
                 }
                 for (const row of selection.getLoadedRows?.() ?? []) {
                     live.set(row.id, row);
@@ -329,58 +314,45 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         return { items: fetched, wereItemsFetched: true };
     }
 
-    private confirmationCheck(selection: TableActionSelection<T>, items: T[]) {
-        const ids = items.map(item => item.id);
-        return async () => {
-            if (selection.stale) {
-                return false;
-            }
-            let current = false;
-            try {
-                if (await selection.isPageCurrent?.()) {
-                    current = true;
-                    return true;
-                }
-
-                // An unrelated sync can expire the page while it is read, so read it again a few times.
-                for (let attempt = 0; attempt < 3; attempt++) {
-                    // A scan can replace an order without changing the count. Read one versioned
-                    // page with room for an extra match so the check also catches additions.
-                    const page = await selection.fetcher.fetch(new LimitedFilteredRequest({ ...selection.filter, limit: ids.length + 1 }));
-                    const matches = new Set(page.results.map(item => item.id));
-                    if (page.next || matches.size !== ids.length || !ids.every(id => matches.has(id))) {
-                        return false;
-                    }
-                    if (await page.isCurrent?.()) {
-                        current = true;
-                        return true;
-                    }
-                }
-                return false;
-            } finally {
-                // A failed read cannot establish membership either. Never let a retry
-                // from this menu silently pick up a different set of orders.
-                if (!current) {
-                    selection.stale = true;
-                    selection.invalidateQuery?.(true);
-                }
-            }
-        };
-    }
-
-    /** The filter of 'select all' can match other rows by the time the action reads them. */
-    private isInverseSelectionChanged(selection: TableActionSelection<T>, items: T[]) {
-        const shown = selection.shownInverseSelection;
-        if (!this.recheckAfterConfirmation || !shown) {
+    /** Whether the items are still exactly the rows that were selected when the menu opened. */
+    private async isSelectionUnchanged(selection: TableActionSelection<T>, items: T[]) {
+        const ids = new Set(items.map(item => item.id));
+        const selected = selection.markedRowsAreSelected
+            ? { loadedIds: [...selection.markedRows.keys()], count: selection.markedRows.size }
+            : selection.shownInverseSelection;
+        // Rows on pages that were not loaded yet can only be compared by count.
+        if (selected && ((selected.count !== null && ids.size !== selected.count) || selected.loadedIds.some(id => !ids.has(id)))) {
             return false;
         }
-        const ids = new Set(items.map(item => item.id));
-        // Rows on pages that were not loaded yet can only be compared by count.
-        return ids.size !== shown.count || shown.loadedIds.some(id => !ids.has(id));
+        if (await selection.isPageCurrent?.()) {
+            return true;
+        }
+        if (selected?.count === null) {
+            // Without a count there is no way to see whether rows were added or removed on other pages.
+            return false;
+        }
+        // Something changed: read the selection again, with room for one extra row that matches now.
+        const page = await selection.fetcher.fetch(new LimitedFilteredRequest({ ...selection.filter, limit: ids.size + 1 }));
+        const current = new Map(page.results.map(item => [item.id, item]));
+        if (current.size !== ids.size || items.some(item => !current.has(item.id))) {
+            return false;
+        }
+        for (const item of items) {
+            deepSet(item, current.get(item.id)!);
+        }
+        return true;
+    }
+
+    private showSelectionChanged() {
+        new Toast($t('De selectie is ondertussen gewijzigd. Er werd niets aangepast. Controleer je selectie en probeer opnieuw.'), 'warning yellow').setHide(10_000).show();
     }
 
     async handle(data: TableActionSelection<T>) {
-        if (data.stale || (this.needsSelection && !this.allowAutoSelectAll && data.markedRowsAreSelected === null && this.getRefreshSort(data))) {
+        if (this.needsSelection && !this.allowAutoSelectAll && data.markedRowsAreSelected === null && this.getRefreshSort(data)) {
+            return;
+        }
+        if (this.needsSelection && data.stale) {
+            this.showSelectionChanged();
             return;
         }
         const toast: Toast = new Toast($t('%jf'), 'spinner').setHide(null);
@@ -397,22 +369,29 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
                     }))
                 : { items: [], wereItemsFetched: false };
             const refreshSort = this.getRefreshSort(data);
-            const checkConfirmation = this.recheckAfterConfirmation && (data.fetcher.preserveExplicitSelection === 'local' || refreshSort);
-            const isEmpty = this.needsSelection && !items.length && !!(checkConfirmation || refreshSort);
-            if (isEmpty || this.isInverseSelectionChanged(data, items)) {
-                if (checkConfirmation) {
-                    data.stale = true;
-                    // Grouped reads already refresh the table when selected orders disappear.
-                    if (!refreshSort) {
-                        data.invalidateQuery?.(true);
-                    }
+            const checkSelection = this.requireUnchangedSelection && data.fetcher.preserveExplicitSelection === 'local';
+            const stillSelected = async (isTableRefreshed = false) => {
+                if (await this.isSelectionUnchanged(data, items)) {
+                    return true;
                 }
+                data.stale = true;
+                if (!isTableRefreshed) {
+                    data.invalidateQuery?.(true);
+                }
+                this.showSelectionChanged();
+                return false;
+            };
+            // A grouped read already refreshes the table when selected rows disappear.
+            if (checkSelection && !await stillSelected(!!refreshSort)) {
+                return;
+            }
+            if (this.needsSelection && !items.length && (checkSelection || refreshSort)) {
                 return;
             }
             toast.setProgress(1);
             toast.message = $t('%jg');
-            if (checkConfirmation) {
-                await this.handler(items, wereItemsFetched, this.confirmationCheck(data, items));
+            if (checkSelection) {
+                await this.handler(items, wereItemsFetched, () => stillSelected());
             } else {
                 await this.handler(items, wereItemsFetched);
             }
