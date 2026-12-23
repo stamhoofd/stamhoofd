@@ -47,6 +47,7 @@ test('refresh deletes a Mollie token on invalid_grant without exposing the respo
     reply(400, JSON.stringify({ error: 'invalid_grant', error_description: privateText }));
     const token = new MollieToken();
     token.refreshToken = 'test-refresh-token';
+    token.existsInDatabase = true;
     const remove = vi.spyOn(token, 'delete').mockResolvedValue();
 
     const error: unknown = await token.refresh().catch((error: unknown) => error);
