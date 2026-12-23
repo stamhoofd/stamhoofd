@@ -69,6 +69,7 @@ import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, ref } from 'vue';
+import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
@@ -165,6 +166,9 @@ async function presentPerson(person: StripePerson, isNew: boolean) {
         modalDisplayStyle: 'popup',
     });
 }
+
+// The representative is part of the same step, so the progress can't open the next one from here
+useStripeOnboardingStep('persons');
 
 async function goNext() {
     if (saving.value) {

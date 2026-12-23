@@ -19,6 +19,7 @@ import type { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectS
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ref, watch } from 'vue';
 import StripePaymentMethodsInput from './StripePaymentMethodsInput.vue';
+import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
@@ -34,6 +35,8 @@ const paymentMethods = ref(props.draft.paymentMethods ?? props.defaultMethods);
 watch(paymentMethods, (methods) => {
     props.draft.paymentMethods = methods;
 }, { immediate: true });
+
+useStripeOnboardingStep('payment-methods', goNext);
 
 async function goNext() {
     if (saving.value) {

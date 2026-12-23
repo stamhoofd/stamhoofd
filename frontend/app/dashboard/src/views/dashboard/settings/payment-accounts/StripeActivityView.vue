@@ -36,6 +36,7 @@ import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ref, watch } from 'vue';
 import StripeNewTabMessageBox from './StripeNewTabMessageBox.vue';
+import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
@@ -72,6 +73,8 @@ watch(description, (value) => {
     descriptionError.value = undefined;
     props.draft.productDescription = value.trim();
 });
+
+useStripeOnboardingStep('activity', goNext);
 
 async function goNext() {
     if (saving.value) {

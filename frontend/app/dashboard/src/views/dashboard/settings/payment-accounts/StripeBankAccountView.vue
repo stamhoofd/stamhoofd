@@ -56,6 +56,7 @@ import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ref, watch } from 'vue';
 import type { StripeBankAccountSuggestion } from './getStripeBankAccountSuggestions';
 import StripeNewTabMessageBox from './StripeNewTabMessageBox.vue';
+import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
@@ -90,6 +91,8 @@ function getBankAccount() {
     }
     return iban.value ? StripeBankAccount.create({ iban: iban.value, holderName: holderName.value.trim() }) : null;
 }
+
+useStripeOnboardingStep('bank-account');
 
 async function create() {
     if (creating.value) {

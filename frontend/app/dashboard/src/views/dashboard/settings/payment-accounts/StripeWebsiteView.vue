@@ -46,6 +46,7 @@ import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { Sorter } from '@stamhoofd/utility';
 import { ref, watch } from 'vue';
+import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
@@ -111,6 +112,8 @@ function getAdvice() {
     }
     return hasMemberPortal ? $t('Kies bij voorkeur je ledenportaal.') : hasWebshops ? $t('Kies bij voorkeur een webshop.') : null;
 }
+
+useStripeOnboardingStep('website', goNext);
 
 async function goNext() {
     if (saving.value) {

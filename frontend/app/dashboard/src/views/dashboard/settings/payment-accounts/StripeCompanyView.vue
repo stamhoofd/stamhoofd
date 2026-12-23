@@ -103,6 +103,8 @@ import { createStripeDraft } from './createStripeDraft';
 import { getStripeBankAccountSuggestions } from './getStripeBankAccountSuggestions';
 import { getStripePersonSuggestions } from './getStripePersonSuggestions';
 import { loadStripeDraft, removeStripeDraft, SavedStripeDraft, saveStripeDraft } from './stripeDraftStorage';
+import type { StripeOnboardingStep } from './useStripeOnboarding';
+import { useStripeOnboarding, useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
     /** Creates the account and opens Stripe. */
@@ -219,6 +221,26 @@ watch([selectedId, () => selected.value?.address?.country], () => {
 watch([selectedId, legalForm], () => {
     legalFormError.value = undefined;
 });
+
+const steps = computed<StripeOnboardingStep[]>(() => {
+    const form = (selected.value ?? newCompany.value).resolvedLegalForm ?? legalForm.value;
+    // Most legal forms have directors, so expect them as long as we don't know it
+    const hasPersons = form === null || CompanyLegalFormHelper.getStakeholders(form) !== null;
+    return [
+        'company',
+        'website',
+        'payment-methods',
+        'activity',
+        ...(hasPersonsAndBankAccount ? [...(hasPersons ? ['persons' as const] : []), 'bank-account' as const] : []),
+    ];
+});
+const onboarding = useStripeOnboarding();
+watch(steps, (steps) => {
+    if (onboarding) {
+        onboarding.steps.value = steps;
+    }
+}, { immediate: true });
+useStripeOnboardingStep('company', goNext);
 
 function needsLegalForm(company: Company) {
     return company.resolvedLegalForm === null;

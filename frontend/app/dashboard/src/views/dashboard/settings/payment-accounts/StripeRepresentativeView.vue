@@ -37,6 +37,7 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ref, watch } from 'vue';
 import { guessStripeRepresentative } from './getStripePersonSuggestions';
+import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
     draft: ConnectStripeBody;
@@ -69,6 +70,8 @@ function updateDraft() {
         return person.patch(isRepresentative ? { isRepresentative, phone: phone.value } : { isRepresentative });
     });
 }
+
+useStripeOnboardingStep('persons', goNext);
 
 async function goNext() {
     if (saving.value) {

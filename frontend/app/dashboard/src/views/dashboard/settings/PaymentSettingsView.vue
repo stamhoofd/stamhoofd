@@ -688,13 +688,15 @@ function editStripeAccount(account: StripeAccount) {
 async function addStripeAccount() {
     await present({
         components: [
-            new ComponentWithProperties(NavigationController, {
-                root: AsyncComponent(() => import('./payment-accounts/StripeCompanyView.vue'), {
-                    createHandler: createStripeAccount,
-                    patchOrganizationHandler: saveOrganization,
-                    // Otherwise every account is already a standard account
-                    createStandardHandler: STAMHOOFD.STRIPE_CONNECT_METHOD === 'express' ? createStandardStripeAccount : null,
-                    mollieAccount: mollieAccount.value,
+            AsyncComponent(() => import('./payment-accounts/StripeOnboardingView.vue'), {
+                root: new ComponentWithProperties(NavigationController, {
+                    root: AsyncComponent(() => import('./payment-accounts/StripeCompanyView.vue'), {
+                        createHandler: createStripeAccount,
+                        patchOrganizationHandler: saveOrganization,
+                        // Otherwise every account is already a standard account
+                        createStandardHandler: STAMHOOFD.STRIPE_CONNECT_METHOD === 'express' ? createStandardStripeAccount : null,
+                        mollieAccount: mollieAccount.value,
+                    }),
                 }),
             }),
         ],

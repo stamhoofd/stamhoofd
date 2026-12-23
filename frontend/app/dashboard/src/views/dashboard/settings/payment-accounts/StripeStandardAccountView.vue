@@ -37,6 +37,7 @@ import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { ref } from 'vue';
 import StripePaymentMethodsInput from './StripePaymentMethodsInput.vue';
+import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
     /** Creates the account and opens Stripe. */
@@ -44,6 +45,7 @@ const props = defineProps<{
 }>();
 
 const title = $t('Eigen Stripe-account');
+useStripeOnboardingStep(null);
 const organization = useRequiredOrganization();
 const errors = useErrors();
 const dismiss = useDismiss();

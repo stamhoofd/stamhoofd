@@ -1,0 +1,77 @@
+<template>
+    <div class="stripe-onboarding-view">
+        <STSteps class="progress" :titles="steps.map(s => titles[s])" :current="currentIndex" :can-continue="!!continueHandler" :hide-steps="current === null" data-testid="stripe-steps" @select="selectStep" />
+        <div class="main">
+            <FramedComponent :key="root.key" :root="root" />
+        </div>
+    </div>
+</template>
+
+<script lang="ts" setup>
+import type { ComponentWithProperties, NavigationController } from '@stamhoofd/browser-navigation';
+import { FramedComponent } from '@stamhoofd/browser-navigation';
+import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
+import STSteps from '@stamhoofd/ui/navigation/STSteps.vue';
+import { computed } from 'vue';
+import type { StripeOnboardingStep } from './useStripeOnboarding';
+import { useProvideStripeOnboarding } from './useStripeOnboarding';
+
+/** Shows the progress above the steps to create a Stripe account. */
+const props = defineProps<{
+    /** A NavigationController with the first step */
+    root: ComponentWithProperties;
+}>();
+
+const titles: Record<StripeOnboardingStep, string> = {
+    'company': $t('Gegevens'),
+    'website': $t('Website'),
+    'payment-methods': $t('Betaalmethodes'),
+    'activity': $t('Activiteit'),
+    'persons': $t('Bestuur'),
+    'bank-account': $t('Rekening'),
+};
+
+const { steps, current, continueHandler } = useProvideStripeOnboarding();
+const currentIndex = computed(() => current.value ? Math.max(0, steps.value.indexOf(current.value)) : 0);
+
+function selectStep(index: number) {
+    if (index > currentIndex.value) {
+        continueHandler.value?.().catch(reportCaughtException('browser.dashboard.stripe_onboarding_view'));
+        return;
+    }
+    // Every step before the last one is a single view, so its index is also its position in the navigation controller
+    const navigationController = props.root.componentInstance() as InstanceType<typeof NavigationController> | null;
+    navigationController?.pop({ count: navigationController.components.length - 1 - index })
+        .catch(reportCaughtException('browser.dashboard.stripe_onboarding_view'));
+}
+
+defineExpose({
+    returnToHistoryIndex: () => props.root.returnToHistoryIndex(),
+});
+</script>
+
+<style lang="scss" scoped>
+.stripe-onboarding-view {
+    --progress-height: 44px;
+    --saved-st-safe-area-top: var(--st-safe-area-top, 0px);
+
+    position: relative;
+
+    > .progress {
+        position: absolute;
+        top: var(--saved-st-safe-area-top);
+        left: 0;
+        right: 0;
+        z-index: 1;
+        height: var(--progress-height);
+    }
+
+    // The views keep their own size and leave room for the progress. Own stacking context, so they never cover it.
+    > .main {
+        --st-safe-area-top: calc(var(--saved-st-safe-area-top) + var(--progress-height));
+
+        position: relative;
+        z-index: 0;
+    }
+}
+</style>
