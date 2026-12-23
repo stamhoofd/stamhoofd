@@ -7,7 +7,14 @@
                 {{ $t('%Vk') }}
             </h1>
 
-            <Spinner v-if="(isLoading && shouldFilter) || isChecking" />
+            <STErrorsDefault :error-box="visibleLoadErrorBox" />
+            <p v-if="visibleLoadErrorBox">
+                <STButton variant="text" icon="retry" data-testid="ticket-scanner-setup-retry-button" @click="loadWebshop">
+                    {{ $t('%1EU') }}
+                </STButton>
+            </p>
+
+            <Spinner v-if="(isLoading && shouldFilter && !loadErrorBox) || isChecking" />
             <p v-else-if="shouldFilter && !isLoading && (ticketProducts.length > 1 || disabledProducts.length)">
                 {{ $t(`%Vn`) }}
             </p>
@@ -66,12 +73,15 @@
 import { reportCaughtException } from '@stamhoofd/components/errors/reportCaughtException';
 import { ComponentWithProperties, NavigationController, usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
+import { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
+import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import Checkbox from '@stamhoofd/components/inputs/Checkbox.vue';
 import STList from '@stamhoofd/components/layout/STList.vue';
 import STListItem from '@stamhoofd/components/layout/STListItem.vue';
 import STNavigationBar from '@stamhoofd/components/navigation/STNavigationBar.vue';
 import STToolbar from '@stamhoofd/components/navigation/STToolbar.vue';
 import Spinner from '@stamhoofd/components/Spinner.vue';
+import STButton from '@stamhoofd/ui/actions/STButton.vue';
 import type { Product, ProductDateRange } from '@stamhoofd/structures';
 import { Category, ProductType, WebshopTicketType } from '@stamhoofd/structures';
 import { Formatter } from '@stamhoofd/utility';
@@ -92,19 +102,31 @@ const present = usePresent();
 const disabledProducts = ref([]) as Ref<Product[]>;
 const isChecking = ref(false);
 const noDatabaseSupport = ref(false);
+const loadErrorBox = ref<ErrorBox | null>(null);
+let didReadDisabledProducts = false;
 const { isCatchingUp, progressPercentage } = useTicketSync(() => props.webshopManager);
 
-function created() {
+function loadWebshop() {
+    loadErrorBox.value = null;
+
     props.webshopManager.loadWebshopIfNeeded().then(() => {
         // Load disabled products in database
         props.webshopManager.settings.get('disabledProducts').then((value) => {
+            didReadDisabledProducts = true;
             if (value && Array.isArray(value)) {
                 if (ticketProducts.value) {
                     disabledProducts.value = ticketProducts.value?.filter(p => value.includes(p.id));
                 }
             }
         }).catch(reportCaughtException('browser.dashboard.ticket_scanner_setup_view'));
-    }).catch(reportCaughtException('browser.dashboard.ticket_scanner_setup_view'));
+    }).catch((e) => {
+        reportCaughtException('browser.dashboard.ticket_scanner_setup_view')(e);
+        loadErrorBox.value = new ErrorBox(e);
+    });
+}
+
+function created() {
+    loadWebshop();
 
     // Initialize offline storage: check if everything works okay
     isChecking.value = true;
@@ -129,6 +151,9 @@ function formatDateRange(dateRange: ProductDateRange) {
 }
 
 const isLoading = computed(() => props.webshopManager.webshop === null);
+
+// The webshop can still get loaded elsewhere after a failed load
+const visibleLoadErrorBox = computed(() => isLoading.value ? loadErrorBox.value : null);
 
 // Only filter if we sell tickets as products, not for tickets per order
 const shouldFilter = computed(() => props.webshopManager.preview.meta.ticketType === WebshopTicketType.Tickets);
@@ -182,6 +207,11 @@ function start() {
             disabledProducts: disabledProducts.value,
         }),
     })).catch(reportCaughtException('browser.navigation.present'));
+
+    // Saving before the stored selection was read would overwrite it with an empty one
+    if (!didReadDisabledProducts) {
+        return;
+    }
 
     // Save disabled products in database
     props.webshopManager.settings.set('disabledProducts', disabledProducts.value.map(p => p.id)).catch(reportCaughtException('browser.dashboard.ticket_scanner_setup_view'));
