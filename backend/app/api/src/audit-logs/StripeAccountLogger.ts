@@ -14,7 +14,16 @@ const defaultGenerator = getDefaultGenerator({
 });
 
 export const StripeAccountLogger = new ModelLogger(StripeAccount, {
-    skipKeys: ['refreshedAt', 'sentToStripeAt'],
+    skipKeys: [
+        'refreshedAt',
+        'sentToStripeAt',
+        // The raw Stripe account with personal data. What we use of it is logged with the other fields.
+        'meta.blob',
+        // Explanations of a status that is already logged
+        'meta.capability_problems',
+        'meta.requirements.errors',
+        'meta.future_requirements.errors',
+    ],
 
     async optionsGenerator(event) {
         const result = await defaultGenerator(event);

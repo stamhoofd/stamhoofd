@@ -160,4 +160,116 @@ describe('Endpoint.UpdateStripeAccount', () => {
         });
         expect(logs).toHaveLength(0);
     });
+
+    test('The audit log contains what changed at Stripe, without the raw account and the reasons of refusals', async () => {
+        const { organization, account, accessToken } = await setup();
+        await refresh(organization, account, accessToken);
+
+        const error = {
+            code: 'verification_document_expired',
+            reason: 'The document has expired.',
+            requirement: 'person_123.verification.document',
+        };
+        const requirements = { currently_due: [error.requirement], errors: [error] };
+        stripeMocker.accountChanges.set(account.accountId, {
+            capabilities: { card_payments: 'active', ideal_payments: 'inactive' },
+            requirements,
+            future_requirements: requirements,
+        });
+        stripeMocker.capabilities.set(account.accountId, [
+            {
+                id: 'ideal_payments',
+                status: 'inactive',
+                requirements: { disabled_reason: 'rejected.other', errors: [error] },
+            },
+        ]);
+        const model = (await StripeAccount.getByID(account.id))!;
+        model.refreshedAt = null;
+        await model.save();
+        const body = await refresh(organization, account, accessToken);
+        expect(body.meta.capability_problems.size).toBe(1);
+
+        const logs = await AuditLog.where({
+            organizationId: organization.id,
+            type: AuditLogType.StripeAccountEdited,
+        });
+        const keys = logs.flatMap((log) => log.patchList.map((item) => item.key.toKey()));
+        expect(keys.some((key) => key.startsWith('meta.requirements.currently_due'))).toBe(true);
+        expect(keys.filter((key) => /blob|errors|capability_problems/.test(key))).toEqual([]);
+        expect(JSON.stringify(logs.map((log) => log.patchList))).not.toContain(error.reason);
+    });
+
+    test('A refresh stores why Stripe refused a payment method', async () => {
+        const { organization, account, accessToken } = await setup();
+        stripeMocker.accountChanges.set(account.accountId, {
+            capabilities: { card_payments: 'active', ideal_payments: 'inactive' },
+        });
+        stripeMocker.capabilities.set(account.accountId, [
+            { id: 'card_payments', status: 'active' },
+            {
+                id: 'ideal_payments',
+                status: 'inactive',
+                requirements: { disabled_reason: 'rejected.unsupported_business', errors: [] },
+            },
+        ]);
+
+        const body = await refresh(organization, account, accessToken);
+        expect([...body.meta.capability_problems.keys()]).toEqual(['ideal_payments']);
+        expect(body.meta.capability_problems.get('ideal_payments')?.disabled_reason).toBe(
+            'rejected.unsupported_business',
+        );
+
+        const model = (await StripeAccount.getByID(account.id))!;
+        expect(model.meta.capability_problems.size).toBe(1);
+    });
+
+    test('A refresh still updates the account when Stripe does not return the capabilities', async () => {
+        const { organization, account, accessToken } = await setup();
+        stripeMocker.accountChanges.set(account.accountId, {
+            capabilities: { card_payments: 'active', ideal_payments: 'inactive' },
+        });
+        stripeMocker.capabilities.set(account.accountId, null);
+
+        const body = await refresh(organization, account, accessToken);
+        expect(body.meta.capabilities.get('ideal_payments')).toBe('inactive');
+
+        const model = (await StripeAccount.getByID(account.id))!;
+        expect(model.meta.capabilities.get('ideal_payments')).toBe('inactive');
+        expect(model.refreshedAt).not.toBeNull();
+    });
+
+    test('Only administrators who can manage the payment accounts get the reasons of a refusal', async () => {
+        const { organization, account, accessToken } = await setup();
+        const error = {
+            code: 'verification_document_expired',
+            reason: 'The document has expired.',
+            requirement: 'person_123.verification.document',
+        };
+        stripeMocker.accountChanges.set(account.accountId, {
+            requirements: { currently_due: [error.requirement], errors: [error] },
+        });
+        const user = await new UserFactory({
+            organization,
+            permissions: Permissions.create({ level: PermissionLevel.Read }),
+        }).create();
+        const token = await SessionService.createSession(user);
+
+        const full = await refresh(organization, account, accessToken);
+        expect(full.meta.requirements.errors).toHaveLength(1);
+
+        const limited = await refresh(organization, account, token.accessToken);
+        expect(limited.meta.requirements.errors).toHaveLength(0);
+        expect(limited.meta.requirements.currently_due).toEqual([error.requirement]);
+    });
+
+    test('A refresh does not list the capabilities when every payment method is active', async () => {
+        const { organization, account, accessToken } = await setup();
+        // Not used, because the account itself has no inactive payment methods
+        stripeMocker.capabilities.set(account.accountId, [
+            { id: 'ideal_payments', status: 'inactive' },
+        ]);
+
+        const body = await refresh(organization, account, accessToken);
+        expect(body.meta.capability_problems.size).toBe(0);
+    });
 });

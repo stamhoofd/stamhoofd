@@ -66,4 +66,41 @@ describe('Endpoint.CheckMollie', () => {
             MollieRequiredScopes,
         );
     });
+
+    test('Returns the account with the IBAN and the balance that still has to be paid out', async () => {
+        mollieMocker.primaryBalance = {
+            availableAmount: { currency: 'EUR', value: '400.10' },
+            pendingAmount: { currency: 'EUR', value: '21.45' },
+        };
+        const { account } = await check(MollieRequiredScopes);
+
+        expect(account).toMatchObject({
+            id: 'org_1234567',
+            name: 'Demovereniging',
+            iban: 'BE68 5390 0754 7034',
+            // 4 decimals
+            waitingAmount: 421_5500,
+        });
+    });
+
+    test('Returns the account without a bank account when Mollie has none yet', async () => {
+        mollieMocker.primaryBalance = { transferDestination: null };
+        const { account } = await check(MollieRequiredScopes);
+
+        expect(account).toMatchObject({ id: 'org_1234567', iban: null, waitingAmount: 0 });
+    });
+
+    test('Returns the account without a balance when the token has no balances scope', async () => {
+        const { account } = await check(MollieRequiredScopes.filter((s) => s !== 'balances.read'));
+
+        expect(account).toMatchObject({ id: 'org_1234567', iban: null, waitingAmount: null });
+    });
+
+    test('Still returns the status when Mollie does not return the account', async () => {
+        mollieMocker.primaryBalance = { id: null };
+        const body = await check(MollieRequiredScopes);
+
+        expect(body.account).toBeNull();
+        expect(body.organization.privateMeta?.mollieOnboarding?.canReceivePayments).toBe(true);
+    });
 });

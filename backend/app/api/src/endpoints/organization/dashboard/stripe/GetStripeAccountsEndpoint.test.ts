@@ -14,7 +14,15 @@ describe('Endpoint.GetStripeAccounts', () => {
     const rawStripeAccount = {
         charges_enabled: true,
         payouts_enabled: true,
-        requirements: {},
+        requirements: {
+            errors: [
+                {
+                    code: 'verification_document_expired',
+                    reason: 'The document has expired.',
+                    requirement: 'person_123.verification.document',
+                },
+            ],
+        },
         future_requirements: {},
         company: {
             name: 'Acme',
@@ -60,6 +68,22 @@ describe('Endpoint.GetStripeAccounts', () => {
 
         expect(account.meta.blob).toBeNull();
         expect(account.meta.company?.name).toBe('Acme');
+    });
+
+    test('Only administrators who can manage the payment accounts get the reasons of a refusal', async () => {
+        const organization = await createOrganizationWithStripeAccount();
+
+        for (const [level, count] of [
+            [PermissionLevel.Full, 1],
+            [PermissionLevel.Read, 0],
+        ] as const) {
+            const user = await new UserFactory({
+                organization,
+                permissions: Permissions.create({ level }),
+            }).create();
+            const account = await getAccounts(organization, user);
+            expect(account.meta.requirements.errors).toHaveLength(count);
+        }
     });
 
     test('The raw Stripe account is not returned to platform admins', async () => {

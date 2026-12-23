@@ -42,6 +42,9 @@ export type PayconiqMockPayment = {
 export class PayconiqMocker {
     static payments: PayconiqMockPayment[] = [];
 
+    /** An API key that Payconiq refuses. */
+    static readonly invalidApiKey = 'invalid-key';
+
     static infect() {
         if (STAMHOOFD.environment !== 'test') {
             throw new Error('PayconiqMocker can only be used in test environment');
@@ -97,6 +100,13 @@ export class PayconiqMocker {
                 200,
                 {
                     paymentId: payconiqId,
+                    creditor: {
+                        merchantId: 'test',
+                        profileId: 'test',
+                        name: 'Demovereniging',
+                        iban: 'BE56587127952688', // random iban
+                        callbackUrl: 'https://www.example.com',
+                    },
                     debtor: {
                         name: 'Test User',
                         iban: 'BE41878878996410', // random iban
@@ -138,7 +148,14 @@ export class PayconiqMocker {
             nock(host)
                 .persist()
                 .post('/v3/payments')
-                .reply((_uri, body) => handlePost(body));
+                // A regular function: nock exposes the headers of the request on `this`
+                .reply(function (_uri, body) {
+                    const authorization = String(this.req.headers.authorization);
+                    if (authorization.includes(PayconiqMocker.invalidApiKey)) {
+                        return [401, { message: 'Unauthorized' }];
+                    }
+                    return handlePost(body) as [number, unknown];
+                });
             nock(host)
                 .persist()
                 .get(/\/v3\/payments\/.+/)

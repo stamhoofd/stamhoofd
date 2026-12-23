@@ -40,6 +40,10 @@ export class GetStripeAccountLinkEndpoint extends Endpoint<Params, Query, Body, 
             status: 'active',
         });
         const includeBlob = Context.auth.isStamhoofdStaff();
-        return new Response(models.map((m) => m.getStructure({ includeBlob })));
+        const includeRefusals = await Context.auth.canManagePaymentAccounts(
+            organization.id,
+            PermissionLevel.Full,
+        );
+        return new Response(models.map((m) => m.getStructure({ includeBlob, includeRefusals })));
     }
 }

@@ -27,6 +27,10 @@ export class StripeMocker {
     accountRetrievals = 0;
     /** What Stripe returns for an account id, on top of the default account. */
     accountChanges = new Map<string, Record<string, unknown>>();
+    /** The capabilities that Stripe lists for an account id. Null for an error. */
+    capabilities = new Map<string, StripeObject[] | null>();
+    /** The balance of a connected account in cents. */
+    balances = new Map<string, { available?: number; pending?: number }>();
     #forceFailure = false;
 
     // Lookups by id, so a mocker with thousands of objects (load tests) stays fast
@@ -43,6 +47,8 @@ export class StripeMocker {
         this.checkoutSessions = [];
         this.accountRetrievals = 0;
         this.accountChanges.clear();
+        this.capabilities.clear();
+        this.balances.clear();
         this.#forceFailure = false;
     }
 
@@ -113,6 +119,17 @@ export class StripeMocker {
                     ];
                 }
 
+                if (resource === 'accounts' && uri.endsWith('/accounts')) {
+                    // A new account has no data yet
+                    const id = this.createId('acct');
+                    this.accountChanges.set(id, {
+                        details_submitted: false,
+                        charges_enabled: false,
+                        payouts_enabled: false,
+                    });
+                    return [200, { ...defaultBlobData, id, ...this.accountChanges.get(id) }];
+                }
+
                 if (resource === 'account_links') {
                     return [
                         200,
@@ -125,6 +142,12 @@ export class StripeMocker {
 
                 return [500];
             });
+
+        nock('https://api.stripe.com')
+            .persist()
+            .delete(/v1\/accounts\/\w+/)
+            .delay(latencyMs)
+            .reply((uri) => [200, { object: 'account', id: uri.split('/').at(-1), deleted: true }]);
     }
 
     clear() {
@@ -156,6 +179,26 @@ export class StripeMocker {
 
         if (resource === 'charges') {
             return this.#getCharge(id);
+        }
+
+        if (resource === 'accounts' && id === 'capabilities') {
+            const capabilities = this.capabilities.get(uri.split('/').at(-2)!);
+            if (capabilities === null) {
+                return [400, { error: { type: 'invalid_request_error' } }];
+            }
+            return this.#list(capabilities ?? [], uri);
+        }
+
+        if (resource === 'balance') {
+            const balance = this.balances.get(stripeAccount ?? '');
+            return [
+                200,
+                {
+                    object: 'balance',
+                    available: [{ amount: balance?.available ?? 0, currency: 'eur' }],
+                    pending: [{ amount: balance?.pending ?? 0, currency: 'eur' }],
+                },
+            ];
         }
 
         if (resource === 'accounts') {

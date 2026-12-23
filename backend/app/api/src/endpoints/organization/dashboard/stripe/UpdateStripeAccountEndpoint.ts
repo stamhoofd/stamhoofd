@@ -1,5 +1,7 @@
+import { logs } from '@opentelemetry/api';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
+import { reportException } from '@stamhoofd/common-errors';
 import { StripeAccount } from '@stamhoofd/models';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import type { StripeAccount as StripeAccountStruct } from '@stamhoofd/structures';
@@ -8,6 +10,8 @@ import { AuditLogSource } from '@stamhoofd/structures';
 import { Context } from '../../../../helpers/Context.js';
 import { StripeHelper } from '../../../../helpers/StripeHelper.js';
 import { AuditLogService } from '../../../../services/AuditLogService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 type Params = { id: string };
 type Body = undefined;
@@ -56,7 +60,7 @@ export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
         }
 
         // Search account in database
-        const model = await StripeAccount.getByID(request.params.id);
+        let model = await StripeAccount.getByID(request.params.id);
         if (!model || model.organizationId !== organization.id) {
             throw Context.auth.notFoundOrNoAccess($t('%FC'));
         }
@@ -64,19 +68,61 @@ export class UpdateStripeAccountEndpoint extends Endpoint<Params, Query, Body, R
         const isChangingAtStripe = !isOlderThan(model.sentToStripeAt, sentToStripeWindow);
 
         if (isChangingAtStripe || isOlderThan(model.refreshedAt, refreshInterval)) {
+            const updating = model;
             const stripe = StripeHelper.getInstance();
             const account = await stripe.accounts.retrieve(model.accountId);
 
-            await AuditLogService.setContext(
+            model = await AuditLogService.setContext(
                 { userId: null, source: AuditLogSource.System },
                 async () => {
-                    model.setMetaFromStripeAccount(account);
-                    model.refreshedAt = new Date();
-                    await model.save();
+                    updating.setMetaFromStripeAccount(account);
+                    updating.refreshedAt = new Date();
+                    await updating.save();
+                    return await this.updateCapabilityProblems(updating);
                 },
             );
         }
 
-        return new Response(model.getStructure({ includeBlob: Context.auth.isStamhoofdStaff() }));
+        return new Response(
+            model.getStructure({
+                includeBlob: Context.auth.isStamhoofdStaff(),
+                includeRefusals: await Context.auth.canManagePaymentAccounts(
+                    organization.id,
+                    PermissionLevel.Full,
+                ),
+            }),
+        );
+    }
+
+    /**
+     * Returns the account with the reasons why payment methods are not active.
+     */
+    private async updateCapabilityProblems(model: StripeAccount): Promise<StripeAccount> {
+        if (
+            !model.meta.details_submitted ||
+            !model.getStructure().unavailablePaymentMethods.length
+        ) {
+            return model;
+        }
+
+        try {
+            const stripe = StripeHelper.getInstance();
+            const { data } = await stripe.accounts.listCapabilities(model.accountId);
+
+            // A webhook can change the account during the request to Stripe
+            const updated = (await StripeAccount.getByID(model.id)) ?? model;
+            updated.setCapabilityProblems(data);
+            await updated.save();
+            return updated;
+        } catch (e) {
+            // Only used to explain the status, so the account itself should still be updated
+            void reportException({
+                error: e,
+                boundary: 'backend.stripe.capabilities',
+                logger,
+                body: 'Failed to load the capabilities of a Stripe account',
+            });
+            return model;
+        }
     }
 }
