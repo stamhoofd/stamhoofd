@@ -19,13 +19,13 @@
         <NumberInputBox v-model="maxOrders" error-fields="maxOrders" :error-box="errors.errorBox" :title="$t(`%TB`)" :required="false" :placeholder="$t(`%TC`)" :validator="errors.validator" />
 
         <p v-if="remainingOrders !== null && remainingOrders !== maxOrders" class="style-description">
-            {{ $t('%T8', {orders: remainingOrders === 0 ? '0' : remainingOrders?.toString() ?? ''}) }}
+            {{ $t('%12q', {count: pluralText(remainingOrders, $t('bestelling'), $t('bestellingen'))}) }}
         </p>
 
         <NumberInputBox v-model="maxPersons" error-fields="maxPersons" :error-box="errors.errorBox" :title="$t(`%TD`)" :required="false" :placeholder="$t(`%TC`)" :validator="errors.validator" />
 
         <p v-if="remainingPersons !== null && remainingPersons !== maxPersons" class="style-description">
-            {{ $t('%T9', {persons: remainingPersons === 0 ? '0' : remainingPersons?.toString() ?? ''}) }}
+            {{ $t('%12q', {count: pluralText(remainingPersons, $t('%12P'), $t('%12R'))}) }}
         </p>
 
         <div v-if="!isNew" class="container">
@@ -84,14 +84,14 @@ const endTime = computed({
     set: (endTime: number) => addPatch({ endTime }),
 });
 
-const remainingOrders = computed(() => patchTimeSlot.value.remainingOrders);
+const remainingOrders = computed(() => patchedTimeSlot.value.remainingOrders);
 
 const maxOrders = computed({
     get: () => patchedTimeSlot.value.maxOrders,
     set: (maxOrders: number | null) => addPatch({ maxOrders }),
 });
 
-const remainingPersons = computed(() => patchTimeSlot.value.remainingPersons);
+const remainingPersons = computed(() => patchedTimeSlot.value.remainingPersons);
 
 const maxPersons = computed({
     get: () => patchedTimeSlot.value.maxPersons,
