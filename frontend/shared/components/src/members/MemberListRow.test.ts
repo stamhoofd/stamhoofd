@@ -1,6 +1,6 @@
 import { Column } from '#tables/classes/Column';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
-import TableDisplayMenu from '#tables/TableDisplayMenu.vue';
+import TableDisplayButton from '#tables/TableDisplayButton.vue';
 import { ContextPermissions } from '@stamhoofd/frontend-session/ContextPermissions';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
 import { GenericBalance, Group, GroupOption, GroupOptionMenu, judicialRecordFeatureFlag, MemberDetails, MemberResponsibility, MemberResponsibilityRecord, MemberWithRegistrationsBlob, Permissions, Platform, PlatformFamily, PlatformMember, PlatformRegistration, RecordCategory, RecordCheckboxAnswer, RecordSettings, RecordType, RegisterItemOption, SortItemDirection, TranslatedString, UserPermissions, UserWithMembers } from '@stamhoofd/structures';
@@ -252,7 +252,7 @@ test('updates the registration row through Weergave without offering the title o
         setup() {
             const preferences = useTableViewPreferences('registration-list-test', listFields, ref(false), { 'list-row': () => [] });
             return () => [
-                h(TableDisplayMenu<PlatformRegistration>, {
+                h(TableDisplayButton<PlatformRegistration>, {
                     columns, listFields, preferences, mobile: false, hasListRow: true,
                     sortBy: columns.find(column => column.id === 'registeredAt'), sortDirection: SortItemDirection.DESC,
                 }),

@@ -1,6 +1,6 @@
 import { Column } from '#tables/classes/Column';
 import { useTableViewPreferences } from '#tables/hooks/useTableViewPreferences';
-import TableDisplayMenu from '#tables/TableDisplayMenu.vue';
+import TableDisplayButton from '#tables/TableDisplayButton.vue';
 import { getOrderListFields } from '#webshops/getOrderListFields';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
@@ -31,7 +31,7 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
         setup() {
             const listFields = [status, ...extraColumns];
             const preferences = useTableViewPreferences(crypto.randomUUID(), listFields, ref(mobile), { 'list-row': () => [] });
-            return () => h(TableDisplayMenu<string>, {
+            return () => h(TableDisplayButton<string>, {
                 columns: [name, number, ...extraColumns], listFields, mobile, preferences, hasListRow: true,
                 sortBy: name, sortDirection: SortItemDirection.ASC, onSort,
             });
@@ -240,7 +240,7 @@ test('keeps webshop questions numbered consistently when only the list calls the
     render(defineComponent({
         setup() {
             const preferences = useTableViewPreferences(crypto.randomUUID(), listFields, ref(false), { 'list-row': () => [] });
-            return () => h(TableDisplayMenu<PrivateOrderWithTickets>, {
+            return () => h(TableDisplayButton<PrivateOrderWithTickets>, {
                 columns, listFields, mobile: false, preferences, hasListRow: true,
                 sortBy: number, sortDirection: SortItemDirection.ASC,
             });
