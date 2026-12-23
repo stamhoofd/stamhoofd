@@ -475,7 +475,7 @@ function showAddMenu(event: MouseEvent) {
     if (!canCreateMultipleStripeAccounts.value) {
         stripeDescription = $t('Vervolledig eerst de gegevens van je bestaande Stripe account');
     } else if (stripeAccounts.value.length) {
-        stripeDescription = $t('Extra account, kost éénmalig 5 euro');
+        stripeDescription = $t('Extra account, bijvoorbeeld voor een andere bankrekening');
     }
     const items = [
         new ContextMenuItem({
