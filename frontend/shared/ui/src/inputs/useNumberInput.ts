@@ -235,7 +235,8 @@ export function useNumberInput(options: ComputedRef<UseNumberInputOptions>) {
     const getDecimalSeparator = (): string => {
         const n = 1.1;
         const str = n.toLocaleString().substring(1, 2);
-        return str;
+        // The text is parsed again, and only a dot and a comma can be read: the Persian "٫" would lose the decimals
+        return str === '.' ? '.' : ',';
     };
 
     return {

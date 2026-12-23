@@ -58,6 +58,15 @@ describe('normalizeNumberText', () => {
         expect(normalizeNumberText(text, { maxDecimals: 2 })).toBe(text);
     });
 
+    test('ignores text after the number', () => {
+        expect(normalizeNumberText('1.250 euro', { maxDecimals: 2 })).toBe('1250');
+        expect(normalizeNumberText('1.250,50 euro', { maxDecimals: 2 })).toBe('1250.50');
+        expect(normalizeNumberText('1.250,-', { maxDecimals: 2 })).toBe('1250.');
+        // The dots after the number are no separators
+        expect(normalizeNumberText('1,250 p.p.', { maxDecimals: 2 })).toBe('1.250');
+        expect(normalizeNumberText('1.250.50 p.p.', { maxDecimals: 2 })).toBe('1250.50');
+    });
+
     test('ignores surrounding whitespace', () => {
         expect(normalizeNumberText('1.250 ', { maxDecimals: 2 })).toBe('1250');
         expect(normalizeNumberText(' 1.250,50 ', { maxDecimals: 2 })).toBe('1250.50');

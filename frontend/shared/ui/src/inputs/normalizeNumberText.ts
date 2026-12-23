@@ -1,5 +1,5 @@
 /** Groups of three digits, with the same separator between all of them: "1.250", "1,250" or "1.250.000". */
-const thousandsNotation = /^-?[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*$/;
+const thousandsNotation = /^[+-]?[1-9]\d{0,2}([.,])\d{3}(?:\1\d{3})*$/;
 
 function removeSeparators(text: string): string {
     return text.replace(/[.,]/g, '');
@@ -20,7 +20,8 @@ function removeSeparators(text: string): string {
  * mean 1,25 and is left unchanged.
  */
 export function normalizeNumberText(text: string, { maxDecimals }: { maxDecimals: number }): string {
-    text = text.trim();
+    // Text after the number is ignored, such as in "1.250 euro"
+    text = text.trim().match(/^[+-]?[\d.,]*/)?.[0] ?? '';
 
     const lastSeparator = Math.max(text.lastIndexOf('.'), text.lastIndexOf(','));
     const beforeLastSeparator = text.slice(0, Math.max(lastSeparator, 0));

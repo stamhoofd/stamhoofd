@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
@@ -149,6 +149,17 @@ test('does not read a stored amount with three decimals as thousands', async () 
     await userEvent.click(input);
     await userEvent.click(document.body);
     expect(value.value).toBe(1_2300);
+});
+
+test('keeps the decimals in a browser with another decimal separator than a dot or a comma', async () => {
+    const toLocaleString = vi.spyOn(Number.prototype, 'toLocaleString').mockReturnValue('۱٫۱');
+    try {
+        const { value, input } = renderPriceInput({}, 1250_5000);
+        await expect.element(input).toHaveValue('1250,50');
+        expect(value.value).toBe(1250_5000);
+    } finally {
+        toLocaleString.mockRestore();
+    }
 });
 
 test('rounds to cents', async () => {
