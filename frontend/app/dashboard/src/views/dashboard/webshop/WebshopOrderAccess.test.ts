@@ -3,6 +3,8 @@ import type { PatchableArrayAutoEncoder } from '@stamhoofd/common-encoding';
 import { PatchableArray } from '@stamhoofd/common-encoding';
 import { SimpleError, SimpleErrors } from '@stamhoofd/common-errors';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent';
+import { manualFeatureFlag } from '@stamhoofd/components/hooks/useFeatureFlag';
+import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage';
 import { ContextMenu } from '@stamhoofd/components/overlays/ContextMenu';
 import { Column } from '@stamhoofd/components/tables/classes/Column';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction';
@@ -14,7 +16,7 @@ import { OrganizationManager } from '@stamhoofd/frontend-application/Organizatio
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { ExcelWorkbookFilter } from '@stamhoofd/structures';
-import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, Version, WebshopPreview } from '@stamhoofd/structures';
+import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CountFilteredRequest, LimitedFilteredRequest, OrderData, OrderStatus, Organization, PaymentMethod, Platform, PrivateOrder, PrivateOrderWithTickets, PrivatePayment, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, Version, WebshopPreview } from '@stamhoofd/structures';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
@@ -717,4 +719,141 @@ test.each(['scan', 'undo'])('rolls back a stale bulk %s after a scan in another 
     expect((await manager.tickets.get('first'))?.scannedAt).toEqual(scannedAt);
     expect((await manager.tickets.get('second'))?.scannedAt).toEqual(latest);
     expect(manager.tickets.trySavePatches).not.toHaveBeenCalled();
+});
+
+test.each(['order', 'ticket'])('keeps a late %s PATCH denial after closing without reopening the database', async (source) => {
+    const { manager, second, request, context } = await openShop();
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    const denied = vi.fn();
+    onTestFinished(second.onOrderAccessDenied(denied));
+    if (source === 'ticket') {
+        const ticket = TicketPrivate.create({ secret: 'offline', orderId: 'a', index: 1, total: 1 });
+        await manager.tickets.putPatch(TicketPrivate.patch({ id: ticket.id, secret: ticket.secret, scannedAt: new Date() }));
+        vi.mocked(manager.tickets.trySavePatches).mockRestore();
+    }
+    const patches: PatchableArrayAutoEncoder<PrivateOrder> = new PatchableArray();
+    patches.addPatch(PrivateOrder.patch({ id: 'a', status: OrderStatus.Prepared }));
+    const response = pause();
+    const refusal = manager.orderAccessError();
+    request.mockImplementationOnce(async () => {
+        await response.pending;
+        throw refusal;
+    });
+    const write = source === 'order' ? manager.orders.putPatches(patches) : manager.tickets.trySavePatches();
+    const result = write.catch((error: unknown) => error);
+    await expect.poll(() => request.mock.calls.length).toBe(1);
+    manager.closeDatabase();
+    const reopen = vi.spyOn(manager.database, 'get');
+    response.resume();
+    await result;
+    expect.soft(reopen).not.toHaveBeenCalled();
+    expect.soft(denied).toHaveBeenCalledOnce();
+    expect.soft(await second.settings.get(`orderAccessDenied:${context.user!.id}`)).toBeTypeOf('string');
+    request.mockRejectedValue(new SimpleError({ code: 'network_error', message: 'Offline' }));
+    await expect(second.checkOrderAccess()).rejects.toMatchObject({ code: 'permission_denied' });
+});
+
+test.each([false, true].flatMap(list => ['payment', 'deletion'].flatMap(action => ['close', 'deny'].map(step => ({ list, action, step })))))('stops a confirmed $action after $step (list: $list)', async ({ list, action, step }) => {
+    const { manager, second, request, context } = await openShop();
+    if (list) {
+        context.platform.config.featureFlags.push('table-list-view');
+    }
+    expect(manualFeatureFlag('table-list-view', context, context.platform)).toBe(list);
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager(context), platform: context.platform, present: vi.fn(),
+    });
+    const payment = PrivatePayment.create({ id: 'p', method: PaymentMethod.Transfer, price: 100 });
+    const order = PrivateOrder.create({
+        id: 'a', number: 1, webshopId: manager.preview.id,
+        balanceItems: [BalanceItemWithPrivatePayments.create({
+            payments: [BalanceItemPaymentWithPrivatePayment.create({ price: 100, payment })],
+        })],
+    });
+    const dialog = pause();
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockImplementation(async () => {
+        await dialog.pending;
+        return true;
+    });
+    onTestFinished(() => confirm.mockRestore());
+    const change = action === 'payment' ? builder.markPaid([order]) : builder.deleteOrders([order]);
+    await expect.poll(() => confirm.mock.calls.length).toBe(1);
+    if (step === 'close') {
+        manager.closeDatabase();
+    } else {
+        await second.rememberOrderDenial(second.syncSignal);
+    }
+    const reopen = vi.spyOn(manager.database, 'get');
+    dialog.resume();
+    await change;
+    if (step === 'close') {
+        expect.soft(reopen).not.toHaveBeenCalled();
+    }
+    expect(request).not.toHaveBeenCalled();
+});
+
+test.each(['edit', 'sms', 'saving', 'saved', 'sending'])('protects an open classic order action (%s)', async (action) => {
+    const sms = action === 'sms' || action === 'sending';
+    const { manager, second, context } = await openShop();
+    expect(manualFeatureFlag('table-list-view', context, context.platform)).toBe(false);
+    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
+    const order = PrivateOrder.create({ id: 'a', number: 1, webshopId: manager.preview.id });
+    order.data.customer.phone = '0000000000';
+    const present = vi.fn().mockResolvedValue(undefined);
+    const builder = new OrderActionBuilder({
+        webshopManager: manager, organizationManager: new OrganizationManager(context), platform: context.platform, present,
+    });
+    if (!sms) {
+        await import('./orders/EditOrderView.vue');
+        await builder.editOrder(order, 'comments');
+    } else {
+        await import('@stamhoofd/components/views/SMSView.vue');
+        await builder.sms([order]);
+    }
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Android');
+    onTestFinished(() => userAgent.mockRestore());
+    const popup = present.mock.calls[0][0] as ComponentWithProperties;
+    const dismiss = vi.fn().mockResolvedValue(undefined);
+    const view = render(popup.component, {
+        props: popup.properties,
+        global: {
+            provide: { $context: context, reactive_navigation_dismiss: dismiss },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { SaveView: { template: '<div><slot /><button @click="$emit(\'save\')">Opslaan</button></div>' }, STNavigationBar: true, STToolbar: { template: '<div><slot name="left" /><slot name="right" /></div>' } },
+        },
+    });
+    const visible = () => !!view.container.querySelector('.sms-view, .edit-order-view');
+    await expect.poll(visible).toBe(true);
+    if (action === 'saving' || action === 'saved') {
+        const validate = vi.spyOn(OrderData.prototype, 'validate').mockImplementation(() => {});
+        onTestFinished(() => validate.mockRestore());
+        const submit = vi.spyOn(manager.orders.apiClient, 'putPatches').mockImplementationOnce(async () => {
+            manager.closeDatabase();
+            return [order.clone()];
+        });
+        const refresh = vi.spyOn(manager, 'loadWebshop').mockResolvedValue(manager.webshop);
+        const write = vi.spyOn(manager.orders, 'putPatches');
+        await page.getByRole('textbox').fill('Afhalen');
+        if (action === 'saving') {
+            await second.settings.set(`orderAccessDenied:${context.user!.id}`, 'blocked');
+        }
+        await page.getByRole('button', { name: 'Opslaan' }).click();
+        if (action === 'saved') {
+            await expect.poll(() => submit.mock.settledResults[0]?.type).toBe('fulfilled');
+            await expect.poll(() => write.mock.settledResults[0]?.type).toBe('fulfilled');
+            expect(refresh).not.toHaveBeenCalled();
+            expect(dismiss).not.toHaveBeenCalled();
+            return;
+        }
+        await expect.poll(() => submit.mock.calls.length + dismiss.mock.calls.length).toBeGreaterThan(0);
+        expect(submit).not.toHaveBeenCalled();
+    } else if (action === 'sending') {
+        await second.settings.set(`orderAccessDenied:${context.user!.id}`, 'blocked');
+        const button = view.container.querySelector<HTMLButtonElement>('button.primary')!;
+        expect(button.disabled).toBe(false);
+        button.click();
+    } else {
+        await second.rememberOrderDenial(second.syncSignal);
+    }
+    await expect.poll(visible).toBe(false);
+    expect(dismiss).toHaveBeenCalledExactlyOnceWith({ force: true });
 });

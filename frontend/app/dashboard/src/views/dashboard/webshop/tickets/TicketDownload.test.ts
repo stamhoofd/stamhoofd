@@ -8,6 +8,7 @@ import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import { BalanceItemPaymentWithPrivatePayment, BalanceItemWithPrivatePayments, CartItem, CartReservedSeat, Organization, PaymentMethod, Platform, PrivatePayment, PrivateOrder, PrivateOrderWithTickets, PrivateWebshop, Product, ProductType, SeatingPlan, TicketPrivate, UserWithMembers, Version, WebshopPreview, WebshopTicketType } from '@stamhoofd/structures';
+import QrScanner from 'qr-scanner';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import { defineComponent, h, KeepAlive, nextTick, ref } from 'vue';
@@ -781,7 +782,7 @@ test('the manual ticket detail does not admit a ticket pending on another accoun
     expect(toasts.at(-1)?.message).not.toContain('Previous scanner');
 });
 
-test.each(['revoked', 'write failed', 'second window', 'simultaneous clicks'])('protects the open ticket scan button (%s)', async (step) => {
+test.each(['revoked', 'write failed', 'second window', 'simultaneous clicks', 'double click'])('protects the open ticket scan button (%s)', async (step) => {
     const { manager, preview, context, global, toasts } = setup(UserWithMembers.create({ email: 'scanner@example.com' }));
     const canScan = ref(true);
     vi.spyOn(context.auth, 'canAccessWebshopTickets').mockImplementation(() => canScan.value);
@@ -829,6 +830,18 @@ test.each(['revoked', 'write failed', 'second window', 'simultaneous clicks'])('
         return;
     }
 
+    if (step === 'double click') {
+        const save = vi.spyOn(manager.tickets, 'putPatch');
+        first.button()!.click();
+        first.button()!.click();
+        await Promise.allSettled(save.mock.results.map(result => result.value));
+        await expect.poll(() => first.pop.mock.calls.length).toBeGreaterThan(0);
+        expect.soft(save).toHaveBeenCalledOnce();
+        expect.soft(first.pop).toHaveBeenCalledOnce();
+        expect(toasts).toHaveLength(0);
+        return;
+    }
+
     const other = open(second);
     await expect.poll(other.button).not.toBeNull();
     first.button()!.click();
@@ -848,4 +861,91 @@ test.each(['revoked', 'write failed', 'second window', 'simultaneous clicks'])('
     expect(second.tickets.trySavePatches).not.toHaveBeenCalled();
     expect((await second.tickets.get(ticket.secret))?.scannedAt).toEqual(scanned?.scannedAt);
     expect(toasts.at(-1)?.message).toContain('al gescand');
+});
+
+test.each(['deactivate', 'unmount'])('ignores a late decoded image after scanner %s', async (step) => {
+    const { manager, global, media } = setup();
+    vi.spyOn(manager, 'syncAll').mockResolvedValue();
+    vi.spyOn(manager.tickets, 'trySavePatches').mockResolvedValue();
+    const delayed = pause();
+    const stream = document.createElement('canvas').captureStream();
+    media.mockReturnValue({ getUserMedia: async () => stream, enumerateDevices: async () => [] } as unknown as MediaDevices);
+    const scanner: { scanImage: (video: HTMLVideoElement, options: { returnDetailedScanResult: true }) => Promise<QrScanner.ScanResult> } = QrScanner;
+    const decode = vi.spyOn(scanner, 'scanImage').mockImplementation(async () => {
+        await delayed.pending;
+        return { data: 'https://example.com/tickets/late', cornerPoints: [] };
+    });
+    const engine = vi.spyOn(QrScanner, 'createQrEngine').mockResolvedValue({} as Awaited<ReturnType<typeof QrScanner.createQrEngine>>);
+    const active = ref(true);
+    const view = render(defineComponent({
+        render: () => h(KeepAlive, () => active.value ? h(TicketScannerView, { webshopManager: manager, disabledProducts: [] }) : null),
+    }), { global });
+    onTestFinished(async () => {
+        decode.mockRestore();
+        engine.mockRestore();
+        stream.getTracks().forEach(track => track.stop());
+        await manager.database.delete();
+    });
+    const video = view.container.querySelector('video')!;
+    for (const key of ['videoWidth', 'videoHeight', 'offsetWidth', 'offsetHeight']) {
+        Object.defineProperty(video, key, { value: 320 });
+    }
+    await expect.poll(() => decode.mock.calls.length).toBe(1);
+    if (step === 'deactivate') {
+        active.value = false;
+        await nextTick();
+    } else {
+        await view.unmount();
+        manager.closeDatabase();
+    }
+    const access = vi.spyOn(manager, 'assertCachedOrderAccess').mockResolvedValue();
+    delayed.resume();
+    await decode.mock.results[0].value;
+    expect(access).not.toHaveBeenCalled();
+});
+
+test.each(['scan', 'delete', 'deactivate', 'unmount'])('rechecks the scanner after a delayed order lookup (%s)', async (step) => {
+    const { manager, context, active, unmount, listen, haptic } = setupNativeScanner();
+    const ticket = TicketPrivate.create({ secret: 'delayed', orderId: '1', index: 1, total: 1 });
+    await new WebshopTicketsStore({ database: manager.database }).putAll([ticket]);
+    const second = new WebshopManager(context, manager.preview);
+    vi.spyOn(second.tickets, 'trySavePatches').mockResolvedValue();
+    const delayed = pause();
+    const read = vi.spyOn(manager.orders, 'get').mockImplementationOnce(async () => {
+        await delayed.pending;
+        return PrivateOrder.create({ id: ticket.orderId, number: 1, webshopId: manager.preview.id });
+    });
+    const success = vi.spyOn(AppManager.shared, 'hapticSuccess').mockImplementation(() => {});
+    const warning = vi.spyOn(AppManager.shared, 'hapticWarning').mockImplementation(() => {});
+    onTestFinished(() => {
+        success.mockRestore();
+        warning.mockRestore();
+        second.closeDatabase();
+    });
+    await expect.poll(() => listen.mock.calls.length).toBe(1);
+    listen.mock.calls[0][1]({ value: 'https://example.com/tickets/delayed' });
+    await expect.poll(() => read.mock.calls.length).toBe(1);
+    if (step === 'scan') {
+        await second.tickets.putPatch(TicketPrivate.patch({ secret: ticket.secret, id: ticket.id, scannedAt: new Date() }));
+    } else if (step === 'delete') {
+        ticket.deletedAt = new Date();
+        await new WebshopTicketsStore({ database: second.database }).putAll([ticket]);
+    } else if (step === 'deactivate') {
+        active.value = false;
+        await nextTick();
+    } else {
+        await unmount();
+    }
+    const access = vi.spyOn(manager, 'assertCachedOrderAccess');
+    delayed.resume();
+    if (step === 'deactivate' || step === 'unmount') {
+        await read.mock.results[0].value;
+        await nextTick();
+        expect(access).not.toHaveBeenCalled();
+        expect(haptic).not.toHaveBeenCalled();
+    } else {
+        await expect.poll(() => success.mock.calls.length + warning.mock.calls.length + haptic.mock.calls.length).toBe(1);
+        expect(step === 'scan' ? warning : haptic).toHaveBeenCalledOnce();
+    }
+    expect(success).not.toHaveBeenCalled();
 });
