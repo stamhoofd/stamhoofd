@@ -1,3 +1,4 @@
+import '@stamhoofd/scss/base/text-styles-output.scss';
 import '@stamhoofd/scss/components/icons.scss';
 import 'virtual:vite-svg-2-webfont.css';
 import { expect, test } from 'vitest';
@@ -461,6 +462,21 @@ test.each([
 
     expect(image.width).toBe(width);
     expect(image.objectFit).toBe(objectFit);
+});
+
+test('an image fills the square inside a legacy illustration list, which adds a margin to images on a wide screen', async () => {
+    const original = { width: innerWidth, height: innerHeight };
+    await page.viewport(900, 600);
+    try {
+        const { container } = render(() => h('div', { class: 'illustration-list' }, [h('img', { src: welpen }), h(STThumbnail, { src: welpen, size: 'large' })]));
+        const [legacyImage, image] = container.querySelectorAll('img');
+        const position = ({ left, width }: DOMRect) => ({ left, width });
+
+        expect(getComputedStyle(legacyImage).marginRight).toBe('5px');
+        expect(position(image.getBoundingClientRect())).toEqual(position(container.querySelector('.st-thumbnail')!.getBoundingClientRect()));
+    } finally {
+        await page.viewport(original.width, original.height);
+    }
 });
 
 test('a large thumbnail is not moved down by the line height of the text around it', () => {

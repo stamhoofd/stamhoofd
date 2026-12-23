@@ -246,6 +246,8 @@ function hexToHueAndSaturation(hex: string): { hue: number; saturation: number }
 
     > .image {
         display: block;
+        // Also inside a legacy illustration-list, which adds a margin to every image
+        margin: 0;
         width: 100%;
         height: 100%;
         border-radius: inherit;
