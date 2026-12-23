@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-vue';
 import { h, ref } from 'vue';
@@ -60,20 +60,56 @@ test('reads a dot before three digits as thousands separator', async () => {
     expect(value.value).toBe(12_5000);
 });
 
-test('reads every dot of a number typed with several thousands separators', async () => {
-    const { value, input } = renderPriceInput();
+describe('typing an amount key by key', () => {
+    const cases: { text: string; whileTyping: number[]; afterBlur: number; textAfterBlur: string }[] = [
+        {
+            text: '1.25',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500],
+            afterBlur: 1_2500,
+            textAfterBlur: `1${decimalSeparator}25`,
+        },
+        {
+            text: '1.250',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000],
+            afterBlur: 1250_0000,
+            textAfterBlur: '1250',
+        },
+        {
+            text: '1.2500',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1_2500],
+            afterBlur: 1_2500,
+            textAfterBlur: `1${decimalSeparator}25`,
+        },
+        {
+            text: '1.250,50',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1250_0000, 1250_5000, 1250_5000],
+            afterBlur: 1250_5000,
+            textAfterBlur: `1250${decimalSeparator}50`,
+        },
+        {
+            // "1.250.", "1.250.0" and "1.250.00" are no valid thousands notation yet, so they read as 1,25
+            text: '1.250.000',
+            whileTyping: [1_0000, 1_0000, 1_2000, 1_2500, 1250_0000, 1_2500, 1_2500, 1_2500, 1_250_000_0000],
+            afterBlur: 1_250_000_0000,
+            textAfterBlur: '1250000',
+        },
+    ];
 
-    await userEvent.click(input);
-    await userEvent.keyboard('1.250');
-    expect(value.value).toBe(1250_0000);
-    await userEvent.click(document.body);
-    expect(value.value).toBe(1250_0000);
+    test.each(cases)('$text', async ({ text, whileTyping, afterBlur, textAfterBlur }) => {
+        const { value, input } = renderPriceInput();
+        await userEvent.click(input);
 
-    await userEvent.click(input);
-    await userEvent.clear(input);
-    await userEvent.keyboard('1.250.000');
-    await userEvent.click(document.body);
-    expect(value.value).toBe(1_250_000_0000);
+        const steps: { text: string; value: number | null }[] = [];
+        for (const key of text) {
+            await userEvent.keyboard(key);
+            steps.push({ text: (input.element() as HTMLInputElement).value, value: value.value });
+        }
+        expect(steps).toEqual(whileTyping.map((expected, index) => ({ text: text.slice(0, index + 1), value: expected })));
+
+        await userEvent.click(document.body);
+        expect(value.value).toBe(afterBlur);
+        await expect.element(input).toHaveValue(textAfterBlur);
+    });
 });
 
 test('reads a pasted amount with a trailing space', async () => {
