@@ -128,7 +128,7 @@ describe('Endpoint.PatchStripeAccount', () => {
         const { account } = context;
         account.meta.pendingDisplayName = 'Ruimtereis';
         account.createdAt = new Date(Date.now() - age * 60 * 1000);
-        await account.save();
+        await AuditLogService.disable(() => account.save());
         stripeMocker.refuseDisplayName = 400;
 
         const response = patch(context, { displayName: 'Kampwinkel' });
@@ -142,6 +142,23 @@ describe('Endpoint.PatchStripeAccount', () => {
         expect((await StripeAccount.getByID(account.id))!.meta.pendingDisplayName).toBe(
             isRefused ? 'Ruimtereis' : 'Kampwinkel',
         );
+        const logs = await AuditLog.where({
+            organizationId: context.organization.id,
+            type: AuditLogType.StripeAccountEdited,
+        });
+        // The change is also undone in the log
+        expect(logs).toHaveLength(isRefused ? 2 : 1);
+    });
+
+    test('A deleted account can not be changed', async () => {
+        const context = await setup();
+        context.account.status = 'deleted';
+        await context.account.save();
+
+        await expect(patch(context, { displayName: 'Kampwinkel' })).rejects.toThrow(
+            STExpect.simpleError({ code: 'not_found' }),
+        );
+        expect(stripeMocker.sentDisplayNames).toEqual([]);
     });
 
     test('An empty name is refused', async () => {

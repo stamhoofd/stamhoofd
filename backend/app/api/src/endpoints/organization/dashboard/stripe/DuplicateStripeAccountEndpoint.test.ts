@@ -122,4 +122,15 @@ describe('Endpoint.DuplicateStripeAccount', () => {
         );
         expect(stripeMocker.createdAccounts).toHaveLength(0);
     });
+
+    test('A deleted account can not be duplicated', async () => {
+        const context = await setup();
+        context.account.status = 'deleted';
+        await context.account.save();
+
+        await expect(duplicate(context)).rejects.toThrow(
+            STExpect.simpleError({ code: 'not_found' }),
+        );
+        expect(stripeMocker.createdAccounts).toHaveLength(0);
+    });
 });

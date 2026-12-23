@@ -119,10 +119,12 @@ export class StripeHelper {
         const status = response.getStatusCode();
         const body = (await response.toJSON()) as { error?: { code?: string } };
         if (status < 200 || status >= 300) {
-            throw new SimpleError({
-                code: status === 400 ? 'stripe_invalid_display_name' : 'stripe_display_name',
-                message: `Stripe returned ${status}: ${body.error?.code ?? 'unknown error'}`,
-            });
+            const message = `Stripe returned ${status}: ${body.error?.code ?? 'unknown error'}`;
+            if (status === 400) {
+                throw new SimpleError({ code: 'stripe_invalid_display_name', message });
+            }
+            // Errors for users are never reported
+            throw new Error(message);
         }
     }
 

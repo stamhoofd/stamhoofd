@@ -19,6 +19,7 @@ import { StripeHelper } from '../../../helpers/StripeHelper.js';
 import { PaymentService } from '../../../services/PaymentService.js';
 import { AuditLog, AuditLogSource } from '@stamhoofd/structures';
 import { AuditLogService } from '../../../services/AuditLogService.js';
+import { StripeAccountService } from '../../../services/StripeAccountService.js';
 
 const logger = logs.getLogger('@stamhoofd/backend');
 
@@ -121,10 +122,10 @@ export class StripeWebookEndpoint extends Endpoint<Params, Query, Body, Response
                     if (model) {
                         await AuditLogService.setContext(
                             { userId: null, source: AuditLogSource.System },
-                            async () => {
-                                model.setMetaFromStripeAccount(account);
-                                await model.save();
-                            },
+                            () =>
+                                StripeAccountService.change(model.id, (changed) =>
+                                    changed.setMetaFromStripeAccount(account),
+                                ),
                         );
                         return 'handled';
                     } else {

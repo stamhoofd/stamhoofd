@@ -1,6 +1,7 @@
 import { SimpleError } from '@stamhoofd/common-errors';
 import type { Organization } from '@stamhoofd/models';
 import { StripeAccount, Webshop } from '@stamhoofd/models';
+import { Database } from '@stamhoofd/node-database';
 import type { PaymentMethod } from '@stamhoofd/structures';
 import { PaymentMethodHelper, WebshopPreview } from '@stamhoofd/structures';
 import { StripePaymentMethodHelper } from '@stamhoofd/structures/StripePaymentMethod.js';
@@ -116,13 +117,11 @@ export class StripeAccountService {
             ...this.getCapabilities(removed, false),
         });
 
-        // Stripe also calls our webhook for this change, which saves the account
-        const updated = (await StripeAccount.getByID(model.id)) ?? model;
-        updated.setMetaFromStripeAccount(account);
-        // The next refresh also loads why a method isn't active
-        updated.refreshedAt = null;
-        await updated.save();
-        return updated;
+        return await this.change(model.id, (updated) => {
+            updated.setMetaFromStripeAccount(account);
+            // The next refresh also loads why a method isn't active
+            updated.refreshedAt = null;
+        });
     }
 
     private static async updateCapabilities(
@@ -203,6 +202,34 @@ export class StripeAccountService {
                 ),
             });
         }
+    }
+
+    /**
+     * Saves a change to the latest saved account. All data of Stripe is saved together, so otherwise a webhook or
+     * refresh at the same moment undoes the change. The callback can't wait for Stripe, because the account is locked.
+     */
+    static async change(
+        id: string,
+        callback: (account: StripeAccount) => void,
+    ): Promise<StripeAccount> {
+        return await Database.beginTransaction(async () => {
+            await Database.select(
+                'SELECT `id` FROM `' + StripeAccount.table + '` WHERE `id` = ? FOR UPDATE',
+                [id],
+            );
+            const account = await StripeAccount.getByID(id);
+            if (!account) {
+                throw new SimpleError({
+                    code: 'not_found',
+                    message: 'Stripe account not found',
+                    human: $t('%FC'),
+                    statusCode: 404,
+                });
+            }
+            callback(account);
+            await account.save();
+            return account;
+        });
     }
 
     static async saveNewAccount(

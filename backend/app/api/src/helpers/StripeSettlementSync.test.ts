@@ -1,6 +1,6 @@
 import { EmailMocker } from '@stamhoofd/email';
 import type { Organization, StripeAccount } from '@stamhoofd/models';
-import { OrganizationFactory, Payment, Platform } from '@stamhoofd/models';
+import { OrganizationFactory, Payment, Platform, StripeCheckoutSession } from '@stamhoofd/models';
 import { ApplicationFee } from '@stamhoofd/models/models/ApplicationFee.js';
 import { BalanceItem } from '@stamhoofd/models/models/BalanceItem.js';
 import { BalanceItemPayment } from '@stamhoofd/models/models/BalanceItemPayment.js';
@@ -248,8 +248,16 @@ describe('StripeSettlementSync', () => {
         const account = await stripeMocker.createStripeAccount(organization.id, 'standard');
         const disconnected = await stripeMocker.createStripeAccount(organization.id, 'standard');
         stripeMocker.disconnectedAccounts.add(disconnected.accountId);
-        const createFee = (metadata: Record<string, string>, { accountId } = account) => {
-            const charge = stripeMocker.createChargeObject({ metadata, stripeAccount: accountId });
+        const createFee = (
+            metadata: Record<string, string>,
+            { accountId } = account,
+            payment_intent?: string,
+        ) => {
+            const charge = stripeMocker.createChargeObject({
+                metadata,
+                payment_intent,
+                stripeAccount: accountId,
+            });
             const source = stripeMocker.createApplicationFee({ amount: 30, account: accountId });
             source.charge = charge.id;
             stripeMocker.createBalanceTransaction({
@@ -263,6 +271,15 @@ describe('StripeSettlementSync', () => {
         const fee = createFee({ payment: payment.id });
         // The organization can remove our metadata in its own Stripe Dashboard
         const unknown = createFee({ payment: uuidv4() });
+        const paymentIntent = stripeMocker.createId('pi');
+        const session = new StripeCheckoutSession();
+        session.paymentId = payment.id;
+        session.stripeSessionId = stripeMocker.createCheckoutSession({
+            paymentIntent,
+            stripeAccount: account.accountId,
+        }).id;
+        await session.save();
+        const removed = createFee({}, account, paymentIntent);
         // The organization can remove our access, but the fee is still ours
         const unreachable = createFee({ payment: payment.id }, disconnected);
 
@@ -276,6 +293,7 @@ describe('StripeSettlementSync', () => {
             payingStripeAccountId: account.id,
         };
         expect(await get(fee.id)).toMatchObject([{ ...expected, payingPaymentId: payment.id }]);
+        expect(await get(removed.id)).toMatchObject([{ ...expected, payingPaymentId: payment.id }]);
         expect(await get(unknown.id)).toMatchObject([{ ...expected, payingPaymentId: null }]);
         expect(await get(unreachable.id)).toMatchObject([
             { ...expected, payingStripeAccountId: disconnected.id, payingPaymentId: null },

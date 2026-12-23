@@ -38,10 +38,11 @@ type ApplicationFeePayer = {
     stripeAccountId: string | null;
 
     /**
-     * Whether our records of this payer are still complete. Only false when its stripe_accounts
-     * row is gone, which means its organization was deleted: what can't be resolved anymore is
-     * then the consequence of that deletion, not a problem to repair. A deleted account keeps its
-     * row, and its organization keeps its payments, so those stay strictly checked.
+     * Whether we always have to find the payment of the fee. False when its stripe_accounts row is
+     * gone, which means its organization was deleted: what can't be resolved anymore is then the
+     * consequence of that deletion, not a problem to repair. A deleted account keeps its row, and
+     * its organization keeps its payments, so those stay strictly checked. Also false for a direct
+     * charge, because the organization can change that charge in its own Stripe account.
      */
     intact: boolean;
 };
@@ -308,12 +309,14 @@ export class StripeSettlementSync {
         const fee = transaction.source as Stripe.ApplicationFee;
         const payingAccountId = typeof fee.account === 'string' ? fee.account : fee.account.id;
 
+        const isDirectCharge = !fee.originating_transaction;
         const originatingCharge = await this.#getChargeOfApplicationFee(fee, payingAccountId);
         const details = ApplicationFeeDetails.fromStripe(transaction);
         const resolvedPaymentId =
             originatingCharge &&
             (await getPaymentIdForStripeCharge(originatingCharge, {
                 stripePlatform: this.stripePlatform,
+                directChargeAccount: isDirectCharge ? payingAccountId : undefined,
             }));
         const resolvedPayment =
             (resolvedPaymentId ? await Payment.getByID(resolvedPaymentId) : null) ?? null;
@@ -322,7 +325,7 @@ export class StripeSettlementSync {
             payingAccountId,
             originatingCharge,
             resolvedPayment,
-            { isDirectCharge: !fee.originating_transaction },
+            { isDirectCharge },
         );
         const paymentId = this.#getApplicationFeePaymentId(fee, payer, {
             paymentId: resolvedPaymentId,
@@ -426,12 +429,18 @@ export class StripeSettlementSync {
         if (typeof fee.charge !== 'string') {
             return fee.charge;
         }
+        const cached = this.fetchedCharges.get(fee.charge);
+        if (cached) {
+            return cached;
+        }
         try {
-            return await this.stripePlatform.charges.retrieve(
+            const charge = await this.stripePlatform.charges.retrieve(
                 fee.charge,
                 {},
                 { stripeAccount: payingAccountId },
             );
+            this.fetchedCharges.set(fee.charge, charge);
+            return charge;
         } catch (error) {
             if (
                 error instanceof Stripe.errors.StripePermissionError ||

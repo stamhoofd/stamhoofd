@@ -88,6 +88,26 @@ describe('getPaymentIdForStripeCharge', () => {
         expect(await getPaymentIdForStripeCharge(charge, { stripePlatform })).toBe(paymentId);
     });
 
+    test('finds the checkout session of a direct charge on the connected account', async () => {
+        const paymentId = uuidv4();
+        const paymentIntent = stripeMocker.createId('pi');
+        const directChargeAccount = stripeMocker.createId('acct');
+        const { id } = stripeMocker.createCheckoutSession({
+            paymentIntent,
+            stripeAccount: directChargeAccount,
+        });
+        const session = new StripeCheckoutSession();
+        session.paymentId = paymentId;
+        session.stripeSessionId = id;
+        await session.save();
+        const charge = asCharge({ payment_intent: paymentIntent });
+
+        expect(
+            await getPaymentIdForStripeCharge(charge, { stripePlatform, directChargeAccount }),
+        ).toBe(paymentId);
+        expect(await getPaymentIdForStripeCharge(charge, { stripePlatform })).toBeNull();
+    });
+
     test('returns null when nothing matches', async () => {
         const charge = asCharge({ payment_intent: stripeMocker.createId('pi') });
 

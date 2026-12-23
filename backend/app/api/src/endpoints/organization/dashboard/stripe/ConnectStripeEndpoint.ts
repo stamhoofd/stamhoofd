@@ -3,7 +3,6 @@ import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { StripeAccount } from '@stamhoofd/models';
 import type { Company, StripeAccount as StripeAccountStruct } from '@stamhoofd/structures';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { ConnectStripeBody } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
@@ -96,9 +95,9 @@ export class ConnectStripeEndpoint extends Endpoint<Params, Query, Body, Respons
         const updatedAccount = await this.createPersons(account, request.body, company);
         if (updatedAccount) {
             // Stripe also calls our webhook for these changes, which saves the account
-            model = (await StripeAccount.getByID(model.id)) ?? model;
-            model.setMetaFromStripeAccount(updatedAccount);
-            await model.save();
+            model = await StripeAccountService.change(model.id, (changed) =>
+                changed.setMetaFromStripeAccount(updatedAccount),
+            );
         }
 
         // Return information about the Stripe Account

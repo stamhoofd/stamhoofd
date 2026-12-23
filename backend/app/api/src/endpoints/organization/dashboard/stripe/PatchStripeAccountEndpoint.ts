@@ -89,24 +89,30 @@ export class PatchStripeAccountEndpoint extends Endpoint<Params, Query, Body, Re
         }
 
         // Already save it: a refresh at the same time should not send the previous name
-        const previousName = model.meta.pendingDisplayName;
-        model.meta.pendingDisplayName = displayName;
-        await model.save();
-        const result = await StripeHelper.sendDisplayName(model, displayName);
+        let previousName: string | null = null;
+        const updated = await StripeAccountService.change(model.id, ({ meta }) => {
+            previousName = meta.pendingDisplayName;
+            meta.pendingDisplayName = displayName;
+        });
+        const result = await StripeHelper.sendDisplayName(updated, displayName);
 
-        // Stripe also calls our webhook for this change, which saves the account
-        const updated = (await StripeAccount.getByID(model.id)) ?? model;
-        if (updated.meta.pendingDisplayName === displayName && result !== 'later') {
-            if (result === 'sent') {
-                updated.setDisplayName(displayName);
-            } else {
-                updated.meta.pendingDisplayName = previousName;
-            }
+        if (result === 'sent') {
             // The name is already in the audit log
-            await AuditLogService.disable(async () => await updated.save());
+            return await AuditLogService.disable(() =>
+                StripeAccountService.change(model.id, (sent) => {
+                    if (sent.meta.pendingDisplayName === displayName) {
+                        sent.setDisplayName(displayName);
+                    }
+                }),
+            );
         }
 
         if (result === 'refused') {
+            await StripeAccountService.change(model.id, ({ meta }) => {
+                if (meta.pendingDisplayName === displayName) {
+                    meta.pendingDisplayName = previousName;
+                }
+            });
             throw new SimpleError({
                 code: 'invalid_field',
                 message: 'Stripe refused the display name',

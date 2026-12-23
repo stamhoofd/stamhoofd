@@ -294,7 +294,7 @@ export class StripeMocker {
         }
 
         if (resource === 'checkout' && id === 'sessions') {
-            return this.#listCheckoutSessions(query);
+            return this.#listCheckoutSessions(query, stripeAccount);
         }
 
         return [500];
@@ -358,8 +358,8 @@ export class StripeMocker {
         return this.#list(data, '/v1/balance_transactions', query);
     }
 
-    #listCheckoutSessions(query: Record<string, any>) {
-        let data = this.checkoutSessions;
+    #listCheckoutSessions(query: Record<string, any>, stripeAccount: string | null) {
+        let data = this.checkoutSessions.filter((s) => (s.stripeAccount ?? null) === stripeAccount);
 
         if (query.payment_intent) {
             data = data.filter((s) => s.payment_intent === query.payment_intent);

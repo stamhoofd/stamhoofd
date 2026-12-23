@@ -492,24 +492,59 @@ describe('Endpoint.ConnectStripe', () => {
                         city: 'Gent',
                         country: 'BE',
                     },
-                    relationship: expect.objectContaining({
+                    relationship: {
                         representative: true,
                         director: true,
+                        owner: true,
                         title: 'Voorzitter',
-                    }),
+                    },
                 },
                 {
                     first_name: 'Sam',
                     last_name: 'Demo',
-                    relationship: expect.objectContaining({
+                    relationship: {
                         representative: false,
                         director: true,
+                        owner: true,
                         title: 'Penningmeester',
-                    }),
+                    },
                 },
             ]);
             expect(stripeMocker.updatedAccounts).toHaveLength(1);
-            expect(stripeMocker.updatedAccounts[0].company.directors_provided).toBe(true);
+            expect(stripeMocker.updatedAccounts[0].company).toEqual({
+                directors_provided: true,
+                owners_provided: true,
+            });
+        });
+
+        test('The directors of a foundation are not its owners', async () => {
+            await connectWith(
+                { ...association, legalForm: CompanyLegalForm.Foundation },
+                { persons: [representative] },
+            );
+
+            expect(stripeMocker.createdPersons[0].relationship).toMatchObject({
+                director: true,
+                owner: false,
+            });
+            expect(stripeMocker.updatedAccounts[0].company).toEqual({ directors_provided: true });
+        });
+
+        test('What Stripe still needs after adding the persons is saved', async () => {
+            stripeMocker.refusePerson = () => {
+                // Stripe answers with the data that is still missing after this
+                const [id] = stripeMocker.accountChanges.keys();
+                stripeMocker.accountChanges.set(id, {
+                    ...stripeMocker.accountChanges.get(id),
+                    requirements: { currently_due: ['external_account'] },
+                });
+                return undefined;
+            };
+
+            const { id } = await connectWith(association, { persons: [representative] });
+
+            const model = (await StripeAccount.getByID(id))!;
+            expect(model.meta.requirements.currently_due).toEqual(['external_account']);
         });
 
         test('The owners of a company are added too', async () => {
