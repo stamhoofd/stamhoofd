@@ -445,6 +445,7 @@ export class StripeAccount extends AutoEncoder {
         type: 'success' | 'pending' | 'error';
         /** Why Stripe doesn't activate the method, when known. */
         reason?: string | null;
+        needsContactWithStripe?: boolean;
     }[] {
         return [
             { method: PaymentMethod.Bancontact, capability: 'bancontact_payments' },
@@ -467,12 +468,31 @@ export class StripeAccount extends AutoEncoder {
                     problem?.disabled_reason === 'requirements.fields_needed' && this.issues.length
                         ? null
                         : problem?.description,
+                needsContactWithStripe: problem?.needsContactWithStripe,
             };
         });
     }
 
     get unavailablePaymentMethods() {
         return this.paymentMethodStatuses.filter(({ type }) => type !== 'success');
+    }
+
+    /**
+     * Whether one of the explanations of this account asks to contact Stripe.
+     */
+    get needsContactWithStripe() {
+        if (this.isRejected) {
+            return true;
+        }
+        if (!this.meta.details_submitted) {
+            return false;
+        }
+        const { requirements, future_requirements } = this.meta;
+        return (
+            [...requirements.errors, ...future_requirements.errors].some(
+                (e) => e.needsContactWithStripe,
+            ) || this.unavailablePaymentMethods.some((s) => s.needsContactWithStripe && s.reason)
+        );
     }
 
     /**

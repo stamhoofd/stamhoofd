@@ -249,6 +249,30 @@ describe('Stripe account problems', () => {
         expect(account.issues[0].description).toBe('Reason by Stripe');
     });
 
+    test('needs contact with Stripe only when an explanation asks for it', () => {
+        const refuse = (code: string) =>
+            createProblemAccount({ currently_due: [document], errors: [createError(code)] });
+        expect(createProblemAccount({}).needsContactWithStripe).toBe(false);
+        expect(refuse('verification_document_expired').needsContactWithStripe).toBe(false);
+        expect(refuse('verification_document_manipulated').needsContactWithStripe).toBe(true);
+        expect(
+            createProblemAccount({ disabled_reason: 'rejected.fraud' }).needsContactWithStripe,
+        ).toBe(true);
+
+        const refuseMethod = (disabled_reason: string) =>
+            createProblemAccount(
+                {},
+                {
+                    capabilities: new Map([['ideal_payments', 'inactive']]),
+                    capability_problems: new Map([
+                        ['ideal_payments', StripeCapabilityProblem.create({ disabled_reason })],
+                    ]),
+                },
+            );
+        expect(refuseMethod('rejected.other').needsContactWithStripe).toBe(true);
+        expect(refuseMethod('rejected.inactivity').needsContactWithStripe).toBe(false);
+    });
+
     test('shows the same refusal for multiple persons once', () => {
         const other = 'person_456.verification.document';
         const account = createProblemAccount({
