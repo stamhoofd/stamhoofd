@@ -4,7 +4,6 @@ import { reportBrowserException, reportCaughtException } from '@stamhoofd/compon
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { useContext } from '@stamhoofd/components/hooks/useContext';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
-import { AppManager } from '@stamhoofd/frontend-platform/AppManager';
 import type { PaymentMethod } from '@stamhoofd/structures';
 import { StripeAccount } from '@stamhoofd/structures';
 import { ConnectStandardStripeBody } from '@stamhoofd/structures/endpoints/ConnectStandardStripeBody.js';
@@ -13,6 +12,7 @@ import { PatchStripeAccountBody } from '@stamhoofd/structures/endpoints/PatchStr
 import { StripeBalanceResponse } from '@stamhoofd/structures/endpoints/StripeBalanceResponse.js';
 import type { Ref } from 'vue';
 import { ref } from 'vue';
+import { openStripeTab } from './openStripeTab';
 import { saveStripeVisit } from './stripeVisitStorage';
 
 class StripeUrlResponse extends AutoEncoder {
@@ -158,11 +158,6 @@ export function useStripeAccounts(getReturnUrl: (accountId?: string) => string) 
         }
     }
 
-    /** Open the tab before the request, otherwise the browser blocks it. */
-    function openTab() {
-        return AppManager.shared.isNative ? null : window.open('about:blank');
-    }
-
     async function requestUrl(path: string, body: Record<string, string>) {
         const response = await context.value.authenticatedServer.request({
             method: 'POST',
@@ -218,7 +213,10 @@ export function useStripeAccounts(getReturnUrl: (accountId?: string) => string) 
     async function createAccount(path: string, body?: ConnectStripeBody | ConnectStandardStripeBody) {
         isCreating.value = true;
         cancelLoad();
-        const tab = openTab();
+        const tab = openStripeTab({
+            title: $t('We maken je Stripe-account aan'),
+            description: $t('Dit kan even duren. Laat dit tabblad open, je gaat vanzelf verder naar Stripe.'),
+        });
         try {
             const response = await context.value.authenticatedServer.request({
                 method: 'POST',
@@ -241,7 +239,7 @@ export function useStripeAccounts(getReturnUrl: (accountId?: string) => string) 
     }
 
     /** Open the form of Stripe to complete the data of an account. */
-    async function openForm(account: StripeAccount, tab = openTab()) {
+    async function openForm(account: StripeAccount, tab = openStripeTab()) {
         try {
             openUrl(await requestFormUrl(account), tab);
             shouldShowLoader = true;
@@ -251,7 +249,7 @@ export function useStripeAccounts(getReturnUrl: (accountId?: string) => string) 
     }
 
     async function openDashboard(accountId: string) {
-        const tab = openTab();
+        const tab = openStripeTab();
         try {
             openUrl(await requestUrl('/stripe/login-link', { accountId }), tab);
         } catch (e) {
