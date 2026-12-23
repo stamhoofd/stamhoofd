@@ -242,6 +242,14 @@ function fillIn({ name, legalForm, address }: Pick<RegisteredCompany, 'name' | '
     if (name) {
         originalNameLegalForm.value = CompanyLegalFormHelper.guessFromName(name);
     }
+    if (prefilled) {
+        // From now on this is our data again, so it doesn't stay for another number
+        prefilled = {
+            name: name ?? props.company.name,
+            address: address ?? props.company.address,
+            legalForm: legalForm ?? prefilled.legalForm,
+        };
+    }
     addPatch({
         name: name ?? undefined,
         legalForm: legalForm ?? undefined,

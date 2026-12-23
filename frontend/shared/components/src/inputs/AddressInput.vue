@@ -85,6 +85,8 @@ const postalCode = ref('');
 const country = ref<Country>(getDefaultCountry());
 
 const hasFocus = ref(false);
+/** The user is typing in one of the fields, so they can contain something that is not valid yet. */
+let isTyping = false;
 
 if (props.validator) {
     useValidation(props.validator, () => isValid(true, false));
@@ -98,7 +100,7 @@ if (model.value) {
 }
 
 watch(model, (val) => {
-    if (hasFocus.value) {
+    if (isTyping) {
         // don't change while typing
         return;
     }
@@ -139,6 +141,7 @@ function updateValues(val: Address | null) {
 
 function onBlur() {
     hasFocus.value = false;
+    isTyping = false;
 
     // Sometimes the blur happens without a onChange event, so we always need to update the address after a blur
     // it will only make the errors visible if hasFocus is still false after 200ms
@@ -263,6 +266,8 @@ function updateAddress() {
  * Send real time input updates, but don't update error messages
  */
 function updateAddressRealTime() {
+    // A browser can also fill in fields without a focus
+    isTyping = hasFocus.value;
     if (country.value && props.linkCountryToLocale && I18nController.shared && I18nController.isValidCountry(country.value)) {
         I18nController.shared.switchToLocale({ country: country.value }).catch(reportCaughtException('browser.components.address_input'));
     }

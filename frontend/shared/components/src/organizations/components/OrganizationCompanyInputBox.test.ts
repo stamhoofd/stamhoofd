@@ -236,6 +236,23 @@ describe('Looking up a company number', () => {
         expect(company.value.name).toBe('Maanreis');
     });
 
+    test('nothing of the previous number stays behind after using the data of the register', async () => {
+        const { company } = renderNewCompany();
+        await page.getByTestId('legal-form').click();
+        await page.getByRole('option', { name: 'Stichting' }).click();
+        await numberField.fill(numberA);
+        await expect.element(nameField).toHaveValue('Ruimtereis');
+        await nameField.fill('Sterrenreis');
+        await page.getByTestId('use-registered-company').click();
+        await expect.element(nameField).toHaveValue('Ruimtereis');
+        expect(company.value.legalForm).toBe(CompanyLegalForm.Association);
+
+        await numberField.fill(numberB);
+        await expect.element(nameField).toHaveValue('Maanreis');
+        expect(company.value.legalForm).toBeNull();
+        expect(company.value.address?.street).toBe('Kerkstraat');
+    });
+
     test('a name that the register does not know is no difference', async () => {
         register.set(numberA, RegisteredCompany.create({ companyNumber: numberA, isActive: true, hasVATNumber: false }));
         const { company, input } = renderCompany('Demovereniging');

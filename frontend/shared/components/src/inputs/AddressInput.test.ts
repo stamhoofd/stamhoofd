@@ -1,7 +1,7 @@
 import { Address, ValidatedAddress } from '@stamhoofd/structures';
 import { Country } from '@stamhoofd/types/Country';
 import { page, userEvent } from 'vitest/browser';
-import { defineComponent, ref } from 'vue';
+import { defineComponent, nextTick, ref } from 'vue';
 import { expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-vue';
 import type { RenderResult } from 'vitest-browser-vue';
@@ -166,6 +166,22 @@ test('does not overwrite the field being edited when the model changes', async (
     });
 
     expect(streetInput.value).toBe('Draftstraat 3');
+});
+
+test('takes over an external model change while the user is in a field without typing', async () => {
+    const result = renderAddressInput({
+        modelValue: createAddress(),
+    });
+    const streetInput = getInput('street-address');
+    await userEvent.click(streetInput);
+
+    const address = createAddress({ street: 'Extern', number: '99' });
+    await result.rerender({ modelValue: address });
+    expect(streetInput.value).toBe('Extern 99');
+
+    streetInput.blur();
+    await nextTick();
+    expect(getLastModelValue(result) ?? address).toEqual(address);
 });
 
 test('synchronizes fields from an external model change when not focused', async () => {
