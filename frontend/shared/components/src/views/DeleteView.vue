@@ -5,7 +5,7 @@
         <p>{{ description }}</p>
 
         <STInputBox :title="confirmationTitle" error-fields="confirmationCodeInput">
-            <input v-model="confirmationCodeInput" class="input" type="text" :placeholder="confirmationPlaceholder" autocomplete="given-name">
+            <input v-model="confirmationCodeInput" class="input" type="text" :placeholder="confirmationPlaceholder" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
         </STInputBox>
 
         <hr>

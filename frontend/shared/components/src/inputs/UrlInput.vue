@@ -1,6 +1,6 @@
 <template>
     <STInputBox :title="title" error-fields="url" :error-box="errorBox">
-        <input v-model="urlRaw" class="input" :class="{ error: !valid }" :placeholder="placeholder || $t('%2n')" autocomplete="url" @change="validate(false)" @input="(event: any) => {urlRaw = event.target.value; onTyping();}">
+        <input v-model="urlRaw" class="input" :class="{ error: !valid }" :placeholder="placeholder || $t('%2n')" autocomplete="url" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" @change="validate(false)" @input="(event: any) => {urlRaw = event.target.value; onTyping();}">
     </STInputBox>
 </template>
 

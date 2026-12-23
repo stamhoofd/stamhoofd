@@ -38,7 +38,7 @@
             </STInputBox>
 
             <EmailInput v-model="email" :validator="validator" autocomplete="email" :required="false" :title="$t(`%1FK`)" :placeholder="$t(`%14p`)" />
-            <PhoneInput v-model="phone" :validator="validator" autocomplete="phone" :required="false" :title="$t(`%18Z`)" :placeholder="$t(`%14p`)" />
+            <PhoneInput v-model="phone" :validator="validator" autocomplete="tel" :required="false" :title="$t(`%18Z`)" :placeholder="$t(`%14p`)" />
         </template>
     </div>
 </template>
