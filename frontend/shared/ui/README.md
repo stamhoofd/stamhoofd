@@ -266,7 +266,8 @@ See the **Docs** tab in Storybook for before-and-after Vue examples and exceptio
   `.split-inputs`, `.style-button-bar`), so they get the spacing of `@stamhoofd/scss` in a view: 20 px around a separator
   that also covers the horizontal padding of the view, 40 px above a level 2 or 3 `STTitle` without prefix right after it and 15 px above a button bar (10 px after a
   `style-description-small`, 5 px right after a separator). `STSplitInputs` adds no room above or below its fields: use
-  fields with a label, which bring their own. Keep
+  fields with a label, which bring their own. `STButtonBar` with `size="small"` does not use the legacy class and has no
+  room above it: the parent, such as the footer of an `STListItem`, spaces it. Keep
   `.split-inputs.option` in list rows and `.container` around a section as they are: a parent that spaces its children
   replaces them later.
 
