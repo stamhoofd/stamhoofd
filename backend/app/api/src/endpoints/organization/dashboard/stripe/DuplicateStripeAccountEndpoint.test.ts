@@ -85,6 +85,23 @@ describe('Endpoint.DuplicateStripeAccount', () => {
         expect(await StripeAccount.where({ organizationId: organization.id })).toHaveLength(2);
     });
 
+    test('Every copy gets another name', async () => {
+        const context = await setup();
+        const { name } = context.organization;
+
+        const names: string[] = [];
+        for (let i = 0; i < 3; i++) {
+            const copy = await duplicate(context);
+            names.push(copy.name);
+            // Only possible when the other accounts are completed
+            const model = (await StripeAccount.getByID(copy.id))!;
+            model.meta.details_submitted = true;
+            await model.save();
+        }
+
+        expect(names).toEqual([name, `${name} 2`, `${name} 3`]);
+    });
+
     test('A standard account is copied in the same country', async () => {
         const context = await setup(PermissionLevel.Full, 'standard');
         stripeMocker.accountChanges.set(context.account.accountId, { country: 'NL' });

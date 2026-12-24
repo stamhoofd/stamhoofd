@@ -242,9 +242,24 @@ export class StripeAccountService {
         model.setMetaFromStripeAccount(account);
         if (model.meta.type === 'express') {
             // Stripe gets this name later, because a new account can't be renamed yet
-            model.meta.pendingDisplayName = organization.name;
+            model.meta.pendingDisplayName = await this.getUnusedName(organization);
         }
         await model.save();
         return model;
+    }
+
+    /** Numbers the next accounts, because administrators choose an account by its name. */
+    private static async getUnusedName(organization: Organization): Promise<string> {
+        const accounts = await StripeAccount.where({
+            organizationId: organization.id,
+            status: 'active',
+        });
+        const names = accounts.map((a) => a.getStructure().name);
+
+        let name = organization.name;
+        for (let number = 2; names.includes(name); number++) {
+            name = `${organization.name} ${number}`;
+        }
+        return name;
     }
 }
