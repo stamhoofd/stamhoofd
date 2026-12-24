@@ -211,7 +211,9 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
         recommendedWidth: 300,
         enabled: !!group && group.settings.prices.length > 1,
     };
-    if (group && !hasCustomFilter) {
+    // Grouping sends the ids of all prices in the URL of every next page, plus a filter for each collapsed
+    // price. With too many prices the server refuses that URL and the list stops loading.
+    if (group && !hasCustomFilter && group.settings.prices.length <= 40) {
         const order = new GroupPriceOrder(group.settings.prices.map(price => price.id));
         allColumns.push(new Column<ObjectType, GroupPrice>({
             ...priceColumn,

@@ -93,6 +93,10 @@ test('only groups prices for registrations limited to one group, including histo
     const sorted = ['d', 'a', 'c', 'b'].map(id => GroupPrice.create({ id })).sort(column.compare!);
     expect(sorted.map(p => p.id)).toEqual(['b', 'a', 'c', 'd']);
     expect(column.compare!(GroupPrice.create({ id: 'A' }), GroupPrice.create({ id: 'a' }))).toBe(0);
+    group.settings.prices = Array.from({ length: 40 }, () => GroupPrice.create({}));
+    expect(getRegistrationColumns(scoped).find(c => c.id === 'groupPrice')!.group).toBeDefined();
+    group.settings.prices.push(GroupPrice.create({}));
+    expect(getRegistrationColumns(scoped).find(c => c.id === 'groupPrice')).toMatchObject({ enabled: true, group: undefined });
 });
 
 test('keeps the name when changing visible member fields and uses the column formatters', async () => {
