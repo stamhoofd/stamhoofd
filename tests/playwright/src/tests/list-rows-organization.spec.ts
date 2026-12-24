@@ -148,7 +148,7 @@ for (const mobile of [false, true]) {
                 await closeDisplay(page, mobile);
                 await expect(row).toContainText('Geboortedatum: 10/03/1992');
                 await expect(row).toContainText(table === 'members' ? 'Openstaand bedrag:' : 'Prijs: Gratis');
-                await expect(row).toContainText(judicialRecord + ': Ontbreekt');
+                await expect(row).toContainText(judicialRecord + ': Ontbrekend');
 
                 user.permissions!.organizationPermissions.set(organization.id, Permissions.create({ level: PermissionLevel.Read }));
                 await user.save();

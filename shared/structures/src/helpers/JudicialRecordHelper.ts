@@ -1,5 +1,6 @@
 import { Formatter } from '@stamhoofd/utility';
 import {
+    JudicialRecordReviewAction,
     JudicialRecordReviewDecision,
     JudicialRecordReviewedBy,
 } from '../members/JudicialRecordReview.js';
@@ -14,8 +15,7 @@ import { hasJudicialRecordFeature } from './judicialRecordFeature.js';
  * not have to be found again later.
  *
  * The delivered outcomes live here rather than in an enum of their own so that a member has one judicial
- * record status, not two that have to be combined at every call site. Each outcome a reviewer can give keeps
- * its own value: a rejection for good is not a rejection for now, so neither is collapsed into the other.
+ * record status, not two that have to be combined at every call site.
  *
  * A member may act when the status is `NotRequired` or `Ok`; the rest block. Ask it that way round: "is it
  * one of the two", never "is it `Required`", or a fifth blocking value would silently start permitting the
@@ -33,9 +33,6 @@ export enum JudicialRecordStatus {
 
     /** A reviewer refused the extract for now: the member has to deliver another one. */
     TemporarilyRejected = 'TemporarilyRejected',
-
-    /** A reviewer refused the extract for good. */
-    PermanentlyRejected = 'PermanentlyRejected',
 
     /** An extract was accepted. */
     Ok = 'Ok',
@@ -123,15 +120,13 @@ export class JudicialRecordHelper {
     static getStatusName(status: JudicialRecordStatus): string {
         switch (status) {
             case JudicialRecordStatus.Required:
-                return $t(`%zX`);
+                return $t(`Ontbrekend`);
             case JudicialRecordStatus.NotRequired:
                 return $t(`%aDI`);
             case JudicialRecordStatus.UnderReview:
-                return $t(`%aBu`);
+                return $t(`In beoordeling`);
             case JudicialRecordStatus.TemporarilyRejected:
-                return $t(`%aCa`);
-            case JudicialRecordStatus.PermanentlyRejected:
-                return $t(`%aBO`);
+                return $t(`Ontbrekend (foutief document)`);
             case JudicialRecordStatus.Ok:
                 return $t(`%aCl`);
         }
@@ -148,16 +143,16 @@ export class JudicialRecordHelper {
         }
     }
 
-    static getReviewDecisionName(status: JudicialRecordReviewDecision): string {
+    static getReviewDecisionName(status: JudicialRecordReviewAction): string {
         switch (status) {
             case JudicialRecordReviewDecision.UnderReview:
-                return $t(`%aBu`);
+                return $t(`In beoordeling`);
             case JudicialRecordReviewDecision.Ok:
                 return $t(`%aCX`);
             case JudicialRecordReviewDecision.TemporarilyRejected:
-                return $t(`%aCa`);
-            case JudicialRecordReviewDecision.PermanentlyRejected:
-                return $t(`%aBO`);
+                return $t(`Nieuw uittreksel nodig`);
+            case JudicialRecordReviewAction.NotAdmitted:
+                return $t('Niet toegelaten');
         }
     }
 
@@ -194,11 +189,6 @@ export class JudicialRecordHelper {
 
             case JudicialRecordReviewDecision.Ok:
                 return this.hasExpired(record.reviewedAt, atDate) ? null : JudicialRecordStatus.Ok;
-
-            case JudicialRecordReviewDecision.PermanentlyRejected:
-                return this.hasExpired(record.reviewedAt, atDate)
-                    ? null
-                    : JudicialRecordStatus.PermanentlyRejected;
         }
     }
 
@@ -416,8 +406,6 @@ export class JudicialRecordHelper {
             return null;
         }
 
-        // "Beoordeling" rather than "goedkeuring": an expired PermanentlyRejected lands here too, and telling that
-        // member their approval expired would be plainly wrong.
         return $t(`%aCz`, {
             date: Formatter.date(expiryDate, true),
         });
@@ -469,19 +457,13 @@ export class JudicialRecordHelper {
 
             case JudicialRecordStatus.TemporarilyRejected:
                 if (reviewedAt !== null) {
-                    return $t(`%aAz`, {
-                        date: Formatter.date(reviewedAt, true),
-                        name: firstName,
-                    });
-                }
-                break;
-
-            case JudicialRecordStatus.PermanentlyRejected:
-                if (reviewedAt !== null && expiryDate !== null) {
-                    return $t(`%aE1`, {
-                        date: Formatter.date(reviewedAt, true),
-                        expiryDate: Formatter.date(expiryDate, true),
-                    });
+                    return $t(
+                        `Foutief document, beoordeeld op {date}. {name} moet een nieuw uittreksel uploaden.`,
+                        {
+                            date: Formatter.date(reviewedAt, true),
+                            name: firstName,
+                        },
+                    );
                 }
                 break;
 

@@ -140,6 +140,24 @@ describe('Endpoint.ReviewMemberJudicialRecord', () => {
         return request;
     }
 
+    test('NotAdmitted removes the document and record without retaining a decision', async () => {
+        const { organization, member, key } = await setup();
+        const { token } = await createReviewer(organization);
+        const response = await testServer.test(
+            reviewEndpoint,
+            reviewRequest({
+                token,
+                host: organization.getApiHost(),
+                memberId: member.id,
+                body: { reviewDecision: 'NotAdmitted', comment: null },
+            }),
+        );
+
+        expect(response.body.members.map((m) => m.id)).toEqual([member.id]);
+        expect(await JudicialRecord.select().where('memberId', member.id).fetch()).toHaveLength(0);
+        expect(objects.has(key)).toBe(false);
+    });
+
     test('a reviewer records an outcome, and the document is gone afterwards', async () => {
         const { organization, member, key } = await setup();
         const { token, user } = await createReviewer(organization);
@@ -185,7 +203,7 @@ describe('Endpoint.ReviewMemberJudicialRecord', () => {
         },
     );
 
-    test.each([JudicialRecordReviewDecision.Ok, JudicialRecordReviewDecision.PermanentlyRejected])(
+    test.each([JudicialRecordReviewDecision.Ok])(
         'keeps no comment on %s',
         async (reviewDecision) => {
             const { organization, member } = await setup();
@@ -260,28 +278,31 @@ describe('Endpoint.ReviewMemberJudicialRecord', () => {
     });
 
     /** Holding the right is not enough: the reviewer still has to be able to read the member. */
-    test('an administrator of another organization is refused', async () => {
-        const { member } = await setup();
+    test.each([JudicialRecordReviewDecision.Ok, 'NotAdmitted'])(
+        'an administrator of another organization cannot submit %s',
+        async (reviewDecision) => {
+            const { member } = await setup();
 
-        const other = await new OrganizationFactory({}).create();
-        const user = await new UserFactory({
-            organization: other,
-            permissions: Permissions.create({ level: PermissionLevel.Full }),
-        }).create();
-        const token = (await SessionService.createSession(user)).accessToken;
+            const other = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({
+                organization: other,
+                permissions: Permissions.create({ level: PermissionLevel.Full }),
+            }).create();
+            const token = (await SessionService.createSession(user)).accessToken;
 
-        await expect(
-            testServer.test(
-                reviewEndpoint,
-                reviewRequest({
-                    token,
-                    host: other.getApiHost(),
-                    memberId: member.id,
-                    body: { reviewDecision: JudicialRecordReviewDecision.Ok, comment: null },
-                }),
-            ),
-        ).rejects.toThrow(STExpect.errorWithCode('not_found'));
-    });
+            await expect(
+                testServer.test(
+                    reviewEndpoint,
+                    reviewRequest({
+                        token,
+                        host: other.getApiHost(),
+                        memberId: member.id,
+                        body: { reviewDecision, comment: null },
+                    }),
+                ),
+            ).rejects.toThrow(STExpect.errorWithCode('not_found'));
+        },
+    );
 
     test('a reviewer reads the document, and it is not served as a pdf', async () => {
         const { organization, member } = await setup();

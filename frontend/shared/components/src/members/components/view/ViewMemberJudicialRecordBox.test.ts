@@ -102,7 +102,7 @@ test('offers to upload for a member whose extract is required, inside the status
 
     // The row itself is what is clicked, with no button of its own inside it
     expect(uploadButton()?.classList.contains('st-list-item')).toBe(true);
-    expect(uploadButton()?.textContent).toContain('Ontbreekt');
+    expect(uploadButton()?.textContent).toContain('Ontbrekend');
     expect(uploadButton()?.querySelector('.icon.upload')).not.toBeNull();
     expect(uploadButton()?.querySelector('button')).toBeNull();
 });
@@ -237,7 +237,7 @@ test('names nobody for a decision the status no longer rests on', () => {
         reviewedBy: JudicialRecordReviewedBy.Platform,
     }) });
 
-    expect(document.body.textContent).toContain('Ontbreekt');
+    expect(document.body.textContent).toContain('Ontbrekend');
     expect(document.body.textContent).not.toContain('Door de koepel');
 });
 
@@ -249,8 +249,8 @@ test('names the status once, and says when it was last checked', () => {
 
     const text = document.body.textContent ?? '';
 
-    expect(text).toContain('Wordt beoordeeld');
-    expect(text.indexOf('Wordt beoordeeld')).toBe(text.lastIndexOf('Wordt beoordeeld'));
+    expect(text).toContain('In beoordeling');
+    expect(text.indexOf('In beoordeling')).toBe(text.lastIndexOf('In beoordeling'));
 
     // Nobody has checked it, so there is nothing to say about a last check
     expect(text).not.toContain('Gecontroleerd');
@@ -274,7 +274,7 @@ test('offers to upload again after a rejection for now', () => {
         reviewedAt: new Date(2026, 0, 15),
     }) });
 
-    expect(uploadButton()?.textContent).toContain('Tijdelijk afgekeurd');
+    expect(uploadButton()?.textContent).toContain('Ontbrekend (foutief document)');
     expect(uploadButton()?.querySelector('.icon.upload')).not.toBeNull();
 });
 
@@ -306,13 +306,13 @@ test('opens the delivery flow in their own words for a member delivering their o
 
 test('leaves out the comment of a decision the status no longer rests on', () => {
     renderBox({ judicialRecord: MemberJudicialRecord.create({
-        reviewDecision: JudicialRecordReviewDecision.PermanentlyRejected,
+        reviewDecision: JudicialRecordReviewDecision.Ok,
         deliveredAt: new Date(2000, 0, 10),
         reviewedAt: new Date(2000, 0, 15),
         comment: 'Niet autorijden met leden.',
     }) });
 
-    expect(document.body.textContent).toContain('Ontbreekt');
+    expect(document.body.textContent).toContain('Ontbrekend');
     expect(document.body.textContent).not.toContain('Niet autorijden met leden.');
 });
 
@@ -328,7 +328,7 @@ test('tells a renamed member only that their name changed, and nothing of the ex
 
     const text = document.body.textContent ?? '';
 
-    expect(text).toContain('Ontbreekt');
+    expect(text).toContain('Ontbrekend');
     expect(text).toContain('gewijzigd is sinds het vorige uittreksel');
     expect(text).not.toContain('Niet autorijden met leden.');
     expect(text).not.toContain('Door de organisatie');

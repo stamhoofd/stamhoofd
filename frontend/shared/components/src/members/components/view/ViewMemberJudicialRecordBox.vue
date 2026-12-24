@@ -80,8 +80,7 @@ const record = computed(() => props.member.patchedMember.judicialRecord);
 const restsOnDecision = computed(() => {
     const status = judicialRecord.value.status;
     return status === JudicialRecordStatus.Ok
-        || status === JudicialRecordStatus.TemporarilyRejected
-        || status === JudicialRecordStatus.PermanentlyRejected;
+        || status === JudicialRecordStatus.TemporarilyRejected;
 });
 
 /** A temporary rejection asks the member for another extract, so it is as open to a delivery as a first request. */
@@ -103,8 +102,6 @@ const appearance = computed((): { icon: string; color: string } => {
             return { icon: 'warning', color: 'error' };
         case JudicialRecordStatus.TemporarilyRejected:
             return { icon: 'warning', color: 'secundary' };
-        case JudicialRecordStatus.PermanentlyRejected:
-            return { icon: 'canceled', color: 'error' };
         case JudicialRecordStatus.NotRequired:
             return { icon: 'info', color: 'gray' };
     }

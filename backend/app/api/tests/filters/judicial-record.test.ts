@@ -318,22 +318,6 @@ describe('Judicial record status (structures helper vs backend SQL parity)', () 
                 },
             },
             {
-                name: 'permanently rejected',
-                ...requiredAdult(),
-                record: {
-                    reviewDecision: JudicialRecordReviewDecision.PermanentlyRejected,
-                    reviewedAt: justReviewed,
-                },
-            },
-            {
-                name: 'permanently rejected long enough ago to have lapsed',
-                ...requiredAdult(),
-                record: {
-                    reviewDecision: JudicialRecordReviewDecision.PermanentlyRejected,
-                    reviewedAt: expired,
-                },
-            },
-            {
                 name: 'approved, but the member has been renamed since',
                 ...requiredAdult(),
                 record: {

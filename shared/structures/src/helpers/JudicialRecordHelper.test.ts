@@ -243,28 +243,6 @@ describe('JudicialRecordHelper.getForMember', () => {
         );
     });
 
-    test('an expired rejection is not described as an expired approval', () => {
-        const judicialRecord = JudicialRecordHelper.getForMember({
-            firstName,
-            birthDay,
-            responsibilities: [createResponsibility()],
-            record: {
-                reviewDecision: JudicialRecordReviewDecision.PermanentlyRejected,
-                deliveredAt: new Date(2025, 11, 20),
-                identityMatches: true,
-                hasDocument: false,
-                reviewedAt: new Date(2026, 5, 14 - 365 * JUDICIAL_RECORD_VALIDITY_YEARS),
-            },
-            atDate,
-        });
-
-        expect(judicialRecord.status).toBe(JudicialRecordStatus.Required);
-        expect(judicialRecord.description).toBe(
-            'Opnieuw verplicht sinds {date}, toen de vorige beoordeling verliep.',
-        );
-        expect(judicialRecord.description).not.toContain('goedkeuring');
-    });
-
     test('a changed name explains the renewal without blaming the member', () => {
         const judicialRecord = JudicialRecordHelper.getForMember({
             firstName,
@@ -454,16 +432,7 @@ describe('JudicialRecordHelper.getForMember names the date that fits the status'
 
             expect(judicialRecord.status).toBe(JudicialRecordStatus.TemporarilyRejected);
             expect(judicialRecord.description).toBe(
-                `Afgekeurd op ${format(reviewedAt)}. Nora moet een nieuw uittreksel uploaden.`,
-            );
-        });
-
-        test('a rejection for good names the day it stops standing', () => {
-            const judicialRecord = getForRecord(JudicialRecordReviewDecision.PermanentlyRejected);
-
-            expect(judicialRecord.status).toBe(JudicialRecordStatus.PermanentlyRejected);
-            expect(judicialRecord.description).toBe(
-                `Afgekeurd op ${format(reviewedAt)}. Deze beslissing geldt tot ${format(expiryDate)}.`,
+                `Foutief document, beoordeeld op ${format(reviewedAt)}. Nora moet een nieuw uittreksel uploaden.`,
             );
         });
 
@@ -709,10 +678,6 @@ describe('JudicialRecordHelper.getStoredStatus', () => {
             JudicialRecordReviewDecision.TemporarilyRejected,
             JudicialRecordStatus.TemporarilyRejected,
         ],
-        [
-            JudicialRecordReviewDecision.PermanentlyRejected,
-            JudicialRecordStatus.PermanentlyRejected,
-        ],
     ];
 
     test.each(mapping)('%s gives the member %s', (reviewDecision, expected) => {
@@ -784,7 +749,7 @@ describe('JudicialRecordHelper.getStoredStatus', () => {
         );
 
         expect(permitted).toHaveLength(2);
-        expect(Object.values(JudicialRecordStatus)).toHaveLength(6);
+        expect(Object.values(JudicialRecordStatus)).toHaveLength(5);
     });
 });
 

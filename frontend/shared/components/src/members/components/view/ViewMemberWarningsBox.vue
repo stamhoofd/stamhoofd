@@ -84,9 +84,7 @@ const judicialRecordStatusWarning = computed(() => {
         case JudicialRecordStatus.Required:
             return $t('%aB2');
         case JudicialRecordStatus.TemporarilyRejected:
-            return $t('%aDM');
-        case JudicialRecordStatus.PermanentlyRejected:
-            return $t('%aEf');
+            return $t('Nieuw uittreksel uit het strafregister nodig');
         default:
             return null;
     }

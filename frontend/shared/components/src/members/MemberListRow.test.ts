@@ -161,7 +161,7 @@ test('wraps the full judicial record status in both lists on a narrow screen', (
     for (const row of rows) {
         const detail = row.getComponent(STSecondaryText);
         detail.element.parentElement!.style.width = '200px';
-        expect(detail.text()).toBe('Uittreksel uit het strafregister: Ontbreekt');
+        expect(detail.text()).toBe('Uittreksel uit het strafregister: Ontbrekend');
         const text = detail.element.lastElementChild!;
         expect(text.clientWidth).toBeGreaterThan(0);
         expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
