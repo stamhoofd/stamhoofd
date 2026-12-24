@@ -221,6 +221,7 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
             compare: (a, b) => order.compare(a.id, b.id),
             group: {
                 sortKey: order.sortKey,
+                getDirectionLabels: () => ({ ASC: $t('Zoals ingesteld'), DESC: $t('Omgekeerd') }),
                 getName: price => (group.settings.prices.find(p => p.id === price.id) ?? price).name.toString() || $t('Onbekend'),
                 getFilter: price => ({ groupPrice: { id: price.id } }),
             },
