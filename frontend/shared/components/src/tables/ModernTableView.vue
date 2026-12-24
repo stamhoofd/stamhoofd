@@ -746,6 +746,11 @@ defineExpose({
         > h1 + p {
             padding-bottom: 15px;
         }
+
+        // A long title gets shorter, the number of results stays on one line
+        > h1 > .title-suffix {
+            flex-shrink: 0;
+        }
     }
 }
 </style>
