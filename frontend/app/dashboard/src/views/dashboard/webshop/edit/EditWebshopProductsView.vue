@@ -65,7 +65,6 @@
                     <span v-else>{{ $t('%Rh') }}</span>
                 </button>
             </p>
-
         </SaveView>
 
         <template v-if="showPreview" #preview>

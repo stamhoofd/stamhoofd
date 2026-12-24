@@ -88,7 +88,7 @@ describe('Endpoint.ConnectMailchimp', () => {
         expect(reconnected.body).toMatchObject({ audienceId: null, audienceName: null });
     });
 
-    test('requires full access and the feature flag', async () => {
+    test('requires full access', async () => {
         const { organization, host } = await initMailchimpOrganization();
         const { adminToken: writeToken } = await initAdmin({
             organization,

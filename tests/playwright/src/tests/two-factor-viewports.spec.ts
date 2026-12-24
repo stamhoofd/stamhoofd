@@ -115,7 +115,6 @@ for (const viewport of viewports) {
             TestUtils.setPermanentEnvironment('userMode', 'platform');
             TestUtils.setPermanentEnvironment('singleOrganization', undefined);
 
-
             organization = await new OrganizationFactory({}).create();
             admin = await new UserFactory({
                 organization,

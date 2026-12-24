@@ -119,7 +119,6 @@
                     {{ $t('%ZZt') }}
                 </p>
             </STListItem>
-
         </STList>
 
         <STList>

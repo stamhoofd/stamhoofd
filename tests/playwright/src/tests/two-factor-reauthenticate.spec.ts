@@ -104,7 +104,6 @@ for (const viewport of viewports) {
         test.beforeAll(async () => {
             TestUtils.setPermanentEnvironment('userMode', 'platform');
             TestUtils.setPermanentEnvironment('singleOrganization', undefined);
-
         });
 
         test.afterAll(async () => {

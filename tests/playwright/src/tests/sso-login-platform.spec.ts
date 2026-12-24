@@ -216,7 +216,6 @@ test.describe('SSO login', () => {
          * provider instead.
          */
         test('an SSO-only account confirms its identity at the provider', async ({ page, pages }) => {
-
             const user = await new UserFactory({
                 email: ssoUserEmail,
                 password: null,

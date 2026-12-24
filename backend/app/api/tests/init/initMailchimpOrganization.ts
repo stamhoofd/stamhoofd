@@ -31,7 +31,7 @@ export async function mailchimpRequest<T>(
 }
 
 /**
- * Organization with the members and webshops packages, the mailchimp feature flag and a full access admin
+ * Organization with the members and webshops packages and a full access admin
  */
 export async function initMailchimpOrganization({ members = true } = {}) {
     MailchimpClient.retryDelay = 1;
