@@ -874,6 +874,13 @@ export class StripeAccount extends AutoEncoder {
      * The summary is one short sentence, for places that link to the payment accounts.
      */
     get warning(): StripeAccountWarning | undefined {
+        return this.getWarning();
+    }
+
+    /**
+     * @param paymentMethods The payment methods that are used, such as those of a webshop. Ignores the state of others.
+     */
+    getWarning(paymentMethods?: PaymentMethod[]): StripeAccountWarning | undefined {
         const { requirements, future_requirements } = this.meta;
 
         const blocked = this.getBlockedText();
@@ -959,18 +966,20 @@ export class StripeAccount extends AutoEncoder {
                   };
         }
 
-        const unavailable = this.unavailablePaymentMethods;
+        const unavailable = this.unavailablePaymentMethods.filter(
+            ({ method }) => !paymentMethods || paymentMethods.includes(method),
+        );
         const refused = unavailable.filter(({ type }) => type === 'error');
-        const joinMethods = (statuses: typeof unavailable) =>
+        const joinMethods = (methods: PaymentMethod[]) =>
             Formatter.joinLast(
-                statuses.map(({ method }) => PaymentMethodHelper.getName(method)),
+                methods.map((method) => PaymentMethodHelper.getName(method)),
                 ', ',
                 ' ' + $t('%M1') + ' ',
             );
         // Stripe can also refuse a method because of the data that is missing
         if (this.meta.charges_enabled && refused.length && !this.hasUrgentIssues) {
             const text = $t('Stripe heeft {methods} niet geactiveerd.', {
-                methods: joinMethods(refused),
+                methods: joinMethods(refused.map(({ method }) => method)),
             });
             return {
                 text,
@@ -978,6 +987,18 @@ export class StripeAccount extends AutoEncoder {
                 type: missingType,
                 onlyPaymentMethods: !this.canCompleteData,
             };
+        }
+
+        const turnedOff = (paymentMethods ?? []).filter(
+            (method) =>
+                StripePaymentMethodHelper.capabilities.has(method) &&
+                !this.requestedPaymentMethods.includes(method),
+        );
+        if (this.meta.charges_enabled && turnedOff.length && !this.hasUrgentIssues) {
+            const text = $t('Betalen met {methods} staat uit voor je Stripe-account.', {
+                methods: joinMethods(turnedOff),
+            });
+            return { text, summary: text, type: missingType };
         }
 
         // Data that is needed now can't wait until this deadline
@@ -988,7 +1009,7 @@ export class StripeAccount extends AutoEncoder {
         // Activating a method can wait for the data that is missing
         if (this.meta.charges_enabled && unavailable.length && !this.hasUrgentIssues) {
             const summary = $t('Stripe is {methods} nog aan het activeren.', {
-                methods: joinMethods(unavailable),
+                methods: joinMethods(unavailable.map(({ method }) => method)),
             });
             return {
                 text: `${summary} ${$t('Je hoeft niets te doen.')}`,
@@ -1012,7 +1033,7 @@ export class StripeAccount extends AutoEncoder {
             // The other methods are listed with the reason
             const withoutReason = refused.filter(({ reason }) => !reason);
             if (this.meta.charges_enabled && withoutReason.length) {
-                const methods = joinMethods(withoutReason);
+                const methods = joinMethods(withoutReason.map(({ method }) => method));
                 text += ` ${$t('Stripe heeft {methods} nog niet geactiveerd.', { methods })}`;
             }
             return {

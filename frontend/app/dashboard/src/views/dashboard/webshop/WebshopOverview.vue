@@ -55,7 +55,7 @@
             </template>
 
             <BillingWarningBox filter-types="webshops" class="data-table-prefix" />
-            <MollieNoticeBox v-if="!$isPlatform" />
+            <PaymentAccountWarningBox v-if="hasReadPermissions" :config="webshopManager.preview.meta.paymentConfiguration" :private-config="webshopManager.preview.privateMeta.paymentConfiguration" @open="$navigate(Routes.PaymentAccounts)" />
 
             <STList class="illustration-list">
                 <STListItem v-if="hasReadPermissions" :selectable="true" class="left-center" data-testid="open-orders-button" @click="$navigate(Routes.Orders)">
@@ -488,7 +488,7 @@ import { EmailTemplate, EmailTemplateType, PaymentMethod, PrivateWebshop, Websho
 import { Country } from '@stamhoofd/types/Country';
 import type { Ref } from 'vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import MollieNoticeBox from '@stamhoofd/components/mollie/MollieNoticeBox.vue';
+import PaymentAccountWarningBox from '@stamhoofd/components/payments/PaymentAccountWarningBox.vue';
 import BillingWarningBox from '../settings/packages/BillingWarningBox.vue';
 
 import { usePlatform } from '@stamhoofd/components/hooks/usePlatform';
@@ -529,6 +529,7 @@ enum Routes {
     EditEmails = 'e-mails',
     Packages = 'functionaliteiten',
     Duplicate = 'dupliceren',
+    PaymentAccounts = 'betaal-accounts',
 }
 
 // Make sure we have an up to date webshop before opening an edit view
@@ -767,6 +768,15 @@ const webshopQrCodeUrl = computed(() => {
     const link = `https://${webshopUrl.value}`;
     return `https://qrcode.stamhoofd.be?link=${encodeURIComponent(link)}`;
 });
+
+// Only full administrators can open the payment accounts
+if (auth.hasFullAccess()) {
+    defineRoute({
+        url: Routes.PaymentAccounts,
+        present: 'popup',
+        component: async () => (await import('../settings/PaymentSettingsView.vue')).default,
+    });
+}
 
 const hasFullPermissions = computed(() => auth.canAccessWebshop(props.preview, PermissionLevel.Full));
 const hasReadPermissions = computed(() => auth.canAccessWebshop(props.preview, PermissionLevel.Read, false));

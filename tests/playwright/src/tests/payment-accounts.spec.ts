@@ -1223,10 +1223,11 @@ test.describe('Payment accounts', () => {
         await login(page, Permissions.create({ level: PermissionLevel.Full }));
         await openWebshopPaymentMethods(page, webshop.meta.name);
 
-        const dropdown = page.locator('select').filter({ hasText: 'xxxx' });
-        await expect(dropdown).toHaveValue(/.+/);
-        const noneLabel = (await dropdown.locator('option').first().textContent())!.trim();
-        await dropdown.selectOption({ label: noneLabel });
+        const dropdown = page.getByRole('button', { name: /^Betaalaccount: / });
+        await expect(dropdown).not.toHaveText('Geen');
+        await dropdown.click();
+        await page.getByRole('dialog', { name: 'Betaalaccount' }).getByRole('option', { name: 'Geen' }).click();
+        await expect(dropdown).toHaveText('Geen');
 
         const refresh = page.waitForResponse('**/stripe/accounts');
         await page.evaluate(() => {
@@ -1234,7 +1235,7 @@ test.describe('Payment accounts', () => {
             window.dispatchEvent(new Event('focus'));
         });
         await refresh;
-        await expect(dropdown.locator('option:checked')).toHaveText(noneLabel);
+        await expect(dropdown).toHaveText('Geen');
     });
 
     test('The payment methods of a webshop stay when the Stripe accounts can not be loaded', async ({ page }) => {

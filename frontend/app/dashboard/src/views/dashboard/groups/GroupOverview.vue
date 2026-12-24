@@ -29,7 +29,7 @@
                 </h1>
 
                 <BillingWarningBox filter-types="members" class="data-table-prefix" />
-                <MollieNoticeBox v-if="!$isPlatform" />
+                <PaymentAccountWarningBox v-if="organization && group.type !== GroupType.WaitingList" :config="organization.meta.registrationPaymentConfiguration" :private-config="organization.privateMeta?.registrationPaymentConfiguration ?? null" @open="navigate(Routes.PaymentAccounts)" />
 
                 <p v-if="canCreateEvent" class="info-box">
                     {{ $t('%1NE') }}
@@ -233,7 +233,7 @@ import { countAll } from '@stamhoofd/components/tables/classes/ObjectFetcher';
 import { Formatter } from '@stamhoofd/utility';
 import { computed, ref } from 'vue';
 import { useGroupActions } from '../../members/useGroupActions';
-import MollieNoticeBox from '@stamhoofd/components/mollie/MollieNoticeBox.vue';
+import PaymentAccountWarningBox from '@stamhoofd/components/payments/PaymentAccountWarningBox.vue';
 import BillingWarningBox from '../settings/packages/BillingWarningBox.vue';
 
 const props = defineProps<{
@@ -302,6 +302,7 @@ enum Routes {
     WaitingList = 'WaitingList',
     Responsibility = 'Responsibility',
     Invitations = 'Invitations',
+    PaymentAccounts = 'betaal-accounts',
 }
 
 defineRoutes([{
@@ -348,6 +349,15 @@ defineRoutes([{
     },
 },
 ]);
+
+// Only full administrators can open the payment accounts
+if (auth.hasFullAccess()) {
+    defineRoute({
+        url: Routes.PaymentAccounts,
+        present: 'popup',
+        component: async () => (await import('../settings/PaymentSettingsView.vue')).default,
+    });
+}
 
 defineRoute({
     url: '/r/@slug',

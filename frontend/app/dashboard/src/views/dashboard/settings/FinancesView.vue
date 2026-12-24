@@ -8,7 +8,8 @@
                     {{ $t('%tx') }}
                 </h1>
                 <BillingWarningBox v-if="canManageFinances" />
-                <MollieNoticeBox v-if="!$isPlatform" />
+                <StripeWarningBox @open="$navigate(Routes.PaymentAccounts)" />
+                <MollieAccountWarningBox @open="$navigate(Routes.PaymentAccounts)" />
 
                 <p class="style-description-block">
                     <I18nComponent :t="$t('%ZlL')">
@@ -279,7 +280,8 @@ import STCountBadge from '@stamhoofd/ui/typography/STCountBadge.vue';
 import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import { useSalesDisabled } from '@stamhoofd/components/hooks/useSalesDisabled.ts';
-import MollieNoticeBox from '@stamhoofd/components/mollie/MollieNoticeBox.vue';
+import MollieAccountWarningBox from '@stamhoofd/components/mollie/MollieAccountWarningBox.vue';
+import StripeWarningBox from '@stamhoofd/components/stripe/StripeWarningBox.vue';
 
 import { openTransfersDefaultFilter, transferMethods } from '../payments/openTransfersFilters';
 import { useFinancesCounts } from './hooks/useFinancesCounts';
@@ -298,6 +300,7 @@ enum Routes {
     PlatformMemberships = 'PlatformMemberships',
     SettlementsExport = 'SettlementsExport',
     SettlementsSync = 'SettlementsSync',
+    PaymentAccounts = 'betaal-accounts',
 }
 
 const isPlatform = STAMHOOFD.userMode === 'platform';
@@ -474,6 +477,15 @@ const platform = usePlatform();
 const outstandingBalance = ref(null) as Ref<DetailedPayableBalanceCollection | null>;
 // Read from the context, because a refresh of the user or organization creates a new auth object
 const canManageFinances = computed(() => context.value.auth.hasAccessRight(AccessRight.OrganizationFinanceDirector));
+
+// Only full administrators can open the payment accounts
+if (auth.hasFullAccess()) {
+    defineRoute({
+        url: Routes.PaymentAccounts,
+        present: 'popup',
+        component: async () => (await import('./PaymentSettingsView.vue')).default,
+    });
+}
 
 // Platform tooling: only for full platform admins on the membership organization itself
 const isMembershipOrganizationAdmin = computed(() => {

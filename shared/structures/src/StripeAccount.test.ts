@@ -969,6 +969,17 @@ describe('Stripe account problems', () => {
         expect(account.status?.type).toBe(statusType);
     });
 
+    test('only warns about a method that is turned off where that method is used', () => {
+        const account = createProblemAccount({});
+        account.meta.capabilities.delete('ideal_payments');
+        expect(account.warning).toBeUndefined();
+        expect(account.getWarning([PaymentMethod.Bancontact])).toBeUndefined();
+        expect(account.getWarning([PaymentMethod.Bancontact, PaymentMethod.iDEAL])).toMatchObject({
+            text: 'Betalen met {methods} staat uit voor je Stripe-account.',
+            type: 'warning',
+        });
+    });
+
     describe('message for a payment method that is not active', () => {
         const refused = StripeCapabilityProblem.create({ disabled_reason: 'rejected.other' });
 
