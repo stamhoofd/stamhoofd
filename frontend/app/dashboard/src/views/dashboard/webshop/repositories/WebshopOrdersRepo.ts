@@ -24,10 +24,6 @@ import type { WebshopTicketsRepo } from './WebshopTicketsRepo';
 const orderFilterCompilers = new Map(privateOrderWithTicketsFilterCompilers);
 orderFilterCompilers.set('id', compileOrderIdFilter);
 
-export function compileOrderFilter(filter: StamhoofdFilter) {
-    return compileToInMemoryFilter(filter, orderFilterCompilers);
-}
-
 // Keep only the nested values used by privateOrderFilterCompilers. An IndexedDB
 // key cursor cannot project fields from arrays or preserve their $elemMatch grouping.
 function orderFilterDetails(order: PrivateOrder) {
@@ -2803,7 +2799,7 @@ export class OrdersStore {
 
             try {
                 if (filter) {
-                    compiledFilter = compileOrderFilter(filter);
+                    compiledFilter = compileToInMemoryFilter(filter, orderFilterCompilers);
                 }
             } catch (e: any) {
                 console.error('Compile filter failed', e);

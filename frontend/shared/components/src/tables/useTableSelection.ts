@@ -488,7 +488,7 @@ export function useTableSelection<Value extends TableListable>(
         }
 
         if (row.value) {
-            openingMenu?.abort();
+            cancelOpeningMenu();
             await openRow(row.value);
         }
     }
@@ -505,12 +505,13 @@ export function useTableSelection<Value extends TableListable>(
     }
 
     let openingMenu: AbortController | undefined;
-    onScopeDispose(() => openingMenu?.abort());
+    const cancelOpeningMenu = () => openingMenu?.abort();
+    onScopeDispose(cancelOpeningMenu);
     watch([
         focused, showSelection, markedRows.map, markedRowsAreSelected,
         () => props.tableObjectFetcher.filter,
         () => props.tableObjectFetcher.searchQuery,
-    ], () => openingMenu?.abort(), { flush: 'sync' });
+    ], cancelOpeningMenu, { flush: 'sync' });
 
     type MenuSelection = { selection: TableActionSelection<Value>; singleSelection?: TableActionSelection<Value> };
 
@@ -519,7 +520,7 @@ export function useTableSelection<Value extends TableListable>(
      * Returns directly when no rows have to be read, so the menu opens at once. The promise resolves to undefined when the user changed the selection or opened something else in the meantime.
      */
     function buildMenuSelection(): MenuSelection | Promise<MenuSelection | undefined> {
-        openingMenu?.abort();
+        cancelOpeningMenu();
         const { totalFilteredCount, objectFetcher, errorState } = props.tableObjectFetcher;
         if (pendingCheck.value && !errorState) {
             return readMenuSelection();
@@ -628,7 +629,7 @@ export function useTableSelection<Value extends TableListable>(
 
         const filteredActions = props.actions.filter(a => a.needsSelection);
         const useSelection = row.cachedSelectionValue && showSelection.value;
-        openingMenu?.abort();
+        cancelOpeningMenu();
         const result = useSelection ? buildMenuSelection() : { selection: buildSelectionObject([row.value], true) };
         const menuSelection = result instanceof Promise ? await result : result;
         if (!menuSelection) {
@@ -854,7 +855,7 @@ export function useTableSelection<Value extends TableListable>(
 
     return {
         showSelection, selectsOnClick, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected,
-        buildSelectionObject, buildMenuSelection, getExpectedSelectionLength,
+        buildSelectionObject, buildMenuSelection, cancelOpeningMenu, getExpectedSelectionLength,
         visibleRows, getSelectionValue, isRowFocused, resetRange, toggleRow, onClickRow, onRightClickRow,
     };
 }

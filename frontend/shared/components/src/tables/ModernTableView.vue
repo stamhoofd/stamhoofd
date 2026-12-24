@@ -328,7 +328,7 @@ const selection = useTableSelection(props, wrapColumns, hasClickListener, openRo
     const group = list.value ? preferences?.grouping.value?.column.group : null;
     return !!group && !!preferences?.collapsedKeys.value.includes(group.getKey(row));
 });
-const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildMenuSelection, getExpectedSelectionLength } = selection;
+const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildMenuSelection, cancelOpeningMenu, getExpectedSelectionLength } = selection;
 const columnsBody = ref<{ saveColumnConfiguration: () => void; remeasurePosition: () => void } | null>(null);
 
 const sortBy = ref(props.defaultSortColumn ?? columns.value.find(c => c.allowSorting)) as Ref<Column<Value, any>>;
@@ -638,6 +638,7 @@ async function handleAction(action: TableAction<Value>, event: MouseEvent) {
     }
 
     const el = event.currentTarget as HTMLElement;
+    cancelOpeningMenu();
     const result = action.needsSelection || action.hasChildActions ? buildMenuSelection() : { selection: selection.buildSelectionObject() };
     const menuSelection = result instanceof Promise ? await result : result;
     if (!menuSelection) {

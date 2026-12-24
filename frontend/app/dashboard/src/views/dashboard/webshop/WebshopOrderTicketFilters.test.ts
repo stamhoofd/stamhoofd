@@ -13,7 +13,7 @@ import type { SelectableWorkbook } from '@stamhoofd/frontend-excel-export/Select
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
 import type { PrivateOrderWithTickets } from '@stamhoofd/structures';
-import { Address, CartItem, CountFilteredRequest, DiscountCode, LimitedFilteredRequest, mergeFilters, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, PrivateWebshop, Product, ProductPrice, ProductType, SortItemDirection, TicketPrivate, UserWithMembers, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
+import { Address, compileToInMemoryFilter, CountFilteredRequest, DiscountCode, LimitedFilteredRequest, mergeFilters, OrderStatus, Organization, OrganizationPrivateMetaData, PaymentMethod, Platform, PrivateOrder, privateOrderWithTicketsFilterCompilers, PrivateWebshop, SortItemDirection, TicketPrivate, UserWithMembers, Version, WebshopTakeoutMethod, WebshopTicketType, WebshopTimeSlot } from '@stamhoofd/structures';
 import { MailchimpSettings } from '@stamhoofd/structures/mailchimp/MailchimpSettings.js';
 import type { MockInstance } from 'vitest';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
@@ -28,7 +28,7 @@ import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
 import { useOrdersObjectFetcher } from './orders/useOrdersObjectFetcher';
 import { createPrivateOrderIndexBox, OrderIndexedDBIndex, orderIndexesInMemoryFilterCompilers } from './ordersIndexedDBSorters';
-import { compileOrderFilter, OrdersStore } from './repositories/WebshopOrdersRepo';
+import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { createScannerContext, useTicketOrders, useTicketTable, pause } from './webshopOrderTestHelpers';
@@ -287,7 +287,39 @@ it.each(['send', 'sync'])('includes collapsed orders but never an excluded order
     const menu = (await selection.buildMenuSelection())!;
     const filter = await recipientFilter(manager, menu.selection, action);
     const onServer = [order(1), order(2, OrderStatus.Prepared), order(3)];
-    expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1', '3']);
+    expect(onServer.filter(compileToInMemoryFilter(filter, privateOrderWithTicketsFilterCompilers)).map(item => item.id)).toEqual(['1', '3']);
+});
+
+it.each(['send', 'sync'].flatMap(action => [false, true].map(columns => ({ action, columns }))))('keeps the ticket filter and the excluded order in the $action filter (columns: $columns)', async ({ action, columns }) => {
+    const { manager, table, grouping, selection } = await useTicketTable(true, OrderStatus.Prepared);
+    table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    table.setSort([{ key: 'number', order: SortItemDirection.ASC }], columns ? null : grouping);
+    if (!columns) {
+        table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
+    }
+    table.delayFetchUntil = null;
+    table.setVisible(0, 9);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(columns ? ['1', '2'] : ['2']);
+    await expect.poll(() => table.totalFilteredCount).toBe(2);
+    selection.isAllSelected.value = true;
+    const excluded = new VisibleRow<PrivateOrderWithTickets>();
+    excluded.currentIndex = table.objects.length - 1;
+    excluded.value = table.objects[excluded.currentIndex];
+    selection.toggleRow(excluded, false);
+    const menu = (await selection.buildMenuSelection())!;
+    expect(await recipientFilter(manager, menu.selection, action)).toEqual(mergeFilters([table.filter, { $not: { id: { $in: ['2'] } } }]));
+});
+
+it('notices a partly rejected scan batch while a page is being read', async () => {
+    const { manager, ticket, other } = await useTicketOrders();
+    const patches = [ticket, other].map(item => TicketPrivate.patch({ id: item.id, secret: item.secret, scannedAt: new Date() }));
+    await manager.tickets.putPatches(patches);
+    const page = await manager.getAllOrdersWithPatchedTickets();
+    const db = await manager.database.get();
+    const changedOrders = manager.tickets.captureLocalVersion(db);
+    expect(changedOrders(page)).toEqual([]);
+    await new WebshopTicketsStore({ database: manager.database }).confirmPartialBatch({ db, patches }, 0, new Set([ticket.id]));
+    expect(changedOrders(page).map(item => item.id).sort()).toEqual(['1', '2']);
 });
 
 it('never acts on an excluded order that leaves the filter, collapses, changes view and comes back', async () => {
@@ -354,7 +386,7 @@ it.each(['send', 'sync'])('collects unfiltered %s recipients without decoding co
     const menu = (await selection.buildMenuSelection())!;
     const filter = await recipientFilter(manager, menu.selection, action);
     const onServer = [order(1), order(2, OrderStatus.Prepared), order(3)];
-    expect(onServer.filter(compileOrderFilter(filter!)).map(item => item.id)).toEqual(['1', '2', '3']);
+    expect(onServer.filter(compileToInMemoryFilter(filter, privateOrderWithTicketsFilterCompilers)).map(item => item.id)).toEqual(['1', '2', '3']);
     expect(decode.mock.results.map(result => (result.value as PrivateOrder).id)).not.toContain('1');
 });
 

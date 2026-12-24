@@ -1125,12 +1125,16 @@ test('keeps the highlight of a second right-click while the first menu is still 
 });
 
 test('runs an action without a selection while the hidden orders are read', async () => {
-    const { finish, exportOrders, handler } = await useSearchWithCollapsedSelection('Order', true);
+    const { finish, exportOrders, handler, more, present } = await useSearchWithCollapsedSelection('Order', true);
     exportOrders.needsSelection = false;
+    more.click();
     document.querySelector<HTMLButtonElement>('nav button.download')!.click();
     await flushPromises();
     await expect.poll(() => handler.mock.calls.length).toBe(1);
     finish();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    // The button replaced the menu that was still opening.
+    expect(present).not.toHaveBeenCalled();
 });
 
 test.each(['total', 'exclusions'])('waits for both counts before exporting a collapsed order (%s first)', async (first) => {

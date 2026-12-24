@@ -444,7 +444,10 @@ test('does not navigate to the first row when opening an unloaded selection from
     await direction.selectOptions('ASC');
     await display.close();
     await expect.poll(() => first()?.textContent ?? '').toMatch(/#1\b/);
+    present.mockClear();
     await page.getByTestId('more-button').click();
+    // The menu first checks whether the order that is not loaded still matches.
+    await expect.poll(() => present.mock.lastCall).toBeDefined();
     const { actions, selection, singleSelection } = present.mock.calls.at(-1)![0].components[0].properties;
     const open = actions.find((action: TableAction<PrivateOrderWithTickets>) => action.icon === 'eye');
     await open.handle(singleSelection ?? selection);
