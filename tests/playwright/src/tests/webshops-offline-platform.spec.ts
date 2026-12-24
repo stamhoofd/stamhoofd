@@ -298,12 +298,15 @@ test.describe('Webshops offline', () => {
 
         await test.step('download the existing tickets', async () => {
             const order = await new OrderFactory({ webshop: testWebshop }).create();
-            await new TicketFactory({ order }).create();
+            await new TicketFactory({ order, updatedAt: new Date(Date.now() - 60_000) }).create();
 
             await openTicketScannerSetup();
             await clickEvenIfCoveredByToast(page, page.getByTestId('start-scan-tickets-button'));
             await expect(scannerView).toContainText($t('%Vt'));
         });
+
+        // Opening the scanner starts another sync. Leave the page, so that sync can't download part of the new tickets.
+        await page.goto('about:blank');
 
         // More than one page of new tickets
         const order = await new OrderFactory({ webshop: testWebshop }).create();
