@@ -577,7 +577,7 @@ describe('concurrentlyTargets', () => {
             target.includes('nodemon'),
         );
 
-        expect(watcher).toContain("--exec 'node packages/node/dev-tools/dist/shared-build.js ");
+        expect(watcher).toContain("--exec 'exec node packages/node/dev-tools/dist/shared-build.js ");
         expect(watcher).not.toContain('--verbose');
     });
 
