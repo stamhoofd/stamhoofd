@@ -25,7 +25,7 @@ import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { createScannerContext } from './webshopOrderTestHelpers';
-import { waitForRows } from './webshopTableTestHelpers';
+import { putInBatches, waitForRows } from './webshopTableTestHelpers';
 
 const created = { status: { $eq: OrderStatus.Created } };
 
@@ -228,7 +228,7 @@ it.each(['legacy', 'partial', 'current'])('applies the status filter before reco
     const hidden = Array.from({ length: cache === 'legacy' ? 10_000 : 3 }, (_, i) => order(i + 1, OrderStatus.Created));
     const completed = order(hidden.length + 1, OrderStatus.Completed);
     completed.data.discountCodes = [DiscountCode.create({ code: 'winter' })];
-    await store.putAll([...hidden, completed]);
+    await putInBatches(store, [...hidden, completed]);
     if (cache !== 'current') {
         const db = await manager.database.get();
         const key = WebshopSettingsKeys.OrderFilterDetails;
@@ -265,7 +265,7 @@ it.each([
     for (const number of sizes) {
         rows[number - 1].data.discountCodes = [DiscountCode.create({ code: 'winter' })];
     }
-    await store.putAll(rows);
+    await putInBatches(store, rows);
     const key = WebshopSettingsKeys.OrderFilterDetails;
     const all = vi.spyOn(IDBObjectStore.prototype, 'getAll');
     const get = vi.spyOn(IDBObjectStore.prototype, 'get');
@@ -772,7 +772,7 @@ it('recounts partial scans in a collapsed group after undoing a scan', async () 
 it.each([false, true])('counts unscanned tickets without decoding 10,000 collapsed orders (ticket count: %s)', { timeout: 60_000 }, async (byCount) => {
     const { table, store, manager, order, decodedIds } = useCollapsedOrdersTest();
     const hidden = Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created));
-    await store.putAll([...hidden, order(10_001, OrderStatus.Prepared)]);
+    await putInBatches(store, [...hidden, order(10_001, OrderStatus.Prepared)]);
     const tickets = new WebshopTicketsStore({ database: manager.database });
     const scanned = TicketPrivate.create({ orderId: '1', secret: '1', index: 1, total: 1, scannedAt: new Date() });
     const pending = TicketPrivate.create({ orderId: '2', secret: '2', index: 1, total: 1 });
@@ -798,7 +798,7 @@ it('counts unpaid hidden orders using the stored balances and status', { timeout
     hidden[0].data.administrationFee = 500;
     const canceled = order(10_001, OrderStatus.Canceled);
     canceled.data.administrationFee = 500;
-    await store.putAll([...hidden, canceled]);
+    await putInBatches(store, [...hidden, canceled]);
     const unpaid = { amountToPay: { $gt: 0 } };
     table.baseFilter = { status: { $not: { $in: [OrderStatus.Canceled, OrderStatus.Deleted] } }, ...unpaid };
     table.setCollapsedFilter({ $not: created });
@@ -814,7 +814,7 @@ it('counts unpaid hidden orders using the stored balances and status', { timeout
 
 it.each([false, true])('reads only the single ticket match when opening the menu for 10,000 collapsed orders (mixed: %s)', { timeout: 60_000 }, async (mixed) => {
     const { table, store, manager, order, decodedIds } = useCollapsedOrdersTest();
-    await store.putAll(Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created)));
+    await putInBatches(store, Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created)));
     await new WebshopTicketsStore({ database: manager.database }).putAll([
         TicketPrivate.create({ orderId: '10000', secret: 'last', index: 1, total: 1, scannedAt: new Date() }),
     ]);
@@ -870,8 +870,8 @@ it('combines ticket and indexed alternatives once per order under nested filters
 it.each(['status', 'tickets'])('opens the menu for 10,000 collapsed orders with one read of their IDs (%s filter)', { timeout: 60_000 }, async (filtered) => {
     const { store, manager, objectFetcher, order, decodedIds, ...setup } = useCollapsedOrdersTest();
     const table = reactive(setup.table) as unknown as typeof setup.table;
-    await store.putAll(Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created)));
-    await new WebshopTicketsStore({ database: manager.database }).putAll(Array.from({ length: 10_000 }, (_, i) => TicketPrivate.create({
+    await putInBatches(store, Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created)));
+    await putInBatches(new WebshopTicketsStore({ database: manager.database }), Array.from({ length: 10_000 }, (_, i) => TicketPrivate.create({
         orderId: String(i + 1), secret: String(i + 1), index: 1, total: 1,
     })));
     if (filtered === 'tickets') {
@@ -924,7 +924,7 @@ it.each(['status', 'tickets'])('opens the menu for 10,000 collapsed orders with 
 it('skips 10,000 collapsed orders while retaining totals and selecting hidden orders', { timeout: 30_000 }, async () => {
     const { table, store, order, decodedIds } = useCollapsedOrdersTest();
     const hidden = Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created));
-    await store.putAll([...hidden, order(10_001, OrderStatus.Prepared), order(10_002, OrderStatus.Prepared)]);
+    await putInBatches(store, [...hidden, order(10_001, OrderStatus.Prepared), order(10_002, OrderStatus.Prepared)]);
     table.setCollapsedFilter({ $not: created });
     table.currentEndIndex = 2;
     await table.fetchIfNeeded();
@@ -1453,7 +1453,7 @@ it('allows an empty offline page when the only search match is collapsed', async
 
 it.each([true, false])('checks hidden ticket matches offline without decoding orders (match: %s)', { timeout: 60_000 }, async (match) => {
     const { store, order, manager, table, sync, decodedIds } = useCollapsedOrdersTest();
-    await store.putAll(Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created)));
+    await putInBatches(store, Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created)));
     if (match) {
         await new WebshopTicketsStore({ database: manager.database }).putAll([
             TicketPrivate.create({ orderId: '9999', secret: 'last', index: 1, total: 1, scannedAt: new Date() }),

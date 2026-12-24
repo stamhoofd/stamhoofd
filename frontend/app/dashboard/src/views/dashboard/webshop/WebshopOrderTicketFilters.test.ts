@@ -32,7 +32,7 @@ import { OrdersStore } from './repositories/WebshopOrdersRepo';
 import { WebshopSettingsKeys } from './repositories/WebshopSettingsStore';
 import { WebshopTicketPatchesStore, WebshopTicketsStore } from './repositories/WebshopTicketsRepo';
 import { createScannerContext, useTicketOrders, useTicketTable, pause } from './webshopOrderTestHelpers';
-import { waitForRows } from './webshopTableTestHelpers';
+import { putInBatches, waitForRows } from './webshopTableTestHelpers';
 
 vi.mock('@stamhoofd/components/tables/hooks/useTableViewPreferences', { spy: true });
 
@@ -1375,7 +1375,7 @@ it('bounds exact empty group searches across 10,000 orders', { timeout: 30_000 }
         item.data.timeSlot = slot;
         item.data.checkoutMethod = method;
     }
-    await orders.putAll(extra);
+    await putInBatches(orders, extra);
     let visited = 0;
     const open = IDBIndex.prototype.openKeyCursor;
     const cursors = vi.spyOn(IDBIndex.prototype, 'openKeyCursor').mockImplementation(function (this: IDBIndex, ...args) {
@@ -4117,7 +4117,7 @@ it.each([false, true])('shares detail reads per order version between the page a
 it.each([false, true])('evaluates each ID at most once across collapsed time slot headings (filtered: %s)', { timeout: 60_000 }, async (filtered) => {
     const { table, orders, order } = await useTicketOrders();
     const slots = Array.from({ length: 20 }, (_, i) => WebshopTimeSlot.create({ date: new Date(), startTime: 480 + i * 30, endTime: 510 + i * 30 }));
-    await orders.putAll(Array.from({ length: 10_000 }, (_, i) => {
+    await putInBatches(orders, Array.from({ length: 10_000 }, (_, i) => {
         const item = order(i + 1);
         item.data.timeSlot = slots[i % slots.length];
         return item;
@@ -4167,7 +4167,7 @@ it.each([false, true])('evaluates each ID at most once across collapsed time slo
 it.each([false, true])('checks only the remaining ticket match after an exclusion count fails (swap: %s)', { timeout: 60_000 }, async (swap) => {
     const { manager, table, orders, order, other, ticket, grouping, selection, fetcher } = await useTicketTable(true, OrderStatus.Prepared);
     const size = swap ? 10 : 10_000;
-    await orders.putAll(Array.from({ length: size - 1 }, (_, i) => order(i + 3)));
+    await putInBatches(orders, Array.from({ length: size - 1 }, (_, i) => order(i + 3)));
     const last = TicketPrivate.create({ orderId: String(size + 1), secret: 'last', index: 1, total: 1, scannedAt: new Date() });
     other.scannedAt = new Date();
     const tickets = new WebshopTicketsStore({ database: manager.database });
