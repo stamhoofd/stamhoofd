@@ -241,12 +241,12 @@ describe('collapsed table groups', () => {
 
     test('refreshing after deleting the last hidden order updates totals and select all', async () => {
         const orders = [{ id: 'hidden' }];
-        const table = new TableObjectFetcher<Item>({
+        const table = reactive<object>(new TableObjectFetcher<Item>({
             objectFetcher: {
                 fetch: async () => ({ results: [] }),
                 fetchCount: async request => request.filter ? 0 : orders.length,
             },
-        });
+        })) as TableObjectFetcher<Item>;
         table.setSearchQuery('hidden');
         table.delayFetchUntil = null;
         table.setCollapsedFilter(collapsed);
