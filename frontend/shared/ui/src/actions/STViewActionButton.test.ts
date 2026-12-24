@@ -1,0 +1,72 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { render } from 'vitest-browser-vue';
+import { setTestDevice } from '../../tests/environment.ts';
+import STViewActionButton from './STViewActionButton.vue';
+import type { ViewAction } from './viewAction.ts';
+
+function renderAction(action: ViewAction, props: { placement?: 'navigation-bar' | 'toolbar'; disabled?: boolean; loading?: boolean; onClick?: () => void } = {}) {
+    const screen = render(STViewActionButton, { props: { placement: 'navigation-bar', action, ...props } });
+    return screen.container.querySelector('button')!;
+}
+
+test('saving is a checkmark with an accessible name on phones', () => {
+    setTestDevice({ platform: 'iOS', phone: true });
+    const button = renderAction({ type: 'save' });
+    expect([...button.classList]).toEqual(expect.arrayContaining(['icon', 'success', 'highlight']));
+    expect(button.getAttribute('aria-label')).toBeTruthy();
+    expect(button.textContent).toBe('');
+    expect(button.type).toBe('submit');
+});
+
+test('another action shows its text on phones', () => {
+    setTestDevice({ platform: 'android', phone: true });
+    const button = renderAction({ type: 'action', text: 'Aanrekenen' });
+    expect(button.textContent).toBe('Aanrekenen');
+    expect(button.classList).toContain('pill');
+    expect(button.classList).not.toContain('icon');
+});
+
+test('a destructive action is destructive on every platform', () => {
+    const action: ViewAction = { type: 'destructive', text: 'Verwijderen' };
+    expect(renderAction(action).classList).toContain('destructive');
+    expect(renderAction(action, { placement: 'toolbar' }).classList).toContain('destructive');
+    setTestDevice({ platform: 'iOS', phone: true });
+    expect(renderAction(action).classList).toContain('destructive');
+});
+
+test('the next step has an arrow after its text, and its own text when it has one', () => {
+    const button = renderAction({ type: 'next', text: 'Doorgaan naar betalen', count: 3 }, { placement: 'toolbar' });
+    expect([...button.children].map(child => child.className.includes('arrow-right') ? 'arrow' : child.textContent)).toEqual(['Doorgaan naar betalen', 'arrow', '3']);
+});
+
+test.each(['iOS', 'web'] as const)('ignores clicks while loading on %s', (platform) => {
+    setTestDevice({ platform, phone: platform === 'iOS' });
+    const onClick = vi.fn();
+    const button = renderAction({ type: 'save' }, { loading: true, onClick });
+    button.click();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(button.getAttribute('aria-busy')).toBe('true');
+});
+
+test('clicks once', () => {
+    setTestDevice({ platform: 'iOS', phone: true });
+    const onClick = vi.fn();
+    renderAction({ type: 'save' }, { onClick }).click();
+    expect(onClick).toHaveBeenCalledOnce();
+});
+
+// Animation frames are the clock of the delay
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+});
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+test('a delay keeps the button disabled, with an outline of the time left', async () => {
+    const button = renderAction({ type: 'destructive', text: 'Verwijderen', delay: 2000 }, { placement: 'toolbar' });
+    expect(button.disabled).toBe(true);
+    expect(document.querySelector('.progress-outline-svg')).not.toBeNull();
+    vi.advanceTimersByTime(2100);
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+});

@@ -116,6 +116,7 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 | `inputs/STCheckboxListItemDropdown.vue`      | `STCheckboxListItem` with an `STDropdown` that moves below the text on phones                                                                |
 | `actions/STFilterButton.vue`                 | the filter button next to a search field                                                                                                     |
 | `actions/STButton.vue`                       | `.button` with `primary`, `secundary`, `destructive`, `text` or `icon`; `outline` replaces `secundary overlay`; `photo` is new: over a photo |
+| `actions/STViewActionButton.vue`             | the save button of `SaveView` and `EditorView`: the view passes what the button does, and it chooses the text, icon and color                |
 | `inputs/STImageCropper.vue`                  | New: chooses the part of a photo to keep, with a fixed or free format; the view around it zooms with buttons and saves                       |
 | `feedback/STSpinner.vue`                     | `Spinner`, moved from `@stamhoofd/components`                                                                                                |
 | `feedback/STProgressRing.vue`                | `ProgressRing`, moved from `@stamhoofd/components`; in the corner of an `STThumbnail` it is `progress`                                       |
