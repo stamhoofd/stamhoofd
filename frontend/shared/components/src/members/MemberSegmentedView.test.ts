@@ -25,7 +25,7 @@ function createMember(firstName: string) {
 }
 
 function mountView(member: PlatformMember) {
-    const dismiss = vi.fn().mockResolvedValue(undefined);
+    const pop = vi.fn().mockResolvedValue(undefined);
     const empty = defineComponent(() => () => null);
 
     mount(MemberSegmentedView, {
@@ -43,7 +43,7 @@ function mountView(member: PlatformMember) {
                     details: async () => ({ default: empty }),
                     messages: async () => ({ default: empty }),
                 },
-                reactive_navigation_dismiss: dismiss,
+                reactive_navigation_pop: pop,
                 reactive_navigation_present: vi.fn().mockResolvedValue(undefined),
                 reactive_navigation_show: vi.fn().mockResolvedValue(undefined),
             },
@@ -56,22 +56,22 @@ function mountView(member: PlatformMember) {
         },
     });
 
-    return dismiss;
+    return pop;
 }
 
 test('closes when the member it shows is deleted', async () => {
     const member = createMember('Lotte');
-    const dismiss = mountView(member);
+    const pop = mountView(member);
 
     await GlobalEventBus.sendEvent('members-deleted', [createMember('Emma'), member]);
 
-    expect(dismiss).toHaveBeenCalledExactlyOnceWith({ force: true });
+    expect(pop).toHaveBeenCalledExactlyOnceWith({ force: true });
 });
 
 test('stays open when another member is deleted', async () => {
-    const dismiss = mountView(createMember('Lotte'));
+    const pop = mountView(createMember('Lotte'));
 
     await GlobalEventBus.sendEvent('members-deleted', [createMember('Emma')]);
 
-    expect(dismiss).not.toHaveBeenCalled();
+    expect(pop).not.toHaveBeenCalled();
 });
