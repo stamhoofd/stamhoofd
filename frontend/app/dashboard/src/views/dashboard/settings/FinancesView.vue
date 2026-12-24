@@ -45,7 +45,7 @@
                         </template>
                     </STListItem>
 
-                    <STListItem :selectable="true" class="left-center" @click="$navigate(Routes.Transfers)">
+                    <STListItem :selectable="true" class="left-center right-stack" data-testid="open-transfers-table" @click="$navigate(Routes.Transfers)">
                         <template #left>
                             <img src="@stamhoofd/assets/images/illustrations/check-bank.svg">
                         </template>
@@ -56,6 +56,7 @@
                             {{ $t('%97') }}
                         </p>
                         <template #right>
+                            <STCountBadge v-if="openTransfersCount" :count="openTransfersCount" variant="error" data-testid="open-transfers-count" />
                             <span class="icon arrow-right-small gray" />
                         </template>
                     </STListItem>
@@ -76,13 +77,13 @@
                     </STListItem>
                 </STList>
 
-                <template v-if="organization?.meta.packages.useMembers && canManageFinances">
+                <template v-if="canViewReceivableBalances">
                     <hr>
                     <h2>{{ $t('%1LA') }}</h2>
                     <p>{{ $t('%Zls') }}</p>
 
                     <STList class="illustration-list">
-                        <STListItem :selectable="true" class="left-center" data-testid="open-receivable-balances-table" @click="$navigate(Routes.ReceivableBalance)">
+                        <STListItem :selectable="true" class="left-center right-stack" data-testid="open-receivable-balances-table" @click="$navigate(Routes.ReceivableBalance)">
                             <template #left>
                                 <img src="@stamhoofd/assets/images/illustrations/account-balance.svg">
                             </template>
@@ -93,6 +94,7 @@
                                 {{ $t('%ZlV', {organization: organization!.name}) }}
                             </p>
                             <template #right>
+                                <STCountBadge v-if="receivableBalancesCount" :count="receivableBalancesCount" variant="error" data-testid="receivable-balances-count" />
                                 <span class="icon arrow-right-small gray" />
                             </template>
                         </STListItem>
@@ -272,12 +274,15 @@ import { usePlatform } from '@stamhoofd/components/hooks/usePlatform.ts';
 import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
-import { BalanceItem, DetailedPayableBalance, DetailedPayableBalanceCollection, PaymentMethod, PaymentStatus } from '@stamhoofd/structures';
+import { BalanceItem, DetailedPayableBalance, DetailedPayableBalanceCollection, PaymentStatus } from '@stamhoofd/structures';
+import STCountBadge from '@stamhoofd/ui/typography/STCountBadge.vue';
 import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
 import { useSalesDisabled } from '@stamhoofd/components/hooks/useSalesDisabled.ts';
 import MollieNoticeBox from '@stamhoofd/components/mollie/MollieNoticeBox.vue';
 
+import { openTransfersDefaultFilter, transferMethods } from '../payments/openTransfersFilters';
+import { useFinancesCounts } from './hooks/useFinancesCounts';
 import BillingWarningBox from './packages/BillingWarningBox.vue';
 
 enum Routes {
@@ -304,15 +309,8 @@ defineRoute({
     component: async () => (await import('../payments/PaymentsTableView.vue')).default,
     defaultProperties() {
         return {
-            methods: [PaymentMethod.Transfer],
-            defaultFilter: {
-                status: {
-                    $in: [
-                        PaymentStatus.Pending,
-                        PaymentStatus.Created,
-                    ],
-                },
-            },
+            methods: transferMethods,
+            defaultFilter: openTransfersDefaultFilter,
         };
     },
 });
@@ -497,6 +495,12 @@ const canExportSettlements = computed(() => {
 // Syncing is platform tooling: only for full platform admins on the membership organization
 const canSyncSettlements = computed(() => {
     return isMembershipOrganizationAdmin.value && getFeatureFlag('settlements');
+});
+
+const canViewReceivableBalances = computed(() => !!organization.value?.meta.packages.useMembers && canManageFinances.value);
+
+const { openTransfersCount, receivableBalancesCount } = useFinancesCounts({
+    canViewReceivableBalances: () => canViewReceivableBalances.value,
 });
 
 let balancePromise: Promise<void> | null = null;
