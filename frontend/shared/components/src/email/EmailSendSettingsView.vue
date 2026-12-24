@@ -16,6 +16,10 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
+        <STMessageBox v-if="hasNoEmailRecipients" variant="warning">
+            {{ $t('Geen enkele ontvanger heeft een e-mailadres. Niemand zal dit bericht per e-mail ontvangen.') }}
+        </STMessageBox>
+
         <STList>
             <STListItem :selectable="true" element-name="label">
                 <template #left>
@@ -64,6 +68,7 @@ import { useContext } from '#hooks/useContext.ts';
 import { usePatch } from '#hooks/usePatch.ts';
 import { CenteredMessage } from '../overlays/CenteredMessage';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import { Formatter } from '@stamhoofd/utility';
 import { ErrorBox } from '../errors/ErrorBox';
 import { markReviewMoment } from '@stamhoofd/frontend-application/markReviewMoment';
@@ -95,6 +100,8 @@ const sendAsEmail = computed({
         addPatch({ sendAsEmail: send });
     },
 });
+
+const hasNoEmailRecipients = computed(() => props.willSend && patchedEmail.value.emailRecipientsCount === 0 && sendAsEmail.value);
 const { patchEmail: doPatchEmail } = usePatchEmail();
 
 async function save() {

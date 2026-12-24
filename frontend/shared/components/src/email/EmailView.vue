@@ -112,6 +112,9 @@
                     {{ $t('%ad') }}
                 </p>
             </template>
+            <STMessageBox v-if="hasNoEmailRecipients" variant="warning">
+                {{ $t('Geen enkele ontvanger heeft een e-mailadres. Niemand zal dit bericht per e-mail ontvangen.') }}
+            </STMessageBox>
         </editorview>
     </LoadingViewTransition>
 </template>
@@ -129,6 +132,7 @@ import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
 import { Email, EmailAttachment, EmailPreview, EmailRecipientFilter, EmailStatus, EmailTemplate, Version } from '@stamhoofd/structures';
 import type { Language } from '@stamhoofd/types/Language';
+import STMessageBox from '@stamhoofd/ui/feedback/STMessageBox.vue';
 import { Formatter, sleep, throttle } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -500,6 +504,8 @@ const sendAsEmail = computed({
         addPatch({ sendAsEmail: send });
     },
 });
+
+const hasNoEmailRecipients = computed(() => willSend.value && patchedEmail.value?.emailRecipientsCount === 0 && sendAsEmail.value);
 
 /**
  * Set while sending: an auto save would race with the send PATCH (last writer wins on the server)
