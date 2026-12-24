@@ -53,6 +53,8 @@ phone, tablet and desktop. Combine both for a device: iOS on a phone viewport be
 - **Stories and tests.** Every component has a story (`*.stories.ts` next to the component) and a test
   (`*.test.ts`) for behaviour that is not only styling. `STNavigationBar` moved here without changes and gets a test
   when someone next works on it. Use `setTestDevice()` from `tests/environment.ts` to test another platform.
+  A story shows only the component, per state, through props and slots, composed as the app does it. It does not rebuild
+  a screen or its search, selection or menus: test behaviour in the `*.test.ts` of the component or in the app.
 - **Translations.** Default texts use existing translation keys. Props that are visible text accept already
   translated strings.
 - Follow the [component conventions](../../../contributing/frontend/design-system.md#component-conventions) for
@@ -364,8 +366,8 @@ where clicking the text should toggle the checkbox.
   Supply formatted visible columns in display order. The first is the title, the rest stack below it.
 - `STTableRowSkeleton` replaces a whole row with an action while loading. Set `selectable` if those rows have a checkbox. Put `aria-busy` on the collection.
 
-- [Bestelrij](http://localhost:6006/?path=/story/layout-bestelrij--alle-gegevens) demonstrates the composition.
-  Toggle **gegevens** in Controls or open **Compact** or **Alleen naam**. The examples use preformatted fictional strings.
+- The [STTableRow](http://localhost:6006/?path=/docs/layout-sttablerow--docs) stories show the composition of an order, a
+  member, a payment and an organization.
   When migrating, keep field selection, formatting and item counts in the caller. Omit empty slots.
 
 ### Display preferences
@@ -390,4 +392,3 @@ Use `actions/STButton.vue` with `variant="icon"` for a labelled icon-only action
 label and actions with stable IDs, translated labels and icons. Handle `select` by ID.
 Set the row’s actions before calling `open(event)`. Only highlight rows with actions and clear
 the highlight on `close`. An empty menu stays hidden and emits no `close` event when opened.
-The examples show fictional orders. Row actions only dismiss the menu.

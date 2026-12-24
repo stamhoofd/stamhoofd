@@ -147,13 +147,13 @@ test('selects the current mobile row on long press after recycling its element',
     expect(open).not.toHaveBeenCalled();
 });
 
-test('uses the original shift click to select a range across virtual windows', async () => {
+test.each(['label', 'button'])('uses the original shift click on the %s to select a range across virtual windows', async (target) => {
     const { viewport, find, open, present } = await mountList();
     find('0')!.querySelector('input')!.click();
     viewport.scrollTop = 2050;
     await expect.poll(() => find('20')).toBeDefined();
     const row = find('20')!;
-    row.querySelector('label')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
+    row.querySelector(target)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }));
     await nextTick();
     expect(row.querySelector('input')!.checked).toBe(true);
     row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
