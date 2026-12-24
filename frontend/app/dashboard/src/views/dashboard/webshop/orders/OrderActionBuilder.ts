@@ -73,8 +73,8 @@ export class OrderActionBuilder {
                 needsSelection: true,
                 allowAutoSelectAll: false,
                 destructive: status === OrderStatus.Canceled,
-                handler: async (orders: PrivateOrder[]) => {
-                    await this.markAs(orders, status);
+                handler: async (orders: PrivateOrder[], _fetched, stillSelected) => {
+                    await this.markAs(orders, status, stillSelected);
                 },
             });
         });
@@ -454,7 +454,7 @@ export class OrderActionBuilder {
         });
     }
 
-    async markAs(orders: PrivateOrder[], status: OrderStatus) {
+    async markAs(orders: PrivateOrder[], status: OrderStatus, stillSelected?: () => Promise<boolean>) {
         const signal = this.webshopManager.syncSignal;
         let didConfirmCancel = false;
         if (status === OrderStatus.Canceled) {
@@ -463,7 +463,7 @@ export class OrderActionBuilder {
                 if (!await this.confirmCancel(ordersToCancel)) {
                     return;
                 }
-                if (!await this.canContinueAfterConfirmation(signal)) {
+                if (!await this.canContinueAfterConfirmation(signal, stillSelected)) {
                     return;
                 }
                 didConfirmCancel = true;

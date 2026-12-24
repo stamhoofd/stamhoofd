@@ -23,6 +23,8 @@ function setup() {
         webshopManager: {
             preview: { hasTickets: true },
             orders: { putPatches },
+            syncSignal: new AbortController().signal,
+            assertCachedOrderAccess: vi.fn(),
             backgroundReloadWebshop: vi.fn(),
         },
     } as unknown as ConstructorParameters<typeof OrderActionBuilder>[0]);
@@ -53,6 +55,17 @@ test('declining the confirmation leaves the order status unchanged', async () =>
     expect(putPatches).not.toHaveBeenCalled();
     expect(order.status).toBe(OrderStatus.Created);
     expect(toasts).toEqual([]);
+});
+
+test('does not cancel when the selection changed during the confirmation', async () => {
+    const order = createOrder({ price: 10_0000, paid: 0 });
+    const { putPatches, cancelAction } = setup();
+    vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+
+    await cancelAction.handler([order], false, async () => false);
+
+    expect(putPatches).not.toHaveBeenCalled();
+    expect(order.status).toBe(OrderStatus.Created);
 });
 
 test('confirming cancels the orders that are not cancelled yet and mentions how many', async () => {
