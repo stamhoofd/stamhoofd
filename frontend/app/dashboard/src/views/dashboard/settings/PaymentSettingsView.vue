@@ -25,6 +25,11 @@
 
         <STMessageBox v-if="!stripeAccountsLoaded" variant="error">
             {{ $t('We konden je Stripe-accounts niet laden. Probeer het later opnieuw.') }}
+            <template #button>
+                <STButton variant="outline" size="small" icon="retry" :loading="retryingStripeAccounts" @click="retryStripeAccounts">
+                    {{ $t('%1EU') }}
+                </STButton>
+            </template>
         </STMessageBox>
 
         <template v-if="hasAccounts">
@@ -159,6 +164,7 @@ import { useStripeAccounts } from './payment-accounts/useStripeAccounts';
 const errors = useErrors();
 const saving = ref(false);
 const loadingMollie = ref(false);
+const retryingStripeAccounts = ref(false);
 const mollieProfiles = ref<MollieProfile[]>([]);
 const mollieAccount = ref<MollieAccount | null>(null);
 const organization = useRequiredOrganization();
@@ -461,6 +467,12 @@ onMounted(() => {
 
 function doRefresh() {
     loadStripeAccounts().catch(reportCaughtException('browser.dashboard.payment_settings_view'));
+}
+
+async function retryStripeAccounts() {
+    retryingStripeAccounts.value = true;
+    await loadStripeAccounts();
+    retryingStripeAccounts.value = false;
 }
 
 function refreshWhenVisible() {
