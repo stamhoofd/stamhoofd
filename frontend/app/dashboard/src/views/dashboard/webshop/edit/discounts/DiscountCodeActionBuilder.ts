@@ -139,6 +139,7 @@ export class DiscountCodeActionBuilder {
                 priority: 1,
                 groupIndex: 3,
                 needsSelection: true,
+                allowAutoSelectAll: false,
                 handler: async (discountCodes: PrivateDiscountCode[]) => {
                     await this.deleteDiscountCodes(discountCodes);
                 },
