@@ -26,7 +26,7 @@ export function canUseMailchimp(context: SessionContext, organization: Organizat
  * Whether the synchronise actions can be shown
  */
 export function isMailchimpReady(context: SessionContext, platform: Platform, organization: Organization | null) {
-    return canUseMailchimp(context, organization) && !!getMailchimpSettings(organization, platform)?.audienceId;
+    return !!getMailchimpSettings(organization, platform)?.audienceId && canUseMailchimp(context, organization);
 }
 
 export function useMailchimpSettings() {
