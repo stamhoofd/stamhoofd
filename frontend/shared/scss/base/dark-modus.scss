@@ -6,8 +6,10 @@ body,
     color-scheme: light dark;
 }
 
+// :root too: it declares the --color-current-background variables, which would stay light otherwise
 body.dark,
-:host.dark {
+:host.dark,
+:root:has(body.dark) {
     // Force dark
     @include dark-modus;
 }

@@ -42,8 +42,8 @@ const props = withDefaults(defineProps<{
      */
     variant?: 'primary' | 'secondary' | 'destructive' | 'outline' | 'text' | 'icon';
     /**
-     * Text and icon buttons have a small size. Primary and destructive buttons have a small size of 28 px. Outline buttons are 28 px (small), 36 px (medium) or 40 px (large),
-     * to match the height of the filter pills next to them. Only outline buttons have a large size.
+     * Primary, secondary, destructive and outline buttons are 28 px (small), 36 px (medium) or 40 px (large).
+     * Text and icon buttons have a small size, and look the same as medium and large.
      * Only icon buttons have a tiny size: a 16 px icon inside a line of small text.
      */
     size?: 'tiny' | 'small' | 'medium' | 'large';
@@ -69,7 +69,7 @@ const props = withDefaults(defineProps<{
     touchArea?: { top?: number; right?: number; bottom?: number; left?: number };
 } & /* @vue-ignore */ LinkAttributes>(), {
     variant: 'secondary',
-    size: 'medium',
+    size: 'large',
     width: 'auto',
     icon: undefined,
     label: undefined,
@@ -111,7 +111,7 @@ const classes = computed(() => [
 
 // The icon sizes that icons.scss gives a span.icon inside these buttons
 const iconSize = computed(() => {
-    if (props.size === 'small' && props.variant !== 'secondary' && props.variant !== 'icon') {
+    if (props.size === 'small' && props.variant !== 'icon') {
         return 'small';
     }
     if (props.variant === 'destructive') {
@@ -174,9 +174,8 @@ function onClick(event: MouseEvent) {
     @media (any-hover: hover) and (any-pointer: fine) {
         &.focus-visible:not(:disabled),
         &:focus-visible {
-            box-shadow:
-                0 0 0 2px var(--color-current-background, #{$color-background}),
-                0 0 0 4px $color-gray-1;
+            border-color: $color-primary;
+            box-shadow: 0 0 0 1px $color-primary;
         }
     }
 
@@ -190,11 +189,31 @@ function onClick(event: MouseEvent) {
     }
 }
 
-// As high as a small outline button
+// As high as the small and medium outline buttons. The padding excludes the border.
 .button.st-button.primary[data-size='small'],
+.button.st-button.secundary:not(.overlay)[data-size='small'],
 .button.st-button.destructive[data-size='small'] {
     height: 28px;
-    padding: 0 12px;
+    padding: 0 11px;
+}
+
+.button.st-button.primary[data-size='medium'],
+.button.st-button.secundary:not(.overlay)[data-size='medium'],
+.button.st-button.destructive[data-size='medium'] {
+    height: 36px;
+    padding: 0 19px;
+
+    > .icon:first-child {
+        width: 20px;
+        height: 20px;
+        margin-right: 8px;
+        margin-left: -3px;
+        font-size: 20px;
+
+        &::before {
+            font-size: 20px;
+        }
+    }
 }
 
 // Centers the 16 px icon on a line of small text
@@ -205,6 +224,7 @@ function onClick(event: MouseEvent) {
 // Overrides the larger icon and margins of the medium buttons
 .button.st-button.overlay[data-size='small'],
 .button.st-button.primary[data-size='small'],
+.button.st-button.secundary[data-size='small'],
 .button.st-button.destructive[data-size='small'] {
     > .icon:first-child {
         width: 16px;

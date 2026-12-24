@@ -143,7 +143,7 @@ import type { UIFilter, UIFilterBuilders } from '#filters/UIFilter.ts';
 import { useUIFilterInUrl } from '#filters/useUIFilterInUrl.ts';
 import { useContext } from '#hooks/useContext.ts';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
-import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
+import { useIsIOS, useIsMobile } from '@stamhoofd/web-environment/WebEnvironment';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
 import STFilterButton from '@stamhoofd/ui/actions/STFilterButton.vue';
 import STSearchBar from '@stamhoofd/ui/inputs/STSearchBar.vue';
@@ -227,6 +227,8 @@ enum Routes {
     Object = 'Object',
 }
 
+const isMobileDevice = useIsMobile();
+
 function getPropertiesForRoute(object: Value) {
     return {
         ...(props.route!.getProperties?.(object) ?? {}),
@@ -244,7 +246,8 @@ if (props.route) {
         params: {
             id: String,
         },
-        present: 'popup',
+        // On a phone the object is pushed, so it gets a back button
+        ...(isMobileDevice ? { show: true as const } : { present: 'popup' as const }),
         paramsToProps: async (params) => {
             // Fetch event
             const objects = await props.tableObjectFetcher.objectFetcher.fetch(

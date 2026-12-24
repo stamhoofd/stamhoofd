@@ -2,6 +2,102 @@
 @use '../base/text-styles';
 @use '../components/icons' as *;
 
+// The glass buttons of the iOS navigation bar: a bright rim, a hairline around it and a soft shadow below
+// iOS never uses pure white for text and icons on glass (the dark text color of light mode is not pure black)
+$ios-glass-label: color-mix(
+    in srgb,
+    #{$color-dark} calc(100% - var(--is-dark-mode, 0) * 12%),
+    #{$color-background}
+);
+
+// Glass gets lighter while pressed, in light and in dark mode
+$ios-glass-pressed: color-mix(
+    in srgb,
+    white calc(100% - var(--is-dark-mode, 0) * 78%),
+    #{$color-background}
+);
+
+@mixin ios-glass-shadow {
+    box-shadow:
+        // A hairline around the glass. In dark mode the rim draws the edge.
+        0 0 0 0.5px rgba(0, 0, 0, 0.14),
+        0 1px 2px 0 rgba(0, 0, 0, 0.04),
+        0 3px 10px 0 rgba(0, 0, 0, 0.05);
+}
+
+@mixin ios-glass {
+    // A little darker than the page in light mode, so the white rim shows, and a little lighter in dark mode
+    background: color-mix(
+        in srgb,
+        color-mix(
+                in srgb,
+                rgb(var(--rgb-shadow, 0), var(--rgb-shadow, 0), var(--rgb-shadow, 0))
+                    calc(1.5% + var(--is-dark-mode, 0) * 9%),
+                #{$color-background}
+            )
+            78%,
+        transparent
+    );
+    -webkit-backdrop-filter: blur(12px) saturate(180%);
+    backdrop-filter: blur(12px) saturate(180%);
+    @include ios-glass-shadow;
+}
+
+// The specular highlight of the glass: a rim that is bright where the light hits it (top) and where it leaves
+// (bottom), and dark on the sides. Goes on the :after of the button.
+@mixin ios-glass-rim {
+    --glass-rim: calc(1 - var(--is-dark-mode, 0) * 0.68);
+    // The sides get no light and are a little darker than the glass
+    --glass-rim-shade: calc(0.03 + var(--is-dark-mode, 0) * 0.3);
+    content: '';
+    display: block;
+    position: absolute;
+    left: 50% !important;
+    top: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    transform: translate(-50%, -50%);
+    opacity: 1;
+    z-index: 0;
+    padding: 1px;
+    border-radius: inherit;
+    box-shadow: none;
+    pointer-events: none;
+    background: linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, var(--glass-rim)) 0%,
+        rgba(255, 255, 255, calc(var(--glass-rim) * 0.35)) 20%,
+        rgba(0, 0, 0, var(--glass-rim-shade)) 42%,
+        rgba(0, 0, 0, var(--glass-rim-shade)) 58%,
+        rgba(255, 255, 255, calc(var(--glass-rim) * 0.3)) 80%,
+        rgba(255, 255, 255, calc(var(--glass-rim) * 0.75)) 100%
+    ) !important;
+    -webkit-mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+    mask-composite: exclude;
+}
+
+// Darker (or lighter, for a light $shade in dark mode) while hovering and pressing
+@mixin button-states($fill, $shade) {
+    @media (hover: hover) {
+        &:hover:not(:disabled, .disabled) {
+            background-color: color-mix(in srgb, #{$fill}, #{$shade} 6%);
+        }
+    }
+
+    &:active:not(:disabled, .disabled) {
+        background-color: color-mix(in srgb, #{$fill}, #{$shade} 12%);
+    }
+}
+
 .inline-link {
     cursor: pointer;
 
@@ -83,10 +179,22 @@
 
         transition:
             transform 0.2s,
-            opacity 0.2s;
+            opacity 0.2s,
+            background-color 0.15s;
 
         height: 40px;
-        padding: 0 27px;
+        // 27px, including the border
+        padding: 0 26px;
+        border: $border-width solid transparent;
+
+        // The input shadow without its inset and ring: less visible than on an outline button
+        box-shadow:
+            0 0.7px 0.7px 0
+                rgba(var(--rgb-shadow, 0), var(--rgb-shadow, 0), var(--rgb-shadow, 0), 0.015),
+            0 1.4px 1.4px 0
+                rgba(var(--rgb-shadow, 0), var(--rgb-shadow, 0), var(--rgb-shadow, 0), 0.01125),
+            0 2.8px 2.8px 0
+                rgba(var(--rgb-shadow, 0), var(--rgb-shadow, 0), var(--rgb-shadow, 0), 0.0075);
 
         white-space: nowrap;
         overflow: hidden;
@@ -110,7 +218,7 @@
             height: auto;
             white-space: wrap;
             text-overflow: none;
-            padding: 7px 27px;
+            padding: 6px 26px;
             min-height: 40px;
             line-height: 150%;
 
@@ -124,6 +232,7 @@
         &.disabled {
             color: $color-gray-2;
             background: $color-background-shade;
+            border-color: transparent;
             box-shadow: none;
             cursor: not-allowed;
 
@@ -162,6 +271,10 @@
     &.primary {
         color: $color-primary-contrast;
         background: $color-primary;
+        // Follows the color of the organization
+        border-color: color-mix(in srgb, #{$color-primary}, black 15%);
+        --button-gloss: 0.05;
+        @include button-states($color-primary, black);
 
         // Focus should be only visible on devices with a keyboard (an enter key to submit a button when focused)
         // Currently this is missing in the CSS spec
@@ -212,8 +325,8 @@
             height: 42px;
             line-height: 42px;
             align-self: stretch;
-            margin-right: -27px;
-            margin-left: 27px - $border-width;
+            margin-right: -26px;
+            margin-left: 26px - $border-width;
 
             @media (hover: hover) {
                 &:hover {
@@ -226,6 +339,9 @@
     &.destructive {
         color: white;
         background: $color-error;
+        border-color: color-mix(in srgb, #{$color-error}, black 15%);
+        --button-gloss: 0.05;
+        @include button-states($color-error, black);
 
         // Focus should be only visible on devices with a keyboard (an enter key to submit a button when focused)
         // Currently this is missing in the CSS spec
@@ -256,35 +372,42 @@
     &.secundary {
         color: $color-dark;
 
-        background: $color-gray-3;
+        background: $color-background-shade-darker;
+        // Mixed with the text color: darker in light mode, lighter in dark mode
+        border-color: color-mix(in srgb, #{$color-gray-3}, #{$color-dark} 6%);
+        // White is hardly visible on a light gray, and very visible on a dark gray
+        --button-gloss: calc(0.3 - 0.28 * var(--is-dark-mode, 0));
+        @include button-states($color-background-shade-darker, $color-dark);
 
         // Focus should be only visible on devices with a keyboard (an enter key to submit a button when focused)
         // Currently this is missing in the CSS spec
         @media (any-hover: hover) and (any-pointer: fine) {
             &.focus-visible:not(:disabled) {
                 // Create a hight contrast selection state, by adding multiple box shadows, to create a white border
-                box-shadow:
-                    0 0 0 2px var(--color-current-background, #{$color-background}),
-                    0 0 0 4px $color-gray-1;
+                border-color: $color-primary;
+                box-shadow: 0 0 0 1px $color-primary;
             }
 
             // Some weird thing in SCSS doesn't allow to combine this with the one above (it stops working)
             &:focus-visible {
                 // Create a hight contrast selection state, by adding multiple box shadows, to create a white border
-                box-shadow:
-                    0 0 0 2px var(--color-current-background, #{$color-background}),
-                    0 0 0 4px $color-gray-1;
+                border-color: $color-primary;
+                box-shadow: 0 0 0 1px $color-primary;
             }
         }
 
         &.green {
             color: $color-success-dark;
             background: $color-success-background;
+            border-color: $color-success-border;
+            @include button-states($color-success-background, $color-success-dark);
         }
 
         &.danger {
             color: $color-error-dark;
             background: $color-error-background;
+            border-color: $color-error-border;
+            @include button-states($color-error-background, $color-error-dark);
         }
 
         // Floats above the content of the page (e.g. sticky at the bottom of the screen)
@@ -313,15 +436,13 @@
             // Keep the focus ring of the secondary button, which the shadow above would replace
             @media (any-hover: hover) and (any-pointer: fine) {
                 &.focus-visible:not(:disabled) {
-                    box-shadow:
-                        0 0 0 2px var(--color-current-background, #{$color-background}),
-                        0 0 0 4px $color-gray-1;
+                    border-color: $color-primary;
+                    box-shadow: 0 0 0 1px $color-primary;
                 }
 
                 &:focus-visible {
-                    box-shadow:
-                        0 0 0 2px var(--color-current-background, #{$color-background}),
-                        0 0 0 4px $color-gray-1;
+                    border-color: $color-primary;
+                    box-shadow: 0 0 0 1px $color-primary;
                 }
             }
 
@@ -330,6 +451,19 @@
                 background: $color-background-shade;
                 box-shadow: none;
             }
+        }
+    }
+
+    // A light top edge that fades out, for a little depth. After the backgrounds above, which would reset it.
+    &.primary,
+    &.secundary,
+    &.destructive {
+        &:not(:disabled, .disabled, .overlay) {
+            background-image: linear-gradient(
+                to bottom,
+                rgba(255, 255, 255, var(--button-gloss)),
+                rgba(255, 255, 255, 0)
+            );
         }
     }
 
@@ -547,6 +681,18 @@
             bottom: -5px;
         }
 
+        // The ring of the secondary button, around the text. Only for keyboards, like the other buttons.
+        @media (any-hover: hover) and (any-pointer: fine) {
+            &:focus-visible:not(.enabled):after {
+                top: 2px;
+                bottom: 2px;
+                left: -6px;
+                right: -6px;
+                border-radius: $border-radius - 2px;
+                box-shadow: 0 0 0 2px $color-primary;
+            }
+        }
+
         &.increase-click-area:after {
             // Increase touch area by 15pixels
             content: '';
@@ -737,27 +883,28 @@
         .scanner-view &,
         .images-box-actions & {
             background: $color-background;
-            color: $color-dark;
+            color: $ios-glass-label;
             transition:
                 background-color 0.2s,
                 color 0.2s,
                 transform 0.2s,
                 box-shadow 0.2s;
 
+            // Gray glass, with a gray icon
             &:disabled {
-                background: $color-gray-2;
-                color: $color-background !important;
+                background: $color-gray-3;
+                color: $color-gray-1 !important;
 
                 &:active,
                 &.active {
                     &:before {
-                        color: $color-background !important;
+                        color: $color-gray-1 !important;
                     }
                 }
             }
 
             &:after {
-                display: none;
+                @include ios-glass-rim;
             }
 
             &:before {
@@ -773,20 +920,22 @@
                 }
             }
 
-            box-shadow:
-                inset 1px 1px 0.5px 0px rgba(255, 255, 255, calc(1 - var(--is-dark-mode) * 0.9)),
-                inset -1px -1px 0.5px 0px rgba(255, 255, 255, calc(1 - var(--is-dark-mode) * 0.9)),
-                inset -5px -5px 20px 0px rgba(0, 0, 0, calc(0.01 - var(--is-dark-mode) * 0.01)),
-                0 0px 0px 1px rgba(0, 0, 0, 0.03),
-                0 0px 10px 0 rgba(0, 0, 0, 0.03),
-                0px 10px 20px 5px rgba(0, 0, 0, 0.03);
+            @include ios-glass;
 
+            // !important: stays filled while pressed
             &.highlight:not(:disabled) {
                 color: $color-primary-contrast;
-                background: $color-primary;
+                background: $color-primary !important;
+
+                // Less white on a color
+                &:after {
+                    --glass-rim: calc(0.4 - var(--is-dark-mode, 0) * 0.1);
+                }
 
                 &:active,
                 &.active {
+                    background: color-mix(in srgb, #{$color-primary}, white 14%) !important;
+
                     &:before {
                         color: $color-primary-contrast;
                     }
@@ -805,17 +954,10 @@
 
             &:active,
             &.active {
-                background: $color-background !important;
+                background: $ios-glass-pressed !important;
                 transform: scale(1.3, 1.3);
 
-                box-shadow:
-                    inset 1px 1px 0.5px 0px rgba(255, 255, 255, calc(1 - var(--is-dark-mode) * 0.9)),
-                    inset -1px -1px 0.5px 0px
-                        rgba(255, 255, 255, calc(1 - var(--is-dark-mode) * 0.9)),
-                    inset -5px -5px 20px 0px rgba(0, 0, 0, calc(0.01 - var(--is-dark-mode) * 0.01)),
-                    0 0px 0px 1px rgba(0, 0, 0, 0.03),
-                    0 0px 10px 0 rgba(0, 0, 0, 0.03),
-                    0px 10px 20px 5px rgba(0, 0, 0, 0.03);
+                @include ios-glass-shadow;
             }
         }
 
@@ -825,18 +967,20 @@
             color: $color-dark;
             transition:
                 background-color 0.2s,
+                border-radius 0.2s,
                 color 0.2s,
                 transform 0.2s,
                 box-shadow 0.2s;
 
+            // Like the disabled filled button in the app bar
             &:disabled {
-                background: $color-gray-2;
-                color: $color-background !important;
+                background: $color-gray-3;
+                color: $color-gray-1 !important;
 
                 &:active,
                 &.active {
                     &:before {
-                        color: $color-background !important;
+                        color: $color-gray-1 !important;
                     }
                 }
             }
@@ -852,10 +996,28 @@
             &.highlight:not(:disabled) {
                 color: $color-primary-contrast;
                 background: $color-primary;
+
+                // Material 3 while pressed: stays filled with a white icon, lighter, and the corners get less round
+                &:active,
+                &.active {
+                    opacity: 1;
+                    background: color-mix(
+                        in srgb,
+                        #{$color-primary},
+                        #{$color-primary-contrast} 22%
+                    );
+                    border-radius: 10px;
+
+                    &:before {
+                        color: $color-primary-contrast;
+                        opacity: 1;
+                    }
+                }
             }
 
-            width: calc(var(--button-icon-size, 34px) + 2px);
-            height: calc(var(--button-icon-size, 34px) + 2px);
+            // The wide filled icon button of Material 3: a pill of 52 by 40px
+            width: calc(var(--button-icon-size, 34px) + 18px);
+            height: calc(var(--button-icon-size, 34px) + 6px);
             border-radius: 20px;
             text-align: center;
 
@@ -989,6 +1151,12 @@
                     z-index: 1;
                 }
 
+                // The ring of the secondary button, around the hover box
+                &:focus-visible:after {
+                    opacity: 1;
+                    box-shadow: 0 0 0 2px $color-primary;
+                }
+
                 &.active,
                 &:hover,
                 &:active,
@@ -1091,6 +1259,41 @@
         }
     }
 
+    // A glass pill, as high as the icon buttons next to it
+    body.native-iOS .st-navigation-bar &:not(.icon),
+    body.web-iOS .st-navigation-bar &:not(.icon) {
+        height: calc(var(--button-icon-size, 34px) + 10px);
+        padding: 0 16px;
+        border-radius: 30px;
+        color: $ios-glass-label;
+        @include ios-glass;
+        transition:
+            background-color 0.2s,
+            color 0.2s,
+            transform 0.2s,
+            box-shadow 0.2s;
+
+        &:hover {
+            opacity: 1;
+        }
+
+        &:active:not(:disabled, .disabled) {
+            opacity: 1;
+            transform: scale(1.08, 1.08);
+            background: $ios-glass-pressed;
+        }
+
+        &:after {
+            @include ios-glass-rim;
+        }
+
+        &:disabled,
+        &.disabled {
+            background: $color-gray-3;
+            color: $color-gray-1 !important;
+        }
+    }
+
     body.native-android &,
     body.web-android & {
         color: $color-dark;
@@ -1116,4 +1319,103 @@
 span.button.text {
     height: 24px;
     line-height: 24px;
+}
+
+// The primary button of an Android app bar is filled, like the filled button of Material 3
+body.native-android .st-navigation-bar .button.navigation.highlight:not(.icon),
+body.web-android .st-navigation-bar .button.navigation.highlight:not(.icon) {
+    height: 40px;
+    padding: 0 20px;
+    border-radius: 20px;
+    background: $color-primary;
+    color: $color-primary-contrast;
+    transition:
+        background-color 0.2s,
+        border-radius 0.2s;
+
+    &:hover,
+    &:active {
+        opacity: 1;
+    }
+
+    // Material 3 while pressed: lighter, and the corners get less round
+    &:active:not(:disabled, .disabled) {
+        background: color-mix(in srgb, #{$color-primary}, #{$color-primary-contrast} 22%);
+        border-radius: 10px;
+    }
+
+    &:disabled,
+    &.disabled {
+        background: $color-gray-3;
+        color: $color-gray-1 !important;
+    }
+}
+
+// The other text buttons of an Android app bar get a background while pressed, instead of fading
+body.native-android .st-navigation-bar .button.navigation:not(.icon, .highlight),
+body.web-android .st-navigation-bar .button.navigation:not(.icon, .highlight) {
+    height: 40px;
+    // The room for the background, without moving the text
+    padding: 0 12px;
+    margin: 0 -12px;
+    border-radius: 20px;
+    transition: background-color 0.2s;
+
+    &:hover,
+    &:active {
+        opacity: 1;
+    }
+
+    &:active:not(:disabled, .disabled) {
+        background: color-mix(in srgb, #{$color-dark} 10%, transparent);
+    }
+}
+
+// Text buttons are a little larger on Android than on the other platforms
+body.native-android .button:is(.text, .navigation):not(.small, .icon),
+body.web-android .button:is(.text, .navigation):not(.small, .icon) {
+    font-size: 15px;
+
+    @media (max-width: 450px) {
+        font-size: 17px;
+    }
+}
+
+// On iOS, icon buttons next to each other in a navigation bar merge into one pill. Text buttons and a filled
+// (highlight) button stay apart.
+body.native-iOS .st-navigation-bar .button.icon:not(.highlight),
+body.web-iOS .st-navigation-bar .button.icon:not(.highlight) {
+    // Followed by another glass button: no round end, rim or shadow on the right
+    &:has(+ .button.icon:not(.highlight)) {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+        // Half a pixel inside the edge, or the hairline around the glass shows as a seam
+        clip-path: inset(-30px 0.5px -30px -30px);
+
+        &:after {
+            padding-right: 0;
+        }
+    }
+
+    // Preceded by another glass button
+    & + .button.icon:not(.highlight) {
+        margin-left: calc(-1 * var(--st-navigation-bar-gap, 0px) - 1px);
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+        clip-path: inset(-30px -30px -30px 0.5px);
+
+        &:after {
+            padding-left: 0;
+        }
+
+        &:has(+ .button.icon:not(.highlight)) {
+            clip-path: inset(-30px 0.5px -30px 0.5px);
+        }
+    }
+
+    // A part of a pill does not grow while pressed
+    &:has(+ .button.icon:not(.highlight)):active,
+    & + .button.icon:not(.highlight):active {
+        transform: none !important;
+    }
 }

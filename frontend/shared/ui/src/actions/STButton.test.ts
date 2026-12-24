@@ -20,9 +20,9 @@ test('renders a button that emits click', async () => {
 });
 
 test.each([
-    ['primary', 'medium', 'button st-button primary'],
-    ['secondary', 'medium', 'button st-button secundary'],
-    ['destructive', 'medium', 'button st-button destructive'],
+    ['primary', 'large', 'button st-button primary'],
+    ['secondary', 'large', 'button st-button secundary'],
+    ['destructive', 'large', 'button st-button destructive'],
     ['text', 'medium', 'button st-button text'],
     ['text', 'small', 'button st-button text small'],
 ] as const)('renders the %s %s variant with the legacy classes and styles', (variant, size, classes) => {
@@ -51,7 +51,7 @@ test.each([
 test('renders the outline variant with the border, radius and shadow of a dropdown', () => {
     expect(loadLegacyStylesLast()).toBeGreaterThan(0);
     const screen = render(() => h('div', [
-        h(STButton, { variant: 'outline', icon: 'add' }, () => 'Filter'),
+        h(STButton, { variant: 'outline', size: 'medium', icon: 'add' }, () => 'Filter'),
         h('button', { class: 'button secundary overlay legacy', type: 'button' }, [
             h('span', { class: 'icon add' }),
             h('span', 'Filter'),
@@ -252,11 +252,22 @@ test('keeps the loading spinner centered on the icon with an uneven touch area',
     });
 });
 
-test.each(['primary', 'destructive'] as const)('renders a small %s button as high as a small outline button, with a small icon', (variant) => {
-    const { container } = render(STButton, { props: { variant, size: 'small', icon: 'external' }, slots: { default: () => 'Oplossen' } });
+test.each(['primary', 'secondary', 'destructive'] as const)('renders a %s button as high as an outline button of the same size', async (variant) => {
+    for (const [size, height, iconSize] of [['small', 28, 16], ['medium', 36, 20], ['large', 40, undefined]] as const) {
+        const { container, unmount } = render(STButton, { props: { variant, size, icon: 'external' }, slots: { default: () => 'Oplossen' } });
 
-    expect(container.querySelector('.st-button')!.getBoundingClientRect().height).toBe(28);
-    expect(container.querySelector('.icon')!.getBoundingClientRect().width).toBe(16);
+        expect(container.querySelector('.st-button')!.getBoundingClientRect().height, size).toBe(height);
+        if (iconSize) {
+            expect(container.querySelector('.icon')!.getBoundingClientRect().width, size).toBe(iconSize);
+        }
+        await unmount();
+    }
+});
+
+test('is large by default', () => {
+    const { container } = render(STButton, { props: { variant: 'primary' }, slots: { default: () => 'Opslaan' } });
+
+    expect(container.querySelector('.st-button')!.getBoundingClientRect().height).toBe(40);
 });
 
 test('a tiny icon button fits a line of small text', () => {
