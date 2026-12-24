@@ -4,7 +4,14 @@ import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
 import { Group, Member, Registration } from '@stamhoofd/models';
 import type { SQLExpression, SQLSortDefinitions } from '@stamhoofd/node-sql';
-import { SQL, SQLSelect, applySQLSorter, compileToSQLFilter } from '@stamhoofd/node-sql';
+import {
+    SQL,
+    SQLSelect,
+    SQLValueType,
+    applySQLSorter,
+    compileToSQLFilter,
+    createColumnFilter,
+} from '@stamhoofd/node-sql';
 import type {
     CountFilteredRequest,
     RegistrationWithMemberBlob,
@@ -23,6 +30,7 @@ import {
     unwrapFilterRecursively,
 } from '@stamhoofd/structures';
 
+import { GroupPriceOrder } from '@stamhoofd/structures/GroupPriceOrder.js';
 import type { SQLResultNamespacedRow } from '@stamhoofd/node-database';
 import { AuthenticatedStructures } from '../../../helpers/AuthenticatedStructures.js';
 import { Context } from '../../../helpers/Context.js';
@@ -30,7 +38,12 @@ import { getJudicialRecordMinimumAges } from '../../../helpers/judicialRecordSta
 import { LimitedFilteredRequestHelper } from '../../../helpers/LimitedFilteredRequestHelper.js';
 import { StamhoofdFilterAccessHelper } from '../../../helpers/StamhoofdFilterAccessHelper.js';
 import { groupJoin, registrationFilterCompilers } from '../../../sql-filters/registrations.js';
-import { RegistrationSortData, registrationSorters } from '../../../sql-sorters/registrations.js';
+import {
+    createGroupPriceOrderSorter,
+    getGroupPriceOrderExpression,
+    RegistrationSortData,
+    registrationSorters,
+} from '../../../sql-sorters/registrations.js';
 import { GetMembersEndpoint } from '../members/GetMembersEndpoint.js';
 import { validateGroupFilter } from '../members/helpers/validateGroupFilter.js';
 
@@ -39,7 +52,43 @@ type Query = LimitedFilteredRequest;
 type Body = undefined;
 type ResponseBody = PaginatedResponse<RegistrationsBlob, LimitedFilteredRequest>;
 
-const sorters: SQLSortDefinitions<RegistrationSortData> = registrationSorters;
+function getGroupPriceOrder(q: CountFilteredRequest | LimitedFilteredRequest) {
+    if (q instanceof LimitedFilteredRequest) {
+        for (const { key } of q.sort) {
+            const order = GroupPriceOrder.fromSortKey(key);
+            if (order) {
+                return order;
+            }
+        }
+    }
+    return null;
+}
+
+function getSorters(priceOrder: GroupPriceOrder | null): SQLSortDefinitions<RegistrationSortData> {
+    if (!priceOrder) {
+        return registrationSorters;
+    }
+    return new Map([
+        ...registrationSorters,
+        [priceOrder.sortKey, createGroupPriceOrderSorter(priceOrder)],
+    ]);
+}
+
+function requiresSingleGroup(filter: StamhoofdFilter): boolean {
+    if (Array.isArray(filter)) {
+        return filter.some(requiresSingleGroup);
+    }
+    if (!filter || typeof filter !== 'object') {
+        return false;
+    }
+    if (
+        'groupId' in filter &&
+        StamhoofdFilterAccessHelper.getGroupIdsFromFilter(filter.groupId).length === 1
+    ) {
+        return true;
+    }
+    return '$and' in filter && Array.isArray(filter.$and) && filter.$and.some(requiresSingleGroup);
+}
 
 export class GetRegistrationsEndpoint extends Endpoint<Params, Query, Body, ResponseBody> {
     queryDecoder = LimitedFilteredRequest as Decoder<LimitedFilteredRequest>;
@@ -131,6 +180,18 @@ export class GetRegistrationsEndpoint extends Endpoint<Params, Query, Body, Resp
                 }
             },
         });
+        const priceOrder = getGroupPriceOrder(q);
+        if (priceOrder) {
+            // The filter for the next page compares with the value of the sort
+            filterCompilers.set(
+                priceOrder.sortKey,
+                createColumnFilter({
+                    expression: getGroupPriceOrderExpression(priceOrder),
+                    type: SQLValueType.String,
+                    nullable: false,
+                }),
+            );
+        }
         let scopeFilter: StamhoofdFilter | undefined = undefined;
 
         // First do a quick validation of the groups, so that prevents the backend from having to add a scope filter
@@ -284,8 +345,16 @@ export class GetRegistrationsEndpoint extends Endpoint<Params, Query, Body, Resp
                 query.where(await compileToSQLFilter(q.pageFilter, filterCompilers));
             }
 
+            if (priceOrder && !requiresSingleGroup(q.filter)) {
+                throw new SimpleError({
+                    code: 'invalid_sort',
+                    message: 'Grouping by price requires a single group',
+                    statusCode: 400,
+                });
+            }
+
             q.sort = assertSort(q.sort, [{ key: 'id' }]);
-            await applySQLSorter(query, q.sort, sorters);
+            await applySQLSorter(query, q.sort, getSorters(priceOrder));
             query.limit(q.limit);
         }
 
@@ -345,7 +414,7 @@ export class GetRegistrationsEndpoint extends Endpoint<Params, Query, Body, Resp
                     registration,
                     organizations: registrationsBlob.organizations,
                 }),
-            sorters,
+            sorters: getSorters(getGroupPriceOrder(requestQuery)),
         });
 
         return new PaginatedResponse<RegistrationsBlob, LimitedFilteredRequest>({

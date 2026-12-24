@@ -347,6 +347,7 @@ const allColumns: Column<ObjectType, any>[] = getRegistrationColumns({
     app,
     waitingList: waitingList.value,
     financialRead: financialRead.value,
+    hasCustomFilter: !!props.customFilter,
 });
 
 const listFields = allColumns.filter(column => column.id !== 'member.name');

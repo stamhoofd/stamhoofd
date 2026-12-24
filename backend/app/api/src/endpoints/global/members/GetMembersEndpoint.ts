@@ -13,6 +13,8 @@ import {
     PaginatedResponse,
     assertSort,
     getSortFilter,
+    GroupType,
+    isEqualFilter,
 } from '@stamhoofd/structures';
 import type { CountryCode } from '@stamhoofd/types/Country';
 import { Country } from '@stamhoofd/types/Country';
@@ -108,6 +110,34 @@ export class GetMembersEndpoint extends Endpoint<Params, Query, Body, ResponseBo
             }
 
             q.sort = assertSort(q.sort, [{ key: 'id' }]);
+            // MySQL 8.4 substitutes the first matching functional index even when
+            // the row order needs the other one. Keep all other plans available.
+            const [group, row] = q.sort;
+            if (group.key === 'birthYear' && row?.key === 'firstName') {
+                query.ignoreIndex(
+                    group.order === row.order ? 'members_year_name_reverse' : 'members_year_name',
+                );
+                // The current period normally contains most members. Starting with
+                // registrations would sort all matches before returning the first page.
+                // Keep the optimizer's choice for narrower scopes and older periods.
+                if (
+                    organization &&
+                    STAMHOOFD.userMode === 'organization' &&
+                    !scopeFilter &&
+                    !searchFilter &&
+                    isEqualFilter(q.filter, {
+                        registrations: {
+                            $elemMatch: {
+                                organizationId: organization.id,
+                                periodId: organization.periodId,
+                                group: { type: GroupType.Membership },
+                            },
+                        },
+                    })
+                ) {
+                    query.joinFromFirst();
+                }
+            }
             await applySQLSorter(query, q.sort, sorters(organization?.id ?? null));
             query.limit(q.limit);
         }

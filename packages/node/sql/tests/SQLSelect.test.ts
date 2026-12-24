@@ -17,6 +17,23 @@ class IteratorTestModel extends QueryableModel {
 }
 
 describe('SQLSelect', () => {
+    it('combines an index exclusion for the table alias with the execution time hint', () => {
+        const query = SQL.select()
+            .from(table, 'rows')
+            .joinFromFirst()
+            .ignoreIndex('unused')
+            .setMaxExecutionTime(100);
+        expect(query.getSQL()).toMatchObject({
+            query: expect.stringContaining(
+                '/*+ MAX_EXECUTION_TIME(100) NO_INDEX(`rows` `unused`) JOIN_PREFIX(`rows`) */',
+            ),
+        });
+        expect(() => query.ignoreIndex('*/').getSQL()).toThrow('Invalid table or index');
+        expect(() => SQL.select().from(table, '*/').ignoreIndex('unused').getSQL()).toThrow(
+            'Invalid table or index',
+        );
+    });
+
     describe('all and allBatched', () => {
         const ids = Array.from({ length: 25 }, (_, i) => 'org-' + String(i).padStart(3, '0'));
 

@@ -47,6 +47,24 @@ export class OptionMenuColumn<Row> extends Column<Row, RegisterItemOption[]> {
     }
 }
 
+export function birthYearColumn<Row>(id: 'birthYear' | 'member.birthYear', getValue: (row: Row) => number | null) {
+    const format = (year: number | null) => year === null ? $t('Onbekend') : String(year);
+    return new Column<Row, number | null>({
+        id,
+        name: $t('Volgjaar / geboortejaar'),
+        description: $t('%aGx'),
+        enabled: false,
+        getValue,
+        format,
+        compare: (a, b) => a === b ? 0 : a === null ? -1 : b === null ? 1 : a - b,
+        group: {
+            getName: format,
+            getFilter: year => ({ [id]: year }),
+            getDirectionLabels: () => ({ ASC: $t('%aGH'), DESC: $t('%aGI') }),
+        },
+    });
+}
+
 export function getMemberColumns({ platform, organization, dateRange, group, groups, filterPeriodId, periodId, auth, category, app, waitingList, financialRead }: { platform: Platform; organization: Organization | null; dateRange?: { start: Date; end: Date } | null; group?: Group | null; groups: Group[]; filterPeriodId: string; periodId?: string | null; auth: ContextPermissions; category?: GroupCategoryTree | null; app: AppType | 'auto'; waitingList: boolean | null; financialRead: boolean }) {
     const isPlatform = STAMHOOFD.userMode === 'platform';
     const showLanguage = organization ? organization.language === null : platform.language === null;
@@ -87,6 +105,7 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
             recommendedWidth: 170,
             enabled: false,
         }),
+        birthYearColumn<ObjectType>('birthYear', member => member.member.details.trackedBirthYear),
         new Column<ObjectType, number | null>({
             id: 'age',
             name: $t('%9S'),

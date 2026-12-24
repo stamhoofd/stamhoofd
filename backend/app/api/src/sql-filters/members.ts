@@ -29,6 +29,16 @@ import { judicialRecordStatusExpression } from '../helpers/judicialRecordStatus.
 
 const membersTable = SQL.table(Member.table);
 
+// Keep the filter, ORDER BY and functional indexes identical. Member.birthDay is
+// the Brussels calendar date, as used by MemberDetails.trackedBirthYear.
+export const trackedBirthYear = new SQLCoalesce(
+    new SQLNullIf(
+        SQL.jsonValue(SQL.column(membersTable, 'details'), '$.value.trackingYear', 'SIGNED'),
+        new SQLScalar(0),
+    ),
+    new SQLYear(SQL.column(membersTable, 'birthDay')),
+);
+
 /**
  * Defines how to filter members in the database from StamhoofdFilter objects
  *
@@ -96,18 +106,7 @@ export const memberFilterCompilers = (
         [
             'birthYear',
             createColumnFilter({
-                // Same rule as MemberDetails.trackedBirthYear: the tracking year (volgjaar) when it is set, where 0 counts as not set
-                expression: new SQLCoalesce(
-                    new SQLNullIf(
-                        SQL.jsonValue(
-                            SQL.column(membersTable, 'details'),
-                            '$.value.trackingYear',
-                            'SIGNED',
-                        ),
-                        new SQLScalar(0),
-                    ),
-                    new SQLYear(SQL.column(membersTable, 'birthDay')),
-                ),
+                expression: trackedBirthYear,
                 type: SQLValueType.Number,
                 nullable: true,
             }),

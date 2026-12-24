@@ -64,6 +64,8 @@ export function useTableSelection<Value extends TableListable>(
      */
     const markedRowsAreSelected = ref(true);
     const grouped = computed(() => !!props.tableObjectFetcher.objectFetcher.getBulkSort?.(getActionSort()));
+    // Without `preserveExplicitSelection`, actions use the marked rows in memory instead of requesting all their IDs again.
+    const checksSelectionInGroups = computed(() => !!supportsGrouping?.value && !!props.tableObjectFetcher.objectFetcher.preserveExplicitSelection);
     // A selection in a table that supports grouping can cross layouts and outlive its original query.
     const selectedInGroup = ref(false);
     const hiddenMatches = shallowRef<Set<string> | null>(null);
@@ -265,7 +267,7 @@ export function useTableSelection<Value extends TableListable>(
         },
         set: (selected: boolean) => {
             markedRowsAreSelected.value = !selected;
-            selectedInGroup.value = selected && (grouped.value || !!supportsGrouping?.value);
+            selectedInGroup.value = selected && (grouped.value || checksSelectionInGroups.value);
             markedRows.clear();
             resetRange();
 
@@ -340,7 +342,8 @@ export function useTableSelection<Value extends TableListable>(
                         customMarkedRows = props.tableObjectFetcher.objects.filter(isValueSelected);
                         customMarkedRowsSelected = true;
                     }
-                    forceFilter = props.tableObjectFetcher.objectFetcher.preserveExplicitSelection === 'server';
+                    // The first sort key of a grouped list can require the filter of the table, e.g. prices need a single group.
+                    forceFilter = props.tableObjectFetcher.objectFetcher.preserveExplicitSelection === 'server' || props.tableObjectFetcher.sort.length > 1;
                 }
             }
         }
@@ -839,7 +842,7 @@ export function useTableSelection<Value extends TableListable>(
         }
 
         const hasChoices = !markedRowsAreSelected.value || markedRows.size > 0;
-        selectedInGroup.value = hasChoices && (grouped.value || selectedInGroup.value || !!supportsGrouping?.value);
+        selectedInGroup.value = hasChoices && (grouped.value || selectedInGroup.value || checksSelectionInGroups.value);
     }
 
     function getExpectedSelectionLength(): number {

@@ -1,15 +1,28 @@
 import { Group, Member, Organization } from '@stamhoofd/models';
 import type {
+    SQLExpression,
     SQLOrderByDirection,
     SQLSortDefinition,
     SQLSortDefinitions,
 } from '@stamhoofd/node-sql';
-import { SQL, SQLIfNull, SQLOrderBy } from '@stamhoofd/node-sql';
+import {
+    SQL,
+    SQLCoalesce,
+    SQLConcat,
+    SQLField,
+    SQLIfNull,
+    SQLLower,
+    SQLNullIf,
+    SQLOrderBy,
+    SQLSafeValue,
+    SQLScalar,
+} from '@stamhoofd/node-sql';
 import type {
     MemberWithRegistrationsBlob,
     Organization as OrganizationStruct,
     RegistrationWithMemberBlob,
 } from '@stamhoofd/structures';
+import type { GroupPriceOrder } from '@stamhoofd/structures/GroupPriceOrder.js';
 import { Formatter } from '@stamhoofd/utility';
 import {
     memberCachedBalanceForOrganizationJoin,
@@ -18,6 +31,7 @@ import {
     registrationToPayExpression,
 } from '../helpers/outstandingBalanceJoin.js';
 import { SQLTranslatedString } from '../helpers/SQLTranslatedString.js';
+import { trackedBirthYear } from '../sql-filters/members.js';
 import { groupJoin, memberJoin, organizationJoin } from '../sql-filters/registrations.js';
 import { Context, ContextInstance } from '../helpers/Context.js';
 
@@ -204,7 +218,7 @@ export const registrationSorters: SQLSortDefinitions<RegistrationSortData> = new
         'member.memberNumber',
         createMemberColumnSorter({
             columnName: 'memberNumber',
-            getValue: (member) => member.details.memberNumber ?? '',
+            getValue: (member) => member.details.memberNumber,
         }),
     ],
     [
@@ -237,6 +251,14 @@ export const registrationSorters: SQLSortDefinitions<RegistrationSortData> = new
             },
             join: memberJoin,
             select: [SQL.column(Member.table, 'lastName')],
+        },
+    ],
+    [
+        'member.birthYear',
+        {
+            getValue: ({ registration }) => registration.member.details.trackedBirthYear,
+            toSQL: (direction) => new SQLOrderBy({ column: trackedBirthYear, direction }),
+            join: memberJoin,
         },
     ],
     [
@@ -318,6 +340,35 @@ export const registrationSorters: SQLSortDefinitions<RegistrationSortData> = new
         },
     ],
 ]);
+
+/** SQL version of GroupPriceOrder.getSortValue */
+export function getGroupPriceOrderExpression(order: GroupPriceOrder): SQLExpression {
+    // Filters compare in lowercase
+    const id = new SQLLower(SQL.jsonUnquotedValue(SQL.column('groupPrice'), '$.value.id'));
+    const position = new SQLField(
+        id,
+        order.priceIds.map((priceId) => new SQLScalar(priceId)),
+    );
+    return new SQLConcat(
+        new SQLCoalesce(
+            SQL.calculation(new SQLNullIf(position, new SQLSafeValue(0))).add(
+                new SQLSafeValue(1000),
+            ),
+            new SQLSafeValue(9999),
+        ),
+        id,
+    );
+}
+
+export function createGroupPriceOrderSorter(
+    order: GroupPriceOrder,
+): SQLSortDefinition<RegistrationSortData> {
+    return {
+        getValue: ({ registration }) => order.getSortValue(registration.groupPrice.id),
+        toSQL: (direction) =>
+            new SQLOrderBy({ column: getGroupPriceOrderExpression(order), direction }),
+    };
+}
 
 /**
  * Helper function for simple sort on member column

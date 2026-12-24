@@ -20,7 +20,7 @@ import ModernTableView from '#tables/ModernTableView.vue';
 import TableActionsContextMenu from '#tables/TableActionsContextMenu.vue';
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Storage } from '@stamhoofd/frontend-storage/Storage';
-import { compileToInMemoryFilter, LimitedFilteredRequest, privateOrderWithTicketsFilterCompilers, SortItemDirection, type StamhoofdFilter, Version } from '@stamhoofd/structures';
+import { compileToInMemoryFilter, LimitedFilteredRequest, mergeFilters, privateOrderWithTicketsFilterCompilers, SortItemDirection, type StamhoofdFilter, Version } from '@stamhoofd/structures';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -730,6 +730,48 @@ test.each(['count confirmed', 'row checked again'])('checks newly loaded column 
     const menu = present.mock.calls[0][0].components[0].properties;
     await menu.actions.find((item: TableAction<Item>) => item.name === action.name).handle(menu.selection);
     expect(handler.mock.calls[0][0]).toEqual(items.slice(change === 'row checked again' ? 169 : 170));
+});
+
+test.each([false, true])('uses the marked rows in memory unless the list keeps explicit selections (grouped: %s)', async (grouped) => {
+    const items = [{ id: 'A', status: 'New' }, { id: 'B', status: 'Completed' }];
+    const { extra, present, fetch, tableObjectFetcher: table } = await useTable(true, { enabled: true, items });
+    const required = { status: { $in: ['New', 'Completed'] } };
+    table.objectFetcher.requiredFilter = required;
+    if (grouped) {
+        mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+        await expect.element(page.getByRole('button', { name: 'Group New' })).toBeVisible();
+    }
+    document.querySelector<HTMLInputElement>('[data-testid=table-row] input')!.click();
+    document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!.click();
+    const { selection } = present.mock.calls.at(-1)![0].components[0].properties;
+    fetch.mockClear();
+    const handler = vi.fn();
+    await new InMemoryTableAction<Item>({ handler }).handle(selection);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(handler).toHaveBeenCalledExactlyOnceWith([items[0]], false);
+    // An export sends the sort of the group, which can require the filter of the table
+    const marked = { id: { $in: ['A'] } };
+    expect(selection.filter.filter).toEqual(grouped ? mergeFilters([marked, required]) : marked);
+});
+
+test('keeps excluded rows out of a selection while the grouped list still loads', async () => {
+    const items = [{ id: 'A', status: 'New' }, { id: 'B', status: 'Completed' }];
+    const { extra, present, fetch, tableObjectFetcher: table } = await useTable(true, { enabled: true, items });
+    const more = document.querySelector<HTMLButtonElement>('[data-testid=more-button]')!;
+    more.click();
+    const all = present.mock.calls.at(-1)![0].components[0].properties;
+    await all.actions.find((action: TableAction<Item>) => action.name === $t('%eH')).handle(all.selection);
+    const first = document.querySelector<HTMLInputElement>('[data-testid=table-row] input')!;
+    await expect.poll(() => first.checked).toBe(true);
+    first.click();
+
+    fetch.mockImplementation(() => new Promise(() => {}));
+    table.objectFetcher.fetchCount = () => new Promise(() => {});
+    mountedPreferences().setGrouping({ column: extra, direction: SortItemDirection.ASC });
+    await expect.poll(() => table.totalFilteredCount).toBeNull();
+    more.click();
+    const { selection } = present.mock.calls.at(-1)![0].components[0].properties;
+    expect(selection.filter.filter).toEqual({ $not: { id: { $in: ['A'] } } });
 });
 
 test('applies the menu action only to 120 search matches of 500 explicit column selections without grouping', async () => {
