@@ -17,6 +17,7 @@ import {
     RecordCategory,
     RecordSettings,
     RecordType,
+    SortItemDirection,
     STPackageBundle,
     TranslatedString,
     UmbrellaOrganization,
@@ -186,6 +187,46 @@ describe('Endpoint.GetOrganizationsEndpoint', () => {
         const results = await search('unique-owner@admin-search-test.com', adminToken);
         expect(results).toContain(organization.id);
         expect(results).not.toContain(otherOrganization.id);
+    });
+
+    test('Pages through all organizations sorted on number when long uris start with the same characters', async () => {
+        const { adminToken } = await initPlatformAdmin();
+        const uris = [
+            '3',
+            '12',
+            'zeescouts-antwerpen',
+            'zeescouts-brugge',
+            'zeescouts-gent',
+            'zeescouts-oostende',
+        ];
+        const ids: string[] = [];
+        for (const uri of uris) {
+            ids.push((await new OrganizationFactory({ uri }).create()).id);
+        }
+
+        const fetchAllUris = async (order: SortItemDirection) => {
+            const found: string[] = [];
+            let query: LimitedFilteredRequest | undefined = new LimitedFilteredRequest({
+                filter: { id: { $in: ids } },
+                sort: [{ key: 'uriPadded', order }],
+                limit: 2,
+            });
+            for (let page = 0; query && page < 10; page++) {
+                const request = Request.get({
+                    path: baseUrl,
+                    host: '',
+                    query,
+                    headers: { authorization: 'Bearer ' + adminToken.accessToken },
+                });
+                const { body } = await testServer.test(endpoint, request);
+                found.push(...body.results.map((o) => o.uri));
+                query = body.next;
+            }
+            return found;
+        };
+
+        expect.soft(await fetchAllUris(SortItemDirection.ASC)).toEqual(uris);
+        expect.soft(await fetchAllUris(SortItemDirection.DESC)).toEqual(uris.toReversed());
     });
 
     test('Filters organizations by active package type', async () => {

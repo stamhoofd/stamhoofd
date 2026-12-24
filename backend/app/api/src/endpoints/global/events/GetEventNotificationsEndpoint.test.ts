@@ -11,6 +11,7 @@ import {
     Permissions,
     PermissionsResourceKey,
     ResourcePermissions,
+    SortItemDirection,
 } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
@@ -143,5 +144,41 @@ describe('Endpoint.GetEventNotificationsEndpoint', () => {
                 expect.objectContaining({ id: notification.id }),
             ]);
         });
+    });
+
+    test('Pages through all event notifications sorted on organization number when long uris start with the same characters', async () => {
+        const uris = [
+            '7',
+            'speelclub-aalst',
+            'speelclub-berchem',
+            'speelclub-deinze',
+            'speelclub-eeklo',
+        ];
+        const ids: string[] = [];
+        for (const uri of uris) {
+            const organization = await new OrganizationFactory({ uri }).create();
+            ids.push((await new EventNotificationFactory({ organization }).create()).id);
+        }
+        const user = await new UserFactory({ globalPermissions: reviewerPermissions }).create();
+        const token = await SessionService.createSession(user);
+
+        const found: string[] = [];
+        let query: LimitedFilteredRequest | undefined = new LimitedFilteredRequest({
+            filter: { id: { $in: ids } },
+            sort: [{ key: 'organization.uriPadded', order: SortItemDirection.ASC }],
+            limit: 2,
+        });
+        for (let page = 0; query && page < 10; page++) {
+            const request = Request.get({
+                path: baseUrl,
+                host: '',
+                query,
+                headers: { authorization: 'Bearer ' + token.accessToken },
+            });
+            const { body } = await testServer.test(endpoint, request);
+            found.push(...body.results.map((n) => n.id));
+            query = body.next;
+        }
+        expect(found).toEqual(ids);
     });
 });

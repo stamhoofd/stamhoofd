@@ -5,9 +5,13 @@ import {
     createColumnFilter,
     createExistsFilter,
     SQL,
+    SQLCharLength,
     SQLConcat,
+    SQLGreatest,
+    SQLLpad,
     SQLNow,
     SQLNull,
+    SQLSafeValue,
     SQLScalar,
     SQLValueType,
     SQLWhereAnd,
@@ -20,6 +24,16 @@ import { SetupStepType } from '@stamhoofd/structures';
 import { Context } from '../helpers/Context.js';
 
 type SQLFilterCompiler = ReturnType<typeof createExistsFilter>;
+
+/**
+ * The same value as uri.padStart(10, '0'), so numbers of different lengths sort correctly.
+ * LPAD with a fixed length would cut longer uris, and then the next page skips rows.
+ */
+export const organizationUriPadded = new SQLLpad(
+    SQL.column('organizations', 'uri'),
+    new SQLGreatest(new SQLCharLength(SQL.column('organizations', 'uri')), 10),
+    new SQLSafeValue('0'),
+);
 
 /**
  * Only the organization's own columns, which every user that can reach the organization may filter on.
@@ -37,7 +51,7 @@ const baseOrganizationFilterCompilers: SQLFilterDefinitions = new Map([
     [
         'uriPadded',
         createColumnFilter({
-            expression: SQL.lpad(SQL.column('organizations', 'uri'), 10, '0'),
+            expression: organizationUriPadded,
             type: SQLValueType.String,
             nullable: false,
         }),
