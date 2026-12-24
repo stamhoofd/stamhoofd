@@ -517,7 +517,7 @@ test.each([true, false])('limits each order ID filter to 1000 choices in columns
     expect(data.filter.filter).toEqual(explicit ? filter : { $not: filter });
 });
 
-test.each(['unsupported', 'flag off'] as const)('keeps the selection optimization in columns (%s)', async (mode) => {
+test.each(['unsupported', 'flag off'] as const)('keeps checked rows as the selection in columns when almost every row is checked (%s)', async (mode) => {
     const list = await mountList(11, false, mode);
     const { fetcher, selection } = list;
     if (mode === 'flag off') {
@@ -526,8 +526,8 @@ test.each(['unsupported', 'flag off'] as const)('keeps the selection optimizatio
     fetcher.totalFilteredCount = 11;
     await toggleFirstRows(list, 10);
     const actionSelection = selection.buildSelectionObject();
-    expect(actionSelection.markedRowsAreSelected).toBe(false);
-    expect([...actionSelection.markedRows.keys()]).toEqual(['10']);
+    expect(actionSelection.markedRowsAreSelected).toBe(true);
+    expect([...actionSelection.markedRows.keys()]).toEqual(list.items.slice(0, 10).map(item => item.id));
 });
 
 test('only changes the matching status after grouping a column selection and returning to partial columns', async () => {
