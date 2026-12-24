@@ -2,7 +2,7 @@
     <button type="button" class="button text st-filter-button" :class="{ small: size === 'small' }" :aria-label="caption" :aria-description="description">
         <STIcon :name="icon" :size="size" />
         <span class="hide-small">{{ caption }}</span>
-        <span v-if="active" class="icon dot primary stroke" aria-hidden="true" data-testid="filter-active" />
+        <STIcon v-if="active" name="dot" variant="primary" :size="size" data-testid="filter-active" />
     </button>
 </template>
 
