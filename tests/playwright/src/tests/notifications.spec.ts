@@ -9,12 +9,12 @@ import { NotificationService } from '@stamhoofd/backend/services/NotificationSer
 import { SessionService } from '@stamhoofd/backend/services/SessionService';
 import { STPackageService } from '@stamhoofd/backend/tests/helpers';
 import type { Organization, User } from '@stamhoofd/models';
-import { EventFactory, GroupFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, RegistrationPeriodFactory, UserFactory } from '@stamhoofd/models';
+import { EventFactory, GroupFactory, OrganizationFactory, OrganizationRegistrationPeriodFactory, Platform, RegistrationPeriodFactory, UserFactory } from '@stamhoofd/models';
 import { Notification } from '@stamhoofd/models/models/Notification.js';
 import { NotificationPreference } from '@stamhoofd/models/models/NotificationPreference.js';
 import { NotificationRecipient } from '@stamhoofd/models/models/NotificationRecipient.js';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { appToUri, GroupType, NamedObject, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
+import { appToUri, GroupType, judicialRecordFeatureFlag, NamedObject, Permissions, STPackageBundle, Token as TokenStruct, TranslatedString, Version } from '@stamhoofd/structures';
 import { NotificationChannel } from '@stamhoofd/structures/notifications/NotificationChannel.js';
 import { NotificationType } from '@stamhoofd/structures/notifications/NotificationType.js';
 import { RegistrationCreatedNotificationPayload } from '@stamhoofd/structures/notifications/RegistrationCreatedNotificationPayload.js';
@@ -60,6 +60,31 @@ async function sendRegistrationNotification(organization: Organization, admin: U
         group: { key: name, resource: NamedObject.create({ id: name, name }) },
         to: { users: [admin] },
     });
+}
+
+async function sendJudicialRecordNotifications(reviewer: User, { count }: { count: number }) {
+    for (let i = 0; i < count; i++) {
+        await NotificationService.send({
+            type: NotificationType.JudicialRecordReviewRequested,
+            payload: {},
+            organizationId: reviewer.organizationId,
+            group: { key: 'review' },
+            to: { users: [reviewer] },
+        });
+    }
+}
+
+async function openJudicialRecordNotification(page: Page, title: string) {
+    const button = page.getByTestId('notifications-button').filter({ visible: true });
+    await expect(button.getByTestId('notifications-unread-count')).toHaveText('1', { timeout: 20_000 });
+    await button.click();
+
+    const row = page.getByTestId('notifications-view').getByTestId('notification-row');
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText(title);
+    await expect(row).not.toContainText('anderen');
+    await row.click();
+    await expect(page.getByTestId('notifications-view')).toBeHidden();
 }
 
 async function getPreferences(admin: User) {
@@ -268,6 +293,20 @@ test.describe('Notifications @notifications', () => {
         }
     });
 
+    test('a notification about judicial records counts the extracts and opens the ones to review', async ({ page }) => {
+        const { organization, admin } = await createAdmin();
+        organization.privateMeta.featureFlags = [judicialRecordFeatureFlag];
+        await organization.save();
+        await sendJudicialRecordNotifications(admin, { count: 3 });
+
+        await loginAs({ page, user: admin });
+        await page.goto(dashboardUrl(organization));
+        await openJudicialRecordNotification(page, '3 nieuwe strafregisters na te kijken');
+
+        await expect(page).toHaveURL(/\/uittreksels-strafregister\/nakijken$/, { timeout: 20_000 });
+        await expect(page.getByRole('main').getByRole('heading', { name: 'Uittreksels nakijken' })).toBeVisible();
+    });
+
     test('the unread count reloads when the window gets focus again, but not right after the last reload', async ({ page }) => {
         const { organization, admin } = await createAdmin();
         await sendRegistrationNotification(organization, admin, 'Jan Peeters');
@@ -390,5 +429,38 @@ test.describe('Notifications @notifications', () => {
 
         await expect(page.locator('.account-switcher')).toBeVisible({ timeout: 20_000 });
         await expect(page.getByTestId('notifications-button')).toBeHidden();
+    });
+});
+
+test.describe('Notifications in platform mode @notifications', () => {
+    test.beforeAll(() => {
+        TestUtils.setPermanentEnvironment('userMode', 'platform');
+        TestUtils.setPermanentEnvironment('singleOrganization', undefined);
+    });
+
+    test.afterAll(async () => {
+        TestUtils.setPermanentEnvironment('userMode', 'organization');
+        await WorkerData.resetDatabase();
+    });
+
+    test('a platform reviewer opens the extracts to review in the administration portal', async ({ page }) => {
+        const platform = await Platform.getForEditing();
+        platform.config.featureFlags = [...platform.config.featureFlags, judicialRecordFeatureFlag];
+        await platform.save();
+
+        const reviewer = await new UserFactory({
+            email: `notifications-${Math.random().toString(36).slice(2)}@example.com`,
+            globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
+        }).create();
+        // Belongs to no organization, so resetting the database leaves the one of an earlier run
+        await Notification.delete();
+        await sendJudicialRecordNotifications(reviewer, { count: 1 });
+
+        await loginAs({ page, user: reviewer });
+        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('admin')}`);
+        await openJudicialRecordNotification(page, 'Nieuw strafregister om na te kijken');
+
+        await expect(page).toHaveURL(/\/platform\/uittreksels-strafregister\/nakijken$/, { timeout: 20_000 });
+        await expect(page.getByRole('main').getByRole('heading', { name: 'Uittreksels nakijken' })).toBeVisible();
     });
 });

@@ -10,6 +10,7 @@ import { ComponentWithProperties, NavigationController } from '@stamhoofd/browse
 import { NotificationTypeHelper } from '@stamhoofd/structures/notifications/NotificationType.js';
 import { computed, watch } from 'vue';
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
+import { useOrganization } from '#hooks/useOrganization.ts';
 import { usePlatform } from '#hooks/usePlatform.ts';
 import { useUser } from '#hooks/useUser.ts';
 import { useVisibilityChange } from '#hooks/useVisibilityChange.ts';
@@ -18,10 +19,11 @@ import { useUnreadNotificationsCount } from './useUnreadNotificationsCount';
 
 const user = useUser();
 const platform = usePlatform();
+const organization = useOrganization();
 const { presentPositionableSheet } = usePositionableSheet();
 const { count: unreadCount, refresh } = useUnreadNotificationsCount();
 
-const enabled = computed(() => !!user.value && NotificationTypeHelper.getRelevantTypes(user.value, platform.value).length > 0);
+const enabled = computed(() => !!user.value && NotificationTypeHelper.getRelevantTypes(user.value, platform.value, organization.value).length > 0);
 const refreshInterval = 15 * 1000;
 
 async function refreshCount(options: { minimumInterval?: number } = {}) {
@@ -48,7 +50,7 @@ async function open(event: MouseEvent) {
             }),
         ],
     }, {
-        width: 450,
+        width: 480,
     });
 }
 </script>

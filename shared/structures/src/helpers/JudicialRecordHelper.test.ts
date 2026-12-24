@@ -1,3 +1,4 @@
+import { TestUtils } from '@stamhoofd/test-utils';
 import { readFileSync } from 'node:fs';
 import { Formatter } from '@stamhoofd/utility';
 import { afterEach, beforeEach, vi } from 'vitest';
@@ -667,17 +668,25 @@ describe('JudicialRecordHelper.asksForExtract', () => {
         ).toBe(false);
     });
 
-    test('an organization can turn the feature on for itself', () => {
-        expect(
-            JudicialRecordHelper.asksForExtract({
-                platform: createPlatform([createResponsibility(18)], []),
-                organization: createOrganization(
-                    [createResponsibility(null)],
-                    [judicialRecordFeatureFlag],
-                ),
-            }),
-        ).toBe(true);
-    });
+    test.each([
+        ['organization', true],
+        ['platform', false],
+    ] as const)(
+        'in userMode %s an organization turning the feature on for itself gives %s',
+        (userMode, expected) => {
+            TestUtils.setEnvironment('userMode', userMode);
+
+            expect(
+                JudicialRecordHelper.asksForExtract({
+                    platform: createPlatform([createResponsibility(18)], []),
+                    organization: createOrganization(
+                        [createResponsibility(null)],
+                        [judicialRecordFeatureFlag],
+                    ),
+                }),
+            ).toBe(expected);
+        },
+    );
 });
 
 describe('JudicialRecordHelper.getStoredStatus', () => {

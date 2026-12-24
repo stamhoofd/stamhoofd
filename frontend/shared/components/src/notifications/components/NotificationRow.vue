@@ -46,6 +46,12 @@ const title = computed(() => {
             return $t('%ZtB', { count: count.toString(), group: payload.group.name });
         }
     }
+    if (props.notification.type === NotificationType.JudicialRecordReviewRequested) {
+        if (props.notification.groupResourceCount > 1) {
+            return $t('{count} nieuwe strafregisters na te kijken', { count: props.notification.groupResourceCount.toString() });
+        }
+        return $t('Nieuw strafregister om na te kijken');
+    }
     if (NotificationTypeHelper.isKnown(props.notification.type)) {
         return NotificationTypeHelper.getName(props.notification.type);
     }
@@ -54,6 +60,9 @@ const title = computed(() => {
 
 const description = computed(() => {
     const names = props.notification.groupResources.map(r => r.name);
+    if (names.length === 0) {
+        return '';
+    }
     const others = props.notification.groupResourceCount - names.length;
     if (others > 0) {
         return names.join(', ') + ' ' + $t('%M1') + ' ' + Formatter.pluralText(others, $t('%tu'), $t('%ZtJ'));

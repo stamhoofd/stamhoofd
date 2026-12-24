@@ -1,3 +1,6 @@
+import { AccessRight } from '@stamhoofd/types/AccessRight';
+import { hasJudicialRecordFeature } from '../helpers/judicialRecordFeature.js';
+import type { Organization } from '../Organization.js';
 import type { Platform } from '../Platform.js';
 import type { UserPermissions } from '../UserPermissions.js';
 
@@ -6,6 +9,7 @@ import type { UserPermissions } from '../UserPermissions.js';
  */
 export enum NotificationType {
     RegistrationCreated = 'registration.created',
+    JudicialRecordReviewRequested = 'judicialRecord.reviewRequested',
 }
 
 /**
@@ -15,6 +19,7 @@ export enum NotificationAudience {
     Users = 'users',
     OrganizationAdmins = 'organizationAdmins',
     PlatformAdmins = 'platformAdmins',
+    JudicialRecordReviewers = 'judicialRecordReviewers',
 }
 
 export class NotificationTypeHelper {
@@ -22,6 +27,8 @@ export class NotificationTypeHelper {
         switch (type) {
             case NotificationType.RegistrationCreated:
                 return $t('%Zqp');
+            case NotificationType.JudicialRecordReviewRequested:
+                return $t('Strafregister na te kijken');
         }
     }
 
@@ -29,6 +36,8 @@ export class NotificationTypeHelper {
         switch (type) {
             case NotificationType.RegistrationCreated:
                 return NotificationAudience.OrganizationAdmins;
+            case NotificationType.JudicialRecordReviewRequested:
+                return NotificationAudience.JudicialRecordReviewers;
         }
     }
 
@@ -36,10 +45,14 @@ export class NotificationTypeHelper {
         return Object.values(NotificationType).includes(type as NotificationType);
     }
 
+    /**
+     * @param organization The organization in scope, if any
+     */
     static isRelevantFor(
         type: NotificationType,
         user: { email: string; permissions: UserPermissions | null },
         platform: Platform,
+        organization: Organization | null = null,
     ): boolean {
         const permissions = user.permissions;
 
@@ -51,15 +64,28 @@ export class NotificationTypeHelper {
                 return !!permissions && permissions.organizationPermissions.size > 0;
             case NotificationAudience.PlatformAdmins:
                 return !!permissions?.forPlatform(platform, user.email)?.hasFullAccess();
+            case NotificationAudience.JudicialRecordReviewers: {
+                if (!permissions || !hasJudicialRecordFeature({ platform, organization })) {
+                    return false;
+                }
+                // Same split as AdminPermissionChecker.canReviewJudicialRecord: in platform mode only a right of the platform itself counts
+                const loadedPermissions =
+                    STAMHOOFD.userMode === 'platform'
+                        ? permissions.forPlatform(platform, user.email)
+                        : organization &&
+                          permissions.forOrganization(organization, platform, user.email);
+                return !!loadedPermissions?.hasAccessRight(AccessRight.MemberReviewJudicialRecord);
+            }
         }
     }
 
     static getRelevantTypes(
         user: { email: string; permissions: UserPermissions | null },
         platform: Platform,
+        organization: Organization | null = null,
     ): NotificationType[] {
         return Object.values(NotificationType).filter((type) =>
-            this.isRelevantFor(type, user, platform),
+            this.isRelevantFor(type, user, platform, organization),
         );
     }
 }

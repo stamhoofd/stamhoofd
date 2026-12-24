@@ -256,26 +256,37 @@ describe('JudicialRecordService.deliver', () => {
         }
     });
 
-    test('accepts a delivery an organization turned the feature on for, with the platform flag off', async () => {
-        checkJudicialRecordMock.mockResolvedValue({
-            report: report(),
-            certificatePath: CERTIFICATE_PATH,
-        });
+    test.each([
+        ['organization', JudicialRecordStatus.Ok],
+        ['platform', 'judicial_record_feature_disabled'],
+    ] as const)(
+        'in userMode %s a delivery gives %s when only the organization turned the feature on',
+        async (userMode, expected) => {
+            TestUtils.setEnvironment('userMode', userMode);
+            checkJudicialRecordMock.mockResolvedValue({
+                report: report(),
+                certificatePath: CERTIFICATE_PATH,
+            });
 
-        await setPlatformFeatureFlags([]);
-        organization.privateMeta.featureFlags.push(judicialRecordFeatureFlag);
-        await organization.save();
-
-        try {
-            expect(await deliver()).toBe(JudicialRecordStatus.Ok);
-        } finally {
-            organization.privateMeta.featureFlags = organization.privateMeta.featureFlags.filter(
-                (flag) => flag !== judicialRecordFeatureFlag,
-            );
+            await setPlatformFeatureFlags([]);
+            organization.privateMeta.featureFlags.push(judicialRecordFeatureFlag);
             await organization.save();
-            await setPlatformFeatureFlags([...originalFeatureFlags, judicialRecordFeatureFlag]);
-        }
-    });
+
+            try {
+                const result = await deliver().catch((error: unknown) =>
+                    isSimpleError(error) ? error.code : error,
+                );
+                expect(result).toBe(expected);
+            } finally {
+                organization.privateMeta.featureFlags =
+                    organization.privateMeta.featureFlags.filter(
+                        (flag) => flag !== judicialRecordFeatureFlag,
+                    );
+                await organization.save();
+                await setPlatformFeatureFlags([...originalFeatureFlags, judicialRecordFeatureFlag]);
+            }
+        },
+    );
 
     test('answers Ok when every check passed', async () => {
         checkJudicialRecordMock.mockResolvedValue({

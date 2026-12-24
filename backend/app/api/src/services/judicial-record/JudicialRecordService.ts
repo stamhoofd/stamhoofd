@@ -1,4 +1,5 @@
-import { SimpleError } from '@stamhoofd/common-errors';
+import { logs } from '@opentelemetry/api';
+import { reportException, SimpleError } from '@stamhoofd/common-errors';
 import { assertChainNotRevoked } from '@stamhoofd/certificate-revocation';
 import { checkJudicialRecord } from '@stamhoofd/judicial-record-check';
 import type { Member } from '@stamhoofd/models';
@@ -24,6 +25,9 @@ import { Formatter } from '@stamhoofd/utility';
 import { v4 as uuidv4 } from 'uuid';
 import { getJudicialRecordMinimumAges } from '../../helpers/judicialRecordStatus.js';
 import { JudicialRecordFileStore } from './JudicialRecordFileStore.js';
+import { JudicialRecordNotificationService } from './JudicialRecordNotificationService.js';
+
+const logger = logs.getLogger('@stamhoofd/backend');
 
 /**
  * A month, as the member is told when they request one. The member portal counts the same thirty days
@@ -61,7 +65,26 @@ export class JudicialRecordService {
             await assertChainNotRevoked(certificatePath);
         }
 
-        return await this.store(member, report.isPassed ? null : data);
+        const status = await this.store(member, report.isPassed ? null : data);
+
+        if (status === JudicialRecordStatus.UnderReview) {
+            await this.notifyReviewers(member);
+        }
+
+        return status;
+    }
+
+    private static async notifyReviewers(member: Member): Promise<void> {
+        try {
+            await JudicialRecordNotificationService.notifyReviewRequested(member.id);
+        } catch (error) {
+            void reportException({
+                error,
+                boundary: 'backend.judicial_record.send_notification',
+                logger,
+                body: 'Failed to notify the judicial record reviewers',
+            });
+        }
     }
 
     /**
@@ -335,9 +358,7 @@ export class JudicialRecordService {
 
     /**
      * The organizations the member holds a responsibility in, each of which may have turned the
-     * feature on for itself. Read from the records rather than from an organization in scope,
-     * because an extract is delivered from the member portal, which on a platform is in no
-     * organization at all.
+     * feature on for itself in organization mode.
      */
     private static async getOrganizations(
         records: MemberResponsibilityRecord[],
