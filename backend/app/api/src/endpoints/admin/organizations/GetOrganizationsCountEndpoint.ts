@@ -28,8 +28,12 @@ export class GetOrganizationsCountEndpoint extends Endpoint<Params, Query, Body,
     }
 
     async handle(request: DecodedRequest<Params, Query, Body>) {
+        return await GetOrganizationsCountEndpoint.respond(request.query);
+    }
+
+    static async respond(queryData: Query) {
         await Context.authenticate();
-        const query = await GetOrganizationsEndpoint.buildQuery(request.query);
+        const query = await GetOrganizationsEndpoint.buildQuery(queryData);
 
         const count = await query.count();
 

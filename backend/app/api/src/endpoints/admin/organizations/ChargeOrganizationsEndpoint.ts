@@ -2,7 +2,7 @@ import type { Decoder } from '@stamhoofd/common-encoding';
 import type { DecodedRequest, Request } from '@stamhoofd/node-endpoints';
 import { Endpoint, Response } from '@stamhoofd/node-endpoints';
 import { SimpleError } from '@stamhoofd/common-errors';
-import { ChargeRequest, LimitedFilteredRequest } from '@stamhoofd/structures';
+import { ChargeRequest, CountFilteredRequest, LimitedFilteredRequest } from '@stamhoofd/structures';
 
 import { QueueHandler } from '@stamhoofd/queues';
 import { Context } from '../../../helpers/Context.js';
@@ -56,9 +56,15 @@ export class ChargeOrganizationsEndpoint extends Endpoint<Params, Query, Body, R
         await QueueHandler.schedule({
             ...queue,
             handler: async () => {
+                const query = await GetOrganizationsEndpoint.buildQuery(
+                    new CountFilteredRequest({ filter: body.filter, search: body.search }),
+                );
+                ChargeMembersEndpoint.throwIfUnexpectedCount(body, await query.count());
+
                 const dataGenerator = fetchToAsyncIterator(
                     new LimitedFilteredRequest({
                         filter: body.filter,
+                        search: body.search,
                         limit: 100,
                     }),
                     {

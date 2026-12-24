@@ -48,7 +48,7 @@ import type { OrganizationTag, OrganizationType, StamhoofdFilter, UmbrellaOrgani
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { PermissionsResourceType } from '@stamhoofd/types/PermissionsResourceType';
-import { Address, CountryHelper, EmailRecipientSubfilter, ExcelExportType, isEmptyFilter, Organization, OrganizationMetaData, OrganizationPrivateMetaData, OrganizationTypeHelper, STPackageType, STPackageTypeHelper, TagHelper, UmbrellaOrganizationHelper } from '@stamhoofd/structures';
+import { Address, CountFilteredRequest, CountryHelper, EmailRecipientSubfilter, ExcelExportType, isEmptyFilter, Organization, OrganizationMetaData, OrganizationPrivateMetaData, OrganizationTypeHelper, STPackageType, STPackageTypeHelper, TagHelper, UmbrellaOrganizationHelper } from '@stamhoofd/structures';
 import { EmailRecipientFilterType } from '@stamhoofd/structures/email/EmailRecipientFilterType.js';
 import type { Country } from '@stamhoofd/types/Country';
 import { Formatter } from '@stamhoofd/utility';
@@ -686,8 +686,12 @@ if (auth.hasPlatformFullAccess()) {
         icon: 'calculator',
         priority: 13,
         groupIndex: 4,
+        allowAutoSelectAll: false,
         handler: async (selection: TableActionSelection<Organization>) => {
-            await chargeOrganizationsSheet.present(selection.filter.filter);
+            await chargeOrganizationsSheet.present(new CountFilteredRequest({
+                filter: selection.filter.filter,
+                search: selection.filter.search,
+            }));
         },
     }));
 
