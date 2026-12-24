@@ -398,13 +398,17 @@ describe('shared build orchestration', () => {
         },
     );
 
+    it('replaces the nodemon shell with the shared build', () => {
+        expect(sharedBuildWatchCommand()).toContain("--exec 'exec node ");
+    });
+
     it('only publishes readiness after a successful build and keeps watching after errors', () => {
         const readyFile = sharedBuildReadyCommand().split(' ')[1];
         const watch = sharedBuildWatchCommand();
 
         expect(watch).toContain(`rm -f ${readyFile}`);
         expect(watch).toContain(
-            `--exec 'node packages/node/dev-tools/dist/shared-build.js ${readyFile}'`,
+            `--exec 'exec node packages/node/dev-tools/dist/shared-build.js ${readyFile}'`,
         );
         expect(watch).toContain('--signal SIGTERM');
         expect(watch).toContain('--watch shared --watch backend/shared');
