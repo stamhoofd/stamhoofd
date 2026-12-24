@@ -6,6 +6,7 @@ import {
     Invoice,
     InvoicedBalanceItem,
     MemberFactory,
+    MolliePayment,
     OrganizationFactory,
     Payment,
     Token,
@@ -15,6 +16,7 @@ import type { DetailedReceivableBalance } from '@stamhoofd/structures';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import {
     PaymentMethod,
+    PaymentProvider,
     PaymentStatus,
     Permissions,
     ReceivableBalanceType,
@@ -170,6 +172,67 @@ describe('Endpoint.GetReceivableBalanceEndpoint', () => {
             const payments = response.body.payments;
             expect(payments.find((p) => p.id === invoicedPayment.id)?.invoiceId).toBe(invoice.id);
             expect(payments.find((p) => p.id === notInvoicedPayment.id)?.invoiceId).toBeNull();
+        });
+    });
+
+    describe('Provider payment ids of a member receivable balance', () => {
+        const createMolliePayment = async (organization: Organization, memberId: string) => {
+            const balanceItem = await new BalanceItemFactory({
+                organizationId: organization.id,
+                memberId,
+                amount: 1,
+                unitPrice: 50_00,
+            }).create();
+
+            const payment = await createPayment({ organization, balanceItems: [balanceItem] });
+            payment.method = PaymentMethod.Bancontact;
+            payment.provider = PaymentProvider.Mollie;
+            await payment.save();
+
+            const molliePayment = new MolliePayment();
+            molliePayment.paymentId = payment.id;
+            molliePayment.mollieId = 'tr_test' + payment.id.substring(0, 8);
+            await molliePayment.save();
+
+            return { payment, molliePayment };
+        };
+
+        test('an administrator who manages payments receives the Mollie id', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const admin = await createAdmin(organization);
+            const member = await new MemberFactory({ organization }).create();
+            const { payment, molliePayment } = await createMolliePayment(organization, member.id);
+
+            const response = await getReceivableBalance({
+                type: ReceivableBalanceType.member,
+                id: member.id,
+                organization,
+                user: admin,
+            });
+
+            expect(response.status).toBe(200);
+            expect(response.body.payments.map((p) => [p.id, p.providerPaymentId])).toEqual([
+                [payment.id, molliePayment.mollieId],
+            ]);
+        });
+
+        test('the user of the member does not receive the id', async () => {
+            const organization = await new OrganizationFactory({}).create();
+            const user = await new UserFactory({ organization }).create();
+            const member = await new MemberFactory({ organization, user }).create();
+            const { payment } = await createMolliePayment(organization, member.id);
+
+            const response = await getReceivableBalance({
+                type: ReceivableBalanceType.member,
+                id: member.id,
+                organization,
+                user,
+            });
+
+            expect(response.status).toBe(200);
+            expect(response.body.payments.map((p) => [p.id, p.providerPaymentId])).toEqual([
+                [payment.id, null],
+            ]);
         });
     });
 

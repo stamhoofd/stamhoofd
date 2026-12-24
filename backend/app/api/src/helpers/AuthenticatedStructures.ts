@@ -86,6 +86,7 @@ import { Formatter } from '@stamhoofd/utility';
 import { judicialRecordReviewedBy } from './judicialRecordStatus.js';
 import { Context } from './Context.js';
 import { fillRecipientReplacements } from './EmailBuilder.js';
+import { loadProviderPaymentIds } from './loadProviderPaymentIds.js';
 import { TwoFactorHelper } from './TwoFactorHelper.js';
 
 const tracer = trace.getTracer('@stamhoofd/backend');
@@ -137,7 +138,8 @@ export class AuthenticatedStructures {
         // A payout tells an organization's whole story: its total, the bank reference and our sync
         // diagnostics. Being able to read a payment (e.g. as the manager of the member who made it)
         // is not enough — only someone who may manage the organization's payments sees them
-        const includeSettlements =
+        // The same rule applies to the id of the payment at the payment provider
+        const canManagePayments =
             checkPermissions &&
             !!Context.user &&
             !!Context.user.permissions &&
@@ -152,11 +154,11 @@ export class AuthenticatedStructures {
             ).every((allowed) => allowed);
 
         const { payingOrganizations } = await Payment.loadPayingOrganizations(payments);
-        const { paymentSettlements, settlements } = includeSettlements
+        const { paymentSettlements, settlements } = canManagePayments
             ? await Payment.loadSettlements(payments)
             : { paymentSettlements: [], settlements: [] };
 
-        return Payment.getGeneralStructureFromRelations(
+        const structures = Payment.getGeneralStructureFromRelations(
             {
                 payments,
                 balanceItemPayments,
@@ -165,8 +167,14 @@ export class AuthenticatedStructures {
                 paymentSettlements,
                 settlements,
             },
-            includeSettlements,
+            canManagePayments,
         );
+
+        if (canManagePayments) {
+            await loadProviderPaymentIds(structures);
+        }
+
+        return structures;
     }
 
     /**

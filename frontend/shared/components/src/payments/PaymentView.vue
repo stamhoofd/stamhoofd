@@ -1,5 +1,5 @@
 <template>
-    <div class="st-view payment-view">
+    <div class="st-view payment-view" data-testid="payment-view">
         <STNavigationBar :title="title">
             <template #right>
                 <button v-if="hasPrevious || hasNext" v-tooltip="$t('%hA')" type="button" class="button icon arrow-up" :disabled="!hasPrevious" @click="goBack" />
@@ -131,6 +131,15 @@
 
                     <p class="style-definition-text">
                         {{ payment.ibanName }}
+                    </p>
+                </STListItem>
+
+                <STListItem v-if="payment.providerPaymentId && payment.provider" data-testid="provider-payment-id">
+                    <h3 class="style-definition-label">
+                        {{ $t('ID bij {provider}', {provider: getPaymentProviderName(payment.provider)}) }}
+                    </h3>
+                    <p v-copyable class="style-definition-text style-copyable">
+                        {{ payment.providerPaymentId }}
                     </p>
                 </STListItem>
 
@@ -313,7 +322,7 @@ import { ArrayDecoder, PatchableArray } from '@stamhoofd/common-encoding';
 import type { BalanceItem } from '@stamhoofd/structures';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
-import { BalanceItemPaymentDetailed, BalanceItemRelationType, Company, DetailedReceivableBalance, getReceivableBalanceTypeName, Invoice, LimitedFilteredRequest, Payment, PaymentCustomer, PaymentGeneral, PaymentMethod, PaymentProvider, PaymentStatus, PaymentType, PaymentTypeHelper, ReceivableBalanceType } from '@stamhoofd/structures';
+import { BalanceItemPaymentDetailed, BalanceItemRelationType, Company, DetailedReceivableBalance, getPaymentProviderName, getReceivableBalanceTypeName, Invoice, LimitedFilteredRequest, Payment, PaymentCustomer, PaymentGeneral, PaymentMethod, PaymentProvider, PaymentStatus, PaymentType, PaymentTypeHelper, ReceivableBalanceType } from '@stamhoofd/structures';
 
 import { AsyncComponent } from '#containers/AsyncComponent.ts';
 import PromiseView from '#containers/PromiseView.vue';

@@ -21,6 +21,7 @@ import {
 } from '@stamhoofd/models';
 import { Context } from '../../../../helpers/Context.js';
 import { AuthenticatedStructures } from '../../../../helpers/AuthenticatedStructures.js';
+import { loadProviderPaymentIds } from '../../../../helpers/loadProviderPaymentIds.js';
 import type { SQLWhere } from '@stamhoofd/node-sql';
 import { SQL } from '@stamhoofd/node-sql';
 import { BalanceItemService } from '../../../../services/BalanceItemService.js';
@@ -133,6 +134,12 @@ export class GetReceivableBalanceEndpoint extends Endpoint<Params, Query, Body, 
         );
         const balanceItems = await BalanceItem.getStructureWithPayments(balanceItemModels);
         const payments = await AuthenticatedStructures.paymentsGeneral(paymentModels, false);
+
+        // The payments are built without permission checks, which also leaves out the ids at the
+        // payment provider. They follow the same rule as in paymentsGeneral
+        if (await Context.auth.canManagePayments(organization.id)) {
+            await loadProviderPaymentIds(payments);
+        }
         const invoices = await AuthenticatedStructures.invoices(invoiceModels, true);
 
         const balances = await CachedBalance.getForObjects(
