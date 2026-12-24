@@ -188,10 +188,10 @@ const floating = isIOS || isAndroid;
             padding: 0 4px;
             gap: 4px;
             border-radius: 24px;
-            @include ios-glass(92%);
-            // More blur than a button: a bar covers text
-            -webkit-backdrop-filter: blur(24px) saturate(180%);
-            backdrop-filter: blur(24px) saturate(180%);
+            @include ios-glass(60%);
+            // A strong blur: a bar covers text, which stays out of the way without hiding the content below
+            -webkit-backdrop-filter: blur(30px) saturate(180%);
+            backdrop-filter: blur(30px) saturate(180%);
 
             &:after {
                 @include ios-glass-rim;

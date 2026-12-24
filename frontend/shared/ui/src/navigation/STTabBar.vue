@@ -215,10 +215,10 @@ const isAndroid = useIsAndroid();
         border-radius: 31px;
         transform: translateX(-50%);
         pointer-events: auto;
-        @include ios-glass(92%);
-        // More blur than a button: a bar covers text
-        -webkit-backdrop-filter: blur(24px) saturate(180%);
-        backdrop-filter: blur(24px) saturate(180%);
+        @include ios-glass(60%);
+        // A strong blur: a bar covers text, which stays out of the way without hiding the content below
+        -webkit-backdrop-filter: blur(30px) saturate(180%);
+        backdrop-filter: blur(30px) saturate(180%);
 
         &:after {
             @include ios-glass-rim;
