@@ -373,6 +373,19 @@ describe('Looking up a company number', () => {
         show.mockRestore();
     });
 
+    test.each([
+        { isActive: true, buttons: ['use-register', 'keep', 'cancel'] },
+        { isActive: false, buttons: ['keep', 'cancel'] },
+    ])('the data of a stopped company can not be used: active $isActive', async ({ isActive, buttons }) => {
+        register.set(numberA, createRegisteredCompany(numberA, 'Ruimtereis', { isActive }));
+        const show = vi.spyOn(CenteredMessage, 'show').mockResolvedValue('cancel');
+        const { input } = renderCompany('Maanreis VZW');
+
+        expect(await input.value!.confirmDifferences()).toBe(false);
+        expect(show.mock.calls[0][0].buttons.map(b => b.value)).toEqual(buttons);
+        show.mockRestore();
+    });
+
     test('an unincorporated association has no number', async () => {
         const { company } = renderNewCompany();
         await numberField.fill(numberA);

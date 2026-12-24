@@ -316,7 +316,8 @@ async function confirmDifferences(): Promise<boolean> {
         description: $t('Kijk na of je het juiste ondernemingsnummer hebt ingevuld.'),
         diff: { beforeLabel: $t('Ingevuld'), afterLabel: $t('In de KBO'), items: differences.value },
         buttons: [
-            { text: $t('KBO-gegevens overnemen'), value: 'use-register' },
+            // A stopped company is most often the wrong number
+            ...(registered.isActive ? [{ text: $t('KBO-gegevens overnemen'), value: 'use-register' as const }] : []),
             { text: $t('Toch opslaan'), value: 'keep', type: 'destructive' },
             { text: $t('%1Lh'), value: 'cancel', type: 'secundary' },
         ],
