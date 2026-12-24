@@ -9,7 +9,7 @@
                 <div class="columns">
                     <div v-for="(column, index) of columns" :key="column.id" :class="{isDragging: isDraggingColumn === column && isColumnDragActive && dragType === 'order'}" :data-align="column.align">
                         <button v-tooltip="column.description" type="button" @mouseup.left="toggleSort(column)" @mousedown.left="(event) => columnDragStart(event, column)" @touchstart="(event) => columnDragStart(event, column)">
-                            <span>{{ column.name }}</span>
+                            <span>{{ column.headerName ?? column.name }}</span>
 
                             <span
                                 v-if="sortBy === column" class="sort-arrow icon" :class="{
@@ -527,7 +527,7 @@ function updateRecommendedWidths() {
         let maximum = column.minimumWidth;
 
         // Title
-        const text = column.name;
+        const text = column.headerName ?? column.name;
         measureDiv.innerText = text;
         const width = measureDiv.clientWidth;
         if (width > maximum) {

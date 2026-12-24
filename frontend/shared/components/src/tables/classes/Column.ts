@@ -17,6 +17,8 @@ export class Column<T, ValueType> {
     readonly icon?: string;
     readonly group?: ColumnGroup<ValueType> & { getKey: (row: T) => ValueType };
     name: string;
+    /** Replaces the name in the header of the column view only, e.g. # for an order number. */
+    readonly headerName?: string;
     description?: string;
     enabled = true;
     index = 100;
@@ -69,6 +71,7 @@ export class Column<T, ValueType> {
 
     constructor(settings: {
         name: string;
+        headerName?: string;
         icon?: string;
         description?: string;
         id?: string;
@@ -112,6 +115,7 @@ export class Column<T, ValueType> {
         this.enabled = settings.enabled ?? true;
         this.index = settings.index ?? 100;
         this.name = settings.name;
+        this.headerName = settings.headerName;
         this.description = settings.description;
         this.id = settings.id ?? settings.name;
         this.legacyId = settings.legacyId;

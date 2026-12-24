@@ -75,8 +75,8 @@ test.describe('Orders list filters @webshop-orders-list @extra', () => {
 
     test.describe('Number filters compare numbers, not text', () => {
         const cases: { filter: string; mode: NumberFilterMode; value: number; key: string; operator: string; backendValue: number; matches: (o: TestOrder) => boolean }[] = [
-            { filter: '#', mode: 'Groter dan (>)', value: 9, key: 'number', operator: '$gt', backendValue: 9, matches: o => o.seed.number > 9 },
-            { filter: '#', mode: 'Kleiner dan of gelijk aan (≤)', value: 100, key: 'number', operator: '$lte', backendValue: 100, matches: o => o.seed.number <= 100 },
+            { filter: 'Bestelnummer', mode: 'Groter dan (>)', value: 9, key: 'number', operator: '$gt', backendValue: 9, matches: o => o.seed.number > 9 },
+            { filter: 'Bestelnummer', mode: 'Kleiner dan of gelijk aan (≤)', value: 100, key: 'number', operator: '$lte', backendValue: 100, matches: o => o.seed.number <= 100 },
             { filter: 'Bedrag', mode: 'Kleiner dan (<)', value: 10, key: 'totalPrice', operator: '$lt', backendValue: 10_0000, matches: o => (o.seed.price ?? 0) < 10_0000 },
             { filter: 'Bedrag', mode: 'Groter dan of gelijk aan (≥)', value: 100, key: 'totalPrice', operator: '$gte', backendValue: 100_0000, matches: o => (o.seed.price ?? 0) >= 100_0000 },
             { filter: 'Aantal', mode: 'Gelijk aan (=)', value: 10, key: 'amount', operator: '$eq', backendValue: 10, matches: o => (o.seed.amount ?? 1) === 10 },

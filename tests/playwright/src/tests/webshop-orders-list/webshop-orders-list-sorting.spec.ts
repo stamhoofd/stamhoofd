@@ -16,7 +16,7 @@ import type { OrdersListWebshop, TestDevice } from './setup.js';
 import { createOrdersListWebshop, openOrdersList, statusNames } from './setup.js';
 
 const columns: { name: string; getValue: (order: TestOrder) => string | number; backendKey?: string }[] = [
-    { name: '#', getValue: o => o.seed.number, backendKey: 'number' },
+    { name: 'Bestelnummer', getValue: o => o.seed.number, backendKey: 'number' },
     { name: 'Naam', getValue: o => o.name },
     { name: 'E-mailadres', getValue: o => o.seed.email! },
     // On the stored value of the status, not on its name
@@ -91,7 +91,7 @@ test.describe('Orders list sorting @webshop-orders-list @extra', () => {
 
     for (const device of ['phone', 'tablet'] as TestDevice[]) {
         test(`On a ${device}`, async ({ browser }) => {
-            await expectSorted(browser, device, ['#', 'Naam'], { statusFilter: [OrderStatus.Prepared, OrderStatus.Completed, OrderStatus.Collect] });
+            await expectSorted(browser, device, ['Bestelnummer', 'Naam'], { statusFilter: [OrderStatus.Prepared, OrderStatus.Completed, OrderStatus.Collect] });
         });
     }
 });

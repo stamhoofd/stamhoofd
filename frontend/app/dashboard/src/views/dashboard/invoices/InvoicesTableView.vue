@@ -83,7 +83,8 @@ const tableObjectFetcher = useTableObjectFetcher<ObjectType>(objectFetcher);
 const allColumns: Column<ObjectType, any>[] = [
     new Column<ObjectType, string>({
         id: 'number', /** Note that we use a different id here because that causes us to sort on invoicedAt instead of number, which is faster and more stable (date instead of string) */
-        name: '#',
+        name: $t('%1YZ'),
+        headerName: '#',
         getValue: object => object.number ?? '',
         getStyleForObject: (object, isPrefix) => {
             if (!isPrefix) {

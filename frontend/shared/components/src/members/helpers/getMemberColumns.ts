@@ -78,7 +78,8 @@ export function getMemberColumns({ platform, organization, dateRange, group, gro
     const allColumns: Column<ObjectType, any>[] = [
         new Column<ObjectType, string>({
             id: 'memberNumber',
-            name: '#',
+            name: $t('%19j'),
+            headerName: '#',
             getValue: member => member.member.details.memberNumber ?? '',
             getStyle: val => val ? '' : 'gray',
             format: val => val ? val : $t('%1FW'),

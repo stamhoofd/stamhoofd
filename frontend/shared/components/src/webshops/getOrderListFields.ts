@@ -118,7 +118,7 @@ export function getOrderListFields(columns: readonly OrderColumn[], checkoutMeth
     const replaced = ['name', 'number', 'openBalance', 'totalPrice', 'status', 'timeSlotDate', 'timeSlotTime', 'checkoutMethod', 'location'];
     return [
         new Column<PrivateOrderWithTickets, number | null>({
-            id: 'number', name: $t('%cH'),
+            id: 'number', name: $t('%xA'),
             getValue: order => order.number,
             format: number => number == null ? '' : '#' + number,
         }),

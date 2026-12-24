@@ -1,15 +1,14 @@
 <template>
     <STList ref="list" class="table-list-body" data-testid="table-list" :style="layout.style" :aria-busy="rows.some(row => !row.header && !row.value)">
         <template v-for="row in rows" :key="row.id">
-            <STTableGroupHeader
-                v-if="row.header"
-                :key="collapsedKeys ? row.itemId : row.id"
-                v-bind="row.header.props"
-                :count="row.count"
-                :expanded="collapsedKeys ? !collapsedKeys.includes(row.header.groupKey) : null"
-                :data-scroll-index="row.scrollIndex"
-                @update:expanded="toggleGroup(row.itemId, row.header.groupKey, $event)"
-            />
+            <div v-if="row.header" :key="collapsedKeys ? row.itemId : row.id" :style="{ paddingBottom: row.header.gap + 'px' }" :data-scroll-index="row.scrollIndex">
+                <STTableGroupHeader
+                    v-bind="row.header.props"
+                    :count="row.count"
+                    :expanded="collapsedKeys ? !collapsedKeys.includes(row.header.groupKey) : null"
+                    @update:expanded="toggleGroup(row.itemId, row.header.groupKey, $event)"
+                />
+            </div>
             <STTableRow
                 v-else-if="row.value"
                 :data-scroll-index="row.scrollIndex"

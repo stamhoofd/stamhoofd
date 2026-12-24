@@ -140,7 +140,8 @@ const isPlatform = STAMHOOFD.userMode === 'platform';
 const allColumns: Column<ObjectType, any>[] = [
     new Column<ObjectType, Organization>({
         id: 'uriPadded',
-        name: '#',
+        name: $t('%1O1'),
+        headerName: '#',
         getValue: organization => organization,
         format: organization => organization.uri,
         getStyle: organization => organization.active ? 'info' : 'error',

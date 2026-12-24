@@ -29,6 +29,14 @@ async function showMenu(mobile = false, extraColumns: Column<string, string>[] =
 
 const field = (name: string) => page.getByRole('listbox').getByRole('option', { name, exact: true });
 const dropdown = (name: string) => page.getByRole('combobox', { name });
+/** The order opens its own menu with an icon per direction. */
+const order = (name: string) => page.getByRole('button', { name: new RegExp('^' + name) });
+
+async function chooseOrder(name: string, label: string) {
+    await order(name).click();
+    await page.getByRole('option', { name: label, exact: true }).click();
+    await expect.element(order(name)).toHaveTextContent(label);
+}
 
 test('keeps list fields independent of column visibility when switching and reopening', async () => {
     const { trigger, onSort, number } = await showMenu();
@@ -46,9 +54,8 @@ test('keeps list fields independent of column visibility when switching and reop
     await dropdown('Sorteren op').selectOptions('number');
     expect(onSort).toHaveBeenLastCalledWith(number, SortItemDirection.ASC);
     await expect.element(dropdown('Sorteren op')).toHaveValue('number');
-    await dropdown('Volgorde rijen').selectOptions('DESC');
+    await chooseOrder('Volgorde rijen', 'Hoogste eerst');
     expect(onSort).toHaveBeenLastCalledWith(number, SortItemDirection.DESC);
-    await expect.element(dropdown('Volgorde rijen')).toHaveValue('DESC');
     await page.getByRole('radio', { name: 'Kolommen' }).click();
     await field('Nummer').click();
     await expect.element(field('Naam')).toHaveAttribute('aria-disabled', 'true');
@@ -124,11 +131,11 @@ test.each(['Kleur (1)', 'Kleur  (1)'])('reserves %s when numbering duplicates', 
     expect(field('Kleur (3)').elements()).toHaveLength(1);
 });
 
-test('keeps webshop questions numbered consistently when only the list calls the order number Nummer', async () => {
+test('keeps webshop questions numbered consistently next to the order number', async () => {
     const column = (id: string, name: string) => shallowReactive(new Column<PrivateOrderWithTickets, string>({ id, name, getValue: row => row.id }));
     const first = column('question-a', 'Nummer');
     const second = column('question-b', 'Nummer');
-    const number = column('number', '#');
+    const number = column('number', 'Bestelnummer');
     const columns = [number, first, second, column('timeSlotTime', 'Tijdstip')];
     const listFields = getOrderListFields(columns);
     const { trigger } = await openTableDisplay({ columns, listFields, sortBy: number, sortDirection: SortItemDirection.ASC });
@@ -145,7 +152,8 @@ test('keeps webshop questions numbered consistently when only the list calls the
     expect.soft(field('Tijdstip').elements()).toHaveLength(1);
     const options = page.getByRole('listbox').getByRole('option', { name: /^Nummer/ });
     await expect.element(options.last()).toHaveAccessibleName('Nummer (2)');
-    await expect.element(options.first()).toHaveAccessibleName('Nummer (3)');
+    await expect.element(options.first()).toHaveAccessibleName('Nummer (1)');
+    expect.soft(field('Bestelnummer').elements()).toHaveLength(1);
 });
 
 test('counts a question and a built-in column with the same id separately', async () => {
@@ -161,19 +169,19 @@ test('counts a question and a built-in column with the same id separately', asyn
 
 test('spaces the two rows of labelled display fields and leaves room for their values', async () => {
     await showMenu(false, [], true);
+    await dropdown('Groeperen op').selectOptions('status');
     const group = dropdown('Groeperen op').element().getBoundingClientRect();
     const sort = dropdown('Sorteren op').element().getBoundingClientRect();
     const sortLabel = page.getByText('Sorteren op', { exact: true }).element();
     expect.soft(sortLabel.getBoundingClientRect().top - group.bottom).toBeGreaterThanOrEqual(20);
     expect.soft(group.width).toBeCloseTo(sort.width);
     for (const [left, label] of [[group, 'Volgorde groepen'], [sort, 'Volgorde rijen']] as const) {
-        const right = dropdown(label).element().getBoundingClientRect();
+        const right = order(label).element().getBoundingClientRect();
         expect.soft(right.top).toBeCloseTo(left.top);
         expect.soft(right.left).toBeGreaterThan(left.right);
     }
     for (const label of ['Groeperen op', 'Volgorde groepen', 'Sorteren op', 'Volgorde rijen']) {
-        const select = dropdown(label);
-        await expect.element(select).toHaveAccessibleName(label);
+        const select = label.startsWith('Volgorde') ? order(label) : dropdown(label);
         const title = page.getByText(label, { exact: true }).element() as HTMLLabelElement;
         expect(title.control).toBe(select.element());
         expect.soft(select.element().getBoundingClientRect().width).toBeGreaterThanOrEqual(165);
@@ -202,32 +210,30 @@ test('keeps the field list reachable below long sort options in a short desktop 
 test('keeps grouping independent of visible fields and row order, only in list mode', async () => {
     const { trigger, onSort } = await showMenu(false, [], true);
     const group = dropdown('Groeperen op');
-    const direction = dropdown('Volgorde groepen');
+    const direction = order('Volgorde groepen');
     await expect.element(group).toHaveValue('');
-    await expect.element(direction).toBeDisabled();
+    expect(direction.query()).toBeNull();
     await field('Status').click();
     await expect.element(group.getByRole('option', { name: 'Bestelstatus' })).toBeInTheDocument();
     await group.selectOptions('status');
-    await expect.element(direction).toHaveValue('ASC');
-    await expect.element(direction.getByRole('option', { name: 'Oplopend' })).toBeInTheDocument();
-    await expect.element(direction.getByRole('option', { name: 'Aflopend' })).toBeInTheDocument();
-    await direction.selectOptions('DESC');
+    await expect.element(direction).toHaveTextContent('Oplopend');
+    await chooseOrder('Volgorde groepen', 'Aflopend');
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
-    await expect.element(dropdown('Volgorde rijen')).toHaveValue('ASC');
+    await expect.element(order('Volgorde rijen')).toHaveTextContent('A tot Z');
     expect(onSort).not.toHaveBeenCalled();
     await userEvent.keyboard('{Escape}');
     await expect.element(trigger).toHaveAttribute('aria-description', 'Groepering actief');
     await trigger.click();
-    await expect.element(direction).toHaveValue('DESC');
+    await expect.element(direction).toHaveTextContent('Aflopend');
     await page.getByRole('radio', { name: 'Kolommen' }).click();
     await expect.element(group).toBeDisabled();
     await expect.element(group).toHaveValue('');
-    await expect.element(direction).toBeDisabled();
+    expect(direction.query()).toBeNull();
     await page.getByRole('radio', { name: 'Lijst' }).click();
     await expect.element(group).toHaveValue('status');
-    await expect.element(direction).toHaveValue('DESC');
+    await expect.element(direction).toHaveTextContent('Aflopend');
     await group.selectOptions('');
-    await expect.element(direction).toBeDisabled();
+    await expect.element(direction).not.toBeInTheDocument();
     await expect.element(field('Status')).toHaveAttribute('aria-checked', 'false');
     await userEvent.keyboard('{Escape}');
     expect(trigger.element().hasAttribute('aria-description')).toBe(false);

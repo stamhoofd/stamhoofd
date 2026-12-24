@@ -8,6 +8,9 @@ import type { TableListable } from '../useTableSelection';
 import { useTableGroupCounts } from './useTableGroupCounts';
 
 const estimate = 100;
+const headingHeight = 34;
+// Rows have their own space around them, but the headings of collapsed groups would touch each other.
+const collapsedGroupGap = 6;
 const overscan = 3;
 const maxRecoveryPages = 5;
 
@@ -28,6 +31,8 @@ type ListItem = TableScrollItem & {
     objectIndex: number;
     header?: {
         groupKey: unknown;
+        /** Space below the heading. Part of the height of the item, so the scroll positions include it. */
+        gap: number;
         props: { label: string; icon?: string; variant: ReturnType<typeof headerVariant> };
     };
 };
@@ -73,12 +78,14 @@ export function useTableListScroll<Value extends TableListable>(
                 return;
             }
             const style = group.getStyle?.(key);
+            const gap = collapsedKeys()?.includes(key) ? collapsedGroupGap : 0;
             result.push({
                 id: uniqueId('header:' + JSON.stringify([column.id, key])),
                 objectIndex,
-                estimatedHeight: 34,
+                estimatedHeight: headingHeight + gap,
                 header: {
                     groupKey: key,
+                    gap,
                     props: { label: group.getName(key), icon: style?.icon, variant: headerVariant(style?.color) },
                 },
             });

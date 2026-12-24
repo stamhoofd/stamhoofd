@@ -98,7 +98,8 @@ const allColumns: Column<ObjectType, any>[] = [
         ? [
                 new Column<ObjectType, string | null>({
                     id: 'uri',
-                    name: '#',
+                    name: $t('%1O1'),
+                    headerName: '#',
                     getValue: object => object.object.uri,
                     format: value => value || $t('%1FW'),
                     getStyle: value => !value ? 'gray' : '',
