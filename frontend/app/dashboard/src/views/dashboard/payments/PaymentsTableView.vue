@@ -39,7 +39,6 @@ import { Formatter } from '@stamhoofd/utility';
 import type { Ref } from 'vue';
 import { computed, ref } from 'vue';
 import { usePaymentActions } from './PaymentActionBuilder';
-import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag';
 
 const props = withDefaults(
     defineProps<{
@@ -67,6 +66,17 @@ const props = withDefaults(
 
 type ObjectType = PaymentGeneral;
 
+// Older payments only have the payout that is stored on the payment itself
+function getPayouts(payment: ObjectType): { settledAt: Date; reference: string }[] {
+    if (payment.settlements.length > 0) {
+        return payment.settlements.map(s => s.settlement);
+    }
+    if (payment.settlement) {
+        return [payment.settlement];
+    }
+    return [];
+}
+
 const configurationId = computed(() => {
     return 'payments-' + (props.methods?.join('-') ?? '');
 });
@@ -74,7 +84,6 @@ const configurationId = computed(() => {
 const modernTableView = ref(null) as Ref<null | ComponentExposed<typeof ModernTableView>>;
 const filterBuilders = usePaymentsUIFilterBuilders();
 const organization = useOrganization();
-const hasSettlementsFlag = useFeatureFlagComputed('settlements');
 const tableTitle = computed(() => {
     if (props.title) {
         return props.title;
@@ -241,45 +250,22 @@ const allColumns: Column<ObjectType, any>[] = [
         name: $t('%MB'),
         getValue: object => object,
         format: (object, width) => {
-            if (hasSettlementsFlag.value) {
-                const values = object.settlements.map(s => s.settlement.settledAt);
-                if (values.length === 0 && !object.provider) {
-                    return $t('%Zc1');
-                }
-                if (values.length === 0) {
-                    return $t('%Zc3');
-                }
-
-                return (width < 150 ? values.map(value => Formatter.dateNumber(value)).join(', ') : values.map(value => Formatter.date(value)).join(', '));
-            }
-            const value = object.settlement?.settledAt ?? null;
-            if (!value && !object.provider) {
+            const values = getPayouts(object).map(s => s.settledAt);
+            if (values.length === 0 && !object.provider) {
                 return $t('%Zc1');
             }
-            if (!value) {
+            if (values.length === 0) {
                 return $t('%Zc3');
             }
 
-            return (width < 150 ? Formatter.dateNumber(value) : Formatter.date(value, true));
+            return (width < 150 ? values.map(value => Formatter.dateNumber(value)).join(', ') : values.map(value => Formatter.date(value)).join(', '));
         },
         getStyle: (object, width) => {
-            if (hasSettlementsFlag.value) {
-                const values = object.settlements.map(s => s.settlement.settledAt);
-                if (values.length === 0 && !object.provider) {
-                    return 'gray';
-                }
-                if (values.length === 0) {
-                    return 'gray';
-                }
-
-                return '';
-            }
-
-            const value = object.settlement?.settledAt ?? null;
-            if (!value && !object.provider) {
+            const values = getPayouts(object).map(s => s.settledAt);
+            if (values.length === 0 && !object.provider) {
                 return 'gray';
             }
-            if (!value) {
+            if (values.length === 0) {
                 return 'gray';
             }
 
@@ -296,58 +282,28 @@ const allColumns: Column<ObjectType, any>[] = [
         name: $t('%J8'),
         getValue: object => object,
         format: (object) => {
-            if (hasSettlementsFlag.value) {
-                const values = object.settlements.map(s => s.settlement.reference);
-                if (values.length === 0 && !object.provider) {
-                    if (object.method === PaymentMethod.Transfer) {
-                        return object.transferDescription ?? $t('%Gr');
-                    }
-                    return $t('%Zc1');
-                }
-                if (values.length === 0) {
-                    return $t('%Zc3');
-                }
-
-                return values.join(', ');
-            }
-
-            const value = object.settlement?.reference ?? null;
-            if (!value && !object.provider) {
+            const values = getPayouts(object).map(s => s.reference);
+            if (values.length === 0 && !object.provider) {
                 if (object.method === PaymentMethod.Transfer) {
                     return object.transferDescription ?? $t('%Gr');
                 }
                 return $t('%Zc1');
             }
-            if (!value) {
+            if (values.length === 0) {
                 return $t('%Zc3');
             }
 
-            return value;
+            return values.join(', ');
         },
         getStyle: (object, width) => {
-            if (hasSettlementsFlag.value) {
-                const values = object.settlements.map(s => s.settlement.reference);
-                if (values.length === 0 && !object.provider) {
-                    if (object.method === PaymentMethod.Transfer) {
-                        return '';
-                    }
-                    return 'gray';
-                }
-                if (values.length === 0) {
-                    return 'gray';
-                }
-
-                return '';
-            }
-
-            const value = object.settlement?.reference ?? null;
-            if (!value && !object.provider) {
+            const values = getPayouts(object).map(s => s.reference);
+            if (values.length === 0 && !object.provider) {
                 if (object.method === PaymentMethod.Transfer) {
                     return '';
                 }
                 return 'gray';
             }
-            if (!value) {
+            if (values.length === 0) {
                 return 'gray';
             }
 

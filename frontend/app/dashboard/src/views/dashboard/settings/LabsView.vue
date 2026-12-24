@@ -302,18 +302,6 @@
             </h2>
 
             <STList>
-                <STListItem :selectable="true" element-name="label" data-testid="settlements-checkbox">
-                    <template #left>
-                        <Checkbox :model-value="getFeatureFlag('settlements')" @update:model-value="setFeatureFlag('settlements', !!$event)" />
-                    </template>
-                    <h3 class="style-title-list">
-                        {{ $t('%ZkE') }}
-                    </h3>
-                    <p class="style-description-small">
-                        {{ $t('%Zk4') }}
-                    </p>
-                </STListItem>
-
                 <STListItem :selectable="true" element-name="label" data-testid="notifications-checkbox">
                     <template #left>
                         <Checkbox :model-value="getFeatureFlag('notifications')" @update:model-value="setFeatureFlag('notifications', !!$event)" />

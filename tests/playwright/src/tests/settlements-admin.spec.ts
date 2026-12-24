@@ -51,14 +51,10 @@ test.describe('Settlements administration (organization mode) @settlements-admin
     });
 
     /**
-     * The settlements tooling is only for full platform admins on the membership organization, and
-     * hidden behind the 'settlements' feature flag.
+     * The settlements tooling is only for full platform admins on the membership organization.
      */
-    async function init({ featureFlag = true } = {}) {
-        membershipOrganization.privateMeta.featureFlags = featureFlag ? ['settlements'] : [];
-        await membershipOrganization.save();
-
-        // Both tests can run on the same worker (and database): the email has to be unique per test
+    async function init() {
+        // Tests can run on the same worker (and database): the email has to be unique per test
         const admin = await new UserFactory({
             email: `settlements-admin-${Math.random().toString(36).slice(2)}@stamhoofd.be`,
             globalPermissions: Permissions.create({ level: PermissionLevel.Full }),
@@ -73,7 +69,6 @@ test.describe('Settlements administration (organization mode) @settlements-admin
 
         await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${membershipOrganization.uri}/boekhouding`);
 
-        // Both entries are visible behind the feature flag
         await expect(page.getByRole('heading', { name: 'Uitbetalingen synchroniseren', exact: true })).toBeVisible();
         await page.getByRole('heading', { name: 'Opgeslagen uitbetalingen exporteren', exact: true }).click();
 
@@ -89,17 +84,5 @@ test.describe('Settlements administration (organization mode) @settlements-admin
         expect(email.to).toContain(admin.email);
         expect(email.attachments).toHaveLength(1);
         expect(email.attachments![0].filename).toContain('.xlsx');
-    });
-
-    test('Without the feature flag the settlements entries stay hidden', async ({ page }) => {
-        const { membershipOrganization, admin } = await init({ featureFlag: false });
-        await loginAs({ page, user: admin });
-
-        await page.goto(`${WorkerData.urls.dashboard}/${appToUri('dashboard')}/${membershipOrganization.uri}/boekhouding`);
-
-        // The neighbouring payout report entry is visible, the flagged entries are not
-        await expect(page.getByRole('heading', { name: 'Overschrijvingen controleren', exact: true })).toBeVisible();
-        await expect(page.getByRole('heading', { name: 'Opgeslagen uitbetalingen exporteren', exact: true })).not.toBeVisible();
-        await expect(page.getByRole('heading', { name: 'Uitbetalingen synchroniseren', exact: true })).not.toBeVisible();
     });
 });
