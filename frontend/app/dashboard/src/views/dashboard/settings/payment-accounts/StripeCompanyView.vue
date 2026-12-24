@@ -65,6 +65,7 @@
 
 <script lang="ts" setup>
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
+import { isSimpleError, isSimpleErrors } from '@stamhoofd/common-errors';
 import { usePresent, useShow } from '@stamhoofd/browser-navigation';
 import { useLoadOrganizationAdmins } from '@stamhoofd/components/admins/hooks/useLoadAdmins';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
@@ -101,7 +102,7 @@ import STList from '@stamhoofd/ui/layout/STList.vue';
 import STSeparator from '@stamhoofd/ui/layout/STSeparator.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import { createStripeBody, getInitialPersons } from './createStripeBody';
+import { createStripeBody, getInitialPersons, getPersonsForLegalForm } from './createStripeBody';
 import { getStripeBankAccountSuggestions } from './getStripeBankAccountSuggestions';
 import { getStripePersonSuggestions } from './getStripePersonSuggestions';
 import { loadStripeDraft, removeStripeDraft, saveStripeDraft, StripeDraft } from './stripeDraftStorage';
@@ -160,7 +161,7 @@ const mandates = hasPersonsAndBankAccount && sellingOrganizationId
 const companies = computed(() => organization.value.meta.companies);
 const selectedId = ref<string | undefined>(companies.value[0]?.id);
 
-/** Kept while going back and forth between the steps. Another company or legal form has other directors. */
+/** Kept while going back and forth between the steps. */
 const draft = shallowRef<StripeDraft | null>(null);
 
 // Continue with what was filled in before the steps were interrupted
@@ -195,8 +196,28 @@ async function removeDraft() {
 }
 
 async function createAccount(body: ConnectStripeBody) {
-    await props.createHandler(body);
+    try {
+        await props.createHandler(body);
+    } catch (e) {
+        if ((isSimpleError(e) || isSimpleErrors(e)) && e.hasFieldThatStartsWith('website')) {
+            await onboarding?.returnToStep('website', e);
+        }
+        throw e;
+    }
     await removeDraft();
+}
+
+/** Other persons, bank accounts and activities belong to another company. */
+async function confirmOtherCompany(company: Company): Promise<boolean> {
+    // Without payment methods, only the website is filled in. We keep that.
+    if (!draft.value || draft.value.body.companyId === company.id || draft.value.body.paymentMethods === null) {
+        return true;
+    }
+    return await CenteredMessage.confirm({
+        title: $t('Opnieuw beginnen voor {name}?', { name: company.name }),
+        description: $t('Wat je al invulde in de volgende stappen, wordt gewist. Enkel de website blijft behouden.'),
+        confirmText: $t('Opnieuw beginnen'),
+    });
 }
 const selected = computed(() => companies.value.find(c => c.id === selectedId.value) ?? null);
 
@@ -384,9 +405,23 @@ async function showWebsite(companyId: string) {
     if (!company) {
         return;
     }
+    if (!await confirmOtherCompany(company)) {
+        return;
+    }
     const legalForm = company.resolvedLegalForm;
 
-    if (!draft.value || draft.value.body.companyId !== company.id || draft.value.legalForm !== legalForm) {
+    if (draft.value?.body.companyId === company.id) {
+        if (hasPersonsAndBankAccount) {
+            draft.value.body.persons = getPersonsForLegalForm({
+                persons: draft.value.body.persons,
+                previousLegalForm: draft.value.legalForm,
+                organization: organization.value,
+                company,
+                user: user.value,
+            });
+        }
+        draft.value.legalForm = legalForm;
+    } else {
         const body = createStripeBody({
             organization: organization.value,
             company,
@@ -422,7 +457,11 @@ async function showWebsite(companyId: string) {
     });
     const showRepresentative = () => show({
         components: [
-            AsyncComponent(() => import('./StripeRepresentativeView.vue'), { draft: currentBody, nextHandler: showBankAccount }),
+            AsyncComponent(() => import('./StripeRepresentativeView.vue'), {
+                draft: currentBody,
+                organizationAddresses: [organization.value.address, company.address].filter(a => a !== null),
+                nextHandler: showBankAccount,
+            }),
         ],
     });
     const showPersons = async () => {

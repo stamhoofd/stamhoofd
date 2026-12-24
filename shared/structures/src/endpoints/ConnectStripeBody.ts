@@ -13,7 +13,7 @@ import { MerchantCategory } from '../MerchantCategory.js';
 import { PaymentMethod } from '../PaymentMethod.js';
 
 /**
- * A director, or the owner of a one-person business. Stripe has to know them because of the law against money laundering.
+ * A director, an owner or the representative of an organization. Stripe has to know them because of the law against money laundering.
  * We only pass this on: the backend never saves it.
  */
 export class StripePerson extends AutoEncoder {
@@ -38,7 +38,7 @@ export class StripePerson extends AutoEncoder {
     @field({ decoder: Address, nullable: true })
     address: Address | null = null;
 
-    /** The function in the board, such as chairperson. Null for somebody who only owns a part of a company. */
+    /** The function in the board, such as chairperson. Null for somebody who isn't a director. */
     @field({ decoder: StringDecoder, nullable: true })
     title: string | null = null;
 
@@ -88,7 +88,7 @@ export class ConnectStripeBody extends AutoEncoder {
     @field({ decoder: StringDecoder, nullable: true, ...NextVersion })
     productDescription: string | null = null;
 
-    /** All directors, and the owners of a company. */
+    /** All directors, the owners of a company, and the representative when that is somebody else. */
     @field({ decoder: new ArrayDecoder(StripePerson), ...NextVersion })
     persons: StripePerson[] = [];
 

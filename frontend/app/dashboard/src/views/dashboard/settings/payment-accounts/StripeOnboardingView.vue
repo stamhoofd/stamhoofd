@@ -31,7 +31,10 @@ const titles: Record<StripeOnboardingStep, string> = {
     'bank-account': $t('Rekening'),
 };
 
-const { steps, current, continueHandler } = useProvideStripeOnboarding();
+const { steps, current, continueHandler } = useProvideStripeOnboarding(
+    // The last step doesn't allow going back while it creates the account
+    step => goBackTo(steps.value.indexOf(step), { force: true }),
+);
 const currentIndex = computed(() => current.value ? Math.max(0, steps.value.indexOf(current.value)) : 0);
 
 function selectStep(index: number) {
@@ -39,10 +42,13 @@ function selectStep(index: number) {
         continueHandler.value?.().catch(reportCaughtException('browser.dashboard.stripe_onboarding_view'));
         return;
     }
+    goBackTo(index).catch(reportCaughtException('browser.dashboard.stripe_onboarding_view'));
+}
+
+async function goBackTo(index: number, options: { force?: boolean } = {}) {
     // Every step before the last one is a single view, so its index is also its position in the navigation controller
     const navigationController = props.root.componentInstance() as InstanceType<typeof NavigationController> | null;
-    navigationController?.pop({ count: navigationController.components.length - 1 - index })
-        .catch(reportCaughtException('browser.dashboard.stripe_onboarding_view'));
+    await navigationController?.pop({ ...options, count: navigationController.components.length - 1 - index });
 }
 
 defineExpose({

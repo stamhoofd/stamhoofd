@@ -5,8 +5,8 @@
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
-        <STList v-if="draft.persons.length">
-            <STListItem v-for="person of draft.persons" :key="person.id" data-testid="stripe-person">
+        <STList v-if="persons.length">
+            <STListItem v-for="person of persons" :key="person.id" data-testid="stripe-person">
                 <STListItemTitle :title="person.name || $t('Naamloos')" :level="2" />
                 <STSecondaryText v-if="getDescription(person)" :label="getDescription(person)" />
 
@@ -25,6 +25,10 @@
                 </template>
             </STListItem>
         </STList>
+
+        <STMessageBox v-if="persons.length && !hasDirector" variant="warning" data-testid="missing-director">
+            {{ $t('Voeg minstens één bestuurder toe.') }}
+        </STMessageBox>
 
         <STCard v-if="visibleSuggestions.length" :title="$t('Suggesties')" title-position="above">
             <STList>
@@ -69,6 +73,7 @@ import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STSecondaryText from '@stamhoofd/ui/typography/STSecondaryText.vue';
 import STTitle from '@stamhoofd/ui/typography/STTitle.vue';
 import { computed, ref } from 'vue';
+import { hasStripePersonDetails, isStripeStakeholder } from './getStripePersonSuggestions';
 import { useStripeOnboardingStep } from './useStripeOnboarding';
 
 const props = defineProps<{
@@ -84,7 +89,9 @@ const errors = useErrors();
 const saving = ref(false);
 const organization = useRequiredOrganization();
 const organizationAddresses = [organization.value.address, props.company.address].filter(a => a !== null);
-const visibleSuggestions = computed(() => props.suggestions.filter(s => !props.draft.persons.some(p => p.id === s.id)));
+/** The next step can add a representative who isn't a director or an owner. */
+const persons = computed(() => props.stakeholders === 'one-person' ? props.draft.persons : props.draft.persons.filter(isStripeStakeholder));
+const visibleSuggestions = computed(() => props.suggestions.filter(s => !persons.value.some(p => p.id === s.id)));
 
 const privacy = $t('We geven deze gegevens enkel door aan Stripe. Tot je account aangemaakt is, onthoudt enkel deze browser wat je invult.');
 const { title, description } = {
@@ -109,15 +116,11 @@ function getDescription(person: StripePerson) {
 
 /** Stripe only requires the phone number of the representative, which we ask in the next step. */
 function isComplete(person: StripePerson) {
-    return !!(person.firstName && person.lastName && person.birthDay && person.email && person.address)
-        && (!person.isRepresentative || !!person.phone);
+    return hasStripePersonDetails(person) && (!person.isRepresentative || !!person.phone);
 }
 
-const canContinue = computed(() => {
-    const { persons } = props.draft;
-    const hasDirector = props.stakeholders === 'one-person' || persons.some(p => p.title !== null);
-    return persons.length > 0 && hasDirector && persons.every(isComplete);
-});
+const hasDirector = computed(() => props.stakeholders === 'one-person' || persons.value.some(p => p.title !== null));
+const canContinue = computed(() => persons.value.length > 0 && hasDirector.value && persons.value.every(isComplete));
 
 async function addSuggestion(person: StripePerson) {
     // The form warns when somebody seems to live at the address of the organization, and asks who owns a company

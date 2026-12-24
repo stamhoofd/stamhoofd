@@ -36,16 +36,43 @@ export function createCurrentStripePerson(user: UserWithMembers | null, organiza
     return user && getPermissions(user, organization) ? createStripePerson(user, user.members.members) : null;
 }
 
-/**
- * The current user most often also completes the registration at Stripe. The name or email address can be typed by hand,
- * so don't compare the id.
- */
+/** The current user most often also completes the registration at Stripe. */
 export function guessStripeRepresentative(persons: StripePerson[], user: UserWithMembers | null): StripePerson | null {
-    const email = user?.email.toLowerCase();
     return persons.find(p => p.isRepresentative)
-        ?? persons.find(p => user && (isSameName(p, user) || p.email?.toLowerCase() === email))
+        ?? findStripePerson(persons, user)
         ?? persons[0]
         ?? null;
+}
+
+/** The name or email address can be typed by hand, so don't compare the id. */
+function findStripePerson(persons: StripePerson[], user: UserWithMembers | null): StripePerson | null {
+    const email = user?.email.toLowerCase();
+    return persons.find(p => user && (isSameName(p, user) || p.email?.toLowerCase() === email)) ?? null;
+}
+
+/** Null when the current user is one of the directors, or an employee of the platform. */
+export function getStripeRepresentativeWithoutTitle(persons: StripePerson[], user: UserWithMembers | null, organization: Organization): StripePerson | null {
+    const known = findStripePerson(persons.filter(isStripeStakeholder), user);
+    if (known) {
+        return known.title === null ? known : null;
+    }
+    const chosen = persons.find(p => !isStripeStakeholder(p));
+    if (chosen) {
+        return chosen;
+    }
+    const person = createCurrentStripePerson(user, organization);
+    // Another id, because the person with the id of the user can be changed to somebody else
+    return person && StripePerson.create({ ...person, id: person.id + '-representative', title: null });
+}
+
+/** A director or an owner, and not somebody who only represents the organization. */
+export function isStripeStakeholder(person: StripePerson) {
+    return person.title !== null || person.isOwner;
+}
+
+/** Without the phone number, which Stripe only needs of the representative. */
+export function hasStripePersonDetails(person: StripePerson) {
+    return !!(person.firstName && person.lastName && person.birthDay && person.email && person.address);
 }
 
 /**

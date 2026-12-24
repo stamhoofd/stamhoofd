@@ -267,12 +267,13 @@ test.describe('Payment accounts', () => {
             await goNext(page, 'Wat organiseer of verkoop je?');
             await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
             await expect(page.getByText('Stripe aanvaardt dit websiteadres niet')).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+            await expect(page.getByRole('textbox', { name: 'Website' })).toHaveValue('https://www.example.com');
             expect(stripeMocker.createdAccounts[0].business_profile.url).toBe('https://www.example.com');
             stripeMocker.refuseAccount = () => undefined;
             stripeMocker.createdAccounts = [];
         });
 
-        await page.getByTestId('stripe-steps').getByRole('button', { name: 'Website' }).click();
         await page.getByTestId('stripe-website').filter({ hasText: 'Je eigen website' }).getByRole('radio').click();
         await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
         await goNext(page, 'Wat organiseer of verkoop je?');
@@ -426,6 +427,21 @@ test.describe('Payment accounts', () => {
             await page.getByPlaceholder('Gemeente').fill('Gent');
         }
 
+        async function addSam(page: Page) {
+            await page.getByTestId('add-person').click();
+            await page.getByTestId('first-name').fill('Sam');
+            await page.getByTestId('last-name').fill('Demo');
+            await page.getByTestId('email-input').fill('sam@example.com');
+            await completePerson(page);
+            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await expect(page.getByTestId('stripe-person').filter({ hasText: 'Sam Demo' })).toBeVisible();
+        }
+
+        async function goBack(page: Page, step: string) {
+            await page.getByTestId('steps-compact').click();
+            await page.getByTestId('steps-menu').getByRole('button', { name: step }).click();
+        }
+
         async function fillBankAccount(page: Page) {
             await page.getByPlaceholder('BE71 6316 1793 1960').fill('BE62 5100 0754 7061');
             await expect(page.getByTestId('bank-account-holder')).toHaveValue('Ruimtereis');
@@ -435,22 +451,17 @@ test.describe('Payment accounts', () => {
             await startWithCompany(page, CompanyLegalForm.Association);
             await goNext(page, 'Wie zit er in het bestuur?');
 
-            await test.step('the current administrator is already in the list', async () => {
-                await expect(page.getByTestId('stripe-person')).toContainText('Alex Demo');
+            await test.step('the current administrator is only a suggestion', async () => {
+                await expect(page.getByTestId('stripe-person')).toHaveCount(0);
                 await expect(page.getByRole('button', { name: /^Doorgaan(?! naar)/ })).toBeDisabled();
-                await page.getByTestId('complete-person').click();
+                await page.getByTestId('stripe-person-suggestion').filter({ hasText: 'Alex Demo' }).getByRole('button', { name: 'Toevoegen' }).click();
                 await completePerson(page);
                 await page.getByRole('button', { name: 'Opslaan' }).click();
-                await expect(page.getByTestId('complete-person')).toHaveCount(0);
+                await expect(page.getByTestId('stripe-person')).toContainText('Alex Demo');
             });
 
             await test.step('another director is added', async () => {
-                await page.getByTestId('add-person').click();
-                await page.getByTestId('first-name').fill('Sam');
-                await page.getByTestId('last-name').fill('Demo');
-                await page.getByTestId('email-input').fill('sam@example.com');
-                await completePerson(page);
-                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await addSam(page);
                 await expect(page.getByTestId('stripe-person')).toHaveCount(2);
             });
 
@@ -484,6 +495,112 @@ test.describe('Payment accounts', () => {
             ]);
             // Contains personal data that is not needed anymore
             expect(await page.evaluate(() => window.localStorage.getItem('stripe-draft'))).toBeNull();
+        });
+
+        test('An administrator who is not in the board can represent the association', async ({ page }) => {
+            await startWithCompany(page, CompanyLegalForm.Association);
+            await goNext(page, 'Wie zit er in het bestuur?');
+            await addSam(page);
+            await goNext(page, 'Wie is de vertegenwoordiger?');
+
+            const alex = page.getByTestId('stripe-representative').filter({ hasText: 'Alex Demo' });
+            await expect(alex).toContainText('Geen bestuurder');
+            await expect(alex.getByRole('radio')).toBeChecked();
+            await expect(page.getByRole('button', { name: /^Doorgaan(?! naar)/ })).toBeDisabled();
+            await page.getByTestId('complete-person').click();
+            await completePerson(page);
+            await page.getByTestId('phone-input').fill('0470 12 34 56');
+            await page.getByRole('button', { name: 'Opslaan' }).click();
+            await goNext(page, 'Waar wil je het geld ontvangen?');
+
+            await test.step('the representative is not listed as a director', async () => {
+                await goBack(page, 'Bestuur');
+                await expect(page.getByTestId('stripe-person')).toHaveCount(1);
+                await goNext(page, 'Wie is de vertegenwoordiger?');
+                await expect(alex.getByRole('radio')).toBeChecked();
+                await goNext(page, 'Waar wil je het geld ontvangen?');
+            });
+            await fillBankAccount(page);
+
+            await test.step('a refused website opens its step again', async () => {
+                stripeMocker.refuseAccount = () => ({ param: 'business_profile[url]', message: 'Not a valid URL' });
+                await page.getByRole('button', { name: 'Doorgaan naar Stripe' }).click();
+                await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+                await expect(page.getByText('Stripe aanvaardt dit websiteadres niet')).toBeVisible();
+                stripeMocker.refuseAccount = () => undefined;
+                stripeMocker.createdAccounts = [];
+                for (const title of ['Welke betaalmethodes wil je aanbieden?', 'Wat organiseer of verkoop je?', 'Wie zit er in het bestuur?', 'Wie is de vertegenwoordiger?', 'Waar wil je het geld ontvangen?']) {
+                    await goNext(page, title);
+                }
+            });
+
+            await continueToStripe(page);
+            expect(stripeMocker.createdPersons).toMatchObject([
+                { first_name: 'Sam', relationship: { representative: false, director: true, owner: true } },
+                { first_name: 'Alex', phone: '+32470123456', relationship: { representative: true, director: false, owner: false } },
+            ]);
+        });
+
+        test('Correcting the legal form keeps what is filled in, another company starts again', async ({ page }) => {
+            await startWithCompany(page, CompanyLegalForm.Association);
+            await goNext(page, 'Wie zit er in het bestuur?');
+            await addSam(page);
+
+            const continueToPersons = async (title: string) => {
+                await goNext(page, 'Wat is je website?');
+                await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
+                await goNext(page, 'Wat organiseer of verkoop je?');
+                await expect(page.getByTestId('stripe-description')).toHaveValue('Kampen en weekends');
+                await goNext(page, title);
+            };
+
+            await test.step('the directors of a company are the same persons', async () => {
+                await goBack(page, 'Gegevens');
+                await page.getByTestId('stripe-company').getByRole('button', { name: 'Facturatiegegevens bewerken' }).click();
+                await page.getByRole('button', { name: /^Rechtsvorm: / }).click();
+                await page.getByRole('option', { name: 'Besloten vennootschap' }).click();
+                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await expect(page.getByTestId('stripe-company')).toContainText('Besloten vennootschap');
+                await continueToPersons('Wie zijn de bestuurders en eigenaars?');
+                await expect(page.getByTestId('stripe-person')).toContainText('Sam Demo');
+            });
+
+            await test.step('a company needs a director', async () => {
+                await expect(page.getByTestId('missing-director')).toHaveCount(0);
+                await page.getByTestId('stripe-person').getByRole('button', { name: 'Persoon bewerken' }).click();
+                await page.getByTestId('job-title').click();
+                await page.getByRole('option', { name: 'Geen bestuurder' }).click();
+                await page.getByRole('button', { name: 'Opslaan' }).click();
+                await expect(page.getByTestId('missing-director')).toBeVisible();
+                await expect(page.getByRole('button', { name: /^Doorgaan(?! naar)/ })).toBeDisabled();
+            });
+
+            await test.step('another company asks for a confirmation', async () => {
+                await goBack(page, 'Gegevens');
+                await page.getByTestId('add-company').click();
+                await page.getByRole('button', { name: /^Rechtsvorm: / }).last().click();
+                await page.getByRole('option', { name: 'Feitelijke vereniging' }).click();
+                await page.getByPlaceholder('bv. Ruimtereis').fill('Maanreis');
+                await page.getByRole('button', { name: 'Opslaan' }).last().click();
+                const company = page.getByTestId('stripe-company').filter({ hasText: 'Maanreis' });
+                await expect(company.getByRole('radio')).toBeChecked();
+
+                const dialog = page.getByTestId('centered-message');
+                await page.getByRole('button', { name: /^Doorgaan/ }).click();
+                await expect(dialog).toContainText('Opnieuw beginnen voor Maanreis?');
+                await dialog.getByRole('button', { name: 'Annuleren' }).click();
+                await expect(dialog).toHaveCount(0);
+                await expect(page.getByRole('heading', { name: 'Gegevens van je vereniging' }).last()).toBeVisible();
+
+                await page.getByRole('button', { name: /^Doorgaan/ }).click();
+                await dialog.getByRole('button', { name: 'Opnieuw beginnen' }).click();
+                await expect(page.getByRole('heading', { name: 'Wat is je website?' }).last()).toBeVisible();
+                await goNext(page, 'Welke betaalmethodes wil je aanbieden?');
+                await goNext(page, 'Wat organiseer of verkoop je?');
+                await expect(page.getByTestId('stripe-description')).not.toHaveValue('Kampen en weekends');
+                await goNext(page, 'Wie zit er in het bestuur?');
+                await expect(page.getByTestId('stripe-person')).toHaveCount(0);
+            });
         });
 
         test('Going back is not possible while the next step loads', async ({ page }) => {

@@ -545,6 +545,16 @@ describe('Endpoint.ConnectStripe', () => {
             expect(stripeMocker.updatedAccounts[0].company).toEqual({ directors_provided: true });
         });
 
+        test('The representative of an association can be somebody outside the board', async () => {
+            const employee = representative.patch({ title: null });
+            await connectWith(association, { persons: [director, employee] });
+
+            expect(stripeMocker.createdPersons.map((p) => p.relationship)).toEqual([
+                { representative: false, director: true, owner: true, title: 'Penningmeester' },
+                { representative: true, director: false, owner: false },
+            ]);
+        });
+
         test('What Stripe still needs after adding the persons is saved', async () => {
             stripeMocker.refusePerson = () => {
                 // Stripe answers with the data that is still missing after this

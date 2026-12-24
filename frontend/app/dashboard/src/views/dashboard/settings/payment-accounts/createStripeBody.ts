@@ -1,4 +1,5 @@
 import type { Company, Organization, UserWithMembers } from '@stamhoofd/structures';
+import type { CompanyLegalForm } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { CompanyLegalFormHelper } from '@stamhoofd/structures/CompanyLegalForm.js';
 import { ConnectStripeBody, StripePerson } from '@stamhoofd/structures/endpoints/ConnectStripeBody.js';
 import { Formatter } from '@stamhoofd/utility';
@@ -37,15 +38,32 @@ function getProductDescription(organization: Organization): string {
     return sentences.join(' ') || $t('{name} ontvangt online betalingen van leden, deelnemers en klanten.', { name });
 }
 
-/** The current user is most often a director. */
+/** We only know the person of a one-person business. The administrator adds the directors and owners. */
 export function getInitialPersons(organization: Organization, company: Company, user: UserWithMembers | null): StripePerson[] {
     const stakeholders = company.resolvedLegalForm && CompanyLegalFormHelper.getStakeholders(company.resolvedLegalForm);
     if (!stakeholders) {
         return [];
     }
-    const person = createCurrentStripePerson(user, organization);
-    if (stakeholders === 'one-person') {
-        return [(person ?? StripePerson.create({})).patch({ isRepresentative: true })];
+    if (stakeholders !== 'one-person') {
+        return [];
     }
-    return person ? [person] : [];
+    const person = createCurrentStripePerson(user, organization) ?? StripePerson.create({});
+    return [person.patch({ isRepresentative: true })];
+}
+
+/** The persons who are still right after the legal form of the company changed. */
+export function getPersonsForLegalForm({ persons, previousLegalForm, organization, company, user }: { persons: StripePerson[]; previousLegalForm: CompanyLegalForm | null; organization: Organization; company: Company; user: UserWithMembers | null }): StripePerson[] {
+    const legalForm = company.resolvedLegalForm;
+    const previous = previousLegalForm && CompanyLegalFormHelper.getStakeholders(previousLegalForm);
+    const stakeholders = legalForm && CompanyLegalFormHelper.getStakeholders(legalForm);
+    if (previous === stakeholders) {
+        return persons;
+    }
+    if (previous === 'directors' && stakeholders === 'directors-and-owners') {
+        return persons;
+    }
+    if (previous === 'directors-and-owners' && stakeholders === 'directors') {
+        return persons.filter(p => p.title !== null || p.isRepresentative).map(p => p.patch({ isOwner: false }));
+    }
+    return getInitialPersons(organization, company, user);
 }

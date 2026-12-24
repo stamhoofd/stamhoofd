@@ -113,7 +113,9 @@ function getAdvice() {
     return hasMemberPortal ? $t('Kies bij voorkeur je ledenportaal.') : hasWebshops ? $t('Kies bij voorkeur een webshop.') : null;
 }
 
-useStripeOnboardingStep('website', goNext);
+useStripeOnboardingStep('website', goNext, (error) => {
+    errors.errorBox = new ErrorBox(error);
+});
 
 async function goNext() {
     if (saving.value) {
