@@ -59,11 +59,11 @@ const tag = computed(() => `h${props.level}` as const);
     margin-inline-start: 5px;
 }
 
-// The tag keeps its width, and a long title wraps in the space that is left
+// The tag keeps its width, and moves below the title when both don't fit on one line
 .st-list-item-title-suffix {
     display: flex;
     flex-shrink: 0;
-    max-width: 50%;
+    max-width: 100%;
 }
 
 // The space the legacy `.style-title-list + p` rule adds above a description. A <p> below the title still gets it

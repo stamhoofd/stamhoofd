@@ -150,6 +150,21 @@ test('adds the description space above other content than a paragraph', () => {
     expect(row - legacy).toBe(3);
 });
 
+test('moves a long suffix below the title instead of below the button at the right on a phone', () => {
+    const { container } = render(() => h(STListItem, { smartphoneLeft: 'inline' }, {
+        left: () => h('i', { style: 'display: block; width: 35px; height: 35px' }),
+        default: () => h(STListItemTitle, { title: 'Scouts Ruimtereis', bold: true }, { suffix: () => h('span', { style: 'width: 180px' }, 'acct_1A2B3C4D5E6F7G8H') }),
+        right: () => h('button', { style: 'width: 24px; height: 24px' }),
+    }));
+    container.style.width = '360px';
+    const title = container.querySelector('h3 > span:first-child')!.getBoundingClientRect();
+    const suffix = container.querySelector('.st-list-item-title-suffix > span')!.getBoundingClientRect();
+
+    expect(suffix.width).toBe(180);
+    expect(suffix.top).toBeGreaterThanOrEqual(title.bottom);
+    expect(suffix.right).toBeLessThanOrEqual(container.querySelector('button')!.getBoundingClientRect().left);
+});
+
 test('passes a class to the heading, and shows the suffix slot instead of the suffix prop', () => {
     const { container } = render(STListItemTitle, {
         props: { title: 'Kapoenen', prefix: 'Groep', suffix: '2026-2027', size: 'large', bold: true },
