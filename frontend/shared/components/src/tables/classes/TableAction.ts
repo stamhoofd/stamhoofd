@@ -1,7 +1,9 @@
 import type { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { deepSet } from '@stamhoofd/common-encoding';
 
-import { LimitedFilteredRequest } from '@stamhoofd/structures';
+import type { StamhoofdFilter } from '@stamhoofd/structures';
+import { CountFilteredRequest, LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
+import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import type { FetchAllOptions, FetchLimitSettings, ObjectFetcher } from '#tables/classes/ObjectFetcher.ts';
 import { fetchAll } from '#tables/classes/ObjectFetcher.ts';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
@@ -38,6 +40,68 @@ export interface TableActionSelection<T extends ObjectWithId> {
      * When false: all rows are selected, except the marked rows
      */
     markedRowsAreSelected: boolean | null;
+
+    /** Ticked rows that the action leaves out, because they don't match the filter or search. */
+    leftOutIds?: string[];
+    /** Ticked rows that are not loaded in the table. Only the fetcher knows whether they match the filter and search. */
+    uncheckedIds?: string[];
+}
+
+/** The SQL filter compiler accepts at most 1,000 values per $in. */
+export function getSelectionIdFilter(ids: string[]): StamhoofdFilter {
+    const limit = 1000;
+    if (ids.length <= limit) {
+        return { id: { $in: ids } };
+    }
+    return { $or: getBatches(ids, limit).map(batch => ({ id: { $in: batch } })) };
+}
+
+function getBatches(ids: string[], size: number) {
+    return Array.from({ length: Math.ceil(ids.length / size) }, (_, index) => ids.slice(index * size, (index + 1) * size));
+}
+
+/** Many IDs don't fit in a URL. */
+const batchSize = 50;
+
+function getTableFilter<T extends ObjectWithId>(selection: TableActionSelection<T>) {
+    return selection.filterWithoutSelection === undefined ? selection.filter.filter : selection.filterWithoutSelection;
+}
+
+/** Fetches the rows with these IDs that match the filter and search. */
+export async function fetchMatchingRows<T extends ObjectWithId>(ids: string[], selection: TableActionSelection<T>, onProgress?: FetchAllOptions<T>['onProgress']) {
+    const rows: T[] = [];
+    let count = 0;
+    for (const batch of getBatches(ids, batchSize)) {
+        const filter = mergeFilters([getSelectionIdFilter(batch), getTableFilter(selection)]);
+        rows.push(...await fetchAll(new LimitedFilteredRequest({ ...selection.filter, filter }), selection.fetcher));
+        count += batch.length;
+        await onProgress?.(count, ids.length);
+    }
+    return rows;
+}
+
+/** Leaves the unchecked rows that don't match the filter or search out of the selection. */
+async function checkTickedRows<T extends ObjectWithId>(selection: TableActionSelection<T>, uncheckedIds: string[]) {
+    const matches = new Set((await fetchMatchingRows(uncheckedIds, selection)).map(row => row.id));
+    const leftOut = new Set(uncheckedIds.filter(id => !matches.has(id)));
+    selection.markedRows = new Map([...selection.markedRows].filter(([id]) => !leftOut.has(id)));
+    // An action can use the filter much later, for example to send an email. A row that is left out could match by then.
+    selection.filter = new LimitedFilteredRequest({
+        ...selection.filter,
+        filter: mergeFilters([getSelectionIdFilter([...selection.markedRows.keys()]), getTableFilter(selection)]),
+    });
+    selection.leftOutIds = [...selection.leftOutIds ?? [], ...leftOut];
+    selection.uncheckedIds = [];
+}
+
+/** Counts the rows that would match again without the filter and search. The others are gone, for example unsubscribed members. */
+async function countHiddenRows<T extends ObjectWithId>(ids: string[], fetcher: ObjectFetcher<T>) {
+    let count = 0;
+    for (const batch of getBatches(ids, batchSize)) {
+        const filter = mergeFilters([getSelectionIdFilter(batch), fetcher.requiredFilter ?? null]);
+        count += await fetcher.fetchCount(new CountFilteredRequest({ filter }), { allowCachedRead: true });
+    }
+    return count;
 }
 
 export abstract class TableAction<T extends { id: string }> {
@@ -124,6 +188,58 @@ export abstract class TableAction<T extends { id: string }> {
         return this;
     }
 
+    /** Whether ticked rows are, or could be, outside the filter or search. The action first has to call confirmLeftOutRows. */
+    protected hasLeftOutRows(selection: TableActionSelection<T>) {
+        return this.needsSelection && (!!selection.leftOutIds?.length || !!selection.uncheckedIds?.length);
+    }
+
+    /**
+     * Warns about ticked rows that the action leaves out because they don't match the filter or search.
+     * Returns false if the action can't continue.
+     */
+    protected async confirmLeftOutRows(selection: TableActionSelection<T>): Promise<boolean> {
+        let hidden = 0;
+        const toast = new Toast($t('%jf'), 'spinner').setHide(null);
+        const timer = setTimeout(() => toast.show(), 1000);
+        try {
+            if (selection.uncheckedIds?.length) {
+                await checkTickedRows(selection, selection.uncheckedIds);
+            }
+            hidden = await countHiddenRows(selection.leftOutIds ?? [], selection.fetcher);
+        } finally {
+            clearTimeout(timer);
+            toast.hide();
+        }
+
+        const count = selection.markedRows.size;
+        if (count === 0) {
+            const title = hidden > 0
+                ? $t('Geen enkele aangevinkte rij voldoet aan je zoekopdracht of filters')
+                : $t('De aangevinkte rijen staan niet meer in deze lijst');
+            const description = hidden > 0
+                ? $t('Er werd niets uitgevoerd. Wis je zoekopdracht of filters als je de aangevinkte rijen wilt gebruiken.')
+                : $t('Er werd niets uitgevoerd. Vink de rijen aan die je wilt gebruiken.');
+            new CenteredMessage(title, description).addCloseButton().show();
+            return false;
+        }
+        if (hidden === 0) {
+            return true;
+        }
+
+        return await CenteredMessage.confirm({
+            title: hidden === 1
+                ? $t('1 aangevinkte rij wordt niet meegenomen')
+                : $t('{count} aangevinkte rijen worden niet meegenomen', { count: hidden.toString() }),
+            description: hidden === 1
+                ? $t('Deze rij voldoet niet aan je zoekopdracht of filters. Wis je zoekopdracht of filters om ze toch mee te nemen.')
+                : $t('Deze rijen voldoen niet aan je zoekopdracht of filters. Wis je zoekopdracht of filters om ze toch mee te nemen.'),
+            confirmText: count === 1
+                ? $t('Doorgaan met 1 rij')
+                : $t('Doorgaan met {count} rijen', { count: count.toString() }),
+            destructive: false,
+        });
+    }
+
     abstract handle(data: TableActionSelection<T>): Promise<void>;
 }
 
@@ -146,6 +262,13 @@ export class AsyncTableAction<T extends { id: string }> extends TableAction<T> {
     async handle(selection: TableActionSelection<T>) {
         if (selection.fetcher.assertActionAccess) {
             await selection.fetcher.assertActionAccess();
+        }
+        if (this.hasLeftOutRows(selection)) {
+            if (!await this.confirmLeftOutRows(selection)) {
+                return;
+            }
+            // Access can be lost while the warning is open
+            await selection.fetcher.assertActionAccess?.();
         }
         await this.handler(selection);
     }
@@ -206,7 +329,7 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
     }
 
     private getSelectionSync(selection: TableActionSelection<T>) {
-        if (this.getRefreshSort(selection)) {
+        if (selection.uncheckedIds?.length || this.getRefreshSort(selection)) {
             return null;
         }
 
@@ -354,6 +477,9 @@ export class InMemoryTableAction<T extends { id: string }> extends TableAction<T
         }
         if (this.needsSelection && data.stale) {
             this.showSelectionChanged();
+            return;
+        }
+        if (this.hasLeftOutRows(data) && !await this.confirmLeftOutRows(data)) {
             return;
         }
         const toast: Toast = new Toast($t('%jf'), 'spinner').setHide(null);

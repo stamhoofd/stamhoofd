@@ -55,7 +55,7 @@ const isMobile = useIsMobile();
 const Self = getCurrentInstance()!.type;
 const contextMenuView = useTemplateRef<InstanceType<typeof ContextMenuView>>('contextMenuView');
 
-const hasSelection = computed(() => props.selection.markedRows.size > 0 || props.selection.markedRowsAreSelected === false);
+const hasSelection = computed(() => props.selection.markedRows.size > 0 || props.selection.markedRowsAreSelected === false || !!props.selection.leftOutIds?.length);
 const isSingleSelection = computed(() => !!props.singleSelection || (props.selection.markedRows.size === 1 && props.selection.markedRowsAreSelected === true));
 
 onUnmounted(() => {

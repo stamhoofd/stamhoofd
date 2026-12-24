@@ -6,6 +6,7 @@ import { AsyncTableAction, type TableAction, type TableActionSelection } from '.
 import { ComponentWithProperties } from '@stamhoofd/browser-navigation';
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { useDeviceWidth } from '#hooks/useDeviceWidth.ts';
+import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { GroupUIFilterBuilder } from '#filters/GroupUIFilter.ts';
 import { StringFilterBuilder } from '#filters/StringUIFilter.ts';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -336,6 +337,30 @@ test('an error with known filters offers to try again', async () => {
     fail = false;
     errorButton()!.click();
     await expect.poll(() => table.textContent).toContain('Item A');
+});
+
+test('explains on a phone that no checked row matches the search', async () => {
+    const handler = vi.fn();
+    const actions = [new AsyncTableAction<Item>({ name: 'Test', handler })];
+    const { table, openActions } = await useTestTable(390, [{ id: 'A' }, { id: 'B' }], { ios: true, actions });
+    const menu = openActions();
+    await menu.actions.find(action => action.name === $t('%jc'))!.handle(menu.selection);
+    await nextTick();
+    const button = () => document.querySelector<HTMLButtonElement>('.st-button-toolbar button.selected')!;
+    expect(button().disabled).toBe(true);
+    table.querySelectorAll<HTMLElement>('.table-row')[1].click();
+    await nextTick();
+    expect(button().disabled).toBe(false);
+
+    await page.getByRole('searchbox').fill('A');
+    await expect.poll(() => table.textContent).not.toContain('Item B');
+    const titles: string[] = [];
+    CenteredMessage.addListener(titles, message => titles.push(message.title));
+    onTestFinished(() => CenteredMessage.removeListener(titles));
+    expect(button().disabled).toBe(false);
+    button().click();
+    await expect.poll(() => titles).toEqual([$t('Geen enkele aangevinkte rij voldoet aan je zoekopdracht of filters')]);
+    expect(handler).not.toHaveBeenCalled();
 });
 
 test('opens the iOS row menu on long press and exposes the selected item in the toolbar', async () => {

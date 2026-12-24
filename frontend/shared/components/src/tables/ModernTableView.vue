@@ -17,7 +17,7 @@
             </template>
             <template #right>
                 <template v-if="!(isIOS && showSelection)">
-                    <button v-for="(action, index) of filteredActions" :key="index" v-tooltip="action.tooltip" type="button" :class="'button icon '+action.icon" :disabled="action.needsSelection && ((showSelection && isMobile) || !action.allowAutoSelectAll) && !hasSelection" @click="handleAction(action, $event)" />
+                    <button v-for="(action, index) of filteredActions" :key="index" v-tooltip="action.tooltip" type="button" :class="'button icon '+action.icon" :disabled="action.needsSelection && ((showSelection && isMobile) || !action.allowAutoSelectAll) && !hasActionSelection" @click="handleAction(action, $event)" />
                 </template>
 
                 <template v-if="showSelection && isIOS && canLeaveSelectionMode">
@@ -120,7 +120,7 @@
         </main>
 
         <STButtonToolbar v-if="isIOS && isMobile && showSelection && filteredActions.length">
-            <button v-for="(action, index) of filteredActions" :key="index" type="button" class="button text small column selected" :disabled="action.needsSelection && (showSelection || !action.allowAutoSelectAll) && !hasSelection" @click="action.needsSelection && (showSelection || !action.allowAutoSelectAll) && !hasSelection ? undefined : handleAction(action, $event)">
+            <button v-for="(action, index) of filteredActions" :key="index" type="button" class="button text small column selected" :disabled="action.needsSelection && (showSelection || !action.allowAutoSelectAll) && !hasActionSelection" @click="action.needsSelection && (showSelection || !action.allowAutoSelectAll) && !hasActionSelection ? undefined : handleAction(action, $event)">
                 <span :class="'icon '+action.icon" />
             </button>
 
@@ -331,7 +331,7 @@ const selection = useTableSelection(props, wrapColumns, hasClickListener, openRo
     const group = list.value ? preferences?.grouping.value?.column.group : null;
     return !!group && !!preferences?.collapsedKeys.value.includes(group.getKey(row));
 });
-const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildMenuSelection, cancelOpeningMenu, getExpectedSelectionLength } = selection;
+const { showSelection, canLeaveSelectionMode, setShowSelection, hasActionSelection, isAllSelected, buildMenuSelection, cancelOpeningMenu, getExpectedSelectionLength } = selection;
 const columnsBody = ref<{ saveColumnConfiguration: () => void; remeasurePosition: () => void } | null>(null);
 
 const sortBy = ref(props.defaultSortColumn ?? columns.value.find(c => c.allowSorting)) as Ref<Column<Value, any>>;

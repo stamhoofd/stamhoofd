@@ -6,6 +6,7 @@ import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import { render } from 'vitest-browser-vue';
 import { userEvent } from 'vitest/browser';
 import { defineComponent, type DirectiveBinding, h, nextTick, reactive, ref, shallowRef } from 'vue';
+import { CenteredMessage } from '#overlays/CenteredMessage.ts';
 import { Column } from './classes/Column';
 import type { TableGrouping } from './hooks/useTableViewPreferences';
 import { InMemoryTableAction, type TableAction } from './classes/TableAction';
@@ -106,6 +107,15 @@ beforeEach(() => {
     const show = vi.spyOn(Toast.prototype, 'show').mockReturnThis();
     onTestFinished(() => show.mockRestore());
 });
+
+/** Continues after the warning that some checked rows are left out. */
+function confirmLeftOutRows() {
+    const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(true);
+    onTestFinished(() => {
+        confirm.mockRestore();
+    });
+    return confirm;
+}
 
 test('reuses a bounded window and requests the destination when jumping to unloaded rows', async () => {
     const { viewport, list, items, rows, setVisible, fetcher, find } = await mountList(20);
@@ -1010,7 +1020,9 @@ test('checks 500 explicit column choices against a partial search without groupi
     fetcher.objects = matches.slice(0, 10);
     await afterScroll();
     const handler = vi.fn<(orders: Item[], fetched: boolean) => void>();
+    const confirm = confirmLeftOutRows();
     await new InMemoryTableAction<Item>({ handler, destructive: true }).handle(selection.buildSelectionObject());
+    expect(confirm.mock.calls[0][0].confirmText).toBe($t('Doorgaan met {count} rijen', { count: '120' }));
     expect(handler).toHaveBeenCalledOnce();
     expect(handler.mock.calls[0][0]).toHaveLength(120);
     expect(handler.mock.calls[0][0]).toEqual(matches);
@@ -1072,6 +1084,7 @@ test('only changes the matching status after grouping a column selection and ret
     fetcher.sort = [{ key: 'number', order: SortItemDirection.ASC }];
     fetcher.objects = [b];
     await afterScroll();
+    const confirm = confirmLeftOutRows();
     await new InMemoryTableAction<Item>({
         handler: (selected) => {
             for (const order of selected) {
@@ -1079,6 +1092,7 @@ test('only changes the matching status after grouping a column selection and ret
             }
         },
     }).handle(selection.buildSelectionObject());
+    expect(confirm).toHaveBeenCalledOnce();
     expect([a.status, b.status, c.status]).toEqual(['Created', 'Prepared', 'Created']);
 });
 
@@ -1113,7 +1127,9 @@ test('limits destructive actions to matching grouped choices after switching to 
     const handler = vi.fn();
     const action = new InMemoryTableAction<Item>({ handler, destructive: true, allowAutoSelectAll: false });
     expect([...selection.buildSelectionObject().markedRows.keys()]).toEqual(['1', '2']);
+    const confirm = confirmLeftOutRows();
     await action.handle(selection.buildSelectionObject());
+    expect(confirm).toHaveBeenCalledOnce();
     expect(handler).toHaveBeenCalledExactlyOnceWith([orders[1], orders[2]], true);
 
     fetcher.baseFilter = { id: { $in: ['3', '4'] } };
@@ -1260,6 +1276,7 @@ test.each([false, true])('resolves explicit choices across partial search result
     expect(fetcher.totalFilteredCount).toBe(120);
     expect(fetcher.objects).toHaveLength(10);
     await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
+    const confirm = confirmLeftOutRows();
     for (const context of [false, true]) {
         if (context) {
             find('0')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
@@ -1280,6 +1297,7 @@ test.each([false, true])('resolves explicit choices across partial search result
         await userEvent.click(titles.find(title => title.textContent === 'Open')!);
         await expect.poll(() => handler.mock.calls.length).toBe(context ? 2 : 1);
         expect(handler).toHaveBeenLastCalledWith([orders[0]], true);
+        expect(confirm).toHaveBeenCalledTimes(context ? 2 : 1);
         await menu.unmount();
     }
 
@@ -2413,7 +2431,9 @@ test('confirms loaded selections after the selection count fails on a partial se
     const handler = vi.fn();
     // Order 3 no longer matches the search. The action reads that itself when the count failed.
     const menu = (await selection.buildMenuSelection())!;
+    const confirm = confirmLeftOutRows();
     await new InMemoryTableAction<Item>({ handler }).handle(menu.selection);
+    expect(confirm).toHaveBeenCalledOnce();
     expect(handler).toHaveBeenCalledExactlyOnceWith(matches.slice(0, 2), true);
 });
 

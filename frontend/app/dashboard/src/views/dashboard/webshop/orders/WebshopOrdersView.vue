@@ -123,6 +123,7 @@ const actions = computed(() => {
             icon: 'retry',
             priority: 10,
             groupIndex: 4,
+            needsSelection: false,
             handler: async () => {
                 if (objectFetcher.isOffline) {
                     Toast.fromError(new Error($t('%1M6'))).show();

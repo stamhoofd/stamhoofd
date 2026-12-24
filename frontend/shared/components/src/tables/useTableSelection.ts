@@ -1,9 +1,8 @@
 import { reportCaughtException } from '#errors/reportCaughtException';
 import { useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import type { TableAction, TableActionSelection } from '#tables/classes/TableAction.ts';
-import { AsyncTableAction } from '#tables/classes/TableAction.ts';
+import { AsyncTableAction, getSelectionIdFilter } from '#tables/classes/TableAction.ts';
 import type { TableObjectFetcher } from '#tables/classes/TableObjectFetcher.ts';
-import type { StamhoofdFilter } from '@stamhoofd/structures';
 import { ComponentWithProperties, useFocused, usePresent } from '@stamhoofd/browser-navigation';
 import { CountFilteredRequest, LimitedFilteredRequest, mergeFilters } from '@stamhoofd/structures';
 import type { Ref } from 'vue';
@@ -288,6 +287,9 @@ export function useTableSelection<Value extends TableListable>(
         return (groupedSelectionCount.value ?? (total - markedRows.size)) > 0;
     });
 
+    /** Also true when no ticked row matches the search, so the action can explain that. */
+    const hasActionSelection = computed(() => hasSelection.value || (markedRowsAreSelected.value && markedRows.size > 0));
+
     function setShowSelection(s: boolean) {
         showSelection.value = s;
         if (!s) {
@@ -298,6 +300,16 @@ export function useTableSelection<Value extends TableListable>(
     function getActionSort() {
         const { objectFetcher, sort } = props.tableObjectFetcher;
         return objectFetcher.extendSort?.([...sort]) ?? sort;
+    }
+
+    /** Compares the ticked rows with the rows that an action gets, to warn about the rows that are left out. */
+    function getLeftOutRows(rows: Value[]) {
+        const ids = new Set(rows.map(row => row.id));
+        const loaded = new Set(values.value.map(row => row.id));
+        return {
+            leftOutIds: [...markedRows.value.keys()].filter(id => !ids.has(id)),
+            uncheckedIds: [...ids].filter(id => !loaded.has(id) && !hiddenMatches.value?.has(id)),
+        };
     }
 
     function buildSelectionObject(customMarkedRows?: Value[], customMarkedRowsSelected?: boolean): TableActionSelection<Value> {
@@ -320,6 +332,7 @@ export function useTableSelection<Value extends TableListable>(
             }
         }
 
+        const usesTickedRows = customMarkedRows === undefined && showSelection.value && markedRowsAreSelected.value && markedRows.size > 0;
         let forceFilter = true;
         if (customMarkedRows === undefined && showSelection.value) {
             if (groupedSelectionCount.value === 0) {
@@ -359,7 +372,7 @@ export function useTableSelection<Value extends TableListable>(
                 customMarkedRowsSelected = true;
             }
 
-            const idFilter = getSelectionIdFilter(customMarkedRows);
+            const idFilter = getSelectionIdFilter(customMarkedRows.map(row => row.id));
             const filter = customMarkedRowsSelected
                 ? (forceFilter ? mergeFilters([idFilter, props.tableObjectFetcher.filter]) : idFilter)
                 : mergeFilters([props.tableObjectFetcher.filter, customMarkedRows.length ? { $not: idFilter } : null]);
@@ -382,6 +395,7 @@ export function useTableSelection<Value extends TableListable>(
                 markedRows: new Map(customMarkedRows.map(i => [i.id, i])),
                 markedRowsAreSelected: customMarkedRowsSelected ?? true,
                 filterWithoutSelection: props.tableObjectFetcher.filter,
+                ...(usesTickedRows ? getLeftOutRows(customMarkedRows) : {}),
             };
         }
 
@@ -589,7 +603,8 @@ export function useTableSelection<Value extends TableListable>(
             }
             if (ids && explicit) {
                 hiddenMatches.value = ids;
-                return { selection: buildSelectionObject(marked.filter(row => ids.has(row.id)), true) };
+                const matching = marked.filter(row => ids.has(row.id));
+                return { selection: { ...buildSelectionObject(matching, true), ...getLeftOutRows(matching) } };
             }
             if (ids) {
                 // Show the same number as the rows that the menu acts on.
@@ -611,10 +626,11 @@ export function useTableSelection<Value extends TableListable>(
             }
             reportCaughtException('browser.table.menu_selection')(error);
         }
-        if (!explicit) {
-            // Without the hidden rows an action only continues when nothing changed since the page was loaded.
-            selection.shownInverseSelection = { loadedIds: values.value.filter(row => !markedRows.value.has(row.id)).map(row => row.id), count: null };
+        if (explicit) {
+            return { selection: { ...selection, ...getLeftOutRows(marked) } };
         }
+        // Without the hidden rows an action only continues when nothing changed since the page was loaded.
+        selection.shownInverseSelection = { loadedIds: values.value.filter(row => !markedRows.value.has(row.id)).map(row => row.id), count: null };
         return { selection };
     }
 
@@ -643,6 +659,7 @@ export function useTableSelection<Value extends TableListable>(
         if (useSelection) {
             filteredActions.push(new AsyncTableAction({
                 name: $t('%12A'),
+                needsSelection: false,
                 groupIndex: 1,
                 priority: 10,
                 handler: () => {
@@ -657,6 +674,7 @@ export function useTableSelection<Value extends TableListable>(
             // Add select action
             filteredActions.push(new AsyncTableAction({
                 name: $t('%jc'),
+                needsSelection: false,
                 groupIndex: !showSelection.value ? -1 : 1,
                 priority: 10,
                 handler: () => {
@@ -857,22 +875,8 @@ export function useTableSelection<Value extends TableListable>(
     }
 
     return {
-        showSelection, selectsOnClick, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected,
+        showSelection, selectsOnClick, canLeaveSelectionMode, setShowSelection, hasSelection, hasActionSelection, isAllSelected,
         buildSelectionObject, buildMenuSelection, cancelOpeningMenu, getExpectedSelectionLength,
         visibleRows, getSelectionValue, isRowFocused, resetRange, toggleRow, onClickRow, onRightClickRow,
     };
-}
-
-// The SQL filter compiler accepts at most 1,000 values per $in.
-function getSelectionIdFilter(rows: TableListable[]): StamhoofdFilter {
-    const ids = rows.map(row => row.id);
-    const limit = 1000;
-    if (ids.length <= limit) {
-        return { id: { $in: ids } };
-    }
-    const parts: StamhoofdFilter[] = [];
-    for (let start = 0; start < ids.length; start += limit) {
-        parts.push({ id: { $in: ids.slice(start, start + limit) } });
-    }
-    return { $or: parts };
 }

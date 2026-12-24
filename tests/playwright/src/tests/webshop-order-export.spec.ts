@@ -964,7 +964,11 @@ test.describe('Webshop order list @table-list-view', () => {
         await bob.click();
         await table.search('Jane');
         await expect(rows).toHaveText([/Jane Peeters/]);
-        await expectChangesDisabled();
+        await table.clickAction('Verwijderen');
+        const message = page.getByTestId('centered-message');
+        await expect(message).toContainText('Geen enkele aangevinkte rij voldoet aan je zoekopdracht of filters');
+        await message.getByRole('button', { name: 'Sluiten' }).click();
+        await expect(message).toHaveCount(0);
         await table.search('Peeters');
         await expect(bob).toBeChecked();
 
