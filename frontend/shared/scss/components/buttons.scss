@@ -1300,41 +1300,52 @@ body.web-android .st-navigation-bar .button:is(.text, .navigation):not(.small, .
     }
 }
 
-// On iOS, icon buttons next to each other in the left or right group of a navigation bar merge into one pill.
-// Text buttons and a filled (highlight) button stay apart.
-body.native-iOS .st-navigation-bar .header > :is(.left, .right) > .button.icon:not(.highlight),
-body.web-iOS .st-navigation-bar .header > :is(.left, .right) > .button.icon:not(.highlight) {
-    // Followed by another glass button: no round end, rim or shadow on the right
-    &:has(+ .button.icon:not(.highlight)) {
-        border-top-right-radius: 0;
-        border-bottom-right-radius: 0;
-        // Half a pixel inside the edge, or the hairline around the glass shows as a seam
-        clip-path: inset(-30px 0.5px -30px -30px);
+// On iOS, STNavigationBar wraps icon buttons next to each other in a group. The group is the glass pill: it has the
+// rim and the shadow, and reacts as a whole while one of its buttons is hovered or pressed.
+body.native-iOS .st-navigation-bar .st-navigation-bar-button-group,
+body.web-iOS .st-navigation-bar .st-navigation-bar-button-group {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: calc(var(--button-icon-size, 34px) + 10px);
+    border-radius: 30px;
+    @include ios-glass;
+    transition:
+        background-color 0.2s,
+        transform 0.2s,
+        box-shadow 0.2s;
+
+    &:after {
+        @include ios-glass-rim;
+    }
+
+    // The buttons lose their own glass
+    > .button.icon {
+        background: transparent !important;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
 
         &:after {
-            padding-right: 0;
+            display: none;
+        }
+
+        &:active,
+        &.active {
+            transform: none;
+            box-shadow: none;
         }
     }
 
-    // Preceded by another glass button
-    & + .button.icon:not(.highlight) {
-        margin-left: calc(-1 * var(--st-navigation-bar-gap, 0px) - 1px);
-        border-top-left-radius: 0;
-        border-bottom-left-radius: 0;
-        clip-path: inset(-30px -30px -30px 0.5px);
-
-        &:after {
-            padding-left: 0;
-        }
-
-        &:has(+ .button.icon:not(.highlight)) {
-            clip-path: inset(-30px 0.5px -30px 0.5px);
+    @media (hover: hover) {
+        &:has(> .button:hover:not(:disabled)) {
+            background: $ios-glass-pressed;
         }
     }
 
-    // A part of a pill does not grow while pressed
-    &:has(+ .button.icon:not(.highlight)):active,
-    & + .button.icon:not(.highlight):active {
-        transform: none !important;
+    &:has(> .button:active:not(:disabled)),
+    &:has(> .button.active:not(:disabled)) {
+        background: $ios-glass-pressed;
+        transform: scale(1.15, 1.15);
     }
 }

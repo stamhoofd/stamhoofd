@@ -8,9 +8,11 @@
         <div class="st-navigation-bar" :class="{ scrolled, large, 'show-title': showTitle, negative: !!($slots.default && isValidVnodes($slots.default())), 'safe-area-only': safeAreaOnly}">
             <div v-if="!safeAreaOnly" ref="bar" class="header" :class="{ large, 'show-title': showTitle}" :style="{'grid-template-columns': templateColumns}">
                 <div v-if="hasLeft || hasRight" class="left">
-                    <STBackButton v-if="canPop && !disablePop" data-testid="close-button" @click="pop()" />
-                    <button v-else-if="canDismiss && !disableDismiss && isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
-                    <slot name="left" />
+                    <GroupedButtons>
+                        <STBackButton v-if="canPop && !disablePop" data-testid="close-button" @click="pop()" />
+                        <button v-else-if="canDismiss && !disableDismiss && isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                        <slot name="left" />
+                    </GroupedButtons>
                 </div>
 
                 <slot v-if="hasMiddle" name="middle">
@@ -20,8 +22,10 @@
                 </slot>
 
                 <div v-if="hasLeft || hasRight" class="right">
-                    <slot name="right" />
-                    <button v-if="canDismiss && !disableDismiss && !isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                    <GroupedButtons>
+                        <slot name="right" />
+                        <button v-if="canDismiss && !disableDismiss && !isAndroid" class="button icon close" type="button" data-testid="close-button" @click="dismiss()" />
+                    </GroupedButtons>
                 </div>
             </div>
             <div v-if="$slots.default && isValidVnodes($slots.default())" ref="footer" class="footer" :class="{ scrolled }">
@@ -36,13 +40,14 @@
 </template>
 
 <script setup lang="ts">
-import { useIsAndroid } from '@stamhoofd/web-environment/WebEnvironment';
+import { useIsAndroid, useIsIOS } from '@stamhoofd/web-environment/WebEnvironment';
 import { ComponentWithProperties, HistoryManager, useCanDismiss, useCanPop, useCurrentComponent, useDismiss, useFocused, usePop, usePopup, useUrl } from '@stamhoofd/browser-navigation';
-import type { Ref } from 'vue';
-import { Comment, computed, Fragment, getCurrentInstance, inject, isVNode, onActivated, onDeactivated, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue';
+import type { FunctionalComponent, Ref, VNode } from 'vue';
+import { Comment, computed, Fragment, getCurrentInstance, h, inject, isVNode, normalizeClass, onActivated, onDeactivated, onMounted, ref, useSlots, useTemplateRef, watch } from 'vue';
 
 import { useElementSize } from '#hooks/useElementSize.ts';
 import { useParentElement } from '#hooks/useParentElement.ts';
+import STButton from '../actions/STButton.vue';
 import STInheritComponent from '../containers/STInheritComponent.vue';
 import STBackButton from './STBackButton.vue';
 import { useBottomSheet } from '../overlays/useBottomSheet.ts';
@@ -91,6 +96,7 @@ const canPop = useCanPop();
 const dismiss = useDismiss();
 const pop = usePop();
 const isAndroid = useIsAndroid();
+const isIOS = useIsIOS();
 const bottomSheet = useBottomSheet();
 const isDevelopment = import.meta.env.DEV;
 
@@ -155,6 +161,64 @@ watch([parentElement, heightPx], ([el, h]) => {
 }, { immediate: true });
 
 // Helps detect empty nodes
+/** The elements a slot renders, without the fragments of v-for, v-if and nested slots, and without their placeholders. */
+function flattenVnodes(vnodes: unknown[]): VNode[] {
+    return vnodes.flatMap((child) => {
+        if (!isVNode(child) || child.type === Comment) {
+            return [];
+        }
+        if (child.type === Fragment) {
+            return Array.isArray(child.children) ? flattenVnodes(child.children) : [];
+        }
+        return [child];
+    });
+}
+
+/** An icon button that is not filled: on iOS these are glass, and merge when they are next to each other. */
+function isGlassIconButton(vnode: VNode) {
+    if (vnode.type === STButton) {
+        return vnode.props?.variant === 'icon';
+    }
+    if (vnode.type !== 'button' && vnode.type !== 'a') {
+        return false;
+    }
+    const classes = normalizeClass(vnode.props?.class).split(' ');
+    return classes.includes('button') && classes.includes('icon') && !classes.includes('highlight');
+}
+
+/**
+ * On iOS, icon buttons next to each other share one glass pill: they are wrapped in a group that has the glass and
+ * reacts as a whole while one of them is hovered or pressed. Text buttons and filled buttons stay apart.
+ */
+const GroupedButtons: FunctionalComponent = (_, context) => {
+    const buttons = flattenVnodes(context.slots.default?.() ?? []);
+    if (!isIOS) {
+        return buttons;
+    }
+
+    const result: VNode[] = [];
+    let group: VNode[] = [];
+    const closeGroup = () => {
+        if (group.length > 1) {
+            result.push(h('div', { class: 'st-navigation-bar-button-group' }, group));
+        } else {
+            result.push(...group);
+        }
+        group = [];
+    };
+
+    for (const button of buttons) {
+        if (isGlassIconButton(button)) {
+            group.push(button);
+            continue;
+        }
+        closeGroup();
+        result.push(button);
+    }
+    closeGroup();
+    return result;
+};
+
 function isValidVnodes(vnodes: any) {
     return vnodes.some((child: any) => {
         if (!isVNode(child)) return false;
@@ -515,9 +579,7 @@ onDeactivated(() => {
                 gap: 25px;
 
                 body.web-iOS &, body.native-iOS & {
-                    // Buttons next to each other use the gap to merge into one pill
-                    --st-navigation-bar-gap: 10px;
-                    gap: var(--st-navigation-bar-gap);
+                    gap: 10px;
                 }
 
                 body.web-android &, body.native-android & {
@@ -549,8 +611,7 @@ onDeactivated(() => {
                 gap: 16px;
 
                 body.web-iOS &, body.native-iOS & {
-                    --st-navigation-bar-gap: 12px;
-                    gap: var(--st-navigation-bar-gap);
+                    gap: 12px;
                 }
 
                 // Icon buttons have no background on Android, and need more room between them
