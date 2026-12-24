@@ -130,9 +130,9 @@
         "@stamhoofd/node-application-production": "workspace:*"
     },
     "devDependencies": {
-        "@opentelemetry/context-async-hooks": "3.1.2",
-        "@opentelemetry/sdk-metrics": "3.1.2",
-        "@opentelemetry/sdk-trace": "3.1.2",
+        "@opentelemetry/context-async-hooks": "3.2.0",
+        "@opentelemetry/sdk-metrics": "3.2.0",
+        "@opentelemetry/sdk-trace": "3.2.0",
         "oxlint-plugin-stamhoofd": "workspace:*",
         "@stamhoofd/test-utils": "workspace:*",
         "@types/cookie": "0.6.0",
