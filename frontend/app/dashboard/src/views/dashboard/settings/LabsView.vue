@@ -109,18 +109,6 @@
                 </h3>
             </STListItem>
 
-            <STListItem v-if="!!STAMHOOFD.domains.webshop" :selectable="true" element-name="label" data-testid="webshop-orders-excel-export-ui-checkbox">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('webshop-orders-excel-export-ui')" @update:model-value="setFeatureFlag('webshop-orders-excel-export-ui', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%Zed') }}
-                </h3>
-                <p class="style-description-small">
-                    {{ $t('%ZfM') }}
-                </p>
-            </STListItem>
-
             <STListItem :selectable="true" element-name="label" data-testid="mailchimp-feature-checkbox">
                 <template #left>
                     <Checkbox :model-value="getFeatureFlag('mailchimp')" @update:model-value="setFeatureFlag('mailchimp', !!$event)" />

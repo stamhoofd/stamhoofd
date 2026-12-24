@@ -46,12 +46,6 @@ async function createWebshopOrganization(prefix: string): Promise<Organization> 
     return refreshed;
 }
 
-/** Enable the feature flag that shows the sheet and column selection UI for the orders Excel export. */
-async function enableExcelExportUi(organization: Organization) {
-    organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'webshop-orders-excel-export-ui'];
-    await organization.save();
-}
-
 async function createAdmin(organization: Organization): Promise<User> {
     const email = `admin-${WorkerData.id}-${Date.now()}@test.be`;
     const fullPermissions = Permissions.create({ level: PermissionLevel.Full });
@@ -202,7 +196,6 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
 
     test('blocks an open Excel dialog when another tab cannot persist a refusal', async ({ page }) => {
         const organization = await createWebshopOrganization('ExcelAccess');
-        await enableExcelExportUi(organization);
         const { webshop } = await TestWebshops.create({ organization });
         await TestOrders.create(webshop, [{ number: 1, firstName: 'Anne', lastName: 'Peeters' }]);
         const admin = await createAdmin(organization);
@@ -233,7 +226,6 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
 
     test('exports the selected orders with the selected sheets and columns', async ({ browser }) => {
         const organization = await createWebshopOrganization('ExcelExport');
-        await enableExcelExportUi(organization);
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Excel export ${WorkerData.id}`,
@@ -379,7 +371,6 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
 
     test('exports a tickets sheet with the ticket secrets for ticket webshops', async ({ page, browser }) => {
         const organization = await createWebshopOrganization('TicketExport');
-        await enableExcelExportUi(organization);
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Ticket export ${WorkerData.id}`,
@@ -448,89 +439,16 @@ test.describe('Webshop order Excel export @webshop-order-export', () => {
 
         await adminContext.close();
     });
-
-    test('exports immediately without settings UI and without tickets sheet when the feature flag is off', async ({ page, browser }) => {
-        const organization = await createWebshopOrganization('LegacyExport');
-        const { webshop } = await TestWebshops.create({
-            organization,
-            name: `Legacy export ${WorkerData.id}`,
-            ticketType: WebshopTicketType.Tickets,
-            productCount: 1,
-            cartEnabled: false,
-            paymentMethods: [PaymentMethod.PointOfSale],
-        });
-
-        // A customer orders a ticket via the webshop, so the webshop has tickets
-        const flow = new WebshopOrderFlow(page, { cartEnabled: false });
-        await flow.goto(WorkerData.urls.webshopUri(webshop.uri));
-        await flow.addProduct('Product 1');
-        await flow.goToCheckout();
-        await flow.fillCustomer({ firstName: 'Ann', lastName: 'Ticketholder', email: 'ann@test.be' });
-        await flow.selectPaymentMethod('plaatse');
-        await flow.confirmPayment();
-        await flow.expectTicketsDownloadable();
-
-        const admin = await createAdmin(organization);
-        const adminContext = await browser.newContext();
-        const adminPage = await adminContext.newPage();
-        await loginAs({ page: adminPage, user: admin });
-        await openWebshopOrders(adminPage, organization, webshop.meta.name);
-
-        const table = new TableHelper(adminPage);
-        await table.waitForFirstRow();
-        await table.toggleSelectAllRows();
-
-        // The download starts immediately after clicking the action: no settings view is shown
-        const downloadPromise = adminPage.waitForEvent('download');
-        await table.clickAction('Exporteer naar Excel');
-        const download = await downloadPromise;
-        await expect(adminPage.getByTestId('save-view')).toHaveCount(0);
-
-        const workbook = await readWorkbook(download, test.info().outputPath('export-legacy.xlsx'));
-
-        // All sheets are included, except the tickets sheet
-        expect(workbook.SheetNames).toEqual(['Artikel per lijn', 'Bestelling per lijn', 'Totalen']);
-
-        // All columns are included, without a category row: the headers are on the first row
-        const legacyOrders = getSheet(workbook, 'Bestelling per lijn', { withCategoryRow: false });
-        expect(legacyOrders.headers).toEqual(expect.arrayContaining(['Bestelnummer', 'Voornaam', 'Achternaam', 'E-mail', 'Totaal', 'Betaalmethode', 'Betaald', 'Status', 'Product 1']));
-        expect(legacyOrders.headers).not.toContain('Klant');
-        expect(legacyOrders.data).toHaveLength(1); // 1 order
-
-        const annOrder = legacyOrders.data.find(row => row.includes('Ann'))!;
-        expect(annOrder).toBeDefined();
-        expect(getCell(legacyOrders.headers, annOrder, 'Totaal')).toBe(15);
-
-        // The organization enables the feature flag via the checkbox in the Labs settings
-        await selectTab(adminPage, 'settings');
-        await adminPage.getByText('Experimenten', { exact: true }).first().click();
-
-        const labsView = adminPage.locator('div.popup.focused').last().getByTestId('save-view');
-        await expect(labsView).toBeVisible();
-        await expect(labsView.getByTestId('table-list-view-checkbox')).toHaveCount(0);
-        await labsView.getByTestId('webshop-orders-excel-export-ui-checkbox').getByTestId('checkbox').click();
-        await labsView.getByTestId('save-button').click();
-        await expect(adminPage.getByTestId('save-view')).toHaveCount(0);
-
-        // The export now shows the settings UI, with the tickets sheet
-        await openWebshopOrders(adminPage, organization, webshop.meta.name);
-        await table.waitForFirstRow();
-        await table.toggleSelectAllRows();
-        await table.clickAction('Exporteer naar Excel');
-
-        const exportView = adminPage.getByTestId('save-view');
-        await expect(exportView.getByRole('main').getByRole('heading', { name: 'Exporteren naar Excel' })).toBeVisible();
-        await expect(exportView.getByRole('tab', { name: 'Tickets' })).toBeVisible();
-
-        await adminContext.close();
-    });
 });
 
 async function expectSelectedOrdersExport(page: Page, table: TableHelper, filename: string) {
-    const download = page.waitForEvent('download');
     await table.clickAction('Exporteer naar Excel');
+    const exportView = page.getByTestId('save-view');
+    const download = page.waitForEvent('download');
+    await exportView.getByTestId('save-button').click();
     const workbook = await readWorkbook(await download, test.info().outputPath(filename));
-    const orders = getSheet(workbook, 'Bestelling per lijn', { withCategoryRow: false });
+    await expect(exportView).toHaveCount(0);
+    const orders = getSheet(workbook, 'Bestelling per lijn');
     expect(orders.data.map(row => getCell(orders.headers, row, 'Voornaam'))).toEqual(['Bob', 'Jane']);
 }
 

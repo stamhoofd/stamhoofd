@@ -9,9 +9,9 @@ import { getOrdersSelectableXlsxTransformerSheets } from './getOrdersSelectableX
  * The available columns depend on the webshop configuration and on the exported orders
  * (e.g. answers for deleted products or records are still included).
  */
-export function getSelectableWorkbook(webshop: Webshop, orders: PrivateOrderWithTickets[], organization: Organization, options?: { includeTickets?: boolean }): SelectableWorkbook {
+export function getSelectableWorkbook(webshop: Webshop, orders: PrivateOrderWithTickets[], organization: Organization): SelectableWorkbook {
     return new SelectableWorkbook({
-        sheets: getOrdersSelectableXlsxTransformerSheets(webshop, orders, organization, options).map((sheet) => {
+        sheets: getOrdersSelectableXlsxTransformerSheets(webshop, orders, organization).map((sheet) => {
             return new SelectableSheet({
                 id: sheet.id,
                 name: sheet.name,

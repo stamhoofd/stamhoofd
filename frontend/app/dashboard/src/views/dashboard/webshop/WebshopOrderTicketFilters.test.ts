@@ -871,7 +871,7 @@ it.each([false, true])('stops Excel when another tab loses access during column 
     manager.webshop = PrivateWebshop.create({ id: preview.id });
     const second = new WebshopManager(context, preview);
     const platform = Platform.create({});
-    platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
+    platform.config.featureFlags.push('table-list-view');
     const present = vi.fn();
     const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
     const rows = vi.spyOn(SheetJsWriterAdapter.prototype, 'addRow');
@@ -991,7 +991,7 @@ it.each([
     const selected = (await selection.buildMenuSelection())!.selection;
     selected.isRowCollapsed = row => row.status === OrderStatus.Created;
     const platform = Platform.create({});
-    platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
+    platform.config.featureFlags.push('table-list-view');
     const present = vi.fn();
     const context = { organization: Organization.create({}) } as SessionContext;
     const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });
@@ -1255,7 +1255,7 @@ it('omits canceled tickets from Excel without excluding them from the next statu
     const selected = (await selection.buildMenuSelection())!.selection;
     selected.isRowCollapsed = row => row.status === OrderStatus.Canceled;
     const platform = Platform.create({});
-    platform.config.featureFlags.push('webshop-orders-excel-export-ui', 'table-list-view');
+    platform.config.featureFlags.push('table-list-view');
     const present = vi.fn();
     const context = { organization: Organization.create({}) } as SessionContext;
     const builder = new OrderActionBuilder({ webshopManager: manager, organizationManager: new OrganizationManager(context), platform, present });

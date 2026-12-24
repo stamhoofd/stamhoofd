@@ -1137,14 +1137,14 @@ function getOptionsSheet(webshop: Webshop, orders: PrivateOrder[]): SelectableXl
 /**
  * All the sheets (with selectable column groups) available in the Excel export of webshop orders.
  */
-export function getOrdersSelectableXlsxTransformerSheets(webshop: Webshop, orders: PrivateOrderWithTickets[], organization: Organization, options?: { includeTickets?: boolean }): SelectableXlsxTransformerSheet<PrivateOrderWithTickets, any>[] {
+export function getOrdersSelectableXlsxTransformerSheets(webshop: Webshop, orders: PrivateOrderWithTickets[], organization: Organization): SelectableXlsxTransformerSheet<PrivateOrderWithTickets, any>[] {
     const sheets: SelectableXlsxTransformerSheet<PrivateOrderWithTickets, any>[] = [
         getOrderLinesSheet(webshop, orders),
         getOrdersSheet(webshop, orders),
     ];
 
     // Only include the tickets sheet for webshops with tickets
-    if ((options?.includeTickets ?? true) && (webshop.hasTickets || orders.some(order => order.tickets.length > 0))) {
+    if (webshop.hasTickets || orders.some(order => order.tickets.length > 0)) {
         sheets.push(getTicketsSheet(webshop, organization));
     }
 
