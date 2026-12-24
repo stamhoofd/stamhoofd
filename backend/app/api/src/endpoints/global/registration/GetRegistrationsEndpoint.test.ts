@@ -45,6 +45,7 @@ import {
     SortItemDirection,
     TranslatedString,
 } from '@stamhoofd/structures';
+import { GroupPriceOrder } from '@stamhoofd/structures/GroupPriceOrder.js';
 import { STExpect, TestUtils } from '@stamhoofd/test-utils';
 import { testServer } from '../../../../tests/helpers/TestServer.js';
 import { GetRegistrationsCountEndpoint } from './GetRegistrationsCountEndpoint.js';
@@ -1646,6 +1647,10 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
             return { host: organization.getApiHost(), token, group, registrations };
         }
 
+        function getPriceSortKey(group: Group) {
+            return new GroupPriceOrder(group.settings.prices.map((price) => price.id)).sortKey;
+        }
+
         /**
          * Requests every page by following the 'next' request the endpoint returns, exactly like the frontend does.
          * That next request is built from the sorter's getValue, so this covers the full sort + pagination flow:
@@ -1660,6 +1665,7 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
             filter,
             sort,
             limit,
+            afterPage,
         }: {
             host: string;
             token: Token;
@@ -1667,6 +1673,7 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
             filter?: StamhoofdFilter;
             sort: SortList;
             limit: number;
+            afterPage?: () => Promise<void>;
         }) {
             const ids: string[] = [];
             let query: LimitedFilteredRequest | undefined = new LimitedFilteredRequest({
@@ -1692,6 +1699,7 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
                 ids.push(...response.body.results.registrations.map((r) => r.id));
                 query = response.body.next;
                 pages += 1;
+                await afterPage?.();
 
                 if (pages > 10) {
                     throw new Error('Pagination did not terminate');
@@ -1738,42 +1746,86 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
             },
         );
 
-        test.each([SortItemDirection.ASC, SortItemDirection.DESC])(
-            'Paginates prices %s by registration price id with the newest registrations first',
-            async (order) => {
-                const { host, token, group, registrations } = await setupEventRegistrations([
-                    'A',
-                    'B',
-                    'A',
-                    'A',
-                ]);
-                const [old, other, recent, tied] = registrations;
-                for (const registration of registrations) {
-                    registration.registeredAt = new Date(
-                        registration === old ? '2024-01-01T10:00:00Z' : '2025-01-01T10:00:00Z',
-                    );
-                    registration.groupPrice = registration.groupPrice.patch({
-                        name: new TranslatedString('Same name'),
-                    });
-                    await registration.save();
-                }
+        async function setupPriceOrder() {
+            const { host, token, group, registrations } = await setupEventRegistrations([
+                'A',
+                'B',
+                'C',
+                'A',
+                'B',
+                'C',
+                'C',
+                'D',
+            ]);
+            // Neither the id nor the name of the prices matches the order of the settings
+            const ids: Record<string, string> = {
+                A: 'Price-3',
+                B: 'Price-1',
+                C: 'price-9',
+                D: 'unknown',
+            };
+            const day = 24 * 60 * 60 * 1000;
+            for (const [index, registration] of registrations.entries()) {
+                registration.groupPrice = registration.groupPrice.patch({
+                    id: ids[registration.groupPrice.name.toString()],
+                });
+                registration.registeredAt = new Date(Date.UTC(2025, 0, 1) + index * day);
+                await registration.save();
+            }
+            // B is removed. D has the id of registrations from before prices were stored.
+            group.settings.prices = ['C', 'A'].map((name) =>
+                GroupPrice.create({ id: ids[name], name: new TranslatedString(name) }),
+            );
+            await group.save();
+
+            const [a1, b1, c1, a2, b2, c2, c3, d] = registrations.map((r) => r.id);
+            const groups = [[c3, c2, c1], [a2, a1], [b2, b1], [d]];
+            return { host, token, group, groups };
+        }
+
+        test.each([
+            [SortItemDirection.ASC, 1],
+            [SortItemDirection.ASC, 2],
+            [SortItemDirection.DESC, 1],
+            [SortItemDirection.DESC, 2],
+        ])(
+            'Paginates prices %s in the order of the group settings with %i per page',
+            async (order, limit) => {
+                const { host, token, group, groups } = await setupPriceOrder();
                 const ids = await fetchAllPages({
                     host,
                     token,
                     groupId: group.id,
                     sort: [
-                        { key: 'groupPrice.id', order },
+                        { key: getPriceSortKey(group), order },
                         { key: 'registeredAt', order: SortItemDirection.DESC },
                     ],
-                    limit: 1,
+                    limit,
                 });
-                const ties = [recent.id, tied.id].sort();
-                const a = [...(order === SortItemDirection.ASC ? ties : ties.reverse()), old.id];
-                const aFirst =
-                    old.groupPrice.id < other.groupPrice.id === (order === SortItemDirection.ASC);
-                expect(ids).toEqual(aFirst ? [...a, other.id] : [other.id, ...a]);
+                expect(ids).toEqual(
+                    (order === SortItemDirection.ASC ? groups : [...groups].reverse()).flat(),
+                );
             },
         );
+
+        test('Keeps the order of the prices when the group settings change between two pages', async () => {
+            const { host, token, group, groups } = await setupPriceOrder();
+            const ids = await fetchAllPages({
+                host,
+                token,
+                groupId: group.id,
+                sort: [
+                    { key: getPriceSortKey(group), order: SortItemDirection.ASC },
+                    { key: 'registeredAt', order: SortItemDirection.DESC },
+                ],
+                limit: 2,
+                afterPage: async () => {
+                    group.settings.prices.reverse();
+                    await group.save();
+                },
+            });
+            expect(ids).toEqual(groups.flat());
+        });
 
         test.each([SortItemDirection.ASC, SortItemDirection.DESC])(
             'Paginates missing member numbers inside a price %s',
@@ -1788,7 +1840,7 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
                     token,
                     groupId: group.id,
                     sort: [
-                        { key: 'groupPrice.id', order },
+                        { key: getPriceSortKey(group), order },
                         { key: 'member.memberNumber', order },
                     ],
                     limit: 1,
@@ -1816,7 +1868,7 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
                         host,
                         query: new LimitedFilteredRequest({
                             filter,
-                            sort: [{ key: 'groupPrice.id', order: SortItemDirection.ASC }],
+                            sort: [{ key: getPriceSortKey(group), order: SortItemDirection.ASC }],
                             limit: 10,
                         }),
                         headers: { authorization: 'Bearer ' + token.accessToken },
@@ -1828,12 +1880,12 @@ describe('Endpoint.GetRegistrationsEndpoint', () => {
         });
 
         test('Rejects grouping by price without a single required group', async () => {
-            const { host, token } = await setupEventRegistrations(['A']);
+            const { host, token, group } = await setupEventRegistrations(['A']);
             const request = Request.get({
                 path: baseUrl,
                 host,
                 query: new LimitedFilteredRequest({
-                    sort: [{ key: 'groupPrice.id', order: SortItemDirection.ASC }],
+                    sort: [{ key: getPriceSortKey(group), order: SortItemDirection.ASC }],
                     limit: 10,
                 }),
                 headers: { authorization: 'Bearer ' + token.accessToken },

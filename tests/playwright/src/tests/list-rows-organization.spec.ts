@@ -135,8 +135,8 @@ for (const mobile of [false, true]) {
             await member.save();
             await new RegistrationFactory({ member, group: other }).create();
 
-            const standard = GroupPrice.create({ id: 'a', name: new TranslatedString('Standaard') });
-            const reduced = GroupPrice.create({ id: 'b', name: new TranslatedString('Verminderd') });
+            const standard = GroupPrice.create({ id: 'b', name: new TranslatedString('Standaard') });
+            const reduced = GroupPrice.create({ id: 'a', name: new TranslatedString('Verminderd') });
             group.settings.prices = [standard, reduced];
             await group.save();
             registration.groupPrice = reduced;
@@ -151,27 +151,36 @@ for (const mobile of [false, true]) {
             await page.goto(url + '/allemaal');
             await enableList(page, 'Nora Peeters');
             const grouping = page.getByRole('combobox', { name: 'Groeperen op' });
-            const headers = page.getByTestId('table-list').getByRole('heading', { level: 2 });
+            const list = page.getByTestId('table-list');
+            const headers = list.locator('button[aria-expanded]');
             await openDisplay(page, mobile);
             await expect(grouping.getByRole('option', { name: 'Tarief' })).toHaveCount(0);
             await grouping.selectOption('birthYear');
             await closeDisplay(page, mobile);
-            await expect(headers).toHaveText(['1993', '1994']);
+            await expect(headers).toHaveText([/^1993\s*1$/, /^1994\s*1$/]);
 
             await page.goto(url + '/leiding/inschrijvingen');
             await openDisplay(page, mobile);
             await grouping.selectOption('member.birthYear');
             await closeDisplay(page, mobile);
-            await expect(headers).toHaveText(['1993', '1994']);
+            await expect(headers).toHaveText([/^1993\s*1$/, /^1994\s*1$/]);
             await openDisplay(page, mobile);
             await grouping.selectOption('groupPrice');
             await closeDisplay(page, mobile);
-            await expect(headers).toHaveText(['Standaard', 'Verminderd']);
+            await expect(headers).toHaveText([/^Standaard\s*1$/, /^Verminderd\s*1$/]);
             await openDisplay(page, mobile);
             await page.getByRole('combobox', { name: 'Volgorde groepen' }).selectOption('DESC');
             await closeDisplay(page, mobile);
-            await expect(headers).toHaveText(['Verminderd', 'Standaard']);
-            await expect(page.getByTestId('table-list').getByTestId('table-row')).toContainText(['Nora Peeters', 'Lies Vos']);
+            await expect(headers).toHaveText([/^Verminderd\s*1$/, /^Standaard\s*1$/]);
+            const rows = list.getByTestId('table-row');
+            await expect(rows).toContainText(['Nora Peeters', 'Lies Vos']);
+            await headers.first().click();
+            await expect(headers.first()).toHaveAttribute('aria-expanded', 'false');
+            await expect(rows).toHaveCount(1);
+            await expect(rows).toContainText('Lies Vos');
+            await expect(headers).toHaveText([/^Verminderd\s*1$/, /^Standaard\s*1$/]);
+            await headers.first().click();
+            await expect(rows).toContainText(['Nora Peeters', 'Lies Vos']);
         });
 
         for (const table of ['members', 'registrations']) {

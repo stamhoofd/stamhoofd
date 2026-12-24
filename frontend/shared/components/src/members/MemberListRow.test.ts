@@ -80,15 +80,18 @@ test('only groups prices for registrations limited to one group, including histo
     for (const options of [settings, { ...settings, groups: [group] }, { ...scoped, hasCustomFilter: true }]) {
         expect(getRegistrationColumns(options).find(c => c.id === 'groupPrice')!.group).toBeUndefined();
     }
+    group.settings.prices = [GroupPrice.create({ id: 'b' }), GroupPrice.create({ id: 'a' })];
     const column = getRegistrationColumns(scoped).find(c => c.id === 'groupPrice')!;
     const price = column.group!;
     registration.groupPrice = GroupPrice.create({ name: new TranslatedString('Oud tarief') });
     const key = price.getKey(registration);
-    expect(price.sortKey).toBe('groupPrice.id');
+    expect(price.sortKey).toBe('groupPriceOrder:b;a');
     expect(price.getFilter(key)).toEqual({ groupPrice: { id: registration.groupPrice.id } });
     expect(price.getName(key)).toBe('Oud tarief');
     expect(column.compare!(key, registration.groupPrice.patch({ name: new TranslatedString('Nieuw') }))).toBe(0);
     expect(column.compare!(key, GroupPrice.create({ name: registration.groupPrice.name }))).not.toBe(0);
+    const sorted = ['d', 'a', 'c', 'b'].map(id => GroupPrice.create({ id })).sort(column.compare!);
+    expect(sorted.map(p => p.id)).toEqual(['b', 'a', 'c', 'd']);
     expect(column.compare!(GroupPrice.create({ id: 'A' }), GroupPrice.create({ id: 'a' }))).toBe(0);
 });
 

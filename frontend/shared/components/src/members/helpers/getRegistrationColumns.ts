@@ -6,6 +6,7 @@ import type { Language } from '@stamhoofd/types/Language';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { PermissionLevel } from '@stamhoofd/types/PermissionLevel';
 import { ContinuousMembershipStatus, getGroupTypeName, GroupType, JudicialRecordHelper, JudicialRecordStatus, LanguageHelper, MembershipStatus, RecordCheckboxAnswer } from '@stamhoofd/structures';
+import { GroupPriceOrder } from '@stamhoofd/structures/GroupPriceOrder.js';
 import { Formatter, Sorter } from '@stamhoofd/utility';
 import { birthYearColumn, formatContinuousMembership, OptionMenuColumn } from './getMemberColumns';
 
@@ -211,12 +212,12 @@ export function getRegistrationColumns({ platform, organization, dateRange, grou
         enabled: !!group && group.settings.prices.length > 1,
     };
     if (group && !hasCustomFilter) {
-        const ids = new Intl.Collator('en', { sensitivity: 'base' });
+        const order = new GroupPriceOrder(group.settings.prices.map(price => price.id));
         allColumns.push(new Column<ObjectType, GroupPrice>({
             ...priceColumn,
-            compare: (a, b) => ids.compare(a.id, b.id),
+            compare: (a, b) => order.compare(a.id, b.id),
             group: {
-                sortKey: 'groupPrice.id',
+                sortKey: order.sortKey,
                 getName: price => (group.settings.prices.find(p => p.id === price.id) ?? price).name.toString() || $t('Onbekend'),
                 getFilter: price => ({ groupPrice: { id: price.id } }),
             },

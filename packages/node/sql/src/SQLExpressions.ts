@@ -259,6 +259,25 @@ export class SQLConcat implements SQLExpression {
     }
 }
 
+/** Position of the expression in the values, starting at 1. 0 when it is not one of them. */
+export class SQLField implements SQLExpression {
+    constructor(
+        readonly expression: SQLExpression,
+        readonly values: SQLExpression[],
+    ) {}
+
+    getSQL(options?: SQLExpressionOptions): SQLQuery {
+        return joinSQLQuery([
+            'FIELD(',
+            joinSQLQuery(
+                [this.expression, ...this.values].map((e) => e.getSQL(options)),
+                ', ',
+            ),
+            ')',
+        ]);
+    }
+}
+
 export class SQLAge implements SQLExpression {
     expression: SQLExpression;
 
