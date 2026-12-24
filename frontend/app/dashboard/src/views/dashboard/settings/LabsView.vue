@@ -146,18 +146,6 @@
                 </p>
             </STListItem>
 
-            <STListItem :selectable="true" element-name="label">
-                <template #left>
-                    <Checkbox :model-value="getFeatureFlag('email-translations')" @update:model-value="setFeatureFlag('email-translations', !!$event)" />
-                </template>
-                <h3 class="style-title-list">
-                    {{ $t('%Zdy') }}
-                </h3>
-
-                <p class="style-description-small">
-                    {{ $t('%Zdw') }}
-                </p>
-            </STListItem>
         </STList>
 
         <STList>

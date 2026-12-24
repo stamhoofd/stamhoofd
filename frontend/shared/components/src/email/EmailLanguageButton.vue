@@ -1,5 +1,5 @@
 <template>
-    <template v-if="languages.length > 1 || (supportsTranslations && hasLanguages && translationsEnabled)">
+    <template v-if="languages.length > 1 || (supportsTranslations && hasLanguages)">
         <button v-if="!modelValue" class="button icon translate" type="button" :disabled="disabled" data-testid="email-language-button" @click="showMenu" />
         <button v-else class="button text" type="button" :disabled="disabled" data-testid="email-language-button" @click="showMenu">
             <span class="icon translate" />
@@ -16,7 +16,6 @@ import type { Language } from '@stamhoofd/types/Language';
 import { useContext } from '#hooks/useContext.ts';
 import { ContextMenu, ContextMenuItem } from '../overlays/ContextMenu';
 import { useSwitchLanguage } from '../views/hooks/useSwitchLanguage';
-import { useEmailTranslationsEnabled } from './hooks/useEmailTranslationsEnabled';
 
 const props = withDefaults(defineProps<{
     /**
@@ -51,12 +50,11 @@ const emit = defineEmits<{
  */
 const modelValue = defineModel<Language | null>({ required: true });
 const { hasLanguages } = useSwitchLanguage();
-const translationsEnabled = useEmailTranslationsEnabled();
 const context = useContext();
 
 async function showMenu(event: MouseEvent) {
     const groups: ContextMenuItem[][] = [];
-    const canAdd = props.supportsTranslations && translationsEnabled.value;
+    const canAdd = props.supportsTranslations;
     const listedLanguages = canAdd ? [...new Set([...I18nController.shared.availableLanguages, ...props.languages])] : [...props.languages];
 
     if (props.defaultLanguage === null || props.languages.length === 0) {

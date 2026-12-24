@@ -614,59 +614,50 @@ test.describe('Settings email templates', () => {
         template.json = editorJson('default body');
         await template.save();
 
-        // Adding translations requires the 'email-translations' feature flag (the UI is hidden by default)
-        organization.privateMeta.featureFlags = ['email-translations'];
-        await organization.save();
+        await login(page, pages);
+        await pages.groupOverview({ group, organization }).goto();
+        await openGroupEmailTemplates(page);
+        await clickTemplate(page, EmailTemplateType.RegistrationConfirmation);
 
-        try {
-            await login(page, pages);
-            await pages.groupOverview({ group, organization }).goto();
-            await openGroupEmailTemplates(page);
-            await clickTemplate(page, EmailTemplateType.RegistrationConfirmation);
+        const popup = activePopup(page);
+        const subjectInput = popup.locator('#mail-subject');
+        await expect(subjectInput).toHaveValue('Default subject');
 
-            const popup = activePopup(page);
-            const subjectInput = popup.locator('#mail-subject');
-            await expect(subjectInput).toHaveValue('Default subject');
+        // Selecting the first language marks the existing content as Dutch (no translation is created)
+        await setFirstLanguage(page, 'Nederlands');
+        await expect(subjectInput).toHaveValue('Default subject');
 
-            // Selecting the first language marks the existing content as Dutch (no translation is created)
-            await setFirstLanguage(page, 'Nederlands');
-            await expect(subjectInput).toHaveValue('Default subject');
+        // Add French: seeds the translation from the current content and switches to it
+        await addTranslation(page, 'Frans');
+        await expect(subjectInput).toHaveValue('Default subject');
+        await subjectInput.fill('Sujet français');
 
-            // Add French: seeds the translation from the current content and switches to it
-            await addTranslation(page, 'Frans');
-            await expect(subjectInput).toHaveValue('Default subject');
-            await subjectInput.fill('Sujet français');
+        // Switching back to the default language restores the default subject
+        await switchToLanguage(page, 'Nederlands');
+        await expect(subjectInput).toHaveValue('Default subject');
 
-            // Switching back to the default language restores the default subject
-            await switchToLanguage(page, 'Nederlands');
-            await expect(subjectInput).toHaveValue('Default subject');
+        // And back to French
+        await switchToLanguage(page, 'Frans');
+        await expect(subjectInput).toHaveValue('Sujet français');
 
-            // And back to French
-            await switchToLanguage(page, 'Frans');
-            await expect(subjectInput).toHaveValue('Sujet français');
+        await popup.locator('form').first().evaluate((form: HTMLFormElement) => form.requestSubmit());
+        await expect(subjectInput).toHaveCount(0);
+        await saveTemplateList(page);
 
-            await popup.locator('form').first().evaluate((form: HTMLFormElement) => form.requestSubmit());
-            await expect(subjectInput).toHaveCount(0);
-            await saveTemplateList(page);
-
-            await expect.poll(async () => {
-                await template.refresh();
-                return {
-                    subject: template.subject,
-                    language: template.language,
-                    frenchSubject: template.translations.get(Language.French)?.subject,
-                    frenchText: template.translations.get(Language.French)?.text,
-                };
-            }).toMatchObject({
-                subject: 'Default subject',
-                language: Language.Dutch,
-                frenchSubject: 'Sujet français',
-                frenchText: expect.stringContaining('default body'),
-            });
-        } finally {
-            organization.privateMeta.featureFlags = [];
-            await organization.save();
-        }
+        await expect.poll(async () => {
+            await template.refresh();
+            return {
+                subject: template.subject,
+                language: template.language,
+                frenchSubject: template.translations.get(Language.French)?.subject,
+                frenchText: template.translations.get(Language.French)?.text,
+            };
+        }).toMatchObject({
+            subject: 'Default subject',
+            language: Language.Dutch,
+            frenchSubject: 'Sujet français',
+            frenchText: expect.stringContaining('default body'),
+        });
     });
 
     test('the visible example values follow the language that is being edited', async ({ page, pages }) => {
@@ -675,43 +666,34 @@ test.describe('Settings email templates', () => {
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
         await organizationPeriod.save();
 
-        // Adding translations requires the 'email-translations' feature flag (the UI is hidden by default)
-        organization.privateMeta.featureFlags = ['email-translations'];
-        await organization.save();
+        await login(page, pages);
+        await pages.groupOverview({ group, organization }).goto();
+        await openGroupEmailTemplates(page);
 
-        try {
-            await login(page, pages);
-            await pages.groupOverview({ group, organization }).goto();
-            await openGroupEmailTemplates(page);
+        // No template exists yet: this opens a brand new template
+        await clickTemplate(page, EmailTemplateType.RegistrationConfirmation);
 
-            // No template exists yet: this opens a brand new template
-            await clickTemplate(page, EmailTemplateType.RegistrationConfirmation);
+        const popup = activePopup(page);
+        const editor = popup.locator('.ProseMirror').first();
+        await expect(editor).toBeVisible();
 
-            const popup = activePopup(page);
-            const editor = popup.locator('.ProseMirror').first();
-            await expect(editor).toBeVisible();
+        // Typing {{firstNameMember}} inserts a smart variable chip that shows the example
+        // value in the language that is being edited (%13h: 'Klaas' in nl, 'Luc' in fr)
+        await editor.click();
+        await editor.pressSequentially('Hallo {{firstNameMember}}');
+        const chip = popup.locator('.ProseMirror span[data-type="smartVariable"]');
+        await expect(chip).toContainText('Klaas');
 
-            // Typing {{firstNameMember}} inserts a smart variable chip that shows the example
-            // value in the language that is being edited (%13h: 'Klaas' in nl, 'Luc' in fr)
-            await editor.click();
-            await editor.pressSequentially('Hallo {{firstNameMember}}');
-            const chip = popup.locator('.ProseMirror span[data-type="smartVariable"]');
-            await expect(chip).toContainText('Klaas');
+        await setFirstLanguage(page, 'Nederlands');
+        await expect(chip).toContainText('Klaas');
 
-            await setFirstLanguage(page, 'Nederlands');
-            await expect(chip).toContainText('Klaas');
+        // The French translation shows the French example values
+        await addTranslation(page, 'Frans');
+        await expect(chip).toContainText('Luc');
 
-            // The French translation shows the French example values
-            await addTranslation(page, 'Frans');
-            await expect(chip).toContainText('Luc');
-
-            // And back
-            await switchToLanguage(page, 'Nederlands');
-            await expect(chip).toContainText('Klaas');
-        } finally {
-            organization.privateMeta.featureFlags = [];
-            await organization.save();
-        }
+        // And back
+        await switchToLanguage(page, 'Nederlands');
+        await expect(chip).toContainText('Klaas');
     });
 
     test('a new template keeps subject, editor content and html separate per language', async ({ page, pages }) => {
@@ -720,90 +702,81 @@ test.describe('Settings email templates', () => {
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
         await organizationPeriod.save();
 
-        // Adding translations requires the 'email-translations' feature flag (the UI is hidden by default)
-        organization.privateMeta.featureFlags = ['email-translations'];
-        await organization.save();
+        await login(page, pages);
+        await pages.groupOverview({ group, organization }).goto();
+        await openGroupEmailTemplates(page);
 
-        try {
-            await login(page, pages);
-            await pages.groupOverview({ group, organization }).goto();
-            await openGroupEmailTemplates(page);
+        // No template exists yet: this opens a brand new template
+        await clickTemplate(page, EmailTemplateType.RegistrationConfirmation);
 
-            // No template exists yet: this opens a brand new template
-            await clickTemplate(page, EmailTemplateType.RegistrationConfirmation);
+        const popup = activePopup(page);
+        const subjectInput = popup.locator('#mail-subject');
+        const editor = popup.locator('.ProseMirror').first();
+        await expect(subjectInput).toBeVisible();
 
-            const popup = activePopup(page);
-            const subjectInput = popup.locator('#mail-subject');
-            const editor = popup.locator('.ProseMirror').first();
-            await expect(subjectInput).toBeVisible();
+        // Fill the default content and mark it as Dutch (the first language)
+        await subjectInput.fill('Default subject');
+        await setEditorContent(page, 'Default body');
+        await setFirstLanguage(page, 'Nederlands');
+        await expect(subjectInput).toHaveValue('Default subject');
 
-            // Fill the default content and mark it as Dutch (the first language)
-            await subjectInput.fill('Default subject');
-            await setEditorContent(page, 'Default body');
-            await setFirstLanguage(page, 'Nederlands');
-            await expect(subjectInput).toHaveValue('Default subject');
+        // Add French: seeded from the current (default) content, then give it its own content
+        await addTranslation(page, 'Frans');
+        await expect(subjectInput).toHaveValue('Default subject');
+        await expect(editor).toContainText('Default body');
+        await subjectInput.fill('Sujet français');
+        await setEditorContent(page, 'Corps français');
 
-            // Add French: seeded from the current (default) content, then give it its own content
-            await addTranslation(page, 'Frans');
-            await expect(subjectInput).toHaveValue('Default subject');
-            await expect(editor).toContainText('Default body');
-            await subjectInput.fill('Sujet français');
-            await setEditorContent(page, 'Corps français');
+        // Back to the default language: subject and editor show the default again, not the French one
+        await switchToLanguage(page, 'Nederlands');
+        await expect(subjectInput).toHaveValue('Default subject');
+        await expect(editor).toContainText('Default body');
+        await expect(editor).not.toContainText('Corps français');
 
-            // Back to the default language: subject and editor show the default again, not the French one
-            await switchToLanguage(page, 'Nederlands');
-            await expect(subjectInput).toHaveValue('Default subject');
-            await expect(editor).toContainText('Default body');
-            await expect(editor).not.toContainText('Corps français');
+        // And back to French: its own subject and editor content are restored
+        await switchToLanguage(page, 'Frans');
+        await expect(subjectInput).toHaveValue('Sujet français');
+        await expect(editor).toContainText('Corps français');
+        await expect(editor).not.toContainText('Default body');
 
-            // And back to French: its own subject and editor content are restored
-            await switchToLanguage(page, 'Frans');
-            await expect(subjectInput).toHaveValue('Sujet français');
-            await expect(editor).toContainText('Corps français');
-            await expect(editor).not.toContainText('Default body');
+        await popup.locator('form').first().evaluate((form: HTMLFormElement) => form.requestSubmit());
+        await expect(subjectInput).toHaveCount(0);
+        await saveTemplateList(page);
 
-            await popup.locator('form').first().evaluate((form: HTMLFormElement) => form.requestSubmit());
-            await expect(subjectInput).toHaveCount(0);
-            await saveTemplateList(page);
-
-            // The default language and the French translation each keep their own subject / text / html
-            await expect.poll(async () => {
-                const templates = await EmailTemplate.where({
-                    type: EmailTemplateType.RegistrationConfirmation,
-                    organizationId: organization.id,
-                    groupId: group.id,
-                    webshopId: null,
-                });
-                const template = templates[0];
-                const french = template?.translations.get(Language.French);
-                return {
-                    count: templates.length,
-                    subject: template?.subject,
-                    text: template?.text,
-                    language: template?.language,
-                    htmlHasDefault: template?.html?.includes('Default body') ?? false,
-                    htmlHasFrench: template?.html?.includes('Corps français') ?? false,
-                    frenchSubject: french?.subject,
-                    frenchText: french?.text,
-                    frenchHtmlHasFrench: french?.html?.includes('Corps français') ?? false,
-                    frenchHtmlHasDefault: french?.html?.includes('Default body') ?? false,
-                };
-            }).toEqual({
-                count: 1,
-                subject: 'Default subject',
-                text: 'Default body',
-                language: Language.Dutch,
-                htmlHasDefault: true,
-                htmlHasFrench: false,
-                frenchSubject: 'Sujet français',
-                frenchText: 'Corps français',
-                frenchHtmlHasFrench: true,
-                frenchHtmlHasDefault: false,
+        // The default language and the French translation each keep their own subject / text / html
+        await expect.poll(async () => {
+            const templates = await EmailTemplate.where({
+                type: EmailTemplateType.RegistrationConfirmation,
+                organizationId: organization.id,
+                groupId: group.id,
+                webshopId: null,
             });
-        } finally {
-            organization.privateMeta.featureFlags = [];
-            await organization.save();
-        }
+            const template = templates[0];
+            const french = template?.translations.get(Language.French);
+            return {
+                count: templates.length,
+                subject: template?.subject,
+                text: template?.text,
+                language: template?.language,
+                htmlHasDefault: template?.html?.includes('Default body') ?? false,
+                htmlHasFrench: template?.html?.includes('Corps français') ?? false,
+                frenchSubject: french?.subject,
+                frenchText: french?.text,
+                frenchHtmlHasFrench: french?.html?.includes('Corps français') ?? false,
+                frenchHtmlHasDefault: french?.html?.includes('Default body') ?? false,
+            };
+        }).toEqual({
+            count: 1,
+            subject: 'Default subject',
+            text: 'Default body',
+            language: Language.Dutch,
+            htmlHasDefault: true,
+            htmlHasFrench: false,
+            frenchSubject: 'Sujet français',
+            frenchText: 'Corps français',
+            frenchHtmlHasFrench: true,
+            frenchHtmlHasDefault: false,
+        });
     });
 
     test('warns when only one language of a translated template was changed', async ({ page, pages }) => {
@@ -977,7 +950,6 @@ test.describe('Settings email templates', () => {
         ]);
         await template.save();
 
-        // Existing translations keep the language button visible without the feature flag
         await login(page, pages);
         await pages.groupOverview({ group, organization }).goto();
         await openGroupEmailTemplates(page);
@@ -1020,9 +992,6 @@ test.describe('Settings email templates', () => {
         const organizationPeriod = await organization.getPeriod();
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
         await organizationPeriod.save();
-
-        organization.privateMeta.featureFlags.push('email-translations');
-        await organization.save();
 
         const template = new EmailTemplate();
         template.subject = 'Default subject';
@@ -1086,9 +1055,6 @@ test.describe('Settings email templates', () => {
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
         await organizationPeriod.save();
 
-        organization.privateMeta.featureFlags.push('email-translations');
-        await organization.save();
-
         const template = new EmailTemplate();
         template.subject = 'Default subject';
         template.type = EmailTemplateType.RegistrationConfirmation;
@@ -1149,56 +1115,45 @@ test.describe('Settings email templates', () => {
         template.json = editorJson('default body');
         await template.save();
 
-        organization.privateMeta.featureFlags = ['email-translations'];
-        await organization.save();
+        await login(page, pages);
+        await pages.groupOverview({ group, organization }).goto();
+        await openGroupEmailTemplates(page);
+        await clickTemplate(page, EmailTemplateType.RegistrationConfirmation);
 
-        try {
-            await login(page, pages);
-            await pages.groupOverview({ group, organization }).goto();
-            await openGroupEmailTemplates(page);
-            await clickTemplate(page, EmailTemplateType.RegistrationConfirmation);
+        const popup = activePopup(page);
+        const subjectInput = popup.locator('#mail-subject');
+        await expect(subjectInput).toHaveValue('Default subject');
 
-            const popup = activePopup(page);
-            const subjectInput = popup.locator('#mail-subject');
-            await expect(subjectInput).toHaveValue('Default subject');
+        // Mark the content as Dutch and add a French copy, but don't change anything
+        await setFirstLanguage(page, 'Nederlands');
+        await addTranslation(page, 'Frans');
 
-            // Mark the content as Dutch and add a French copy, but don't change anything
-            await setFirstLanguage(page, 'Nederlands');
-            await addTranslation(page, 'Frans');
+        // Switching away from the untouched French copy removes it again
+        await switchToLanguage(page, 'Nederlands');
 
-            // Switching away from the untouched French copy removes it again
-            await switchToLanguage(page, 'Nederlands');
+        await popup.locator('form').first().evaluate((form: HTMLFormElement) => form.requestSubmit());
+        await expect(subjectInput).toHaveCount(0);
+        await saveTemplateList(page);
 
-            await popup.locator('form').first().evaluate((form: HTMLFormElement) => form.requestSubmit());
-            await expect(subjectInput).toHaveCount(0);
-            await saveTemplateList(page);
-
-            await expect.poll(async () => {
-                await template.refresh();
-                return {
-                    translationsCount: template.translations.size,
-                    language: template.language,
-                    subject: template.subject,
-                };
-            }).toEqual({
-                translationsCount: 0,
-                language: Language.Dutch,
-                subject: 'Default subject',
-            });
-        } finally {
-            organization.privateMeta.featureFlags = [];
-            await organization.save();
-        }
+        await expect.poll(async () => {
+            await template.refresh();
+            return {
+                translationsCount: template.translations.size,
+                language: template.language,
+                subject: template.subject,
+            };
+        }).toEqual({
+            translationsCount: 0,
+            language: Language.Dutch,
+            subject: 'Default subject',
+        });
     });
 
-    test('hides the translation UI by default @extra', async ({ page, pages }) => {
+    test('shows the translation UI without existing translations @extra', async ({ page, pages }) => {
         const group = await new GroupFactory({ organization }).create();
         const organizationPeriod = await organization.getPeriod();
         organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
         await organizationPeriod.save();
-
-        organization.privateMeta.featureFlags = [];
-        await organization.save();
 
         const template = new EmailTemplate();
         template.subject = 'Default subject';
@@ -1218,44 +1173,8 @@ test.describe('Settings email templates', () => {
         const popup = activePopup(page);
         await expect(popup.locator('#mail-subject')).toHaveValue('Default subject');
 
-        // Without the feature flag and without existing translations, the button is hidden
-        await expect(popup.getByTestId('email-language-button')).toHaveCount(0);
-    });
-
-    test('shows the translation UI when the email-translations flag is enabled @extra', async ({ page, pages }) => {
-        const group = await new GroupFactory({ organization }).create();
-        const organizationPeriod = await organization.getPeriod();
-        organizationPeriod.settings.rootCategory?.groupIds.push(group.id);
-        await organizationPeriod.save();
-
-        const template = new EmailTemplate();
-        template.subject = 'Default subject';
-        template.type = EmailTemplateType.RegistrationConfirmation;
-        template.organizationId = organization.id;
-        template.groupId = group.id;
-        template.html = '<p>default body</p>';
-        template.text = 'default body';
-        template.json = editorJson('default body');
-        await template.save();
-
-        organization.privateMeta.featureFlags = ['email-translations'];
-        await organization.save();
-
-        try {
-            await login(page, pages);
-            await pages.groupOverview({ group, organization }).goto();
-            await openGroupEmailTemplates(page);
-            await clickTemplate(page, EmailTemplateType.RegistrationConfirmation);
-
-            const popup = activePopup(page);
-            await expect(popup.locator('#mail-subject')).toHaveValue('Default subject');
-
-            // The feature flag turns the translation button on, even without existing translations
-            await expect(popup.getByTestId('email-language-button')).toBeVisible();
-        } finally {
-            organization.privateMeta.featureFlags = [];
-            await organization.save();
-        }
+        // The translation button shows, even without existing translations
+        await expect(popup.getByTestId('email-language-button')).toBeVisible();
     });
 
     test('shows the translation UI when translations already exist @extra', async ({ page, pages }) => {
@@ -1283,7 +1202,7 @@ test.describe('Settings email templates', () => {
         ]);
         await template.save();
 
-        // No feature flag: existing translations keep the button visible so they stay manageable
+        // Existing translations keep the button visible so they stay manageable
         await login(page, pages);
         await pages.groupOverview({ group, organization }).goto();
         await openGroupEmailTemplates(page);

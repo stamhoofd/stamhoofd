@@ -15,7 +15,7 @@ function enableMultipleLanguages() {
     TestUtils.setEnvironment('locales', { BE: [Language.Dutch, Language.French, Language.English] });
 }
 
-function renderButton(props: { modelValue?: Language | null; languages?: Language[]; defaultLanguage?: Language | null; supportsTranslations: boolean }, options: { featureFlags?: string[]; platformAdmin?: boolean } = {}) {
+function renderButton(props: { modelValue?: Language | null; languages?: Language[]; defaultLanguage?: Language | null; supportsTranslations: boolean }, options: { platformAdmin?: boolean } = {}) {
     render(EmailLanguageButton, {
         props: {
             modelValue: props.modelValue ?? null,
@@ -25,8 +25,7 @@ function renderButton(props: { modelValue?: Language | null; languages?: Languag
         },
         global: {
             provide: {
-                // useFeatureFlag reads the feature flags from the organization of the session context and the platform config
-                $context: { organization: { privateMeta: { featureFlags: options.featureFlags ?? [] } }, platform: Platform.create({}), auth: { hasPlatformFullAccess: () => options.platformAdmin ?? false } },
+                $context: { platform: Platform.create({}), auth: { hasPlatformFullAccess: () => options.platformAdmin ?? false } },
             },
         },
     });
@@ -36,21 +35,15 @@ function queryButton() {
     return document.querySelector('[data-testid="email-language-button"]');
 }
 
-test('visible when translations are supported and the feature flag is enabled', () => {
+test('visible when translations are supported', () => {
     enableMultipleLanguages();
-    renderButton({ supportsTranslations: true }, { featureFlags: ['email-translations'] });
+    renderButton({ supportsTranslations: true });
     expect(queryButton()).not.toBeNull();
 });
 
-test('hidden when translations are not supported, even with the feature flag enabled', () => {
+test('hidden when translations are not supported', () => {
     enableMultipleLanguages();
-    renderButton({ supportsTranslations: false }, { featureFlags: ['email-translations'] });
-    expect(queryButton()).toBeNull();
-});
-
-test('hidden when translations are supported but the feature flag is disabled', () => {
-    enableMultipleLanguages();
-    renderButton({ supportsTranslations: true });
+    renderButton({ supportsTranslations: false });
     expect(queryButton()).toBeNull();
 });
 
@@ -62,13 +55,13 @@ test('existing translations (if more than 1) remain manageable when translations
 
 test('shows an icon-only button while no language is being edited', () => {
     enableMultipleLanguages();
-    renderButton({ supportsTranslations: true }, { featureFlags: ['email-translations'] });
+    renderButton({ supportsTranslations: true });
     expect(queryButton()?.textContent?.trim()).toBe('');
 });
 
 test('shows the name of the language that is being edited', () => {
     enableMultipleLanguages();
-    renderButton({ modelValue: Language.French, languages: [Language.Dutch, Language.French], defaultLanguage: Language.Dutch, supportsTranslations: true }, { featureFlags: ['email-translations'] });
+    renderButton({ modelValue: Language.French, languages: [Language.Dutch, Language.French], defaultLanguage: Language.Dutch, supportsTranslations: true });
     expect(queryButton()?.textContent).toContain(LanguageHelper.getName(Language.French));
 });
 
@@ -100,25 +93,25 @@ function findTranslateItem(items: ContextMenuItem[]) {
 
 test('offers AI translation to a platform admin while the content has a single language', async () => {
     enableMultipleLanguages();
-    renderButton({ modelValue: Language.Dutch, languages: [Language.Dutch], supportsTranslations: true }, { featureFlags: ['email-translations'], platformAdmin: true });
+    renderButton({ modelValue: Language.Dutch, languages: [Language.Dutch], supportsTranslations: true }, { platformAdmin: true });
     expect(findTranslateItem(await openMenu())).toBeDefined();
 });
 
 test('hides AI translation for users without full platform access', async () => {
     enableMultipleLanguages();
-    renderButton({ modelValue: Language.Dutch, languages: [Language.Dutch], supportsTranslations: true }, { featureFlags: ['email-translations'] });
+    renderButton({ modelValue: Language.Dutch, languages: [Language.Dutch], supportsTranslations: true });
     expect(findTranslateItem(await openMenu())).toBeUndefined();
 });
 
 test('offers AI translation when the content is already translated', async () => {
     enableMultipleLanguages();
-    renderButton({ modelValue: Language.Dutch, languages: [Language.Dutch, Language.French, Language.English], supportsTranslations: true }, { featureFlags: ['email-translations'], platformAdmin: true });
+    renderButton({ modelValue: Language.Dutch, languages: [Language.Dutch, Language.French, Language.English], supportsTranslations: true }, { platformAdmin: true });
     expect(findTranslateItem(await openMenu())).toBeDefined();
 });
 
 test('hides AI translation while no language is set', async () => {
     enableMultipleLanguages();
-    renderButton({ supportsTranslations: true }, { featureFlags: ['email-translations'], platformAdmin: true });
+    renderButton({ supportsTranslations: true }, { platformAdmin: true });
     expect(findTranslateItem(await openMenu())).toBeUndefined();
 });
 
@@ -135,7 +128,7 @@ test('the AI translation item emits translate', async () => {
         },
         global: {
             provide: {
-                $context: { organization: { privateMeta: { featureFlags: ['email-translations'] } }, platform: Platform.create({}), auth: { hasPlatformFullAccess: () => true } },
+                $context: { platform: Platform.create({}), auth: { hasPlatformFullAccess: () => true } },
             },
         },
     });
