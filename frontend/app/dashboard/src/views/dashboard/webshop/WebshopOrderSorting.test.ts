@@ -444,7 +444,7 @@ describe('Local webshop order sorting', () => {
         if (change === 'reloading') {
             table.reset(true, true);
         }
-        const selected = selection.buildMenuSelection().selection;
+        const selected = (await selection.buildMenuSelection())!.selection;
         expect(selected.markedRowsAreSelected).toBe(true);
         expect(selected.markedRows.size).toBe(101);
         expect(await selected.isPageCurrent?.()).toBe(change === 'reloading' ? undefined : true);
@@ -484,7 +484,7 @@ describe('Local webshop order sorting', () => {
             expect(warnings).toHaveLength(2);
             await expect.poll(() => table.totalFilteredCount).toBe(100);
             await waitForRows(table, () => table.objects.length, 100);
-            const reopened = selection.buildMenuSelection().selection;
+            const reopened = (await selection.buildMenuSelection())!.selection;
             expect([...reopened.markedRows.keys()]).toEqual(ids.slice(1));
             await command.handle(reopened);
             expect(acted()).toEqual([ids.slice(1)]);
@@ -540,7 +540,7 @@ describe('Local webshop order sorting', () => {
         }
         const selected = rowMenu
             ? selection.buildSelectionObject([table.objects.find(item => item.id === '1')!], true)
-            : selection.buildMenuSelection().selection;
+            : (await selection.buildMenuSelection())!.selection;
         expect(selected.markedRowsAreSelected).toBe(explicit || rowMenu);
         const platform = Platform.create({});
         platform.config.featureFlags.push('table-list-view');
@@ -644,7 +644,7 @@ describe('Local webshop order sorting', () => {
             await waitForRows(table, () => table.objects.map(item => item.id).sort(), expected);
             const fresh = rowMenu
                 ? selection.buildSelectionObject([table.objects[0]], true)
-                : selection.buildMenuSelection().selection;
+                : (await selection.buildMenuSelection())!.selection;
             await trash.handle(fresh);
             expect(ids()).toEqual([expected]);
         }
@@ -701,7 +701,7 @@ describe('Local webshop order sorting', () => {
         if (change.startsWith('count unknown')) {
             table.totalFilteredCount = null;
         }
-        const selected = selection.buildMenuSelection().selection;
+        const selected = (await selection.buildMenuSelection())!.selection;
         if (change === 'first scanned') {
             await second.tickets.putPatches([scan('1', new Date())]);
         } else if (change === 'unloaded scanned') {
@@ -854,22 +854,21 @@ describe('Local webshop order sorting', () => {
         expect(await check?.()).toBe(false);
     });
 
-    it.each(['before page', 'during menu', 'reopen group', 'pending menu', 'after menu', 'toolbar', 'after menu excluded'])('checks ticket swaps around the first hidden page (%s)', async (step) => {
+    it.each(['before opening', 'while reading', 'after opening', 'reopen group'].flatMap(step => [false, true].map(exclude => ({ step, exclude }))))('only acts on the orders of the menu when ticket scans swap two collapsed orders ($step, exclude: $exclude)', async ({ step, exclude }) => {
         const { manager, store, fetcher, order } = useGroupedSelection();
         const table = reactive(new TableObjectFetcher({ objectFetcher: fetcher })) as unknown as TableObjectFetcher<PrivateOrderWithTickets>;
-        const tickets = new WebshopTicketsStore({ database: manager.database });
+        onTestFinished(() => table.destroy());
         const orders = [order('a', OrderStatus.Prepared, 1), order('b', OrderStatus.Prepared, 2), order('c', OrderStatus.Created, 3)];
         await store.putAll(orders);
-        const toolbar = step === 'toolbar';
-        const afterExclusion = step === 'after menu excluded';
-        const pendingMenu = step === 'pending menu';
-        const exclude = step !== 'during menu' && step !== 'after menu';
+        const tickets = new WebshopTicketsStore({ database: manager.database });
         const initial = orders.map(item => TicketPrivate.create({
-            orderId: item.id, secret: 'ticket-' + item.id, index: 1, total: 1, scannedAt: item.id === 'a' || (pendingMenu && item.id === 'c') ? null : new Date(),
+            orderId: item.id, secret: 'ticket-' + item.id, index: 1, total: 1, scannedAt: item.id === 'a' ? null : new Date(),
         }));
         await tickets.putAll(initial);
+        const swap = () => tickets.putAll(initial.slice(0, 2).map(item => item.patch(TicketPrivate.patch({
+            id: item.id, secret: item.secret, scannedAt: item.scannedAt ? null : new Date(),
+        }))));
         table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: ASC }];
-        table.setCollapsedFilter({ $not: { status: { $in: [OrderStatus.Prepared, OrderStatus.Created] } } });
         table.objects = orders;
         table.totalFilteredCount = orders.length;
         const selection = createApp({}).runWithContext(() => useTableSelection(
@@ -878,119 +877,57 @@ describe('Local webshop order sorting', () => {
         selection.isAllSelected.value = true;
         if (exclude) {
             const row = new VisibleRow<PrivateOrderWithTickets>();
-            row.currentIndex = pendingMenu || toolbar || afterExclusion ? 2 : 0;
-            row.value = orders[row.currentIndex];
+            row.currentIndex = 2;
+            row.value = orders[2];
             selection.toggleRow(row, false);
         }
-        let release!: () => void;
-        const pending = new Promise<void>(resolve => release = resolve);
-        onTestFinished(() => {
-            release();
-            table.destroy();
-        });
-        const delayed = vi.fn(async () => pending);
-        const counted = vi.fn();
-        const count = fetcher.fetchCount.bind(fetcher);
-        vi.spyOn(fetcher, 'fetchCount').mockImplementation(async (request, options) => {
-            const exclusion = JSON.stringify(request.filter)?.includes('"id"');
-            if (step === 'before page' && !exclusion) {
-                await pending;
-            }
-            const result = await count(request, options);
-            if (exclusion) {
-                counted();
-            }
-            return result;
-        });
-        const fetch = fetcher.fetch.bind(fetcher);
-        vi.spyOn(fetcher, 'fetch').mockImplementation(async (request, options) => {
-            const hold = !toolbar && !afterExclusion && step !== 'after menu' && !delayed.mock.calls.length && (step === 'during menu' ? options?.bulk : options?.uncollapsedQuery);
-            if (hold && step !== 'reopen group' && !pendingMenu) {
-                await delayed();
-            }
-            const page = await fetch(request, options);
-            if (hold && (step === 'reopen group' || pendingMenu)) {
-                await delayed();
-            }
-            return page;
-        });
+        table.setCollapsedFilter({ $not: { status: { $in: [OrderStatus.Prepared, OrderStatus.Created] } } });
         table.currentEndIndex = 0;
         table.setFilter({ ticketScanStatus: { $in: ['none'] } });
         table.delayFetchUntil = null;
-        const loading = table.fetchIfNeeded();
-        if (exclude) {
-            await expect.poll(() => counted.mock.calls.length).toBe(1);
-        }
-        if (step !== 'before page') {
-            await expect.poll(() => table.visibleCount).toBe(0);
-            await expect.poll(() => table.totalFilteredCount).toBe(pendingMenu ? 2 : 1);
-        }
-        if (!exclude || toolbar || afterExclusion) {
-            await loading;
-            expect(table.firstPageVersionCheck).toBeDefined();
-        }
+        await table.fetchIfNeeded();
+        await expect.poll(() => table.visibleCount).toBe(0);
+        await expect.poll(() => table.totalFilteredCount).toBe(1);
+
+        const change = new InMemoryTableAction<PrivateOrderWithTickets>({ allowAutoSelectAll: false, requireUnchangedSelection: true, handler: vi.fn() });
+        const changed = () => vi.mocked(change.handler).mock.calls.map(([items]) => items.map(item => item.id));
         const reset = vi.spyOn(table, 'reset');
-        const opened = step === 'after menu' || afterExclusion ? await selection.buildMenuSelection() : undefined;
-        const opening = step === 'during menu' ? selection.buildMenuSelection() : undefined;
-        if (opened) {
-            expect([...opened.singleSelection!.markedRows.keys()]).toEqual(['a']);
-        } else if (!toolbar) {
-            await expect.poll(() => delayed.mock.calls.length).toBe(1);
-        }
-        await tickets.putAll(initial.slice(0, 2).map(item => item.patch(TicketPrivate.patch({
-            id: item.id, secret: item.secret, scannedAt: item.scannedAt ? null : new Date(),
-        }))));
-        if (step === 'reopen group') {
-            table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Prepared } } }, { key: OrderStatus.Created, start: 0 });
-        }
-        if (pendingMenu) {
-            expect(table.firstPageVersionCheck).toBeUndefined();
-            expect(await selection.buildMenuSelection()).toBeUndefined();
-        }
-        release();
-        await loading;
-        if (toolbar || afterExclusion) {
-            const change = new InMemoryTableAction<PrivateOrderWithTickets>({ allowAutoSelectAll: false, handler: vi.fn() });
-            if (afterExclusion) {
-                expect(opened!.selection.markedRows.size).toBe(1);
-                await change.handle(opened!.selection);
-                expect(change.handler).not.toHaveBeenCalled();
-                await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
-            }
-            const menu = await selection.buildMenuSelection(!toolbar);
-            expect(menu?.actions?.map(action => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
-            await change.handle(menu!.selection);
-            expect(change.handler).not.toHaveBeenCalled();
-            expect(selection.hasSelection.value).toBe(false);
-            return;
-        }
-        if (step === 'after menu') {
-            const change = new InMemoryTableAction<PrivateOrderWithTickets>({ allowAutoSelectAll: false, handler: vi.fn() });
-            await change.handle(opened!.selection);
-            expect(change.handler).not.toHaveBeenCalled();
-            expect(reset).toHaveBeenCalledOnce();
+        if (step === 'before opening') {
+            await swap();
+        } else if (step === 'reopen group') {
+            await swap();
+            table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } }, { key: OrderStatus.Prepared, start: 0 });
+            await waitForRows(table, () => table.objects.map(item => item.id), ['b']);
         } else {
-            if (step === 'during menu') {
-                expect(await opening).toBeUndefined();
-                expect(reset).toHaveBeenCalledOnce();
-                await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
-                const recovery = (await selection.buildMenuSelection())!;
-                expect(recovery.actions?.map(action => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
-                const change = new InMemoryTableAction<PrivateOrderWithTickets>({ allowAutoSelectAll: false, handler: vi.fn() });
-                await change.handle(recovery.selection);
-                expect(change.handler).not.toHaveBeenCalled();
-                await recovery.actions![0].handle(recovery.selection);
-                await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
-                selection.isAllSelected.value = true;
+            if (step === 'while reading') {
+                const count = fetcher.fetchCount.bind(fetcher);
+                vi.spyOn(fetcher, 'fetchCount').mockImplementationOnce(async (request, options) => {
+                    const result = await count(request, options);
+                    await swap();
+                    return result;
+                });
             }
-            await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
-            await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
-            const menu = await selection.buildMenuSelection();
-            expect([...menu!.singleSelection!.markedRows.keys()]).toEqual(['b']);
+            const opened = (await selection.buildMenuSelection())!;
+            const id = step === 'while reading' ? 'b' : 'a';
+            expect(opened.selection.shownInverseSelection).toEqual({ loadedIds: [id], count: 1 });
+            expect([...opened.singleSelection!.markedRows.keys()]).toEqual([id]);
+            if (step === 'after opening') {
+                await swap();
+                await change.handle(opened.singleSelection!);
+                await change.handle(opened.selection);
+                expect(changed()).toEqual([]);
+            }
+            expect(reset).toHaveBeenCalled();
         }
+        await expect.poll(() => table.fetchingData).toBe(false);
+        const menu = (await selection.buildMenuSelection())!;
+        expect([...menu.singleSelection!.markedRows.keys()]).toEqual(['b']);
+        await expect.poll(() => selection.getExpectedSelectionLength()).toBe(1);
+        await change.handle(menu.selection);
+        expect(changed()).toEqual([['b']]);
     });
 
-    it.each(['download', 'local patches', 'after filter change', 'collapsed', 'delayed first page', 'delayed first page with count', 'delayed first page failed'])('blocks status changes when ticket scans swap two matches during a delayed exclusion count (%s)', async (source) => {
+    it.each(['download', 'local patches', 'after filter change'])('blocks status changes when ticket scans swap two matches during a delayed exclusion count (%s)', async (source) => {
         const { manager, store, fetcher, order } = useGroupedSelection();
         const second = new WebshopManager({} as SessionContext, manager.preview);
         const tickets = new WebshopTicketsStore({ database: second.database });
@@ -1001,17 +938,13 @@ describe('Local webshop order sorting', () => {
             second.database.close();
         });
         const orders = [1, 2, 3].map(i => order(String(i), OrderStatus.Created, i));
-        if (source.startsWith('delayed first page')) {
-            orders[0].status = orders[2].status = OrderStatus.Prepared;
-        }
         await store.putAll(orders);
         const [first, other, last] = orders.map(item => TicketPrivate.create({
             orderId: item.id, secret: 'ticket-' + item.id, index: 1, total: 1, scannedAt: item.id === '3' ? new Date() : null,
         }));
         await tickets.putAll([first, other, last]);
         table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: DESC }];
-        const firstPagePending = source.startsWith('delayed first page');
-        const filtered = firstPagePending || source === 'after filter change' || source === 'collapsed';
+        const filtered = source === 'after filter change';
         const filter = { ticketScanStatus: { $in: ['none'] } };
         if (filtered) {
             table.objects = orders;
@@ -1030,116 +963,55 @@ describe('Local webshop order sorting', () => {
         selection.isAllSelected.value = true;
         const row = new VisibleRow<PrivateOrderWithTickets>();
         row.currentIndex = 0;
-        const count = fetcher.fetchCount.bind(fetcher);
-        let resume!: () => void;
-        const pending = new Promise<void>(resolve => resume = resolve);
-        onTestFinished(() => resume());
-        const delayed = vi.fn(async () => pending);
-        vi.spyOn(fetcher, 'fetchCount').mockImplementation(async (request, options) => {
-            if (!delayed.mock.calls.length && JSON.stringify(request.filter)?.includes('"id"')) {
-                await delayed();
-                if (source === 'delayed first page') {
-                    throw new Error('Selection count unavailable');
-                }
-            }
-            return count(request, options);
-        });
-        const firstPage = vi.fn();
-        let release!: () => void;
-        const loading = new Promise<void>(resolve => release = resolve);
-        onTestFinished(() => release());
-        if (firstPagePending) {
-            const fetch = fetcher.fetch.bind(fetcher);
-            vi.spyOn(fetcher, 'fetch').mockImplementation(async (request, options) => {
-                const page = await fetch(request, options);
-                if (options?.uncollapsedQuery) {
-                    firstPage();
-                    await loading;
-                    if (source === 'delayed first page failed') {
-                        throw new Error('First page unavailable');
-                    }
-                }
-                return page;
-            });
-            table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Prepared } } });
-        }
         if (filtered) {
             for (const item of orders.slice(0, 2)) {
                 row.value = item;
                 selection.toggleRow(row, false);
             }
-            table.currentEndIndex = 0;
-            if (source === 'collapsed') {
-                table.setCollapsedFilter({ $not: { status: { $eq: OrderStatus.Created } } });
-            }
-            table.setFilter(filter);
         } else {
             row.value = table.objects[0];
             selection.toggleRow(row, false);
             table.sort = [{ key: 'status', order: ASC }, { key: 'number', order: ASC }];
             table.reset();
+            await waitForRows(table, () => table.objects.map(value => value.id), ['1']);
         }
-        await expect.poll(() => delayed.mock.calls.length).toBe(1);
-        if (firstPagePending) {
-            await expect.poll(() => firstPage.mock.calls.length).toBe(1);
-            expect(table.firstPageVersionCheck).toBeUndefined();
-        } else if (source === 'collapsed') {
-            await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
-            await expect.poll(() => table.visibleCount).toBe(0);
-            expect(await table.fetchGroupCount({ status: { $eq: OrderStatus.Created } }, new AbortController().signal)).toBe(2);
-        } else {
-            await waitForRows(table, () => table.objects.map(value => value.id), [filtered ? '2' : '1']);
-        }
-        await expect.poll(() => table.totalFilteredCount).toBe(2);
-        const original = table.firstPageVersionCheck!;
+        const count = fetcher.fetchCount.bind(fetcher);
+        const check = vi.fn(table.firstPageVersionCheck!);
         if (!filtered) {
+            vi.spyOn(table, 'firstPageVersionCheck', 'get').mockReturnValue(check);
+        }
+        let swapped = false;
+        const delayed = vi.spyOn(fetcher, 'fetchCount').mockImplementation(async (request, options) => {
+            if (swapped || (filtered && !JSON.stringify(request.filter)?.includes('$not'))) {
+                return count(request, options);
+            }
+            swapped = true;
+            const changes = [first, last].map(ticket => TicketPrivate.patch({
+                id: ticket.id, secret: ticket.secret, scannedAt: ticket.scannedAt ? null : new Date(),
+            }));
+            if (source === 'download') {
+                await tickets.putAll([first.patch(changes[0]), last.patch(changes[1])]);
+            } else {
+                await new WebshopTicketPatchesStore({ database: second.database }).putAll(changes);
+            }
+            return count(request, options);
+        });
+        if (filtered) {
+            table.currentEndIndex = 0;
+            table.setFilter(filter);
+            await waitForRows(table, () => table.objects.map(value => value.id), ['2']);
+            await expect.poll(() => swapped && delayed.mock.settledResults.at(-1)?.type).toBe('fulfilled');
+        } else {
             row.value = table.objects[0];
             selection.toggleRow(row, false);
+            await expect.poll(() => check.mock.settledResults[0]?.type).toBe('fulfilled');
+            expect(delayed).toHaveBeenCalledTimes(2);
         }
-        const replaced = filtered ? first : other;
-        const changes = [replaced, last].map(ticket => TicketPrivate.patch({
-            id: ticket.id, secret: ticket.secret, scannedAt: ticket.scannedAt ? null : new Date(),
-        }));
-        if (source === 'download') {
-            await tickets.putAll([replaced.patch(changes[0]), last.patch(changes[1])]);
-        } else {
-            await new WebshopTicketPatchesStore({ database: second.database }).putAll(changes);
-        }
-        second.database.close();
-        if (!firstPagePending) {
-            expect(await original()).toBe(false);
-        }
-        if (source === 'delayed first page failed') {
-            release();
-            await expect.poll(() => table.errorState?.message).toBe('First page unavailable');
-            expect(table.fetchingData).toBe(false);
-        }
-        resume();
-        const menu = await selection.buildMenuSelection();
         expect(await count(new CountFilteredRequest({ filter: table.filter }))).toBe(2);
         const change = new InMemoryTableAction<PrivateOrderWithTickets>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
-        await change.handle(menu?.selection ?? selection.buildSelectionObject());
+        await change.handle(selection.buildSelectionObject());
         expect(change.handler).not.toHaveBeenCalled();
         expect(selection.hasSelection.value).toBe(false);
-        if (source === 'collapsed') {
-            expect((await selection.buildMenuSelection())?.actions).toHaveLength(1);
-            table.setCollapsedFilter(null);
-            await waitForRows(table, () => table.objects.map(item => item.id), ['3']);
-            expect(selection.hasSelection.value).toBe(false);
-            row.value = table.objects[0];
-            expect(selection.getSelectionValue(row)).toBe(false);
-            const again = await selection.buildMenuSelection();
-            expect(again?.actions).toHaveLength(1);
-            await change.handle(again!.selection);
-            expect(change.handler).not.toHaveBeenCalled();
-            const reset = vi.spyOn(table, 'reset');
-            await again!.actions![0].handle(again!.selection);
-            expect(reset).toHaveBeenCalledOnce();
-            await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
-            expect(await table.firstPageVersionCheck!()).toBe(true);
-            expect(selection.hasSelection.value).toBe(false);
-            expect((await selection.buildMenuSelection())?.actions).toBeUndefined();
-        }
     });
 
     it('restarts grouped pagination when a move and an insertion mask a missing order', async () => {
@@ -4621,107 +4493,6 @@ describe('Local webshop order sorting', () => {
         }
         expect(verify).toHaveBeenCalledExactlyOnceWith(displayed.id, manager.syncSignal);
         expect(await store.paymentInvalidation(other.id)).toBeTruthy();
-    });
-
-    it.each([false, true])('protects deletion from a cached detail after payment in another tab (during confirmation: %s)', async (during) => {
-        const { manager, displayed, platform } = await usePaymentSelection(true);
-        const { builder } = paymentActions(manager, platform);
-        const selected = builder.getOrderSelection(displayed);
-        const second = new WebshopManager({} as SessionContext, manager.preview);
-        onTestFinished(() => second.closeDatabase());
-        const paid = displayed.clone();
-        paid.payments[0].status = PaymentStatus.Succeeded;
-        paid.updatePricePaid();
-        const pay = () => new OrdersStore({ database: second.database }).putAll([paid]);
-        if (!during) {
-            await pay();
-        }
-        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(false);
-        onTestFinished(() => confirm.mockRestore());
-        if (during) {
-            confirm.mockImplementationOnce(async () => {
-                await pay();
-                return true;
-            });
-        }
-        const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
-        await builder.getActions().find(item => item.icon === 'trash')!.handle(selected);
-        expect(confirm).toHaveBeenCalled();
-        if (!during) {
-            expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: $t('%1Na'), destructive: false }));
-        }
-        expect(markAs).not.toHaveBeenCalled();
-    });
-
-    it('stops bulk deletion if a hidden order is paid during confirmation', async () => {
-        const { manager, store, displayed, selection, platform } = await usePaymentSelection(true);
-        const other = PrivateOrderWithTickets.create({ id: 'b', number: 2, webshopId: displayed.webshopId, status: OrderStatus.Created });
-        await store.putAll([other]);
-        const second = new WebshopManager({} as SessionContext, manager.preview);
-        onTestFinished(() => second.closeDatabase());
-        const { builder } = paymentActions(manager, platform);
-        const markAs = vi.spyOn(builder, 'markAs').mockResolvedValue();
-        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(false).mockImplementationOnce(async () => {
-            const paid = displayed.clone();
-            paid.payments[0].status = PaymentStatus.Succeeded;
-            paid.updatePricePaid();
-            await new OrdersStore({ database: second.database }).putAll([paid]);
-            return true;
-        });
-        onTestFinished(() => confirm.mockRestore());
-        const selected = selection(true);
-        await builder.getActions().find(item => item.icon === 'trash')!.handle({
-            ...selected,
-            markedRows: new Map([[displayed.id, displayed], [other.id, other]]),
-            getLoadedRows: () => [other],
-            filter: new LimitedFilteredRequest({ sort: selected.filter.sort, limit: 2, filter: { id: { $in: ['a', 'b'] } } }),
-        });
-        expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ destructive: true }));
-        expect(markAs).not.toHaveBeenCalled();
-    });
-
-    it.each([false, true])('protects the payment warning for hidden orders paid across deletion pages (during: %s)', async (during) => {
-        const { manager, store, displayed, selection, platform, fetcher } = await usePaymentSelection(true);
-        const other = PrivateOrderWithTickets.create({ id: 'b', number: 2, webshopId: displayed.webshopId, status: OrderStatus.Created });
-        const paid = displayed.clone();
-        paid.payments[0].status = PaymentStatus.Succeeded;
-        paid.updatePricePaid();
-        await store.putAll(during ? [other] : [other, paid]);
-        const token = await store.getChangeToken();
-        const second = new WebshopManager({} as SessionContext, manager.preview);
-        onTestFinished(() => second.closeDatabase());
-        const fetch = fetcher.fetch.bind(fetcher);
-        const pages: string[][] = [];
-        vi.spyOn(fetcher, 'fetch').mockImplementation(async (request, options) => {
-            const page = await fetch(request, options);
-            if (options?.bulk) {
-                pages.push(page.results.map(order => order.id));
-                if (during && pages.length === 1) {
-                    await new OrdersStore({ database: second.database }).putAll([paid]);
-                }
-            }
-            return page;
-        });
-        const { builder } = paymentActions(manager, platform);
-        const confirm = vi.spyOn(CenteredMessage, 'confirm').mockResolvedValue(false);
-        onTestFinished(() => confirm.mockRestore());
-        const selected = selection(true);
-        const markedRows = new Map([[displayed.id, displayed], [other.id, other]]);
-        await builder.getActions().find(item => item.icon === 'trash')!.handle({
-            ...selected,
-            markedRows,
-            getLoadedRows: () => [],
-            isPageCurrent: async () => token === await store.getChangeToken(),
-            filter: new LimitedFilteredRequest({
-                sort: selected.filter.sort, limit: 1, filter: { id: { $in: [...markedRows.keys()] } },
-            }),
-        });
-        expect(pages.slice(0, 2)).toEqual([['a'], ['b']]);
-        if (during) {
-            expect(confirm).not.toHaveBeenCalled();
-        } else {
-            expect(confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: $t('%1Ne'), destructive: false }));
-        }
     });
 
     it.each([OrderStatus.Canceled, OrderStatus.Deleted])('excludes a recovered %s order before freezing a grouped action by indexed status and does not delete the rest', async (status) => {

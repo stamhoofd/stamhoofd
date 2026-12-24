@@ -869,7 +869,7 @@ test.describe('Webshop order list @table-list-view', () => {
     });
 
     async function prepareHiddenTicket(page: Page, filter: boolean) {
-        const organization = await createWebshopOrganization(filter ? 'OrderListRecovery' : 'OrderListScan');
+        const organization = await createWebshopOrganization(filter ? 'OrderListChanged' : 'OrderListScan');
         organization.privateMeta.featureFlags = [...organization.privateMeta.featureFlags, 'table-list-view'];
         await enableExcelExportUi(organization);
         const { webshop } = await TestWebshops.create({ organization, ticketType: WebshopTicketType.SingleTicket });
@@ -937,18 +937,26 @@ test.describe('Webshop order list @table-list-view', () => {
         expect(getCell(headers, untouched, 'Gescand door')).toBeFalsy();
     });
 
-    test('recovers the hidden selection after a scan in a second tab removes the last match', async ({ page }) => {
+    test('changes nothing when a scan in a second tab removes the hidden order of the open menu', async ({ page }) => {
         test.slow();
-        const { table, scan, completed, checkbox } = await prepareHiddenTicket(page, true);
-        await scan();
+        const { table, hidden, visible, scan, completed, checkbox } = await prepareHiddenTicket(page, true);
         await page.getByTestId('more-button').click();
-        const recovery = page.getByTestId('context-menu-item-title').filter({ hasText: 'Selectie wissen en vernieuwen' });
-        await expect(recovery).toBeVisible();
-        await recovery.click();
-        await expect(recovery).toBeHidden();
+        const item = (name: string) => page.getByTestId('context-menu-item').filter({ has: page.getByText(name, { exact: true }) });
+        await expect(item('Wijzig status')).not.toHaveClass(/\bdisabled\b/);
+        await scan();
+        await item('Wijzig status').hover();
+        await item('Geannuleerd').click();
+        await expect(page.getByText('De selectie is ondertussen gewijzigd.')).toBeVisible();
         await table.expectCount(1, 2);
         await expect(completed).toHaveCount(0);
         await expect(checkbox).not.toBeChecked();
+        expect((await Order.getByID(visible.order.id))?.status).toBe(OrderStatus.Created);
+        expect((await Order.getByID(hidden.order.id))?.status).toBe(OrderStatus.Completed);
+
+        // The only remaining order was excluded.
+        await page.getByTestId('more-button').click();
+        await expect(item('Wijzig status')).toHaveClass(/\bdisabled\b/);
+        await page.keyboard.press('Escape');
         await table.clickAction('Selecteer alles');
         await expect(checkbox).toBeChecked();
     });

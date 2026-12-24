@@ -5,7 +5,7 @@ import type { SortList, StamhoofdFilter } from '@stamhoofd/structures';
 import { CountFilteredRequest, LimitedFilteredRequest, isEmptyFilter, isEqualFilter, mergeFilters } from '@stamhoofd/structures';
 import { onBeforeUnmount, reactive } from 'vue';
 import type { TableGrouping } from '#tables/hooks/useTableViewPreferences';
-import type { ObjectFetcher, SelectionVersionCheck } from './ObjectFetcher';
+import type { ObjectFetcher } from './ObjectFetcher';
 import { reportPageFetchFailure } from './ObjectFetcher';
 import { AutoEncoder } from '@stamhoofd/common-encoding';
 import { isUpdatableObject } from '@stamhoofd/structures/UpdatableObject.js';
@@ -80,8 +80,6 @@ export class TableObjectFetcher<O extends { id: string }> {
     _clearIndex = 0;
     // Collapsing a group cancels row requests but leaves every group's membership unchanged.
     groupCountGeneration = 0;
-    // A replacement page cannot confirm an inverse selection from a stale snapshot.
-    staleSelectionGeneration = 0;
 
     /**
      * Aborted on every reset, so fetches whose results would be discarded stop early.
@@ -96,13 +94,6 @@ export class TableObjectFetcher<O extends { id: string }> {
     get firstPageVersionCheck() {
         return this.isFirstPageCurrent;
     }
-
-    get selectionVersionCheck() {
-        return this.isFirstSelectionCurrent ?? this.firstPageVersionCheck;
-    }
-
-    private isFirstSelectionCurrent?: SelectionVersionCheck;
-    private retainedSelection?: () => Promise<boolean>;
 
     nextRequest: LimitedFilteredRequest | null = null;
     // IndexedDB associates its cursor with the exact next request it returned.
@@ -121,15 +112,15 @@ export class TableObjectFetcher<O extends { id: string }> {
     }
 
     /** Count the whole group, even when its rows are hidden in the list. */
-    async fetchGroupCount(groupFilter: StamhoofdFilter, signal: AbortSignal, onMatch?: (id: string) => void, recovery: 'refresh' | 'preserve-selection' = 'refresh') {
+    async fetchGroupCount(groupFilter: StamhoofdFilter, signal: AbortSignal) {
         const generation = this.groupCountGeneration;
         const count = await this.objectFetcher.fetchCount(new CountFilteredRequest({
             filter: mergeFilters([this.filter, groupFilter]),
             search: this.searchQuery,
-        }), { signal, allowCachedRead: this.objectFetcher.isOffline && !!this.searchQuery, onMatch, groupFilter, versionSignal: this.loadSignal, uncollapsedQuery: this.uncollapsedQuery });
+        }), { signal, allowCachedRead: this.objectFetcher.isOffline && !!this.searchQuery, groupFilter, versionSignal: this.loadSignal, uncollapsedQuery: this.uncollapsedQuery });
         // A toggle at row zero replaces the page but keeps this generation's headings.
         let validate = this.isFirstPageCurrent;
-        while (recovery === 'refresh' && validate && !signal.aborted && generation === this.groupCountGeneration) {
+        while (validate && !signal.aborted && generation === this.groupCountGeneration) {
             await this.checkPageVersion(validate, signal, groupFilter);
             if (validate === this.isFirstPageCurrent) {
                 break;
@@ -139,38 +130,17 @@ export class TableObjectFetcher<O extends { id: string }> {
         return count;
     }
 
-    private get retainedMembership() {
-        // A continuation or heading can invalidate the local first page even without a preceding toggle.
-        return this.retainedSelection ?? (this.objectFetcher.preserveExplicitSelection === 'local' ? this.selectionVersionCheck : undefined);
-    }
-
-    private async validateRetainedPage(validate: () => Promise<boolean>, signal: AbortSignal) {
-        const membership = this.retainedMembership;
+    /** A heading only schedules a recovery while the page it was counted for is still displayed. */
+    private async checkPageVersion(validate: () => Promise<boolean>, signal: AbortSignal, heading: StamhoofdFilter) {
         const current = await validate();
-        if (current || signal.aborted || !membership) {
-            return current;
-        }
-        // A ticket scan can invalidate displayed rows without changing the selection.
-        const stale = membership === validate || !await membership();
-        if (stale && !signal.aborted && membership === this.retainedMembership) {
-            this.staleSelectionGeneration++;
-        }
-        return false;
-    }
-
-    /** Only the original query may schedule recovery for a stale heading or selection. */
-    async checkPageVersion(validate: () => Promise<boolean>, signal: AbortSignal, heading?: StamhoofdFilter) {
-        // A pending menu checks its own exclusions before asking for a page refresh.
-        const current = heading ? await this.validateRetainedPage(validate, signal) : await validate();
-        if (signal.aborted || (this.firstPageVersionCheck !== validate && this.selectionVersionCheck !== validate)) {
-            return false;
+        if (signal.aborted || this.isFirstPageCurrent !== validate) {
+            return;
         }
         if (!current && !this.errorState && !this.retryTimer) {
             this.recoverGroupedPages(heading);
-        } else if (current && heading && this.recoveringHeading && isEqualFilter(heading, this.recoveringHeading.filter)) {
+        } else if (current && this.recoveringHeading && isEqualFilter(heading, this.recoveringHeading.filter)) {
             this.recoveringHeading = undefined;
         }
-        return current;
     }
 
     private get uncollapsedQuery() {
@@ -196,7 +166,6 @@ export class TableObjectFetcher<O extends { id: string }> {
         this._objectReferenceCache.clear();
         this.pageCursors.clear();
         this.isFirstPageCurrent = undefined;
-        this.isFirstSelectionCurrent = undefined;
         this.objects = []; // Fast memory cleanup
     }
 
@@ -250,10 +219,6 @@ export class TableObjectFetcher<O extends { id: string }> {
 
     // With hidden rows a short page cannot correct a stale total after a refresh.
     reset(total = this.collapsed !== null, filteredCount = this.collapsed !== null, error: Error | null = null) {
-        // Sorting a local selection keeps the query and its counts, just like toggling a group.
-        this.retainedSelection = !total && !filteredCount && this.objectFetcher.preserveExplicitSelection === 'local'
-            ? this.selectionVersionCheck
-            : undefined;
         this.recoveringHeading = undefined;
         this.groupCountGeneration++;
         this.restart(total, filteredCount, null, error);
@@ -263,11 +228,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         console.info('Reset');
         this.recoveringGroupedPages = false;
 
-        const previous = this.loadSignal;
         this.abortRunningFetches();
-        if (!total && !filteredCount && this.totalFilteredCount !== null && this.isFirstPageCurrent) {
-            this.objectFetcher.retainSelectionIds?.(previous, this.loadSignal);
-        }
 
         const keep = group?.start ?? 0;
         if (!keep) {
@@ -327,7 +288,6 @@ export class TableObjectFetcher<O extends { id: string }> {
         }
         if (total || filteredCount) {
             this.isFirstPageCurrent = undefined;
-            this.isFirstSelectionCurrent = undefined;
         }
         if (filteredCount) {
             this.totalFilteredCount = null;
@@ -393,8 +353,6 @@ export class TableObjectFetcher<O extends { id: string }> {
             this.reset(true, true);
             return;
         }
-        // A visible count or heading can finish after the replacement page.
-        this.retainedSelection = this.selectionVersionCheck;
         this.restart(false, false, group);
     }
 
@@ -576,7 +534,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         const fetchCount = async (request: CountFilteredRequest) => {
             const count = await this.objectFetcher.fetchCount(request, { signal, allowCachedRead, uncollapsedQuery: this.uncollapsedQuery });
             // The first page may already be visible when a slower count reads a newer snapshot.
-            if (!signal.aborted && this.isFirstPageCurrent && !await this.validateRetainedPage(this.isFirstPageCurrent, signal)) {
+            if (!signal.aborted && this.isFirstPageCurrent && !await this.isFirstPageCurrent()) {
                 recoverCount();
                 return null;
             }
@@ -602,7 +560,7 @@ export class TableObjectFetcher<O extends { id: string }> {
         try {
             const isCurrent = this.isFirstPageCurrent;
             if (isCurrent && (this.pendingGroup || !this.objects.length)) {
-                const current = await this.validateRetainedPage(isCurrent, signal);
+                const current = await isCurrent();
                 if (signal.aborted) {
                     return;
                 }
@@ -714,7 +672,7 @@ export class TableObjectFetcher<O extends { id: string }> {
                 // A swap before the cursor can leave both the count and the next page unchanged.
                 // All pages must still match the version from the first candidate lookup.
                 const validate = isCurrent ?? data.isCurrent;
-                const stillCurrent = !validate || (!signal.aborted && await this.validateRetainedPage(validate, signal));
+                const stillCurrent = !validate || (!signal.aborted && await validate());
                 if (currentClearIndex !== this._clearIndex) {
                     // Discard old requests
                     console.warn('Discarded fetch result');
@@ -735,7 +693,6 @@ export class TableObjectFetcher<O extends { id: string }> {
                 this.resetRetryCount();
                 if (!this.objects.length) {
                     this.isFirstPageCurrent = data.isCurrent;
-                    this.isFirstSelectionCurrent = data.isSelectionCurrent;
                 }
 
                 const groupedIds = this.groupedIds;

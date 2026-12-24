@@ -13,7 +13,7 @@ import { CenteredMessage } from '@stamhoofd/components/overlays/CenteredMessage.
 import { Toast } from '@stamhoofd/frontend-notifications/Toast';
 import type { FetchAllOptions } from '@stamhoofd/components/tables/classes/ObjectFetcher.ts';
 import type { TableAction, TableActionSelection } from '@stamhoofd/components/tables/classes/TableAction.ts';
-import { AsyncTableAction, checkCollectedSelection, getSelectionIdFilter, InMemoryTableAction, MenuTableAction } from '@stamhoofd/components/tables/classes/TableAction.ts';
+import { AsyncTableAction, getSelectionIdFilter, InMemoryTableAction, matchesShownSelection, MenuTableAction, showSelectionChanged } from '@stamhoofd/components/tables/classes/TableAction.ts';
 import type { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import type { ExcelWorkbookFilter, Platform, PrivateOrderWithTickets, PrivatePayment } from '@stamhoofd/structures';
 import { BalanceItemRelationType, EmailRecipientSubfilter, LimitedFilteredRequest, mergeFilters, OrderStatus, OrderStatusHelper, Payment, PaymentGeneral, PaymentMethod, PaymentStatus, PrivateOrder, TicketPrivate } from '@stamhoofd/structures';
@@ -37,14 +37,6 @@ function ticketSelectionChanged() {
         message: 'Ticket selection changed during the action',
         human: $t('De tickets zijn gewijzigd. Controleer je selectie en probeer opnieuw.'),
     });
-}
-
-class RecipientAction extends AsyncTableAction<PrivateOrder> {
-    override isDisabled(hasSelection: boolean, selection: TableActionSelection<PrivateOrder>) {
-        return super.isDisabled(hasSelection, selection)
-            || (selection.fetcher.preserveExplicitSelection === 'local' && selection.isPageCurrent === null
-                && (selection.markedRowsAreSelected === false || filterNeedsTickets(selection.filter.filter)));
-    }
 }
 
 class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets> {
@@ -116,9 +108,6 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
         ]);
         let [version, orderVersion] = await readVersion();
         const result = await super.getSelection(selection, options);
-        if (checkMembership && result.items.length) {
-            selection.rememberSelection?.(result.items.map(order => order.id));
-        }
         // A cached detail can predate both tokens, including the cart referenced by its tickets.
         let cached = !result.wereItemsFetched;
         // The live table array can outlast the dialog and retain every later scan through the refresher.
@@ -140,25 +129,6 @@ class TicketSelectionAction extends InMemoryTableAction<PrivateOrderWithTickets>
                 }
                 const next = tickets.captureLocalVersion(db);
                 if (orderChanged || (needsTickets && current !== version)) {
-                    if (checkMembership && selection.onStaleSelection) {
-                        // Removing orders is safe. A later action must not inherit new matches.
-                        const original = new Set(orders.map(order => order.id));
-                        let retained = 0;
-                        const count = await selection.fetcher.fetchCount(selection.filter, {
-                            signal: syncSignal,
-                            versionSignal: new AbortController().signal,
-                            uncollapsedQuery: selection.filter,
-                            onMatch: (id) => {
-                                if (original.has(id)) {
-                                    retained++;
-                                }
-                            },
-                        });
-                        syncSignal.throwIfAborted();
-                        if (retained !== count) {
-                            selection.onStaleSelection();
-                        }
-                    }
                     selection.invalidateQuery?.(true);
                 }
                 if (orderChanged || cached) {
@@ -250,6 +220,7 @@ export class OrderActionBuilder {
     getTicketStatusActions(): TableAction<PrivateOrderWithTickets>[] {
         return [true, false].map(scan => new TicketSelectionAction(this, {
             name: scan ? $t('%V1') : $t('%1MZ'),
+            requireUnchangedSelection: true,
             needsSelection: true,
             allowAutoSelectAll: false,
             handler: async (orders: PrivateOrderWithTickets[]) => {
@@ -359,7 +330,7 @@ export class OrderActionBuilder {
                 },
             }),
 
-            new RecipientAction({
+            new AsyncTableAction({
                 name: $t('%Gb'),
                 enabled: () => this.webshopManager.hasRead,
                 icon: 'send',
@@ -389,6 +360,7 @@ export class OrderActionBuilder {
 
             new TicketSelectionAction(this, {
                 name: $t('%V8'),
+                requireUnchangedSelection: true,
                 enabled: () => this.webshopManager.hasRead,
                 icon: 'download',
                 priority: 8,
@@ -399,7 +371,7 @@ export class OrderActionBuilder {
             }),
 
             ...(isMailchimpReady(this.organizationManager.$context, this.platform, this.organizationManager.organization)
-                ? [new RecipientAction({
+                ? [new AsyncTableAction({
                         name: $t('%Zv8'),
                         icon: 'sync',
                         priority: 7,
@@ -435,29 +407,23 @@ export class OrderActionBuilder {
         if (selection.fetcher.preserveExplicitSelection !== 'local' || !pin) {
             return selection;
         }
-        if (selection.isPageCurrent === null) {
-            return;
-        }
         // The server may have new orders or still be waiting for local scans.
-        const ids: string[] = [];
+        const ids = new Set<string>();
         const signal = this.webshopManager.syncSignal;
-        const count = await selection.fetcher.fetchCount(selection.filter, {
+        await selection.fetcher.fetchCount(selection.filter, {
             signal, versionSignal: new AbortController().signal, uncollapsedQuery: selection.filter,
-            onMatch: id => ids.push(id),
+            onMatch: id => ids.add(id),
         });
         signal.throwIfAborted();
-        if (count !== ids.length) {
-            return;
-        }
-        if (selection.isPageCurrent && !await checkCollectedSelection(selection, ids)) {
-            selection.onStaleSelection?.();
+        if (selection.markedRowsAreSelected !== null && !matchesShownSelection(selection, ids)) {
+            showSelectionChanged();
             selection.invalidateQuery?.(true);
             return;
         }
-        if (!ids.length) {
+        if (!ids.size) {
             return;
         }
-        const filter = mergeFilters([OrderRequiredFilterHelper.getDefault(this.webshopManager.preview.id), getSelectionIdFilter(ids, true)]);
+        const filter = mergeFilters([OrderRequiredFilterHelper.getDefault(this.webshopManager.preview.id), getSelectionIdFilter([...ids], true)]);
         return { ...selection, filter: new LimitedFilteredRequest({ filter, limit: selection.filter.limit }) };
     }
 

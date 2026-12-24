@@ -17,7 +17,7 @@
             </template>
             <template #right>
                 <template v-if="!(isIOS && showSelection)">
-                    <button v-for="(action, index) of filteredActions" :key="index" v-tooltip="action.tooltip" type="button" :class="'button icon '+action.icon" :disabled="isToolbarActionDisabled(action)" @click="handleAction(action, $event)" />
+                    <button v-for="(action, index) of filteredActions" :key="index" v-tooltip="action.tooltip" type="button" :class="'button icon '+action.icon" :disabled="action.needsSelection && ((showSelection && isMobile) || !action.allowAutoSelectAll) && !hasSelection" @click="handleAction(action, $event)" />
                 </template>
 
                 <template v-if="showSelection && isIOS && canLeaveSelectionMode">
@@ -122,7 +122,7 @@
         </main>
 
         <STButtonToolbar v-if="isIOS && isMobile && showSelection && filteredActions.length">
-            <button v-for="(action, index) of filteredActions" :key="index" type="button" class="button text small column selected" :disabled="isToolbarActionDisabled(action)" @click="handleAction(action, $event)">
+            <button v-for="(action, index) of filteredActions" :key="index" type="button" class="button text small column selected" :disabled="action.needsSelection && (showSelection || !action.allowAutoSelectAll) && !hasSelection" @click="action.needsSelection && (showSelection || !action.allowAutoSelectAll) && !hasSelection ? undefined : handleAction(action, $event)">
                 <span :class="'icon '+action.icon" />
             </button>
 
@@ -328,7 +328,7 @@ const selection = useTableSelection(props, wrapColumns, hasClickListener, openRo
     const group = list.value ? preferences?.grouping.value?.column.group : null;
     return !!group && !!preferences?.collapsedKeys.value.includes(group.getKey(row));
 });
-const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildSelectionObject, getExpectedSelectionLength } = selection;
+const { showSelection, canLeaveSelectionMode, setShowSelection, hasSelection, isAllSelected, buildMenuSelection, getExpectedSelectionLength } = selection;
 const columnsBody = ref<{ saveColumnConfiguration: () => void; remeasurePosition: () => void } | null>(null);
 
 const sortBy = ref(props.defaultSortColumn ?? columns.value.find(c => c.allowSorting)) as Ref<Column<Value, any>>;
@@ -413,7 +413,7 @@ function getSortingContextMenu() {
 
 async function showActions(isOnTop: boolean, event: MouseEvent) {
     const el = event.currentTarget as HTMLElement;
-    const result = selection.buildMenuSelection();
+    const result = buildMenuSelection();
     const menuSelection = result instanceof Promise ? await result : result;
     if (!menuSelection) {
         return;
@@ -632,35 +632,19 @@ function doRefresh() {
 
 const { canFilter, pillsFilter, hasUnknownFilter, filterButtonActive, editFilter, clearFilter } = useListFilter({ filterBuilders: () => props.filterBuilders, selectedUIFilter });
 
-const pendingToolbarSelection = computed(() => {
-    const table = props.tableObjectFetcher;
-    return table.objectFetcher.preserveExplicitSelection === 'local' && !table.selectionVersionCheck ? buildSelectionObject() : null;
-});
-
-function isToolbarActionDisabled(action: TableAction<Value>) {
-    if (action.needsSelection && ((showSelection.value && isMobile.value) || !action.allowAutoSelectAll) && !hasSelection.value) {
-        return true;
-    }
-    const pending = pendingToolbarSelection.value;
-    return pending !== null && action.isDisabled(hasSelection.value, pending);
-}
-
 async function handleAction(action: TableAction<Value>, event: MouseEvent) {
+    if (action.needsSelection && !action.allowAutoSelectAll && getExpectedSelectionLength() === 0) {
+        return;
+    }
+
     const el = event.currentTarget as HTMLElement;
-    const hasChildActions = action.hasChildActions;
-    const result = action.needsSelection || hasChildActions
-        ? selection.buildMenuSelection(hasChildActions)
-        : { selection: buildSelectionObject() };
+    const result = buildMenuSelection();
     const menuSelection = result instanceof Promise ? await result : result;
     if (!menuSelection) {
         return;
     }
-    const recoveryActions = 'actions' in menuSelection ? menuSelection.actions : undefined;
-    if (!recoveryActions && action.needsSelection && !action.allowAutoSelectAll && getExpectedSelectionLength() === 0) {
-        return;
-    }
 
-    if (recoveryActions || hasChildActions) {
+    if (action.hasChildActions) {
         const bounds = el.getBoundingClientRect();
         const isOnTop = !(isIOS && isMobile.value);
 
@@ -670,7 +654,7 @@ async function handleAction(action: TableAction<Value>, event: MouseEvent) {
             xPlacement: 'right',
             yPlacement: isOnTop ? 'bottom' : 'top',
             ...menuSelection,
-            actions: recoveryActions ?? action.getChildActions(),
+            actions: action.getChildActions(),
         });
         await present(displayedComponent.setDisplayStyle('overlay'));
         return;

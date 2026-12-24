@@ -891,6 +891,31 @@ test('drops measurements for filtered-out rows once all grouped objects have loa
     expect(list.clientHeight).toBe(2340);
 });
 
+/** Counts rows like the orders fetcher, which also reports the ID of every match. */
+function countRows(matching: (request: CountFilteredRequest) => Item[]): TableObjectFetcher<Item>['objectFetcher']['fetchCount'] {
+    return async (request, options) => {
+        const matches = matching(request);
+        for (const row of matches) {
+            options?.onMatch?.(row.id);
+        }
+        return matches.length;
+    };
+}
+
+function failSelectionCounts(fetcher: TableObjectFetcher<Item>) {
+    const fetchCount = fetcher.objectFetcher.fetchCount;
+    const count = vi.fn();
+    fetcher.objectFetcher.fetchCount = async (request, options) => {
+        // An action also counts the rows, without a signal.
+        if (options?.signal && (options.onMatch || JSON.stringify(request.filter).includes('$not'))) {
+            count();
+            throw new Error('Selection count unavailable');
+        }
+        return await fetchCount(request, options);
+    };
+    return count;
+}
+
 function setGroupedSort(fetcher: TableObjectFetcher<Item>) {
     fetcher.sort = [{ key: 'group', order: SortItemDirection.ASC }, { key: 'number', order: SortItemDirection.ASC }];
     fetcher.objectFetcher.getBulkSort = sort => sort[0]?.key === 'group' ? sort : undefined;
@@ -1307,17 +1332,14 @@ test('does not cancel a new match after the only hidden order could not be verif
     find('0')!.querySelector('input')!.click();
     find('1')!.querySelector('input')!.click();
     await nextTick();
-    const lookup = vi.spyOn(fetcher.objectFetcher, 'fetch').mockRejectedValueOnce(new Error('Offline'));
-    const menu = await selection.buildMenuSelection();
-    expect(lookup).toHaveBeenCalledOnce();
-    lookup.mockResolvedValueOnce({ results: [items[3]] });
-    const cancel = new InMemoryTableAction<Item>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
-    if (menu) {
-        await cancel.handle(menu.selection);
-    }
+    const lookup = failSelectionCounts(fetcher);
+    const menu = (await selection.buildMenuSelection())!;
+    expect(lookup).toHaveBeenCalled();
+    expect(menu.singleSelection).toBeUndefined();
+    vi.spyOn(fetcher.objectFetcher, 'fetch').mockResolvedValue({ results: [items[3]] });
+    const cancel = new InMemoryTableAction<Item>({ destructive: true, allowAutoSelectAll: false, requireUnchangedSelection: true, handler: vi.fn() });
+    await cancel.handle(menu.selection);
     expect(cancel.handler).not.toHaveBeenCalled();
-    expect(lookup).toHaveBeenCalledOnce();
-    expect(menu).toBeUndefined();
 });
 
 test.each(['selection', 'search'])('discards a delayed hidden-order menu after a %s change', async (change) => {
@@ -1329,6 +1351,7 @@ test.each(['selection', 'search'])('discards a delayed hidden-order menu after a
     find('0')!.querySelector('input')!.click();
     find('1')!.querySelector('input')!.click();
     await nextTick();
+    fetcher.objectFetcher.fetchCount = countRows(() => [items[2]]);
     let release!: () => void;
     const delayed = new Promise<void>((resolve) => {
         release = resolve;
@@ -1338,7 +1361,7 @@ test.each(['selection', 'search'])('discards a delayed hidden-order menu after a
         return { results: [items[2]] };
     });
     const pending = selection.buildMenuSelection();
-    expect(lookup).toHaveBeenCalledOnce();
+    await expect.poll(() => lookup.mock.calls.length).toBe(1);
     if (change === 'selection') {
         find('0')!.querySelector('input')!.click();
     } else {
@@ -1365,7 +1388,7 @@ test('offers single-order menu actions for the remaining grouped order without c
     compilers.set('group', createInMemoryFilterCompiler('group'));
     const matching = (filter: StamhoofdFilter) => orders.filter(compileToInMemoryFilter(filter, compilers));
     fetcher.objectFetcher.fetch = async request => ({ results: matching(request.filter) });
-    fetcher.objectFetcher.fetchCount = async request => matching(request.filter).length;
+    fetcher.objectFetcher.fetchCount = countRows(request => matching(request.filter));
     fetcher.currentEndIndex = 10;
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
     collapsedKeys.value = [];
@@ -1380,8 +1403,10 @@ test('offers single-order menu actions for the remaining grouped order without c
         if (!collapsed) {
             await expect.poll(() => find(id)?.querySelector('input')?.checked).toBe(true);
             expect(general.singleSelection && [...general.singleSelection.markedRows.keys()]).toEqual(action ? [id] : undefined);
+            present.mockClear();
             find(id)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
-            props = present.mock.calls.at(-1)![0].components[0].properties;
+            await expect.poll(() => present.mock.calls.length).toBe(1);
+            props = present.mock.calls[0][0].components[0].properties;
         }
         expect(props.selection.markedRowsAreSelected).toBe(false);
         expect(props.selection.markedRows.size).toBe(10);
@@ -1496,7 +1521,7 @@ test('does not pin a single order when a failed exclusion count hides a second s
     find('1')!.querySelector('input')!.click();
 
     // Order 1 no longer matches, and selected order 3 has not loaded yet.
-    const count = vi.spyOn(fetcher, 'fetchGroupCount').mockRejectedValue(new Error('Selection count unavailable'));
+    const count = failSelectionCounts(fetcher);
     fetcher.baseFilter = { id: { $in: ['0', '2', '3'] } };
     fetcher.objects = [items[0], items[2]];
     await afterScroll();
@@ -1660,7 +1685,6 @@ test.each(['general', 'context'])('offers single-order actions in the %s menu af
     const delayed = new Promise<void>(resolve => finish = resolve);
     const count = vi.fn(() => delayed);
     const { selection, find, actions, present, orders } = await mountSortedOrders('Peeters', count, entry === 'context');
-    expect(count).toHaveBeenCalledOnce();
     const names = ['Open', 'Bewerken', 'Kopieer'];
     const handled = vi.fn();
     for (const name of names) {
@@ -1689,7 +1713,8 @@ test.each(['general', 'context'])('offers single-order actions in the %s menu af
     await nextTick();
     const titles = [...document.querySelectorAll<HTMLElement>('[data-testid=context-menu-item-title]')];
     expect(titles.map(title => title.textContent)).toEqual(expect.arrayContaining(names));
-    expect(count).toHaveBeenCalledOnce();
+    // Once for the title and once when the menu opens.
+    expect(count).toHaveBeenCalledTimes(2);
     expect(selection.getExpectedSelectionLength()).toBe(1);
     expect(props.selection.markedRowsAreSelected).toBe(false);
     expect(props.selection.markedRows.size).toBe(119);
@@ -1773,9 +1798,10 @@ test.each([
     if (layout === 'unloaded') {
         const lookups = fetch.mock.calls.filter(([, options]) => options?.bulk);
         expect(lookups).toHaveLength(1);
-        expect(lookups[0][0]).toMatchObject({
-            search: 'Peeters', limit: 2, filter: { $not: { id: { $in: orders.slice(0, 119).map(order => order.id) } } },
-        });
+        expect(lookups[0][0]).toMatchObject({ search: 'Peeters', limit: 1, filter: { $and: [
+            { $not: { id: { $in: orders.slice(0, 119).map(order => order.id) } } },
+            { id: { $in: [remaining.id] } },
+        ] } });
     }
     const menu = render(TableActionsContextMenu, {
         props,
@@ -1845,83 +1871,70 @@ test('clears the last grouped selection on the first page after sorting 120 orde
 
 test.each([
     'known total', 'unknown total', 'failed count', 'new choice', 'deleted exclusion',
-    'replaced exclusion', 'replaced exclusion before clearing search', 'replaced exclusion in columns',
+    'replaced exclusion', 'replaced exclusion in columns', 'replaced exclusion before clearing search',
 ])('keeps the last exclusion tied to the original search (%s)', async (scenario) => {
+    const { fetcher, grouping, selection, find, stored, orders, replaceOrder } = await mountSortedOrders('Peeters');
+    if (scenario === 'replaced exclusion in columns') {
+        grouping.value = null;
+        fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
+        await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
+        expect(fetcher.objects).toHaveLength(10);
+        expect(selection.getExpectedSelectionLength()).toBe(1);
+    }
+    const originalCount = fetcher.objectFetcher.fetchCount;
     let finish!: () => void;
     const delayed = new Promise<void>(resolve => finish = resolve);
-    const count = vi.fn(async (_search: string | null, _signal?: AbortSignal) => {
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockImplementationOnce(async (request) => {
         await delayed;
         if (scenario === 'failed count') {
             throw new Error('Count unavailable');
         }
+        return originalCount(request);
     });
-    const unknownTotal = scenario === 'unknown total';
-    const { fetcher, grouping, selection, find, stored, orders, replaceOrder } = await mountSortedOrders('Peeters', unknownTotal ? undefined : count);
-    if (scenario === 'replaced exclusion in columns') {
-        expect(count).toHaveBeenCalledOnce();
-        const previous = count.mock.calls[0][1]!;
-        count.mockClear();
-        grouping.value = null;
-        fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
-        await expect.poll(() => find('119')?.querySelector('input')?.checked).toBe(true);
-        expect(previous.aborted).toBe(true);
-        expect(fetcher.objects).toHaveLength(10);
-        expect(selection.getExpectedSelectionLength()).toBe(1);
-    }
-    if (unknownTotal) {
-        const originalCount = fetcher.objectFetcher.fetchCount;
-        vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockImplementationOnce(async (request, options) => {
-            await count(request.search, options?.signal);
-            return originalCount(request, options);
-        });
+    if (scenario === 'unknown total') {
         fetcher.totalFilteredCount = null;
-    } else {
-        expect(count).toHaveBeenCalledOnce();
     }
     find('119')!.querySelector('input')!.click();
     expect(count).toHaveBeenCalledOnce();
-    expect(count.mock.calls[0][0]).toBe('Peeters');
+    expect(count.mock.calls[0][0].search).toBe('Peeters');
     const replaced = scenario.startsWith('replaced exclusion');
-    if (scenario === 'deleted exclusion') {
-        expect(orders.pop()?.id).toBe('0');
-        expect(stored.pop()?.id).toBe('0');
+    if (scenario === 'deleted exclusion' || replaced) {
+        if (replaced) {
+            replaceOrder(119, 'new');
+            stored[stored.length - 1] = orders[119];
+        } else {
+            expect(orders.pop()?.id).toBe('0');
+            expect(stored.pop()?.id).toBe('0');
+            replaceOrder(0, orders[0].id);
+        }
         fetcher.totalCount = stored.length;
-    } else if (replaced) {
-        replaceOrder(119, 'new');
-        stored[stored.length - 1] = orders[119];
     }
-    const clearSearch = scenario !== 'replaced exclusion' && scenario !== 'replaced exclusion in columns';
+    const clearSearch = !replaced || scenario === 'replaced exclusion before clearing search';
     if (clearSearch) {
         fetcher.setSearchQuery('');
         await expect.poll(() => find('121')?.querySelector('input')?.checked).toBe(false);
     }
-    expect(count.mock.calls[0][1]?.aborted).toBe(false);
+    expect(count.mock.calls[0][1]?.signal?.aborted).toBe(false);
     const cancel = new InMemoryTableAction<Item>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
-    const checkDisabled = async () => {
-        const current = selection.buildSelectionObject();
+    const checkDisabled = async (current = selection.buildSelectionObject()) => {
+        if (scenario === 'replaced exclusion in columns') {
+            expect((await cancel.getSelection(current, {})).items).toEqual([]);
+        } else {
+            await cancel.handle(current);
+            expect(cancel.handler).not.toHaveBeenCalled();
+        }
         expect(selection.hasSelection.value).toBe(false);
         expect(cancel.isDisabled(selection.hasSelection.value, current)).toBe(true);
-        await cancel.handle(current);
-        expect(cancel.handler).not.toHaveBeenCalled();
     };
     await checkDisabled();
-    const verify = vi.spyOn(fetcher.objectFetcher, 'fetch');
     const pending = selection.buildMenuSelection();
     if (scenario === 'new choice') {
         find('121')!.querySelector('input')!.click();
-        expect(count.mock.calls[0][1]?.aborted).toBe(true);
+        expect(count.mock.calls[0][1]?.signal?.aborted).toBe(true);
     }
     finish();
     await afterScroll();
     const menu = await pending;
-    if (replaced) {
-        expect(verify).not.toHaveBeenCalled();
-        expect(count).toHaveBeenCalledOnce();
-    } else if (scenario === 'deleted exclusion') {
-        expect(verify).toHaveBeenCalledOnce();
-        expect(verify.mock.calls[0][0].search).toBe('Peeters');
-        expect(count).toHaveBeenCalledOnce();
-    }
     const current = selection.buildSelectionObject();
     if (scenario === 'new choice') {
         expect(menu).toBeUndefined();
@@ -1930,7 +1943,7 @@ test.each([
         return;
     }
     await checkDisabled();
-    expect(menu?.selection.markedRowsAreSelected).toBe(current.markedRowsAreSelected);
+    await checkDisabled(menu!.selection);
     expect(find(clearSearch ? '120' : '119')!.querySelector('input')!.checked).toBe(false);
     if (scenario === 'failed count' || replaced) {
         expect(current.markedRowsAreSelected).toBe(true);
@@ -1972,8 +1985,7 @@ test.each(['before', 'after', 'stale'])('checks the original exclusions when sea
     fetcher.totalFilteredCount = 3;
     finish();
     await afterScroll();
-    expect(count).toHaveBeenCalledOnce();
-    expect(count.mock.calls[0][0].search).toBe('Peeters');
+    expect(count.mock.calls.slice(0, 2).map(([request]) => request.search)).toEqual(['Peeters', 'Peeters']);
     expect.soft(current).toHaveBeenCalled();
     expect(selection.hasSelection.value).toBe(timing !== 'stale');
     if (timing !== 'stale') {
@@ -1984,16 +1996,28 @@ test.each(['before', 'after', 'stale'])('checks the original exclusions when sea
     }
 });
 
-test.each(['remaining order', 'menu after verification', 'new choice', 'failed count', 'new order'])('checks a potentially empty partial selection without expanding it (%s)', async (scenario) => {
+test.each([
+    'remaining order',
+    'remaining order before total',
+    'remaining order sorted before total',
+    'new choice',
+    'failed count',
+    'new order',
+    'new order before total',
+    'new order after total',
+    'new order with replacement total',
+])('checks a potentially empty partial selection without expanding it (%s)', async (scenario) => {
     const { fetcher, selection, find, items } = await mountList(3);
     setGroupedSort(fetcher);
     fetcher.totalFilteredCount = 3;
     selection.isAllSelected.value = true;
     await afterScroll();
     find('0')!.querySelector('input')!.click();
-    const stored = items.slice(0, 3);
-    const matching = (filter: StamhoofdFilter) => stored.filter(compileToInMemoryFilter(filter, privateOrderWithTicketsFilterCompilers));
-    const fetch = vi.spyOn(fetcher.objectFetcher, 'fetch').mockImplementation(async request => ({ results: matching(request.filter) }));
+    fetcher.objects = [items[1]];
+    fetcher.totalFilteredCount = 2;
+    fetcher.baseFilter = scenario.startsWith('remaining order') ? { id: { $in: ['1', '2'] } } : { $not: { id: '2' } };
+    fetcher.searchQuery = 'Peeters';
+    await afterScroll();
     let finish!: () => void;
     const delayed = new Promise<void>(resolve => finish = resolve);
     const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockImplementation(async (request) => {
@@ -2001,64 +2025,57 @@ test.each(['remaining order', 'menu after verification', 'new choice', 'failed c
         if (scenario === 'failed count') {
             throw new Error('Count unavailable');
         }
-        return matching(request.filter).length;
+        const stored = items.slice(0, scenario.startsWith('new order') ? 4 : 3);
+        return stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
     });
-    fetcher.objects = [items[1]];
-    fetcher.totalFilteredCount = 2;
-    const hasRemainingOrder = scenario === 'remaining order' || scenario === 'menu after verification';
-    fetcher.baseFilter = hasRemainingOrder ? { id: { $in: ['1', '2'] } } : { $not: { id: '2' } };
-    fetcher.searchQuery = 'Peeters';
-    await afterScroll();
-    expect(count).toHaveBeenCalledOnce();
-    expect(count.mock.calls[0][0].filter).toEqual({ $and: [fetcher.baseFilter, { id: { $in: ['0'] } }] });
+    if (scenario.endsWith('total')) {
+        fetcher.totalFilteredCount = null;
+    }
+    if (scenario === 'remaining order sorted before total') {
+        vi.spyOn(fetcher, 'firstPageVersionCheck', 'get').mockReturnValue(async () => true);
+    }
     find('1')!.querySelector('input')!.click();
     await nextTick();
     expect(count).toHaveBeenCalledOnce();
     expect(count.mock.calls[0][0].search).toBe('Peeters');
     expect(selection.hasSelection.value).toBe(false);
-    const pending = scenario === 'menu after verification' ? undefined : selection.buildMenuSelection();
     if (scenario === 'new choice') {
         find('1')!.querySelector('input')!.click();
-    } else if (scenario === 'new order' || scenario === 'failed count') {
-        stored.push(items[3]);
+    }
+    if (scenario === 'new order after total') {
+        fetcher.totalFilteredCount = 2;
+    }
+    if (scenario === 'new order with replacement total') {
+        fetcher.currentEndIndex = -1;
+        fetcher.reset(true, true);
+        fetcher.objects = [items[0], items[1], items[3]];
         fetcher.totalFilteredCount = 3;
-        expect(selection.hasSelection.value).toBe(false);
+    }
+    if (scenario === 'remaining order sorted before total') {
+        const original = fetcher.loadSignal;
+        fetcher.currentEndIndex = -1;
+        fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }]);
+        expect(original.aborted).toBe(true);
     }
     finish();
     await afterScroll();
-    expect(count).toHaveBeenCalledOnce();
-    const menu = await (pending ?? selection.buildMenuSelection());
-    expect(fetch).toHaveBeenCalledTimes(hasRemainingOrder ? 1 : 0);
+    if (scenario.endsWith('before total')) {
+        expect(selection.hasSelection.value).toBe(false);
+        fetcher.totalFilteredCount = 2;
+        await afterScroll();
+    }
     const current = selection.buildSelectionObject();
-    if (scenario === 'failed count') {
+    if (scenario === 'failed count' || scenario === 'new order with replacement total') {
+        expect(selection.hasSelection.value).toBe(false);
         expect(current.markedRowsAreSelected).toBe(true);
         expect(current.markedRows.size).toBe(0);
-        expect(menu?.selection.markedRowsAreSelected).toBe(true);
-        expect(selection.hasSelection.value).toBe(false);
-    } else if (scenario === 'new order') {
+    } else if (scenario.startsWith('new order')) {
         expect(current.markedRowsAreSelected).toBeNull();
-        expect(menu?.selection.markedRowsAreSelected).toBeNull();
         expect(selection.hasSelection.value).toBe(false);
-        const exported = vi.fn();
-        await new InMemoryTableAction<Item>({ handler: exported }).handle(menu!.selection);
-        expect(exported).toHaveBeenCalledExactlyOnceWith([items[0], items[1], items[3]], true);
-    } else if (scenario === 'new choice') {
-        expect(menu).toBeUndefined();
-        expect(current.markedRowsAreSelected).toBe(false);
-        expect([...current.markedRows.keys()]).toEqual(['0']);
     } else {
+        expect(selection.hasSelection.value).toBe(true);
         expect(current.markedRowsAreSelected).toBe(false);
-        expect(menu?.selection.markedRowsAreSelected).toBe(false);
-        expect([...current.markedRows.keys()]).toEqual(['0', '1']);
-        expect([...menu!.singleSelection!.markedRows.keys()]).toEqual(['2']);
-        if (scenario === 'menu after verification') {
-            stored.push(items[3]);
-            fetcher.baseFilter = { id: { $in: ['1', '3'] } };
-            await nextTick();
-            const updated = await selection.buildMenuSelection();
-            expect([...updated!.singleSelection!.markedRows.keys()]).toEqual(['3']);
-            expect(fetch).toHaveBeenCalledTimes(2);
-        }
+        expect([...current.markedRows.keys()]).toEqual(scenario === 'new choice' ? ['0'] : ['0', '1']);
     }
 });
 
@@ -2078,12 +2095,12 @@ test.each(['delayed', 'failed'])('blocks status changes when a partial filter ma
     fetcher.objectFetcher.fetch = async request => ({ results: matching(request) });
     fetcher.objectFetcher.fetchCount = async request => matching(request).length;
     const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockImplementationOnce(async (request) => {
-        const exclusions = matching(request).length;
+        const remaining = matching(request).length;
         await delayed;
         if (scenario === 'failed') {
             throw new Error('Count unavailable');
         }
-        return exclusions;
+        return remaining;
     });
     fetcher.baseFilter = { $not: { id: '2' } };
     fetcher.totalFilteredCount = 2;
@@ -2091,25 +2108,17 @@ test.each(['delayed', 'failed'])('blocks status changes when a partial filter ma
     await nextTick();
     expect(count).toHaveBeenCalledOnce();
     const cancel = new InMemoryTableAction<Item>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
-    const pending = Promise.resolve(selection.buildMenuSelection());
-    const opened = vi.fn();
-    void pending.then(opened);
-    await afterScroll();
-    expect(opened).not.toHaveBeenCalled();
-    expect(selection.getExpectedSelectionLength()).toBe(0);
-
-    finish();
-    const menu = (await pending)!;
-    expect(selection.hasSelection.value).toBe(false);
-    expect(menu.selection.markedRowsAreSelected).toBe(true);
-    expect(menu.selection.markedRows.size).toBe(0);
-    expect(cancel.isDisabled(selection.hasSelection.value, menu.selection)).toBe(true);
+    const opened = (await selection.buildMenuSelection())!;
+    expect.soft(selection.getExpectedSelectionLength()).toBe(0);
+    expect.soft(cancel.isDisabled(selection.hasSelection.value, opened.selection)).toBe(true);
 
     stored.push(items[3]);
-    const reopened = (await selection.buildMenuSelection())!;
-    expect(count).toHaveBeenCalledOnce();
-    await cancel.handle(menu.selection);
-    await cancel.handle(reopened.selection);
+    finish();
+    await afterScroll();
+    await cancel.handle(opened.selection);
+    expect(cancel.handler).not.toHaveBeenCalled();
+    expect(selection.hasSelection.value).toBe(false);
+    await cancel.handle((await selection.buildMenuSelection())!.selection);
     expect(cancel.handler).not.toHaveBeenCalled();
 
     fetcher.baseFilter = null;
@@ -2250,7 +2259,11 @@ test.each([
     fetcher.objects = orders.slice(0, 1);
     fetcher.totalFilteredCount = 1;
     await action.handle(selection.buildSelectionObject());
-    expect(handler).toHaveBeenCalledOnce();
+    if (columns) {
+        expect(handler).toHaveBeenLastCalledWith([], true);
+    } else {
+        expect(handler).toHaveBeenCalledOnce();
+    }
     expect(selection.getExpectedSelectionLength()).toBe(0);
 });
 
@@ -2267,9 +2280,11 @@ test('counts explicit selections against the full search while a matching group 
     expect(selection.getExpectedSelectionLength()).toBe(1);
 
     collapsedKeys.value = [0];
+    vi.spyOn(fetcher, 'visibleCount', 'get').mockReturnValue(0);
     fetcher.objects = [];
     fetcher.totalFilteredCount = 1;
-    const count = vi.spyOn(fetcher, 'fetchGroupCount').mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+    const count = vi.fn(countRows(request => request.search === 'Anne' ? [orders[0]] : []));
+    fetcher.objectFetcher.fetchCount = count;
     fetcher.searchQuery = 'Bob';
     await afterScroll();
     expect(selection.hasSelection.value).toBe(false);
@@ -2281,7 +2296,8 @@ test('counts explicit selections against the full search while a matching group 
     expect(selection.hasSelection.value).toBe(true);
     expect(selection.getExpectedSelectionLength()).toBe(1);
     expect([...selection.buildSelectionObject().markedRows.keys()]).toEqual(['0']);
-    expect(count).toHaveBeenCalledWith({ id: { $in: [orders[0].id] } }, expect.any(AbortSignal), expect.any(Function));
+    expect(count).toHaveBeenCalledTimes(2);
+    expect(count.mock.calls[1][0]).toMatchObject({ search: 'Anne', filter: { id: { $in: [orders[0].id] } } });
 });
 
 test.each(['late', 'failed'])('does not expose filtered orders in columns while the selection count is %s', async (outcome) => {
@@ -2294,14 +2310,14 @@ test.each(['late', 'failed'])('does not expose filtered orders in columns while 
     const pending = new Promise<void>((resolve) => {
         release = resolve;
     });
-    vi.spyOn(fetcher, 'fetchGroupCount').mockImplementation(async () => {
+    fetcher.objectFetcher.fetchCount = async (_, options) => {
         await pending;
-        if (outcome === 'failed') {
+        if (options?.signal && outcome === 'failed') {
             throw new Error('Selection count unavailable');
         }
         return 0;
-    });
-    fetcher.objectFetcher.fetchCount = async () => 0;
+    };
+    vi.spyOn(fetcher, 'visibleCount', 'get').mockReturnValue(0);
     fetcher.objectFetcher.fetch = async () => ({ results: [] });
     collapsedKeys.value = [0];
     fetcher.objects = [];
@@ -2313,15 +2329,14 @@ test.each(['late', 'failed'])('does not expose filtered orders in columns while 
         release();
         await afterScroll();
     }
-    const menu = selection.buildSelectionObject();
-    const handler = vi.fn();
-    const action = new InMemoryTableAction<Item>({ handler });
-    await action.handle(menu);
-    expect(handler).not.toHaveBeenCalled();
-    expect(menu.markedRows.size).toBe(0);
-    expect(selection.hasSelection.value).toBe(false);
+    const opening = selection.buildMenuSelection();
     release();
-    await afterScroll();
+    const menu = (await opening)!;
+    // Without a count the action itself reads which choices still match.
+    expect([...menu.selection.markedRows.keys()]).toEqual(outcome === 'failed' ? ['0'] : []);
+    const handler = vi.fn();
+    await new InMemoryTableAction<Item>({ handler, requireUnchangedSelection: true }).handle(menu.selection);
+    expect(handler).not.toHaveBeenCalled();
 });
 
 test('keeps a selection found on a later page after a failed count and a subsequent collapse', async () => {
@@ -2330,7 +2345,7 @@ test('keeps a selection found on a later page after a failed count and a subsequ
     fetcher.totalFilteredCount = 4;
     await afterScroll();
     find('3')!.querySelector('input')!.click();
-    const count = vi.spyOn(fetcher, 'fetchGroupCount').mockRejectedValue(new Error('Selection count unavailable'));
+    const count = failSelectionCounts(fetcher);
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
     collapsedKeys.value = [];
     fetcher.objects = items.slice(0, 2);
@@ -2338,7 +2353,6 @@ test('keeps a selection found on a later page after a failed count and a subsequ
     fetcher.searchQuery = 'Anne';
     await afterScroll();
     expect(count).toHaveBeenCalled();
-    expect(selection.hasSelection.value).toBe(false);
     fetcher.objects.push(items[2], items[3]);
     await afterScroll();
     expect(find('3')!.querySelector('input')!.checked).toBe(true);
@@ -2364,14 +2378,13 @@ test('confirms loaded selections after the selection count fails on a partial se
     find('0')!.querySelector('input')!.click();
     find('3')!.querySelector('input')!.click();
 
-    vi.spyOn(fetcher, 'fetchGroupCount').mockRejectedValue(new Error('Selection count unavailable'));
+    failSelectionCounts(fetcher);
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
     collapsedKeys.value = [1];
     fetcher.objects = items.slice(0, 2);
     fetcher.totalFilteredCount = 3;
     fetcher.searchQuery = 'Anne';
     await afterScroll();
-    expect([...selection.buildSelectionObject().markedRows.keys()]).toEqual(['0']);
 
     const first = find('0')!.querySelector('input')!;
     first.click();
@@ -2391,9 +2404,9 @@ test('confirms loaded selections after the selection count fails on a partial se
     await afterScroll();
     expect(find('0')).toBeUndefined();
     const handler = vi.fn();
-    const menu = selection.buildSelectionObject();
-    expect([...menu.markedRows.keys()]).toEqual(['0', '1']);
-    await new InMemoryTableAction<Item>({ handler }).handle(menu);
+    // Order 3 no longer matches the search. The action reads that itself when the count failed.
+    const menu = (await selection.buildMenuSelection())!;
+    await new InMemoryTableAction<Item>({ handler }).handle(menu.selection);
     expect(handler).toHaveBeenCalledExactlyOnceWith(matches.slice(0, 2), true);
 });
 
@@ -2405,9 +2418,10 @@ test('excludes only matching exceptions from select all while groups are collaps
     await afterScroll();
     find('0')!.querySelector('input')!.click();
     collapsedKeys.value = [0];
+    vi.spyOn(fetcher, 'visibleCount', 'get').mockReturnValue(0);
     fetcher.objects = [];
     fetcher.totalFilteredCount = 1;
-    fetcher.objectFetcher.fetchCount = async request => request.search ? 0 : 1;
+    fetcher.objectFetcher.fetchCount = async () => 1;
     fetcher.searchQuery = 'Bob';
     await afterScroll();
     expect(selection.isAllSelected.value).toBe(true);
@@ -2419,35 +2433,24 @@ test('excludes only matching exceptions from select all while groups are collaps
     expect([...selection.buildSelectionObject().markedRows.keys()]).toEqual(['0']);
 });
 
-test('debounces selection counts until the last search term is ready', async () => {
-    const { fetcher, selection, find } = await mountList(2);
+test('only reads hidden choices for the last search term, after the table loaded it', async () => {
+    const { fetcher, selection, find, items } = await mountList(2);
     setGroupedSort(fetcher);
     fetcher.totalFilteredCount = 2;
     await afterScroll();
     find('0')!.querySelector('input')!.click();
-    const searches: string[] = [];
-    vi.spyOn(fetcher, 'fetchGroupCount').mockImplementation(async () => {
-        searches.push(fetcher.searchQuery);
-        return 1;
-    });
-
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
-    try {
-        for (const search of ['A', 'An', 'Ann', 'Anne']) {
-            fetcher.setSearchQuery(search);
-            await nextTick();
-            await vi.advanceTimersByTimeAsync(100);
-        }
-        expect(searches).toEqual([]);
-        expect(selection.buildSelectionObject().markedRows.size).toBe(0);
-        await vi.advanceTimersByTimeAsync(399);
-        expect(searches).toEqual([]);
-        await vi.advanceTimersByTimeAsync(10);
-        expect(searches).toEqual(['Anne']);
-        expect(selection.buildSelectionObject().markedRows.size).toBe(1);
-    } finally {
-        vi.useRealTimers();
+    const count = vi.fn(countRows(() => [items[0]]));
+    fetcher.objectFetcher.fetchCount = count;
+    for (const search of ['A', 'An', 'Ann', 'Anne']) {
+        fetcher.setSearchQuery(search);
+        await afterScroll();
     }
+    expect(count).not.toHaveBeenCalled();
+    fetcher.objects = [items[1]];
+    fetcher.totalFilteredCount = 2;
+    await afterScroll();
+    expect(count.mock.calls.map(([request]) => request.search)).toEqual(['Anne']);
+    expect([...selection.buildSelectionObject().markedRows.keys()]).toEqual(['0']);
 });
 
 test('offers single-order actions for the only matching hidden selection', async () => {
@@ -2458,6 +2461,7 @@ test('offers single-order actions for the only matching hidden selection', async
     find('0')!.querySelector('input')!.click();
     find('1')!.querySelector('input')!.click();
     collapsedKeys.value = [0];
+    vi.spyOn(fetcher, 'visibleCount', 'get').mockReturnValue(0);
     fetcher.objects = [];
     fetcher.totalFilteredCount = 1;
     fetcher.objectFetcher.fetchCount = async (_, options) => {
@@ -2478,7 +2482,7 @@ async function mountOrderGroups(count = 2) {
     compilers.set('group', createInMemoryFilterCompiler('group'));
     const matching = (filter: StamhoofdFilter) => orders.filter(compileToInMemoryFilter(filter, compilers));
     fetcher.objectFetcher.fetch = async request => ({ results: matching(request.filter) });
-    fetcher.objectFetcher.fetchCount = async request => matching(request.filter).length;
+    fetcher.objectFetcher.fetchCount = countRows(request => matching(request.filter));
     fetcher.objects = orders;
     fetcher.totalCount = orders.length;
     fetcher.totalFilteredCount = orders.length;
@@ -2554,8 +2558,8 @@ test.each([false, true])('exports a collapsed group without resetting unchanged 
     expect(reset).not.toHaveBeenCalled();
 });
 
-test.each(['added before verification', 'deselect visible', 'three hidden matches'])('checks the original selection after a failed exclusion count (%s)', async (scenario) => {
-    const { fetcher, selection, items, find, collapsedKeys, grouping } = await mountList(6);
+test.each(['added before opening', 'deselect visible', 'three hidden matches'])('never acts on excluded orders when the exclusion count failed (%s)', async (scenario) => {
+    const { fetcher, selection, items, find, collapsedKeys, grouping } = await mountList(6, false, { groupingSupport: 'enabled' });
     setGroupedSort(fetcher);
     fetcher.totalFilteredCount = 6;
     selection.isAllSelected.value = true;
@@ -2563,48 +2567,39 @@ test.each(['added before verification', 'deselect visible', 'three hidden matche
     for (const id of ['0', '1', '2']) {
         find(id)!.querySelector('input')!.click();
     }
-    const original = scenario === 'added before verification' ? items.slice(0, 3) : items.slice(3, 6);
-    const matches = [...original];
-    const current = vi.fn(async () => matches.length === original.length);
-    vi.spyOn(fetcher, 'firstPageVersionCheck', 'get').mockReturnValue(current);
-    vi.spyOn(fetcher, 'fetchGroupCount').mockRejectedValue(new Error('Selection count unavailable'));
-    fetcher.objectFetcher.fetch = async (request) => {
-        const results = matches.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers));
-        const next = results.length > request.limit ? new LimitedFilteredRequest({ ...request, pageFilter: { id: results[request.limit - 1].id } }) : undefined;
-        return { results: results.slice(0, request.limit), next, isCurrent: async () => true };
-    };
+    const added = scenario === 'added before opening';
+    const matches = added ? items.slice(0, 3) : items.slice(3, 6);
+    vi.spyOn(fetcher, 'firstPageVersionCheck', 'get').mockReturnValue(async () => matches.length === 3);
+    const matching = (filter: StamhoofdFilter | null) => matches.filter(compileToInMemoryFilter(filter, privateOrderWithTicketsFilterCompilers));
+    fetcher.objectFetcher.fetch = async request => ({ results: matching(request.filter) });
+    failSelectionCounts(fetcher);
+    const collapsed = scenario !== 'deselect visible';
     grouping.value = { column: groupColumn, direction: SortItemDirection.ASC };
-    collapsedKeys.value = scenario === 'deselect visible' ? [2] : [0, 1, 2];
-    fetcher.objects = scenario === 'deselect visible' ? [items[3]] : [];
+    collapsedKeys.value = collapsed ? [0, 1, 2] : [2];
+    vi.spyOn(fetcher, 'visibleCount', 'get').mockReturnValue(collapsed ? 0 : 1);
+    fetcher.objects = collapsed ? [] : [items[3]];
     fetcher.totalFilteredCount = 3;
     fetcher.searchQuery = 'Anne';
     await afterScroll();
-    if (scenario === 'added before verification') {
+    fetcher.objectFetcher.fetchCount = countRows(request => matching(request.filter));
+    if (added) {
         matches.push(items[6]);
-        const menu = await selection.buildMenuSelection();
-        expect(current).toHaveBeenCalled();
-        expect(menu?.actions?.map(action => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
-        const again = await selection.buildMenuSelection();
-        expect(again?.actions?.map(action => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
-        const reset = vi.spyOn(fetcher, 'reset');
-        await again!.actions![0].handle(again!.selection);
-        expect(reset).toHaveBeenCalledOnce();
-        expect(selection.hasSelection.value).toBe(false);
-        return;
-    }
-    if (scenario === 'deselect visible') {
+    } else if (!collapsed) {
         find('3')!.querySelector('input')!.click();
         await afterScroll();
     }
+    const reset = vi.spyOn(fetcher, 'reset');
     const menu = (await selection.buildMenuSelection())!;
-    expect(selection.hasSelection.value).toBe(true);
+    // The table still shows the old count when an order was added.
+    expect(reset).toHaveBeenCalledTimes(added ? 1 : 0);
+    const expected = added ? [items[6]] : items.slice(collapsed ? 3 : 4, 6);
+    expect(selection.getExpectedSelectionLength()).toBe(expected.length);
     const handler = vi.fn();
     await new InMemoryTableAction<Item>({ handler, destructive: true }).handle(menu.selection);
-    expect(handler).toHaveBeenCalledExactlyOnceWith(scenario === 'deselect visible' ? items.slice(4, 6) : original, true);
+    expect(handler).toHaveBeenCalledExactlyOnceWith(expected, true);
 });
 
-test.each([false, true, 'replacement', 'after verification', 'unrelated scan'] as const)('checks the hidden order when deselecting the visible order during a count (toggle again: %s)', async (toggleAgain) => {
-    const replaced = toggleAgain === 'replacement';
+test.each(['unchanged', 'toggle again', 'replaced during the count', 'replaced after opening'])('checks the hidden order when deselecting the visible order during a count (%s)', async (scenario) => {
     const { orders, fetcher, selection, find, collapseSecondGroup } = await mountOrderGroups(4);
     const [a, hidden, b, visible] = orders;
     selection.isAllSelected.value = true;
@@ -2612,94 +2607,55 @@ test.each([false, true, 'replacement', 'after verification', 'unrelated scan'] a
     find(a.id)!.querySelector('input')!.click();
     find(b.id)!.querySelector('input')!.click();
     await collapseSecondGroup();
-    const current = vi.fn(async () => true);
-    vi.spyOn(fetcher, 'firstPageVersionCheck', 'get').mockReturnValue(current);
-    let fail!: () => void;
-    const pending = new Promise<void>(resolve => fail = resolve);
-    const count = vi.fn(async () => {
-        await pending;
-        if (replaced || toggleAgain === 'after verification') {
-            return 0;
-        }
-        throw new Error('Selection count unavailable');
-    });
-    const original = fetcher.fetchGroupCount.bind(fetcher);
-    vi.spyOn(fetcher, 'fetchGroupCount').mockImplementation((filter, signal, onMatch) => {
-        if (isEqualFilter(filter, { id: { $in: [a.id, b.id] } })) {
-            return count();
-        }
-        return original(filter, signal, onMatch);
-    });
+    let current = true;
+    vi.spyOn(fetcher, 'firstPageVersionCheck', 'get').mockReturnValue(async () => current);
     fetcher.setFilter({ id: { $in: [hidden.id, visible.id, 'replacement'] } });
     await expect.poll(() => fetcher.totalFilteredCount).toBe(2);
     await expect.poll(() => find(visible.id)?.querySelector('input')?.checked).toBe(true);
-    expect(count).toHaveBeenCalledOnce();
-    find(visible.id)!.querySelector('input')!.click();
-    const fetch = fetcher.objectFetcher.fetch.bind(fetcher.objectFetcher);
+    const fetchCount = fetcher.objectFetcher.fetchCount;
     let release!: () => void;
     const loading = new Promise<void>(resolve => release = resolve);
     onTestFinished(() => release());
-    const verify = vi.spyOn(fetcher.objectFetcher, 'fetch').mockImplementationOnce(async (request, options) => {
+    fetcher.objectFetcher.fetchCount = async (request, options) => {
         await loading;
-        const page = await fetch(request, options);
-        // An external scan can change the displayed tickets without changing filter membership.
-        return toggleAgain === 'unrelated scan'
-            ? { ...page, isCurrent: async () => false, isSelectionCurrent: async () => true }
-            : page;
-    });
-    let opening = selection.buildMenuSelection();
-    fail();
-    await expect.poll(() => verify.mock.calls.length).toBe(1);
-    if (toggleAgain && toggleAgain !== 'unrelated scan') {
-        const input = find(visible.id)!.querySelector('input')!;
-        input.click();
+        return await fetchCount(request, options);
+    };
+    const toggle = () => find(visible.id)!.querySelector('input')!.click();
+    const replace = () => {
+        current = false;
+        orders[1] = { ...hidden, id: 'replacement' };
+    };
+    toggle();
+    let opening = Promise.resolve(selection.buildMenuSelection());
+    if (scenario === 'toggle again') {
+        toggle();
         await nextTick();
-        expect(input.checked).toBe(true);
-        if (replaced) {
-            current.mockResolvedValue(false);
-            orders[1] = { ...hidden, id: 'replacement' };
-        }
-        input.click();
-        expect(await opening).toBeUndefined();
-        opening = selection.buildMenuSelection();
+        expect(find(visible.id)!.querySelector('input')!.checked).toBe(true);
+        toggle();
+        const closed = opening;
+        opening = Promise.resolve(selection.buildMenuSelection());
+        release();
+        expect(await closed).toBeUndefined();
+    } else if (scenario === 'replaced during the count') {
+        replace();
     }
     release();
     const menu = (await opening)!;
-    if (toggleAgain && toggleAgain !== 'unrelated scan') {
-        expect.soft(verify.mock.calls[0][1]?.signal?.aborted).toBe(true);
-        expect.soft(verify).toHaveBeenCalledTimes(2);
-    }
-    if (replaced) {
-        const change = new InMemoryTableAction<Item>({ handler: vi.fn(), destructive: true, allowAutoSelectAll: false });
-        await change.handle(menu?.selection ?? selection.buildSelectionObject());
+    const change = new InMemoryTableAction<Item>({ handler: vi.fn(), destructive: true, allowAutoSelectAll: false, requireUnchangedSelection: true });
+    if (scenario === 'replaced during the count') {
+        await change.handle(menu.selection);
         expect(change.handler).not.toHaveBeenCalled();
-        expect(selection.hasSelection.value).toBe(false);
-        const recovery = await selection.buildMenuSelection();
-        expect(recovery?.actions?.map(action => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
-        await recovery!.actions![0].handle(recovery!.selection);
         expect(selection.hasSelection.value).toBe(false);
         return;
     }
     expect(selection.hasSelection.value).toBe(true);
-    expect(current).toHaveBeenCalled();
     expect([...menu.singleSelection!.markedRows.keys()]).toEqual([hidden.id]);
-    if (toggleAgain === 'after verification') {
-        current.mockResolvedValue(false);
-        orders[1] = { ...hidden, id: 'replacement' };
-        const reset = vi.spyOn(fetcher, 'reset');
-        const change = new InMemoryTableAction<Item>({ handler: vi.fn(), destructive: true, allowAutoSelectAll: false });
-        for (let i = 0; i < 2; i++) {
-            const recovery = await selection.buildMenuSelection();
-            expect(recovery?.actions?.map(action => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
-            await change.handle(recovery!.selection);
-            expect(change.handler).not.toHaveBeenCalled();
-            expect(reset).not.toHaveBeenCalled();
-            if (i === 1) {
-                await recovery!.actions![0].handle(recovery!.selection);
-            }
-        }
-        expect(reset).toHaveBeenCalledOnce();
-        expect(selection.hasSelection.value).toBe(false);
+    if (scenario === 'replaced after opening') {
+        fetcher.objectFetcher.preserveExplicitSelection = 'local';
+        replace();
+        await change.handle(menu.selection);
+        await change.handle(menu.singleSelection!);
+        expect(change.handler).not.toHaveBeenCalled();
         return;
     }
     const exported = vi.fn();
@@ -2715,7 +2671,7 @@ test('keeps visible matches when counting earlier exclusions fails with a collap
     find(a.id)!.querySelector('input')!.click();
     find(b.id)!.querySelector('input')!.click();
     await collapseSecondGroup();
-    const count = vi.spyOn(fetcher, 'fetchGroupCount').mockRejectedValue(new Error('Selection count unavailable'));
+    const count = failSelectionCounts(fetcher);
     fetcher.setFilter({ id: { $in: [hidden.id, visible.id] } });
     await expect.poll(() => fetcher.totalFilteredCount).toBe(2);
     await expect.poll(() => fetcher.objects.map(item => item.id)).toEqual([visible.id]);
@@ -2781,8 +2737,6 @@ test.each([
     { first: 'exclusions', scenario: 'replacement sorted before total' },
     { first: 'exclusions', scenario: 'empty selection sorted before total' },
     { first: 'exclusions', scenario: 'collapse again' },
-    { first: 'exclusions', scenario: 'scan during verification' },
-    { first: 'exclusions', scenario: 'two scans during verification' },
     { first: 'total', scenario: 'undo' },
     { first: 'exclusions', scenario: 'undo' },
     { first: 'total', scenario: 'new order' },
@@ -2795,8 +2749,11 @@ test.each([
     const [a, b, c] = orders;
     selection.isAllSelected.value = true;
     await nextTick();
-    const repeatedScan = scenario === 'two scans during verification';
-    const collapseAgain = scenario === 'collapse again' || scenario === 'scan during verification' || repeatedScan;
+    const collapseAgain = scenario === 'collapse again';
+    if (collapseAgain) {
+        const fetch = fetcher.objectFetcher.fetch;
+        fetcher.objectFetcher.fetch = async (request, options) => ({ ...await fetch(request, options), isCurrent: async () => true });
+    }
     const replacement = scenario === 'replacement sorted before total';
     const emptySorted = scenario === 'empty selection sorted before total';
     const sorted = scenario.endsWith('sorted before total');
@@ -2816,41 +2773,27 @@ test.each([
     const exclusions = new Promise<void>(resolve => finishExclusions = resolve);
     const count = fetcher.objectFetcher.fetchCount;
     const check = vi.fn((_signal?: AbortSignal) => exclusions);
-    const remaining = vi.fn();
     const totals: (AbortSignal | undefined)[] = [];
-    const fetch = fetcher.objectFetcher.fetch;
-    const lookup = vi.fn();
-    if (collapseAgain) {
-        fetcher.objectFetcher.fetch = async (request, options) => {
-            if (request.limit === 2) {
-                lookup();
-            }
-            const staleTicket = request.limit === 2 && (repeatedScan || (scenario === 'scan during verification' && lookup.mock.calls.length === 1));
-            return { ...await fetch(request, options), isCurrent: async () => true, isPageCurrent: () => !staleTicket };
-        };
-    }
     fetcher.objectFetcher.fetchCount = async (request, options) => {
         const result = await count(request, options);
         if (isEqualFilter(request.filter, filter)) {
             totals.push(options?.signal);
             await total;
-        } else if (isEqualFilter(request.filter, { $and: [filter, { id: { $in: [excluded.id] } }] })) {
+        } else if (!options?.onMatch && isEqualFilter(request.filter, { $and: [filter, { $not: { id: { $in: [excluded.id, c.id] } } }] })) {
             await check(options?.signal);
-        } else if (isEqualFilter(request.filter, { $and: [filter, { $not: { id: { $in: [excluded.id, c.id] } } }] })) {
-            remaining();
         }
         return result;
     };
     fetcher.setFilter(filter);
-    await expect.poll(() => check.mock.calls.length).toBe(1);
     await expect.poll(() => find(c.id)?.querySelector('input')?.checked).toBe(true);
     expect(fetcher.objects).toEqual([c]);
     expect(fetcher.totalFilteredCount).toBeNull();
     find(c.id)!.querySelector('input')!.click();
+    await expect.poll(() => check.mock.calls.length).toBe(1);
     if (scenario === 'undo') {
         find(c.id)!.querySelector('input')!.click();
     }
-    let pending = selection.buildMenuSelection();
+    const pending = Promise.resolve(selection.buildMenuSelection());
     if (!hasRemainingOrder && !emptySorted) {
         orders.push({ id: '6', group: 3 });
     }
@@ -2879,24 +2822,21 @@ test.each([
             const original = fetcher.loadSignal;
             fetcher.setSort([{ key: 'number', order: SortItemDirection.DESC }], grouping.value);
             expect(original.aborted).toBe(true);
-            expect(await pending).toBeUndefined();
             await expect.poll(() => totals.length).toBe(2);
-            pending = selection.buildMenuSelection();
         } else if (collapseAgain) {
             list.querySelector('[title="Group 2"]')!.closest('button')!.click();
             collapsedKeys.value = [1, 2];
             fetcher.setCollapsedFilter({ $not: { group: { $in: [1, 2] } } }, { key: 2, start: 0 });
-            expect(await pending).toBeUndefined();
             await expect.poll(() => totals.length).toBe(2);
             expect(totals[0]?.aborted).toBe(true);
             expect(totals[1]?.aborted).toBe(false);
             expect(fetcher.totalFilteredCount).toBeNull();
-            pending = selection.buildMenuSelection();
         }
         finishTotal();
     }
     const opened = await pending;
-    if (scenario === 'changed search' || scenario === 'refresh') {
+    // Only a search that changes while the menu waits closes it. Sorting, collapsing and refreshing keep the same orders.
+    if (scenario === 'changed search' && first === 'total') {
         expect(opened).toBeUndefined();
     } else {
         expect(opened).toBeDefined();
@@ -2907,11 +2847,7 @@ test.each([
     } else {
         expect(check).toHaveBeenCalledOnce();
     }
-    expect.soft(remaining).not.toHaveBeenCalled();
-    if (repeatedScan || replacement) {
-        if (repeatedScan) {
-            expect(lookup).toHaveBeenCalledTimes(2);
-        }
+    if (replacement) {
         expect(selection.hasSelection.value).toBe(false);
         const cancel = new InMemoryTableAction<Item>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
         await cancel.handle(menu.selection);
@@ -2929,29 +2865,23 @@ test.each([
         return;
     }
     if (!hasRemainingOrder) {
-        const interrupted = (scenario === 'changed search' || scenario === 'refresh') && first === 'exclusions';
-        expect.soft(menu.selection.markedRowsAreSelected).toBe(interrupted ? true : null);
+        expect.soft(menu.selection.markedRowsAreSelected).toBeNull();
         expect.soft(selection.hasSelection.value).toBe(false);
         const cancel = new InMemoryTableAction<Item>({ destructive: true, allowAutoSelectAll: false, handler: vi.fn() });
         await cancel.handle(menu.selection);
         expect(cancel.handler).not.toHaveBeenCalled();
         fetcher.totalFilteredCount = orders.length - 1;
         expect(selection.hasSelection.value).toBe(false);
-        if (!interrupted) {
-            const exported = vi.fn();
-            await new InMemoryTableAction<Item>({ handler: exported }).handle(menu.selection);
-            expect(exported).toHaveBeenCalledExactlyOnceWith(orders.slice(1), true);
-        }
+        const exported = vi.fn();
+        await new InMemoryTableAction<Item>({ handler: exported }).handle(menu.selection);
+        expect(exported).toHaveBeenCalledExactlyOnceWith(orders.slice(1), true);
         return;
     }
-    expect(check.mock.calls[0][0]?.aborted).toBe(sorted);
+    expect(check.mock.calls[0][0]?.aborted).toBe(false);
     expect(fetcher.totalFilteredCount).toBe(2);
     expect(selection.getExpectedSelectionLength()).toBe(1);
     expect([...menu.selection.markedRows.keys()]).toEqual([a.id, c.id]);
     expect([...menu.singleSelection!.markedRows.keys()]).toEqual([b.id]);
-    if (collapseAgain) {
-        expect(lookup).toHaveBeenCalledTimes(scenario === 'scan during verification' ? 2 : 1);
-    }
     const open = vi.fn();
     const exported = vi.fn();
     await new InMemoryTableAction<Item>({ singleSelection: true, handler: open }).handle(menu.singleSelection!);
@@ -2984,7 +2914,7 @@ test('does not auto-select all orders when the hidden exclusion count failed', a
     await nextTick();
     find('2')!.querySelector('input')!.click();
     await collapseSecondGroup();
-    vi.spyOn(fetcher, 'fetchGroupCount').mockRejectedValue(new Error('Selection count unavailable'));
+    failSelectionCounts(fetcher);
     fetcher.searchQuery = 'Peeters';
     await afterScroll();
     find('0')!.querySelector('input')!.click();
@@ -3001,7 +2931,7 @@ test.each([
     { sort: true, current: false },
     { sort: false, current: true },
     { sort: false, current: false },
-])('reuses confirmed hidden selections after a refresh only while the original page is current (sort: $sort, current: $current)', async ({ sort, current }) => {
+])('keeps hidden choices after a refresh when counting them fails (sort: $sort, current: $current)', async ({ sort, current }) => {
     const { fetcher, selection, orders, find, collapseSecondGroup, grouping } = await mountOrderGroups(3);
     const validate = vi.fn(async () => current);
     vi.spyOn(fetcher, 'firstPageVersionCheck', 'get').mockReturnValue(validate);
@@ -3029,12 +2959,9 @@ test.each([
     const menu = (await selection.buildMenuSelection())!;
     const handler = vi.fn();
     await new InMemoryTableAction<Item>({ handler }).handle(menu.selection);
-    expect(handler).toHaveBeenCalledExactlyOnceWith(current ? orders.slice(0, 2) : [orders[0]], true);
-    if (current) {
-        expect(menu.singleSelection).toBeUndefined();
-        expect(selection.getExpectedSelectionLength()).toBe(2);
-    }
-    expect(validate).toHaveBeenCalled();
+    expect(handler).toHaveBeenCalledExactlyOnceWith(orders.slice(0, 2), true);
+    expect(menu.singleSelection).toBeUndefined();
+    expect(selection.getExpectedSelectionLength()).toBe(2);
 });
 
 test.each(['unchanged', 'search', 'selection', 'loaded', 'failed'])('waits for the hidden explicit selection before opening the menu (%s)', async (change) => {
@@ -3058,30 +2985,24 @@ test.each(['unchanged', 'search', 'selection', 'loaded', 'failed'])('waits for t
     };
     fetcher.searchQuery = 'Peeters';
     await nextTick();
-    const pending = selection.buildMenuSelection();
+    const pending = Promise.resolve(selection.buildMenuSelection());
     if (change === 'search') {
         fetcher.searchQuery = 'Anne';
     } else if (change === 'selection') {
         find('0')!.querySelector('input')!.click();
     }
-    if (change === 'search' || change === 'selection') {
-        expect(await pending).toBeUndefined();
-        release();
-        return;
-    }
     if (change === 'loaded') {
         fetcher.objects = orders;
-    } else {
-        release();
     }
-    const menu = (await pending)!;
-    if (change === 'failed') {
-        expect([...menu.selection.markedRows.keys()]).toEqual(['0']);
+    release();
+    const menu = await pending;
+    if (change === 'search' || change === 'selection') {
+        expect(menu).toBeUndefined();
         return;
     }
-    expect([...menu.selection.markedRows.keys()]).toEqual(['0', '2']);
+    expect([...menu!.selection.markedRows.keys()]).toEqual(['0', '2']);
     const exported = vi.fn();
-    await new InMemoryTableAction<Item>({ handler: exported }).handle(menu.selection);
+    await new InMemoryTableAction<Item>({ handler: exported }).handle(menu!.selection);
     expect(exported).toHaveBeenCalledExactlyOnceWith(orders, true);
 });
 
@@ -3161,18 +3082,19 @@ test('ignores a delayed exclusion count after switching filters', async () => {
 
     let finish!: (count: number) => void;
     const lateCount = new Promise<number>(resolve => finish = resolve);
-    const count = vi.spyOn(fetcher, 'fetchGroupCount').mockReturnValueOnce(lateCount).mockResolvedValueOnce(1);
+    const count = vi.spyOn(fetcher.objectFetcher, 'fetchCount').mockReturnValueOnce(lateCount).mockResolvedValueOnce(0);
     fetcher.objects = [];
     await nextTick();
     expect(count).not.toHaveBeenCalled();
+    vi.spyOn(fetcher, 'visibleCount', 'get').mockReturnValue(0);
     fetcher.baseFilter = { id: '2' };
     fetcher.totalFilteredCount = 1;
     await nextTick();
     expect(count).toHaveBeenCalledOnce();
     fetcher.baseFilter = { id: '0' };
     await afterScroll();
-    expect(count.mock.calls[0][1].aborted).toBe(true);
-    finish(0);
+    expect(count.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    finish(1);
     await afterScroll();
     expect(selection.hasSelection.value).toBe(false);
     expect(selection.getExpectedSelectionLength()).toBe(0);

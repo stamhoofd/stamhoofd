@@ -5,7 +5,7 @@ import { Column } from '@stamhoofd/components/tables/classes/Column';
 import { InMemoryTableAction } from '@stamhoofd/components/tables/classes/TableAction';
 import { TableObjectFetcher } from '@stamhoofd/components/tables/classes/TableObjectFetcher';
 import { useTableGroupCounts } from '@stamhoofd/components/tables/hooks/useTableGroupCounts';
-import { useTableSelection } from '@stamhoofd/components/tables/useTableSelection';
+import { useTableSelection, VisibleRow } from '@stamhoofd/components/tables/useTableSelection';
 import { getOrderListFields } from '@stamhoofd/components/webshops/getOrderListFields';
 import { OrganizationManager } from '@stamhoofd/frontend-application/OrganizationManager';
 import { SessionContext } from '@stamhoofd/frontend-session/SessionContext';
@@ -52,6 +52,12 @@ function useCollapsedOrdersTest(listEnabled = true) {
         await manager.database.delete();
     });
     return { table, objectFetcher, store, manager, sync, order, decodedIds };
+}
+
+async function getMatchingIds({ objectFetcher, filter }: TableObjectFetcher<PrivateOrderWithTickets>, group: StamhoofdFilter) {
+    const ids: string[] = [];
+    await objectFetcher.fetchCount(new CountFilteredRequest({ filter: mergeFilters([filter, group]) }), { onMatch: id => ids.push(id) });
+    return ids;
 }
 
 it.each([
@@ -134,8 +140,8 @@ it('counts hidden orders by checkout method ID without reading order records', a
     table.currentEndIndex = 2;
     await table.fetchIfNeeded();
     await expect.poll(() => table.totalFilteredCount).toBe(1);
-    const ids: string[] = [];
-    expect(await table.fetchGroupCount(created, new AbortController().signal, match => ids.push(match))).toBe(1);
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(1);
+    const ids = await getMatchingIds(table, created);
     expect(ids).toEqual(['1']);
     expect(decodedIds()).toEqual([]);
 });
@@ -210,8 +216,8 @@ it.each([false, true])('ignores stale filter details after an older tab updates 
     table.setCollapsedFilter({ $not: created });
     table.currentEndIndex = 2;
     await table.fetchIfNeeded();
-    const ids: string[] = [];
-    expect(await table.fetchGroupCount(created, new AbortController().signal, id => ids.push(id))).toBe(0);
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(0);
+    const ids = await getMatchingIds(table, created);
     expect(ids).toEqual([]);
     await expect.poll(() => table.totalFilteredCount).toBe(0);
 });
@@ -350,8 +356,8 @@ it.each(timeFilters)('counts hidden orders by time without reading their records
     table.currentEndIndex = 2;
     await table.fetchIfNeeded();
     await expect.poll(() => table.totalFilteredCount).toBe(1);
-    const ids: string[] = [];
-    expect(await table.fetchGroupCount(created, new AbortController().signal, match => ids.push(match))).toBe(1);
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(1);
+    const ids = await getMatchingIds(table, created);
     expect(ids).toEqual([id]);
     expect(table.visibleCount).toBe(0);
     expect(decodedIds()).toEqual([]);
@@ -751,8 +757,8 @@ it('recounts partial scans in a collapsed group after undoing a scan', async () 
     table.currentEndIndex = 2;
     await table.fetchIfNeeded();
     await expect.poll(() => table.totalFilteredCount).toBe(1);
-    const ids: string[] = [];
-    expect(await table.fetchGroupCount(created, new AbortController().signal, id => ids.push(id))).toBe(1);
+    expect(await table.fetchGroupCount(created, new AbortController().signal)).toBe(1);
+    const ids = await getMatchingIds(table, created);
     expect(ids).toEqual(['1']);
     await manager.tickets.putPatch(TicketPrivate.patch({ id: scanned.id, secret: scanned.secret, scannedAt: null }));
     table.reset();
@@ -853,12 +859,65 @@ it('combines ticket and indexed alternatives once per order under nested filters
     table.currentEndIndex = 2;
     await table.fetchIfNeeded();
     await expect.poll(() => table.totalFilteredCount).toBe(2);
-    const ids: string[] = [];
     for (const group of [created, completed]) {
-        expect(await table.fetchGroupCount(group, new AbortController().signal, id => ids.push(id))).toBe(1);
+        expect(await table.fetchGroupCount(group, new AbortController().signal)).toBe(1);
     }
-    expect(ids).toEqual(['2', '4']);
+    expect(await getMatchingIds(table, { $or: [created, completed] })).toEqual(['2', '4']);
     expect(decodedIds()).toEqual([]);
+});
+
+it.each(['status', 'tickets'])('opens the menu for 10,000 collapsed orders with one read of their IDs (%s filter)', { timeout: 60_000 }, async (filtered) => {
+    const { store, manager, objectFetcher, order, decodedIds, ...setup } = useCollapsedOrdersTest();
+    const table = reactive(setup.table) as unknown as typeof setup.table;
+    await store.putAll(Array.from({ length: 10_000 }, (_, i) => order(i + 1, OrderStatus.Created)));
+    await new WebshopTicketsStore({ database: manager.database }).putAll(Array.from({ length: 10_000 }, (_, i) => TicketPrivate.create({
+        orderId: String(i + 1), secret: String(i + 1), index: 1, total: 1,
+    })));
+    if (filtered === 'tickets') {
+        table.setFilter({ ticketScanStatus: { $in: ['none'] } });
+    }
+    table.currentEndIndex = 2;
+    table.delayFetchUntil = null;
+    await table.fetchIfNeeded();
+    await expect.poll(() => table.totalFilteredCount, { timeout: 10_000 }).toBe(10_000);
+    await expect.poll(() => table.objects.map(item => item.id)).toEqual(['1', '2', '3']);
+    const selection = createApp({}).runWithContext(() => useTableSelection(
+        { tableObjectFetcher: table, actions: [] }, ref(false), ref(true), vi.fn(), ref(true),
+    ));
+    selection.isAllSelected.value = true;
+    const row = new VisibleRow<PrivateOrderWithTickets>();
+    row.currentIndex = 0;
+    row.value = table.objects[0];
+    selection.toggleRow(row, false);
+    table.setCollapsedFilter({ $not: created }, { key: OrderStatus.Created, start: 0 });
+    await expect.poll(() => table.objects).toEqual([]);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    await expect.poll(() => table.totalFilteredCount, { timeout: 10_000 }).toBe(10_000);
+    await expect.poll(() => selection.getExpectedSelectionLength()).toBe(9_999);
+
+    const decoded = decodedIds().length;
+    const count = vi.spyOn(objectFetcher, 'fetchCount');
+    const fetch = vi.spyOn(objectFetcher, 'fetch');
+    const menu = (await selection.buildMenuSelection())!;
+    expect(menu.selection.shownInverseSelection!.count).toBe(9_999);
+    expect(menu.selection.shownInverseSelection!.loadedIds).not.toContain('1');
+    expect(selection.getExpectedSelectionLength()).toBe(9_999);
+    expect(count).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(decodedIds()).toHaveLength(decoded);
+
+    // Only marked rows that are still loaded need no read at all.
+    table.setCollapsedFilter(null, { key: OrderStatus.Created, start: 0 });
+    await expect.poll(() => table.objects.length, { timeout: 10_000 }).toBe(3);
+    await expect.poll(() => table.fetchingData).toBe(false);
+    selection.isAllSelected.value = false;
+    row.value = table.objects[0];
+    selection.toggleRow(row, true);
+    count.mockClear();
+    const marked = selection.buildMenuSelection();
+    expect(marked).not.toBeInstanceOf(Promise);
+    expect([...(await marked)!.selection.markedRows.keys()]).toEqual(['1']);
+    expect(count).not.toHaveBeenCalled();
 });
 
 it('skips 10,000 collapsed orders while retaining totals and selecting hidden orders', { timeout: 30_000 }, async () => {

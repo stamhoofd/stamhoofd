@@ -9,9 +9,6 @@ import { CountFilteredRequest } from '@stamhoofd/structures';
  */
 export const reportPageFetchFailure = reportCaughtException('browser.table.page_fetch');
 
-/** An inverse action can collect a temporary match even if the original filter matches again at validation time. */
-export type SelectionVersionCheck = (collected?: { ids: readonly string[]; excluded: ReadonlyMap<string, unknown> }) => Promise<boolean>;
-
 export interface ObjectFetcher<O> {
     /** Check access again when a menu or action can reuse previously loaded rows. */
     assertActionAccess?(): Promise<void>;
@@ -23,10 +20,6 @@ export interface ObjectFetcher<O> {
     requiredFilter?: StamhoofdFilter | null | undefined;
     /** Keep explicit IDs separate from select-all. Verify them against the local store or the server before acting. */
     preserveExplicitSelection?: 'local' | 'server';
-    /** Carry the ID snapshot along when sorting or toggling groups reuses the filtered count. */
-    retainSelectionIds?(previous: AbortSignal, next: AbortSignal): void;
-    /** Complete membership already collected for this page's filter, including collapsed groups. */
-    getCachedSelectionIds?(signal: AbortSignal): ReadonlySet<string> | undefined;
     /**
      * signal is aborted when the result is no longer needed (e.g. the search query changed).
      * Implementations may ignore it, but long running local work should stop on it.
@@ -37,8 +30,6 @@ export interface ObjectFetcher<O> {
         shouldRetry?: boolean;
         signal?: AbortSignal;
         bulk?: boolean;
-        /** Probe the remaining selection without losing the page version checks. */
-        selectionProbe?: boolean;
         /** The table can read cached results while a background refresh is in progress. */
         allowCachedRead?: boolean;
         uncollapsedQuery?: CountFilteredRequest;
@@ -49,8 +40,6 @@ export interface ObjectFetcher<O> {
         next?: LimitedFilteredRequest;
         /** Check whether the data source still matches this page before reusing its rows. */
         isCurrent?: () => Promise<boolean>;
-        /** Membership can remain current even when displayed row data changes. */
-        isSelectionCurrent?: SelectionVersionCheck;
         /** Check for row updates during this page read, without invalidating preceding pages. */
         isPageCurrent?: () => boolean;
     }>;

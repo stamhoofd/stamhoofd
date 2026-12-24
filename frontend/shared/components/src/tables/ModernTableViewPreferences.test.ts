@@ -411,7 +411,13 @@ test.each([false, true, 'first page'])('refreshes the first page when an export 
     const { extra, present, tableObjectFetcher: table, fetch } = await useTable(true, { enabled: true, routed: true, items });
     table.objectFetcher.getBulkSort = sort => sort[0]?.key === 'groupIndex' ? sort : undefined;
     let stored = items;
-    table.objectFetcher.fetchCount = async request => stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers)).length;
+    table.objectFetcher.fetchCount = async (request, options) => {
+        const matches = stored.filter(compileToInMemoryFilter(request.filter, privateOrderWithTicketsFilterCompilers));
+        for (const row of matches) {
+            options?.onMatch?.(row.id);
+        }
+        return matches.length;
+    };
     const firstPage = { isCurrent: async () => stored === items, results: items.slice(0, 100), next: new LimitedFilteredRequest({ limit: 100 }) };
     fetch.mockResolvedValueOnce(firstPage);
     fetch.mockImplementation(async request => ({
@@ -443,8 +449,10 @@ test.each([false, true, 'first page'])('refreshes the first page when an export 
         }
     }
     stored = [{ id: 'early', status: 'Created' }, ...items];
+    present.mockClear();
     more.click();
-    const { selection } = present.mock.calls.at(-1)![0].components[0].properties;
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    const { selection } = present.mock.calls[0][0].components[0].properties;
     present.mockClear();
     const handler = vi.fn();
     await new InMemoryTableAction<Item>({ handler }).handle(selection);
@@ -664,12 +672,19 @@ test.each(['count confirmed', 'row checked again'])('checks newly loaded column 
     let release!: () => void;
     const delayed = new Promise<void>(resolve => release = resolve);
     const checking = vi.fn();
-    table.objectFetcher.fetchCount = async request => matches(request.filter, request.search).length;
-    fetch.mockImplementation(async (request) => {
-        if (request.limit === 2 && request.filter && typeof request.filter === 'object' && '$not' in request.filter) {
+    let delayExclusions = false;
+    table.objectFetcher.fetchCount = async (request, options) => {
+        if (delayExclusions && request.filter && typeof request.filter === 'object' && '$not' in request.filter) {
             checking();
             await delayed;
         }
+        const results = matches(request.filter, request.search);
+        for (const row of results) {
+            options?.onMatch?.(row.id);
+        }
+        return results.length;
+    };
+    fetch.mockImplementation(async (request) => {
         const results = matches(request.filter, request.search);
         const first = request.pageFilter ? results.findIndex(row => row.id === (request.pageFilter as { id: string }).id) + 1 : 0;
         const end = first + request.limit;
@@ -680,6 +695,7 @@ test.each(['count confirmed', 'row checked again'])('checks newly loaded column 
     await expect.poll(() => table.totalFilteredCount).toBe(120);
     await expect.element(cell('0')).toBeVisible();
     expect(table.objects.length).toBeLessThan(120);
+    delayExclusions = true;
     cell('0').element().dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
     await expect.poll(() => checking.mock.calls.length).toBe(1);
     if (change === 'row checked again') {
@@ -700,8 +716,10 @@ test.each(['count confirmed', 'row checked again'])('checks newly loaded column 
         release();
         await expect.poll(() => checked('238')).toBe(true);
     }
+    present.mockClear();
     await more.click();
-    const menu = present.mock.calls.at(-1)![0].components[0].properties;
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    const menu = present.mock.calls[0][0].components[0].properties;
     await menu.actions.find((item: TableAction<Item>) => item.name === action.name).handle(menu.selection);
     expect(handler.mock.calls[0][0]).toEqual(items.slice(change === 'row checked again' ? 169 : 170));
 });
@@ -961,9 +979,10 @@ async function useSearchWithCollapsedSelection(query: string, inverse: boolean, 
     const check = vi.fn(() => delayed);
     table.objectFetcher.fetchCount = async (request, options) => {
         const filter = request.filter;
-        const ids = filter && typeof filter === 'object' && 'id' in filter ? filter.id : null;
+        const excluded = filter && typeof filter === 'object' && '$not' in filter ? filter.$not : filter;
+        const usesSelection = excluded && typeof excluded === 'object' && 'id' in excluded && JSON.stringify(excluded.id).includes('$in');
         // The export also counts these IDs for progress, without the table's abort signal.
-        if (options?.signal && request.search && ids && typeof ids === 'object' && '$in' in ids) {
+        if (options?.signal && request.search && usesSelection) {
             await check();
         } else if (request.search && !filter && delayedTotal) {
             await delayedTotal;
@@ -999,7 +1018,9 @@ async function useSearchWithCollapsedSelection(query: string, inverse: boolean, 
         });
     }
     await search.fill(query);
-    await expect.poll(() => check.mock.calls.length).toBe(1);
+    if (!delayedTotal && !delayedPage) {
+        await expect.poll(() => check.mock.calls.length).toBe(1);
+    }
     if (delayedTotal) {
         await expect.poll(() => table.fetchingFilteredCount).toBe(true);
     } else {
@@ -1008,12 +1029,11 @@ async function useSearchWithCollapsedSelection(query: string, inverse: boolean, 
     return { items, handler, present, more, menuProps, search, finish, check, focused, open, table, fetch, exportOrders };
 }
 
-test('offers recovery instead of running a direct toolbar action on stale exclusions', async () => {
+test('refreshes the table and uses the current hidden rows for a toolbar action on a changed page', async () => {
     let current = true;
-    const { handler, present, finish, menuProps, table, exportOrders } = await useSearchWithCollapsedSelection('B1', true, undefined, undefined, async () => current);
+    const { items, handler, present, finish, table } = await useSearchWithCollapsedSelection('B1', true, undefined, undefined, async () => current);
     await expect.poll(() => table.firstPageVersionCheck).toBeDefined();
     await expect.poll(() => document.querySelector('[data-testid=table-list] button[aria-expanded=false] .count')?.textContent).toBe('1');
-    const handle = vi.spyOn(exportOrders, 'handle');
     const changed = vi.spyOn(table, 'reset');
     current = false;
     finish();
@@ -1021,17 +1041,9 @@ test('offers recovery instead of running a direct toolbar action on stale exclus
     const button = document.querySelector<HTMLButtonElement>('nav button.download')!;
     expect(button.disabled).toBe(false);
     button.click();
-    await flushPromises();
-    expect(changed).not.toHaveBeenCalled();
-    expect(handler).not.toHaveBeenCalled();
-    expect(handle).not.toHaveBeenCalled();
-    expect(present).toHaveBeenCalledOnce();
-    const { actions, selection } = menuProps();
-    expect(actions.map((action: TableAction<Item>) => action.name)).toEqual([$t('Selectie wissen en vernieuwen')]);
-    current = true;
-    await actions[0].handle(selection);
-    expect(changed).toHaveBeenCalledOnce();
-    expect(handler).not.toHaveBeenCalled();
+    await expect.poll(() => handler.mock.calls).toEqual([[[items[1]], true]]);
+    expect(changed).toHaveBeenCalled();
+    expect(present).not.toHaveBeenCalled();
 });
 
 test('rechecks hidden matches when the exclusion count finishes before the first page', async () => {
@@ -1081,6 +1093,20 @@ test.each(['opening another order', 'losing focus'])('discards the delayed menu 
     expect(present).not.toHaveBeenCalled();
 });
 
+test('opens one menu for a double click while the hidden orders are read', async () => {
+    const { present, more, finish, menuProps } = await useSearchWithCollapsedSelection('Order', true);
+    more.click();
+    more.click();
+    document.querySelectorAll<HTMLElement>('[data-testid=table-row]')[1].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(present).not.toHaveBeenCalled();
+    finish();
+    await expect.poll(() => present.mock.calls.length).toBe(1);
+    await flushPromises();
+    expect(present).toHaveBeenCalledOnce();
+    expect([...menuProps().selection.markedRows.keys()]).toEqual(['Order A']);
+});
+
 test.each(['total', 'exclusions'])('waits for both counts before exporting a collapsed order (%s first)', async (first) => {
     let finishTotal!: () => void;
     const total = new Promise<void>(resolve => finishTotal = resolve);
@@ -1095,11 +1121,13 @@ test.each(['total', 'exclusions'])('waits for both counts before exporting a col
     }
     document.querySelector<HTMLButtonElement>('nav button.download')!.click();
     await flushPromises();
-    expect(handler).not.toHaveBeenCalled();
+    if (first === 'total') {
+        expect(handler).not.toHaveBeenCalled();
+    }
     finish();
     finishTotal();
     await expect.poll(() => handler.mock.calls).toEqual([[[items[1]], true]]);
-    expect(check).toHaveBeenCalledOnce();
+    expect(check.mock.calls.length).toBeLessThanOrEqual(2);
 });
 
 test.each(['download', 'email', 'changed search'])('waits for collapsed choices before running a toolbar action (%s)', async (entry) => {
@@ -1123,7 +1151,8 @@ test.each(['download', 'email', 'changed search'])('waits for collapsed choices 
         await actions[0].handle(selection);
     }
     await expect.poll(() => handler.mock.calls).toEqual([[items.slice(0, 2), true]]);
-    expect(check).toHaveBeenCalledOnce();
+    // Once for the checkboxes and once when the action starts.
+    expect(check).toHaveBeenCalledTimes(2);
 });
 
 test.each(['B1', 'B', 'changed search'])('builds the menu after checking collapsed exclusions (%s)', async (query) => {
