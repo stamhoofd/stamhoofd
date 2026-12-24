@@ -3,6 +3,9 @@
         <h1 class="larger">
             {{ title }}
         </h1>
+        <p v-if="showContactPersonList" class="style-description-block" data-testid="contact-person-description">
+            {{ contactPersonDescription }}
+        </p>
 
         <STErrorsDefault :error-box="errors.errorBox" />
 
@@ -124,6 +127,13 @@ const emailDescription = computed(() => {
         return $t('%1Dm');
     }
     return null;
+});
+
+const contactPersonDescription = computed(() => {
+    if (webshop.value.meta.ticketType !== WebshopTicketType.None) {
+        return $t('De contactpersoon ontvangt de tickets en de bevestiging via e-mail.');
+    }
+    return $t('De contactpersoon ontvangt de bevestiging via e-mail.');
 });
 
 const detailsProps = computed(() => ({
