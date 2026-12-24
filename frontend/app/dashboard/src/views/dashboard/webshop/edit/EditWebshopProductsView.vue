@@ -8,35 +8,30 @@
             <h1 class="larger">
                 {{ viewTitle }}
             </h1>
-            <p v-if="!modernWebshopEnabled">
-                {{ description }}
-            </p>
             <STErrorsDefault :error-box="errors.errorBox" />
 
-            <template v-if="modernWebshopEnabled">
-                <h2>{{ $t('%Zzd') }}</h2>
-                <p>
-                    {{ $t('%Zz3') }}
-                </p>
+            <h2>{{ $t('%Zzd') }}</h2>
+            <p>
+                {{ $t('%Zz3') }}
+            </p>
 
-                <OrderModeInput v-model="orderMode" :meta="webshop.meta" :show-single="showSingleOrderMode" />
+            <OrderModeInput v-model="orderMode" :meta="webshop.meta" :show-single="showSingleOrderMode" />
+
+            <hr>
+            <template v-if="formProduct">
+                <EditProductBox :key="formProduct.id" :product="formProduct" :webshop="webshop" :is-new="false" :form-mode="true" :error-box="errors.errorBox" :validator="errors.validator" @patch:product="addProductPatch" @patch:webshop="addPatch" />
 
                 <hr>
-                <template v-if="formProduct">
-                    <EditProductBox :key="formProduct.id" :product="formProduct" :webshop="webshop" :is-new="false" :form-mode="true" :error-box="errors.errorBox" :validator="errors.validator" @patch:product="addProductPatch" @patch:webshop="addPatch" />
-
-                    <hr>
-                    <p>
-                        <button class="button text" type="button" data-testid="add-product-button" @click="addProduct">
-                            <span class="icon add" />
-                            <span>{{ isTickets ? $t('%Rf') : $t('%ZzO') }}</span>
-                        </button>
-                    </p>
-                </template>
-                <template v-else>
-                    <h2>{{ isTickets ? $t('%1AU') : $t('%Rv') }}</h2>
-                    <p>{{ description }}</p>
-                </template>
+                <p>
+                    <button class="button text" type="button" data-testid="add-product-button" @click="addProduct">
+                        <span class="icon add" />
+                        <span>{{ isTickets ? $t('%Rf') : $t('%ZzO') }}</span>
+                    </button>
+                </p>
+            </template>
+            <template v-else>
+                <h2>{{ isTickets ? $t('%1AU') : $t('%Rv') }}</h2>
+                <p>{{ description }}</p>
             </template>
 
             <template v-if="!formProduct && webshop.categories.length > 0">
@@ -71,24 +66,6 @@
                 </button>
             </p>
 
-            <template v-if="!modernWebshopEnabled">
-                <hr>
-                <h2>{{ $t('%1DQ') }}</h2>
-                <p>
-                    {{ $t('%Ri') }}
-                </p>
-
-                <STList>
-                    <STListItem :selectable="true" element-name="label" class="left-center">
-                        <template #left>
-                            <Checkbox v-model="cartEnabled" />
-                        </template>
-                        <h3 class="style-title-list">
-                            {{ $t('%Rj') }}
-                        </h3>
-                    </STListItem>
-                </STList>
-            </template>
         </SaveView>
 
         <template v-if="showPreview" #preview>
@@ -102,7 +79,6 @@ import { reportCaughtException } from '@stamhoofd/components/errors/reportCaught
 import type { AutoEncoderPatchType } from '@stamhoofd/common-encoding';
 import { usePresent } from '@stamhoofd/browser-navigation';
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
-import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import PreviewPanel from '@stamhoofd/components/layout/PreviewPanel.vue';
 import { Category, PrivateWebshop, Product, ProductType, WebshopMetaData, WebshopOrderMode, WebshopTicketType } from '@stamhoofd/structures';
 import CategoryRow from './categories/CategoryRow.vue';
@@ -144,19 +120,12 @@ const viewTitle = computed(() => {
 
 const isTickets = computed(() => webshop.value.meta.ticketType === WebshopTicketType.Tickets);
 
-const modernWebshopEnabled = useFeatureFlagComputed('modern-webshop');
-
 const { showPreview, openPreview } = useWebshopPreview(webshop);
 const previewWide = ref(false);
 
 function setOrderMode(orderMode: WebshopOrderMode) {
     addPatch(PrivateWebshop.patch({ meta: WebshopMetaData.patch({ orderMode }) }));
 }
-
-const cartEnabled = computed({
-    get: () => webshop.value.shouldEnableCart,
-    set: (cartEnabled: boolean) => setOrderMode(cartEnabled ? WebshopOrderMode.Cart : WebshopOrderMode.Single),
-});
 
 const orderMode = computed({
     get: () => webshop.value.meta.orderMode,
@@ -177,7 +146,7 @@ const orderMode = computed({
 // Not with a seating plan, unless the webshop already orders one at a time
 const showSingleOrderMode = computed(() => !usesSeatingPlan(webshop.value) || originalWebshop.meta.orderMode === WebshopOrderMode.Single || webshop.value.meta.orderMode === WebshopOrderMode.Single);
 
-const formProduct = computed(() => modernWebshopEnabled.value ? getSingleFormProduct(webshop.value) : null);
+const formProduct = computed(() => getSingleFormProduct(webshop.value));
 
 function addProductPatch(patch: AutoEncoderPatchType<Product>) {
     const p = PrivateWebshop.patch({});

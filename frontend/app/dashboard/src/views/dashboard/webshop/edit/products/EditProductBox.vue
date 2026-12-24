@@ -429,7 +429,7 @@
                 </p>
             </STListItem>
 
-            <STListItem v-if="modernWebshopEnabled && shows(p => p.enableCustomer)" :selectable="true" element-name="label" data-testid="enable-customer-checkbox">
+            <STListItem v-if="shows(p => p.enableCustomer)" :selectable="true" element-name="label" data-testid="enable-customer-checkbox">
                 <template #left>
                     <Checkbox v-model="enableCustomer" />
                 </template>
@@ -449,7 +449,7 @@
             </STListItem>
         </STList>
 
-        <div v-if="modernWebshopEnabled && enableCustomer" class="container">
+        <div v-if="enableCustomer" class="container">
             <hr>
             <h2 class="style-with-button">
                 <div>{{ $t('%Zyo') }}</div>
@@ -474,7 +474,6 @@ import { ComponentWithProperties, NavigationController, usePresent } from '@stam
 import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.ts';
 import type { ErrorBox } from '@stamhoofd/components/errors/ErrorBox.ts';
 import type { Validator } from '@stamhoofd/components/errors/Validator.ts';
-import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import { useRequiredOrganization } from '@stamhoofd/components/hooks/useOrganization.ts';
 import DateSelection from '@stamhoofd/components/inputs/DateSelection.vue';
 import Dropdown from '@stamhoofd/components/inputs/Dropdown.vue';
@@ -811,8 +810,6 @@ const notAllowMultiple = computed({
         addProductPatch({ allowMultiple: !notAllowMultiple });
     },
 });
-
-const modernWebshopEnabled = useFeatureFlagComputed('modern-webshop');
 
 const enableCustomer = computed({
     get: () => patchedProduct.value.enableCustomer,

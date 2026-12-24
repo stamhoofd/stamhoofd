@@ -505,8 +505,7 @@ const type = computed({
             return;
         }
         const patch = WebshopMetaData.patch({ type: value });
-        // The order mode can only be changed with the modern webshop
-        if (isNew.value && !props.isCopy && getFeatureFlag('modern-webshop')) {
+        if (isNew.value && !props.isCopy) {
             patch.orderMode = prefersBulkOrderMode(value) ? WebshopOrderMode.Bulk : WebshopOrderMode.Cart;
         }
         addPatch(PrivateWebshop.patch({ meta: patch }));

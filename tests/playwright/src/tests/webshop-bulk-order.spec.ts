@@ -18,7 +18,7 @@ import { TestWebshops } from '../helpers/test-data/TestWebshops.js';
 
 let organizationCounter = 0;
 
-async function createOrganization({ modernWebshop }: { modernWebshop: boolean }) {
+async function createOrganization() {
     organizationCounter += 1;
     const organization = await new OrganizationFactory({
         name: `BulkShop${WorkerData.id}-${Date.now()}-${organizationCounter}`,
@@ -27,10 +27,7 @@ async function createOrganization({ modernWebshop }: { modernWebshop: boolean })
 
     // Recalculate meta.packages so the public webshop is not rendered as "closed"
     await STPackageService.updateOrganizationPackages(organization.id);
-    const refreshed = (await Organization.getByID(organization.id))!;
-    refreshed.privateMeta.featureFlags = modernWebshop ? ['modern-webshop'] : [];
-    await refreshed.save();
-    return refreshed;
+    return (await Organization.getByID(organization.id))!;
 }
 
 async function loginAs({ page, user }: { page: Page; user: User }) {
@@ -75,7 +72,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('Orders seated tickets and a product with options in one go', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk tickets ${WorkerData.id}`,
@@ -136,7 +133,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('Skips the seat and details steps when nothing needs them, preselects a single product', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk simple ${WorkerData.id}`,
@@ -162,7 +159,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('Non-multiple products use a checkbox or a price selection and never exceed one unit', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk single units ${WorkerData.id}`,
@@ -212,7 +209,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('Returns to the seats step when a seat got taken in the meantime', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk errors ${WorkerData.id}`,
@@ -276,7 +273,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('Stays on the seats step when a seat got taken before confirming it, without a details step', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk seat taken ${WorkerData.id}`,
@@ -331,7 +328,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('Has a seats step per seated product in the checkout progress and resumes the details step after a reload', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk two plans ${WorkerData.id}`,
@@ -394,7 +391,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('Keeps the units that are still in stock when the stock drops during the checkout', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk stock ${WorkerData.id}`,
@@ -446,7 +443,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('Shows the name error when a participant is left without a name', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk missing name ${WorkerData.id}`,
@@ -485,7 +482,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('Keeps the option of a unit selected when an option is chosen for another unit', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk options ${WorkerData.id}`,
@@ -514,7 +511,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('Applies a discount code entered in the payment step', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk discount ${WorkerData.id}`,
@@ -561,7 +558,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('Tells whether the discount code of a link is valid', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk discount link ${WorkerData.id}`,
@@ -581,7 +578,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
 
     test('The order button sticks to the bottom of a small screen once a unit is chosen', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk sticky ${WorkerData.id}`,
@@ -628,7 +625,7 @@ test.describe('Webshop bulk ordering @webshop-bulk', () => {
     });
 
     test('The order mode can be changed in the dashboard', async ({ page }) => {
-        const organization = await createOrganization({ modernWebshop: true });
+        const organization = await createOrganization();
         const { webshop } = await TestWebshops.create({
             organization,
             name: `Bulk settings ${WorkerData.id}`,

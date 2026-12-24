@@ -49,7 +49,6 @@ import { AsyncComponent } from '@stamhoofd/components/containers/AsyncComponent.
 import STErrorsDefault from '@stamhoofd/components/errors/STErrorsDefault.vue';
 import { useCheckoutInMemoryFilterBuilders } from '@stamhoofd/components/filters/filter-builders/checkout.ts';
 import { GroupUIFilterBuilder } from '@stamhoofd/components/filters/GroupUIFilter.ts';
-import { useFeatureFlagComputed } from '@stamhoofd/components/hooks/useFeatureFlag.ts';
 import SaveView from '@stamhoofd/components/navigation/SaveView.vue';
 import EditRecordCategoriesBox from '@stamhoofd/components/records/components/EditRecordCategoriesBox.vue';
 import { RecordEditorSettings, RecordEditorType } from '@stamhoofd/components/records/RecordEditorSettings.ts';
@@ -73,13 +72,11 @@ const savedCustomerRecordIds = new Set(originalWebshop.meta.customerSettings.rec
 const categories = computed(() => webshop.value.meta.recordCategories);
 const customerSettingsBox = useTemplateRef('customerSettingsBox');
 const title = $t('%ZlW');
-const modernWebshopEnabled = useFeatureFlagComputed('modern-webshop');
 
 // Only where a piece is usually for one person: elsewhere details per order are the norm (e.g. 5× a meal on one name)
 // With one product, asking the details once per order is the same and simpler: only kept when it was already set up
 const showParticipantSettings = computed(() => (
-    modernWebshopEnabled.value
-    && (webshop.value.meta.isTicketBased || webshop.value.meta.isRegistrations)
+    (webshop.value.meta.isTicketBased || webshop.value.meta.isRegistrations)
     && webshop.value.products.some(p => p.allowMultiple !== false)
     && (webshop.value.meta.orderMode !== WebshopOrderMode.Single || webshop.value.products.length > 1 || webshop.value.products.some(p => p.allowMultiple === true))
 ) || originalWebshop.products.some(p => p.enableCustomer));
