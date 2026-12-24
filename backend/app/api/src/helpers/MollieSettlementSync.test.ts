@@ -594,6 +594,145 @@ describe('Helper.MollieSettlementSync', () => {
         expect(charges.map((c) => c.externalId)).not.toContain(longBefore.id);
     });
 
+    describe('Partner commissions', () => {
+        const getCommissions = async (settlementId: string) => {
+            return await SettlementCharge.select()
+                .where('settlementId', settlementId)
+                .where('type', SettlementChargeType.PartnerCommission)
+                .fetch();
+        };
+
+        const createPayout = (value: string, settledAt: Date) => {
+            const settlement = mollieMocker.createSettlement({ value, settledAt });
+            mollieMocker.createBalanceMovement({
+                type: 'outgoing-transfer',
+                value: '-' + value,
+                context: { settlementId: settlement.id },
+                createdAt: settledAt,
+            });
+            return settlement;
+        };
+
+        test('Commissions are stored on the payout they were paid out in, without a payment', async () => {
+            const { token } = await init();
+            const first = createPayout('12.40', new Date(2026, 0, 10));
+            const second = createPayout('7.50', new Date(2026, 0, 20));
+
+            mollieMocker.createBalanceMovement({
+                type: 'partner-commission',
+                value: '12.40',
+                createdAt: new Date(2026, 0, 5),
+            });
+            // Commission of 10.00, of which 2.50 is taken back
+            mollieMocker.createBalanceMovement({
+                type: 'managed-fee',
+                value: '10.00',
+                context: { feeType: 'partner-commission' },
+                createdAt: new Date(2026, 0, 15),
+            });
+            mollieMocker.createBalanceMovement({
+                type: 'returned-managed-fee',
+                value: '-2.50',
+                context: { feeType: 'partner-commission' },
+                createdAt: new Date(2026, 0, 16),
+            });
+            // Another managed fee, and a commission that is still on the balance
+            mollieMocker.createBalanceMovement({
+                type: 'managed-fee',
+                value: '99.00',
+                context: { feeType: 'application-fee' },
+                createdAt: new Date(2026, 0, 17),
+            });
+            mollieMocker.createBalanceMovement({
+                type: 'partner-commission',
+                value: '88.00',
+                createdAt: new Date(2026, 0, 25),
+            });
+
+            await runCron(token);
+            // Syncing again may not store them twice
+            await runCron(token);
+
+            const firstRow = await Settlement.select().where('externalId', first.id).first(true);
+            const secondRow = await Settlement.select().where('externalId', second.id).first(true);
+            const firstCommissions = await getCommissions(firstRow.id);
+            const secondCommissions = await getCommissions(secondRow.id);
+
+            expect(firstCommissions.map((c) => [c.amount, c.paymentId])).toEqual([[12_4000, null]]);
+            expect(secondCommissions.map((c) => c.amount).sort((a, b) => a - b)).toEqual([
+                -2_5000, 10_0000,
+            ]);
+            expect(firstRow.unexplainedAmount).toBe(0);
+            expect(secondRow.unexplainedAmount).toBe(0);
+        });
+
+        test.each([{ paidOutAgain: true }, { paidOutAgain: false }])(
+            'A commission of a returned payout belongs to the payout after the return (paid out again: $paidOutAgain)',
+            async ({ paidOutAgain }) => {
+                const { token } = await init();
+                mollieMocker.createBalanceMovement({
+                    type: 'partner-commission',
+                    value: '12.40',
+                    createdAt: new Date(2026, 0, 5),
+                });
+                const returned = createPayout('12.40', new Date(2026, 0, 10));
+                // Left before the money came back
+                const between = createPayout('0.00', new Date(2026, 0, 11));
+                mollieMocker.createBalanceMovement({
+                    type: 'returned-transfer',
+                    value: '12.40',
+                    context: { settlementId: returned.id },
+                    createdAt: new Date(2026, 0, 12),
+                });
+                const next = paidOutAgain ? createPayout('12.40', new Date(2026, 0, 13)) : null;
+
+                await runCron(token);
+
+                const amounts = async (externalId: string) => {
+                    const row = await Settlement.select()
+                        .where('externalId', externalId)
+                        .first(true);
+                    return (await getCommissions(row.id)).map((c) => c.amount);
+                };
+                expect(await amounts(returned.id)).toEqual([]);
+                expect(await amounts(between.id)).toEqual([]);
+                if (next) {
+                    expect(await amounts(next.id)).toEqual([12_4000]);
+                }
+            },
+        );
+
+        test('A payout of another organization never receives the commission', async () => {
+            const { token } = await init();
+            const other = await new OrganizationFactory({}).create();
+            const otherSettlement = await SettlementService.upsertSettlement({
+                provider: PaymentProvider.Mollie,
+                externalId: mollieMocker.createId('stl'),
+                organizationId: other.id,
+                reference: 'other',
+                amount: 0,
+                settledAt: new Date(2026, 0, 9),
+            });
+            // Makes the walk cover the period
+            mollieMocker.createSettlement({ value: '0.00', settledAt: new Date(2026, 0, 10) });
+            mollieMocker.createBalanceMovement({
+                type: 'outgoing-transfer',
+                value: '-5.00',
+                context: { settlementId: otherSettlement.externalId },
+                createdAt: new Date(2026, 0, 9),
+            });
+            mollieMocker.createBalanceMovement({
+                type: 'partner-commission',
+                value: '5.00',
+                createdAt: new Date(2026, 0, 5),
+            });
+
+            await runCron(token);
+
+            expect(await getCommissions(otherSettlement.id)).toHaveLength(0);
+        });
+    });
+
     test('No balance transactions are fetched when no settlement was walked', async () => {
         const { token, mockPayment } = await init();
         mollieMocker.createSettlement({

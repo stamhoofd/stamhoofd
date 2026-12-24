@@ -76,6 +76,19 @@
                             <span class="icon arrow-right-small gray" />
                         </template>
                     </STListItem>
+
+                    <STListItem v-if="canViewSettlements" selectable left-align="center" data-testid="settlements-button" @click="$navigate(Routes.Settlements)">
+                        <template #left>
+                            <img src="@stamhoofd/assets/images/illustrations/bank.svg">
+                        </template>
+                        <STListItemTitle :title="$t('Uitbetalingen')" :level="2" />
+                        <p class="style-description">
+                            {{ $t('Bekijk wat je betaalprovider uitbetaalde, met de opbrengsten en kosten per uitbetaling.') }}
+                        </p>
+                        <template #right>
+                            <STListItemArrow />
+                        </template>
+                    </STListItem>
                 </STList>
 
                 <template v-if="canViewReceivableBalances">
@@ -276,6 +289,8 @@ import { LocalizedDomains } from '@stamhoofd/frontend-i18n/LocalizedDomains';
 import { useRequestOwner } from '@stamhoofd/components/hooks/networking/useRequestOwner';
 import { AccessRight } from '@stamhoofd/types/AccessRight';
 import { BalanceItem, DetailedPayableBalance, DetailedPayableBalanceCollection, PaymentStatus } from '@stamhoofd/structures';
+import STListItemArrow from '@stamhoofd/ui/layout/STListItemArrow.vue';
+import STListItemTitle from '@stamhoofd/ui/layout/STListItemTitle.vue';
 import STCountBadge from '@stamhoofd/ui/typography/STCountBadge.vue';
 import type { Ref } from 'vue';
 import { computed, ref, watch } from 'vue';
@@ -291,6 +306,7 @@ enum Routes {
     Transfers = 'Transfers',
     Export = 'Export',
     Payments = 'Payments',
+    Settlements = 'Settlements',
     BalanceItems = 'BalanceItems',
     Invoices = 'Invoices',
     PayableBalanceItems = 'PayableBalanceItems',
@@ -316,6 +332,12 @@ defineRoute({
             defaultFilter: openTransfersDefaultFilter,
         };
     },
+});
+
+defineRoute({
+    name: Routes.Settlements,
+    url: 'uitbetalingen',
+    component: async () => (await import('../settlements/SettlementsTableView.vue')).default,
 });
 
 defineRoute({
@@ -503,6 +525,9 @@ const canExportSettlements = computed(() => {
     // The route only exists outside platform mode
     return !isPlatform && getFeatureFlag('settlements') && canManageFinances.value;
 });
+
+// The payouts of the own organization, behind the labs feature flag. Unlike the export also in platform mode
+const canViewSettlements = computed(() => getFeatureFlag('settlements') && canManageFinances.value);
 
 // Syncing is platform tooling: only for full platform admins on the membership organization
 const canSyncSettlements = computed(() => {

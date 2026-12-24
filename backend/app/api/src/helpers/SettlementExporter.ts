@@ -512,6 +512,7 @@ export class SettlementExporter {
             case SettlementChargeType.Reserve:
             case SettlementChargeType.BalanceMovement:
             case SettlementChargeType.Adjustment:
+            case SettlementChargeType.PartnerCommission:
                 return null;
         }
     }

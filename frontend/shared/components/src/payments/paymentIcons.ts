@@ -2,7 +2,9 @@ import bancontact from '@stamhoofd/assets/images/partners/icons/bancontact.svg';
 import bancontactPay from '@stamhoofd/assets/images/partners/icons/bancontact-pay.svg';
 import ideal from '@stamhoofd/assets/images/partners/icons/ideal.svg';
 import mastercard from '@stamhoofd/assets/images/partners/icons/mastercard.svg';
-import { PaymentMethod, PaymentStatus, PaymentType, PaymentTypeHelper } from '@stamhoofd/structures';
+import mollie from '@stamhoofd/assets/images/partners/icons/mollie-square.png';
+import stripe from '@stamhoofd/assets/images/partners/icons/stripe-square.svg';
+import { PaymentMethod, PaymentProvider, PaymentStatus, PaymentType, PaymentTypeHelper } from '@stamhoofd/structures';
 import type { IconVariant } from '@stamhoofd/ui/typography/IconVariant';
 import type { ThumbnailBadge } from '@stamhoofd/ui/typography/ThumbnailBadge';
 
@@ -30,6 +32,16 @@ export function getPaymentMethodVisual(method: PaymentMethod, type: PaymentType 
         case PaymentMethod.DirectDebit: return { icon: 'date-time' };
         case PaymentMethod.AccountDeductions: return { icon: 'arrow-swap' };
         case PaymentMethod.Unknown: return { icon: type === PaymentType.Reallocation ? 'wand' : 'help' };
+    }
+}
+
+/** The logo of a payment provider (src) when there is one, and an icon to show when there is no logo or it fails to load. */
+export function getPaymentProviderVisual(provider: PaymentProvider): { src?: string; icon: string } {
+    switch (provider) {
+        case PaymentProvider.Mollie: return { src: mollie, icon: 'card' };
+        case PaymentProvider.Stripe: return { src: stripe, icon: 'card' };
+        case PaymentProvider.Payconiq: return { src: bancontactPay, icon: 'card' };
+        case PaymentProvider.Buckaroo: return { icon: 'card' };
     }
 }
 

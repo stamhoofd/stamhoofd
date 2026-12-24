@@ -79,6 +79,7 @@ export type MollieMockBalanceTransaction = {
     createdAt: string;
     deductions: { currency: string; value: string } | null;
     deductionDetails: { fees?: { currency: string; value: string } } | null;
+    resultAmount?: { currency: string; value: string } | null;
     context: Record<string, string> | null;
 };
 
@@ -1033,6 +1034,29 @@ export class MollieMocker {
     }
 
     /**
+     * Register a balance transaction that is not about one payment, such as a payout
+     * (outgoing-transfer) or a commission. `value` is the signed effect on the balance.
+     */
+    createBalanceMovement(options: {
+        type: string;
+        value: string;
+        context?: Record<string, string>;
+        createdAt: Date;
+    }): MollieMockBalanceTransaction {
+        const transaction: MollieMockBalanceTransaction = {
+            id: this.createId('baltr'),
+            type: options.type,
+            createdAt: options.createdAt.toISOString(),
+            deductions: null,
+            deductionDetails: null,
+            resultAmount: { currency: 'EUR', value: options.value },
+            context: options.context ?? null,
+        };
+        this.balanceTransactions.push(transaction);
+        return transaction;
+    }
+
+    /**
      * Mollie lists balance transactions newest-first, paginated like the settlements list.
      */
     #listBalanceTransactions(uri: string): [number, unknown] {
@@ -1084,6 +1108,7 @@ export class MollieMocker {
             createdAt: transaction.createdAt,
             deductions: transaction.deductions,
             deductionDetails: transaction.deductionDetails,
+            resultAmount: transaction.resultAmount ?? null,
             context: transaction.context,
         };
     }

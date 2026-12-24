@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-vue';
 import { h } from 'vue';
 import STTableRowTitle from './STTableRowTitle.vue';
 import STSecondaryText from '../typography/STSecondaryText.vue';
+import STTag from '../typography/STTag.vue';
 import STThumbnail from '../typography/STThumbnail.vue';
 
 test('keeps the thumbnail and value visible when the title is truncated', () => {
@@ -99,5 +100,31 @@ test('keeps the name readable with an order number, payment warning and total on
     expect.soft(warning.getBoundingClientRect().top).toBeGreaterThanOrEqual(total.getBoundingClientRect().bottom);
     expect(name.width).toBeGreaterThanOrEqual(60);
     expect(number.top).toBeGreaterThanOrEqual(name.bottom);
+    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
+});
+
+test('puts the description beside the thumbnail, and the tags next to the value or below it on a phone', () => {
+    const { container } = render(STTableRowTitle, {
+        props: { title: '1234567.2612.01', value: '€ 2.812,61' },
+        slots: {
+            left: () => h(STThumbnail, { icon: 'bank', size: 'large' }),
+            description: () => h(STSecondaryText, { label: '22 december 2026' }),
+            right: () => [h(STTag, { icon: 'success', label: 'Uitbetaald' }), h(STTag, { icon: 'warning', label: 'Verschil: € 66,23' })],
+        },
+    });
+    const rect = (selector: string) => container.querySelector(selector)!.getBoundingClientRect();
+
+    container.style.width = '900px';
+    expect(rect('.st-secondary-text').left).toBe(rect('.title').left);
+    expect(rect('.st-secondary-text').left).toBeGreaterThan(rect('.st-thumbnail').right);
+    expect(rect('.st-secondary-text').top).toBeGreaterThanOrEqual(rect('.title').bottom);
+    expect(rect('.tags').right).toBeLessThan(rect('.value').left);
+    expect(rect('.st-table-row-title').height).toBeLessThan(45);
+
+    container.style.width = '350px';
+    expect(rect('.tags').top).toBeGreaterThanOrEqual(rect('.value').bottom);
+    expect(rect('.tags').right).toBeCloseTo(rect('.value').right);
+    const title = container.querySelector('.title strong')!;
+    expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
     expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth);
 });

@@ -47,4 +47,33 @@ export enum SettlementChargeType {
      * Dispute adjustments.
      */
     Adjustment = 'Adjustment',
+
+    /**
+     * Commission the provider pays the account for the payments of the organizations it brought in
+     * (Mollie: partner commission). Positive: it is money received, not a cost. Never linked to a
+     * payment: the payments it was earned on belong to other accounts.
+     */
+    PartnerCommission = 'PartnerCommission',
+}
+
+export function getSettlementChargeTypeName(type: SettlementChargeType): string {
+    switch (type) {
+        case SettlementChargeType.ApplicationFeeService:
+            return $t('Servicekosten');
+        case SettlementChargeType.ApplicationFeeTransfer:
+        case SettlementChargeType.ProviderTransactionFee:
+            return $t('Transactiekosten');
+        case SettlementChargeType.ProviderAccountFee:
+            return $t('Accountkosten');
+        case SettlementChargeType.Tax:
+            return $t('Btw op kosten');
+        case SettlementChargeType.Reserve:
+            return $t('Reserve');
+        case SettlementChargeType.BalanceMovement:
+            return $t('Saldobeweging');
+        case SettlementChargeType.Adjustment:
+            return $t('Betwisting');
+        case SettlementChargeType.PartnerCommission:
+            return $t('Partnercommissie');
+    }
 }
