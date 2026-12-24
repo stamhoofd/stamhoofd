@@ -53,7 +53,8 @@
         </div>
 
         <template #navigation-buttons>
-            <button class="button text only-icon-smartphone" type="button" data-testid="records-add-button" @click="recordsBox?.showAddMenu($event)">
+            <button v-if="$isMobile || $isPhone" v-tooltip="$t('%SN')" class="button icon add" type="button" data-testid="records-add-button" @click="recordsBox?.showAddMenu($event)" />
+            <button v-else class="button text" type="button" data-testid="records-add-button" @click="recordsBox?.showAddMenu($event)">
                 <span class="icon add" />
                 <span>{{ $t('%SN') }}</span>
             </button>

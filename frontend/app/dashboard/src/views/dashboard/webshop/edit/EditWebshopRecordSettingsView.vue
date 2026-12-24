@@ -1,10 +1,13 @@
 <template>
     <SaveView :loading="saving" :disabled="!hasChanges" :title="title" @save="save">
         <template #navigation-buttons>
-            <button v-if="customerSettingsBox?.canAdd" class="button text only-icon-smartphone" type="button" data-testid="customer-settings-add-button" @click="customerSettingsBox?.showAddMenu($event)">
-                <span class="icon add" />
-                <span>{{ $t('%SN') }}</span>
-            </button>
+            <template v-if="customerSettingsBox?.canAdd">
+                <button v-if="$isMobile || $isPhone" v-tooltip="$t('%SN')" class="button icon add" type="button" data-testid="customer-settings-add-button" @click="customerSettingsBox?.showAddMenu($event)" />
+                <button v-else class="button text" type="button" data-testid="customer-settings-add-button" @click="customerSettingsBox?.showAddMenu($event)">
+                    <span class="icon add" />
+                    <span>{{ $t('%SN') }}</span>
+                </button>
+            </template>
             <button v-tooltip="$t('%jH')" class="button icon eye" type="button" data-testid="customer-settings-preview-button" @click="showExample" />
         </template>
         <h1>

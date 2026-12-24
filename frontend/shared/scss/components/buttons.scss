@@ -1321,8 +1321,9 @@ body.web-iOS .st-navigation-bar .st-navigation-bar-button-group {
         @include ios-glass-rim;
     }
 
-    // The buttons lose their own glass, also the gray background of a disabled button: only its icon turns gray
-    > .button.icon {
+    // The buttons lose their own glass, also the gray background of a disabled button: only its icon turns gray.
+    // A button can sit deeper, inside a wrapper such as a loading button.
+    .button.icon {
         background: transparent !important;
         box-shadow: none;
         -webkit-backdrop-filter: none;
@@ -1340,20 +1341,20 @@ body.web-iOS .st-navigation-bar .st-navigation-bar-button-group {
     }
 
     @media (hover: hover) {
-        &:has(> .button:hover:not(:disabled, .disabled)) {
+        &:has(.button:hover:not(:disabled, .disabled)) {
             background: $ios-glass-pressed;
         }
     }
 
-    &:has(> .button:active:not(:disabled, .disabled)),
-    &:has(> .button.active:not(:disabled, .disabled)) {
+    &:has(.button:active:not(:disabled, .disabled)),
+    &:has(.button.active:not(:disabled, .disabled)) {
         background: $ios-glass-pressed;
         transform: scale(1.15, 1.15);
     }
 
     // A single button grows as much as the other round glass buttons
-    &:has(> .button:only-child:active:not(:disabled, .disabled)),
-    &:has(> .button.active:only-child:not(:disabled, .disabled)) {
+    &:has(> :only-child):has(.button:active:not(:disabled, .disabled)),
+    &:has(> :only-child):has(.button.active:not(:disabled, .disabled)) {
         transform: scale(1.3, 1.3);
     }
 }

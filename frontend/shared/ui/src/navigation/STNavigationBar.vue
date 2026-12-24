@@ -183,15 +183,37 @@ function flattenVnodes(vnodes: unknown[], path = ''): VNode[] {
  * knows STButton and plain elements: an icon button rendered by another component (STBackButton, a loading button)
  * stays apart.
  */
-function isGlassIconButton(vnode: VNode) {
+function isGlassIconButton(vnode: VNode): boolean {
     if (vnode.type === STButton) {
         return vnode.props?.variant === 'icon';
+    }
+    if (typeof vnode.type === 'object') {
+        return isGlassIconButtonWrapper(vnode);
     }
     if (vnode.type !== 'button' && vnode.type !== 'a') {
         return false;
     }
     const classes = normalizeClass(vnode.props?.class).split(' ');
     return classes.includes('button') && classes.includes('icon') && !classes.includes('highlight');
+}
+
+/**
+ * A component that only wraps one glass icon button in its default slot, such as a loading button around a delete
+ * button, counts as that button.
+ */
+function isGlassIconButtonWrapper(vnode: VNode): boolean {
+    const slots = vnode.children;
+    if (!slots || typeof slots !== 'object' || Array.isArray(slots) || typeof slots.default !== 'function') {
+        return false;
+    }
+    let content: VNode[];
+    try {
+        content = flattenVnodes(slots.default());
+    } catch {
+        // A slot that needs properties from its component can only be rendered by that component
+        return false;
+    }
+    return content.length === 1 && isGlassIconButton(content[0]);
 }
 
 /**

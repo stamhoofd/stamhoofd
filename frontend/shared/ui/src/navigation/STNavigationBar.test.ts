@@ -45,6 +45,29 @@ test('groups icon buttons next to each other on iOS, and leaves text, back and f
     expect(describeSide(container, 'left')).toEqual(['arrow-back', 'group(email)']);
 });
 
+test('groups an icon button inside a wrapper on iOS, and leaves a wrapped filled button apart', () => {
+    setTestDevice({ platform: 'iOS', phone: true });
+    const Wrapper = defineComponent({
+        setup: (_, { slots }) => () => h('div', { class: 'wrapper' }, slots.default?.()),
+    });
+    const { container } = render(STNavigationBar, {
+        props: { title: 'Vragenlijst' },
+        slots: {
+            right: () => [
+                h('button', { class: 'button icon navigation edit', type: 'button' }),
+                h(Wrapper, null, { default: () => [h('button', { class: 'button icon trash', type: 'button' })] }),
+                h(Wrapper, null, { default: () => [h('button', { class: 'button icon navigation highlight success', type: 'button' })] }),
+            ],
+        },
+    });
+
+    const right = container.querySelector('.st-navigation-bar .right')!;
+    expect([...right.children].map(child => child.className)).toEqual(['st-navigation-bar-button-group', 'wrapper']);
+    expect(right.querySelector('.st-navigation-bar-button-group > .wrapper > .trash')).not.toBeNull();
+    expect(right.querySelector('.st-navigation-bar-button-group > .edit')).not.toBeNull();
+    expect(right.querySelector(':scope > .wrapper > .success')).not.toBeNull();
+});
+
 test.each(['web', 'android'] as const)('does not group buttons on %s', (platform) => {
     setTestDevice({ platform, phone: true });
     const { container } = renderBar();
