@@ -229,8 +229,8 @@ test.describe('Payouts of an organization @settlements', () => {
             ['1234567.2612.02', 'Mollie', 'Bancontact', '', 2, 75],
         ]);
         expect(getRows('Kosten')).toEqual([
-            ['Mededeling', 'Betaalprovider', 'Omschrijving', 'Toelichting', 'Aantal', 'Bedrag', 'Factuur'],
-            ['1234567.2612.02', 'Mollie', 'Transactiekosten · Bancontact', 'Aangerekend door Mollie', 3, 0.88, 'MOLR2026.0001399669'],
+            ['Mededeling', 'Betaalprovider', 'Omschrijving', 'Toelichting', 'Factuur', 'Aantal', 'Bedrag'],
+            ['1234567.2612.02', 'Mollie', 'Transactiekosten · Bancontact', 'Aangerekend door Mollie', 'MOLR2026.0001399669', 3, 0.88],
         ]);
     });
 

@@ -50,7 +50,7 @@ ExportToExcelEndpoint.loaders.set(ExcelExportType.Settlements, {
             name: $t('Kosten'),
             transform: ({ settlement, costs }: SettlementWithLines): SettlementWithLine[] =>
                 costs.map((line) => ({ settlement, line })),
-            columns: [...getLineColumns(), getInvoiceColumn()],
+            columns: getLineColumns({ withInvoice: true }),
         },
     ],
 });
@@ -97,7 +97,9 @@ function getSettlementColumns(): XlsxTransformerConcreteColumn<SettlementWithLin
     ];
 }
 
-function getLineColumns(): XlsxTransformerConcreteColumn<SettlementWithLine>[] {
+function getLineColumns({
+    withInvoice = false,
+} = {}): XlsxTransformerConcreteColumn<SettlementWithLine>[] {
     return [
         ...getGeneralColumns(),
         {
@@ -116,6 +118,7 @@ function getLineColumns(): XlsxTransformerConcreteColumn<SettlementWithLine>[] {
                 value: line.description,
             }),
         },
+        ...(withInvoice ? [getInvoiceColumn()] : []),
         {
             id: 'count',
             name: $t('Aantal'),

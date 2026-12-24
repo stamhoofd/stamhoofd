@@ -49,20 +49,13 @@ export function getSelectableWorkbook() {
                 id: 'costs',
                 name: $t('Kosten'),
                 description: $t('Dit werkblad bevat de ingehouden kosten van elke uitbetaling, opgeteld per soort, betaalmethode en factuur.'),
-                columns: [
-                    ...getLineColumns(),
-                    new SelectableColumn({
-                        id: 'invoice',
-                        name: $t('Factuur'),
-                        description: $t('Het nummer van de factuur waarop de kosten staan. Leeg als er (nog) geen factuur bekend is.'),
-                    }),
-                ],
+                columns: getLineColumns({ withInvoice: true }),
             }),
         ],
     });
 }
 
-function getLineColumns() {
+function getLineColumns({ withInvoice = false } = {}) {
     return [
         ...getGeneralColumns(),
         new SelectableColumn({
@@ -73,6 +66,15 @@ function getLineColumns() {
             id: 'description',
             name: $t('Toelichting'),
         }),
+        ...(withInvoice
+            ? [
+                    new SelectableColumn({
+                        id: 'invoice',
+                        name: $t('Factuur'),
+                        description: $t('Het nummer van de factuur waarop de kosten staan. Leeg als er (nog) geen factuur bekend is.'),
+                    }),
+                ]
+            : []),
         new SelectableColumn({
             id: 'count',
             name: $t('Aantal'),

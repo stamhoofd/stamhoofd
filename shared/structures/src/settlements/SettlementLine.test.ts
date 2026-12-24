@@ -11,6 +11,7 @@ import {
     SettlementPaymentGroup,
 } from './SettlementDetails.js';
 import { SettlementStatus } from './SettlementStatus.js';
+import { Formatter } from '@stamhoofd/utility';
 import { expect, onTestFinished, test } from 'vitest';
 import { getSettlementInvoiceName, getSettlementLines } from './SettlementLine.js';
 
@@ -201,6 +202,25 @@ test('costs on a different invoice are separate lines', () => {
 });
 
 test('an invoice of Stripe is named after its month, because its number is unknown', () => {
-    expect(getSettlementInvoiceName('stripe-2026-01')).toMatch(/^Stripe · .+ 2026$/);
+    expect(getSettlementInvoiceName('stripe-2026-01')).toBe(
+        'Stripe · ' + Formatter.month(1) + ' 2026',
+    );
     expect(getSettlementInvoiceName('2026001')).toBe('2026001');
+});
+
+test('lines that only differ in their invoice keep the same order', () => {
+    const charges = ['MOLR2026.0011', 'MOLR2026.0010'].map((providerInvoiceId) =>
+        SettlementChargeGroup.create({
+            type: SettlementChargeType.ProviderTransactionFee,
+            method: PaymentMethod.Bancontact,
+            providerInvoiceId,
+            amount: -1000,
+            count: 1,
+        }),
+    );
+
+    for (const order of [charges, [...charges].reverse()]) {
+        const { costs } = getSettlementLines(createDetails({ charges: order }), options);
+        expect(costs.map((line) => line.invoiceName)).toEqual(['MOLR2026.0010', 'MOLR2026.0011']);
+    }
 });
