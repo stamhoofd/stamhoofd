@@ -41,11 +41,15 @@ export function useOrderAccess(manager: WebshopManager, signal: AbortSignal, clo
             return active && !signal.aborted;
         } catch (error) {
             if (active && !isSyncCancelled(signal, error)) {
-                if (visible.value) {
+                const isDenied = isSyncAccessDenied(error);
+                if (visible.value || !isDenied) {
                     Toast.fromError(error).show();
                 }
-                close();
-                if (!isSyncAccessDenied(error)) {
+                // When only the storage on this device fails, keep an open view with what the user already typed.
+                if (isDenied || !visible.value) {
+                    close();
+                }
+                if (!isDenied) {
                     reportCaughtException('browser.dashboard.order_access')(error);
                 }
             }

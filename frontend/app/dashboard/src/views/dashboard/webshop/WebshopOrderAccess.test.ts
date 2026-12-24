@@ -23,6 +23,7 @@ import { render } from 'vitest-browser-vue';
 import { defineComponent, reactive, ref } from 'vue';
 import { WebshopManager } from './WebshopManager';
 import { exportOrdersToExcel } from './orders/excel/exportOrdersToExcel';
+import EditOrderView from './orders/EditOrderView.vue';
 import { OrderActionBuilder } from './orders/OrderActionBuilder';
 import { OrderRequiredFilterHelper } from './orders/OrderRequiredFilterHelper';
 import OrderTicketsView from './orders/OrderTicketsView.vue';
@@ -752,6 +753,71 @@ test.each([false, true].flatMap(list => ['payment', 'deletion'].flatMap(action =
     // The selection check reads the local database, so it may only start after the access check.
     expect.soft(stillSelected).toHaveBeenCalledTimes(step === 'close during the selection check' ? 1 : 0);
     expect(request).not.toHaveBeenCalled();
+});
+
+test.each(['opening', 'saving', 'saving without access', 'creating'])('tells what happened when the storage of this device fails before %s an order', async (step) => {
+    const { manager, context, toasts, request } = await openShop();
+    vi.spyOn(context.auth, 'canAccessWebshopTickets').mockReturnValue(true);
+    manager.webshop = PrivateWebshop.create({ id: manager.preview.id });
+    vi.spyOn(manager, 'loadWebshop').mockResolvedValue(manager.webshop);
+    const validate = vi.spyOn(OrderData.prototype, 'validate').mockImplementation(() => {});
+    onTestFinished(() => validate.mockRestore());
+    const order = PrivateOrder.create({ id: 'a', number: 1, webshopId: manager.preview.id });
+    const submit = vi.spyOn(manager.orders.apiClient, 'putPatches').mockResolvedValue([order.clone()]);
+    const failStorage = async () => {
+        const { version } = await manager.database.get();
+        manager.database.close();
+        const original = window.indexedDB.open.bind(window.indexedDB);
+        const open = vi.spyOn(window.indexedDB, 'open').mockImplementationOnce(name => original(name, version - 1));
+        onTestFinished(() => open.mockRestore());
+        await expect(manager.database.get()).rejects.toMatchObject({ code: 'not_supported' });
+    };
+    if (step === 'opening') {
+        await failStorage();
+    }
+    const dismiss = vi.fn().mockResolvedValue(undefined);
+    const view = render(EditOrderView, {
+        // The same props as OrderActionBuilder.createOrder and editOrder
+        props: { webshopManager: manager, mode: 'comments', ...(step === 'creating' ? {} : { initialOrder: order, orderSignal: manager.syncSignal }) },
+        global: {
+            provide: { $context: context, reactive_navigation_dismiss: dismiss },
+            config: { globalProperties: { $t: (globalThis as any).$t } as any },
+            stubs: { SaveView: { template: '<div><slot /><button @click="$emit(\'save\')">Opslaan</button></div>' }, STNavigationBar: true },
+        },
+    });
+    const visible = () => !!view.container.querySelector('.edit-order-view');
+    if (step !== 'opening') {
+        await expect.poll(visible).toBe(true);
+        await page.getByRole('textbox').fill('Afhalen');
+        await failStorage();
+        if (step === 'saving without access') {
+            vi.mocked(context.auth.canAccessWebshop).mockReturnValue(false);
+        }
+        await page.getByRole('button', { name: 'Opslaan' }).click();
+    }
+    if (step === 'saving without access') {
+        await expect.poll(visible).toBe(false);
+        expect(dismiss).toHaveBeenCalledOnce();
+        expect(submit).not.toHaveBeenCalled();
+        return;
+    }
+    if (step === 'creating') {
+        // The server stores a new order, also without storage on this device.
+        await expect.poll(() => toasts.map(toast => toast.message)).toEqual([expect.stringContaining('De bestelling is opgeslagen')]);
+        expect(submit).toHaveBeenCalledOnce();
+    } else {
+        await expect.poll(() => toasts.map(toast => toast.message)).toEqual([$t('%PU')]);
+        expect(submit).not.toHaveBeenCalled();
+        expect(dismiss).toHaveBeenCalledTimes(step === 'opening' ? 1 : 0);
+        expect(visible()).toBe(step === 'saving');
+    }
+    if (step === 'saving') {
+        await expect.element(page.getByRole('textbox')).toHaveValue('Afhalen');
+    }
+    // A scan is refused with the same message instead of being kept in memory only.
+    const scan = TicketPrivate.patch({ id: 'ticket', secret: 'ticket', scannedAt: new Date() });
+    await expect(manager.tickets.putPatch(scan)).rejects.toMatchObject({ human: $t('%PU') });
+    expect(request).not.toHaveBeenCalledWith(expect.objectContaining({ method: 'PATCH' }));
 });
 
 test.each(['edit', 'sms', 'saving', 'saved', 'sending'])('protects an open classic order action (%s)', async (action) => {

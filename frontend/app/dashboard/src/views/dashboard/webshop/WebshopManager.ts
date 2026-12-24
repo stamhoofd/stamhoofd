@@ -218,11 +218,20 @@ export class WebshopManager {
         }
     }
 
+    private assertKnownOrderAccess() {
+        this.assertSameUser();
+        if (!this.hasRead || WebshopManager.unsavedDenials.has(this.denialKey)) {
+            throw this.orderAccessError();
+        }
+    }
+
     async assertCachedOrderAccess(signal: AbortSignal) {
         signal.throwIfAborted();
+        // Also before reading the storage: a storage error must not hide that the access is gone.
+        this.assertKnownOrderAccess();
         const stored = this.orderAccessKey && await this.settings.get<string | boolean>(this.orderAccessKey);
-        this.assertSameUser();
-        if (!this.hasRead || stored || WebshopManager.unsavedDenials.has(this.denialKey)) {
+        this.assertKnownOrderAccess();
+        if (stored) {
             throw this.orderAccessError();
         }
         signal.throwIfAborted();
