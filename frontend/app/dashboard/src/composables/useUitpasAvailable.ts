@@ -4,7 +4,7 @@ import { computed } from 'vue';
 
 /**
  * Whether UiTPAS can be set up: it only exists in Belgium, and only applies to webshops.
- * What is already set up stays visible regardless.
+ * A social tariff that a product already has stays editable regardless.
  */
 export default function useUitpasAvailable() {
     const organization = useRequiredOrganization();
